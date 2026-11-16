@@ -36,7 +36,52 @@ export interface HandlerDeps {
   now: () => number;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Turns the database check's error into the handler's answer. Only an absent error is a yes, and only the two
+ * known refusal codes are a refusal (42501: not a member, blocked or no such chat; 55000: the chat's switch is
+ * off). Everything else, an error with no code included, throws, so the handler fails closed with a 500.
+ */
+export function joinCheckFromError(error: { code?: string } | null | undefined): JoinCheck {
+  if (error === null || error === undefined) return 'ok';
+  if (error.code === '42501' || error.code === '55000') return 'refused';
+  throw named('JoinCheckError');
+}
+
+/** An error whose NAME says which step failed. The name is the only part the handler logs. */
+export function named(name: string): Error {
+  return Object.assign(new Error(name), { name });
+}
+
+/**
+ * Reads at most `limit` bytes of a request body. Returns null when the body is larger, whether or
+ * not it declared a length: a streamed body carries no Content-Length to check.
+ */
+export async function readCapped(req: Request, limit: number): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
+const MAX_BODY_BYTES = 1024;
+const UUID_RE =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function callRoomName(env: CallEnv, conversationId: string): string {
   return `${env}-chat-${conversationId.toLowerCase()}`;
@@ -56,9 +101,14 @@ export async function handleCallPass(req: Request, deps: HandlerDeps): Promise<R
     const userId = await bearerUserId(req, deps.getUserId);
     if (!userId) return reply(401, { error: 'signed_out' });
 
+    // A valid body is about 60 bytes. A declared large one is refused unread; an undeclared
+    // (streamed) one is read only up to the cap.
+    if (Number(req.headers.get('content-length') ?? '0') > MAX_BODY_BYTES) return reply(400, { error: 'bad_request' });
+    const raw = await readCapped(req, MAX_BODY_BYTES);
+    if (raw === null) return reply(400, { error: 'bad_request' });
     let body: unknown;
     try {
-      body = await req.json();
+      body = JSON.parse(raw);
     } catch {
       return reply(400, { error: 'bad_request' });
     }
@@ -77,8 +127,10 @@ export async function handleCallPass(req: Request, deps: HandlerDeps): Promise<R
       now: deps.now(),
     });
     return reply(200, { token, url: config.url });
-  } catch {
-    // Nothing from the error is logged or returned: it can carry a chat id or a secret-bearing message.
+  } catch (err) {
+    // Only the error's type is logged, so an outage can be told from a code bug. Its message is
+    // never logged or returned: it can carry a chat id or a secret-bearing string.
+    console.error('[call-pass] failed:', err instanceof Error ? err.name : typeof err);
     return reply(500, { error: 'failed' });
   }
 }

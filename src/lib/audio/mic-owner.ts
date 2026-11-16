@@ -21,17 +21,23 @@ const handedOut = new Set<MediaStreamTrack>();
 let opening: Promise<MediaStream> | null = null;
 
 function liveTrack(): MediaStreamTrack | null {
+  let found: MediaStreamTrack | null = null;
+  // Every entry is checked, not only up to the first live one, so stopped copies do not pile up
+  // behind a long-lived track.
   for (const track of handedOut) {
     // A track that cannot be copied cannot be shared: forget it and let the caller open the
     // device, which is what happened before this module existed.
-    if (track.readyState === 'live' && typeof track.clone === 'function') return track;
-    handedOut.delete(track);
+    if (track.readyState === 'live' && typeof track.clone === 'function') found ??= track;
+    else handedOut.delete(track);
   }
-  return null;
+  return found;
 }
 
 function copyOf(track: MediaStreamTrack): MediaStream {
   const copy = track.clone();
+  // A copy inherits the source's on/off state. Each consumer mutes only its own track, so a new
+  // one always starts switched on: a muted call must not hand the transcript a silent copy.
+  copy.enabled = true;
   handedOut.add(copy);
   return new MediaStream([copy]);
 }
@@ -41,8 +47,9 @@ function copyOf(track: MediaStreamTrack): MediaStream {
  * Rejects exactly as `getUserMedia` does (permission refused, no device).
  */
 export async function acquireMic(): Promise<MediaStream> {
-  // At most three passes: copy a live track, or wait for an opening in flight and look again
-  // (its owner may have abandoned and stopped it), or open the device ourselves.
+  // Copy a live track; or wait for an opening in flight and look again (its owner may have
+  // abandoned and stopped it, or it may have failed); or open the device ourselves. Each pass
+  // waits on a promise that settles, so the loop always moves forward.
   for (;;) {
     const live = liveTrack();
     if (live) return copyOf(live);

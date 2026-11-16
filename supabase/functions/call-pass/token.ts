@@ -40,9 +40,13 @@ export async function mintCallToken(input: PassInput): Promise<string> {
       canPublish: true,
       canPublishSources: ['microphone', 'camera'],
       canPublishData: false,
+      // Stated, not left to the engine's default: a person must not rewrite the name the database gave them.
+      canUpdateOwnMetadata: false,
     },
   };
-  if (input.name) payload.name = input.name;
+  // A name that is only spaces would show as a blank tile; treat it as no name.
+  const name = input.name?.trim();
+  if (name) payload.name = name;
 
   const signingInput = `${b64urlJson(header)}.${b64urlJson(payload)}`;
   const key = await crypto.subtle.importKey('raw', enc.encode(input.apiSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);

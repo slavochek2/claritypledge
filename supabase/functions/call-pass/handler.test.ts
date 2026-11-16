@@ -4,7 +4,7 @@
 // P1688. Every gate of handleCallPass, exercised with fakes. Each refusal sits next to the same call succeeding for the
 // caller entitled to it (the control), so a handler that refuses everything cannot pass.
 import { assert, assertEquals, assertFalse, assertNotEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { callRoomName, handleCallPass, type CallConfig, type HandlerDeps } from './handler.ts';
+import { callRoomName, handleCallPass, joinCheckFromError, type CallConfig, type HandlerDeps } from './handler.ts';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const CONV = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -68,7 +68,8 @@ Deno.test('success: returns token and url; every claim is as specified', async (
   for (const k of ['roomAdmin', 'roomRecord', 'roomCreate', 'roomList', 'ingressAdmin', 'hidden', 'recorder', 'canUpdateOwnMetadata']) {
     assert(!v[k], `grant ${k} must be absent or false`);
   }
-  assertEquals(Object.keys(v).sort(), ['canPublish', 'canPublishData', 'canPublishSources', 'canSubscribe', 'room', 'roomJoin']);
+  assertEquals(v.canUpdateOwnMetadata, false);
+  assertEquals(Object.keys(v).sort(), ['canPublish', 'canPublishData', 'canPublishSources', 'canSubscribe', 'canUpdateOwnMetadata', 'room', 'roomJoin']);
 });
 
 Deno.test('signature verifies with the secret and fails with a different secret', async () => {
@@ -115,6 +116,57 @@ Deno.test('the database is asked with the caller id from the session and the cha
 Deno.test('a person with no display name gets a token with no name claim', async () => {
   const { token } = await success({ getDisplayName: () => Promise.resolve(null) });
   assertEquals('name' in decode(token.split('.')[1]), false);
+});
+
+Deno.test('the database error mapping: only no error is a yes, only the two known codes refuse, all else throws', () => {
+  assertEquals(joinCheckFromError(null), 'ok');
+  assertEquals(joinCheckFromError(undefined), 'ok');
+  assertEquals(joinCheckFromError({ code: '42501' }), 'refused');
+  assertEquals(joinCheckFromError({ code: '55000' }), 'refused');
+  for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }]) {
+    let threw = false;
+    try {
+      joinCheckFromError(err);
+    } catch {
+      threw = true;
+    }
+    assertEquals(threw, true);
+  }
+});
+
+Deno.test('a display name that is only spaces gives no name claim; a padded one is trimmed', async () => {
+  const blank = await success({ getDisplayName: () => Promise.resolve('   ') });
+  assertEquals('name' in decode(blank.token.split('.')[1]), false);
+  const padded = await success({ getDisplayName: () => Promise.resolve('  Alice Test ') });
+  assertEquals(decode(padded.token.split('.')[1]).name, 'Alice Test');
+});
+
+Deno.test('a body declared larger than 1024 bytes -> 400, database not asked', async () => {
+  let asked = 0;
+  const d = deps({ checkJoin: () => { asked++; return Promise.resolve('ok'); } });
+  const big = new Request('https://x.test/functions/v1/call-pass', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer alice-jwt', 'Content-Length': '1025' },
+    body: JSON.stringify({ conversationId: CONV }),
+  });
+  assertEquals((await handleCallPass(big, d)).status, 400);
+  // A streamed body declares no length; it is read only up to the cap and then refused.
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (let i = 0; i < 4; i++) c.enqueue(new Uint8Array(512).fill(97));
+      c.close();
+    },
+  });
+  const streamed = new Request('https://x.test/functions/v1/call-pass', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer alice-jwt' },
+    body: stream,
+    // deno-lint-ignore no-explicit-any
+    duplex: 'half' as any,
+  } as RequestInit);
+  assertEquals(streamed.headers.get('content-length'), null);
+  assertEquals((await handleCallPass(streamed, d)).status, 400);
+  assertEquals(asked, 0);
 });
 
 Deno.test('signed out: no header, bad token -> 401, no pass, and the database is never asked', async () => {
@@ -191,6 +243,14 @@ Deno.test('the pass and the secret are never logged', async () => {
     const all = lines.join('\n');
     assertFalse(all.includes(token));
     assertFalse(all.includes(SECRET));
+    // A failure must leave a trace that says which step failed, and nothing from the error's message.
+    const before = lines.length;
+    const boom = Object.assign(new Error(`secret-bearing ${SECRET}`), { name: 'ProfileReadError' });
+    const res = await handleCallPass(post({ conversationId: CONV }), deps({ getDisplayName: () => Promise.reject(boom) }));
+    assertEquals(res.status, 500);
+    const added = lines.slice(before).join('\n');
+    assert(added.includes('[call-pass] failed: ProfileReadError'));
+    assertFalse(added.includes(SECRET));
   } finally {
     Object.assign(console, saved);
   }

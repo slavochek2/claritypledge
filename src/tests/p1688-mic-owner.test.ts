@@ -10,17 +10,20 @@ interface FakeTrack {
   stop: () => void;
   clone?: () => FakeTrack;
   isClone: boolean;
+  enabled: boolean;
 }
 
-function makeTrack(opts: { clonable?: boolean; isClone?: boolean } = {}): FakeTrack {
+function makeTrack(opts: { clonable?: boolean; isClone?: boolean; enabled?: boolean } = {}): FakeTrack {
   const track: FakeTrack = {
     readyState: 'live',
     isClone: opts.isClone ?? false,
+    enabled: opts.enabled ?? true,
     stop() {
       track.readyState = 'ended';
     },
   };
-  if (opts.clonable !== false) track.clone = () => makeTrack({ isClone: true });
+  // Like the browser, a copy inherits the on/off state of the track it was made from.
+  if (opts.clonable !== false) track.clone = () => makeTrack({ isClone: true, enabled: track.enabled });
   return track;
 }
 
@@ -116,10 +119,59 @@ describe('P1688 mic owner', () => {
     expect(asTracks(stream)).toHaveLength(1);
   });
 
+  it('a second caller waiting on an opening that fails opens the device itself and does not get the first error', async () => {
+    const denied = new Error('NotAllowedError');
+    let fail!: (e: Error) => void;
+    getUserMedia.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const a = acquireMic();
+    const b = acquireMic();
+    await Promise.resolve();
+    fail(denied);
+    await expect(a).rejects.toBe(denied);
+    const sb = await b;
+    expect(asTracks(sb)[0].isClone).toBe(false);
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('a second caller whose opener stops the stream at once still ends up with a live track of its own', async () => {
+    let release!: (s: FakeStream) => void;
+    getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    // The first caller abandons: it stops what it was given in the same turn it receives it.
+    const a = acquireMic().then((s) => { asTracks(s)[0].stop(); return s; });
+    const b = acquireMic();
+    await Promise.resolve();
+    release(new FakeStream([makeTrack()]));
+    const sa = await a;
+    const sb = await b;
+    // Either order is correct: a copy taken before the opener stopped stays live (copies are
+    // independent), and a look after the stop finds nothing live and opens the device again.
+    expect(asTracks(sa)[0].readyState).toBe('ended');
+    expect(asTracks(sb)[0].readyState).toBe('live');
+    expect(asTracks(sb)[0]).not.toBe(asTracks(sa)[0]);
+  });
+
   it('a live track without a clone function is not shared', async () => {
     getUserMedia.mockResolvedValueOnce(new FakeStream([makeTrack({ clonable: false })]));
     await acquireMic();
     await acquireMic();
     expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('a copy starts switched on even when the track it was copied from is muted', async () => {
+    const first = await acquireMic();
+    asTracks(first)[0].enabled = false;
+    const second = await acquireMic();
+    expect(asTracks(second)[0].enabled).toBe(true);
+    expect(asTracks(first)[0].enabled).toBe(false);
+  });
+
+  it('stopped copies are forgotten even while an earlier track stays live', async () => {
+    const first = await acquireMic();
+    for (let i = 0; i < 3; i++) asTracks(await acquireMic())[0].stop();
+    // A fourth copy must come from the still-live first track, with no new opening.
+    const again = await acquireMic();
+    expect(asTracks(again)[0].isClone).toBe(true);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(asTracks(first)[0].readyState).toBe('live');
   });
 });
