@@ -1,0 +1,74 @@
+/**
+ * @file mic-owner.ts
+ * @description P1688: one microphone opening per tab. Room capture and a call both take their
+ * audio here, so whichever starts first opens the device and the other gets a copy of the same
+ * track instead of opening it a second time (on phones a second opening can silence the first).
+ *
+ * The contract rests on how the browser treats copies: a track made with `clone()` shares the
+ * source, and the source is released only when EVERY track on it has been stopped. So each
+ * consumer keeps stopping its own tracks exactly as it did before, and neither can end the
+ * other's audio. Nothing here counts references; it only remembers which tracks are still live so
+ * the next caller has something to copy.
+ *
+ * With one consumer this is the same `getUserMedia({ audio: true })` room capture always made,
+ * and the stream handed back is the one the browser returned.
+ */
+
+/** Tracks handed out that may still be live. Stopped ones are dropped on the next acquire. */
+const handedOut = new Set<MediaStreamTrack>();
+
+/** The device being opened right now, so two starts in the same moment share one opening. */
+let opening: Promise<MediaStream> | null = null;
+
+function liveTrack(): MediaStreamTrack | null {
+  for (const track of handedOut) {
+    // A track that cannot be copied cannot be shared: forget it and let the caller open the
+    // device, which is what happened before this module existed.
+    if (track.readyState === 'live' && typeof track.clone === 'function') return track;
+    handedOut.delete(track);
+  }
+  return null;
+}
+
+function copyOf(track: MediaStreamTrack): MediaStream {
+  const copy = track.clone();
+  handedOut.add(copy);
+  return new MediaStream([copy]);
+}
+
+/**
+ * Returns an audio stream the caller owns: stop its tracks when done, as with `getUserMedia`.
+ * Rejects exactly as `getUserMedia` does (permission refused, no device).
+ */
+export async function acquireMic(): Promise<MediaStream> {
+  // At most three passes: copy a live track, or wait for an opening in flight and look again
+  // (its owner may have abandoned and stopped it), or open the device ourselves.
+  for (;;) {
+    const live = liveTrack();
+    if (live) return copyOf(live);
+    if (!opening) break;
+    try {
+      await opening;
+    } catch {
+      // The other caller's opening failed; it reports that itself. Fall through and try our own.
+    }
+  }
+  // Plain { audio: true }, never a stored deviceId (see room-capture-context: a stale id fails
+  // after an unplug, and the OS default is what we want).
+  const mine = navigator.mediaDevices.getUserMedia({ audio: true });
+  opening = mine;
+  try {
+    const stream = await mine;
+    // getTracks, as room capture uses: the request is audio-only, so every track is the microphone.
+    for (const track of stream.getTracks()) handedOut.add(track);
+    return stream;
+  } finally {
+    if (opening === mine) opening = null;
+  }
+}
+
+/** Test seam: forget every track. Never called by product code. */
+export function resetMicOwnerForTests(): void {
+  handedOut.clear();
+  opening = null;
+}

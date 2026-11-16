@@ -29,6 +29,7 @@
  * No client ends a room for anyone else: End calls end_transcribe_room_capture for THIS
  * person only. The pure state machine, predicates and lock live in room-capture-core.ts.
  */
+import { acquireMic } from '@/lib/audio/mic-owner';
 import {
   createContext,
   useCallback,
@@ -441,7 +442,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     // Plain { audio: true }, never a stored deviceId: after a USB-C mic is unplugged its id is
     // stale, and the OS default (the built-in mic, or the next plugged-in one) is what we want.
     const gen = genRef.current;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // P1688: through the tab's one microphone owner, so a call in the same tab shares this opening.
+    const stream = await acquireMic();
     if (genRef.current !== gen || h.stream) {
       // The capture ended (Stop, sign-out, a hard stop) while the mic was being opened — or a
       // concurrent start already installed a stream. Never install a second one: the first
