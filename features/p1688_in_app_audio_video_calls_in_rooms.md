@@ -263,6 +263,10 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       the verdict is not settled: in that run the phone got no answer in time from the call engine
       or from the test server, so the founder rules whether it is the Criteria 1 fail (tick this,
       failure branch) or a void run (Criteria 1 re-runs). No step-two spec is filed.
+      Later the same day the founder asked for a repeat on Wi-Fi (option b). The repeat was void:
+      capture could not start because the phone got no answer from the test server, with no call
+      joined ("Re-run on Wi-Fi, 2026-11-17"). Still open; the phone's requests to the test server
+      are checked before Criteria 1 runs again.
 
 ## Invariants
 
@@ -595,6 +599,54 @@ which leaves the two known remedies, each needing a revised spec, and (b) ruling
 the phone's link (mobile data with a VPN connected) cannot be separated from the call. Under (b)
 no fail has occurred and Criteria 1 re-runs unchanged from the start, on a network that is
 recorded; the founder approves that re-run before it starts.
+
+**Re-run on Wi-Fi, 2026-11-17: void for Criteria 1. Capture could not start: the phone got no
+answer from the test server, before any call was joined.** The founder switched the phone to
+Wi-Fi and asked for a repeat. That was taken as option (b), and the VPN was switched off at the
+agent's request before the start. The same setup as above, re-checked: call-pass answered 401
+"signed_out" and the made-up name the runtime error; both port forwards set; speakers at 50.
+Read from the phone at the start and every 3 seconds through the run (67 reads, 15:54:36 to
+15:58:08 UTC, the process started 15:54:29): Chrome in front, the default network Wi-Fi, no VPN,
+unchanged throughout.
+
+The progress lines the spec wrote:
+
+- phone reachability: the backend answered from the phone tab and the signed-in page loaded with
+  no failed fetches.
+- capture-first run 1: FAIL, min meter 0.000, a step threw: the capture bar was not visible
+  within 45 seconds of pressing start. Transcript NOT readable within 2 minutes.
+  **Script words found: 0 of 111 (0%)** (derived, as above).
+- capture-first: STOPPED at run 1; not retried. Nothing else ran.
+- traffic: 0 pass requests, 0 joins, 0 participant-minutes; both test users deleted.
+
+The phone's tab logged two errors: "creating the session record timed out after 15000ms" and
+"join failed: The server did not respond". Creating the session record is capture's first
+request: it writes one row to the test server, before capture opens its room. In the
+capture-first order, capture starts before anyone joins the call, and 0 joins and 0 pass
+requests were counted, so no call was involved. "Min meter 0.000" is the proof's starting value
+for a run that ended before its first meter sample. The file that makes the request did not
+change in the rebase.
+
+Checked from the development machine straight after (read-only): the test server answered three
+settings requests and one table read in 0.13 to 0.15 seconds; its health check read the front
+door up, the certificate valid, disk at 20% and the database log at 64 MB. The run's own lock
+line shows this was the only test run on the server ("1 of 3"), as it was for the morning run.
+
+What this shows. Twice today, on two different networks, a request from the phone's browser to
+our test server got no answer within its 15-second limit, after the same tab had reached the same
+server a moment earlier. The second time no call existed, so a call cannot be the cause there.
+The morning run's failure belongs to the same kind (a phone request to our server with no
+answer), with the call engine's timeout on top. So Criteria 1 cannot currently measure what it
+was written to measure: a run can fail on the phone's requests to the test server before the
+call and capture meet. Where those requests are lost (the phone's browser, its network path, or
+the server for this one client) is not known. The earlier diagnosis on the same day, with capture
+alone, completed with no such failure, so it does not happen every time.
+
+Not a Criteria 1 result, and nothing is built. The founder decides the next step. The candidate
+is a connection check, which is not a proof run: the phone tab sends a small request to the test
+server every few seconds for about 10 minutes, with no call and no capture, and records each
+answer time and failure. If requests hang there too, Criteria 1 waits until that is fixed. If
+they do not, Criteria 1 re-runs.
 
 ## Carried to step two
 
