@@ -1,0 +1,355 @@
+/**
+ * @file use-call.ts
+ * @description P1688: one call's state machine, behind one hook.
+ *
+ * idle -> joining -> in-call <-> reconnecting -> leaving -> idle | failed(reason).
+ *
+ * Microphone: `acquireMic()` hands this call a stream it owns. The call publishes a CLONE of that
+ * track, never the original, and the engine is told NOT to stop local tracks on unpublish. The call
+ * stops its own clone and its own stream on leave, so room capture's copy is never touched.
+ * Mute uses the engine's own mute on the published track: for a track the caller supplied, the
+ * engine only sets `enabled` on that same clone (it never stops or re-acquires it; see the engine
+ * source lines quoted in the P1688 report). No audio-processing option is set anywhere: echo
+ * cancelling stays at the browser default.
+ *
+ * Every await re-checks a generation counter, as room capture does: a leave, an unmount or a newer
+ * join during any wait ends that attempt and releases what it opened. Every attempt owns exactly one
+ * teardown, so a late finisher can only ever touch its own attempt.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LogLevel, Room, LocalAudioTrack, Track, setLogLevel } from 'livekit-client';
+import { acquireMic } from '@/lib/audio/mic-owner';
+import { requestCallPass } from './call-pass';
+import {
+  CALL_MAX_MS,
+  CALL_ROOM_OPTIONS,
+  HIDDEN_MAX_MS,
+  callConnectOptions,
+  tilesOf,
+  type CallFailure,
+  type CallStatus,
+  type CallTile,
+  type UseCall,
+  type UseCallDeps,
+  type UseCallOptions,
+} from './call-engine';
+import { startCallLimits, wireRoomEvents } from './call-join';
+import { reacquireMicSteps } from './call-mic';
+import { emptySession, releaseCamera, releaseLate, releaseSession, type Session } from './call-session';
+
+export {
+  CALL_MAX_MS,
+  HIDDEN_MAX_MS,
+  RELEASE_TIMEOUT_MS,
+  RECONNECT_MAX_ATTEMPTS,
+  RECONNECT_MAX_TOTAL_MS,
+  callReconnectPolicy,
+  CALL_ROOM_OPTIONS,
+  callConnectOptions,
+} from './call-engine';
+export type { CallFailure, CallStatus, CallTile, CallRoom, UseCallDeps, UseCallOptions, UseCall } from './call-engine';
+
+// The engine's debug lines can carry connection details; keep it to warnings and errors.
+setLogLevel(LogLevel.warn);
+
+const defaultDeps: UseCallDeps = {
+  requestPass: (id, signal) => requestCallPass(id, { signal }),
+  acquireMic,
+  openCamera: () => navigator.mediaDevices.getUserMedia({ video: true }),
+  createRoom: (options) => new Room(options),
+  wrapMicTrack: (track) => new LocalAudioTrack(track, undefined, true),
+};
+
+export function useCall(options: UseCallOptions): UseCall {
+  const { signedIn, maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, forceRelay = false } = options;
+  const depsRef = useRef<UseCallDeps>({ ...defaultDeps });
+  depsRef.current = { ...defaultDeps, ...stripUndefined(options) };
+  const [status, setStatus] = useState<CallStatus>('idle');
+  const [failure, setFailure] = useState<CallFailure | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [cameraPending, setCameraPending] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+  const [micLost, setMicLost] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [tiles, setTiles] = useState<CallTile[]>([]);
+  const gen = useRef(0);
+  const session = useRef<Session>(emptySession());
+  const statusRef = useRef<CallStatus>('idle');
+  const micLostRef = useRef(false);
+  const limits = useRef({ maxCallMs, hiddenMaxMs, forceRelay });
+  limits.current = { maxCallMs, hiddenMaxMs, forceRelay };
+
+  const move = useCallback((next: CallStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
+  const setLost = useCallback((lost: boolean) => {
+    micLostRef.current = lost;
+    setMicLost(lost);
+  }, []);
+
+  const resetFlags = useCallback(() => {
+    setTiles([]);
+    setMuted(false);
+    setCameraOn(false);
+    setCameraPending(false);
+    setCameraError(false);
+    setAudioBlocked(false);
+    setLost(false);
+  }, [setLost]);
+
+  /** Marks the microphone lost when this clone's source ends (unplugged). Never reopens it. */
+  const watchMic = useCallback((s: Session, clone: MediaStreamTrack) => {
+    const onEnded = () => {
+      if (session.current === s && s.clone === clone && !s.ending) setLost(true);
+    };
+    clone.addEventListener('ended', onEnded);
+    s.detach.push(() => clone.removeEventListener('ended', onEnded));
+  }, [setLost]);
+
+  /**
+   * Ends the current attempt and lands on `to`. Reads `leaving` for every kind of end while the
+   * release is in flight. A second end during the release joins the first; only a person's Leave may
+   * change where it lands. A newer attempt (or an unmount) makes the final state writes skip.
+   */
+  const end = useCallback(async (to: 'idle' | CallFailure) => {
+    const s = session.current;
+    if (s.ending) {
+      if (to === 'idle') s.target = 'idle';
+      await s.ending;
+      return;
+    }
+    s.target = to;
+    const myGen = ++gen.current;
+    move('leaving');
+    s.ending = (async () => {
+      await releaseSession(s);
+      if (gen.current !== myGen) return;
+      if (session.current === s) session.current = emptySession();
+      resetFlags();
+      if (s.target === 'idle') {
+        setFailure(null);
+        move('idle');
+      } else {
+        setFailure(s.target);
+        move('failed');
+      }
+    })();
+    await s.ending;
+  }, [move, resetFlags]);
+
+  const join = useCallback(async (conversationId: string) => {
+    if (statusRef.current !== 'idle' && statusRef.current !== 'failed') return;
+    const myGen = ++gen.current;
+    const stale = () => gen.current !== myGen;
+    const mine = emptySession();
+    session.current = mine;
+    const endMine = (to: 'idle' | CallFailure) => {
+      if (session.current === mine) void end(to);
+    };
+    resetFlags();
+    setFailure(null);
+    move('joining');
+    const deps = depsRef.current;
+
+    try {
+      const result = await deps.requestPass(conversationId, mine.abort.signal);
+      if (stale()) return;
+      if (!result.ok) return await end(result.reason);
+
+      let stream: MediaStream;
+      try {
+        stream = await deps.acquireMic();
+      } catch {
+        if (stale()) return;
+        return await end('mic_refused');
+      }
+      mine.micStream = stream;
+      if (stale()) return await releaseLate(mine);
+      const original = stream.getAudioTracks()[0];
+      if (!original) return await end('mic_refused');
+      const clone = original.clone();
+      mine.clone = clone;
+      watchMic(mine, clone);
+
+      // Rule 3: a hidden page opens no connection. The pass request already refuses one, and the microphone
+      // prompt can outlast the page being shown.
+      if (document.visibilityState === 'hidden') return await end('unavailable');
+      const room = deps.createRoom(CALL_ROOM_OPTIONS);
+      mine.room = room;
+      const onPlayback = wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked });
+
+      await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
+      if (stale()) return await releaseLate(mine);
+      await room.localParticipant.publishTrack(clone, { source: Track.Source.Microphone });
+      if (stale()) return await releaseLate(mine);
+
+      startCallLimits(mine, endMine, limits);
+
+      setTiles(tilesOf(room, mine.muted));
+      onPlayback();
+      move('in-call');
+    } catch {
+      // Any throw after the pass (a refused connect, a failed publish, an engine that cannot be created) releases the whole attempt.
+      if (stale()) return await releaseLate(mine);
+      await end('failed');
+    }
+  }, [end, move, resetFlags, watchMic]);
+
+  const leave = useCallback(async () => {
+    const s = session.current;
+    if (statusRef.current === 'idle' && !s.room && !s.micStream) return;
+    await end('idle');
+  }, [end]);
+
+  const toggleMute = useCallback(async () => {
+    const s = session.current;
+    const clone = s.clone;
+    // Not before the first publish: the engine would switch a raw track back on when it wraps it, so a mute chosen
+    // during joining would go out as live audio. The page only offers the control once the call is up.
+    if (!clone || s.ending || (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting')) return;
+    const myGen = gen.current;
+    const track = s.room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+    const target = !s.muted;
+    s.muted = target;
+    try {
+      if (track) await (target ? track.mute() : track.unmute());
+    } catch {
+      // The engine could not say so; the person's choice still holds on the track itself (set below).
+    }
+    // Whatever the engine did, and however many presses landed meanwhile, the clone, the hook state and the
+    // tile all follow the person's LATEST choice (read now, not the one this press started with).
+    if (gen.current !== myGen || session.current !== s || s.ending) return;
+    const latest = s.muted;
+    if (s.clone === clone) clone.enabled = !latest;
+    // A replacement being published follows the person's choice at once, not only when it is promoted.
+    if (s.spare) s.spare.clone.enabled = !latest;
+    setMuted(latest);
+    if (s.room) setTiles(tilesOf(s.room, latest));
+  }, []);
+
+  const toggleCamera = useCallback(async () => {
+    const s = session.current;
+    const room = s.room;
+    if (!room || s.cameraBusy) return;
+    const myGen = gen.current;
+    const live = () => gen.current === myGen && session.current === s;
+    if (s.videoTracks.length > 0) {
+      // Off is a privacy action: it works in any state that has a camera and stops the hardware at once.
+      s.cameraBusy = true;
+      setCameraPending(true);
+      try {
+        await releaseCamera(s, room);
+      } finally {
+        s.cameraBusy = false;
+        if (live()) {
+          setCameraPending(false);
+          setCameraOn(false);
+          setTiles(tilesOf(room, s.muted));
+        }
+      }
+      return;
+    }
+    if (statusRef.current !== 'in-call') return;
+    s.cameraBusy = true;
+    setCameraPending(true);
+    setCameraError(false);
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await depsRef.current.openCamera();
+      } catch {
+        if (live()) setCameraError(true);
+        return;
+      }
+      const track = stream.getVideoTracks()[0];
+      if (!track || !live()) {
+        stream.getTracks().forEach((t) => t.stop());
+        if (!track && live()) setCameraError(true);
+        return;
+      }
+      s.videoTracks.push(track);
+      try {
+        await room.localParticipant.publishTrack(track, { source: Track.Source.Camera });
+      } catch {
+        stream.getTracks().forEach((t) => t.stop());
+        await releaseCamera(s, room);
+        if (live()) setCameraError(true);
+        return;
+      }
+      if (!live()) {
+        await releaseCamera(s, room);
+        return;
+      }
+      setCameraOn(true);
+      setTiles(tilesOf(room, s.muted));
+    } finally {
+      s.cameraBusy = false;
+      if (live()) setCameraPending(false);
+    }
+  }, []);
+
+  const reacquireMic = useCallback(async () => {
+    const s = session.current;
+    const room = s.room;
+    if (!room || s.micBusy || !micLostRef.current) return;
+    if (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting') return;
+    const myGen = gen.current;
+    const live = () => gen.current === myGen && session.current === s;
+    s.micBusy = true;
+    try {
+      await reacquireMicSteps({ s, room, live, depsRef, watchMic, setLost, setMuted, setTiles });
+    } finally {
+      s.micBusy = false;
+    }
+  }, [setLost, watchMic]);
+
+  /** Starts remote audio the browser refused to play. Runs only on the person's press (a browser needs one). */
+  const startAudio = useCallback(async () => {
+    const s = session.current;
+    const room = s.room;
+    if (!room) return;
+    try {
+      await room.startAudio();
+    } catch {
+      // still blocked: the button stays
+    }
+    if (session.current === s) setAudioBlocked(!room.canPlaybackAudio);
+  }, []);
+
+  // Sign-out leaves the call.
+  useEffect(() => {
+    if (!signedIn && statusRef.current !== 'idle') void end('idle');
+  }, [signedIn, end]);
+
+  // Unmount: whatever is open is released, no pending join continues, and the state reads idle so a StrictMode remount starts clean.
+  useEffect(() => {
+    return () => {
+      gen.current += 1;
+      const s = session.current;
+      session.current = emptySession();
+      void releaseSession(s);
+      statusRef.current = 'idle';
+      setStatus('idle');
+      setFailure(null);
+      resetFlags();
+    };
+  }, [resetFlags]);
+
+  return {
+    status, failure, muted, cameraOn, cameraPending, cameraError, micLost, audioBlocked, tiles,
+    join, leave, toggleMute, toggleCamera, reacquireMic, startAudio,
+  };
+}
+
+function stripUndefined(o: UseCallOptions): Partial<UseCallDeps> {
+  const out: Partial<UseCallDeps> = {};
+  if (o.requestPass) out.requestPass = o.requestPass;
+  if (o.acquireMic) out.acquireMic = o.acquireMic;
+  if (o.openCamera) out.openCamera = o.openCamera;
+  if (o.createRoom) out.createRoom = o.createRoom;
+  if (o.wrapMicTrack) out.wrapMicTrack = o.wrapMicTrack;
+  return out;
+}

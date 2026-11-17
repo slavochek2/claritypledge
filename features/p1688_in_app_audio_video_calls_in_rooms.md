@@ -168,8 +168,7 @@ On the development page, using test chats with the switch on.
 - [ ] The call connects with the engine forced onto its relay path (the route a restrictive
       network needs).
 - [ ] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
-- [ ] The phone runs in Decision Criteria 1, 3 and 4 are done and their results are written into
-      this spec.
+- [ ] Decision Criteria 1, 3 and 4 are run and their results are written into this spec.
 - [ ] A signed-in member's direct attempt to switch calls on for a chat is refused by the
       database.
 - [ ] No pass is given to: a signed-out caller; a signed-in person who is not in the chat; a
@@ -270,16 +269,17 @@ notes); unmarked claims rest on the research pass alone.
 
 ## Cost Budget
 
-Service: LiveKit Cloud, Build plan. Read 2026-11-16 from the vendor's pricing and quota pages:
+Service: LiveKit Cloud, Build plan. Read 2026-11-16 from the vendor's pricing and quota pages
+(re-read on 2026-11-17 for the registry row, same figures):
 5,000 WebRTC participant-minutes a month, 100 concurrent connections, 50 GB downstream data, hard
 cap (new requests fail, no overage), shared across all free projects on one account.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests (Supabase) | `1 pass request per join x (1 function call + 1 database call) = 2`; a failed request retries at most 2 more times: worst case `3 x 2 = 6` | `0`: the engine renews passes for connected people, the function is not called again | Unit tests: `0`, the function's database and the engine are stand-ins. Function test against the test project: `5 refusal cases + 1 success = 6 function calls + 6 database calls`, signed in as existing seeded test accounts, `0` users created or deleted |
-| Egress (bytes) | `about 1 KB per pass response` | `0` from Supabase | `6 x 1 KB = 6 KB` |
-| Log lines | `1 per pass request`, `+1` on a refusal | `0` | `6 + 5 refusals = 11` |
-| Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Automated runs: `0` (stand-in). Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
+| Requests (Supabase) | `1 pass request per join x (1 function call + 1 database call) = 2`; a failed request retries at most 2 more times: worst case `3 x 2 = 6` | `0`: the engine renews passes for connected people, the function is not called again | Unit tests: `0`, the function's database and the engine are stand-ins. Function test against the test project (`e2e/integration/p1688-call-pass.spec.ts`): `10 pass requests x (1 function call + 1 database call) = 20`, plus `3` users created and deleted, `1` organisation, `2` memberships, `3` sign-ins and about `9` cleanup requests. Browser proof (`e2e/p1688-calls.spec.ts`, opt-in, runs only with `P1688_LIVE=1`), measured: `20 joins x 1 pass request x 2 = 40`, plus `3` users created and deleted, `1` organisation, `3` memberships, `2` transcripts started |
+| Egress (bytes) | `about 1 KB per pass response` | `0` from Supabase | Function test `10 x 1 KB = 10 KB`; browser proof `20 x 1 KB = 20 KB` |
+| Log lines | `1 per pass request`, `+1` on a refusal or an error | `0` | Function test `10 + 7 refusals = 17`; browser proof `20` |
+| Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
 
 Transcription during the proof uses the room's existing capture and its existing budget-capped
 key: `36 + 4 + 3 = 43 minutes of audio` in total, inside what capture already spends in ordinary
@@ -288,17 +288,18 @@ testing; nothing new is added to that path.
 Downstream data, phone proof: assuming 2 megabits a second of video per receiving person,
 `58 min x 15 MB = about 0.9 GB` of 50 GB.
 
-1. **Fits the plan limit today?** `monthly participant-minutes = proof (58) + build-time manual
-   testing (people x minutes, read from the account's usage page) + other projects on the account
-   (same page)`, against 5,000. Fits provided that page shows the account is otherwise unused;
-   Done-When 2 confirms it.
-2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`.
+1. **Fits the plan limit today?** `monthly participant-minutes = phone proof (58) + browser proof
+   runs per month x 2.6 + build-time manual testing (people x minutes, read from the account's
+   usage page) + other projects on the account (same page)`, against 5,000. Fits provided that
+   page shows the account is otherwise unused; Done-When 2 confirms it.
+2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`, and `100 browser proof runs x 2.6 = 260`.
 3. **Upgrade if a later step does not fit:** Ship plan, $50 a month, 150,000 participant-minutes.
 
 **Rule 2:** two local timers, neither making a request: the 30-minute and hidden-page limits
 above, which exist to bound engine minutes. **Rule 3:** a hidden development page leaves the call
 after 2 minutes; the standing exception a live call needs is carried to step two. **Rule 4:** Done-When 3.
-**Rule 6:** counted above; automated tests spend no engine minutes.
+**Rule 6:** counted above. Tests run by default spend no engine minutes. The browser proof spends
+about 2.6 per run and starts two real transcripts, so it never runs unless asked for by name.
 
 ## Pre-deploy Checklist
 
@@ -323,6 +324,44 @@ Nothing below runs until the proof has passed; a failed proof ships nothing to t
 - [ ] Sentry shows no new error type from the pass function or room capture in the first 10
       minutes. Any new one is reported before anything else is done.
 
+## Proof results so far
+
+**Desktop Chromium against the real engine (2026-11-16): passes.** `e2e/p1688-calls.spec.ts`, run
+by the main session, 10 tests, all passed (the first is a page-load smoke check, the last takes
+screenshots): two and three people join and receive each other's audio (inbound audio energy
+measured, and required to grow after each change); mute and camera work and the camera hardware is
+released; with the relay box ticked the selected route is a relay on both sides; with capture
+started first, capture keeps recording and its meter keeps moving after the person leaves the call;
+with the call started first, the other person keeps hearing them while capture starts and stops.
+The stand-in voice is a steady tone, not speech.
+
+**Real Android phone (Samsung SM-S938B, Android 17, Chrome 157), 2026-11-16 and 17: INCONCLUSIVE.**
+Three attempts, none completed, so Decision Criteria 1 is neither passed nor failed:
+
+1. Void. The phone was on mobile data with Wi-Fi off and could not resolve the test server's
+   name; no call was joined.
+2. One run of the capture-first order ran and failed its check as written, and the stop rule ended
+   the attempt. Observed: the phone's capture level meter stayed above zero throughout (minimum 4);
+   the other participant's incoming audio from the phone did not grow between the 29 s and 44 s
+   samples; in the same run four transcript slices from the phone timed out and ending the
+   capture got no answer. No transcript text appeared. The slice timeouts were seen with the call
+   connected; whether the call contributed is not known, because no call-off run on the phone
+   exists yet. This run is not counted as a Decision Criteria 1 fail: its cause is not isolated
+   (below), and the founder's ruling for this work is that the Android proof is inconclusive
+   (three attempts, none of which completed the full pre-registered protocol).
+3. Void. A diagnosis (call alone; transcript alone; both, with a steady tone and per-sample
+   packet counts) stopped before any run because the phone's browser got no answer from the test
+   server.
+
+What is not established: whether attempt 2's stalled audio was the phone's link to the test
+server, the phone sleeping (its screen timeout was noted as 60 seconds in the earlier session and
+has not been re-read; a sleeping page silences the microphone, which does not fit a capture meter
+whose sampled level never read zero in that run), a quiet moment in the spoken script, or a real conflict between
+the call and capture. Attempts 1 and 3 were stopped by the phone's connection to the test server
+before the question could be tested; attempt 2's cause is open.
+The diagnosis mode exists in `e2e/p1688-android.spec.ts` (`P1688_ANDROID_DIAG=1`) and has not
+produced a reading yet. Step two must not be specified on the Android result until it has.
+
 ## Carried to step two
 
 Findings from the spec review that hold against the code and belong to the call in the room. Step
@@ -336,7 +375,21 @@ two's spec starts from these and from the proof's results.
 - **Leaving authority behind:** removal from the chat, a block, sign-out elsewhere or the switch
   going off must take a connected person out of the call.
 - **Unattended calls:** two idle people spend minutes indefinitely; a size limit must be enforced
-  by the server.
+  by the server. The development page's two limits (30 minutes, 2 minutes hidden) are browser
+  timers, and a tab the browser has frozen or suspended does not run them, so the duration limit
+  needs a server side too (step-one review, 2026-11-17).
+- **The call panel's controls:** "ask for the microphone again" shows no in-progress state, Leave
+  is a filled primary button beside the transcript bar's own primary, and the camera control does
+  nothing when pressed while the call is reconnecting (step-one review, 2026-11-17). Settled with
+  the panel's design.
+- **Mute while a lost microphone is being replaced.** Not reachable on the development page (the
+  mute control is not shown while the microphone is lost), but open in the call logic: when the
+  replacement goes out as a plain track, the engine waits on its own reconnect state and then
+  switches that track on as it wraps it, so a Mute pressed in that wait can go out live until the
+  publish settles; and the call logic writes the choice to the replacement only after the engine
+  has answered. Step two either keeps mute unavailable during a replacement or always hands the
+  engine an already-wrapped track and writes silence before waiting on the engine (step-one
+  review, 2026-11-17; the engine behaviour was read in the client's source, version 2.23.0).
 - **The transcript bar** sits above the page at a fixed layer; the call panel must not cover it,
   checked at 375 and 320 pixels.
 - **The live site's headers:** the camera is forbidden today and no call host is allowed; whether

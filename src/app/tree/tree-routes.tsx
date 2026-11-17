@@ -48,6 +48,8 @@ const GateFixtureCanvasDraft = lazy(() => import("@/app/tree/_gate/canvas-draft/
 const GateFixturePositionMovement = lazy(() => import("@/app/tree/_gate/position-movement/GateFixture").then(m => ({ default: m.GateFixture })));
 const GateFixtureClarifyThread = lazy(() => import("@/app/tree/_gate/clarify-thread/GateFixture").then(m => ({ default: m.GateFixture })));
 
+const CallProofPage = lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
+
 type LazyRouteComponent = ComponentType<{ children: ReactNode }>;
 
 /*
@@ -132,6 +134,7 @@ function prototypeRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/links-menu" element={<LazyRoute><LinksMenuPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/admin-users" element={<LazyRoute><AdminUsersPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/event-transcription" element={<LazyRoute><EventTranscriptionPrototype /></LazyRoute>} />}
+      {import.meta.env.DEV && <Route path="/tree/calls" element={<LazyRoute><CallProofPage /></LazyRoute>} />}
     </>
   );
 }

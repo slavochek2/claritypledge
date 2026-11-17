@@ -149,6 +149,11 @@ const devPages = [
     label: 'Admin users lookup',
     description: 'Founder-only user search: find a person and open their profile. Mock data only.'
   },
+  {
+    path: '/tree/calls',
+    label: 'P1688: Call proof page',
+    description: 'Join a chat\'s call (audio, camera on request) beside the room\'s transcript bar. Needs sign-in and a chat with calls switched on.'
+  },
 ];
 
 const gateFixtures = [
