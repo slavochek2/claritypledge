@@ -267,6 +267,9 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       also failed the check, before any call: capture could not start because the phone got no
       answer from the test server ("Re-run on Wi-Fi, 2026-11-17"). The stop rule ended it. The
       founder rules on that run too (fail or void); nothing is built meanwhile.
+      Two more attempts on Wi-Fi the same day each passed the first capture-first run and failed a
+      later one: capture's meter read 0 at the same sample ("Third and fourth attempts on Wi-Fi").
+      The fourth had none of the earlier confounds. Still unticked until the founder rules.
 
 ## Invariants
 
@@ -653,6 +656,74 @@ connection check, which is not a proof run: the phone tab sends a small request 
 server every few seconds for about 10 minutes, with no call and no capture, and records each
 answer time and failure. If requests hang there too, Criteria 1 waits until that is fixed. If
 they do not, the founder decides whether Criteria 1 re-runs.
+
+**Third and fourth attempts on Wi-Fi, 2026-11-17: each failed in a later run of the capture-first
+order, at the same sample, with capture's meter at 0. The fourth attempt had none of the day's
+earlier confounds. The founder rules on both.** The founder asked to try again twice, without
+running the connection check first. Both attempts: the phone on Wi-Fi with no VPN, call-pass
+answering 401 "signed_out" before the start, both port forwards set, the development machine's
+speakers at 50 (third attempt) and 56 (fourth; read at the start, set by someone other than the agent). Before the third
+attempt the founder reported that the phone's own volume had been off and was turned up. The
+phone's volume controls what the phone plays, not what its microphone hears, and the second
+participant is muted, so this is recorded but not expected to matter.
+
+Third attempt (started 16:13:38 UTC). The progress lines:
+
+- capture-first run 1: PASS, min meter 4, energy grew at every sample, every sample held.
+  **111 of 111 script words found (100%)** (16 rows, 727 words).
+- capture-first run 2: PASS, min meter 5, every sample held. **111 of 111 (100%)** (19 rows from
+  transcribe_messages and chat_messages, 1334 words; the chat holds a copy of the transcript).
+- capture-first run 3: FAIL, capture meter was 0 at 24 s (sample 5). **87 of 111 (78%)** (2 rows).
+- STOPPED at run 3. The call-first order did not run.
+- phone tab errors (2): "[room-capture] slice 14 failed: TimeoutError: signal timed out" and a
+  resource answered 410.
+
+Chrome was in front with Wi-Fi as the default network and no VPN in all 186 reads (16:13:43 to
+16:23:32 UTC); the phone's screen last turned off at 16:07:54 and on at 16:12:55, both before the
+start. While this attempt ran, the founder locked the development machine's screen ("sorry locked
+monitor"). When, and whether the machine kept speaking while locked, was not recorded.
+
+Fourth attempt (started 16:28:18 UTC; the development machine kept awake, and its lock state read
+with the phone): the progress lines:
+
+- capture-first run 1: PASS, min meter 4, every sample held. **111 of 111 (100%)** (16 rows, 710
+  words).
+- capture-first run 2: FAIL, capture meter was 0 at 24 s (sample 5). **88 of 111 (79%)** (2 rows).
+- STOPPED at run 2. The call-first order did not run.
+- phone tab errors: none.
+
+In all 103 reads (16:28:25 to 16:33:57 UTC): Chrome in front, Wi-Fi the default network, no VPN,
+the development machine unlocked. The phone's screen did not turn off (its last screen-off was
+16:07:54).
+
+The "word errors" figures in the full lines (599 to 1223 for passing runs) count the script looped
+for over three minutes against one copy of it, so they do not measure quality; they belong to
+Criteria 3's single read, which was not run. In a failing run the proof stops capture as soon as
+the failure is seen, so the 2 rows of about 88 words cover only the run's first stretch: they do
+not show whether capture would have recovered.
+
+What was checked about the failure. A pause in the spoken script was ruled out as the cause of
+the zero meter. The script, rendered to a file without playing it, lasts 32 seconds; its longest
+internal pause is 0.39 seconds, and restarting the speech takes about 0.4 seconds. That is less
+than the 1.5 seconds the proof spends on each meter sample. The speech starts before capture,
+and before the 3-minute window come capture's start, two joins and a 4-second check; so sample 5,
+about 24 seconds into the window, falls an estimated 35 seconds or more after the speech started,
+during the second reading rather than at a restart (estimated from the steps, not timed).
+
+What this shows. With the confounds of the earlier attempts absent, the capture-first order failed
+the pre-registered check: in its second run, capture's level meter read 0 throughout one sample
+while the call was connected and the script was playing. Across both attempts, the first run of
+the order passed in full (twice, 3 minutes each, 100% of the script words), and the failures came
+in a later run of the same phone tab, at the same sample (24 seconds into the window), with the
+call still sending audio from the phone (the second participant's received energy grew at each
+check before the failure: right after joining and at about 15 seconds; the proof checks it every
+third sample). That pattern is an observation from two failures, not an established cause: whether
+something left over from an earlier run in the same tab silences capture, or the phone's audio
+does so at random, is not known.
+
+The stop rule applies. Nothing is built and step two is not specified. The founder rules whether
+this is the Criteria 1 fail (the fourth attempt is the clean candidate). Under Decision Criteria
+2, a fail means the step-two design is revised before anything further is built.
 
 ## Carried to step two
 
