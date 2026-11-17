@@ -148,56 +148,117 @@ Pre-registered. Each numbered run is 3 minutes with the screen on and the page i
 
 On the development page, using test chats with the switch on.
 
-- [ ] A person joins a chat's call, allows the microphone, and sees their own tile. No camera
+Ticked on 2026-11-17 only where an automated assertion proves every clause (the one exception,
+two default values read in the code, is named in its line); each tick names its evidence, and
+each open item says what is and is not proven. "Browser proof" is
+`e2e/p1688-calls.spec.ts` and "function test" is `e2e/integration/p1688-call-pass.spec.ts`, both
+run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.ts*`.
+
+- [x] A person joins a chat's call, allows the microphone, and sees their own tile. No camera
       prompt appears on join.
-- [ ] A second member joins the same chat's call and both hear each other.
+      Evidence: browser proof test 2 (own tile; no camera track was opened on join); unit "opens
+      no camera on join".
+- [x] A second member joins the same chat's call and both hear each other.
+      Evidence: browser proof test 3 (inbound audio energy on both sides).
 - [ ] Turning the microphone off and on is seen and heard by the others; with it off, that
       person's transcript keeps arriving.
+      Proven: seen and heard (browser proof test 4: the mute mark, inbound energy under 5% of the
+      unmuted growth while muted, growth again after unmute). Open: no test runs capture while the
+      call is muted and checks that the transcript still arrives; unit tests show only that muting
+      never touches capture's own copy of the track.
 - [ ] Turning the camera on asks for the camera once; turning it off, or leaving, releases the
       camera (every video track has ended, so the browser's camera indicator goes off), and the
       others see the avatar and name.
-- [ ] With three people every person has a tile and the current speaker is marked.
+      Proven: asked once (unit); off and Leave end every video track (browser proof test 5, unit);
+      the others see the avatar (test 5). Open: no test checks that the name is shown.
+- [x] With three people every person has a tile and the current speaker is marked.
+      Evidence: browser proof test 7 (three tiles, and a speaking mark on a remote tile, on each
+      of the three pages).
 - [ ] Capture first, then join and leave the call: the level meter keeps moving and the transcript
       keeps arriving (desktop Chrome, automated with stand-in devices).
-- [ ] Call first, then start and stop capture: the others keep hearing the person throughout.
+      Proven: the meter moves before, during and after the call, and capture still holds a live
+      microphone track after the call is left (browser proof test 8). Open: nothing asserts the
+      transcript itself (text or a stored row); the stand-in voice is a tone.
+- [x] Call first, then start and stop capture: the others keep hearing the person throughout.
+      Evidence: browser proof test 9 (inbound energy keeps growing after capture starts and after
+      it stops; sampled at those two points).
 - [ ] Pausing capture during a call does not mute the person in the call.
+      Open: no test pauses capture during a call.
 - [ ] Refusing the microphone shows a message and leaves a running capture untouched.
+      Proven: the refusal shows its message (unit, page test). Open: no test refuses the
+      microphone while capture is running.
 - [ ] When the microphone is unplugged during a call with capture running, both say it is lost and
       neither reopens it without the person asking.
+      Proven separately: the call says the microphone is lost and reopens it only on the person's
+      press (unit); capture, at the moment of an unplug, tries the default input once and says it
+      switched, says the microphone is lost only when that fails, and from then on returns only on
+      the person's press (the P1388 suite). Open: no test has both running, and the criterion's
+      "neither reopens" does not describe capture's one try at the default input. The choice is
+      in "Carried to step two".
 - [ ] Signing out ends the call and releases the camera and the microphone.
-- [ ] The call connects with the engine forced onto its relay path (the route a restrictive
+      Proven: signing out ends the call, ends the microphone track and disconnects (unit). Open:
+      not asserted with the camera on (it shares the Leave path, which is tested with the camera
+      on).
+- [x] The call connects with the engine forced onto its relay path (the route a restrictive
       network needs).
+      Evidence: browser proof test 6 (the selected route is a relay on both sides, and each still
+      hears the other).
 - [ ] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
+      Open: not run (needs two networks and a second device).
 - [ ] Decision Criteria 1, 3 and 4 are run and their results are written into this spec.
-- [ ] A signed-in member's direct attempt to switch calls on for a chat is refused by the
+      Open: criteria 1 is inconclusive on Android, and 3 and 4 have not been run (see "Proof
+      results so far").
+- [x] A signed-in member's direct attempt to switch calls on for a chat is refused by the
       database.
-- [ ] No pass is given to: a signed-out caller; a signed-in person who is not in the chat; a
+      Evidence: function test 3 (the update changes nothing, and the stored value is still off).
+- [x] No pass is given to: a signed-out caller; a signed-in person who is not in the chat; a
       member the chat has blocked; a member of a chat whose switch is off; any caller when the
       database check errors.
-- [ ] A decoded pass shows the caller's own user id, the display name held in the database (a
+      Evidence: function tests 0a, 0a2, 1, 2, 4b and 7 against the deployed function; the
+      database-error case by the function's own unit test, with a stand-in database.
+- [x] A decoded pass shows the caller's own user id, the display name held in the database (a
       name sent in the request is ignored), a call name derived from the environment and the chat
       id, a lifetime of at most 5 minutes, publishing limited to microphone and camera, and no
       administration, recording, screen-sharing or data permission.
-- [ ] A person is taken out of the call after 30 minutes, and after 2 minutes with the page
+      Evidence: function tests 4 and 5 (the decoded claims of a pass from the deployed function);
+      the function's unit test asserts the exact set of grants.
+- [x] A person is taken out of the call after 30 minutes, and after 2 minutes with the page
       hidden (tested with the limits shortened).
+      Evidence: unit tests with each limit shortened. The default values (30 minutes, 2 minutes)
+      are constants in `src/lib/calls/call-engine.ts`, read there and not asserted by a test.
 - [ ] Starting capture during a call and abandoning the start, then leaving the call, leaves no
       microphone open.
-- [ ] Every existing room-capture test passes unchanged.
+      Open: no test runs this sequence end to end; its parts are tested separately (an abandoned
+      capture start, a call left while its microphone is opening).
+- [x] Every existing room-capture test passes unchanged.
+      Evidence: the capture suites (524 tests) pass on the rebased branch, and no test file
+      outside this spec's own is changed on it.
 
 ## Done-When
 
-- [ ] 1. `docs/technical/metered-services.md` has a registry row for the call engine, read from
+- [x] 1. `docs/technical/metered-services.md` has a registry row for the call engine, read from
       the vendor's pricing and quota pages and dated, including the downstream-data limit.
-- [ ] 2. The engine account's own usage page shows what else has been spent this month, and the
+      Evidence: two rows dated 2026-11-17, each figure checked against the page's own text.
+- [x] 2. The engine account's own usage page shows what else has been spent this month, and the
       Cost Budget verdict below is confirmed or corrected against it.
-- [ ] 3. A test exhausts the pass request's retries and asserts the request count (at most 3
+      Evidence: read on 2026-11-17; the verdict is confirmed; the reading is kept privately.
+- [x] 3. A test exhausts the pass request's retries and asserts the request count (at most 3
       attempts, with backoff and jitter between them); the engine's reconnect is configured with a stated attempt count and total time,
       and a test exhausts those too.
-- [ ] 4. The engine's client libraries are pinned to exact versions.
-- [ ] 5. The engine choice (R3) and the proof-first split (R5) are recorded in `docs/decisions.md`.
+      Evidence: unit "exhausts exactly 3 attempts on 5xx, with backoff and jitter between them";
+      unit "passes the bounded reconnect policy to the engine and the policy exhausts" (5 attempts
+      or 30 seconds).
+- [x] 4. The engine's client libraries are pinned to exact versions.
+      Evidence: `livekit-client` at exactly 2.23.0; the function makes passes without an engine
+      library.
+- [x] 5. The engine choice (R3) and the proof-first split (R5) are recorded in `docs/decisions.md`.
+      Evidence: decisions.md 2026-11-17 [product] "In-app calls run on a rented open-source
+      engine, and the proof on real phones comes before the call button".
 - [ ] 6. The proof ended one of two ways, and the matching record exists: it passed and the
       step-two spec is filed with "Carried to step two" and the results; or it failed and the stop
       report (Decision Criteria 2) is with the founder.
+      Open: neither. Desktop passes; Android is inconclusive, so no step-two spec is filed and
+      there is no failure to report.
 
 ## Invariants
 
@@ -207,9 +268,10 @@ On the development page, using test chats with the switch on.
 - **Neither consumer ends or silences the other.** Leaving or muting the call never stops or
   silences the track capture records; stopping or pausing capture never drops the person from the
   call.
-- **Capture's existing rules hold:** it re-checks the world after every wait, never reopens a lost
-  microphone on its own (decisions.md 2026-10-02 [technical], P1388), and never runs where its bar
-  is hidden (P1307 D13).
+- **Capture's existing rules hold:** it re-checks the world after every wait; at an unplug it
+  tries the default input once, and once it has said the microphone is lost it never reopens it
+  on its own (decisions.md 2026-10-02 [technical], P1388); and it never runs where its bar is
+  hidden (P1307 D13).
 - **Who may join is decided in the database,** by the rule that decides who may post plus the
   chat's switch. No copy of either in the function or the client.
 - **The function takes a chat id only** and derives everything else. It fails closed.
@@ -279,7 +341,7 @@ cap (new requests fail, no overage), shared across all free projects on one acco
 | Requests (Supabase) | `1 pass request per join x (1 function call + 1 database call) = 2`; a failed request retries at most 2 more times: worst case `3 x 2 = 6` | `0`: the engine renews passes for connected people, the function is not called again | Unit tests: `0`, the function's database and the engine are stand-ins. Function test against the test project (`e2e/integration/p1688-call-pass.spec.ts`): `10 pass requests x (1 function call + 1 database call) = 20`, plus `3` users created and deleted, `1` organisation, `2` memberships, `3` sign-ins and about `9` cleanup requests. Browser proof (`e2e/p1688-calls.spec.ts`, opt-in, runs only with `P1688_LIVE=1`), measured: `20 joins x 1 pass request x 2 = 40`, plus `3` users created and deleted, `1` organisation, `3` memberships, `2` transcripts started |
 | Egress (bytes) | `about 1 KB per pass response` | `0` from Supabase | Function test `10 x 1 KB = 10 KB`; browser proof `20 x 1 KB = 20 KB` |
 | Log lines | `1 per pass request`, `+1` on a refusal or an error | `0` | Function test `10 + 7 refusals = 17`; browser proof `20` |
-| Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
+| Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Re-measured on 2026-11-17 with the mute case also measuring silence: `2.15` counted, so `2.15 + 20 x 4 s = about 3.5` per run. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
 
 Transcription during the proof uses the room's existing capture and its existing budget-capped
 key: `36 + 4 + 3 = 43 minutes of audio` in total, inside what capture already spends in ordinary
@@ -289,17 +351,18 @@ Downstream data, phone proof: assuming 2 megabits a second of video per receivin
 `58 min x 15 MB = about 0.9 GB` of 50 GB.
 
 1. **Fits the plan limit today?** `monthly participant-minutes = phone proof (58) + browser proof
-   runs per month x 2.6 + build-time manual testing (people x minutes, read from the account's
+   runs per month x 3.5 + build-time manual testing (people x minutes, read from the account's
    usage page) + other projects on the account (same page)`, against 5,000. Fits provided that
-   page shows the account is otherwise unused; Done-When 2 confirms it.
-2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`, and `100 browser proof runs x 2.6 = 260`.
+   page shows the account is otherwise unused. Checked against the private account reading on
+   2026-11-17 (Done-When 2): the verdict is confirmed.
+2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`, and `100 browser proof runs x 3.5 = 350`.
 3. **Upgrade if a later step does not fit:** Ship plan, $50 a month, 150,000 participant-minutes.
 
 **Rule 2:** two local timers, neither making a request: the 30-minute and hidden-page limits
 above, which exist to bound engine minutes. **Rule 3:** a hidden development page leaves the call
 after 2 minutes; the standing exception a live call needs is carried to step two. **Rule 4:** Done-When 3.
 **Rule 6:** counted above. Tests run by default spend no engine minutes. The browser proof spends
-about 2.6 per run and starts two real transcripts, so it never runs unless asked for by name.
+about 3.5 per run and starts two real transcripts, so it never runs unless asked for by name.
 
 ## Pre-deploy Checklist
 
@@ -335,6 +398,16 @@ started first, capture keeps recording and its meter keeps moving after the pers
 with the call started first, the other person keeps hearing them while capture starts and stops.
 The stand-in voice is a steady tone, not speech.
 
+**Re-run on 2026-11-17: passes.** After the call logic was split into modules and the review fixes
+were applied, on the branch rebased onto main, with the function redeployed from it and the run's
+own check confirming that the server's functions match the branch: the same 10 tests, all passed,
+none flaky; relay on both sides; 20 joins and 2.15 participant-minutes counted. The mute case now
+also measures silence: while one person is muted, the other's inbound audio energy grows by less
+than 5% of its unmuted growth over an equal window. The function test
+(`e2e/integration/p1688-call-pass.spec.ts`), same day: 11 tests, all passed. The function's own
+unit tests: 17 passed. Unit tests of the call logic and page: 139 passed; the room-capture suites:
+524 passed, with no capture test file changed on this branch.
+
 **Real Android phone (Samsung SM-S938B, Android 17, Chrome 157), 2026-11-16 and 17: INCONCLUSIVE.**
 Three attempts, none completed, so Decision Criteria 1 is neither passed nor failed:
 
@@ -361,6 +434,31 @@ the call and capture. Attempts 1 and 3 were stopped by the phone's connection to
 before the question could be tested; attempt 2's cause is open.
 The diagnosis mode exists in `e2e/p1688-android.spec.ts` (`P1688_ANDROID_DIAG=1`) and has not
 produced a reading yet. Step two must not be specified on the Android result until it has.
+
+**A later session on 2026-11-17: no phone run.** The development machine saw no phone on USB
+during that session, so nothing was run and the result above stands as inconclusive. Three things
+were established without the phone:
+
+- During that session's probes the test server answered the development machine in about a
+  quarter of a second with a valid certificate, and its name resolved on seven resolvers (the
+  machine's own and six public ones, filtering ones included). That does not isolate the earlier
+  failures: what stopped the phone's browser in attempts 1 and 3 remains unread (the server at
+  that moment, the phone's name lookup, a data-saving or private-DNS setting and the network it
+  was on are all unchecked). The next attempt starts by loading the test server from a tab on the
+  phone, by name and by bare address, and reading the browser's own error code.
+- The function that hands out passes had been removed from the test server by another checkout's
+  deploy; a join then fails after three pass requests. It was present during attempt 2 (that run
+  joined a call) and is redeployed now. Before a phone attempt, confirm it answers: a request
+  carrying the public key gets the function's own "signed_out", while a missing function gets a
+  runtime error.
+- The proof's own verdict was tightened in review and none of the tightened form has run on a
+  phone: each order needs 3 of 3 passing runs, a run with no readable transcript fails, a failed
+  order stops the rest, and the criteria-3 case fails when either reading is missing. The share of
+  script words that makes a transcript "hold the words spoken" has no pre-registered number: the
+  proof prints it per run and the founder judges it. One departure from the pre-registered
+  protocol has to be put right before criteria 3 is run: the script the proof speaks is 111
+  words, where Decision Criteria 3 names a 100-word script and gives its limits as absolute
+  counts. The script is cut to 100 words first; the criterion is not restated to fit.
 
 ## Carried to step two
 
@@ -404,6 +502,12 @@ two's spec starts from these and from the proof's results.
   consent rule (decisions.md 2026-10-02 [product], P1388) rests on a visible clip-on microphone,
   which a remote caller cannot see. Recommended: the call panel shows everyone when anyone in the
   call is transcribing. Criteria 4 measures how much actually bleeds.
+- `[FOUNDER DECISION]` An unplugged microphone with a call and capture both running. Capture
+  tries the default input once and carries on, saying it switched; the call says the microphone
+  is lost and waits for a press. The unplug criterion in this spec says "neither reopens it
+  without the person asking". Either capture stops trying the default input while a call is
+  running, or the criterion is restated to what capture does; there is no test of the two
+  together yet.
 - `[FOUNDER DECISION]` Metered-services rule 3 says a hidden tab makes no requests. A call must
   stay connected while its tab is hidden. This needs a stated exception, with what a hidden tab may
   and may not do.
