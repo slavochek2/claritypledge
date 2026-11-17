@@ -758,6 +758,53 @@ both failures of this shape came in a later run in the same phone tab, never in 
 diagnosis shows that something an earlier run leaves behind silences capture, the remedy is a
 fix inside the current design, and the founder decides whether that counts as the revised design.
 
+**Tab diagnosis, 2026-11-17: 6 of 6 cycles held, in a reused tab and in new tabs alike. No
+leftover-state effect was seen. One sample read a zero, and capture kept hearing through it.**
+`P1688_ANDROID_TABS=1`, started 17:07:43 UTC, 22.9 minutes, the test passed. A first start of the
+same mode was stopped by the agent after its first cycle to fix review findings (its S1 was clean
+too); its users were removed by its own cleanup. Conditions, read every 3 seconds in all 436 reads
+(17:07:50 to 17:31:09 UTC): Chrome in front, Wi-Fi the default network, no VPN, the development
+machine unlocked; speakers at 50; the phone tab logged no errors. Each cycle: capture first, then
+the call, 3 minutes sampled every 5 seconds (meter read 7 times over about 1 second; a failed read
+counts as unread, never as 0), 15 seconds after leaving, then the transcript.
+
+| Cycle | Tab | Meter zero / unread during the call | After leaving | Other side's energy grew | Transcript |
+|---|---|---|---|---|---|
+| S1 | first in a new tab | 0 / 0 of 37 | 0 / 0 of 4 | 36 of 36 intervals | 15 rows, **111 of 111 (100%)** |
+| S2 | same tab | 0 / 0 of 37 | 0 / 0 of 4 | 36 of 36 | 20 rows, **111 of 111 (100%)** |
+| S3 | same tab | **1** (at 130 s, 7 of 7 reads 0) / 0 of 37 | 0 / 0 of 4 | 36 of 36 | 20 rows, **111 of 111 (100%)** |
+| F1 | new tab | 0 / 0 of 37 | 0 / 0 of 4 | 36 of 36 | 20 rows, **111 of 111 (100%)** |
+| F2 | new tab | 0 / 0 of 37 | 0 / 0 of 4 | 36 of 36 | 20 rows, **111 of 111 (100%)** |
+| F3 | new tab | 0 / 0 of 37 | 0 / 0 of 4 | 36 of 36 | 20 rows, **111 of 111 (100%)** |
+
+Traffic: 12 joins, 40.61 participant-minutes, 6 transcripts; both test users deleted.
+
+S3's one zero, read closely. Every one of the 7 reads in that window succeeded and read 0, so it
+was a real level of 0, not a failed read. In the same sample the other participant's
+instantaneous received level from the phone was 0.00003, the smallest non-zero level, against 0.25
+to 0.64 in the samples on either side; the other side's packets and energy kept growing through
+that interval. So at that moment the call side was near-silent as well as capture. That fits a
+quiet moment at the phone's microphone or in the room, heard by both, rather than the call taking
+sound from capture. It does not prove it: the received level is a single instant, read about a
+second after the meter window, and the same near-silent value appears in F1 at a moment the meter
+was fine. Capture recovered at the next sample (5) and the cycle's transcript holds every script
+word.
+
+What this changes. The leftover-state lead is not supported: the same-tab cycles held three times
+in a row (the zero in S3 did not silence capture), and the failures of the third and fourth
+Criteria 1 attempts look like the same kind of single quiet window. The proof stopped those runs
+at their first zero, so whether capture recovered there is not known. What the evidence now
+supports: on this phone, with a call connected, capture kept transcribing the whole spoken script
+in 9 of 9 three-minute cycles measured end to end (runs 1 and 2 of attempt 3, run 1 of attempt 4,
+and S1 to F3), and in one of those 9 its meter read a single 1-second window of 0 while the call
+side was near-silent too. The call-first order has still not been run.
+
+The Criteria 1 ruling stays as recorded: a fail of the check as pre-registered. The diagnosis
+suggests the check stops on a brief quiet moment that capture itself survives. Whether to change
+how the check measures "the meter moves throughout" (for example, fail a sample only when capture
+reads 0 while the call side still carries sound) is a change to the pre-registered protocol and is
+the founder's to decide; the criterion is not restated here to fit.
+
 ## Carried to step two
 
 Findings from the spec review that hold against the code and belong to the call in the room. Step
