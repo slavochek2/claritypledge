@@ -257,8 +257,11 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
 - [ ] 6. The proof ended one of two ways, and the matching record exists: it passed and the
       step-two spec is filed with "Carried to step two" and the results; or it failed and the stop
       report (Decision Criteria 2) is with the founder.
-      Open: neither. Desktop passes; Android is inconclusive, so no step-two spec is filed and
-      there is no failure to report.
+      Open: Decision Criteria 1 ran on 2026-11-17 and its first cell failed (capture first, run 1;
+      Proof results so far, "Decision Criteria 1, 2026-11-17"). The stop rule ended the proof and
+      the stop report went to the founder the same day. Not ticked: in that run neither the call
+      engine nor the test server answered the phone, so the founder rules whether it is the
+      Decision Criteria 2 stop or a void run. No step-two spec is filed.
 
 ## Invariants
 
@@ -516,6 +519,61 @@ triggered: no failing cell exists.
 Two things the phone runs need that were learned the hard way: the browser must be the app on
 screen for the whole run (a glance at another app cuts it off), and re-plugging the cable drops
 both port forwards without any message.
+
+**Decision Criteria 1, 2026-11-17: FAILED at its first cell (capture first, run 1), and the stop
+rule ended the proof. Whether the failure measures the call against capture or the phone's link
+is not settled by the run. The founder rules whether it counts.**
+
+Setup, each item checked before the start: the pass function had been removed from the test
+server again by another checkout's deploy. Its probe got the same runtime error as a made-up
+function name. The branch was rebased onto main (seven commits, nothing pushed; two conflicts,
+both other sessions' rows added beside ours, kept on both sides) and call-pass alone was
+redeployed. After that it answered its own 401 "signed_out" to a request carrying the public key,
+the made-up name still got the runtime error, and the read-only branch check matched 87 files. The
+run's own function check read "trusted" at start and end. Chrome was the phone's foreground app
+in all 65 reads, one every 3 seconds, from 15:35:57 to 15:39:15 UTC, covering the whole run. Both
+port forwards were set. The development machine's speakers were at 50 of 100, not muted. Run
+with `P1688_ANDROID=1`, the filter "Order 1|Order 2|verdict", and a temporary configuration on
+port 5700 (deleted after the run).
+
+The progress lines the spec wrote:
+
+- phone reachability: the backend answered from the phone tab and the signed-in page loaded with
+  no failed fetches.
+- capture-first run 1: FAIL, min meter 5.000, energy grew at every sample: true, B's inbound
+  energy did not grow right after joining (0 to 0). Transcript NOT readable within 2 minutes of
+  ending the capture (no rows in transcribe_messages or chat_messages).
+  **Script words found: 0 of 111 (0%).**
+- capture-first: STOPPED at run 1 (the spec's stop rule); not retried. Runs 2 and 3 of this order
+  and all three call-first runs did not run.
+- traffic: 2 pass requests, 2 joins, 0.81 participant-minutes; both test users deleted.
+
+"Energy grew at every sample: true" in that line is the starting value: the run failed at its
+first energy check, before any 3-minute sample was taken. It also uses the 111-word script that
+Decision Criteria 3 asks to cut to 100. Criteria 3 was not run.
+
+What the phone's tab reported (all three errors it logged in the run): the call engine's
+"NegotiationError: negotiation timed out" for the phone's participant; "ending your capture
+timed out after 15000ms"; and "end capture failed: The server did not respond". So the phone
+reached the call's "in call" state, but its audio never reached the other side (the second
+participant measured 0 audio energy received). In the same run, under a minute later, the test
+server did not answer the phone's request to end capture, and no transcript row was written.
+Capture's level meter was sampled once, before the call, and read 5.
+
+What this does and does not show. Two different servers failed to answer the phone at the same
+time: the call vendor's (the negotiation) and ours (ending capture). That pattern fits the
+phone's link failing as well as a conflict between call and capture. One run cannot tell the two
+apart, and the stop rule forbids a second run to try. Read afterwards from the phone (read-only):
+Wi-Fi off; the default network mobile 5G, up since 15:10 UTC, before the run; a Tailscale VPN
+connected since 14:48 UTC. The phone's connectivity log shows no network change in the run
+window. Which network the diagnosis that passed earlier on 2026-11-17 ran on was not recorded. The
+symptoms repeat those of attempt 2 (stalled audio from the phone, transcript requests timing out,
+ending capture getting no answer), which ran on the same phone and was ruled inconclusive.
+
+Decision Criteria 2 applies as written: nothing further is built and step two is not specified.
+The founder decides between (a) accepting this as the Criteria 1 fail, which leaves the two
+known remedies, each needing a revised spec, and (b) ruling it void because the phone's link
+(mobile data with a VPN connected) cannot be separated from the call. Under (b), Criteria 1 is re-run from the start on a recorded network.
 
 ## Carried to step two
 
