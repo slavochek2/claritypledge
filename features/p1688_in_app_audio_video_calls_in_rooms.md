@@ -254,24 +254,16 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
 - [x] 5. The engine choice (R3) and the proof-first split (R5) are recorded in `docs/decisions.md`.
       Evidence: decisions.md 2026-11-17 [product] "In-app calls run on a rented open-source
       engine, and the proof on real phones comes before the call button".
-- [ ] 6. The proof ended one of two ways, and the matching record exists: it passed and the
+- [x] 6. The proof ended one of two ways, and the matching record exists: it passed and the
       step-two spec is filed with "Carried to step two" and the results; or it failed and the stop
       report (Decision Criteria 2) is with the founder.
-      Open: Decision Criteria 1 ran on 2026-11-17 and its first run failed the pre-registered
-      check (capture first, run 1; Proof results so far, "Decision Criteria 1, 2026-11-17"). The
-      stop rule ended the proof and the stop report was given to the founder. Not ticked, because
-      the verdict is not settled: in that run the phone got no answer in time from the call engine
-      or from the test server, so the founder rules whether it is the Criteria 1 fail (tick this,
-      failure branch) or a void run (Criteria 1 re-runs). No step-two spec is filed.
-      Later the same day the founder asked for a repeat on Wi-Fi (option b). The repeat's first run
-      also failed the check, before any call: capture could not start because the phone got no
-      answer from the test server ("Re-run on Wi-Fi, 2026-11-17"). The stop rule ended it. The
-      founder rules on that run too (fail or void); nothing is built meanwhile.
-      Two more attempts on Wi-Fi the same day each passed the first capture-first run and failed a
-      later one: capture's meter read 0 at the same sample ("Third and fourth attempts on Wi-Fi").
-      By Criteria 1 as written the fourth is a fail for the capture-first order, and none of the
-      conditions checked in it (app in front, network, VPN, screen lock, phone errors) was off.
-      The tick waits for the founder to confirm it, as for the earlier attempts.
+      Evidence: it failed. Decision Criteria 1 failed in the capture-first order on the fourth
+      attempt, 2026-11-17 (capture first, run 2: capture's meter at 0 at 24 seconds while the
+      phone was in the call, with every condition checked in order; Proof results so far, "Third
+      and fourth attempts on Wi-Fi"). The three earlier attempts that day are void, each for a
+      recorded reason (the ruling, below that entry). The stop report went to the founder the
+      same day. No step-two spec is filed. The founder handed the ruling to the agent running the
+      experiment, saying they were not the one conducting it.
 
 ## Invariants
 
@@ -662,8 +654,8 @@ they do not, the founder decides whether Criteria 1 re-runs.
 
 **Third and fourth attempts on Wi-Fi, 2026-11-17: each failed in a later run of the capture-first
 order, at the same sample, with capture's meter at 0. By Criteria 1 as written the fourth is a
-fail for the capture-first order: none of the conditions checked in it was off. The founder is
-asked to confirm the ruling.** The founder asked to try again twice, without
+fail for the capture-first order: none of the conditions checked in it was off. Ruled the
+Criteria 1 fail (below).** The founder asked to try again twice, without
 running the connection check first. Both attempts: the phone on Wi-Fi with no VPN, call-pass
 answering 401 "signed_out" before the start, both port forwards set, the development machine's
 speakers set to 50 before the third attempt and read at 56 before the fourth (who changed it was not recorded). Before the third
@@ -727,8 +719,27 @@ something left over from an earlier run in the same tab silences capture, or the
 does so at random, is not known.
 
 The stop rule applies. Nothing is built and step two is not specified. By Criteria 1 as written
-the fourth attempt is a fail for the capture-first order; the founder is asked to confirm it. Under Decision
+the fourth attempt is a fail for the capture-first order. Under Decision
 Criteria 2, a fail means the step-two design is revised before anything further is built.
+
+**Ruling on the four attempts, 2026-11-17.** The founder handed the ruling to the agent running
+the experiment. Decision Criteria 1 **failed** in the capture-first order, on the fourth attempt.
+The call-first order was not run, because the stop rule ends the proof at the first failed order.
+The three earlier attempts are void:
+
+| Attempt | Ruling | Reason |
+|---|---|---|
+| 1, mobile data with a VPN | void | the phone got no answer in time from the call engine or the test server; its link could not be separated from the call |
+| 2, Wi-Fi | void | capture could not start (the phone got no answer from the test server) before any call was joined |
+| 3, Wi-Fi | void | the development machine's screen was locked during the attempt at an unrecorded time, and whether it kept speaking is unknown; its failure has the same shape as attempt 4's |
+| 4, Wi-Fi | **fail** | capture first, run 2: capture's meter read 0 at 24 seconds while the phone was in the call; every condition checked was in order |
+
+Under Decision Criteria 2, step two is not specified and nothing further is built until the
+founder approves a revised design. The two known remedies stand (the call pauses capture on that
+platform and says so; capture moves to the engine's side). One observation comes before either:
+both failures of this shape came in a later run in the same phone tab, never in the first. If a
+diagnosis shows that something an earlier run leaves behind silences capture, the remedy is a
+fix inside the current design, and the founder decides whether that counts as the revised design.
 
 ## Carried to step two
 
