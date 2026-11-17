@@ -722,8 +722,9 @@ The stop rule applies. Nothing is built and step two is not specified. By Criter
 the fourth attempt is a fail for the capture-first order. Under Decision
 Criteria 2, a fail means the step-two design is revised before anything further is built.
 
-**Ruling on the four attempts, 2026-11-17.** The founder handed the ruling to the agent running
-the experiment. Decision Criteria 1 **failed** in the capture-first order, on the fourth attempt.
+**Ruling on the four Criteria 1 attempts, 2026-11-17** (numbered apart from the three earlier
+inconclusive attempts above). The founder handed the fail-or-void ruling to the agent running
+the experiment; the next step stays the founder's. Decision Criteria 1 **failed** in the capture-first order, on the fourth attempt.
 The call-first order was not run, because the stop rule ends the proof at the first failed order.
 The three earlier attempts are void:
 
