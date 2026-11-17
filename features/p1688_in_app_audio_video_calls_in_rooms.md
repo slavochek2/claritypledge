@@ -432,8 +432,10 @@ has not been re-read; a sleeping page silences the microphone, which does not fi
 whose sampled level never read zero in that run), a quiet moment in the spoken script, or a real conflict between
 the call and capture. Attempts 1 and 3 were stopped by the phone's connection to the test server
 before the question could be tested; attempt 2's cause is open.
-The diagnosis mode exists in `e2e/p1688-android.spec.ts` (`P1688_ANDROID_DIAG=1`) and has not
-produced a reading yet. Step two must not be specified on the Android result until it has.
+The diagnosis mode exists in `e2e/p1688-android.spec.ts` (`P1688_ANDROID_DIAG=1`). At this point
+it had not produced a reading; it did later on 2026-11-17 (below). That reading does not replace
+Decision Criteria 1: step two is not specified on the Android result until Criteria 1 has been
+run.
 
 **A later session on 2026-11-17: no phone run.** The development machine saw no phone on USB
 during that session, so nothing was run and the result above stands as inconclusive. Three things
@@ -459,6 +461,61 @@ were established without the phone:
   protocol has to be put right before criteria 3 is run: the script the proof speaks is 111
   words, where Decision Criteria 3 names a 100-word script and gives its limits as absolute
   counts. The script is cut to 100 words first; the criterion is not restated to fit.
+
+**Diagnosis, 2026-11-17 (the phone connected later that day): completed. With capture started
+first, the call stayed connected and the other side's received audio energy grew in every sampled
+interval. Whether capture is affected by the call is not settled by it, and the call-first order
+was not part of it. Decision Criteria 1 itself has still not been run.**
+
+*A reproduced cause of "no answer from the test server".* The phone refuses network access to the
+browser while another app is on screen. Read from the phone's own network policy with the home
+screen in front: the browser's state was "blocked: app in background, allowed: none"; battery
+saver and the background-data restriction were off, and no private DNS provider was set. In that
+state the development page
+still loaded (it arrives over the cable), and all four requests sent from it failed with a
+name-not-resolved error: three to the test server within 11 to 21 ms and one to the pass function
+after 39 ms. Control, minutes later with the browser in front: the same policy read "effective:
+none", the same three requests returned 200 in 52 to 112 ms, and the pass function answered. The
+page's own "visible" flag stayed true in both states for a tab opened over the debugging link, so
+the proof's visibility check cannot see this; the foreground app has to be read from the phone.
+Whether this is what stopped the earlier attempts is not confirmed: which app was in front during
+them was not recorded. (A ping from the phone that worked while the browser got no answer was
+reported in an earlier session and was not repeated in this control; it would fit, since a ping
+does not run as the browser.)
+
+*The three readings* (Samsung phone, Chrome 157, the browser in front throughout, the phone
+attended, sound from the development machine at half volume; a second, muted participant on the
+development machine measured what arrived from the phone; samples every 5 seconds):
+
+| Run | What ran | Reading |
+|---|---|---|
+| D1 | Call alone, 3 minutes, a steady tone | In call at 37 of 37 samples. The other side's packets and its audio energy grew in 36 of 36 intervals. Page visible and online at every sample. |
+| D2 | Capture alone, 90 seconds, the spoken script | 111 of 111 script words in the transcript (6 rows). Ending capture answered after 4 seconds. No slice failures. |
+| D3 | Capture first, then the call, 3 minutes together, a steady tone | In call at 37 of 37 samples. The other side's packets and audio energy grew in 36 of 36 intervals; total energy over the run was 3.45, against 0.95 in D1. Capture's level meter was above zero in 34 of 37 samples. No capture error on the phone. Page visible and online at every sample. |
+
+What the samples settle and what they do not. On the call's side, with capture running, the call
+stayed connected and the other side's received audio energy grew in every sampled interval; that
+does not measure audio quality, delay, or gaps shorter than an interval. Capture's side is only
+weakly measured. Its meter sat just above its floor through D3 (when above zero, the highest
+reading within a second was 2 to 5; a single instant often read 0 or 1) and read zero in three
+sample windows: at 0 seconds, as the joint window began, and at 170 and 175 seconds, during
+intervals in which the other side's energy grew by 0.12 and 0.19. The other side's instantaneous
+level and the meter are not read at the same instant and do not match sample by sample (at 110
+seconds the incoming level read near zero while the meter read 4). The readings cannot tell brief
+silence at the source, the phone's audio processing of a steady tone (not measured), the meter's
+own behaviour, and interference from the call apart, and there is no reading of the same tone
+with capture alone to compare against (D2 used speech and did not sample the meter). So D3
+neither establishes nor rules out a conflict for capture.
+
+What the diagnosis does not show: that the transcript holds the spoken words while a call is on
+(D3 used a tone, not speech), and that capture carries on after the call is left. Those are
+Decision Criteria 1, three runs in each order with speech and a transcript check per run, which
+is the measurement that settles capture's side and is the next thing to run. The stop rule is not
+triggered: no failing cell exists.
+
+Two things the phone runs need that were learned the hard way: the browser must be the app on
+screen for the whole run (a glance at another app cuts it off), and re-plugging the cable drops
+both port forwards without any message.
 
 ## Carried to step two
 
