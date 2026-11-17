@@ -26,7 +26,12 @@ import { RUN, signIn } from './helpers/test-chat';
 
 /** Diagnosis mode (P1688_ANDROID_DIAG=1): three separating runs instead of the full proof. */
 const DIAG = process.env.P1688_ANDROID_DIAG === '1';
-const ON = process.env.P1688_ANDROID === '1' || DIAG;
+/**
+ * Tab diagnosis (P1688_ANDROID_TABS=1): after Decision Criteria 1 failed only in later runs of one reused phone tab,
+ * three capture-first cycles in one tab, then three each in a fresh tab. Every sample is kept; nothing stops early.
+ */
+const TABS = process.env.P1688_ANDROID_TABS === '1';
+const ON = process.env.P1688_ANDROID === '1' || DIAG || TABS;
 const DIAG_JSON = process.env.P1688_DIAG_JSON ?? '';
 const REPORT = process.env.P1688_REPORT ?? '';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
@@ -143,6 +148,8 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   let conv = '';
   let storageKey = '';
   let phone: Page | null = null;
+  /** One CDP connection to the phone for the whole run (TABS opens several tabs through it). */
+  let cdpBrowser: Browser | null = null;
   let phoneCtx: BrowserContext | null = null;
   let localB: Page | null = null;
   const bContexts: BrowserContext[] = [];
@@ -234,10 +241,11 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   // ---- setup -------------------------------------------------------------------------------------------------
   test.beforeAll(async () => {
     if (!ON) return;
+    if (DIAG && TABS) throw new Error('p1688-android: set P1688_ANDROID_DIAG or P1688_ANDROID_TABS, not both');
     if (!SUPABASE_URL || SUPABASE_URL.includes(PROD_REF) || !isTestProjectUrl(SUPABASE_URL)) {
       throw new Error('p1688-android: VITE_SUPABASE_URL is not the TEST server; refusing to run');
     }
-    if (REPORT) fs.appendFileSync(REPORT, DIAG ? '\n### Android diagnosis: setup progress\n\n' : '\n## Android proof, attempt 2 (live progress, written by the spec after every run)\n\n');
+    if (REPORT) fs.appendFileSync(REPORT, DIAG || TABS ? '\n### Android diagnosis: setup progress\n\n' : '\n## Android proof, attempt 2 (live progress, written by the spec after every run)\n\n');
     await sweepLeftovers();
     // Read-only look at the phone and the CDP endpoint before anything is created.
     const version = (await (await fetch(`${CDP}/json/version`)).json()) as { Browser?: string; 'Android-Package'?: string };
@@ -327,8 +335,8 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       token_type: 'bearer',
       user: { id: u.id, email: u.email, created_at: u.created_at, app_metadata: u.app_metadata, user_metadata: u.user_metadata, aud: 'authenticated', role: 'authenticated' },
     });
-    const browser = await chromium.connectOverCDP(CDP);
-    phoneCtx = browser.contexts()[0];
+    if (!cdpBrowser || !cdpBrowser.isConnected()) cdpBrowser = await chromium.connectOverCDP(CDP);
+    phoneCtx = cdpBrowser.contexts()[0];
     if (!phoneCtx) throw new Error('the phone has no default browser context');
     progress(`phone: connected, existing tabs seen: ${phoneCtx.pages().length} (not touched)`);
     try {
@@ -338,6 +346,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       permissionNote = `CDP grant refused (${clean(String(e))}); founder tap needed`;
     }
     progress(`phone permission: ${permissionNote}`);
+    const errorsFrom = phoneErrors.length; // a new tab is judged on its own errors only
     const page = await phoneCtx.newPage();
     phone = page;
     page.on('console', (m) => {
@@ -370,9 +379,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     try {
       await expect(page.getByTestId('call-chat-id')).toBeVisible({ timeout: 45_000 });
     } catch {
-      unreachable(`the signed-in page did not load; tab errors: ${phoneErrors.slice(0, 3).join(' | ')}`);
+      unreachable(`the signed-in page did not load; tab errors: ${phoneErrors.slice(errorsFrom, errorsFrom + 3).join(' | ')}`);
     }
-    if (phoneErrors.some((e) => /ERR_NAME_NOT_RESOLVED|Failed to fetch/i.test(e))) unreachable(`failed fetches in the tab: ${phoneErrors.slice(0, 3).join(' | ')}`);
+    const tabErrors = phoneErrors.slice(errorsFrom);
+    if (tabErrors.some((e) => /ERR_NAME_NOT_RESOLVED|Failed to fetch/i.test(e))) unreachable(`failed fetches in the tab: ${tabErrors.slice(0, 3).join(' | ')}`);
     progress('phone reachability: the backend answered from the phone tab and the signed-in page loaded with no failed fetches');
     if (permissionNote.startsWith('CDP grant refused')) {
       console.log('WAITING FOR THE FOUNDER: tap Allow on the phone');
@@ -643,7 +653,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   // ---- diagnosis mode ----------------------------------------------------------------------------------------
   interface Sample {
     t: number;
-    phone: { onLine: boolean | null; visibility: string | null; callStatus: string | null; meterInstant: number | null; meterMax1s: number | null };
+    /** TABS only: during the call, or in the seconds after leaving it. */
+    phase?: 'during' | 'after';
+    /** meterMax1s is null when no read in the window succeeded: a failed read is never a zero. meterReads counts the reads that succeeded. */
+    phone: { onLine: boolean | null; visibility: string | null; callStatus: string | null; meterInstant: number | null; meterMax1s: number | null; meterReads?: number };
     b: { packetsReceived: number; totalAudioEnergy: number; audioLevel: number; concealedSamples: number; packetsLost: number; totalSamplesReceived: number; connectionStates: string[] } | null;
   }
 
@@ -680,25 +693,33 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       const first = await read();
       meterInstant = Number.isFinite(first) ? first : null;
       let max = meterInstant ?? 0;
+      let ok = meterInstant === null ? 0 : 1;
       for (let i = 0; i < 6; i++) {
         await a.waitForTimeout(160);
         const v = await read();
-        if (Number.isFinite(v)) max = Math.max(max, v);
+        if (Number.isFinite(v)) {
+          max = Math.max(max, v);
+          ok += 1;
+        }
       }
-      meterMax1s = max;
+      meterMax1s = ok > 0 ? max : null;
+      const bStats = await inboundAudioStats(b).catch(() => null);
+      return { t, phone: { ...phoneSide, callStatus, meterInstant, meterMax1s, meterReads: ok }, b: bStats };
     }
     const bStats = await inboundAudioStats(b).catch(() => null);
     return { t, phone: { ...phoneSide, callStatus, meterInstant, meterMax1s }, b: bStats };
   }
 
   /** Samples every 5 s for `seconds`; returns every sample. */
-  async function sampleFor(a: Page, b: Page, seconds: number, withMeter: boolean): Promise<Sample[]> {
+  async function sampleFor(a: Page, b: Page, seconds: number, withMeter: boolean, onSample?: (s: Sample) => void): Promise<Sample[]> {
     const samples: Sample[] = [];
     const t0 = Date.now();
     for (let t = 0; t <= seconds; t += 5) {
       const wait = t0 + t * 1000 - Date.now();
       if (wait > 0) await a.waitForTimeout(wait);
-      samples.push(await takeSample(a, b, Math.round((Date.now() - t0) / 1000), withMeter));
+      const sample = await takeSample(a, b, Math.round((Date.now() - t0) / 1000), withMeter);
+      samples.push(sample);
+      onSample?.(sample); // lets a caller keep each sample as it is taken, so a later throw loses nothing
     }
     return samples;
   }
@@ -780,7 +801,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   };
 
   test('DIAG: D1 call alone, D2 transcript alone, D3 transcript first then the call', async ({ browser }) => {
-    test.skip(!DIAG, 'diagnosis mode only (P1688_ANDROID_DIAG=1)');
+    test.skip(!DIAG || TABS, 'diagnosis mode only (P1688_ANDROID_DIAG=1, without P1688_ANDROID_TABS)');
     if (REPORT) fs.appendFileSync(REPORT, '\n## Android diagnosis\n');
     const a = await openPhone();
     const b = await openB(browser);
@@ -842,20 +863,108 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     if (REPORT) fs.appendFileSync(REPORT, `\nAll samples (JSON): ${DIAG_JSON || '(not written)'}\n`);
   });
 
+  /** Closes this run's phone tab (only that tab) and opens a new one in the same browser profile, signed in the same way. */
+  async function freshPhone(): Promise<Page> {
+    if (phone && !phone.isClosed()) await phone.close();
+    phone = null;
+    return openPhone();
+  }
+
+  test('TABS: three capture-first cycles in one reused tab, then three each in a new tab', async ({ browser }) => {
+    test.skip(!TABS || DIAG, 'tab diagnosis only (P1688_ANDROID_TABS=1, without P1688_ANDROID_DIAG)');
+    test.setTimeout(5_400_000);
+    if (REPORT) fs.appendFileSync(REPORT, '\n## Android tab diagnosis (a "new tab" is a new tab in the same browser profile)\n');
+    const b = await openB(browser);
+    const plan: { name: string; arm: 'same tab' | 'new tab'; newTab: boolean }[] = [
+      { name: 'S1', arm: 'same tab', newTab: false },
+      { name: 'S2', arm: 'same tab', newTab: false },
+      { name: 'S3', arm: 'same tab', newTab: false },
+      { name: 'F1', arm: 'new tab', newTab: true },
+      { name: 'F2', arm: 'new tab', newTab: true },
+      { name: 'F3', arm: 'new tab', newTab: true },
+    ];
+    const checkpoint = () => { if (DIAG_JSON) fs.writeFileSync(DIAG_JSON, JSON.stringify(diagResults, null, 1)); };
+    for (const step of plan) {
+      await diagRun(step.name, `${step.arm}: capture first, then the call, 3 minutes, then 15 s after leaving; spoken script`, async () => {
+        // Opening the tab is inside the step, so a failed open is recorded for this step and the next one still runs.
+        const a = step.newTab ? await freshPhone() : await openPhone();
+        const since = new Date().toISOString();
+        const from = captureLines.length;
+        startSpeakingLoop();
+        await startTranscript(a);
+        await joinCall(a, 'A');
+        await joinCall(b, 'B');
+        await b.getByTestId('call-mute').click();
+        // Each sample is kept as it is taken, so a throw mid-window or later loses none of them.
+        const live: Sample[] = [];
+        diagResults[`${step.name}-samples-so-far`] = live;
+        const keep = (phase: 'during' | 'after') => (x: Sample) => {
+          live.push({ ...x, phase });
+          checkpoint();
+        };
+        const during = (await sampleFor(a, b, 180, true, keep('during'))).map((x) => ({ ...x, phase: 'during' as const }));
+        await leaveCall(a, 'A');
+        const after = (await sampleFor(a, b, 15, true, keep('after'))).map((x) => ({ ...x, phase: 'after' as const }));
+        stopSpeaking();
+        await endTranscript(a);
+        await leaveCall(b, 'B'); // B leaves before the transcript wait, so it spends no call minutes while the text settles
+        const t = await readTranscript(since);
+        const script = words(SCRIPT);
+        const found = t.readable ? wordsFound(script, words(t.text)) : 0;
+        // A zero is a successful read of 0. A window where no read succeeded is "unread", never a zero.
+        const zeros = (xs: Sample[]) => xs.filter((x) => x.phone.meterMax1s === 0).map((x) => `${x.t} (${x.phone.meterReads ?? '?'} of 7 reads)`);
+        const unread = (xs: Sample[]) => xs.filter((x) => x.phone.meterMax1s === null).map((x) => x.t);
+        const sum = summarise(during, true);
+        const zd = zeros(during);
+        const ud = unread(during);
+        const za = zeros(after);
+        const ua = unread(after);
+        progress(
+          `${step.name} (${step.arm}): meter zero (max over about 1 s) in ${zd.length} of ${during.length} samples during the call${zd.length ? ` at ${zd.join(', ')} s` : ''}, unread in ${ud.length} of ${during.length}${ud.length ? ` at ${ud.join(', ')} s` : ''}; ` +
+          `after leaving: zero in ${za.length} of ${after.length}${za.length ? ` at ${za.join(', ')} s` : ''}, unread in ${ua.length} of ${after.length}${ua.length ? ` at ${ua.join(', ')} s` : ''}; ` +
+          `B's energy grew in ${sum.energyGrew} of ${sum.intervals} intervals; in call at ${sum.inCall} of ${sum.n} samples; ` +
+          `transcript ${t.readable ? `${t.rows} rows, ${found} of ${script.length} script words` : 'NOT readable'}`,
+        );
+        return {
+          summary: sum,
+          samples: [...during, ...after],
+          extra: [
+            '',
+            '| tab diagnosis | value |',
+            '|---|---|',
+            `| meter zero during the call (samples, at s) | ${zd.length} of ${during.length}${zd.length ? `: ${zd.join(', ')}` : ''} |`,
+            `| meter unread during the call (no read succeeded in the window) | ${ud.length}${ud.length ? `: ${ud.join(', ')}` : ''} |`,
+            `| after leaving (s since leaving): zero / unread | ${za.length} of ${after.length}${za.length ? ` (${za.join(', ')})` : ''} / ${ua.length} of ${after.length}${ua.length ? ` (${ua.join(', ')})` : ''} |`,
+            `| transcript | ${t.readable ? `${t.rows} rows from ${t.source}, ${found} of ${script.length} script words` : 'not readable within 2 minutes'} |`,
+            ...captureLineBlock(from),
+          ],
+        };
+      });
+      checkpoint();
+    }
+    if (REPORT) fs.appendFileSync(REPORT, `\nAll samples (JSON): ${DIAG_JSON || '(not written)'}\n`);
+    // The diagnosis has no pass bar; it fails visibly only when a step could not be measured at all.
+    const unmeasured = plan.map((p) => p.name).filter((n) => {
+      const r = diagResults[n] as { error?: string } | undefined;
+      return !r || r.error !== undefined;
+    });
+    expect(unmeasured, 'steps that recorded VOID or ERROR instead of a measurement').toEqual([]);
+  });
+
   test('Order 1: capture first, 3 runs of 3 minutes', async ({ browser }) => {
-    test.skip(DIAG, 'full proof only');
+    test.skip(DIAG || TABS, 'full proof only');
     await runOrder(browser, 'capture-first');
     expectOrderPassed('capture-first'); // a failing test stops the serial rest of the file
   });
 
   test('Order 2: call first, 3 runs of 3 minutes', async ({ browser }) => {
-    test.skip(DIAG, 'full proof only');
+    test.skip(DIAG || TABS, 'full proof only');
     await runOrder(browser, 'call-first');
     expectOrderPassed('call-first');
   });
 
   test('Criteria 3: the same script once with a call on and once with it off, capture running both times', async ({ browser }) => {
-    test.skip(DIAG, 'full proof only');
+    test.skip(DIAG || TABS, 'full proof only');
     const a = await openPhone();
     const b = await openB(browser);
     const readings: { which: 'ON' | 'OFF'; readable: boolean; errors: number | null; void?: boolean }[] = [];
@@ -899,7 +1008,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   });
 
   test('verdict: 3 of 3 runs passed in both orders', () => {
-    test.skip(DIAG, 'full proof only');
+    test.skip(DIAG || TABS, 'full proof only');
     progress(`verdicts: ${verdicts.join('; ')}`);
     expectOrderPassed('capture-first');
     expectOrderPassed('call-first');

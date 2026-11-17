@@ -352,6 +352,14 @@ Transcription during the proof uses the room's existing capture and its existing
 key: `36 + 4 + 3 = 43 minutes of audio` in total, inside what capture already spends in ordinary
 testing; nothing new is added to that path.
 
+Tab diagnosis (added 2026-11-17, `P1688_ANDROID_TABS=1`, opt-in, phone only): `6 cycles x about
+3.5 min x 2 people = about 42 participant-minutes` per run, up to about 54 for the first run of
+2026-11-17, in which the second person stayed in the call while each transcript settled (up to 2
+minutes a cycle); a cycle whose meter reads fail runs longer than 3 minutes, and `6 x about 3.3 min = about 20
+minutes of audio` through capture's existing key. The four Criteria 1 attempts of 2026-11-17 and
+the stopped first tab-diagnosis run spent `0.81 + 0 + 14.59 + 7.78 + 6.77 = about 30
+participant-minutes` (each run's own traffic line). Both inside line 1 below.
+
 Downstream data, phone proof: assuming 2 megabits a second of video per receiving person,
 `58 min x 15 MB = about 0.9 GB` of 50 GB.
 
@@ -734,6 +742,14 @@ The three earlier attempts are void:
 | 2, Wi-Fi | void | capture could not start (the phone got no answer from the test server) before any call was joined |
 | 3, Wi-Fi | void | the development machine's screen was locked during the attempt at an unrecorded time, and whether it kept speaking is unknown; its failure has the same shape as attempt 4's |
 | 4, Wi-Fi | **fail** | capture first, run 2: capture's meter read 0 at 24 seconds while the phone was in the call; every condition checked was in order |
+
+A limit found afterwards, in review of the tab diagnosis: the proof's meter check counts a read
+that failed (the meter element missing, or a read slower than 2 seconds) as a level of 0
+(`e2e/p1688-android.spec.ts`, the meter burst). So the fourth attempt's "meter 0" means the
+proof read no level in that window: either capture heard silence or its meter could not be
+read. The ruling is a fail of the check as pre-registered; it does not show that capture stopped
+hearing. The tab diagnosis reads the two apart (a failed read is recorded as unread, never as 0).
+If it shows the meter unreadable rather than silent at such moments, the ruling is revisited.
 
 Under Decision Criteria 2, step two is not specified and nothing further is built until the
 founder approves a revised design. The two known remedies stand (the call pauses capture on that
