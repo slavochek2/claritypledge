@@ -930,6 +930,21 @@ and capture. By the stop rule the proof ends at the first order that did not pas
 Criteria 1 has not passed and Done-When 6 is unchanged. Whether the hang is a test-harness wait
 with no limit or something in the call is not known. The founder decides the next step.
 
+**Founder decision, 2026-11-18, on the hung run:** call-first run 1 is recorded as no measurement,
+not as a fail, because call and capture never ran together in it. On both the phone tab and the
+second participant's page, every click, fill and wait now gives up after 15 seconds unless it
+names a longer limit of its own (joining 60, starting capture 45, ending capture 30, leaving 20;
+page loads 60), and the two script reads on the call-first path that had no limit (whether the phone
+page is visible, the second participant's call statistics) give up after 15 seconds, each with an
+error naming the step. Visibility checks, which can hang on a frozen page whatever Playwright's
+own limits say, give up after 5 seconds, and the phone tab's two setup reads after 30. The second
+participant's level reads already had a 5-second cap. Known limit: a page frozen so hard that
+every protocol call stalls can still hang the phone tab's setup and some cleanup calls; the
+25-minute test limit then ends it, as before. A step that times out is a failed run, as any step that cannot be performed
+already was. The call-first order then re-runs in full (3 runs); the capture-first result above
+stands. Because the two orders run in separate processes, the "3 of 3 in both orders" verdict is
+read from the two sets of progress lines, not from the proof's own verdict test.
+
 ## Carried to step two
 
 Findings from the spec review that hold against the code and belong to the call in the room. Step

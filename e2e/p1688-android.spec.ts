@@ -80,6 +80,9 @@ function writeToneWav(): string {
 const TONE = ON ? writeToneWav() : '';
 
 test.use({
+  // Every click and fill gives up after 15 s with an error naming the step, instead of waiting until the 25-minute test
+  // limit (call-first run 1 of 2026-11-18 hung with no trace).
+  actionTimeout: 15_000,
   trace: 'off',
   video: 'off',
   screenshot: 'off',
@@ -290,7 +293,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     };
     // The phone first: remove the test session from that origin and close ONLY the tab this run opened.
     await step('phone session removed', async () => {
-      if (phone && !phone.isClosed()) await phone.evaluate((k) => localStorage.removeItem(k), storageKey);
+      if (phone && !phone.isClosed()) await within(10_000, 'removing the test session from the phone tab', phone.evaluate((k) => localStorage.removeItem(k), storageKey));
       return undefined;
     });
     await step('phone tab closed', async () => {
@@ -320,6 +323,17 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     progress(`phone tab errors seen (sanitised, ${phoneErrors.length}): ${phoneErrors.slice(0, 5).join(' | ')}`);
     if (failures.length) throw new Error(`p1688-android cleanup failed at: ${failures.join(', ')}`);
   });
+
+  /** A page read that gives up after `ms` with an error naming it, so a hang becomes a failed step with a cause. */
+  function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} did not finish within ${ms / 1000} s`)), ms); });
+    work.catch(() => undefined); // a read that settles after its limit (or fails as the page closes) is not an unhandled error
+    return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+  }
+
+  /** isVisible with a hard limit: on a frozen page the protocol request itself can hang, past any Playwright timeout. */
+  const seenVisible = (p: Page, testId: string, ms = 5_000) => within(ms, `checking whether ${testId} is visible`, p.getByTestId(testId).isVisible());
 
   // ---- the two people ----------------------------------------------------------------------------------------
   async function openPhone(): Promise<Page> {
@@ -351,6 +365,9 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     const errorsFrom = phoneErrors.length; // a new tab is judged on its own errors only
     const page = await phoneCtx.newPage();
     phone = page;
+    // This tab is not one of the test's own fixture pages, so test.use's actionTimeout may not reach it: give every
+    // action, navigation and wait on it a 15 s limit directly (the call-first hang of 2026-11-18 had none).
+    page.setDefaultTimeout(15_000);
     page.on('console', (m) => {
       const text = clean(m.text());
       if (m.type() === 'error') phoneErrors.push(text);
@@ -360,23 +377,23 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     page.on('pageerror', (e) => { phoneErrors.push(`pageerror: ${clean(e.message)}`); });
     page.on('request', (r) => { if (r.url().includes('/functions/v1/call-pass')) stats.passRequests += 1; });
     await page.addInitScript(installProbe); // this tab only, never the whole phone context
-    await page.goto(`${ORIGIN}/tree/calls`);
+    await page.goto(`${ORIGIN}/tree/calls`, { timeout: 60_000 }); // a cold dev server can take longer than the 15 s default
     // The session goes into this ORIGIN's storage from this one tab, before the app starts, like setTestSession does.
-    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [storageKey, value]);
-    await page.goto(`${ORIGIN}/tree/calls`);
+    await within(30_000, 'writing the test session into the phone tab', page.evaluate(([k, v]) => localStorage.setItem(k, v), [storageKey, value]));
+    await page.goto(`${ORIGIN}/tree/calls`, { timeout: 60_000 }); // a cold dev server can take longer than the 15 s default
     // Stop at once, before any 30 minutes of void runs, if the phone cannot reach the backend or the app.
     const unreachable = (why: string) => {
       progress(`STOPPED: the phone cannot reach the backend (${why}); no run was started`);
       throw new Error(`p1688-android: the phone cannot reach the backend (${why})`);
     };
-    const reach = await page.evaluate(async ([url, key]) => {
+    const reach = await within(30_000, 'the phone tab reaching the backend', page.evaluate(async ([url, key]) => {
       try {
         const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } });
         return { ok: res.ok, status: res.status };
       } catch (e) {
         return { ok: false, status: 0, error: String(e) };
       }
-    }, [SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY ?? '']);
+    }, [SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY ?? '']));
     if (!reach.ok) unreachable(`a direct request from the phone tab answered ${reach.status || 'nothing'}`);
     try {
       await expect(page.getByTestId('call-chat-id')).toBeVisible({ timeout: 45_000 });
@@ -403,8 +420,9 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     await page.addInitScript(installProbe);
     page.on('request', (r) => { if (r.url().includes('/functions/v1/call-pass')) stats.passRequests += 1; });
     await setTestSession(page, users[1].email);
-    await page.goto('/tree/calls');
+    await page.goto('/tree/calls', { timeout: 60_000 });
     await expect(page.getByTestId('call-chat-id')).toBeVisible({ timeout: 30_000 });
+    page.setDefaultTimeout(15_000); // set after the loads above (setTestSession navigates too): no later step on B waits without limit
     return page;
   }
 
@@ -419,7 +437,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
 
   async function leaveCall(p: Page, who: string) {
     const leave = p.getByTestId('call-leave');
-    if (await leave.isVisible({ timeout: 500 }).catch(() => false)) {
+    if (await seenVisible(p, 'call-leave').catch(() => false)) {
       await leave.click();
       await expect(p.getByTestId('call-status')).toHaveAttribute('data-status', 'idle', { timeout: 20_000 });
     }
@@ -440,7 +458,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
 
   async function endTranscript(p: Page) {
     const end = p.getByTestId('room-capture-bar-end');
-    if (await end.isVisible({ timeout: 1_000 }).catch(() => false)) {
+    if (await seenVisible(p, 'room-capture-bar-end').catch(() => false)) {
       await end.click();
       await expect(p.getByTestId('room-capture-bar')).toHaveCount(0, { timeout: 30_000 });
     }
@@ -537,7 +555,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     return { meter, callLevel: callReads >= CALL_MIN_READS ? callLevel : null, callReads };
   }
 
-  const visible = (p: Page) => p.evaluate(() => document.visibilityState === 'visible');
+  const visible = (p: Page) => within(15_000, 'reading whether the phone page is visible', p.evaluate(() => document.visibilityState === 'visible'));
 
   /**
    * The capture bar is gone only when 3 checks over about 1 s in total all SUCCEED and see it absent. A re-render is not "gone",
@@ -546,7 +564,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   async function captureBarGone(p: Page): Promise<boolean> {
     let errors = 0;
     for (let i = 0; i < 3; i++) {
-      const seen = await p.getByTestId('room-capture-bar').isVisible().then((v) => v, () => null);
+      const seen = await seenVisible(p, 'room-capture-bar').then((v) => v, () => null);
       if (seen === true) return false;
       if (seen === null) errors += 1;
       if (i < 2) await p.waitForTimeout(500);
@@ -557,7 +575,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     return errors === 0; // gone only when all 3 checks succeeded and saw it absent
   }
 
-  const inboundEnergy = (p: Page) => p.evaluate(async () => {
+  const inboundEnergy = (p: Page) => within(15_000, "reading the second participant's call statistics", p.evaluate(async () => {
     const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
     let total = 0;
     for (const pc of pcs) {
@@ -569,7 +587,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       }
     }
     return total;
-  });
+  }));
 
   // ---- reading the transcript --------------------------------------------------------------------------------
   /** Everything the capture of this chat has written since `sinceIso`: live transcript rows and chat messages. */
