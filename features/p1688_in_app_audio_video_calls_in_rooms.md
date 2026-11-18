@@ -468,8 +468,8 @@ Nothing below runs until the proof has passed; a failed proof ships nothing to t
 
 ## Proof results so far
 
-The latest results are last in this section, from "Decision Criteria 1, 2026-11-17" to "Third and
-fourth attempts on Wi-Fi". Entries are kept as they were written, so "not yet run" in an earlier
+The latest results are last in this section, from "Decision Criteria 1, 2026-11-17" to
+"Decision Criteria 1 under the amended measurement, 2026-11-18". Entries are kept as they were written, so "not yet run" in an earlier
 one means at that time.
 
 **Desktop Chromium against the real engine (2026-11-16): passes.** `e2e/p1688-calls.spec.ts`, run
@@ -875,6 +875,60 @@ how the check measures "the meter moves throughout" (for example, fail a sample 
 reads 0 while the call side still carries sound) is a change to the pre-registered protocol and is
 the founder's to decide; the criterion is not restated here to fit. (Decided 2026-11-18: see Decision Criteria 1,
 "Amended measurement".)
+
+**Decision Criteria 1 under the amended measurement, 2026-11-18: capture first passed 3 of 3.
+Call first, run 1 produced no result: the test hung after both people joined, before capture
+started, until its 25-minute limit. The proof stopped there. The call-first order is not
+measured.** Run with `P1688_ANDROID=1`, the filter "Order 1|Order 2|verdict" and a temporary
+configuration on port 5700 (deleted after the run), from commit `659a222ab`, under `caffeinate`;
+started 06:54:18 UTC, the process ended after 37.4 minutes. Before the start: call-pass answered
+401 "signed_out" to a request carrying the public key and a made-up function name answered 500;
+Chrome was the phone's foreground app; Wi-Fi the default network, no VPN network (USB tethering
+was also connected, not as the default); both port forwards set again after the cable was
+re-plugged (both had been cleared); the development machine's speakers at 50 (read at 56 and
+set), the machine unlocked. Read about every 3 seconds in all 709 reads, 06:54:12 to 07:32:47
+UTC: Chrome in front, the phone awake, Wi-Fi the default network, no VPN network, the
+development machine unlocked.
+
+From the progress lines the spec wrote (condensed; the "word errors" figures are left out, as
+they compare a looped script with one copy of it and belong to Criteria 3):
+
+- capture-first run 1: PASS, min meter 5, energy grew at every sample, no sample failed; quiet
+  zeros 0, unread windows 0. **111 of 111 script words found (100%)** (16 rows from
+  transcribe_messages of the run's own capture room, 729 words).
+- capture-first run 2: PASS, min meter 5, quiet zeros 0, unread windows 0. **111 of 111 (100%)**
+  (16 rows, 731 words).
+- capture-first run 3: PASS, min meter 5, quiet zeros 0, unread windows 0. **111 of 111 (100%)**
+  (16 rows, 719 words).
+- call-first run 1: no progress line. The test stopped at its 25-minute limit ("Test timeout of
+  1500000ms exceeded"). Not scored: capture never started, so no transcript exists for it. The
+  verdict test did not run (the tests run in order and stop at the first failure).
+- traffic: 8 pass requests, 8 joins, 3 transcripts started, 44.95 participant-minutes; both test
+  users deleted.
+- phone tab errors (1): "Failed to load resource: net::ERR_CONNECTION_CLOSED" (no timestamp).
+
+Where call-first run 1 stopped. 8 joins were counted (6 in the capture-first runs), and a join is
+counted only after the page reads "in call", so both people reached the call. 3 transcripts were
+started, all in capture-first, and the counter is raised before the start button is pressed, so
+capture was never started in call-first. The page snapshot at the timeout is the second
+participant's, and its last observed state is: in the call and muted, with the phone's
+participant present. The steps after both joins, in order, are the second participant's mute
+click, two reads of its call statistics 4 seconds apart, then starting capture; if the statistics
+check failed, the run's cleanup (ending capture, leaving the call on both sides) and a transcript
+wait come next, and none of those wrote a line either. The second participant was still in the
+call at the timeout, so its leave was never completed. The cleanup's waits are bounded (20 and 30
+seconds) and so is the transcript wait (2 minutes), so a 25-minute stop needs a step without a
+limit: the clicks (the configuration sets no action time limit) and the statistics reads have
+none. Which one hung is not known: the run kept no trace. It is not known whether the phone's
+error is related.
+
+What this does and does not show. Under the amended measurement, capture-first held in 3 of 3
+runs, each with every script word transcribed and no zero or unread sample. The amendment was
+made after seeing data, so this is weaker evidence than a pass under the original check would
+have been. Call-first ran once and stopped without a measurement: nothing in it compared call
+and capture. By the stop rule the proof ends at the first order that did not pass, so Decision
+Criteria 1 has not passed and Done-When 6 is unchanged. Whether the hang is a test-harness wait
+with no limit or something in the call is not known. The founder decides the next step.
 
 ## Carried to step two
 
