@@ -157,6 +157,8 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   const stats = { passRequests: 0, usersCreated: 0, usersDeleted: 0, transcriptsStarted: 0, joins: 0, participantSeconds: 0 };
   const joinedAt = new Map<string, number>();
   const verdicts: string[] = [];
+  /** Runs that voided once and were repeated: reported beside the verdicts, so a pass after a void is never a plain pass in the report. */
+  const voidRepeats: string[] = [];
   const phoneErrors: string[] = [];
   const captureLines: string[] = [];
   let permissionNote = '';
@@ -245,7 +247,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     if (!SUPABASE_URL || SUPABASE_URL.includes(PROD_REF) || !isTestProjectUrl(SUPABASE_URL)) {
       throw new Error('p1688-android: VITE_SUPABASE_URL is not the TEST server; refusing to run');
     }
-    if (REPORT) fs.appendFileSync(REPORT, DIAG || TABS ? '\n### Android diagnosis: setup progress\n\n' : '\n## Android proof, attempt 2 (live progress, written by the spec after every run)\n\n');
+    if (REPORT) fs.appendFileSync(REPORT, DIAG || TABS ? '\n### Android diagnosis: setup progress\n\n' : '\n## Android proof, amended Criteria 1 measurement (live progress, written by the spec after every run)\n\n');
     await sweepLeftovers();
     // Read-only look at the phone and the CDP endpoint before anything is created.
     const version = (await (await fetch(`${CDP}/json/version`)).json()) as { Browser?: string; 'Android-Package'?: string };
@@ -444,18 +446,116 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     }
   }
 
-  /** The highest meter value over about 1.5 s (speech has pauses; a single instant can read zero). */
-  async function meterBurst(p: Page): Promise<number> {
-    let max = 0;
-    for (let i = 0; i < 10; i++) {
-      const v = Number(await p.getByTestId('capture-level-meter').getAttribute('data-level', { timeout: 2_000 }).catch(() => '0'));
-      if (Number.isFinite(v)) max = Math.max(max, v);
-      await p.waitForTimeout(150);
+  /** What B's browser reports about the audio arriving from the phone (summed over its open connections). */
+  const inboundAudioStats = (p: Page) => p.evaluate(async () => {
+    const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
+    // liveAudioLevel: the highest audioLevel actually reported by an inbound audio stream on a CONNECTED connection;
+    // null when there is none (no connection, no inbound audio report, or no audioLevel field). Never a default 0.
+    const out = { packetsReceived: 0, totalAudioEnergy: 0, audioLevel: 0, concealedSamples: 0, packetsLost: 0, totalSamplesReceived: 0, connectionStates: [] as string[], liveAudioLevel: null as number | null };
+    for (const pc of pcs) {
+      out.connectionStates.push(pc.connectionState);
+      if (pc.connectionState === 'closed') continue;
+      const report = await pc.getStats();
+      for (const r of report.values()) {
+        const s = r as Record<string, number | string | undefined>;
+        if (s.type === 'inbound-rtp' && s.kind === 'audio') {
+          out.packetsReceived += Number(s.packetsReceived ?? 0);
+          out.totalAudioEnergy += Number(s.totalAudioEnergy ?? 0);
+          out.audioLevel = Math.max(out.audioLevel, Number(s.audioLevel ?? 0));
+          out.concealedSamples += Number(s.concealedSamples ?? 0);
+          out.packetsLost += Number(s.packetsLost ?? 0);
+          out.totalSamplesReceived += Number(s.totalSamplesReceived ?? 0);
+          if (pc.connectionState === 'connected' && typeof s.audioLevel === 'number' && Number.isFinite(s.audioLevel)) {
+            out.liveAudioLevel = Math.max(out.liveAudioLevel ?? 0, s.audioLevel);
+          }
+        }
+      }
     }
-    return max;
+    return out;
+  });
+
+  /**
+   * The highest meter value over about 1.5 s (speech has pauses; a single instant can read zero). A read that fails
+   * (element missing, attribute missing or empty, slower than 2 s) is UNREAD, never a zero: `max` is null when no read
+   * in the window succeeded (amended Decision Criteria 1 measurement, 2026-11-18).
+   */
+  interface MeterRead { max: number | null; reads: number }
+  async function meterBurst(p: Page): Promise<MeterRead> {
+    let max = 0;
+    let reads = 0;
+    for (let i = 0; i < 10; i++) {
+      if (i > 0) await p.waitForTimeout(150); // no wait after the last read: the window closes there
+      const raw = await p.getByTestId('capture-level-meter').getAttribute('data-level', { timeout: 2_000 }).catch(() => null);
+      const v = raw === null || raw.trim() === '' ? NaN : Number(raw);
+      if (Number.isFinite(v)) {
+        max = Math.max(max, v);
+        reads += 1;
+      }
+    }
+    return { max: reads > 0 ? max : null, reads };
+  }
+
+  /**
+   * "The call side still receives sound": B's highest inbound audioLevel (0 to 1, linear) over the meter window is above
+   * this floor (-60 dBFS). Fixed before the amended run; the S3 quiet window read 0.00003, speech read 0.35 to 0.58.
+   */
+  const CALL_SOUND_FLOOR = 0.001;
+  /** A real 0 counts as "quiet" only when at least this many B readings returned a live audio level inside the meter window (B is read every 200 ms over about 1.5 s); fewer is "the call side could not be read". */
+  const CALL_MIN_READS = 3;
+
+  /** The meter and B's received level read TOGETHER, over the same window. callLevel is null when no B read succeeded. */
+  async function meterWithCallSide(a: Page, b: Page): Promise<{ meter: MeterRead; callLevel: number | null; callReads: number }> {
+    let done = false;
+    let callLevel = 0;
+    let callReads = 0;
+    const side = (async () => {
+      while (!done) {
+        try {
+          const s = await inboundAudioStats(b);
+          if (done) break; // a reading that came back after the meter window closed is not "the same moment"
+          if (s.liveAudioLevel !== null) {
+            callLevel = Math.max(callLevel, s.liveAudioLevel);
+            callReads += 1;
+          }
+          await b.waitForTimeout(200);
+        } catch {
+          if (done) break;
+          await new Promise((r) => setTimeout(r, 200)); // a failed read is unread; try again within the window
+        }
+      }
+    })();
+    let meter: MeterRead;
+    try {
+      meter = await meterBurst(a);
+    } finally {
+      done = true;
+      // Readings that finish after this point are discarded inside the loop; a hung read on B is not waited for past 5 s.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([side, new Promise((r) => { timer = setTimeout(r, 5_000); })]);
+      clearTimeout(timer);
+    }
+    return { meter, callLevel: callReads >= CALL_MIN_READS ? callLevel : null, callReads };
   }
 
   const visible = (p: Page) => p.evaluate(() => document.visibilityState === 'visible');
+
+  /**
+   * The capture bar is gone only when 3 checks over about 1 s in total all SUCCEED and see it absent. A re-render is not "gone",
+   * and a check that errors is unknown, never absence; but if all 3 error, the page is broken and this throws (FAIL).
+   */
+  async function captureBarGone(p: Page): Promise<boolean> {
+    let errors = 0;
+    for (let i = 0; i < 3; i++) {
+      const seen = await p.getByTestId('room-capture-bar').isVisible().then((v) => v, () => null);
+      if (seen === true) return false;
+      if (seen === null) errors += 1;
+      if (i < 2) await p.waitForTimeout(500);
+    }
+    // Every check errored: the page itself cannot be read. Throw, so the run fails as it did before the amendment
+    // ("a step threw"), instead of voiding on a broken page.
+    if (errors === 3) throw new Error('the capture bar could not be checked (3 of 3 checks errored)');
+    return errors === 0; // gone only when all 3 checks succeeded and saw it absent
+  }
 
   const inboundEnergy = (p: Page) => p.evaluate(async () => {
     const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
@@ -473,21 +573,40 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
 
   // ---- reading the transcript --------------------------------------------------------------------------------
   /** Everything the capture of this chat has written since `sinceIso`: live transcript rows and chat messages. */
-  async function transcriptSince(sinceIso: string): Promise<{ text: string; rows: number; source: string }> {
-    const rooms = await supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv);
-    const roomIds = (rooms.data ?? []).map((r) => r.id as string);
+  /** Ids of every capture room this chat has had so far (null when the read failed). */
+  async function roomIdsNow(): Promise<string[] | null> {
+    const r = await supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv);
+    return r.error ? null : (r.data ?? []).map((x) => x.id as string);
+  }
+
+  /**
+   * Everything the capture of this chat has written since `sinceIso`: live transcript rows and chat messages. With
+   * `priorRooms` (every Criteria 1 run and each Criteria 3 attempt pass the rooms listed before it), only rooms NOT in
+   * that list count, with no time filter and no chat copy (chat
+   * messages carry no room), so text from an earlier capture can never count for this one, whatever the clocks say.
+   * Without it (the diagnosis modes), the original time-filtered read. Returns null when any read failed, so a failed poll is never mistaken for an empty transcript.
+   */
+  async function transcriptSince(sinceIso: string, priorRooms: string[] | null = null): Promise<{ text: string; rows: number; source: string } | null> {
+    const all = await roomIdsNow();
+    if (all === null) return null;
+    const roomIds = priorRooms ? all.filter((id) => !priorRooms.includes(id)) : all;
     const parts: string[] = [];
     let rows = 0;
     const sources: string[] = [];
     if (roomIds.length) {
-      const m = await supabaseAdmin.from('transcribe_messages').select('text, created_at').in('room_id', roomIds).gte('created_at', sinceIso).order('created_at');
+      let q = supabaseAdmin.from('transcribe_messages').select('text, created_at').in('room_id', roomIds);
+      if (!priorRooms) q = q.gte('created_at', sinceIso);
+      const m = await q.order('created_at');
+      if (m.error) return null;
       if (m.data?.length) {
         parts.push(...m.data.map((r) => String(r.text)));
         rows += m.data.length;
         sources.push('transcribe_messages');
       }
     }
+    if (priorRooms) return { text: parts.join(' '), rows, source: sources.join('+') || 'none' };
     const c = await supabaseAdmin.from('chat_messages').select('body, created_at').eq('conversation_id', conv).gte('created_at', sinceIso).order('created_at');
+    if (c.error) return null;
     if (c.data?.length) {
       const bodies = c.data.map((r) => String(r.body ?? '')).filter(Boolean);
       parts.push(...bodies);
@@ -497,62 +616,128 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     return { text: parts.join(' '), rows, source: sources.join('+') || 'none' };
   }
 
-  /** Waits (up to 2 minutes after the capture ended) for text to appear and settle. */
-  async function readTranscript(sinceIso: string): Promise<{ text: string; rows: number; source: string; readable: boolean }> {
+  /** Waits (up to 2 minutes after the capture ended) for text to appear and settle. A failed poll keeps the last good one. */
+  async function readTranscript(sinceIso: string, priorRooms: string[] | null = null): Promise<{ text: string; rows: number; source: string; readable: boolean; failedPolls: number }> {
     const deadline = Date.now() + 120_000;
     let last = { text: '', rows: 0, source: 'none' };
     let stableSince = Date.now();
+    let failedPolls = 0;
     while (Date.now() < deadline) {
-      const now = await transcriptSince(sinceIso);
-      if (now.text !== last.text) stableSince = Date.now();
-      last = now;
-      if (now.text && Date.now() - stableSince > 20_000) break;
+      const now = await transcriptSince(sinceIso, priorRooms).catch(() => null);
+      if (now === null) {
+        failedPolls += 1;
+        stableSince = Date.now(); // a failed poll saw nothing: it never counts toward "unchanged for 20 s"
+      } else {
+        if (now.text !== last.text) stableSince = Date.now();
+        last = now;
+        if (now.text && Date.now() - stableSince > 20_000) break;
+      }
       await new Promise((r) => setTimeout(r, 5_000));
     }
-    return { ...last, readable: last.text.length > 0 };
+    return { ...last, readable: last.text.length > 0, failedPolls };
   }
 
-  async function scoreLine(label: string, sinceIso: string): Promise<{ line: string; readable: boolean; errors: number | null }> {
-    const t = await readTranscript(sinceIso);
+  async function scoreLine(label: string, sinceIso: string, priorRooms: string[] | null = null): Promise<{ line: string; readable: boolean; errors: number | null }> {
+    const t = await readTranscript(sinceIso, priorRooms);
+    const polls = t.failedPolls ? ` (${t.failedPolls} transcript poll(s) failed and were skipped)` : '';
+    const where = priorRooms ? 'transcribe_messages of the run\'s own capture room' : 'transcribe_messages or chat_messages';
     const script = words(SCRIPT);
-    if (!t.readable) return { line: `${label}: transcript NOT readable within 2 minutes of ending the capture (no rows in transcribe_messages or chat_messages)`, readable: false, errors: null };
+    if (!t.readable) return { line: `${label}: transcript NOT readable within 2 minutes of ending the capture (no rows in ${where})${polls}`, readable: false, errors: null };
     const heard = words(t.text);
     const found = wordsFound(script, heard);
     const errors = wordErrors(script, heard);
     return {
-      line: `${label}: transcript readable from ${t.source} (${t.rows} rows, ${heard.length} words): ${found} of ${script.length} script words found (${Math.round((found / script.length) * 100)}%), word errors vs script ${errors}`,
+      line: `${label}: transcript readable from ${t.source} (${t.rows} rows, ${heard.length} words): ${found} of ${script.length} script words found (${Math.round((found / script.length) * 100)}%), word errors vs script ${errors}${polls}`,
       readable: true,
       errors,
     };
   }
 
-  /** One order must be exactly 3 of 3 runs passing; anything else fails that order. */
+  /** One order must be exactly 3 of 3 runs passing. A fail fails that order; a void (twice in a row) leaves it unmeasured; either way it did not pass. */
   function expectOrderPassed(order: Order) {
     expect(
       verdicts.filter((v) => v.startsWith(`${order} run `)),
-      `${order}: the rule is 3 of 3 runs passing; anything else fails that order`,
+      `${order}: the rule is 3 of 3 runs passing; a fail fails the order, a void leaves it unmeasured`,
     ).toEqual([`${order} run 1: pass`, `${order} run 2: pass`, `${order} run 3: pass`]);
+    // A "void" verdict here means the order was not measured (twice void in a row), not that it failed.
   }
 
   // ---- one 3-minute run --------------------------------------------------------------------------------------
   type Order = 'capture-first' | 'call-first';
-  interface RunResult { status: 'pass' | 'fail' | 'void'; minMeter: number; energyGrewEveryTime: boolean; detail: string; transcript: string }
+  interface RunResult { status: 'pass' | 'fail' | 'void'; minMeter: number | null; energyGrewEveryTime: boolean; detail: string; transcript: string }
 
+  /**
+   * Decision Criteria 1, "the meter moves throughout", as AMENDED by the founder on 2026-11-18 (spec, Decision Criteria;
+   * decisions.md 2026-11-18). While the phone is in the call, a sample fails only when capture's meter reads a real 0
+   * (at least one read succeeded, all of them 0) while B still receives sound from the phone over the same window
+   * (CALL_SOUND_FLOOR). A real 0 with the call side quiet is recorded as "quiet", not a fail. A real 0 whose call side
+   * could not be read fails (the stricter reading). A window where no meter read succeeded is "unread", never a 0: it
+   * fails when the capture bar itself is gone, and otherwise makes the run VOID (an unread window cannot show the meter
+   * moved, so the run can neither pass nor fail on it). With no call to compare against (before the call in
+   * capture-first, after leaving it), a real 0 fails as pre-registered. Validity guards (agent additions, stricter than
+   * the founder's wording): 3 quiet zeros in a row (3 sampled windows, about 10 to 15 s end to end) make the run VOID
+   * (that long with the call side silent too means the spoken script did not reach the phone, so the run is not testing
+   * capture), a real 0 with fewer
+   * than CALL_MIN_READS successful B readings counts as "call side not read" (so fails), and a run whose meter never read above 0
+   * in the call fails.
+   */
   async function oneRun(browser: Browser, order: Order): Promise<RunResult> {
     const a = await openPhone();
     const b = await openB(browser);
     let minMeter = Infinity;
+    let movedInCall = false;
     let energyOk = true;
-    const fail = (detail: string): RunResult => ({ status: 'fail', minMeter: minMeter === Infinity ? 0 : minMeter, energyGrewEveryTime: energyOk, detail, transcript: '' });
-    const voided = (detail: string): RunResult => ({ status: 'void', minMeter: minMeter === Infinity ? 0 : minMeter, energyGrewEveryTime: energyOk, detail, transcript: '' });
+    const quiet: string[] = [];
+    const unread: string[] = [];
+    let quietStreak = 0;
+    /** Set when a sample makes the run VOID; checked by the caller right after each sample. */
+    let voidReason: string | null = null;
+    const meterOut = () => (minMeter === Infinity ? null : minMeter);
+    const notes = () => `quiet zeros ${quiet.length}${quiet.length ? ` (${quiet.join(', ')})` : ''}, unread windows ${unread.length}${unread.length ? ` (${unread.join(', ')})` : ''}`;
+    const fail = (detail: string): RunResult => ({ status: 'fail', minMeter: meterOut(), energyGrewEveryTime: energyOk, detail: `${detail}; ${notes()}`, transcript: '' });
+    const voided = (detail: string): RunResult => ({ status: 'void', minMeter: meterOut(), energyGrewEveryTime: energyOk, detail: `${detail}; ${notes()}`, transcript: '' });
+    /** A sample while the phone is in the call. Returns a failure detail, or null when the sample holds. */
+    const inCallSample = async (label: string): Promise<string | null> => {
+      const { meter, callLevel, callReads } = await meterWithCallSide(a, b);
+      if (meter.max === null) {
+        unread.push(`${label}, ${callReads} B readings`);
+        if (await captureBarGone(a)) return `capture bar gone at ${label} (meter unread)`;
+        voidReason = `the meter could not be read at ${label} (no read of 10 succeeded; the capture bar was not seen to be gone)`;
+        return null;
+      }
+      minMeter = Math.min(minMeter, meter.max);
+      if (meter.max > 0) {
+        movedInCall = true;
+        quietStreak = 0;
+        return null;
+      }
+      if (callLevel === null) return `capture meter was 0 at ${label} (${meter.reads} of 10 reads) and B's received level could not be read (${callReads} of at least ${CALL_MIN_READS} readings succeeded)`;
+      if (callLevel > CALL_SOUND_FLOOR) return `capture meter was 0 at ${label} (${meter.reads} of 10 reads) while B received level ${callLevel.toFixed(5)} from the phone`;
+      quiet.push(`${label}, B level ${callLevel.toFixed(5)} over ${callReads} readings`);
+      quietStreak += 1;
+      if (quietStreak >= 3) voidReason = `3 quiet zeros in a row (3 samples) ending at ${label}: the call side was silent too, so the spoken script was not reaching the phone`;
+      return null;
+    };
+    /** A sample with no call to compare against. */
+    const noCallSample = async (label: string): Promise<string | null> => {
+      const meter = await meterBurst(a);
+      if (meter.max === null) {
+        unread.push(label);
+        if (await captureBarGone(a)) return `capture bar gone at ${label} (meter unread)`;
+        voidReason = `the meter could not be read at ${label} (no read of 10 succeeded; the capture bar was not seen to be gone)`;
+        return null;
+      }
+      minMeter = Math.min(minMeter, meter.max);
+      return meter.max <= 0 ? `capture meter was 0 at ${label} (${meter.reads} of 10 reads; no call side to compare)` : null;
+    };
     startSpeakingLoop();
     try {
       if (!(await visible(a))) return voided('the phone page was hidden at the start');
       if (order === 'capture-first') {
         await startTranscript(a);
-        const m0 = await meterBurst(a);
-        minMeter = Math.min(minMeter, m0);
-        if (m0 <= 0) return fail(`capture meter was ${m0} before the call (sample "start")`);
+        const f = await noCallSample('"start", before the call');
+        if (f) return fail(f);
+        if (voidReason) return voided(voidReason);
         await joinCall(a, 'A');
         await joinCall(b, 'B');
       } else {
@@ -566,11 +751,11 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       if (!(e1 > e0)) return fail(`B's inbound energy did not grow right after joining (${e0} to ${e1})`);
       if (order === 'call-first') {
         await startTranscript(a);
-        const m0 = await meterBurst(a);
-        minMeter = Math.min(minMeter, m0);
-        if (m0 <= 0) return fail(`capture meter was ${m0} after starting capture during the call (sample "start")`);
+        const f = await inCallSample('"start", capture started during the call');
+        if (f) return fail(f);
+        if (voidReason) return voided(voidReason);
       }
-      // 3 minutes: the meter every 5 s, B's inbound energy every 15 s.
+      // 3 minutes: the meter (with B's received level) every 5 s, B's inbound energy every 15 s.
       let lastEnergy = await inboundEnergy(b);
       const t0 = Date.now();
       let tick = 0;
@@ -579,9 +764,9 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         await a.waitForTimeout(3_500); // plus the 1.5 s burst: one sample about every 5 s
         const at = Math.round((Date.now() - t0) / 1000);
         if (!(await visible(a))) return voided(`the phone page was hidden at ${at} s`);
-        const level = await meterBurst(a);
-        minMeter = Math.min(minMeter, level);
-        if (level <= 0) return fail(`capture meter was ${level} at ${at} s (sample ${tick})`);
+        const f = await inCallSample(`${at} s (sample ${tick})`);
+        if (f) return fail(f);
+        if (voidReason) return voided(voidReason);
         if (tick % 3 === 0) {
           const e = await inboundEnergy(b);
           if (!(e > lastEnergy)) {
@@ -591,16 +776,18 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
           lastEnergy = e;
         }
       }
+      // Guard, stricter than the amendment: a window in which the meter never once read above 0 did not "move".
+      if (!movedInCall) return fail('capture meter never read above 0 during the call');
       if (order === 'capture-first') {
         await leaveCall(a, 'A');
         // 15 s more: capture still recording and the meter still moves
         for (let i = 0; i < 3; i++) {
           await a.waitForTimeout(3_500);
           if (!(await visible(a))) return voided('the phone page was hidden after the call left');
-          if (!(await a.getByTestId('room-capture-bar').isVisible())) return fail(`capture bar gone ${i * 5 + 5} s after the call left`);
-          const level = await meterBurst(a);
-          minMeter = Math.min(minMeter, level);
-          if (level <= 0) return fail(`capture meter was ${level} ${i * 5 + 5} s after the call left`);
+          if (await captureBarGone(a)) return fail(`capture bar gone ${i * 5 + 5} s after the call left`);
+          const f = await noCallSample(`${i * 5 + 5} s after the call left`);
+          if (f) return fail(f);
+          if (voidReason) return voided(voidReason);
         }
         await endTranscript(a);
       } else {
@@ -614,7 +801,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         }
         await leaveCall(a, 'A');
       }
-      return { status: 'pass', minMeter, energyGrewEveryTime: energyOk, detail: 'every sample held', transcript: '' };
+      return { status: 'pass', minMeter: meterOut(), energyGrewEveryTime: energyOk, detail: `no sample failed; ${notes()}`, transcript: '' };
     } catch (e) {
       // A step that could not even be performed is a failed run, with the reason; the pass is never in the text.
       return fail(`a step threw: ${clean(String(e))}`);
@@ -627,24 +814,50 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     }
   }
 
+  /** The rooms that exist before an attempt, so the attempt's transcript is read from its own capture room only. */
+  async function roomsBeforeAttempt(order: Order, n: number): Promise<string[] | null> {
+    const before = (await roomIdsNow().catch(() => null)) ?? (await roomIdsNow().catch(() => null)); // one retry
+    if (before === null) progress(`${order}: STOPPED at run ${n}: the room list could not be read, so the run's transcript could not be isolated`);
+    return before;
+  }
+
   async function runOrder(browser: Browser, order: Order) {
     for (let n = 1; n <= 3; n++) {
-      const since = new Date().toISOString();
+      // Every attempt is scored only on transcript rows from capture rooms opened during it (agent addition: late text
+      // from an earlier run's room, or the chat copy, which names no room, can never count for this run).
+      let priorRooms = await roomsBeforeAttempt(order, n);
+      if (priorRooms === null) {
+        verdicts.push(`${order} run ${n}: void`);
+        return;
+      }
+      let since = new Date().toISOString();
       let r = await oneRun(browser, order);
       if (r.status === 'void') {
         progress(`${order} run ${n}: VOID (${r.detail}); repeating once`);
+        voidRepeats.push(`${order} run ${n}`);
+        priorRooms = await roomsBeforeAttempt(order, n);
+        if (priorRooms === null) {
+          verdicts.push(`${order} run ${n}: void`);
+          return;
+        }
+        since = new Date().toISOString();
         r = await oneRun(browser, order);
       }
-      const t = await scoreLine(`${order} run ${n}`, since);
+      const t = await scoreLine(`${order} run ${n}`, since, priorRooms);
       // The share of script words found is reported but not gated, because the spec pre-registers no threshold
       // for it; only an empty transcript fails the run.
       if (r.status === 'pass' && !t.readable) {
-        r = { ...r, status: 'fail', detail: 'no transcript text within 2 minutes of ending the capture' };
+        r = { ...r, status: 'fail', detail: `no transcript text within 2 minutes of ending the capture; ${r.detail}` };
       }
-      progress(`${order} run ${n}: ${r.status.toUpperCase()}, min meter ${r.minMeter.toFixed(3)}, energy grew at every sample: ${r.energyGrewEveryTime}, ${r.detail}. ${t.line}`);
+      const repeatNote = voidRepeats.includes(`${order} run ${n}`) ? ' (repeat after a void)' : '';
+      progress(`${order} run ${n}${repeatNote}: ${r.status.toUpperCase()}, min meter ${r.minMeter === null ? 'none read' : r.minMeter.toFixed(3)}, energy grew at every sample: ${r.energyGrewEveryTime}, ${r.detail}. ${t.line}`);
       verdicts.push(`${order} run ${n}: ${r.status}`);
       if (r.status === 'fail') {
         progress(`${order}: STOPPED at run ${n} (the spec's stop rule); not retried`);
+        return;
+      }
+      if (r.status === 'void') {
+        progress(`${order}: STOPPED at run ${n}: VOID twice in a row, so the order is not measured (it does not pass)`);
         return;
       }
     }
@@ -659,29 +872,6 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     phone: { onLine: boolean | null; visibility: string | null; callStatus: string | null; meterInstant: number | null; meterMax1s: number | null; meterReads?: number };
     b: { packetsReceived: number; totalAudioEnergy: number; audioLevel: number; concealedSamples: number; packetsLost: number; totalSamplesReceived: number; connectionStates: string[] } | null;
   }
-
-  /** What B's browser reports about the audio arriving from the phone (summed over its open connections). */
-  const inboundAudioStats = (p: Page) => p.evaluate(async () => {
-    const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
-    const out = { packetsReceived: 0, totalAudioEnergy: 0, audioLevel: 0, concealedSamples: 0, packetsLost: 0, totalSamplesReceived: 0, connectionStates: [] as string[] };
-    for (const pc of pcs) {
-      out.connectionStates.push(pc.connectionState);
-      if (pc.connectionState === 'closed') continue;
-      const report = await pc.getStats();
-      for (const r of report.values()) {
-        const s = r as Record<string, number | string | undefined>;
-        if (s.type === 'inbound-rtp' && s.kind === 'audio') {
-          out.packetsReceived += Number(s.packetsReceived ?? 0);
-          out.totalAudioEnergy += Number(s.totalAudioEnergy ?? 0);
-          out.audioLevel = Math.max(out.audioLevel, Number(s.audioLevel ?? 0));
-          out.concealedSamples += Number(s.concealedSamples ?? 0);
-          out.packetsLost += Number(s.packetsLost ?? 0);
-          out.totalSamplesReceived += Number(s.totalSamplesReceived ?? 0);
-        }
-      }
-    }
-    return out;
-  });
 
   async function takeSample(a: Page, b: Page, t: number, withMeter: boolean): Promise<Sample> {
     const phoneSide = await a.evaluate(() => ({ onLine: navigator.onLine, visibility: document.visibilityState })).catch(() => ({ onLine: null, visibility: null }));
@@ -970,6 +1160,13 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     const readings: { which: 'ON' | 'OFF'; readable: boolean; errors: number | null; void?: boolean }[] = [];
     for (const callOn of [true, false]) {
       const since = new Date().toISOString();
+      // Scored on this attempt's own capture room only; one retry, and no attempt at all if the list cannot be read.
+      const priorRooms = (await roomIdsNow().catch(() => null)) ?? (await roomIdsNow().catch(() => null));
+      if (priorRooms === null) {
+        progress(`criteria 3 call ${callOn ? 'on' : 'off'}: NOT MEASURED (the room list could not be read before the attempt)`);
+        readings.push({ which: callOn ? 'ON' : 'OFF', readable: false, errors: null });
+        continue;
+      }
       try {
         await startTranscript(a);
         if (callOn) {
@@ -991,7 +1188,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         await leaveCall(a, 'A').catch(() => undefined);
         await leaveCall(b, 'B').catch(() => undefined);
       }
-      const score = await scoreLine(`criteria 3, call ${callOn ? 'ON' : 'OFF'}`, since);
+      const score = await scoreLine(`criteria 3, call ${callOn ? 'ON' : 'OFF'}`, since, priorRooms);
       progress(score.line);
       readings.push({ which: callOn ? 'ON' : 'OFF', readable: score.readable, errors: score.errors });
     }
@@ -1009,7 +1206,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
 
   test('verdict: 3 of 3 runs passed in both orders', () => {
     test.skip(DIAG || TABS, 'full proof only');
-    progress(`verdicts: ${verdicts.join('; ')}`);
+    progress(`verdicts: ${verdicts.join('; ')}; runs repeated after a void: ${voidRepeats.length ? voidRepeats.join(', ') : 'none'}`);
     expectOrderPassed('capture-first');
     expectOrderPassed('call-first');
   });

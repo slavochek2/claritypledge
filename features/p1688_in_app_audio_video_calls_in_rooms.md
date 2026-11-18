@@ -128,6 +128,54 @@ Pre-registered. Each numbered run is 3 minutes with the screen on and the page i
    **Pass: 3 of 3 in both orders.** Anything else is a fail for that order. Desktop Chrome is
    covered by the automated Acceptance Criteria, not by these runs. iPhone Safari is not run in
    this step (no device) and stays unmeasured.
+
+   **Amended measurement, 2026-11-18 (founder-approved; the criterion is unchanged).** How "the
+   level meter moves throughout" is measured, fixed before any run under it.
+
+   The founder's rule: while the phone is in the call, a sample (about 1.5 s, 10 meter reads)
+   fails only when capture's meter reads a real 0 while the call side still receives sound at the
+   same moment, and a failed meter read counts as unread, never as 0. How it is made concrete:
+   - A real 0 means at least one read in the sample succeeded and every successful read was 0.
+     The meter shows 0 for any input at or below RMS 0.002 (about -54 dBFS,
+     `capture-level-meter.tsx`), so a real 0 means near-silence or no input.
+   - "The call side still receives sound" means the second participant's highest inbound audio
+     level from the phone is above 0.001 (-60 dBFS). It is read every 200 ms on that participant's
+     connected connections while the meter's 10 reads run. A reading that comes back after the
+     meter's last read is discarded, and a reading still pending 5 s after it is not waited for. The floor was picked from the tab diagnosis numbers
+     (quiet window 0.00003; speech 0.35 to 0.58) before any run under it. A real 0 with the
+     call side at or below the floor is recorded as a quiet zero, not a fail.
+   - A failed meter read (element or value missing, or slower than 2 s) is unread, never 0.
+
+   Additions by the agent, not in the founder's wording, each stricter than the rule or a
+   validity check:
+   - A real 0 whose call side cannot be read fails: fewer than 3 of the second participant's
+     readings in the window came back with an audio level from a connected connection.
+   - A sample with no successful meter read fails if the capture bar is gone (3 checks over about
+     1 s all see it absent; if all 3 checks error, the run fails as a step that threw). Otherwise
+     (the bar seen, or not seen to be gone) the run is VOID: it can neither pass nor fail on a meter it could not read. A void run
+     is repeated once, as before, and a repeated run is named in the report beside the verdicts. A second void in a row stops the order: it is reported as not measured, and
+     it does not pass.
+   - Three quiet zeros in a row (three sampled windows, about 10 to 15 s end to end, with the
+     call side silent too) make the run VOID. The spoken script plainly was not reaching the
+     phone, so the run was not testing capture.
+   - A run fails if capture's meter never reads above 0 while in the call.
+   - With no call to compare against (before the call in capture-first; the 15 s after leaving),
+     a real 0 fails as before. An unread sample there is handled as above.
+   - Each run's (and each repeat's) transcript is read only from the capture room opened during
+     it, from the live transcript rows; the chat copy, which names no room, is left out. Late text
+     from an earlier run can then never count for a later one. If an earlier room were left open
+     and a run joined it, that run would read empty and fail, which errs strict.
+
+   Why: the original check failed a sample on any 0, and counted a failed read as 0. In the tab
+   diagnosis (Proof results so far, "Tab diagnosis, 2026-11-17"), capture transcribed the whole
+   script in 6 of 6 cycles. The one real zero came while the call side was near-silent too
+   (0.00003), and capture recovered at the next sample. So the old check could fail on a quiet
+   moment in the room rather than on the call taking sound from capture. The diagnosis itself
+   calls that reading suggestive, not proven. This changes the pre-registered measurement after
+   seeing data, and the founder approved it knowing that. A pass under it is weaker evidence than
+   a pass under the original check. The Criteria 1 ruling of 2026-11-17 stays a fail of the
+   check as it was then written. Implemented in `e2e/p1688-android.spec.ts` (`oneRun`,
+   `meterWithCallSide`, `CALL_SOUND_FLOOR`).
 2. **On any fail: stop.** Report the failing cell and what was observed. Step two is not specified
    and nothing further is built until the founder approves a revised design. The two known
    candidates (the call pauses capture on that platform and says so; capture moves to the engine's
@@ -360,8 +408,26 @@ minutes of audio` through capture's existing key. The four Criteria 1 attempts o
 the stopped first tab-diagnosis run spent `0.81 + 0 + 14.59 + 7.78 + 6.77 = about 30
 participant-minutes` (each run's own traffic line). Both inside line 1 below.
 
+Amended Criteria 1 run (added 2026-11-18): `2 orders x 3 runs x about 3.5 min x 2 people = about
+42 participant-minutes` and `6 x about 3.3 = about 20 minutes of audio`. Each void repeats one run
+once, so an estimate with every run voiding once and its repeat completing is about double:
+`about 84 participant-minutes` and `about 40 minutes of audio`. It is an estimate, not a bound:
+slow meter reads can stretch a sample window and run past 3 minutes. Test-server requests per
+scored run: the room list once before each attempt (twice with one retry, plus once more for a
+repeat), then the transcript read every 5 s for up to 2 minutes after capture ends, `up to 24 polls
+x 2 requests (room list, transcript rows) = 48`; for 6 runs about `6 x (48 + 1) = about 294`. A
+repeated run adds its room-list read (the transcript is read once, after the repeat). Criteria 3,
+when run, adds `2 x 49 = about 98`. Rule 2: the poll exists because the proof waits for text that the
+transcription writes some seconds after the speech; it stops as soon as the text has been unchanged
+for 20 s, and it runs only in this opt-in proof. Worst-case estimate with what was spent on 2026-11-17 (about 30, plus the upper end of the tab
+diagnosis's 42 to 54): `30 + 54 + 84 = about 168` of the 5,000 a month in line 1 below. It is an
+estimate, not spend to date and not a bound.
+
 Downstream data, phone proof: assuming 2 megabits a second of video per receiving person,
 `58 min x 15 MB = about 0.9 GB` of 50 GB.
+
+Downstream data with the amended run: `about 168 participant-minutes x 15 MB = about 2.5 GB` of
+50 GB (the same 2 megabits a second assumption).
 
 1. **Fits the plan limit today?** `monthly participant-minutes = phone proof (58) + browser proof
    runs per month x 3.5 + build-time manual testing (people x minutes, read from the account's
@@ -807,7 +873,8 @@ The Criteria 1 ruling stays as recorded: a fail of the check as pre-registered. 
 suggests the check stops on a brief quiet moment that capture itself survives. Whether to change
 how the check measures "the meter moves throughout" (for example, fail a sample only when capture
 reads 0 while the call side still carries sound) is a change to the pre-registered protocol and is
-the founder's to decide; the criterion is not restated here to fit.
+the founder's to decide; the criterion is not restated here to fit. (Decided 2026-11-18: see Decision Criteria 1,
+"Amended measurement".)
 
 ## Carried to step two
 
