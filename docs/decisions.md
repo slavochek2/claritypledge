@@ -594,6 +594,18 @@ All three were fixed by hand. The cause is structural. `write_lane_env` and `lan
 **Consequences:** Any other workflow that finds its own issues by author must use the `[bot]` spelling (`app/github-actions` returned nothing in the live check). Falsifier: a CLEAN run that leaves its open alert issue open.
 **References:** `.github/workflows/supply-chain-audit.yml`, commit 5d513d914
 
+---
+
+## 2026-11-19 [product]: P1688's Android proof passed 3 of 3 in both orders; step two is filed as P1711 (P1688)
+
+**Context:** The 2026-11-17 [product] entry below recorded Decision Criteria 1 as failed and said step two is not specified until the founder approves a revised design. The founder then approved an amended meter check (2026-11-18 [process], below). Under it, on matching test-server code, capture-first and call-first each passed 3 of 3 on 2026-11-19, every run transcribing all 111 script words. Four call-first attempts before that were void: two could not connect to the phone's browser, one met a test-server fault (another branch's shared function code), and one exposed a test defect (starting capture waited for a box the call page hides during a call; it also explains the 25-minute hang of 2026-11-18).
+**Decision:** (1) Decision Criteria 1 passed. This supersedes the 2026-11-17 entry's "step two is not specified": the fail recorded there stays a fail of the check as then written. (2) Step two is filed as P1711, built from P1688's "Carried to step two" and these results; its founder decisions are open.
+**Alternatives rejected:** Treating the 2026-11-18 capture-first passes as final (they ran on another branch's shared function code; the order was re-run on matching code).
+**Consequences:** The proof is one Android phone in Chrome, a synthetic voice from a speaker, under a check amended after seeing data; iPhone Safari, transcript quality (Criteria 3) and echo (Criteria 4) are unmeasured and carried to P1711. In the call-first set, ending capture on the phone timed out and one transcript slice timed out (the errors are counted per set, not per run), failing no run; carried too.
+**References:** [features/p1688_in_app_audio_video_calls_in_rooms.md](../features/p1688_in_app_audio_video_calls_in_rooms.md) (Proof results so far: "Decision Criteria 1 passed, 2026-11-19") · `features/p1711_in_app_calls_in_rooms_step_two.md`
+
+---
+
 ## 2026-11-18 [technical]: Vitest workers keep the real console; a log during worker teardown no longer fails a full run (P1710)
 
 **Context:** The full pre-commit suite blocked 4 of 8 commits in one session with "Closing rpc while onUserConsoleLog was pending" and every test passing, attributed to a different file each time. Vitest replaces the worker console with one that sends each log over RPC; a log fired while a worker closes is cut off and counted as an unhandled error.

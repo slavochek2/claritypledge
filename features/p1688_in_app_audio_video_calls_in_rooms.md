@@ -305,13 +305,12 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
 - [x] 6. The proof ended one of two ways, and the matching record exists: it passed and the
       step-two spec is filed with "Carried to step two" and the results; or it failed and the stop
       report (Decision Criteria 2) is with the founder.
-      Evidence: it failed. Decision Criteria 1 failed in the capture-first order on the fourth
-      attempt, 2026-11-17 (capture first, run 2: capture's meter at 0 at 24 seconds while the
-      phone was in the call, with every condition checked in order; Proof results so far, "Third
-      and fourth attempts on Wi-Fi"). The three earlier attempts that day are void, each for a
-      recorded reason (the ruling, below that entry). The stop report went to the founder the
-      same day. No step-two spec is filed. The founder handed the ruling to the agent running the
-      experiment, saying they were not the one conducting it.
+      Evidence: it passed. Decision Criteria 1 passed 3 of 3 in both orders on 2026-11-19, under the
+      founder-approved amended meter check and on matching server code (Proof results so far,
+      "Decision Criteria 1 passed, 2026-11-19"). This replaces the earlier failure branch: the
+      2026-11-17 fail was of the check as then written, and the founder approved the amendment on
+      2026-11-18. The step-two spec is filed as P1711
+      (`features/p1711_in_app_calls_in_rooms_step_two.md`) with "Carried to step two" and these results.
 
 ## Invariants
 
@@ -968,6 +967,41 @@ capture-first is re-run on matching code.
 All four are void by the founder's ruling for this order (2026-11-19: a failure of the test or the
 test server before call and capture run together is no measurement). The call-first order re-runs
 in full on the fixed test.
+
+**Decision Criteria 1 passed, 2026-11-19: 3 of 3 in both orders, on matching server code.** Both
+orders ran on the fixed test (commit `2ea148c62`), with the test server's functions matching the
+branch ("match: 165 files") after the rebase and the redeploy of call-pass, each under its own
+temporary configuration on port 5700 (deleted after the runs), the development machine kept
+awake and unlocked, its speakers at 50. Read about every 3 seconds: Chrome in front, the phone
+awake, Wi-Fi the default network, no VPN network, the development machine unlocked, in all 238
+reads of the call-first set (02:08:38 to 02:21:29 UTC) and all 227 of the capture-first set
+(02:21:49 to 02:34:03 UTC). Each run is scored on transcript rows from its own capture room; the
+"word errors" figures are left out, as before.
+
+| Order | Run | Result | Min meter | Quiet zeros / unread | Script words found |
+|---|---|---|---|---|---|
+| call first | 1 | PASS | 3 | 0 / 0 | **111 of 111 (100%)**, 13 rows, 587 words |
+| call first | 2 | PASS | 4 | 0 / 0 | **111 of 111 (100%)**, 14 rows, 642 words |
+| call first | 3 | PASS | 5 | 0 / 0 | **111 of 111 (100%)**, 14 rows, 635 words |
+| capture first | 1 | PASS | 5 | 0 / 0 | **111 of 111 (100%)**, 16 rows, 743 words |
+| capture first | 2 | PASS | 4 | 0 / 0 | **111 of 111 (100%)**, 16 rows, 735 words |
+| capture first | 3 | PASS | 4 | 0 / 0 | **111 of 111 (100%)**, 16 rows, 727 words |
+
+Traffic: call first 6 joins, 21.61 participant-minutes, 3 transcripts; capture first 6 joins, 19.96
+participant-minutes, 3 transcripts; both test users deleted each time. Phone tab errors: none in
+the capture-first set; three in the call-first set, all from capture's own requests and none
+failing a run ("slice 13 failed: signal timed out"; "ending your capture got no response ...
+timed out after 15000ms"; "end capture failed: The server did not respond"). Ending capture on
+the phone has timed out before (2026-11-17), so it is carried to step two as a finding, not a
+fail. The capture-first re-run replaces the capture-first set of 2026-11-18, which ran on the
+other branch's shared code; that set passed too.
+
+What this shows, and its limits. On this Android phone in Chrome, with a call connected, capture
+kept hearing and transcribing the whole spoken script in 6 of 6 three-minute runs, in both
+orders, and leaving the call neither ended nor silenced it (capture first). It is measured under
+the amended meter check, which was changed after seeing data, so it is weaker evidence than a pass
+under the original check would have been. One phone, one browser, one room, a looped synthetic
+voice from a speaker; iPhone Safari is unmeasured. Decision Criteria 3 and 4 have not been run.
 
 ## Carried to step two
 
