@@ -945,6 +945,30 @@ already was. The call-first order then re-runs in full (3 runs); the capture-fir
 stands. Because the two orders run in separate processes, the "3 of 3 in both orders" verdict is
 read from the two sets of progress lines, not from the proof's own verdict test.
 
+**Call-first attempts, 2026-11-18 to 2026-11-19: a test defect, found, fixed; none of the
+attempts measured call against capture.** With the step limits in place, four attempts ran:
+
+- two stopped before any call: connecting to the phone's browser timed out at 30 seconds, twice,
+  while the browser was handing over its tabs; restarting the browser on the phone cleared it.
+- one stopped before any call: the test server answered every call-pass request with a server
+  error (3 of 3), because another branch's deploy had replaced the server's shared function code
+  (the run's own check reported "results untrusted"; the capture-first passes of 2026-11-18 ran
+  under the same warning). The branch was rebased onto main (nothing pushed) and call-pass
+  redeployed; the function test then passed 11 of 11 and the check read "match".
+- one joined the call on both sides (2 joins) and stopped when starting capture: the test waited
+  for the chat-id box, which the development call page shows only while it is not in a call. The
+  same wait, then without a limit, is what hung call-first run 1 of 2026-11-18 for 25 minutes. The
+  test now fills the box only when it is shown.
+
+Caveat on the capture-first result above: it ran while the server's shared function code came
+from another branch. Capture's own requests were answered and its transcripts were complete, but
+which functions that other code affected was not checked, so the founder decides whether
+capture-first is re-run on matching code.
+
+All four are void by the founder's ruling for this order (2026-11-19: a failure of the test or the
+test server before call and capture run together is no measurement). The call-first order re-runs
+in full on the fixed test.
+
 ## Carried to step two
 
 Findings from the spec review that hold against the code and belong to the call in the room. Step

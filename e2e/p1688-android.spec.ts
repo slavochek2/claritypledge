@@ -449,8 +449,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   }
 
   async function startTranscript(p: Page) {
+    // The chat-id box exists only while the page is NOT in a call ({!active && <JoinForm/>} in CallProofPage). In the
+    // call-first order capture starts during the call, so waiting for the box would never end: fill it only if shown.
     const input = p.getByTestId('call-chat-id');
-    if (await input.isEnabled()) await input.fill(conv);
+    if ((await input.count()) > 0 && (await input.isEnabled())) await input.fill(conv);
     stats.transcriptsStarted += 1;
     await p.getByTestId('call-start-transcript').click();
     await expect(p.getByTestId('room-capture-bar')).toBeVisible({ timeout: 45_000 });
