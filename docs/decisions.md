@@ -596,6 +596,16 @@ All three were fixed by hand. The cause is structural. `write_lane_env` and `lan
 
 ---
 
+## 2026-11-19 [process]: A real-device proof bounds every step, and reads the functions-match line before it trusts a run (P1688)
+
+**Context:** P1688's call-first order took five attempts over two days before it measured anything, and none of the failures were the call or capture. (1) Starting capture waited for a page element that the call page hides during a call; the wait had no limit, so the run hung for 25 minutes and reported only a test timeout, with no step named. With a 15-second limit the same defect failed in seconds and named the element. (2) The test server ran another branch's shared function code; every run's own check printed "results untrusted" on 2026-11-18, the runs continued, and the call-pass function then failed with server errors. (3) Connecting to the phone's browser hung while it handed over its tabs; restarting the browser on the phone cleared it.
+**Decision:** (1) A real-device proof gives every click, wait, page read and visibility check a time limit that names the step on failure; a limit that trips is a failed step with a cause, never a silent hang. (2) Before a real-device run, the functions check must read "match"; "differs" is fixed (rebase onto main, then deploy the branch's functions) before the run, never noted and continued. (3) When the debugging connection to the phone's browser opens but stalls, restart the browser on the phone before suspecting the network.
+**Alternatives rejected:** Raising the overall test timeout (it delays the same silent failure). Treating "results untrusted" as advisory during a proof (the capture-first passes it covered had to be re-run).
+**Consequences:** `e2e/p1688-android.spec.ts` carries the limits (15 s for actions and page reads, 5 s for visibility checks, 60 s for page loads). The stale-deploy guard refused a deploy from a branch 74 commits behind main, which is what forced the rebase. A known limit stays: a page frozen so hard that every protocol call stalls can still hang setup until the test timeout.
+**References:** [features/p1688_in_app_audio_video_calls_in_rooms.md](../features/p1688_in_app_audio_video_calls_in_rooms.md) (Proof results so far: "Call-first attempts", "Decision Criteria 1 passed, 2026-11-19") · decisions.md 2026-11-18 [technical] "The functions check covers branches that change no function"
+
+---
+
 ## 2026-11-19 [product]: P1688's unproven step-one checks move to the room call (P1711), shared-logic checks first; calls release audio first (P1688, P1711)
 
 **Context:** P1688 step one closed its proof (Decision Criteria 1 passed, entry below) with 10 acceptance criteria not proven on its development-only page, which no user sees and which the room call in P1711 replaces. The founder also set the release order on 2026-11-19: audio calls first, then video, the Listening Game inside calls in parallel.
