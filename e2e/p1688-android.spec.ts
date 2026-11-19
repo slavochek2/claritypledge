@@ -41,7 +41,6 @@ const ORIGIN = 'http://localhost:5700';
 const CDP = 'http://127.0.0.1:9222';
 const RUN_SECONDS = 180;
 
-
 /** Strips anything that could be a pass or a URL from text about to be stored or printed. */
 function clean(text: string): string {
   return text
@@ -98,9 +97,6 @@ function installProbe() {
   }
   window.RTCPeerConnection = Wrapped;
 }
-
-
-
 
 test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   test.skip(!ON, 'opt-in: needs the founder\'s phone on USB (P1688_ANDROID=1)');
@@ -210,6 +206,8 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     if (!SUPABASE_URL || SUPABASE_URL.includes(PROD_REF) || !isTestProjectUrl(SUPABASE_URL)) {
       throw new Error('p1688-android: VITE_SUPABASE_URL is not the TEST server; refusing to run');
     }
+    // Each repetition runs in a fresh worker with fresh users and a fresh call: run once, as the budget counts it.
+    if (test.info().repeatEachIndex > 0) throw new Error('p1688-android: run once; --repeat-each would repeat the metered phone proof');
     if (REPORT) fs.appendFileSync(REPORT, DIAG || TABS ? '\n### Android diagnosis: setup progress\n\n' : '\n## Android proof, amended Criteria 1 measurement (live progress, written by the spec after every run)\n\n');
     await sweepLeftovers();
     // Read-only look at the phone and the CDP endpoint before anything is created.
@@ -240,6 +238,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
 
   test.afterAll(async () => {
     if (!ON) return;
+    if (test.info().repeatEachIndex > 0) return; // a refused repeat set nothing up, and writes nothing into the report
     test.setTimeout(240_000);
     stopSpeaking();
     const failures: string[] = [];
@@ -283,7 +282,6 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     progress(`phone tab errors seen (sanitised, ${phoneErrors.length}): ${phoneErrors.slice(0, 5).join(' | ')}`);
     if (failures.length) throw new Error(`p1688-android cleanup failed at: ${failures.join(', ')}`);
   });
-
 
   /** isVisible with a hard limit: on a frozen page the protocol request itself can hang, past any Playwright timeout. */
   const seenVisible = (p: Page, testId: string, ms = 5_000) => within(ms, `checking whether ${testId} is visible`, p.getByTestId(testId).isVisible());
@@ -533,15 +531,18 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   const inboundEnergy = (p: Page) => within(15_000, "reading the second participant's call statistics", p.evaluate(async () => {
     const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
     let total = 0;
+    let seen = false; // no inbound audio report at all is no evidence either: NaN, never 0
     for (const pc of pcs) {
       if (pc.connectionState === 'closed') continue;
       const report = await pc.getStats();
       for (const r of report.values()) {
         const s = r as { type: string; kind?: string; totalAudioEnergy?: number };
-        if (s.type === 'inbound-rtp' && s.kind === 'audio') total += s.totalAudioEnergy ?? 0;
+        // A report without an energy counter makes the total NaN, so every "grew" comparison on it fails, never passes.
+        if (s.type === 'inbound-rtp' && s.kind === 'audio') seen = true;
+        if (s.type === 'inbound-rtp' && s.kind === 'audio') total += typeof s.totalAudioEnergy === 'number' && Number.isFinite(s.totalAudioEnergy) ? s.totalAudioEnergy : Number.NaN;
       }
     }
-    return total;
+    return seen ? total : Number.NaN;
   }));
 
   // ---- reading the transcript --------------------------------------------------------------------------------
@@ -718,7 +719,15 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         await joinCall(b, 'B');
       }
       await b.getByTestId('call-mute').click();
-      const e0 = await inboundEnergy(b);
+      // B reports no inbound audio until A's audio is subscribed: wait up to 15 s for a baseline, never take it as zero.
+      const until = Date.now() + 15_000; // one budget, the first read included
+      let e0 = await inboundEnergy(b);
+      while (!Number.isFinite(e0)) {
+        await b.waitForTimeout(Math.min(500, Math.max(0, until - Date.now())));
+        if (Date.now() >= until) break; // no read starts after the budget
+        e0 = await inboundEnergy(b);
+      }
+      if (!Number.isFinite(e0)) return fail('B had no inbound audio statistics with an energy counter 15 s after joining');
       await b.waitForTimeout(4_000);
       const e1 = await inboundEnergy(b);
       if (!(e1 > e0)) return fail(`B's inbound energy did not grow right after joining (${e0} to ${e1})`);

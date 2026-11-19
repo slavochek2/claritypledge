@@ -373,6 +373,7 @@ notes); unmarked claims rest on the research pass alone.
 | No iPhone is on hand (founder, 2026-11-16), so iPhone behaviour stays unmeasured | DEFER | Unblocked by anyone running the iPhone cells of Decision Criteria 1. Until then step two offers no call on an iPhone |
 | A service worker left on the phone's development address blocks the engine's connection | MITIGATE | Confirm none is registered there before the phone runs |
 | The engine's client changes often and has open iPhone audio issues | MITIGATE | Exact version pins |
+| Known limits of the browser proof's test code (review rounds, 2026-11-19 to 2026-11-20) | ACCEPT | (1) A step limit (`within`) stops waiting but does not cancel the call it waited on: a test user or organisation created after its 30 s limit is not registered for cleanup, and has to be removed by hand from TEST. (2) Case 15's held room request has a 10 s limit of its own; a server that commits the room after the browser gave up is ended by the next case's room clean-up, not by case 15's. (3) A stored transcript line is matched to a row with the same text that no earlier slice took; rows carry no slice number, so a slice outside every scored phase that stored the same line could stand in for a missing row. (4) A phase's slices are known from the page's own record of when the recorder's 13 s timer fired (the test wraps `setInterval` and watches only a 13 s interval); each tick is taken as slice n's cut. A tick the recorder skips (an empty buffer or an encoding error, which sends no slice) would shift every later slice's window by one tick, so a phase could score audio up to 13 s outside it; this is not detected. Neither happens in a capture that is already running (the buffer fills within the first 13 s). (5) Silence while muted is proven by energy growth at B's receiver, followed by fresh energy after A unmutes; a receiver that died and recovered within the muted phase is not detected. (6) A slice's window is taken from its tick, less 14 s and a 250 ms margin; the recorder's samples arrive from the audio worklet without timestamps, so a main-thread stall longer than the margin across a phase boundary could put up to that much older audio in a slice credited to the phase. Every phase starts at least 2 s after the state it measures (S1 waits out the muted audio already buffered at B), and the stand-in voice is the same script throughout, so the transcript check is not changed by it. (7) Case 15 counts its room requests and seat releases once its held request has settled; a duplicate sent after that count is still refused (the route stays until the page closes, so it can never create a room) but is not counted. The app sends one room request per start, at the click. (8) Each case's time limit covers its steps at slow but ordinary times, not every step at its own larger limit at once (for case 12 that sum is about 660 s); a run that slow ends at the case limit, and Playwright's error names the step it was in. (9) A slice refused with 410 for an ended room is excused for any room whose End request the app has sent, by whichever path sends it (End, an abandoned start, a move); a path that wrongly ended a room is caught by the transcript and meter checks after it, not by the 410 check. (10) A refused slice whose answer is cut off by its page closing passes on its room's End request alone, without its reason read. (11) A bar that offers neither End nor Stop within teardown's 100 s keeps recording until its page closes, up to about 80 s more than the cost ceiling counts, or about 145 s more when a second page of the case also shows the bar and is still waiting out its own End (the pages close together; no case starts a capture on two pages, so this needs a second page to show the bar of another page's capture). (12) A slice refused with an ended reason while End is still saving makes the app hard-stop the capture (`hardStopRef`, `room-capture-context.tsx`: the phase is not `ending` until the save finishes), which hides the bar before the archive's last chunk is saved, so the test can move on, or close the page, while that chunk is still uploading. No assertion reads the archive; the run's traffic line counts hard stops (`hardStops`), so a run with none shows it did not happen; a count above 0 does not say whether a stop came during a save. **Unverified** whether the hard stop cuts the last chunk's upload in the app itself: for the founder. (13) The meter check cannot tell a meter frozen at one level above 0 from a meter following the steady test tone, which also holds one level: it needs the meter to keep redrawing, show a level above 0 and be fed loud audio, and a frozen meter does all three. The app's meter cannot freeze that way (`capture-level-meter.tsx`: every redraw fades the peak by x0.6 and the 250 ms timer redraws even with no audio arriving, so a meter cut off from the audio falls to 0 within about a second), so this needs a change to that loop; a meter that stops getting the audio is still caught. (14) The test voices (the tone, and the spoken script written by macOS `say`) are temporary folders removed when the run ends, and by an exit handler if a worker dies first; a worker killed outright (a second Ctrl+C, or a kill while `say` is still writing) leaves its folder, a few MB, in the system's temporary directory. (15) Case 12 compares, on the page's own clock, the moment the bar shows the pause (stamped by an observer set before the click) with the moment the paused recorder's slice timer is cleared and its capture tap disconnected (stamped by the probe, which pins the recorder's own `tap.disconnect()` and `clearInterval` calls in `stop()`: a stop that only closed the audio context would read as not disconnected), and requires both after the Pause click itself (stamped by a capture-phase listener on the document, which runs before the app's handler, and which also records that the timer and the tap were still running at the click, so a stop in the same millisecond before it fails too), so a pause that stops capture up to 0.5 s after it shows passes; anything earlier than the click or later than that fails (the app stops it in the effect that follows the render showing the pause, `room-capture-pause.ts`). Cases 8, 9, 12 (the resumed timer) and 13 require the slice timer to tick again within 20 s and be still set in that same read, at their last check before End; S1 and S2 require it still set before End (their phases prove the ticks); every End requires the timer still set at the End click and cleared after it, recorded the same way, both on the page clock. (16) The archive ceiling wraps the page's `fetch`: an archive call made another way (`XMLHttpRequest`, a worker, `sendBeacon`) would pass uncounted. Every archive call in the app today is a page `fetch` (`api.ts` signing call and upload, supabase-js chunk-number calls), and S1 and S2 fail if a count does not grow. Case 15's own page route (it holds the room request) still has Playwright answer CORS preflights on that one page. (17) Cases 1 to 10 run without the per-step limits of cases 11 on (`limits`, `actionTimeout`): a hung action there waits for the case limit (420 s) and fails with Playwright's own message naming the action, not within 15 to 60 s; End and Pause clicks carry their own 15 s limit. (18) Silence while muted is judged by rate: B's inbound audio energy per millisecond, by the browser's stats clock, must stay under 5% of the rate while A spoke. Case 4 takes one window each side (3 s asked, 2.7 to 4.5 s accepted), so a leak as loud as the unmuted average is caught when it lasts at least 5% of that window: 135 to 225 ms. Case 4 judges only the 3 s between its two stats reads: a leak before the first read (the drain, any delay before the read is asked, and up to 500 ms after, beyond which the case fails) is not judged by Case 4; S1 is the strict proof. Its rate is taken over the time from when the start was asked, never longer, so a start gathered early cannot dilute a leak. Both muted checks read the end state (A muted, both in the call) once, in one snapshot per page with no waiting for an element, right after the last stats read; in S1 that is after the runner sees the sampler sealed, a few hundred ms later. A state that dropped and recovered inside that gap is not seen, though a connection dropped during S1's span already fails it through the missing inbound stats. S1 measures 8 s unmuted, then samples every 500 ms in B's page from the moment B shows A muted (not from A's click: the time B takes to show it is not judged either), and judges 4 s windows from and to every sample (each at most 5.5 s) over the span from the first sample at least 2 s after that moment (at most 1.5 s later) to the first sample at or after 83.5 s after it, so the span is at least 80 s; its transcript phase is that same span. So in S1 a leak at the unmuted average is caught once it lasts 200 to 275 ms (at least 5% of its window), wherever it falls in the span; measured 2026-11-20 with S1's own sampler code in a Chromium call with a steady tone, silence read 0% and passed in each of three runs, and unmutes of 150 ms and 300 ms read 6.0 to 9.6% and 8.7 to 11.4% and failed in each. A stats read that fails inside the judged span, or a report without an energy counter there, fails S1; one in the drain does not, and the sampler stops by itself at the end, so nothing read after it can fail the case. S1's voice is the spoken script, so a leak that falls in a pause or in quieter speech must last longer to be caught (about 330 to 460 ms at 60% of the average), and one inside the loop's closing second of silence carries no sound at all. S1's transcript is of A's own capture, so it proves that capture went on while muted; it cannot see a leak to B. Audio still buffered at B in the first 2 s after B shows the mute, and up to 1.5 s more before the first judged sample, is not judged. Samples are timed by the browser's stats clock and failed reads by the page clock, which read alike (measured within 1 ms); a system clock correction during the run could shift one against the other, and is not handled. |
 
 **Non-Goals**
 
@@ -403,6 +404,238 @@ cap (new requests fail, no overage), shared across all free projects on one acco
 | Egress (bytes) | `about 1 KB per pass response` | `0` from Supabase | Function test `10 x 1 KB = 10 KB`; browser proof `20 x 1 KB = 20 KB` |
 | Log lines | `1 per pass request`, `+1` on a refusal or an error | `0` | Function test `10 + 7 refusals = 17`; browser proof `20` |
 | Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Re-measured on 2026-11-17 with the mute case also measuring silence: `2.15` counted, so `2.15 + 20 x 4 s = about 3.5` per run. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
+
+Browser proof with founder decision B's cases (added 2026-11-19, estimate before its first run;
+the measured counts replace it after). Cases 11 to 15 and S1, S2 add `13` join attempts (one of
+them, case 13's, refused at the microphone) and `5` capture starts, so a run is `33` join attempts and `7`
+capture starts. Participant-minutes, new cases: `11, 14, 15: about 0.5 min x 2 people = 1` each;
+`12: about 1 x 2 = 2`; `S1: about 1.8 x 2 = 3.6` (8 s unmuted, then an 84 s muted phase; both leave before its slices'
+answers are awaited); `S2: about 1.6 x 2 = 3.2` (an 80 s call phase; both leave before it is scored).
+Plus `13 x 4 s` of joining, about `0.9`. Total `about 3.5 + 1 + 1 + 1 + 2 + 3.6 + 3.2 + 0.9 = about 16`
+participant-minutes per run, all of it on TEST. Audio through capture's existing key: cases 8, 9,
+12 and 13 about `2.7` minutes, S1 about `2.5`, S2 about `6` (three 80 s phases, each followed by
+the wait for its slices to be answered while capture runs on, usually seconds and up to 110 s when
+answers queue; the middle wait overlaps the last phase's 80 s): `about 11 minutes of audio`, `about 51` slices at 13 s each in a typical
+run, each one function call. Bound: the four phase waits (one in S1, three in S2) at their 110 s limit add at most
+`4 x 110 s = 440 s` of capture, `about 34` more slices and `about 7.3` more audio minutes, about
+`$0.04` more a run (at the `$0.06` a run the 11 minutes cost). Test-server requests per
+run, for the whole file (cases 8 and 9 included, as in the audio above): about `51` slice calls in a
+typical run (about `85` in the slow-runs table's upper estimate, and more up to its ceiling) and
+`6` warm-up calls (cases 8, 9, 12, 13, S1 and S2; case 15's start stops before its recorder); `7`
+room-entry calls (every capture start). The new cases add `12` pass requests (about `12 KB` out
+and `12` log lines; case 13's refusal happens before its pass is asked for). Capture's
+archive, one chunk per 30 s of each recorded stretch (a stretch's last chunk is short, so the count is
+the sum of `ceil(stretch seconds / 30)` over about `7` stretches, case 12's pause making two: `about 22
+to 28` chunks for 660 s, since 7 short last chunks add at most 6 to 660 / 30), each a chunk-number call and a signed-upload call (`about 44 to 56` requests; the signing edge function
+forwards each signing call to the cloud signer, `supabase/functions/gcs-signed-url/handler.ts`, so `22 to 28`
+cloud signer requests a run, each writing a Cloud Run request log entry and one success line from the
+handler (an error line instead when signing fails; a forward the signer refuses as unauthorised, `index.js:55`,
+writes the request entry only), `cloud-functions/gcs-signed-url/index.js`, and a platform record each time a new
+instance starts: `2,200 to 2,800` requests and `4,400 to 5,600` log entries per 100 runs plus one per start, at most `300` requests a run under the
+ceiling below, inside Cloud Run's 2 million free requests a month and `$0.40` per million beyond, about
+`$0.001` per 100 runs; and compute while each request runs. The deployed signer, read 2026-11-20: a second-generation function on Cloud Run
+with `0.1666` vCPU and 256 MB, one request per instance, a 30 s request limit, startup CPU boost on, and no
+always-allocated CPU setting, so Cloud Run's default request-based billing applies. Its 500 most recent
+requests (2026-11-13 to 19, all answered 200) took `0.19 s` at the median, `0.40 s` at the 95th percentile and
+`2.4 s` at most. Billed time includes each instance's startup and shutdown, and startup CPU boost bills 2 vCPU
+through startup and the 10 s after it, so the measure is Cloud Run's own billed instance time
+(`container/billable_instance_time`, 2026-10-21 to 11-20): `462 s` for `1,141` requests, `0.41 s` a request,
+and at most `2.6 s` a request on any day (a day of one request, a cold start). At `2.6 s` for every request,
+all of it at the boosted 2 vCPU, 100 typical runs are `2,800 x 2.6 s x 2 = about 14,600` vCPU-seconds and
+`2,800 x 2.6 s x 0.25 GB = about 1,800` GiB-seconds, inside Cloud Run's free `180,000` vCPU-seconds and
+`360,000` GiB-seconds a month, other use aside; about `$0.35` with no free tier left (`$0.000024` per
+vCPU-second plus `$0.0000025` per GiB-second, at public list prices, with chargeable instance time rounded up to the nearest 100 ms; free tier and prices read from
+the Cloud Run pricing page 2026-11-20). A runaway run is bounded by the ceiling's 300 requests, not by this
+measure. A scenario, not a measurement: each of the `30,000` requests of 100 such runs starts its own instance,
+takes `S` seconds to start and `D` to shut down, and runs to its 30 s limit; boost bills 2 vCPU through startup
+and the 10 s after it, then `0.1666` vCPU: `30,000 x (2 x (S + 10) + 20 x 0.1666 + D x 0.1666) = about 700,000
++ 60,000 S + 5,000 D` vCPU-seconds and `30,000 x (S + 30 + D) x 0.25` GiB-seconds. With no free tier that is about
+`$16.80`, plus `$1.44` a second of startup and `$0.12` a second of shutdown, for CPU, and `$0.56` plus about
+`$0.02` a second of either for memory: about `$26` at `S = 5 s` and `D = 10 s`. One request per
+instance and a page sending one slice at a time keep a warm instance in use between calls, which is why the
+measured billed time stays near the request time; the live run's own billed time settles it for this proof), plus as many chunk uploads to the test storage bucket (16 kHz 16-bit WAV, 32 KB
+a second: `660 s x 32 KB = about 21 MB` a run, `about 2.1 GB` per 100 runs, kept under the bucket's
+existing rules; this proof adds none) and one recording row for each capture's final chunk;
+`7` seat releases (`6` on End in cases 8, 9, 12, 13, S1 and S2, and case 15's, sent signed out, refused, `1` error log line); `4` transcript
+reads (one per phase); `20` "end open rooms" updates (one after each case, and before S1, S2 and
+after case 15); and the room-list reads that find a capture's new room, in `2` starts (S1 and S2): one
+before the click and a bounded poll once the bar shows, which stops at the first new room (usually its
+first read) and gives up after 30 s, so about `4` reads a run (up to about `30` a start if the room is
+slow to appear, as the poll backs off to one read a second). Set-up and clean-up add their own server
+calls: the users, organisation and chat created and deleted, the switch set, one read of the run's
+clean jobs and one read-back of the chat at the end. Rule 2: that poll waits for a row the
+room request has already written; the slices themselves are
+read from the page's own requests, not polled. These are estimates; the run's own traffic line
+counts passes, tokens, joins and minutes, and a refused request or a retry adds its own line.
+Downstream data: `16 x 15 MB = about 0.24 GB` a run, so `100 runs x 0.24 GB = about 24 GB` of
+the 50 GB at the 10x check below.
+
+Transcription cost of the browser proof: `51 slices x 14 s = about 11.9 minutes` of audio sent (the
+1 s overlap is sent twice), at the registry's `gemini-3.5-transcribe` estimate of `$0.003` a minute
+of audio plus `$0.002` a minute of text: `about $0.06` a run, `about $6` per 100 runs (the key's cap
+is covered in check 1 below). The slice uploads
+themselves are about `51 x 14 s x 32 KB x 4/3 (base64) = about 30 MB` a run into the function.
+
+The clean pass is a second, larger cost. TEST has it switched on (`transcribe_channel_posting.enabled`
+read as true on 2026-11-19), and on TEST `31` of the `36` rooms that ended in the last 7 days got a room
+job, every one completed. A capture room in a chat that ends with audio queues a job (`place = 'session'`,
+`_transcribe_room_end_job`, migration `20261103090200`) that waits 2 minutes after the room ends and then
+the batch service runs through `gemini-4-argon` (`CLEAN_MODEL`) over that room's archive. Estimate: about `11
+minutes` of archive a run at the registry's 25 audio tokens a second is about `16,500` input tokens,
+`$0.03` at `$2.00` per 1M through 2026-11-30, then `$0.07` at `$4.00`, plus output of about `2,000`
+tokens, `$0.02` to `$0.04`: about `$0.05` to `$0.11` a run, `$5` to `$11` per 100 runs, for a typical
+run with every room's job running to the end (slower runs: the slow-runs table below). A job waits 2 minutes after its room ends, or less once the room's
+last archive chunk is reported saved (`report_audio_flushed`, `about 6` a run), so most jobs can run
+during the run. The run deletes its rooms at the end, which deletes their jobs with them: a job not yet
+claimed then never runs, and one the batch service is already working on spends its tokens and then
+fails to post (`clean post: room is gone`), which leaves a failed run in the batch service's logs.
+**Unverified:** the one room that
+ended on 2026-11-17 (a P1688 run) got no job, so how many this proof's rooms queue is not settled. The
+run records it: its traffic line carries `cleanJobs`, a snapshot of the run's jobs by state taken just
+before the rooms are deleted. It shows how many jobs the run queued and how many had already run, not
+what was spent: a job claimed after the snapshot still runs, so S2's counts as eligible to run, and the
+batch service's own logs or the key's billing attribute the spend. This estimate is replaced with what
+was found.
+
+Storage, at the registry's provisional rates (Google Cloud Storage row, marked there as unverified):
+`100 runs x 28 = 2,800` writes (the typical run's upper count), about `$0.14`, and `2.1 GB` stored, about `$0.04` a month for as long as
+it is kept. Each clean job that runs also lists its room's chunks and reads each one twice, a 12-byte
+read of its header to learn its format and then the chunk (`services/transcribe-room-batch/audio.py`
+`peek_headers`, `download_one`), after listing two name prefixes per room (`room_listing_prefixes`): a
+list is a Class A operation and each read a Class B one, about `6 x 2 + 28 + 28 = 68` operations a run
+and up to about `204` if every job is retried its three times, well under a cent. One attempt per job moves
+about `21 MB` a run from the bucket to the batch service, and every job retried its three times about
+`63 MB` (as in the slow-runs table); that transfer is free within one region and otherwise about `$0.0025`
+a run for one attempt, or `$0.0076` for three, at the registry's egress rate. **Unverified:** the archive bucket and its retention sit behind the signing function's
+cloud endpoint and were not read for this estimate; accumulated runs add a month's storage per 2.1 GB
+kept.
+
+Slow runs. Everything above is for a run whose answers come back in seconds. The same estimate rates,
+carried to two slower runs (projections, not bounds): live transcription `$0.005` a minute of slice audio (14/13 of the capture
+time); clean pass at the later `$4.00` per 1M rate, `1,500` input tokens and about `$0.0036` of output
+a minute of archive, about `$0.0096` a minute; archive `32 KB` a second, read again by each retry.
+
+| Run | Capture | Slices | Live | Clean, one attempt / three | Archive written / read over three attempts | Gemini per 100 runs, one attempt / three |
+|-----|---------|--------|------|----------------------------|--------------------------------------------|------------------------------------------|
+| Typical | 11 min | 51 | $0.06 | $0.11 / $0.33 | 21 MB / 63 MB | $17 / $39 |
+| Upper estimate: the four phase waits at their 110 s limits, summed (S2's overlap, so a real slow run captures less) | 18.3 min | about 85 | $0.10 | $0.18 / $0.53 | 35 MB / 105 MB | $28 / $63 |
+| Ceiling: each capture running for its whole case time limit plus 100 s of teardown (cases 8, 9, 12 and 13 at 520 s, S1 850 s, S2 1,150 s: 4,080 s). Recording stops at the End or Stop click; 100 s is the longest teardown waits before its click (a 5 s check, then a click started by 93 s and given 2 s), and the 95 s after it only save what was recorded | 68 min | about 314 | $0.37 | $0.65 / $1.96 | 131 MB / 392 MB | $102 / $233 |
+
+The ceiling's archive is `13 GB` per 100 runs, about `$0.26` a month while kept. Storage operations
+stay under a dollar per 100 runs in every row.
+
+Archive upload retries (none in a clean run). Three layers repeat requests, each counted on its own:
+- **The queue** (`room-capture-uploads.ts`) tries a chunk again after a failure, sorted three ways
+  (`afterFailure`). A signer 403 or 410 is a hard stop: no retry, the capture stops. A refusal that will not
+  change is tried 3 times in all (that count goes up only on such refusals; the waits below grow with every
+  failure). For an upload (`isPermanentUploadError`) that is a 4xx other than 401, 408 and 429, or a signature
+  mismatch, read from the status in its error text. The chunk-number call keeps only the server's message, not the
+  status (`reserveRoomChunkNumber`), so `isPermanentReserveError` sorts by the words: a browser fetch failure
+  (`TypeError`) or the 15 s deadline (`RequestTimeoutError`) is retried whatever it says, and so is a message
+  naming a timeout, a fetch or network failure, "load failed", a JWT, an expiry, "not authenticated", or holding a
+  number from 500 to 599 or 401 anywhere in it; any other message is a refusal (a 503 whose message is only "Service unavailable" is
+  tried 3 times; a 429 whose message says "timeout" is retried for 10 minutes). Everything else is retried, after 2, 4, 8 and 16 s, then
+  every 30 s, each wait jittered 0.8x to 1.2x, for up to 10 minutes and only while the tab is visible:
+  about 24 queue tries of one chunk, up to about 29 when every wait runs short and the failure itself
+  takes no time (a failing chunk-number call); a retried try whose PUTs fail also spends at least 3 s in
+  their own retries (a signature mismatch is not repeated, and is tried 3 times in all), so at most about 26 such tries fit in the 10 minutes. The tries go on after End (the queue
+  is not stopped by it) and stop only when the page closes. Recording stops within 100 s of teardown
+  starting (the cost table's ceiling), but the page stays open until teardown's own steps end, each one
+  limited and together under 300 s (`afterEach`: End's wait restarts at the click, then leaving the call and
+  closing): at most 720 s for cases 8, 9, 12
+  and 13, 1,050 s for S1 and 1,350 s for S2. With the first chunk queued about 30 s into the capture, every
+  case can reach one chunk's full 10 minutes.
+- **The chunk number**: one call a queue try until the chunk has its number, then never again for it
+  (`reserveRoomChunkNumber`, no retry of its own; a call with no answer within its 15 s deadline counts as
+  failed but is not cancelled).
+- **Signing and the upload** (`api.ts` `withRetry`), once a queue try has the number: the signing call
+  is made once when it is answered with an error (other than one whose text contains 429), and up to 3
+  times when it times out, fails to connect, gets a 429 or gets an answer it cannot read; the PUT is sent
+  up to 3 times (1 s and 2 s apart, each plus up to 0.5 s, or longer when a 429 asks for it with
+  `Retry-After`), except on a 403 signature mismatch, which is not repeated (any other 4xx, a 400
+  included, is). A queue try therefore makes at most 3 signing calls and
+  3 PUTs, and sends at most about `2.9 MB` (a 30 s chunk is about `960 KB`).
+
+Worked cases, per chunk: one failed PUT then success adds `1` PUT and `960 KB`, no signing call; a
+refused PUT (a GCS 400) on every try is 3 queue tries x 3 PUTs = `9` PUTs, `3` signing calls and about
+`8.6 MB`; the theoretical worst, a 5xx on every PUT for 10 minutes, is at most about `26` signing
+calls (one a queue try) and 26 x 3 = `78` PUTs, about `75 MB`. The 10 minutes are counted per chunk:
+when one chunk is given up the next starts its own (its clock starts at its own first failure). With at
+most 1,020 s of uploads in S1 and 1,320 s in S2, and each try at least 3 s plus the shortest waits, that
+is 26 then 18 tries in S1 (`44` signing calls, `132` PUTs, about `126 MB`) and 26, 26 then 7 in S2 (`59`
+signing calls, `177` PUTs, about `169 MB`) if every PUT fails. The signing-heavy shape: a signer answering 429 at once on every call
+makes 3 signing calls a queue try (`withRetry` takes no `Retry-After` from the signer, so its 1 s and 2 s
+waits hold) and no PUT: about 26 x 3 = `78` signing calls in the 10 minutes, a few KB, and the most log
+lines of any shape (below). Over a whole case the same tries give at most `132` signing calls in S1 and
+`177` in S2, and no PUT. While a chunk waits the recording goes on, one chunk every 30 s; the queue holds 10
+(`UPLOAD_QUEUE_LIMIT`, `room-capture-context.tsx`), and once it is full (5 minutes in) each new chunk sheds the
+oldest waiting one (`queueUpload`), which is never sent (no request) and logs one error line. Shedding ends with
+the recording: S2 records for at most about 1,150 s, 38 full chunks and the shorter last one End flushes
+(`slice-recorder.ts`), of which 10 stay queued and one is given up while it records (the second gives up
+after End), so at most about `28` are shed, the first on the 11th chunk, about 330 s in; S1 (at most about
+850 s, 28 chunks and the last) at most about `18`. One failed PUT per chunk across a
+typical run adds one PUT per chunk, about `22 to 28` PUTs, and sends the run's archive once more, about
+`21 MB` (most chunks are a full `960 KB`, each stretch's last one shorter).
+
+Logs, and when the test fails: every failed upload try (a queue try past the chunk number) logs
+`[ML Upload] Room chunk N upload failed` (`uploadRoomAudioChunk`), a try whose inner PUT or signing retries ran out also logs `... failed after 3
+attempts`, and a chunk given up on logs `archive chunk dropped after retries`. The GCS 400 case above
+is `3 x 2 + 1 = 7` error lines from the app, and Chromium adds its own `Failed to load resource` line for
+each of the 9 refused PUTs: `16` console errors. The signer-429 shape logs 5 a queue try (3 of Chromium's,
+the exhausted retry and the failed try): `26 x 5 + 1 = 131` for one chunk given up on, and over all of S2
+at most `59 x 5 + 2 + 28 = 325` (two chunks given up, 28 shed; the third is cut off by the page closing,
+not given up on, so it logs no drop line). The busiest shape mixes the two: the signer answers 429 twice and
+then signs, and all 3 PUTs fail, so a queue try logs 7 (2 + 3 of Chromium's, the exhausted retry and the
+failed try) and spends at least 6 s in waits; 24 tries fit in the 10 minutes, so over all of S2 at most
+`53 x 7 + 2 + 28 = 401` browser console lines (S1 `40 x 7 + 1 + 18 = 299`), with `159` signing calls and
+`159` PUTs. Those are shapes of one chunk. Shapes also mix on one chunk (one retried try ending in a 5xx, then
+three refusals, is `12` PUTs, `4` signing calls and `21` lines), and a run records up to `141` chunks (cases 8,
+9 and 13 at most 18 each, 17 full and the last; case 12 19, its pause making two stretches; S1 29; S2 39), so
+no sum of shapes is the run's bound. **The proof enforces one instead** (`capArchiveTraffic`,
+`e2e/helpers/p1688-proof.ts`): every page counts its archive signing calls, PUTs and chunk-number calls
+over the whole run, and past `300` of a kind refuses the request in the page before it leaves (the page's
+`fetch` fails, as on a lost connection); that case then fails in teardown, naming the refused count. A run with no retries at the ceiling sends at most `141`
+of each; a passing run can add a few retried calls (a chunk-number call that times out and then succeeds
+leaves its case green, below), still far under the cap. A run's archive traffic is therefore at most `300` PUTs (about
+`290 MB`), `300` signing calls (and as many cloud signer requests) and `300` chunk-number calls, whatever the
+failure shape. The ceiling is per run: cases never retry (`retries: 0` on the describe), and a
+`--repeat-each` repetition after the first fails at setup, before any metered call. Console lines are
+not capped (log volume, not metered). The cases run in serial mode, so the first failing case skips every
+later one: a failing run ends after that case's teardown. The TRAFFIC line prints the counts (`archive`: requests
+the page was allowed to make, an upper bound on those sent since one allowed as its page closes is counted,
+and those refused in `refused`). The cap wraps the page's `fetch`, not a Playwright route: a route makes
+Playwright answer every CORS preflight in the browser itself, so the proof would stop testing any server's
+CORS answer. Checked against a local server with the page on another origin: with ceilings of 2 PUTs, 1
+signing call and 1 chunk-number call, the third PUT, the second signing call, the second chunk-number call and
+a fourth PUT made as a `Request` object were refused and nothing of them reached the server, while an unsigned
+PUT and another RPC passed uncounted, and every request sent, those two included, still had its own CORS
+preflight reach the server (with an earlier route-based cap, none did). A page with no counter refuses every
+archive call rather than send it uncounted. A live run's S1 and S2 also
+require each count to grow during the case, so URL tests that matched nothing would fail rather than cap
+nothing. Every console error fails its case, so in
+this proof the **first** failed upload try fails the case even when a later try saves the chunk. A failed
+chunk-number call logs nothing of the app's own: one answered with an error still shows Chromium's
+line and fails the case, but one that timed out shows nothing, so a chunk-number call that times out
+and then succeeds on a later try leaves the case green (accepted: the chunk is saved, and its calls
+are in the counts above). The
+same handler calls Sentry, which starts only in production (`main.tsx`), so a TEST run sends no
+events. Beyond the cap above, the bucket's own rules and the case time limits bound the traffic.
+
+High-rate projection. The rows above use the estimate rates. This projection also counts what they
+leave out: output at `250` spoken words a minute (the test voice is macOS `say` at its default rate, about
+`175` to `200`; the tone cases produce none) at about `1.3` tokens a word, `330` tokens a minute, and
+the clean pass's fixed instruction (`VERBATIM_INSTRUCTION`, `services/transcribe-room-batch/gemini_client.py`,
+under `100` tokens) sent with every request of at most `60 s` of audio, at most `68 + 7 = 75` requests
+an attempt over the ceiling's `68` minutes in about `7` stretches. Live transcription sends no
+instruction (`supabase/functions/transcribe-slice/index.ts`). Live: `$0.003` audio and
+`330 x $12.00 / 1M = $0.004` text a minute of slice audio, `73.3 x $0.007 = $0.51`. Clean pass, one
+attempt: `68 x (1,500 x $4.00 + 330 x $20.00) / 1M = $0.86`, plus `75 x 100 x $4.00 / 1M = $0.03` of
+instruction, `$0.89`; three attempts `$2.66`. Together about `$3.17` a run, about `$320` per 100
+runs: every capture running for its whole case time limit and teardown, and every clean job retried.
+This is a projection at a high rate, not an enforced bound: neither transcription request caps its
+output (no `maxOutputTokens` in `services/transcribe-room-batch/` or `transcribe-slice`), so text
+the model repeats, or a tone transcribed as words, could cost more. The only enforced limit on this
+spend is the shared batch key's monthly spend cap (private secrets registry).
 
 Transcription during the proof uses the room's existing capture and its existing budget-capped
 key: `36 + 4 + 3 = 43 minutes of audio` in total, inside what capture already spends in ordinary
@@ -438,18 +671,45 @@ Downstream data with the amended run: `about 168 participant-minutes x 15 MB = a
 50 GB (the same 2 megabits a second assumption).
 
 1. **Fits the plan limit today?** `monthly participant-minutes = phone proof (58) + browser proof
-   runs per month x 3.5 + build-time manual testing (people x minutes, read from the account's
+   runs per month x 16 (3.5 before founder decision B's cases) + build-time manual testing (people x minutes, read from the account's
    usage page) + other projects on the account (same page)`, against 5,000. Fits provided that
    page shows the account is otherwise unused. Checked against the private account reading on
    2026-11-17 (Done-When 2): the verdict is confirmed.
-2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`, and `100 browser proof runs x 3.5 = 350`.
+   The browser proof's other metered spend (above), for a run whose answers come back in seconds:
+   about `$0.06` of live transcription and `$0.05` to `$0.11` of clean pass a run, and about a cent
+   of storage, cloud signer and possible egress (below): about `$0.17` a run, `$17` per 100, for one attempt per job. The batch service tries a
+   failed job up to three times in all (`MAX_ATTEMPTS`, `services/transcribe-room-batch/config.py`),
+   and a retry runs the whole job again, so with every job retried it is `$6 + 3 x $11 = about $39`
+   per 100 runs, with `3 x 21 MB = 63 MB` of archive read a run. Slower runs cost more, up to the
+   high-rate projection above (about `$320` per 100 runs, every capture running to its case's time
+   limit and every clean job retried; not enforced, since the requests cap no output: the key's
+   monthly cap is the only enforced limit). On TEST both Gemini paths run on the shared batch key, according to the
+   private secrets registry (read 2026-11-19, not re-read from the server). That key has a monthly
+   spend cap and also carries local agent tooling, and 100 runs a month would use a modest share of it.
+   **[FOUNDER DECISION: accept about $17 a month of the shared batch key's cap for 100 browser proof
+   runs (about $39 if every clean job is retried, and about $320 at a high-rate projection if every
+   run is also slowed to its time limits; only the key's monthly cap enforces a limit), or set a lower
+   run count.]** Until that answer, the Gemini spend is not counted as
+   fitting.
+2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`, and `100 browser proof runs x 16 = 1,600`
+   participant-minutes; with the 580 phone participant-minutes too, `(1,600 + 580) x 15 MB = about
+   32.7 GB` of the 50 GB downstream. The same 100 runs spend about `$6`
+   of live transcription, `$5` to `$11` of clean pass for one attempt per job (about `$39` in all
+   with every clean job retried, check 1) about `$0.20` of storage operations (`$0.33` with every clean job retried; plus `$0.04` a
+   month while the archive is kept), about `$0.001` of cloud signer requests and up to about `$0.35`
+   of their compute (a runaway shape that reached the 300 ceiling in every run, every call starting its own
+   instance and running to its 30 s limit, is about `$26` at a 5 s startup and 10 s shutdown, signer paragraph
+   above), and, if the batch service
+   reads the bucket from another region, about `$0.25` of egress (one read of `21 MB` a run) or `$0.76`
+   (every job retried, `63 MB` a run); slow runs scale as in the slow-runs table, to about `$320` and
+   `$0.26` a month at the high-rate projection (the key's monthly cap is the enforced limit). The Gemini spend fits only once check 1's founder decision is
+   answered.
 3. **Upgrade if a later step does not fit:** Ship plan, $50 a month, 150,000 participant-minutes.
 
 **Rule 2:** two local timers, neither making a request: the 30-minute and hidden-page limits
 above, which exist to bound engine minutes. **Rule 3:** a hidden development page leaves the call
 after 2 minutes; the standing exception a live call needs is carried to step two. **Rule 4:** Done-When 3.
-**Rule 6:** counted above. Tests run by default spend no engine minutes. The browser proof spends
-about 3.5 per run and starts two real transcripts, so it never runs unless asked for by name.
+**Rule 6:** counted above. Tests run by default spend no engine minutes. The browser proof spends about 16 per run and starts seven real transcripts, so it never runs unless asked for by name.
 
 ## Pre-deploy Checklist
 
