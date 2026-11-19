@@ -596,6 +596,16 @@ All three were fixed by hand. The cause is structural. `write_lane_env` and `lan
 
 ---
 
+## 2026-11-19 [product]: P1688's unproven step-one checks move to the room call (P1711), shared-logic checks first; calls release audio first (P1688, P1711)
+
+**Context:** P1688 step one closed its proof (Decision Criteria 1 passed, entry below) with 10 acceptance criteria not proven on its development-only page, which no user sees and which the room call in P1711 replaces. The founder also set the release order on 2026-11-19: audio calls first, then video, the Listening Game inside calls in parallel.
+**Decision:** (1) The 10 open checks move to P1711 and are proven on the room call; the ones on the shared call logic are written first, before the room screen is built. P1688 closes with them listed as moved, not as done. (2) P1711's first release is audio only; video and the Listening Game get their own specs.
+**Alternatives rejected:** Writing the 10 checks against the development page first (the same checks must be proven again on the room, and the founder would test with a device twice).
+**Consequences:** P1688 can ship with its development page; nothing user-visible changes. P1711 carries the moved checks and its founder decisions before any design.
+**References:** [features/p1688_in_app_audio_video_calls_in_rooms.md](../features/p1688_in_app_audio_video_calls_in_rooms.md) ("Moved to P1711") · `features/p1711_in_app_calls_in_rooms_step_two.md` (Release order, Build order)
+
+---
+
 ## 2026-11-19 [product]: P1688's Android proof passed 3 of 3 in both orders; step two is filed as P1711 (P1688)
 
 **Context:** The 2026-11-17 [product] entry below recorded Decision Criteria 1 as failed and said step two is not specified until the founder approves a revised design. The founder then approved an amended meter check (2026-11-18 [process], below). Under it, on matching test-server code, capture-first and call-first each passed 3 of 3 on 2026-11-19, every run transcribing all 111 script words. Four call-first attempts before that were void: two could not connect to the phone's browser, one met a test-server fault (another branch's shared function code), and one exposed a test defect (starting capture waited for a box the call page hides during a call; it also explains the 25-minute hang of 2026-11-18).
