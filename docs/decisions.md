@@ -596,6 +596,16 @@ All three were fixed by hand. The cause is structural. `write_lane_env` and `lan
 
 ---
 
+## 2026-11-19 [product]: B replaces A: P1688's open step-one checks are proven on the development page now, as permanent regression tests for the shared call logic (P1688, P1711)
+
+**Context:** Earlier on 2026-11-19 the founder chose A (entry below): P1688's 10 unproven acceptance criteria would move to P1711 and be proven on the room call. The same day the founder reversed that choice.
+**Decision:** B. (1) The open checks return to P1688 as unticked acceptance criteria and are proven on the development page before P1688 ships; P1688 goes back to in progress. (2) The automated ones live in `e2e/p1688-calls.spec.ts` (opt-in) and stay there as regression tests for the call logic P1711 reuses (the microphone owner, the call hook, capture's opening and release), so the room screen inherits checks that already pass. (3) Two items stay carried to P1711 by name: Decision Criteria 4 (echo and bleed, which needs a second person in a second room) and the founder's choice for an unplug during a call with capture running. (4) The phone session (two networks; Decision Criteria 3, transcript quality with the call on and off) runs on P1688.
+**Alternatives rejected:** A, proving the checks only on the room call (ships the shared logic with its known gaps unproven, and a failure found on the room screen would not say whether the room or the shared logic broke). Quality over speed: the founder testing with a device twice is accepted as the price.
+**Consequences:** P1688 cannot ship until the restored criteria are ticked with evidence and the live project holds the call engine's three secrets. P1711's build order no longer carries P1688's checks; it starts from passing regression tests.
+**References:** [features/p1688_in_app_audio_video_calls_in_rooms.md](../features/p1688_in_app_audio_video_calls_in_rooms.md) (Acceptance Criteria; "Carried to P1711 by name") · `features/p1711_in_app_calls_in_rooms_step_two.md` (Build order) · supersedes the 2026-11-19 [product] entry "P1688's unproven step-one checks move to the room call (P1711)" below, whose text stays as the record of A
+
+---
+
 ## 2026-11-19 [process]: A real-device proof bounds every step, and reads the functions-match line before it trusts a run (P1688)
 
 **Context:** P1688's call-first order took five attempts over two days before it measured anything, and none of the failures were the call or capture. (1) Starting capture waited for a page element that the call page hides during a call; the wait had no limit, so the run hung for 25 minutes and reported only a test timeout, with no step named. With a 15-second limit the same defect failed in seconds and named the element. (2) The test server ran another branch's shared function code; every run's own check printed "results untrusted" on 2026-11-18, the runs continued, and the call-pass function then failed with server errors. (3) Connecting to the phone's browser hung while it handed over its tabs; restarting the browser on the phone cleared it.

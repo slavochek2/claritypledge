@@ -14,6 +14,11 @@
  * Passes never reach test output: every console or page error is sanitised before it is stored or printed,
  * and no raw URL is printed. "Hears the other" is proven from the browser's own WebRTC statistics (inbound
  * audio energy), not from a mark on the page. Screenshots go to test-results/p1688-shots (git-ignored).
+ *
+ * Cases 1 to 10 use the steady tone. Cases 11 to 15 (founder decision B, 2026-11-19: permanent regression tests for
+ * the call logic step two reuses) also use the tone, with a time limit on every step. The cases in "speaking stand-in
+ * microphone" run in a second browser whose microphone is the fixed script spoken by macOS `say`, because a tone
+ * transcribes to nothing; they read the transcript rows of the capture room each case opened.
  */
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
@@ -24,6 +29,7 @@ import { createTestUser, deleteTestUser, setTestSession, type TestUser } from '.
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN } from './helpers/test-chat';
+import { SCRIPT, words, wordsFound, within, writeSpeechWav } from './helpers/p1688-proof';
 
 const LIVE = process.env.P1688_LIVE === '1';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
@@ -238,11 +244,8 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     if (failures.length) throw new Error(`p1688-calls cleanup failed at: ${failures.join(', ')}`);
   });
 
-  async function person(browser: Browser, user: TestUser, size = { width: 1280, height: 800 }): Promise<Page> {
-    const context = await browser.newContext({ permissions: ['microphone', 'camera'], viewport: size });
-    contexts.push(context);
-    await context.addInitScript(installProbe);
-    const page = await context.newPage();
+  /** Error and request listeners for one page of the run. */
+  function watch(page: Page) {
     pages.push(page);
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(clean(m.text())); });
     page.on('pageerror', (e) => { consoleErrors.push(`pageerror: ${clean(e.message)}`); });
@@ -251,7 +254,24 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       if (u.includes('/functions/v1/call-pass')) stats.passRequests += 1;
       if (u.includes('/auth/v1/token')) stats.tokenRequests += 1;
     });
-    await setTestSession(page, user.email);
+  }
+
+  /**
+   * `limits` (cases 11 and on): every action, read and page load on this page has a time limit that names the step.
+   * `baseURL`: for a browser this file launches itself (the speaking stand-in), whose contexts get no config defaults.
+   */
+  async function person(browser: Browser, user: TestUser, size = { width: 1280, height: 800 }, opts: { limits?: boolean; baseURL?: string } = {}): Promise<Page> {
+    const context = await browser.newContext({ permissions: ['microphone', 'camera'], viewport: size, ...(opts.baseURL ? { baseURL: opts.baseURL } : {}) });
+    contexts.push(context);
+    await context.addInitScript(installProbe);
+    const page = await context.newPage();
+    if (opts.limits) {
+      page.setDefaultTimeout(15_000);
+      page.setDefaultNavigationTimeout(60_000);
+    }
+    watch(page);
+    if (opts.limits) await within(60_000, `signing in ${user.name}`, setTestSession(page, user.email));
+    else await setTestSession(page, user.email);
     await page.goto('/tree/calls');
     try {
       await expect(page.getByTestId('call-chat-id')).toBeVisible({ timeout: 30_000 });
@@ -279,6 +299,8 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
   }
 
   const remoteTiles = (p: Page) => p.locator('[data-testid="call-tile"][data-local="false"]');
+  /** With two people in the call, the one tile on `p` that is not its own. */
+  const tileOfAOn = (p: Page) => remoteTiles(p).first();
   const remoteSpeaking = (p: Page) => p.locator('[data-testid="call-tile"][data-local="false"][data-speaking="true"]');
 
   /** True when a real inbound audio stream on this page has carried sound (the browser's own statistics). */
@@ -354,6 +376,86 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     await expect(remoteSpeaking(p).first()).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => hasInboundAudioEnergy(p), { timeout: 15_000, message: 'inbound audio energy above zero' }).toBe(true);
     await expect.poll(() => p.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused).length), { timeout: 15_000 }).toBeGreaterThan(0);
+  }
+
+  // ---- bounded reads for cases 11 and on (decisions.md 2026-11-19 [process]: every step has a time limit) ---------
+  const energyNow = (p: Page, who: string) => within(15_000, `reading ${who}'s inbound audio energy`, inboundEnergy(p));
+  const liveNow = (p: Page, who: string, kind?: 'audio' | 'video') => within(10_000, `counting ${who}'s live ${kind ?? 'media'} tracks`, liveTracks(p, kind));
+  const recordedNow = (p: Page, who: string, kind: 'audio' | 'video') => within(10_000, `counting ${who}'s ${kind} tracks so far`, recordedTracks(p, kind));
+  const meterLevel = (p: Page) => within(5_000, 'reading the capture level meter', p.getByTestId('capture-level-meter').getAttribute('data-level').then(Number));
+
+  /** Sound is arriving at `p` now: two bounded reads `waitMs` apart, the second larger. */
+  async function hearingNow(p: Page, who: string, label: string, waitMs = 3_000) {
+    const before = await energyNow(p, who);
+    await p.waitForTimeout(waitMs);
+    const after = await energyNow(p, who);
+    expect(after, `${label}: ${who}'s inbound audio energy grew over ${waitMs} ms (${before} to ${after})`).toBeGreaterThan(before);
+  }
+
+  /** The capture level meter reads above 0 within 15 s. */
+  async function meterMoves(p: Page, label: string) {
+    await expect.poll(() => meterLevel(p).catch(() => 0), { timeout: 15_000, message: `${label}: capture level meter above 0` }).toBeGreaterThan(0);
+  }
+
+  /** Signs this page out through the app's own client, as a sign-out elsewhere reaches it. Local scope: the cached test session stays valid for later cases. */
+  async function signOutPage(p: Page, who: string) {
+    // The dev server serves the app's own client module at this URL, so this is the instance the page already uses.
+    await within(15_000, `signing ${who} out`, p.evaluate(async (url) => {
+      const mod = (await import(/* @vite-ignore */ url)) as { supabase: { auth: { signOut(o: { scope: 'local' }): Promise<unknown> } } };
+      await mod.supabase.auth.signOut({ scope: 'local' });
+    }, '/src/lib/supabase.ts'));
+  }
+
+  /** Starts the transcript from this page for the chat and waits for the bar (the chat id is filled first when it is still editable). */
+  async function startTranscript(p: Page) {
+    const input = p.getByTestId('call-chat-id');
+    if (await input.isEnabled({ timeout: 5_000 })) await input.fill(conv);
+    stats.transcriptsStarted += 1;
+    await p.getByTestId('call-start-transcript').click();
+    const bar = p.getByTestId('room-capture-bar');
+    await expect(bar).toBeVisible({ timeout: 30_000 });
+    return bar;
+  }
+
+  /** Ids of every capture room this chat has had so far. */
+  async function roomIdsNow(): Promise<string[]> {
+    const r = await within(15_000, 'listing the chat\'s capture rooms', Promise.resolve(supabaseAdmin.from('transcribe_rooms').select('id').eq('conversation_id', conv)));
+    if (r.error) throw new Error(`listing capture rooms: ${r.error.message}`);
+    return (r.data ?? []).map((x) => x.id as string);
+  }
+
+  /** The one capture room this case opened: a room not in `prior` (the rooms listed before the case started capture). */
+  async function thisCasesRoom(prior: string[]): Promise<string> {
+    let fresh: string[] = [];
+    await expect.poll(async () => {
+      fresh = (await roomIdsNow()).filter((id) => !prior.includes(id));
+      return fresh.length;
+    }, { timeout: 30_000, message: 'exactly one new capture room for this case' }).toBe(1);
+    return fresh[0];
+  }
+
+  /** The transcript rows of one capture room, oldest first. */
+  async function rowsOf(roomId: string): Promise<Array<{ id: string; text: string }>> {
+    const r = await within(15_000, 'reading the capture room\'s transcript rows', Promise.resolve(
+      supabaseAdmin.from('transcribe_messages').select('id, text, created_at').eq('room_id', roomId).order('created_at'),
+    ));
+    if (r.error) throw new Error(`reading transcript rows: ${r.error.message}`);
+    return (r.data ?? []).map((x) => ({ id: String(x.id), text: String(x.text ?? '') }));
+  }
+
+  /** Rows in `after` that were not in `before`, their text, and how many script words that text holds. */
+  function newRows(before: Array<{ id: string }>, after: Array<{ id: string; text: string }>) {
+    const seen = new Set(before.map((r) => r.id));
+    const rows = after.filter((r) => !seen.has(r.id));
+    const text = rows.map((r) => r.text).join(' ');
+    return { rows: rows.length, text, scriptWords: wordsFound(words(SCRIPT), words(text)) };
+  }
+
+  /** The display name the database holds for this person: what the pass carries, so what the others must see. */
+  async function dbName(user: TestUser): Promise<string> {
+    const r = await within(15_000, 'reading the display name', Promise.resolve(supabaseAdmin.from('profiles').select('name').eq('id', user.user.id).single()));
+    if (r.error || !r.data?.name) throw new Error(`reading the display name: ${r.error?.message ?? 'empty'}`);
+    return String(r.data.name);
   }
 
   test('1. smoke: /tree/calls loads signed in with no console errors', async ({ browser }) => {
@@ -518,5 +620,241 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     }
     const idle = await person(browser, userNamed(2), { width: 375, height: 740 });
     await idle.screenshot({ path: `${SHOTS}/idle-375.png` });
+  });
+
+  // ---- founder decision B (2026-11-19): regression tests for the shared call logic, steady tone -----------------
+  test.describe('shared call logic (tone, every step limited)', () => {
+    test.use({ actionTimeout: 15_000, navigationTimeout: 60_000 });
+
+    test('11. camera off: B sees A\'s avatar and the name the database holds for A', async ({ browser }) => {
+      const a = await person(browser, userNamed(0), undefined, { limits: true });
+      const b = await person(browser, userNamed(1), undefined, { limits: true });
+      const name = await dbName(userNamed(0));
+      await join(a);
+      await join(b);
+      const tileOfA = remoteTiles(b).first();
+      await a.getByTestId('call-camera').click();
+      await expect(a.getByTestId('call-camera')).toContainText('Turn camera off', { timeout: 15_000 });
+      await expect(tileOfA.getByTestId('call-video')).toBeVisible({ timeout: 20_000 });
+      await a.getByTestId('call-camera').click();
+      await expect(tileOfA.getByTestId('call-video')).toHaveCount(0, { timeout: 15_000 });
+      await expect(tileOfA.getByTestId('person-avatar')).toBeVisible({ timeout: 5_000 });
+      await expect(tileOfA.getByText(name, { exact: true }), 'A\'s name is shown on A\'s tile with the camera off').toBeVisible({ timeout: 5_000 });
+    });
+
+    test('12. pausing capture during the call: A is not muted in the call and B keeps hearing A', async ({ browser }) => {
+      const a = await person(browser, userNamed(0), undefined, { limits: true });
+      const b = await person(browser, userNamed(1), undefined, { limits: true });
+      const bar = await startTranscript(a);
+      await meterMoves(a, 'before the call');
+      await join(a);
+      await join(b);
+      await expectHearsRemote(b);
+      await hearingNow(b, 'B', 'before the pause');
+      await bar.getByRole('button', { name: 'Pause' }).click();
+      await expect(bar.getByRole('button', { name: 'Resume' }), 'capture is paused').toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
+      // The call: not muted on either side, A's speaking mark still reaches B, and sound keeps arriving, sampled three times.
+      await expect(a.getByTestId('call-mute')).toContainText('Mute microphone');
+      await expect(tileOfAOn(b)).toHaveAttribute('data-muted', 'false');
+      await expect(remoteSpeaking(b).first()).toBeVisible({ timeout: 15_000 });
+      for (const n of [1, 2, 3]) await hearingNow(b, 'B', `capture paused, sample ${n}`);
+      await bar.getByRole('button', { name: 'Resume' }).click();
+      await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10_000 });
+      await hearingNow(b, 'B', 'after resuming capture');
+      await bar.getByTestId('room-capture-bar-end').click();
+      await expect(bar).toHaveCount(0, { timeout: 30_000 });
+    });
+
+    test('13. a call refused the microphone in a second tab shows its message and leaves the first tab\'s capture untouched', async ({ browser }) => {
+      // In capture's own tab the call copies capture's live track and never asks the browser (mic-owner unit tests),
+      // so a refusal cannot happen there. Where it can is a second tab of the same person: it opens its own microphone.
+      const a = await person(browser, userNamed(0), undefined, { limits: true });
+      const a2 = await a.context().newPage();
+      a2.setDefaultTimeout(15_000);
+      a2.setDefaultNavigationTimeout(60_000);
+      // Stand-in for the person pressing Block: this tab's microphone requests reject as the browser rejects them.
+      await a2.addInitScript(() => {
+        const w = window as unknown as { __p1688Refused: number };
+        w.__p1688Refused = 0;
+        const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (c) => {
+          if (c && c.audio) {
+            w.__p1688Refused += 1;
+            throw new DOMException('Permission denied', 'NotAllowedError');
+          }
+          return ask(c);
+        };
+      });
+      watch(a2);
+      await within(60_000, 'signing in the second tab', setTestSession(a2, userNamed(0).email));
+      await a2.goto('/tree/calls');
+      // Typed while capture is idle: once capture runs (in either tab) the chat id field locks.
+      await a2.getByTestId('call-chat-id').fill(conv);
+      const bar = await startTranscript(a);
+      await meterMoves(a, 'capture running before the refusal');
+      const captureTracks = await liveNow(a, 'A tab 1', 'audio');
+      expect(captureTracks, 'capture holds a live microphone track').toBeGreaterThan(0);
+      await a2.getByTestId('call-join').click();
+      await expect(a2.getByTestId('call-failure')).toHaveText('[copy] The microphone was refused, so the call did not start.', { timeout: 30_000 });
+      await expect(a2.getByTestId('call-status')).toHaveAttribute('data-status', 'failed');
+      expect(await within(5_000, 'reading the refusal count', a2.evaluate(() => (window as unknown as { __p1688Refused: number }).__p1688Refused)), 'the refusal really was what the call met').toBeGreaterThan(0);
+      // The first tab's capture: still showing, still running (Pause offered, not Resume), meter moving, same live tracks.
+      await expect(bar).toBeVisible();
+      await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible();
+      for (const n of [1, 2, 3]) {
+        await meterMoves(a, `after the refusal, read ${n}`);
+        await a.waitForTimeout(1_000);
+      }
+      expect(await liveNow(a, 'A tab 1', 'audio'), 'capture\'s microphone track count is unchanged').toBe(captureTracks);
+      await bar.getByTestId('room-capture-bar-end').click();
+      await expect(bar).toHaveCount(0, { timeout: 30_000 });
+    });
+
+    test('14. signing out with the camera on ends the call and releases the camera and the microphone', async ({ browser }) => {
+      const a = await person(browser, userNamed(0), undefined, { limits: true });
+      const b = await person(browser, userNamed(1), undefined, { limits: true });
+      await join(a);
+      await join(b);
+      await a.getByTestId('call-camera').click();
+      await expect(a.getByTestId('call-camera')).toContainText('Turn camera off', { timeout: 15_000 });
+      await expect(tileOfAOn(b).getByTestId('call-video')).toBeVisible({ timeout: 20_000 });
+      expect(await liveNow(a, 'A', 'video'), 'camera live before signing out').toBeGreaterThan(0);
+      expect(await liveNow(a, 'A', 'audio'), 'microphone live before signing out').toBeGreaterThan(0);
+      await signOutPage(a, 'A');
+      endPerson(a);
+      await expect(a.getByText('[copy] Sign in to use calls.')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => liveNow(a, 'A', 'video'), { timeout: 10_000, message: 'every camera track ended after sign-out' }).toBe(0);
+      await expect.poll(() => liveNow(a, 'A', 'audio'), { timeout: 10_000, message: 'every microphone track ended after sign-out' }).toBe(0);
+      await expect(b.getByTestId('call-tile'), 'A left the call: B sees only its own tile').toHaveCount(1, { timeout: 20_000 });
+    });
+
+    test('15. a capture start abandoned during the call (sign-out while its room is being made), with the call left: no microphone stays open or opens later', async ({ browser }) => {
+      // On this page the bar, and its Stop, appear only once a start has finished, so the one way a person abandons a
+      // start here is signing out; signing out also takes them out of the call. The start is held at its last request.
+      const a = await person(browser, userNamed(0), undefined, { limits: true });
+      const b = await person(browser, userNamed(1), undefined, { limits: true });
+      await join(a);
+      await join(b);
+      await expectHearsRemote(b);
+      let reached!: () => void;
+      const atRoomRequest = new Promise<void>((r) => { reached = r; });
+      let release!: () => void;
+      const released = new Promise<void>((r) => { release = r; });
+      await a.route('**/rest/v1/rpc/enter_transcribe_room', async (route) => {
+        reached();
+        await released;
+        await route.continue().catch(() => undefined);
+      });
+      const audioSoFar = await recordedNow(a, 'A', 'audio');
+      stats.transcriptsStarted += 1;
+      await a.getByTestId('call-start-transcript').click();
+      await within(30_000, 'the capture start reaching its room request', atRoomRequest);
+      await signOutPage(a, 'A');
+      endPerson(a);
+      await expect(a.getByText('[copy] Sign in to use calls.')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => liveNow(a, 'A', 'audio'), { timeout: 10_000, message: 'no microphone track live after the call was left' }).toBe(0);
+      release();
+      // The abandoned start finishes in the background now: it must not open the microphone, now or a little later.
+      await a.waitForTimeout(5_000);
+      expect(await liveNow(a, 'A'), 'no live track 5 s after the held request went through').toBe(0);
+      expect(await recordedNow(a, 'A', 'audio'), 'no microphone was opened or copied after the start was abandoned').toBe(audioSoFar);
+      await expect(a.getByTestId('room-capture-bar')).toHaveCount(0);
+      await expect(b.getByTestId('call-tile')).toHaveCount(1, { timeout: 20_000 });
+      await a.unroute('**/rest/v1/rpc/enter_transcribe_room');
+    });
+  });
+
+  // ---- founder decision B: the transcript itself, with a speaking stand-in microphone -------------------------------
+  test.describe('speaking stand-in microphone', () => {
+    test.use({ actionTimeout: 15_000, navigationTimeout: 60_000 });
+    let speech: Browser | null = null;
+
+    test.beforeAll(async ({ playwright }) => {
+      if (!LIVE) return;
+      const wav = writeSpeechWav();
+      speech = await within(60_000, 'launching the speaking browser', playwright.chromium.launch({
+        args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`],
+      }));
+    });
+
+    test.afterAll(async () => {
+      await speech?.close().catch(() => undefined);
+    });
+
+    const speaker = () => {
+      if (!speech) throw new Error('the speaking browser did not launch');
+      return speech;
+    };
+
+    test('S1. with A muted in the call, A\'s transcript keeps arriving', async ({ baseURL }) => {
+      test.setTimeout(300_000);
+      const a = await person(speaker(), userNamed(0), undefined, { limits: true, baseURL });
+      const b = await person(speaker(), userNamed(1), undefined, { limits: true, baseURL });
+      await a.getByTestId('call-chat-id').fill(conv);
+      const prior = await roomIdsNow();
+      const bar = await startTranscript(a);
+      const room = await thisCasesRoom(prior);
+      await meterMoves(a, 'before the call');
+      await join(a);
+      await join(b);
+      await expectHearsRemote(b);
+      await a.getByTestId('call-mute').click();
+      await expect(tileOfAOn(b)).toHaveAttribute('data-muted', 'true', { timeout: 15_000 });
+      await expect(remoteSpeaking(b)).toHaveCount(0, { timeout: 15_000 });
+      // A slice is 13 s; after 30 s any slice that began before the mute has been written. Rows written from here on
+      // that number 3 or more hold at least 2 slices recorded wholly while the call was muted.
+      await a.waitForTimeout(30_000);
+      const atBaseline = await rowsOf(room);
+      await a.waitForTimeout(60_000);
+      await expect(tileOfAOn(b), 'A is still muted at the end of the window').toHaveAttribute('data-muted', 'true');
+      await expect(a.getByTestId('call-mute')).toContainText('Unmute microphone');
+      const fresh = newRows(atBaseline, await rowsOf(room));
+      console.log(`P1688 S1 rows before the window ${atBaseline.length}; new rows ${fresh.rows}, script words in them ${fresh.scriptWords}: "${clean(fresh.text).slice(0, 200)}"`);
+      expect(fresh.rows, 'transcript rows written while the call was muted').toBeGreaterThanOrEqual(3);
+      expect(fresh.scriptWords, 'script words in the rows written while muted').toBeGreaterThanOrEqual(30);
+      await bar.getByTestId('room-capture-bar-end').click();
+      await expect(bar).toHaveCount(0, { timeout: 30_000 });
+    });
+
+    test('S2. capture first, then join and leave the call: the meter keeps moving and the transcript text keeps arriving', async ({ baseURL }) => {
+      test.setTimeout(360_000);
+      const a = await person(speaker(), userNamed(0), undefined, { limits: true, baseURL });
+      const b = await person(speaker(), userNamed(1), undefined, { limits: true, baseURL });
+      await a.getByTestId('call-chat-id').fill(conv);
+      const prior = await roomIdsNow();
+      const bar = await startTranscript(a);
+      const room = await thisCasesRoom(prior);
+      await meterMoves(a, 'capture alone');
+      await a.waitForTimeout(30_000);
+      const beforeCall = await rowsOf(room);
+      expect(beforeCall.length, 'rows written before the call').toBeGreaterThan(0);
+      await join(a);
+      await join(b);
+      await expectHearsRemote(b);
+      await meterMoves(a, 'in the call');
+      await a.waitForTimeout(40_000);
+      const inCall = newRows(beforeCall, await rowsOf(room));
+      expect(inCall.rows, 'rows written while A was in the call').toBeGreaterThan(0);
+      await leaveCall(a);
+      await expect(bar).toBeVisible();
+      await meterMoves(a, 'after leaving the call');
+      // As in S1: after 30 s every slice recorded in the call has been written; 3 or more rows after that include at
+      // least 2 recorded wholly after the call was left.
+      await a.waitForTimeout(30_000);
+      const atBaseline = await rowsOf(room);
+      await a.waitForTimeout(60_000);
+      await meterMoves(a, 'at the end');
+      expect(await liveNow(a, 'A', 'audio'), 'capture still holds a live microphone track').toBeGreaterThan(0);
+      const all = await rowsOf(room);
+      const after = newRows(atBaseline, all);
+      const whole = wordsFound(words(SCRIPT), words(all.map((r) => r.text).join(' ')));
+      const scriptLen = words(SCRIPT).length;
+      console.log(`P1688 S2 rows: before the call ${beforeCall.length}, in the call ${inCall.rows} (${inCall.scriptWords} script words), after leaving ${after.rows} (${after.scriptWords} script words); whole room ${all.length} rows, ${whole} of ${scriptLen} script words found`);
+      expect(after.rows, 'rows written after the call was left').toBeGreaterThanOrEqual(3);
+      expect(after.scriptWords, 'script words in the rows written after leaving').toBeGreaterThanOrEqual(30);
+      expect(whole / scriptLen, 'share of the script\'s words in the room\'s transcript').toBeGreaterThanOrEqual(0.8);
+      await bar.getByTestId('room-capture-bar-end').click();
+      await expect(bar).toHaveCount(0, { timeout: 30_000 });
+    });
   });
 });

@@ -23,6 +23,7 @@ import { createTestUser, deleteTestUser, setTestSession, type TestUser } from '.
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN, signIn } from './helpers/test-chat';
+import { SCRIPT, words, wordErrors, wordsFound, within } from './helpers/p1688-proof';
 
 /** Diagnosis mode (P1688_ANDROID_DIAG=1): three separating runs instead of the full proof. */
 const DIAG = process.env.P1688_ANDROID_DIAG === '1';
@@ -40,15 +41,6 @@ const ORIGIN = 'http://localhost:5700';
 const CDP = 'http://127.0.0.1:9222';
 const RUN_SECONDS = 180;
 
-/** One fixed script of plain English, spoken aloud by the Mac for the phone's microphone to hear. */
-const SCRIPT = [
-  'Thank you for joining the call today. I would like to start by reviewing what we agreed last week about the schedule for the project.',
-  'The first task is to finish the report and send it to the team by Friday morning.',
-  'The second task is to prepare a short presentation for the customer meeting on Tuesday.',
-  'If anyone has questions about the budget, please raise them now, because we need to confirm the numbers before the end of the month.',
-  'After that, we will talk about the new office, the travel plans for the spring, and who will be responsible for booking the rooms.',
-  'Let us begin with the report.',
-].join(' ');
 
 /** Strips anything that could be a pass or a URL from text about to be stored or printed. */
 function clean(text: string): string {
@@ -107,40 +99,8 @@ function installProbe() {
   window.RTCPeerConnection = Wrapped;
 }
 
-/** Words of a text, lower case, letters and digits only. */
-function words(text: string): string[] {
-  return text.toLowerCase().replace(/[^a-z0-9\s']/g, ' ').replace(/'/g, '').split(/\s+/).filter(Boolean);
-}
 
-/** Word edit distance (substitution, insertion, deletion each 1) between the script and a transcript: the spec's score. */
-function wordErrors(script: string[], heard: string[]): number {
-  const prev = Array.from({ length: heard.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= script.length; i++) {
-    let diag = prev[0];
-    prev[0] = i;
-    for (let j = 1; j <= heard.length; j++) {
-      const up = prev[j];
-      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (script[i - 1] === heard[j - 1] ? 0 : 1));
-      diag = up;
-    }
-  }
-  return prev[heard.length];
-}
 
-/** How many of the script's words appear in the transcript (each transcript word used once). */
-function wordsFound(script: string[], heard: string[]): number {
-  const pool = new Map<string, number>();
-  for (const w of heard) pool.set(w, (pool.get(w) ?? 0) + 1);
-  let found = 0;
-  for (const w of script) {
-    const n = pool.get(w) ?? 0;
-    if (n > 0) {
-      found += 1;
-      pool.set(w, n - 1);
-    }
-  }
-  return found;
-}
 
 test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   test.skip(!ON, 'opt-in: needs the founder\'s phone on USB (P1688_ANDROID=1)');
@@ -324,13 +284,6 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     if (failures.length) throw new Error(`p1688-android cleanup failed at: ${failures.join(', ')}`);
   });
 
-  /** A page read that gives up after `ms` with an error naming it, so a hang becomes a failed step with a cause. */
-  function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} did not finish within ${ms / 1000} s`)), ms); });
-    work.catch(() => undefined); // a read that settles after its limit (or fails as the page closes) is not an unhandled error
-    return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-  }
 
   /** isVisible with a hard limit: on a frozen page the protocol request itself can hang, past any Playwright timeout. */
   const seenVisible = (p: Page, testId: string, ms = 5_000) => within(ms, `checking whether ${testId} is visible`, p.getByTestId(testId).isVisible());

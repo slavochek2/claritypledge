@@ -1,5 +1,5 @@
 ---
-status: qa
+status: in-progress
 type: story
 rank: 341
 created_date: '2026-11-16'
@@ -9,8 +9,8 @@ tags:
   - chat
   - live
 disclosure: public
-delivery_stage: ship
-pipeline_ran: [create-spec, dev, ship]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev, ship, dev.2]
 drafted_by: fable
 exec_model: opus
 exec_effort: high
@@ -239,34 +239,49 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
 - [x] Every existing room-capture test passes unchanged.
       Evidence: the capture suites (524 tests) pass on the rebased branch, and no test file
       outside this spec's own is changed on it.
-
-### Moved to P1711 (founder decision, 2026-11-19)
-
-The founder chose to prove these on the room call P1711 builds (the screen people will use),
-rather than on this development page. They are not done here; each keeps what step one proved
-and what was open. P1711 carries them as acceptance criteria.
-
-- Turning the microphone off and on is seen and heard by the others; with it off, that
+- [ ] Turning the microphone off and on is seen and heard by the others; with it off, that
       person's transcript keeps arriving.
       Proven: seen and heard (browser proof test 4: the mute mark, inbound energy under 5% of the
       unmuted growth while muted, growth again after unmute). Open: no test runs capture while the
       call is muted and checks that the transcript still arrives; unit tests show only that muting
       never touches capture's own copy of the track.
-- Turning the camera on asks for the camera once; turning it off, or leaving, releases the
+- [ ] Turning the camera on asks for the camera once; turning it off, or leaving, releases the
       camera (every video track has ended, so the browser's camera indicator goes off), and the
       others see the avatar and name.
       Proven: asked once (unit); off and Leave end every video track (browser proof test 5, unit);
       the others see the avatar (test 5). Open: no test checks that the name is shown.
-- Capture first, then join and leave the call: the level meter keeps moving and the transcript
+- [ ] Capture first, then join and leave the call: the level meter keeps moving and the transcript
       keeps arriving (desktop Chrome, automated with stand-in devices).
       Proven: the meter moves before, during and after the call, and capture still holds a live
       microphone track after the call is left (browser proof test 8). Open: nothing asserts the
       transcript itself (text or a stored row); the stand-in voice is a tone.
-- Pausing capture during a call does not mute the person in the call.
+- [ ] Pausing capture during a call does not mute the person in the call.
       Open: no test pauses capture during a call.
-- Refusing the microphone shows a message and leaves a running capture untouched.
+- [ ] Refusing the microphone shows a message and leaves a running capture untouched.
       Proven: the refusal shows its message (unit, page test). Open: no test refuses the
       microphone while capture is running.
+- [ ] Signing out ends the call and releases the camera and the microphone.
+      Proven: signing out ends the call, ends the microphone track and disconnects (unit). Open:
+      not asserted with the camera on (it shares the Leave path, which is tested with the camera
+      on).
+- [ ] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
+      Open: not run (needs two networks and a second device).
+- [ ] Decision Criteria 1 and 3 are run and their results are written into this spec
+      (Criteria 4 is carried to P1711 by name, below).
+      Proven: criteria 1 passed 3 of 3 in both orders on 2026-11-19 (see "Proof results so far").
+      Open: criteria 3 (transcript quality) has not been run.
+- [ ] Starting capture during a call and abandoning the start, then leaving the call, leaves no
+      microphone open.
+      Open: no test runs this sequence end to end; its parts are tested separately (an abandoned
+      capture start, a call left while its microphone is opening).
+
+### Carried to P1711 by name (founder decision, 2026-11-19)
+
+Founder decision B (2026-11-19, decisions.md) brought the checks above back to this page as
+regression tests for the shared call logic. Two items stay with P1711, named here so they are
+not lost: they need a second person in a second room, or a founder choice, not more test code.
+
+- Decision Criteria 4 (echo and bleed: two people on built-in speakers in two rooms). Not run.
 - When the microphone is unplugged during a call with capture running, both say it is lost and
       neither reopens it without the person asking.
       Proven separately: the call says the microphone is lost and reopens it only on the person's
@@ -275,19 +290,6 @@ and what was open. P1711 carries them as acceptance criteria.
       the person's press (the P1388 suite). Open: no test has both running, and the criterion's
       "neither reopens" does not describe capture's one try at the default input. The choice is
       in "Carried to step two".
-- Signing out ends the call and releases the camera and the microphone.
-      Proven: signing out ends the call, ends the microphone track and disconnects (unit). Open:
-      not asserted with the camera on (it shares the Leave path, which is tested with the camera
-      on).
-- Two people on different networks (Wi-Fi and mobile data) hear and see each other.
-      Open: not run (needs two networks and a second device).
-- Decision Criteria 1, 3 and 4 are run and their results are written into this spec.
-      Proven: criteria 1 passed 3 of 3 in both orders on 2026-11-19 (see "Proof results so far").
-      Open: criteria 3 (transcript quality) and 4 (echo and bleed) have not been run.
-- Starting capture during a call and abandoning the start, then leaving the call, leaves no
-      microphone open.
-      Open: no test runs this sequence end to end; its parts are tested separately (an abandoned
-      capture start, a call left while its microphone is opening).
 
 ## Done-When
 
