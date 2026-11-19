@@ -786,7 +786,9 @@ The withdrawal of the film's claim from public writing stands.
 **Alternatives rejected:** Reusing the last recorded figure (it was a different organisation, and a month old).
 **Consequences:** One browser read before a cost block. Whether prod should drop from Pro to Free stays with P1530. **Falsifier:** a later cost block that rested on the right organisation's current page and was still wrong.
 **References:** `docs/technical/metered-services.md`, 2026-10-21 [process] (P1531), `scripts/supabase-usage-parse.py`
-## 2026-11-17 [product]: Calls with room capture failed their Android proof; step two is not specified, and the first move is a diagnosis of the second-run failure (P1688)
+
+---
+
 ## 2026-11-18 [process]: P1688's Criteria 1 meter check fails a sample only when capture reads 0 while the call still carries sound; the criterion is unchanged (P1688)
 
 **Context:** The 2026-11-17 entry below left changing the pre-registered P1688 meter check to the founder. The founder approved the change on 2026-11-18.
