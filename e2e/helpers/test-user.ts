@@ -143,6 +143,15 @@ const sessionCache = new Map<
   }
 >();
 
+/**
+ * Drops this email's cached session, so the next `setTestSession` signs in again. Call it after a test signs a page
+ * out: supabase-js `signOut`, even with `scope: 'local'`, posts `/logout?scope=local`, and the auth server ends that
+ * session, so its cached tokens are refused (401) by every later test that reuses them (P1688 case 14, then case 15).
+ */
+export function forgetTestSession(email: string): void {
+  sessionCache.delete(email);
+}
+
 interface CreateTestUserOptions {
   name?: string;
   email?: string;

@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser, forgetTestSession, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN } from './helpers/test-chat';
@@ -696,7 +696,68 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     const { tracks } = (window as unknown as { __p1688: Probe }).__p1688;
     return tracks.filter((t) => t.readyState === 'live' && (!k || t.kind === k)).length;
   }, kind));
-  const recordedTracks = (p: Page, kind: 'audio' | 'video') => within(10_000, `counting ${kind} tracks so far`, p.evaluate((k) => (window as unknown as { __p1688: Probe }).__p1688.tracks.filter((t) => t.kind === k).length, kind));
+  /** Limits in `turnCameraOn`: each step on the button, the snapshot read after a failure, and the track count. */
+  const CAMERA_STEP_MS = 15_000;
+  const CAMERA_SNAPSHOT_MS = 5_000;
+  const TRACK_COUNT_MS = 10_000;
+  const recordedTracks = (p: Page, kind: 'audio' | 'video') => within(TRACK_COUNT_MS, `counting ${kind} tracks so far`, p.evaluate((k) => (window as unknown as { __p1688: Probe }).__p1688.tracks.filter((t) => t.kind === k).length, kind));
+
+  /**
+   * Turn `who`'s camera on and require the button to say it is on. Each step has a limit and is named in the failure
+   * with that limit, Playwright's own message and one snapshot of the page, read after the failure (within
+   * `CAMERA_SNAPSHOT_MS`) in a single evaluation so every field is from the same moment: the button's text and whether
+   * it is still busy (`disabled` is bound to `cameraPending`, `CallProofPage.tsx`: opening or publishing the camera has
+   * not finished), every alert on the page (`use-call.ts` toggleCamera shows one alert for opening the camera failed, it
+   * gave no video, or publishing it failed), the video tracks the page was handed from the count before the click to
+   * the snapshot and how many are live (none handed: the browser never gave a camera; handed but none live: it was
+   * released; a track handed after the limit and before the snapshot counts too), the live tracks from earlier camera
+   * sessions, and the call status (a call that left or rejoined ends the attempt with no alert; null means no status
+   * element). A failure before the count reports the counts as not taken. Case 11 failed once in four runs on
+   * 2026-11-20 with none of this recorded.
+   */
+  async function turnCameraOn(page: Page, who: string) {
+    const button = page.getByTestId('call-camera');
+    let handedBefore: number | null = null;
+    let step = 'checking the camera is off first';
+    let limitMs = CAMERA_STEP_MS;
+    try {
+      await expect(button).toContainText('Turn camera on', { timeout: limitMs });
+      step = 'counting the video tracks before the click';
+      limitMs = TRACK_COUNT_MS;
+      handedBefore = await recordedTracks(page, 'video');
+      step = 'clicking the camera button';
+      limitMs = CAMERA_STEP_MS;
+      await button.click({ timeout: limitMs });
+      step = 'waiting for the button to say the camera is on';
+      await expect(button).toContainText('Turn camera off', { timeout: limitMs });
+    } catch (e) {
+      let seen: unknown;
+      try {
+        seen = await within(CAMERA_SNAPSHOT_MS, 'reading the camera state', page.evaluate((before) => {
+          const probe = (window as unknown as { __p1688?: Probe }).__p1688;
+          const video = probe ? probe.tracks.filter((t) => t.kind === 'video') : [];
+          const el = document.querySelector<HTMLButtonElement>('[data-testid="call-camera"]');
+          const counts = before === null || !probe ? { videoTracks: 'not counted' } : {
+            videoTracksHandedSinceCount: video.length - before,
+            videoTracksLiveSinceCount: video.slice(before).filter((t) => t.readyState === 'live').length,
+            videoTracksLiveFromEarlier: video.slice(0, before).filter((t) => t.readyState === 'live').length,
+          };
+          return {
+            probe: Boolean(probe),
+            button: el ? { text: el.textContent, busy: el.disabled } : null,
+            alertsOnPage: [...document.querySelectorAll('[role="alert"]')].map((n) => n.textContent),
+            ...counts,
+            callStatus: document.querySelector('[data-testid="call-status"]')?.getAttribute('data-status') ?? null,
+          };
+        }, handedBefore));
+      } catch (err) {
+        seen = `not read: ${(err as Error).message}`;
+      }
+      // eslint-disable-next-line no-control-regex
+      const said = String((e as Error)?.message ?? e).replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter(Boolean).slice(0, 12).join(' / ');
+      throw new Error(`${who}'s camera did not come on (${step}, limit ${limitMs / 1000} s): ${said}; ${who}'s page, read after the failure, showed ${JSON.stringify(seen)}`, { cause: e });
+    }
+  }
 
   /** The speaking mark AND real sound arriving (inbound audio statistics) AND a playing remote audio element. */
   async function expectHearsRemote(p: Page) {
@@ -885,13 +946,20 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     }, { timeout: 20_000, intervals: [500], message: `${label}: capture level meter redrawing for 3 s, with 3 or more reads above 0 fed by live audio` }).toBe(true);
   }
 
-  /** Signs this page out through the app's own client, as a sign-out elsewhere reaches it. Local scope: the cached test session stays valid for later cases. */
-  async function signOutPage(p: Page, who: string) {
+  /**
+   * Signs this page out through the app's own client, as a sign-out elsewhere reaches it. Local scope still ends this
+   * session on the server (supabase-js posts `/logout?scope=local`), so the user's cached test session is dropped and
+   * the next case signs in again; reusing it was refused with 401 (case 15 after case 14, 2026-11-20).
+   */
+  async function signOutPage(p: Page, user: TestUser, who: string) {
+    forgetTestSession(user.email);
     // The dev server serves the app's own client module at this URL, so this is the instance the page already uses.
-    await within(15_000, `signing ${who} out`, p.evaluate(async (url) => {
-      const mod = (await import(/* @vite-ignore */ url)) as { supabase: { auth: { signOut(o: { scope: 'local' }): Promise<unknown> } } };
-      await mod.supabase.auth.signOut({ scope: 'local' });
+    const refused = await within(15_000, `signing ${who} out`, p.evaluate(async (url) => {
+      const mod = (await import(/* @vite-ignore */ url)) as { supabase: { auth: { signOut(o: { scope: 'local' }): Promise<{ error: { message: string } | null }> } } };
+      const { error } = await mod.supabase.auth.signOut({ scope: 'local' });
+      return error ? error.message : null;
     }, '/src/lib/supabase.ts'));
+    if (refused !== null) throw new Error(`signing ${who} out: the auth client returned an error: ${refused}`);
   }
 
   /** Starts the transcript from this page for the chat and waits for the bar (the chat id is filled first when it is still editable). */
@@ -1025,8 +1093,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     const b = await person(browser, userNamed(1));
     await join(a);
     await join(b);
-    await a.getByTestId('call-camera').click();
-    await expect(a.getByTestId('call-camera')).toContainText('Turn camera off', { timeout: 15_000 });
+    await turnCameraOn(a, 'A');
     expect(await recordedTracks(a, 'video'), 'the camera was opened once').toBeGreaterThan(0);
     expect(await liveTracks(a, 'video'), 'camera live while on').toBeGreaterThan(0);
     const video = remoteTiles(b).first().getByTestId('call-video');
@@ -1038,8 +1105,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     await expect.poll(() => liveTracks(a, 'video'), { message: 'every video track ended after camera-off', timeout: 10_000 }).toBe(0);
     expect(await within(10_000, 'counting video elements', a.evaluate(() => document.querySelectorAll('video').length))).toBe(0);
     // Turn it on again, then Leave: nothing the call holds may stay live (no capture runs in this case).
-    await a.getByTestId('call-camera').click();
-    await expect(a.getByTestId('call-camera')).toContainText('Turn camera off', { timeout: 15_000 });
+    await turnCameraOn(a, 'A');
     await leaveCall(a);
     await expect.poll(() => liveTracks(a), { message: 'every recorded track ended after Leave', timeout: 10_000 }).toBe(0);
   });
@@ -1158,8 +1224,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await join(a);
       await join(b);
       const tileOfA = remoteTiles(b).first();
-      await a.getByTestId('call-camera').click();
-      await expect(a.getByTestId('call-camera')).toContainText('Turn camera off', { timeout: 15_000 });
+      await turnCameraOn(a, 'A');
       await expect(tileOfA.getByTestId('call-video')).toBeVisible({ timeout: 20_000 });
       await a.getByTestId('call-camera').click();
       await expect(tileOfA.getByTestId('call-video')).toHaveCount(0, { timeout: 15_000 });
@@ -1312,12 +1377,11 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       const b = await person(browser, userNamed(1), undefined, { limits: true });
       await join(a);
       await join(b);
-      await a.getByTestId('call-camera').click();
-      await expect(a.getByTestId('call-camera')).toContainText('Turn camera off', { timeout: 15_000 });
+      await turnCameraOn(a, 'A');
       await expect(tileOfAOn(b).getByTestId('call-video')).toBeVisible({ timeout: 20_000 });
       expect(await liveNow(a, 'A', 'video'), 'camera live before signing out').toBeGreaterThan(0);
       expect(await liveNow(a, 'A', 'audio'), 'microphone live before signing out').toBeGreaterThan(0);
-      await signOutPage(a, 'A');
+      await signOutPage(a, userNamed(0), 'A');
       endPerson(a);
       await expect(a.getByText('[copy] Sign in to use calls.')).toBeVisible({ timeout: 15_000 });
       await expect.poll(() => liveNow(a, 'A', 'video'), { timeout: 10_000, message: 'every camera track ended after sign-out' }).toBe(0);
@@ -1410,7 +1474,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
         await a.getByTestId('call-start-transcript').click({ timeout: 10_000 });
         expect(await within(10_000, 'the held room request being answered', answer), 'the room request succeeded (its answer is held)').toBe(200);
         expect(heldRoom, 'the held answer names the room the start was given').toMatch(/^[0-9a-f-]{36}$/);
-        await signOutPage(a, 'A');
+        await signOutPage(a, userNamed(0), 'A');
         endPerson(a);
         await expect(a.getByText('[copy] Sign in to use calls.')).toBeVisible({ timeout: 5_000 });
         // Sign-out let go of the call's microphone while the answer is still held: nothing waits on the late answer.
