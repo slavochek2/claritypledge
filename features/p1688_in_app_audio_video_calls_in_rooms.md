@@ -196,7 +196,7 @@ Pre-registered. Each numbered run is 3 minutes with the screen on and the page i
 
 On the development page, using test chats with the switch on.
 
-Ticked on 2026-11-17 only where an automated assertion proves every clause (the one exception,
+Ticked on 2026-11-17, and on 2026-11-20 from browser proof run 5, only where an automated assertion proves every clause (the one exception,
 two default values read in the code, is named in its line); each tick names its evidence, and
 each open item says what is and is not proven. "Browser proof" is
 `e2e/p1688-calls.spec.ts` and "function test" is `e2e/integration/p1688-call-pass.spec.ts`, both
@@ -241,29 +241,46 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       outside this spec's own is changed on it.
 - [ ] Turning the microphone off and on is seen and heard by the others; with it off, that
       person's transcript keeps arriving.
-      Proven: seen and heard (browser proof test 4: the mute mark, inbound energy under 5% of the
-      unmuted growth while muted, growth again after unmute). Open: no test runs capture while the
-      call is muted and checks that the transcript still arrives; unit tests show only that muting
-      never touches capture's own copy of the track.
-- [ ] Turning the camera on asks for the camera once; turning it off, or leaving, releases the
+      Evidence: seen and heard (browser proof case 4: the mute mark, inbound energy under 5% of the
+      unmuted rate while muted, growth again after unmute). Transcript while muted: case S1, run 5
+      on 2026-11-20 ("Proof results so far"): the 5 whole slices capture recorded and sent while A was
+      muted were all stored, 100% of the script's words, none refused (read from storage after the
+      call ends, so this shows the muted stretch is transcribed, not how soon its text appears);
+      every scored window of B's inbound energy while A was muted stayed under 5% of the unmuted
+      rate (312 windows, the largest reported as 0.00% at two decimals). Open, for the founder: whether
+      "keeps arriving" is met by the muted stretch being transcribed and stored (shown), or also
+      needs its text to appear while still muted (not measured, known limit 22).
+- [x] Turning the camera on asks for the camera once; turning it off, or leaving, releases the
       camera (every video track has ended, so the browser's camera indicator goes off), and the
       others see the avatar and name.
-      Proven: asked once (unit); off and Leave end every video track (browser proof test 5, unit);
-      the others see the avatar (test 5). Open: no test checks that the name is shown.
+      Evidence: asked once (unit); off and Leave end every video track (browser proof case 5, unit),
+      which is the criterion's own measure of release (the indicator itself is not read); with the
+      camera turned off and the person still in the call, the others see the avatar (case 5) and the name the database
+      holds for that person (case 11, passed in run 5 on 2026-11-20).
 - [ ] Capture first, then join and leave the call: the level meter keeps moving and the transcript
       keeps arriving (desktop Chrome, automated with stand-in devices).
-      Proven: the meter moves before, during and after the call, and capture still holds a live
-      microphone track after the call is left (browser proof test 8). Open: nothing asserts the
-      transcript itself (text or a stored row); the stand-in voice is a tone.
-- [ ] Pausing capture during a call does not mute the person in the call.
-      Open: no test pauses capture during a call.
-- [ ] Refusing the microphone shows a message and leaves a running capture untouched.
-      Proven: the refusal shows its message (unit, page test). Open: no test refuses the
-      microphone while capture is running.
-- [ ] Signing out ends the call and releases the camera and the microphone.
-      Proven: signing out ends the call, ends the microphone track and disconnects (unit). Open:
-      not asserted with the camera on (it shares the Leave path, which is tested with the camera
-      on).
+      Evidence: the meter moves before, during and after the call, and capture still holds a live
+      microphone track after the call is left (browser proof case 8). The transcript text: case S2,
+      run 5 on 2026-11-20, with a spoken script as the stand-in voice: of the slices recorded and sent
+      in each phase, before the call 6 of 6 stored, in the call 5 of 5, after leaving it 5 of 5, each
+      phase with 100% of the script's words and none refused (each phase's slices are read from
+      storage after that phase, the in-call ones after Leave, so this shows every phase is
+      transcribed, not how soon its text appears). Open, for the founder: the same
+      question as the microphone criterion above, for the in-call stretch (known limit 22).
+- [x] Pausing capture during a call does not mute the person in the call.
+      Evidence: case 12, run 5 on 2026-11-20: capture paused during the call, A not muted in the
+      call and B keeps hearing A; the paused recorder's slice timer stays stopped and Resume starts
+      exactly one new one.
+- [x] Refusing the microphone shows a message and leaves a running capture untouched.
+      Evidence: the refusal shows its message (unit, page test); case 13, run 5 on 2026-11-20: with
+      capture running in one tab, the call in a second tab of the same person is refused the
+      microphone, shows its message, and the first tab's capture is untouched. A second tab is the
+      only place a refusal can happen: in capture's own tab the call copies capture's live track and
+      never asks the browser (the mic-owner unit tests); the criterion does not name a tab.
+- [x] Signing out ends the call and releases the camera and the microphone.
+      Evidence: unit (ends the call, ends the microphone track, disconnects); case 14, run 5 on
+      2026-11-20: signed out with the camera on, every camera and microphone track ends and the
+      other person sees only their own tile.
 - [ ] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
       Open: not run (needs two networks and a second device).
 - [ ] Decision Criteria 1 and 3 are run and their results are written into this spec
@@ -272,8 +289,13 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       Open: criteria 3 (transcript quality) has not been run.
 - [ ] Starting capture during a call and abandoning the start, then leaving the call, leaves no
       microphone open.
-      Open: no test runs this sequence end to end; its parts are tested separately (an abandoned
-      capture start, a call left while its microphone is opening).
+      Proven: case 15, run 5 on 2026-11-20: a capture start during the call has its room request
+      answered late, after the person signs out; no live track remains while the answer is held, and
+      none opens after it arrives. On this page the bar and its Stop appear only once a start has
+      finished, so the one way to abandon a start is signing out, which leaves the call at the same
+      moment: the "then" collapses into one step. Open, for the founder: the criterion orders the two
+      steps and case 15 does them in one; either the criterion is reworded to name the sign-out path,
+      or another way to abandon a start during a call is needed.
 
 ### Carried to P1711 by name (founder decision, 2026-11-19)
 
@@ -368,12 +390,12 @@ notes); unmarked claims rest on the research pass alone.
 | A call and capture cannot share a microphone on a real phone | MITIGATE | This is what the spec measures, with a stop rule |
 | Changing how capture opens the microphone breaks capture in production | MITIGATE | With no call present the owner must behave exactly as capture does today (same plain audio request, tracks stopped when capture releases). Every existing capture test passes unchanged; Codex ran 53 of them green before the change as a baseline |
 | The function is reachable on the live project once shipped | MITIGATE | Closed unless a chat's switch is on, and no chat has it on; negative tests in the criteria |
-| The free allowance is one hard cap across every free project on the account, so test calls and any later live calls spend the same 5,000 minutes | ACCEPT | Step one is the founder's testing only; the budget below counts it. Step two decides the paid tier before calls open to anyone |
+| The free allowance is one hard cap across every free project on an engine account, so all test calls spend the test account's 5,000 minutes (live calls use a separate account, founder decision 2026-11-20, with its own cap) | ACCEPT | Step one is the founder's testing only; the budget below counts it. Step two decides the paid tier before calls open to anyone |
 | iPhone silences the microphone when the page is hidden | ACCEPT | Known and unfixable for a web page (decisions.md 2026-10-02 [technical], "Browser audio capture fails by writing silence"). Runs keep the page in front; step two designs the notice |
 | No iPhone is on hand (founder, 2026-11-16), so iPhone behaviour stays unmeasured | DEFER | Unblocked by anyone running the iPhone cells of Decision Criteria 1. Until then step two offers no call on an iPhone |
 | A service worker left on the phone's development address blocks the engine's connection | MITIGATE | Confirm none is registered there before the phone runs |
 | The engine's client changes often and has open iPhone audio issues | MITIGATE | Exact version pins |
-| Known limits of the browser proof's test code (review rounds, 2026-11-19 to 2026-11-20) | ACCEPT | (1) A step limit (`within`) stops waiting but does not cancel the call it waited on: a test user or organisation created after its 30 s limit is not registered for cleanup, and has to be removed by hand from TEST. (2) Case 15's held room request has a 10 s limit of its own; a server that commits the room after the browser gave up is ended by the next case's room clean-up, not by case 15's. (3) A stored transcript line is matched to a row with the same text that no earlier slice took; rows carry no slice number, so a slice outside every scored phase that stored the same line could stand in for a missing row. (4) A phase's slices are known from the page's own record of when the recorder's 13 s timer fired (the test wraps `setInterval` and watches only a 13 s interval); each tick is taken as slice n's cut. A tick the recorder skips (an empty buffer or an encoding error, which sends no slice) would shift every later slice's window by one tick, so a phase could score audio up to 13 s outside it; this is not detected. Neither happens in a capture that is already running (the buffer fills within the first 13 s). (5) Silence while muted is proven by energy growth at B's receiver, followed by fresh energy after A unmutes; a receiver that died and recovered within the muted phase is not detected. (6) A slice's window is taken from its tick, less 14 s and a 250 ms margin; the recorder's samples arrive from the audio worklet without timestamps, so a main-thread stall longer than the margin across a phase boundary could put up to that much older audio in a slice credited to the phase. Every phase starts at least 2 s after the state it measures (S1 waits out the muted audio already buffered at B), and the stand-in voice is the same script throughout, so the transcript check is not changed by it. (7) Case 15 counts its room requests and seat releases once its held request has settled; a duplicate sent after that count is still refused (the route stays until the page closes, so it can never create a room) but is not counted. The app sends one room request per start, at the click. (8) Each case's time limit covers its steps at slow but ordinary times, not every step at its own larger limit at once (for case 12 that sum is about 660 s); a run that slow ends at the case limit, and Playwright's error names the step it was in. (9) A slice refused with 410 for an ended room is excused for any room whose End request the app has sent, by whichever path sends it (End, an abandoned start, a move); a path that wrongly ended a room is caught by the transcript and meter checks after it, not by the 410 check. (10) A refused slice whose answer is cut off by its page closing passes on its room's End request alone, without its reason read. (11) A bar that offers neither End nor Stop within teardown's 100 s keeps recording until its page closes, up to about 80 s more than the cost ceiling counts, or about 145 s more when a second page of the case also shows the bar and is still waiting out its own End (the pages close together; no case starts a capture on two pages, so this needs a second page to show the bar of another page's capture). (12) A slice refused with an ended reason while End is still saving makes the app hard-stop the capture (`hardStopRef`, `room-capture-context.tsx`: the phase is not `ending` until the save finishes), which hides the bar before the archive's last chunk is saved, so the test can move on, or close the page, while that chunk is still uploading. No assertion reads the archive; the run's traffic line counts hard stops (`hardStops`), so a run with none shows it did not happen; a count above 0 does not say whether a stop came during a save. **Unverified** whether the hard stop cuts the last chunk's upload in the app itself: for the founder. (13) The meter check cannot tell a meter frozen at one level above 0 from a meter following the steady test tone, which also holds one level: it needs the meter to keep redrawing, show a level above 0 and be fed loud audio, and a frozen meter does all three. The app's meter cannot freeze that way (`capture-level-meter.tsx`: every redraw fades the peak by x0.6 and the 250 ms timer redraws even with no audio arriving, so a meter cut off from the audio falls to 0 within about a second), so this needs a change to that loop; a meter that stops getting the audio is still caught. (14) The test voices (the tone, and the spoken script written by macOS `say`) are temporary folders removed when the run ends, and by an exit handler if a worker dies first; a worker killed outright (a second Ctrl+C, or a kill while `say` is still writing) leaves its folder, a few MB, in the system's temporary directory. (15) Case 12 compares, on the page's own clock, the moment the bar shows the pause (stamped by an observer set before the click) with the moment the paused recorder's slice timer is cleared and its capture tap disconnected (stamped by the probe, which pins the recorder's own `tap.disconnect()` and `clearInterval` calls in `stop()`: a stop that only closed the audio context would read as not disconnected), and requires both after the Pause click itself (stamped by a capture-phase listener on the document, which runs before the app's handler, and which also records that the timer and the tap were still running at the click, so a stop in the same millisecond before it fails too), so a pause that stops capture up to 0.5 s after it shows passes; anything earlier than the click or later than that fails (the app stops it in the effect that follows the render showing the pause, `room-capture-pause.ts`). Cases 8, 9, 12 (the resumed timer) and 13 require the slice timer to tick again within 20 s and be still set in that same read, at their last check before End; S1 and S2 require it still set before End (their phases prove the ticks); every End requires the timer still set at the End click and cleared after it, recorded the same way, both on the page clock. (16) The archive ceiling wraps the page's `fetch`: an archive call made another way (`XMLHttpRequest`, a worker, `sendBeacon`) would pass uncounted. Every archive call in the app today is a page `fetch` (`api.ts` signing call and upload, supabase-js chunk-number calls), and S1 and S2 fail if a count does not grow. Case 15's own page route (it holds the room request) still has Playwright answer CORS preflights on that one page. (17) Cases 1 to 10 run without the per-step limits of cases 11 on (`limits`, `actionTimeout`): a hung action there waits for the case limit (420 s) and fails with Playwright's own message naming the action, not within 15 to 60 s; End and Pause clicks carry their own 15 s limit. (18) Silence while muted is judged by rate: B's inbound audio energy per millisecond, by the browser's stats clock, must stay under 5% of the rate while A spoke. Case 4 takes one window each side (3 s asked, 2.7 to 4.5 s accepted), so a leak as loud as the unmuted average is caught when it lasts at least 5% of that window: 135 to 225 ms. Case 4 judges only the 3 s between its two stats reads: a leak before the first read (the drain, any delay before the read is asked, and up to 500 ms after, beyond which the case fails) is not judged by Case 4; S1 is the strict proof. Its rate is taken over the time from when the start was asked, never longer, so a start gathered early cannot dilute a leak. Both muted checks read the end state (A muted, both in the call) once, in one snapshot per page with no waiting for an element, right after the last stats read; in S1 that is after the runner sees the sampler sealed, a few hundred ms later. A state that dropped and recovered inside that gap is not seen, though a connection dropped during S1's span already fails it through the missing inbound stats. S1 measures 8 s unmuted, then samples every 500 ms in B's page from the moment B shows A muted (not from A's click: the time B takes to show it is not judged either), and judges 4 s windows from and to every sample (each at most 5.5 s) over the span from the first sample at least 2 s after that moment (at most 1.5 s later) to the first sample at or after 83.5 s after it, so the span is at least 80 s; its transcript phase is that same span. So in S1 a leak at the unmuted average is caught once it lasts 200 to 275 ms (at least 5% of its window), wherever it falls in the span; measured 2026-11-20 with S1's own sampler code in a Chromium call with a steady tone, silence read 0% and passed in each of three runs, and unmutes of 150 ms and 300 ms read 6.0 to 9.6% and 8.7 to 11.4% and failed in each. A stats read that fails inside the judged span, or a report without an energy counter there, fails S1; one in the drain does not, and the sampler stops by itself at the end, so nothing read after it can fail the case. S1's voice is the spoken script, so a leak that falls in a pause or in quieter speech must last longer to be caught (about 330 to 460 ms at 60% of the average), and one inside the loop's closing second of silence carries no sound at all. S1's transcript is of A's own capture, so it proves that capture went on while muted; it cannot see a leak to B. Audio still buffered at B in the first 2 s after B shows the mute, and up to 1.5 s more before the first judged sample, is not judged. Samples are timed by the browser's stats clock and failed reads by the page clock, which read alike (measured within 1 ms); a system clock correction during the run could shift one against the other, and is not handled. |
+| Known limits of the browser proof's test code (review rounds, 2026-11-19 to 2026-11-20) | ACCEPT | (1) A step limit (`within`) stops waiting but does not cancel the call it waited on: a test user or organisation created after its 30 s limit is not registered for cleanup, and has to be removed by hand from TEST. (2) Case 15's held room request has a 10 s limit of its own; a server that commits the room after the browser gave up is ended by the next case's room clean-up, not by case 15's. (3) A stored transcript line is matched to a row with the same text that no earlier slice took; rows carry no slice number, so a slice outside every scored phase that stored the same line could stand in for a missing row. (4) A phase's slices are known from the page's own record of when the recorder's 13 s timer fired (the test wraps `setInterval` and watches only a 13 s interval); each tick is taken as slice n's cut. A tick the recorder skips (an empty buffer or an encoding error, which sends no slice) would shift every later slice's window by one tick, so a phase could score audio up to 13 s outside it; this is not detected. Neither happens in a capture that is already running (the buffer fills within the first 13 s). (5) Silence while muted is proven by energy growth at B's receiver, followed by fresh energy after A unmutes; a receiver that died and recovered within the muted phase is not detected. (6) A slice's window is taken from its tick, less 14 s and a 250 ms margin; the recorder's samples arrive from the audio worklet without timestamps, so a main-thread stall longer than the margin across a phase boundary could put up to that much older audio in a slice credited to the phase. Every phase starts at least 2 s after the state it measures (S1 waits out the muted audio already buffered at B), and the stand-in voice is the same script throughout, so the transcript check is not changed by it. (7) Case 15 counts its room requests and seat releases once its held request has settled; a duplicate sent after that count is still refused (the route stays until the page closes, so it can never create a room) but is not counted. The app sends one room request per start, at the click. (8) Each case's time limit covers its steps at slow but ordinary times, not every step at its own larger limit at once (for case 12 that sum is about 660 s); a run that slow ends at the case limit, and Playwright's error names the step it was in. (9) A slice refused with 410 for an ended room is excused for any room whose End request the app has sent, by whichever path sends it (End, an abandoned start, a move); a path that wrongly ended a room is caught by the transcript and meter checks after it, not by the 410 check. (10) A refused slice whose answer is cut off by its page closing passes on its room's End request alone, without its reason read. (11) A bar that offers neither End nor Stop within teardown's 100 s keeps recording until its page closes, up to about 80 s more than the cost ceiling counts, or about 145 s more when a second page of the case also shows the bar and is still waiting out its own End (the pages close together; no case starts a capture on two pages, so this needs a second page to show the bar of another page's capture). (12) A slice refused with an ended reason while End is still saving makes the app hard-stop the capture (`hardStopRef`, `room-capture-context.tsx`: the phase is not `ending` until the save finishes), which hides the bar before the archive's last chunk is saved, so the test can move on, or close the page, while that chunk is still uploading. No assertion reads the archive; the run's traffic line counts hard stops (`hardStops`), so a run with none shows it did not happen; a count above 0 does not say whether a stop came during a save. **Unverified** whether the hard stop cuts the last chunk's upload in the app itself: for the founder. (13) The meter check cannot tell a meter frozen at one level above 0 from a meter following the steady test tone, which also holds one level: it needs the meter to keep redrawing, show a level above 0 and be fed loud audio, and a frozen meter does all three. The app's meter cannot freeze that way (`capture-level-meter.tsx`: every redraw fades the peak by x0.6 and the 250 ms timer redraws even with no audio arriving, so a meter cut off from the audio falls to 0 within about a second), so this needs a change to that loop; a meter that stops getting the audio is still caught. (14) The test voices (the tone, and the spoken script written by macOS `say`) are temporary folders removed when the run ends, and by an exit handler if a worker dies first; a worker killed outright (a second Ctrl+C, or a kill while `say` is still writing) leaves its folder, a few MB, in the system's temporary directory. (15) Case 12 compares, on the page's own clock, the moment the bar shows the pause (stamped by an observer set before the click) with the moment the paused recorder's slice timer is cleared and its capture tap disconnected (stamped by the probe, which pins the recorder's own `tap.disconnect()` and `clearInterval` calls in `stop()`: a stop that only closed the audio context would read as not disconnected), and requires both after the Pause click itself (stamped by a capture-phase listener on the document, which runs before the app's handler, and which also records that the timer and the tap were still running at the click, so a stop in the same millisecond before it fails too), so a pause that stops capture up to 0.5 s after it shows passes; anything earlier than the click or later than that fails (the app stops it in the effect that follows the render showing the pause, `room-capture-pause.ts`). Cases 8, 9, 12 (the resumed timer) and 13 require the slice timer to tick again within 20 s and be still set in that same read, at their last check before End; S1 and S2 require it still set before End (their phases prove the ticks); every End requires the timer still set at the End click and cleared after it, recorded the same way, both on the page clock. (16) The archive ceiling wraps the page's `fetch`: an archive call made another way (`XMLHttpRequest`, a worker, `sendBeacon`) would pass uncounted. Every archive call in the app today is a page `fetch` (`api.ts` signing call and upload, supabase-js chunk-number calls), and S1 and S2 fail if a count does not grow. Case 15's own page route (it holds the room request) still has Playwright answer CORS preflights on that one page. (17) Cases 1 to 10 run without the per-step limits of cases 11 on (`limits`, `actionTimeout`): a hung action there waits for the case limit (420 s) and fails with Playwright's own message naming the action, not within 15 to 60 s; End and Pause clicks carry their own 15 s limit. (18) Silence while muted is judged by rate: B's inbound audio energy per millisecond, by the browser's stats clock, must stay under 5% of the rate while A spoke. Case 4 takes one window each side (3 s asked, 2.7 to 4.5 s accepted), so a leak as loud as the unmuted average is caught when it lasts at least 5% of that window: 135 to 225 ms. Case 4 judges only the 3 s between its two stats reads: a leak before the first read (the drain, any delay before the read is asked, and up to 500 ms after, beyond which the case fails) is not judged by Case 4; S1 is the strict proof. Its rate is taken over the time from when the start was asked, never longer, so a start gathered early cannot dilute a leak. Both muted checks read the end state (A muted, both in the call) once, in one snapshot per page with no waiting for an element, right after the last stats read; in S1 that is after the runner sees the sampler sealed, a few hundred ms later. A state that dropped and recovered inside that gap is not seen, though a connection dropped during S1's span already fails it through the missing inbound stats. S1 measures 8 s unmuted, then samples every 500 ms in B's page from the moment B shows A muted (not from A's click: the time B takes to show it is not judged either), and judges 4 s windows from and to every sample (each at most 5.5 s) over the span from the first sample at least 2 s after that moment (at most 1.5 s later) to the first sample at or after 83.5 s after it, so the span is at least 80 s; its transcript phase is that same span. So in S1 a leak at the unmuted average is caught once it lasts 200 to 275 ms (at least 5% of its window), wherever it falls in the span; measured 2026-11-20 with S1's own sampler code in a Chromium call with a steady tone, silence read 0% and passed in each of three runs, and unmutes of 150 ms and 300 ms read 6.0 to 9.6% and 8.7 to 11.4% and failed in each. A stats read that fails inside the judged span, or a report without an energy counter there, fails S1; one in the drain does not, and the sampler stops by itself at the end, so nothing read after it can fail the case. S1's voice is the spoken script, so a leak that falls in a pause or in quieter speech must last longer to be caught (about 330 to 460 ms at 60% of the average), and one inside the loop's closing second of silence carries no sound at all. S1's transcript is of A's own capture, so it proves that capture went on while muted; it cannot see a leak to B. Audio still buffered at B in the first 2 s after B shows the mute, and up to 1.5 s more before the first judged sample, is not judged. Samples are timed by the browser's stats clock and failed reads by the page clock, which read alike (measured within 1 ms); a system clock correction during the run could shift one against the other, and is not handled. (19) Case 11 failed once in four runs on 2026-11-20 (A's camera button never said it was on) with nothing recorded, and passed in the full run that day. `turnCameraOn` now names the failed step with its own limit and one page snapshot (button text and busy state, every alert, the video tracks handed and live since the count before the click, the call status), so a recurrence names its path; it is not otherwise explained. The page has one alert for opening the camera failed, it gave no video, and publishing it failed, so the snapshot cannot tell a refused camera request from a stream with no video. (20) The snapshot is read after the failure: a track handed after the limit counts as handed during the step, the call status is the current one (a call that left and rejoined reads as uninterrupted), a page reload inside the step would make the counts meaningless, and an empty error message leaves Playwright's own text out. (21) Signing a page out (cases 14, 15) drops that user's cached test session, because supabase-js ends the session on the server even with local scope; the next case signs in again. When the server refuses the sign-out with 401, 403 or 404, supabase-js clears the local session and returns no error, so the proof checks the app's signed-out behaviour, not that the server ended the session. The helper's error branch (the auth client returned an error) was proven by a forced failure during review, not by a committed test. (22) S1 and S2 read each phase's transcript from storage after the phase (S1 and S2's call phase after Leave), and the slice answers' arrival times are not recorded, so the proof shows audio from a muted or in-call stretch is transcribed and stored, not that its text appears while that stretch is still going on; a fault that held every answer until the call ended would pass. Closing it needs an assertion that the text of at least one slice captured in the phase becomes visible on the page before the phase ends (an answer's arrival time alone would not show the page displays it), plus one more run of S1 and S2. |
 
 **Non-Goals**
 
@@ -405,8 +427,31 @@ cap (new requests fail, no overage), shared across all free projects on one acco
 | Log lines | `1 per pass request`, `+1` on a refusal or an error | `0` | Function test `10 + 7 refusals = 17`; browser proof `20` |
 | Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Re-measured on 2026-11-17 with the mute case also measuring silence: `2.15` counted, so `2.15 + 20 x 4 s = about 3.5` per run. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
 
-Browser proof with founder decision B's cases (added 2026-11-19, estimate before its first run;
-the measured counts replace it after). Cases 11 to 15 and S1, S2 add `13` join attempts (one of
+Measured, 2026-11-20 (full run 5, 17 cases, all passed, on TEST): `33` pass requests, `32` joins
+that reached the call (case 13's attempt is refused at the microphone), `9.88` participant-minutes
+connected as the test runner timed it (`592.5 s`, from "in call" to leaving, sign-out and teardown
+included), plus an estimated `32 x 4 s = about 2.1` of joining: `about 12` per run, under the
+`about 16` estimated. `7` capture starts; `3` users created and deleted, `1` organisation, `3` memberships.
+Sign-ins: `5` token calls from the test runner (the traffic line's `tokenRequests`, `0`, counts
+only token requests made from the pages, such as session refreshes), the `3` users' first sign-ins and `2` more for A, whose cached session is
+dropped after each sign-out (cases 14 and 15) so the next case signs in again; each sign-in can take
+up to `6` calls under the helper's rate-limit ladder, none retried in this run. Sign-outs: `2`
+requests to the auth server. Capture's archive, counted as each request is sent (responses not read):
+`18` chunk-number requests, `18` signing requests, `16` upload attempts, `0` refused by the run's
+ceiling, under the `22 to 28` chunks estimated; clean-up jobs `6` completed and `1` still processing
+at the run's end. Hard stops: `3`, counted for the whole suite, so which cases had them is unknown
+(in separate runs, cases 1 to 10 alone had `0`, cases 14 and 15 alone `0`, and run 4, without S1 and
+S2, `2`). Their reasons are not logged. The counts are totals with responses unread, so they do not say which
+chunks the two extra signing requests belonged to, whether those were signed, or why no upload
+followed; whether a hard stop cut a save is the open question of known limit 12, still unverified. The table's browser-proof figures (`20` pass requests, `20 KB`, `20` log
+lines) are cases 1 to 10; the new cases' estimate below adds `12`, so `32` estimated against `33`
+measured (the extra request is not identified); from the measured count, a full run is estimated at
+about `33 KB` out and a base of `33` log lines, plus one for each refused or failed pass request (the
+traffic line does not break the passes down by answer).
+The estimate below is kept as written.
+
+Browser proof with founder decision B's cases (added 2026-11-19, the estimate before its first run;
+the measured counts above it supersede it). Cases 11 to 15 and S1, S2 add `13` join attempts (one of
 them, case 13's, refused at the microphone) and `5` capture starts, so a run is `33` join attempts and `7`
 capture starts. Participant-minutes, new cases: `11, 14, 15: about 0.5 min x 2 people = 1` each;
 `12: about 1 x 2 = 2`; `S1: about 1.8 x 2 = 3.6` (8 s unmuted, then an 84 s muted phase; both leave before its slices'
@@ -709,17 +754,21 @@ Downstream data with the amended run: `about 168 participant-minutes x 15 MB = a
 **Rule 2:** two local timers, neither making a request: the 30-minute and hidden-page limits
 above, which exist to bound engine minutes. **Rule 3:** a hidden development page leaves the call
 after 2 minutes; the standing exception a live call needs is carried to step two. **Rule 4:** Done-When 3.
-**Rule 6:** counted above. Tests run by default spend no engine minutes. The browser proof spends about 16 per run and starts seven real transcripts, so it never runs unless asked for by name.
+**Rule 6:** counted above. Tests run by default spend no engine minutes. The browser proof was estimated at about 16 per run (measured about 12 on 2026-11-20, see "Measured" above) and starts seven real transcripts, so it never runs unless asked for by name.
 
 ## Pre-deploy Checklist
 
-Nothing below runs until the proof has passed; a failed proof ships nothing to the live project.
+The **test** steps below come first, because the browser proof runs against them (run 5 needed the
+test secrets, the migration and functions matching the branch). Nothing on the **prod** project runs
+until the proof has passed; a failed proof ships nothing to the live project.
 
 ### Secrets to provision
 - [ ] The engine's key, secret and address as edge function secrets on the **test** project,
       registered in the edge-function secrets registry (P834).
 - [ ] The same three on the **prod** project before this ships to main: the deploy guard refuses a
-      project that lacks a secret the function reads.
+      project that lacks a secret the function reads. They come from a separate engine account, not
+      the test project's (founder decision, 2026-11-20), so live calls never share the test account's
+      free minutes; the call environment set to live there.
 - [ ] No `VITE_*` variable is added: the address reaches the browser in the pass response.
 
 ### Deploy commands
@@ -737,7 +786,7 @@ Nothing below runs until the proof has passed; a failed proof ships nothing to t
 ## Proof results so far
 
 The latest results are last in this section, from "Decision Criteria 1, 2026-11-17" to
-"Decision Criteria 1 under the amended measurement, 2026-11-18". Entries are kept as they were written, so "not yet run" in an earlier
+"Browser proof with founder decision B's cases, 2026-11-20". Entries are kept as they were written, so "not yet run" in an earlier
 one means at that time.
 
 **Desktop Chromium against the real engine (2026-11-16): passes.** `e2e/p1688-calls.spec.ts`, run
@@ -1272,6 +1321,37 @@ the amended meter check, which was changed after seeing data, so it is weaker ev
 under the original check would have been. One phone, one browser, one room, a looped synthetic
 voice from a speaker; iPhone Safari is unmeasured. Decision Criteria 3 and 4 have not been run.
 
+**Browser proof with founder decision B's cases, 2026-11-20: 17 of 17 passed (run 5).**
+`e2e/p1688-calls.spec.ts` with `P1688_LIVE=1` and the run's functions check required, desktop
+Chromium against the real engine on TEST, commit `3302c5cb9`: all 17 cases (1 to 15, S1, S2) passed
+in 13.2 minutes, none retried, "FUNCTIONS: trusted (start match, end match)". S1, A muted in the
+call: 5 whole slices sent, 5 stored, 100% of the script's words, none refused; B's inbound energy
+while A was muted under 5% of the unmuted rate in every one of 312 windows (largest reported 0.00%). S2, capture first: before the
+call 6 slices sent and 6 stored, in the call 5 and 5, after leaving it 5 and 5, each phase 100% of
+the script's words. Traffic is in "Cost Budget".
+
+The four runs before it, the same day. Run 1: recording uploads were refused by the storage
+buckets' allowed-origin lists, which lacked the worktree ports, and the test server's functions did
+not match the branch; the functions were redeployed from the branch, and the slot origins added to
+both buckets' lists (the first change went to the wrong bucket, the second fixed it; the audio
+bucket has no checked-in list, filed as a follow-up). Run 2: case 8 still failed, the first change
+having gone to the bucket that does not hold room audio. Run 3: cases 1 to 10 passed on matching
+functions. Case 11 then failed once in four isolated or paired runs with nothing recorded (known
+limit 19). Run 4: 14 passed, case 15 failed, 2 did not run: its join was refused (401) because case
+14's sign-out had ended A's session on the server while the test helper kept reusing its cached
+tokens; fixed by dropping the cached session on sign-out (known limit 21), then cases 14 and 15
+passed together twice, and run 5 passed in full.
+
+What this shows, and its limits. On desktop Chromium with stand-in devices, every step-one check
+written as a regression test passes against the real engine and the real capture path, including
+that audio from a muted stretch and from a call is transcribed and stored (read after each stretch,
+not timed while it runs, known limit 22). Still open: two people on different networks,
+and Decision Criteria 3 (transcript quality), both on the phone session; and whether case 15, which
+abandons the start and leaves the call in one sign-out, meets the criterion that orders them (for the
+founder); and whether the two transcript criteria need the text to appear while muted or in the
+call, not only afterwards (for the founder, known limit 22). Criteria 4 and the unplug choice are
+carried to P1711 (on main).
+
 ## Carried to step two
 
 Findings from the spec review that hold against the code and belong to the call in the room. Step
@@ -1329,7 +1409,17 @@ two's spec starts from these and from the proof's results.
 
 ## Open Questions
 
-None open. Answered by the founder on 2026-11-16:
+Open, for the founder (from browser proof run 5, 2026-11-20; detail under "Proof results so far"):
+
+1. Case 15 abandons the capture start and leaves the call in one sign-out; the criterion orders the
+   two steps. Reword the criterion to name sign-out, or ask for another way to abandon a start.
+2. The two transcript criteria: is "keeps arriving" met by the muted and in-call stretches being
+   transcribed and stored (shown), or must the text appear while the stretch is still going on
+   (known limit 22)?
+3. The spend on the shared TEST transcription key (the `[FOUNDER DECISION]` under the Cost Budget).
+4. The `[FOUNDER DECISION]` items in the section above, still open.
+
+Answered by the founder on 2026-11-16 (historical):
 
 1. The engine account exists (created by the founder).
 2. No iPhone is on hand; Android only. The iPhone cells of Decision Criteria 1 stay unrun, the
