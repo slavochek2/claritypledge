@@ -239,17 +239,18 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
 - [x] Every existing room-capture test passes unchanged.
       Evidence: the capture suites (524 tests) pass on the rebased branch, and no test file
       outside this spec's own is changed on it.
-- [ ] Turning the microphone off and on is seen and heard by the others; with it off, that
+- [x] Turning the microphone off and on is seen and heard by the others; with it off, that
       person's transcript keeps arriving.
       Evidence: seen and heard (browser proof case 4: the mute mark, inbound energy under 5% of the
       unmuted rate while muted, growth again after unmute). Transcript while muted: case S1, run 5
       on 2026-11-20 ("Proof results so far"): the 5 whole slices capture recorded and sent while A was
-      muted were all stored, 100% of the script's words, none refused (read from storage after the
+      muted were all stored, holding every distinct word of the script (the voice loops it; repeats and
+      word order are not checked, and transcript quality is Decision Criteria 3), none refused (read from storage after the
       call ends, so this shows the muted stretch is transcribed, not how soon its text appears);
       every scored window of B's inbound energy while A was muted stayed under 5% of the unmuted
-      rate (312 windows, the largest reported as 0.00% at two decimals). Open, for the founder: whether
-      "keeps arriving" is met by the muted stretch being transcribed and stored (shown), or also
-      needs its text to appear while still muted (not measured, known limit 22).
+      rate (312 windows, the largest reported as 0.00% at two decimals). "Keeps arriving" means the
+      muted stretch is transcribed and stored, read after the stretch, not that its text appears while still muted
+      (founder decision, 2026-11-23; the timing is not measured, known limit 22).
 - [x] Turning the camera on asks for the camera once; turning it off, or leaving, releases the
       camera (every video track has ended, so the browser's camera indicator goes off), and the
       others see the avatar and name.
@@ -257,16 +258,17 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       which is the criterion's own measure of release (the indicator itself is not read); with the
       camera turned off and the person still in the call, the others see the avatar (case 5) and the name the database
       holds for that person (case 11, passed in run 5 on 2026-11-20).
-- [ ] Capture first, then join and leave the call: the level meter keeps moving and the transcript
+- [x] Capture first, then join and leave the call: the level meter keeps moving and the transcript
       keeps arriving (desktop Chrome, automated with stand-in devices).
       Evidence: the meter moves before, during and after the call, and capture still holds a live
       microphone track after the call is left (browser proof case 8). The transcript text: case S2,
       run 5 on 2026-11-20, with a spoken script as the stand-in voice: of the slices recorded and sent
       in each phase, before the call 6 of 6 stored, in the call 5 of 5, after leaving it 5 of 5, each
-      phase with 100% of the script's words and none refused (each phase's slices are read from
+      phase holding every distinct word of the script (repeats and order not checked) and none refused
+      (each phase's slices are read from
       storage after that phase, the in-call ones after Leave, so this shows every phase is
-      transcribed, not how soon its text appears). Open, for the founder: the same
-      question as the microphone criterion above, for the in-call stretch (known limit 22).
+      transcribed, not how soon its text appears). "Keeps arriving" read as for the
+      microphone criterion above (founder decision, 2026-11-23; known limit 22).
 - [x] Pausing capture during a call does not mute the person in the call.
       Evidence: case 12, run 5 on 2026-11-20: capture paused during the call, A not muted in the
       call and B keeps hearing A; the paused recorder's slice timer stays stopped and Resume starts
@@ -287,15 +289,14 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       (Criteria 4 is carried to P1711 by name, below).
       Proven: criteria 1 passed 3 of 3 in both orders on 2026-11-19 (see "Proof results so far").
       Open: criteria 3 (transcript quality) has not been run.
-- [ ] Starting capture during a call and abandoning the start, then leaving the call, leaves no
-      microphone open.
-      Proven: case 15, run 5 on 2026-11-20: a capture start during the call has its room request
+- [x] Starting capture during a call and abandoning the start by signing out, which also leaves the
+      call, leaves no microphone open. (Reworded by founder decision, 2026-11-23: signing out counts;
+      it was "abandoning the start, then leaving the call".)
+      Evidence: case 15, run 5 on 2026-11-20: a capture start during the call has its room request
       answered late, after the person signs out; no live track remains while the answer is held, and
       none opens after it arrives. On this page the bar and its Stop appear only once a start has
       finished, so the one way to abandon a start is signing out, which leaves the call at the same
-      moment: the "then" collapses into one step. Open, for the founder: the criterion orders the two
-      steps and case 15 does them in one; either the criterion is reworded to name the sign-out path,
-      or another way to abandon a start during a call is needed.
+      moment. No separate way to cancel a start during a call is required (founder, 2026-11-23).
 
 ### Carried to P1711 by name (founder decision, 2026-11-19)
 
@@ -1325,10 +1326,11 @@ voice from a speaker; iPhone Safari is unmeasured. Decision Criteria 3 and 4 hav
 `e2e/p1688-calls.spec.ts` with `P1688_LIVE=1` and the run's functions check required, desktop
 Chromium against the real engine on TEST, commit `3302c5cb9`: all 17 cases (1 to 15, S1, S2) passed
 in 13.2 minutes, none retried, "FUNCTIONS: trusted (start match, end match)". S1, A muted in the
-call: 5 whole slices sent, 5 stored, 100% of the script's words, none refused; B's inbound energy
+call: 5 whole slices sent, 5 stored, holding every distinct word of the script (77; repeats and order
+not checked), none refused; B's inbound energy
 while A was muted under 5% of the unmuted rate in every one of 312 windows (largest reported 0.00%). S2, capture first: before the
-call 6 slices sent and 6 stored, in the call 5 and 5, after leaving it 5 and 5, each phase 100% of
-the script's words. Traffic is in "Cost Budget".
+call 6 slices sent and 6 stored, in the call 5 and 5, after leaving it 5 and 5, each phase's stored lines together holding every
+distinct word of the script (77; repeats and order not checked). Traffic is in "Cost Budget".
 
 The four runs before it, the same day. Run 1: recording uploads were refused by the storage
 buckets' allowed-origin lists, which lacked the worktree ports, and the test server's functions did
@@ -1346,10 +1348,9 @@ What this shows, and its limits. On desktop Chromium with stand-in devices, ever
 written as a regression test passes against the real engine and the real capture path, including
 that audio from a muted stretch and from a call is transcribed and stored (read after each stretch,
 not timed while it runs, known limit 22). Still open: two people on different networks,
-and Decision Criteria 3 (transcript quality), both on the phone session; and whether case 15, which
-abandons the start and leaves the call in one sign-out, meets the criterion that orders them (for the
-founder); and whether the two transcript criteria need the text to appear while muted or in the
-call, not only afterwards (for the founder, known limit 22). Criteria 4 and the unplug choice are
+and Decision Criteria 3 (transcript quality), both on the phone session. The founder settled the
+other two on 2026-11-23: signing out counts for case 15, and text transcribed and stored after the stretch, not live, meets the
+transcript criteria (known limit 22). Criteria 4 and the unplug choice are
 carried to P1711 (on main).
 
 ## Carried to step two
@@ -1409,15 +1410,19 @@ two's spec starts from these and from the proof's results.
 
 ## Open Questions
 
-Open, for the founder (from browser proof run 5, 2026-11-20; detail under "Proof results so far"):
+Open, for the founder:
 
-1. Case 15 abandons the capture start and leaves the call in one sign-out; the criterion orders the
-   two steps. Reword the criterion to name sign-out, or ask for another way to abandon a start.
-2. The two transcript criteria: is "keeps arriving" met by the muted and in-call stretches being
-   transcribed and stored (shown), or must the text appear while the stretch is still going on
-   (known limit 22)?
-3. The spend on the shared TEST transcription key (the `[FOUNDER DECISION]` under the Cost Budget).
-4. The `[FOUNDER DECISION]` items in the section above, still open.
+1. The spend on the shared TEST transcription key (the `[FOUNDER DECISION]` under the Cost Budget).
+2. The `[FOUNDER DECISION]` items in the section above.
+
+Answered by the founder on 2026-11-23 (from browser proof run 5, detail under "Proof results so far"):
+
+1. Case 15: signing out counts as abandoning a capture start and leaving the call; the criterion is
+   reworded to say so, and no separate way to cancel a start during a call is needed.
+2. The two transcript criteria: "keeps arriving" means the muted and in-call stretches are
+   transcribed and stored (shown: every whole slice scored in each stretch stored, and those slices together holding all 77
+   distinct words of the looped script); the text need not appear while the stretch is still going on
+   (known limit 22 stays recorded).
 
 Answered by the founder on 2026-11-16 (historical):
 
