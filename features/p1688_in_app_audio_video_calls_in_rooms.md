@@ -285,10 +285,11 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       other person sees only their own tile.
 - [ ] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
       Open: not run (needs two networks and a second device).
-- [ ] Decision Criteria 1 and 3 are run and their results are written into this spec
+- [x] Decision Criteria 1 and 3 are run and their results are written into this spec
       (Criteria 4 is carried to P1711 by name, below).
-      Proven: criteria 1 passed 3 of 3 in both orders on 2026-11-19 (see "Proof results so far").
-      Open: criteria 3 (transcript quality) has not been run.
+      Evidence: criteria 1 passed 3 of 3 in both orders on 2026-11-19; criteria 3 passed on the phone
+      on 2026-11-23, call off 8 word errors, call on 11 (pass: off at most 15, on at most off + 5).
+      Both in "Proof results so far".
 - [x] Starting capture during a call and abandoning the start by signing out, which also leaves the
       call, leaves no microphone open. (Reworded by founder decision, 2026-11-23: signing out counts;
       it was "abandoning the start, then leaving the call".)
@@ -426,7 +427,7 @@ cap (new requests fail, no overage), shared across all free projects on one acco
 | Requests (Supabase) | `1 pass request per join x (1 function call + 1 database call) = 2`; a failed request retries at most 2 more times: worst case `3 x 2 = 6` | `0`: the engine renews passes for connected people, the function is not called again | Unit tests: `0`, the function's database and the engine are stand-ins. Function test against the test project (`e2e/integration/p1688-call-pass.spec.ts`): `10 pass requests x (1 function call + 1 database call) = 20`, plus `3` users created and deleted, `1` organisation, `2` memberships, `3` sign-ins and about `9` cleanup requests. Browser proof (`e2e/p1688-calls.spec.ts`, opt-in, runs only with `P1688_LIVE=1`), measured: `20 joins x 1 pass request x 2 = 40`, plus `3` users created and deleted, `1` organisation, `3` memberships, `2` transcripts started |
 | Egress (bytes) | `about 1 KB per pass response` | `0` from Supabase | Function test `10 x 1 KB = 10 KB`; browser proof `20 x 1 KB = 20 KB` |
 | Log lines | `1 per pass request`, `+1` on a refusal or an error | `0` | Function test `10 + 7 refusals = 17`; browser proof `20` |
-| Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Re-measured on 2026-11-17 with the mute case also measuring silence: `2.15` counted, so `2.15 + 20 x 4 s = about 3.5` per run. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` |
+| Service unit | `1 participant-minute per person per minute`, visible or hidden | `60 per person` | Default automated runs (unit tests, the function test): `0`. The opt-in browser proof, measured over two runs, per run: `20 joins`, `1.2 to 1.3 participant-minutes` counted from "in call" to Leave; with about 4 s of joining per person, `1.3 + 20 x 4 s = about 2.6`. Re-measured on 2026-11-17 with the mute case also measuring silence: `2.15` counted, so `2.15 + 20 x 4 s = about 3.5` per run. Phone proof, once: criteria 1 `1 platform (Android) x 2 orders x 3 runs x 3 min x 2 people = 36`; criteria 3 `2 runs x 2 min x 1 person = 4`; criteria 4 `3 min x 2 = 6`; relay and two-network checks `2 x 3 min x 2 = 12`; total `58 participant-minutes` (raised to `61`, or `112` if every two-network run reaches its limit, by the phone session of 2026-11-23 below) |
 
 Measured, 2026-11-20 (full run 5, 17 cases, all passed, on TEST): `33` pass requests, `32` joins
 that reached the call (case 13's attempt is refused at the microphone), `9.88` participant-minutes
@@ -711,12 +712,47 @@ diagnosis's 42 to 54): `30 + 54 + 84 = about 168` of the 5,000 a month in line 1
 estimate, not spend to date and not a bound.
 
 Downstream data, phone proof: assuming 2 megabits a second of video per receiving person,
-`58 min x 15 MB = about 0.9 GB` of 50 GB.
+`61 min x 15 MB = about 0.9 GB` (`112 min`, about 1.7 GB, if every two-network run reaches its limit) of 50 GB.
 
 Downstream data with the amended run: `about 168 participant-minutes x 15 MB = about 2.5 GB` of
 50 GB (the same 2 megabits a second assumption).
 
-1. **Fits the plan limit today?** `monthly participant-minutes = phone proof (58) + browser proof
+Phone session of 2026-11-23. Criteria 3, measured (its own traffic line): `2` pass requests (each a function call plus the `3` requests it makes: user check, join
+check, name read, `supabase/functions/call-pass/index.ts`, so `2 x 4 = 8`), `2` joins, `1.69` participant-minutes, `2` transcripts started,
+`2` users created and deleted, plus the transcript polls estimated above (`about 98`). The two-network
+check (`P1688_NETWORKS=1`, opt-in, phone only, and with that flag alone the full proof's runs stay
+skipped), per run with nothing left over from earlier runs: `1` sweep, `4` user-creation calls, `1` organisation,
+`2` memberships, `2` chat calls (look up, create), `1` switch update, `2` sign-ins, `2 joins x (1
+function call + its 3 requests) = 8`, `6` teardown queries, `2` user releases to the worker pool, at least `1` purge of the run's users at
+the end of the run (`e2e/global-teardown.ts`), the older-users sweep that follows it when no other run
+is live (`1` count and `1` purge when nothing is left over, `scripts/sweep-e2e-test-users.ts`) and the
+two app pages' own requests to the test server, which are not a fixed number: at least `2 x 3` profile
+reads (`src/auth/AuthContext.tsx`, `getProfileResult` in `src/app/data/api.ts`), counted on every run as
+`pageBackendRequests` in its traffic line (pass calls and the phone's reachability fetch included) and
+recorded with the result: `1 + 4 + 1 + 2 + 2 + 1 + 2 + 8 + 6 + 2 + 1 + 2 + 6 = at least 38` requests, at
+least `38 + 4 + 5 = 47` when both sign-ins use every attempt of their rate-limit ladders (one has `5`
+attempts, the other `6`), and at least `47 + 2 joins x 2 more pass attempts x 4 = 63` when each join also uses all `3` of the call-pass client's attempts
+(`CALL_PASS_MAX_ATTEMPTS`, `src/lib/calls/call-pass.ts`); `2 x 1 KB` of pass responses. It writes one
+log line per pass attempt and one per failed attempt in the function: `2`, up to `6 + 4 = 10`. Retries are off for this file
+(`test.describe.configure({ retries: 0 })`), so one invocation is one run. Anything an earlier stopped
+run left behind adds `7` requests for all such organisations together (one per step: members,
+chats, names, the switch, rooms, chats, organisations), not one per row, plus the purge helper's
+calls for its U users (`2` per run left over): one per `50` users, and at worst one more per user the
+server defers (each is retried once, in a smaller batch). For one run left over that is at most
+`7 + 1 + 2 = 10`; normally there is none. The users' names are read before anything is deleted, a failed read removes nothing,
+and a failed delete stops the sweep there and keeps the users. Its call time: up to 30 s for each picture to
+arrive, 7 s of sound checks, a 12 s picture window, 2 s for B's mute to settle, 6 s of room-only
+sound, a 12 s speech window, a 1 s frame check after each window and the reads around them (about 82 s with joining), so
+`about 1.5 min x 2 people = about 3 participant-minutes` and, at the same 2 megabits a second, `3 x
+15 MB = about 45 MB`; a run stopped at its 6 minute limit spends at most `6 x 2 = 12`, plus, as an upper bound, the clean-up
+hook's own 4 minute limit with both calls still connected (`4 x 2 = 8`), so `20`. It starts no
+capture, so it adds no transcription. Three ordinary runs (a void and two attempts) spend `3 x 3 = 9`; with
+the relay check's `3 min x 2 = 6` that is `15`, `3` over the `12` counted for the relay and
+two-network checks in the service-unit row above, so the phone proof's once-only total becomes `58 + 3
+= 61`. Three runs each stopped at the limit would spend `3 x 20 + 6 = 66`, so `58 - 12 + 66 = 112`.
+Either is far inside the month's 5,000 in line 1 below, and at 10x (`610` or `1,120`) too.
+
+1. **Fits the plan limit today?** `monthly participant-minutes = phone proof (61, or 112 if every two-network run reaches its limit) + browser proof
    runs per month x 16 (3.5 before founder decision B's cases) + build-time manual testing (people x minutes, read from the account's
    usage page) + other projects on the account (same page)`, against 5,000. Fits provided that
    page shows the account is otherwise unused. Checked against the private account reading on
@@ -737,9 +773,9 @@ Downstream data with the amended run: `about 168 participant-minutes x 15 MB = a
    run is also slowed to its time limits; only the key's monthly cap enforces a limit), or set a lower
    run count.]** Until that answer, the Gemini spend is not counted as
    fitting.
-2. **Fits at 10x?** Yes for this step: `10 x 58 = 580`, and `100 browser proof runs x 16 = 1,600`
-   participant-minutes; with the 580 phone participant-minutes too, `(1,600 + 580) x 15 MB = about
-   32.7 GB` of the 50 GB downstream. The same 100 runs spend about `$6`
+2. **Fits at 10x?** Yes for this step: `10 x 61 = 610` (`1,120` at the two-network limit), and `100 browser proof runs x 16 = 1,600`
+   participant-minutes; with the 610 phone participant-minutes too, `(1,600 + 610) x 15 MB = about
+   33.2 GB` (`about 40.8 GB` with 1,120) of the 50 GB downstream. The same 100 runs spend about `$6`
    of live transcription, `$5` to `$11` of clean pass for one attempt per job (about `$39` in all
    with every clean job retried, check 1) about `$0.20` of storage operations (`$0.33` with every clean job retried; plus `$0.04` a
    month while the archive is kept), about `$0.001` of cloud signer requests and up to about `$0.35`
@@ -1352,6 +1388,78 @@ and Decision Criteria 3 (transcript quality), both on the phone session. The fou
 other two on 2026-11-23: signing out counts for case 15, and text transcribed and stored after the stretch, not live, meets the
 transcript criteria (known limit 22). Criteria 4 and the unplug choice are
 carried to P1711 (on main).
+
+**Decision Criteria 3 passed, 2026-11-23, on the phone.** `e2e/p1688-android.spec.ts`, test
+"Criteria 3: the same script once with a call on and once with it off", on the Android phone (Samsung, Android 17, Chrome 158) over USB, at commit
+`4648fa121` plus the tab change below, with the test server's functions matching the branch
+("trusted"). This machine read the spoken script (111 words) aloud through its speakers at volume
+50, once with the call connected and once without; the phone's capture transcribed each.
+
+| Call | Word errors vs the script | Script words found | Transcript |
+|---|---|---|---|
+| off | **8** | 111 of 111 (100%) | 3 rows, 119 words |
+| on | **11** | 104 of 111 (94%) | 3 rows, 109 words |
+
+Pass rule: call off at most 15, and call on at most call off + 5. `8 <= 15` and
+`11 <= 8 + 5 = 13`: **PASS**. Traffic: `2` pass requests, `2` joins, `1.69` participant-minutes, `2`
+transcripts, both test users deleted; no errors in the phone tab. Read about every 3 seconds during the run
+(07:59:22 to 08:02:42 UTC, 64 reads): Chrome in front on the phone, the phone awake, this machine on
+Wi-Fi, in all 64. The phone's own default network was Wi-Fi during this run.
+
+The first attempt that morning was void, not a measurement: the phone never drew the tab the test
+had opened, so a click waited for it until the step's limit. Chrome 158 on Android keeps a tab opened
+over the debugging connection off screen: it reports itself visible but draws 0 animation frames a
+second, and no way of bringing it to the front worked. A tab already on screen, navigated over the
+same connection, draws about 61 a second. So the phone proof now takes over the tab already on the
+test address when there is one, checks that it draws (at least 10 animation frames in 1 s, or the
+run stops with an instruction to open the address on the phone and leave it in front), and at the
+end moves a taken-over tab to an idle page (accepting any leave-page dialog) instead of closing it.
+Known limit: the tab diagnosis (`P1688_ANDROID_TABS=1`) opens its own tabs over the debugging
+connection, so on Chrome 158 it cannot run; it is not needed again for this step.
+
+What this shows, and its limits. With a call connected, capture on this phone transcribed a read
+script with 3 more word errors than without one, inside the 5 the criterion allows. One phone, one
+run each way, one room, a synthetic voice from a speaker at a fixed distance; iPhone Safari is
+unmeasured.
+
+Known limits of the two-network check's test code (`e2e/p1688-android.spec.ts`, test "Networks",
+review rounds 2026-11-23). Each of these fails closed (NOT MEASURED), never as a pass, except where
+said. (1) A call path through a relay, a server-reflexive address with no base address, or an mDNS
+name cannot be matched to an interface, so the run reads NOT MEASURED. (2) A Mac whose output
+volume reads `missing value` (some external speakers) reads NOT MEASURED; this Mac reads a number.
+(3) The phone's own output volume and audio route are not read: "the phone hears" means sound
+energy arrives and the call's audio element plays unmuted, not that the phone's speaker was loud
+enough for a person. The test's PASS therefore says "in the browsers", and the criterion is ticked only
+with the founder's report that the phone played B's tone in part 1. (4) Chrome in front is checked as the app before
+the joins, at the start, middle and end of part 1, in the speech window and at the end, and the test's tab is checked to
+draw frames when it is taken over and watched for drawing gaps from part 1 to the end of part 2 (a gap of 1 s or more is NOT MEASURED). (5) The call path is
+read at the start, the middle of part 1, the middle of the speech window and the end; a switch away
+and back between two of those reads is not seen. (6) "Sees" needs 2 new frames a second shown in each half by its
+measured length (at least 12 per half), a picture that is not near black at the middle and the end,
+and a 16 x 16 image that changes within each half: a floor for "the picture
+moves", not a quality bar. A camera aimed at a perfectly still scene passes only through sensor noise. (7) If the test process is killed hard, the speech loop on
+this Mac can keep running until it is stopped by hand (`pkill -x say`). (8) "This machine hears"
+checks that the speech process ran and that the received sound is at least twice the room's own and
+above the floor; it does not recognise the words, so a loud nearby voice during the speech window
+could pass it. This machine's energy must clear the hearing floor (in proportion to each part's length) and twice the room in each 3 s part of the speech, and the phone's energy from B must clear the proportional floor in each 3 s part of part 1, not only over the whole window. The phone's playback (its audio element playing, no sound-blocked notice) is read at the end of part 1, while B's sound is what it plays. The speech loop stops at its first failed pass and its error is printed. In each direction, under 20% of the window's received audio may be made up by the decoder for lost packets (`concealedSamples` over `totalSamplesReceived`; for the speech, near-silent filler, `silentConcealedSamples`, is left out because the call sends nothing in a speech pause, while B's tone never pauses so all of it counts), and under 20% of its audio packets may be lost (`packetsLost` over packets received plus lost; this also catches a run of lost packets, whose filler fades to near-silence and so drops out of the first count, while a pause sends no packets and is not loss): speech chopped by loss fails, whatever its energy. An interval in which no packet arrived at all counts as fully lost. Both limits also hold in each 3 s part (on the speech side, packet loss counts in a part only from `25` packets, half a second of speech, or from `5` lost, since a part that is mostly pause carries few), so a dropout of a part's length cannot hide in the whole window. Each picture must be frozen (the browser's `totalFreezesDuration`) for under 20% of part 1's measured length; since the browser adds a freeze only when the next frame arrives, each tile must also show, and its receiver decode, a new frame in the second after part 1, and the freeze totals are read after that second. The speech window applies part 1's picture rules in each of its 6 s halves: frames decoded and shown on both pages, each image lit and changing, frozen for under 20% of the window, and a new frame decoded and shown in the second after it, so the pictures still move while the phone is heard. Each 3 s speech part must also carry at least 1 s of the phone's voice (`50` packets of 20 ms; a paused Opus stream sends about 7). A freeze that straddles either edge of a window (begun before it, or still running past its end and over in the second after) is charged in full against that window's allowance; the frozen seconds are printed. The phone tab's longest gap between animation frames, watched from the start of part 1 to the end of part 2, must stay under 1 s, or the run is NOT MEASURED: Chrome stops drawing when it leaves the screen, so a brief switch to another app between the six foreground reads shows there. This machine's console and page errors count from the creation of its page, sign-in and first load included, as the phone's do. A 3 s sound part squeezed under 2 s by slow device reads gives NOT MEASURED (it never passes a call, but it can void a healthy one; the part lengths are printed, and a re-run is the remedy). Sound that leaves the sender already chopped (packets sent, carrying silence) is not distinguished from pauses in speech by these counters. The speech process is looked for in the first 3 s and again at the end of the window (up to 3 looks 300 ms apart, since the loop starts a new process for each pass of the script). The founder is present for this run and confirms that the Mac spoke the script and no one else was
+talking; that report goes into the result with the test's numbers. (9) Only one phone run may be
+active at a time: the leftover sweep at its start removes every organisation carrying this spec's
+names, an active run's included, and purges their users in one batch. There is one phone, so this has not arisen. (10) The sign-in helper's waits
+between rate-limited attempts are fixed, with no jitter (existing helpers, `e2e/helpers/test-chat.ts`
+and the profile check in `e2e/helpers/test-user.ts`, shared by every e2e file that signs in; filed as
+INBOX-385 against metered-services rule 4, not changed here).
+(11) On this Mac the route to each selected pair's remote address is read in that address's family
+and must use the Wi-Fi port, so a VPN or a more specific route to the call server is refused. On the
+phone only the local address's interface is read. (12) Each energy and frame count carries its
+statistics report's own timestamp (the video tile: the page's clock at the read), and each rate uses
+the interval between its own two reads; the 2-a-second frame floor and the hearing floor (`0.001`
+per 12 s) are scaled to each measured interval. (13) The two audio directions are proven one after the other, not at the
+same moment: B is muted while the phone's microphone is measured, because the phone would otherwise
+play B's tone back into its own microphone. A fault that silences one direction only while the other
+is active is not seen. (14) Counters are summed over each page's open connections; a statistics
+report replaced mid-window on the same path shows only as a drop (refused) or not at all. (15) "Hears" is judged in 3 s parts (both directions), so sound that
+stops for most of a part fails, but a gap shorter than a part inside an otherwise heard part is not
+seen.
 
 ## Carried to step two
 

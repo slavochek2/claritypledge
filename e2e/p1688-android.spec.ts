@@ -9,8 +9,11 @@
  * speakers on (a fixed script is spoken aloud so the phone's real microphone has something to hear).
  *
  * Person A is the PHONE (one new tab in the phone's default context; the founder's other tabs are never touched).
- * Person B is local headless Chromium with stand-in devices and MUTES right after joining.
- * The phone is never changed with adb (only read-only getprop calls). Passes never reach output (clean()).
+ * Person B is local headless Chromium with stand-in devices; the capture runs mute B right after joining (the Networks check does not).
+ * The phone is never changed with adb (only read-only calls: getprop, dumpsys connectivity, wifi, activity and tethering, and ip addr). Passes never reach output (clean()).
+ *
+ * Networks (P1688_NETWORKS=1, with -g Networks): the phone on mobile data with its Wi-Fi off, this machine on Wi-Fi. The
+ * founder turns the phone's Wi-Fi off; the test only reads which network each side uses.
  * Progress lines are appended to the file named by P1688_REPORT after every run.
  */
 import { test, expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -19,11 +22,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN, signIn } from './helpers/test-chat';
 import { SCRIPT, words, wordErrors, wordsFound, within } from './helpers/p1688-proof';
+import { CALL_COPY } from '../src/app/tree/calls/call-copy';
 
 /** Diagnosis mode (P1688_ANDROID_DIAG=1): three separating runs instead of the full proof. */
 const DIAG = process.env.P1688_ANDROID_DIAG === '1';
@@ -32,7 +36,11 @@ const DIAG = process.env.P1688_ANDROID_DIAG === '1';
  * three capture-first cycles in one tab, then three each in a fresh tab. Every sample is kept; nothing stops early.
  */
 const TABS = process.env.P1688_ANDROID_TABS === '1';
-const ON = process.env.P1688_ANDROID === '1' || DIAG || TABS;
+/** Two-networks check (P1688_NETWORKS=1): opt-in, because it needs the phone on mobile data. */
+const NETWORKS = process.env.P1688_NETWORKS === '1';
+const ON = process.env.P1688_ANDROID === '1' || DIAG || TABS || NETWORKS;
+/** The Networks check alone (P1688_NETWORKS=1 without P1688_ANDROID=1): the full proof's runs stay skipped. */
+const NETWORKS_ONLY = NETWORKS && process.env.P1688_ANDROID !== '1';
 const DIAG_JSON = process.env.P1688_DIAG_JSON ?? '';
 const REPORT = process.env.P1688_REPORT ?? '';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
@@ -107,18 +115,21 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   let conv = '';
   let storageKey = '';
   let phone: Page | null = null;
+  // True when the phone tab was one already open on the test address (opened for the test, not by this run).
+  let phoneAdopted = false;
   /** One CDP connection to the phone for the whole run (TABS opens several tabs through it). */
   let cdpBrowser: Browser | null = null;
   let phoneCtx: BrowserContext | null = null;
   let localB: Page | null = null;
   const bContexts: BrowserContext[] = [];
   let speaker: ChildProcess | null = null;
-  const stats = { passRequests: 0, usersCreated: 0, usersDeleted: 0, transcriptsStarted: 0, joins: 0, participantSeconds: 0 };
+  const stats = { passRequests: 0, pageBackendRequests: 0, usersCreated: 0, usersDeleted: 0, transcriptsStarted: 0, joins: 0, participantSeconds: 0 };
   const joinedAt = new Map<string, number>();
   const verdicts: string[] = [];
   /** Runs that voided once and were repeated: reported beside the verdicts, so a pass after a void is never a plain pass in the report. */
   const voidRepeats: string[] = [];
   const phoneErrors: string[] = [];
+  const bPageErrors: string[] = []; // this machine's page, from its creation (sign-in and first load included)
   const captureLines: string[] = [];
   let permissionNote = '';
 
@@ -130,6 +141,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
 
   // ---- the Mac speaking the script ---------------------------------------------------------------------------
   const scriptFile = path.join(os.tmpdir(), 'p1688-android-script.txt');
+  const sayErrFile = path.join(os.tmpdir(), 'p1688-android-say-errors.txt');
   function startSpeakingLoop() {
     stopSpeaking();
     fs.writeFileSync(scriptFile, SCRIPT);
@@ -139,6 +151,14 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   function startToneLoop() {
     stopSpeaking();
     speaker = spawn('bash', ['-c', 'while true; do afplay -v 0.5 "$P1688_TONE"; done'], { detached: true, stdio: 'ignore', env: { ...process.env, P1688_TONE: TONE } });
+  }
+  /** The spoken script from this machine's speakers, looped until stopSpeaking(): speech, which phone noise suppression keeps. */
+  function startSpeechLoop() {
+    stopSpeaking();
+    fs.writeFileSync(scriptFile, SCRIPT);
+    // Stops at the first failed pass (no tight retry loop); its error goes to a file the progress line reads.
+    fs.writeFileSync(sayErrFile, '');
+    speaker = spawn('bash', ['-c', 'while say -f "$P1688_SCRIPT" 2>>"$P1688_SAY_ERR"; do :; done'], { detached: true, stdio: 'ignore', env: { ...process.env, P1688_SCRIPT: scriptFile, P1688_SAY_ERR: sayErrFile } });
   }
   function stopSpeaking() {
     if (speaker?.pid) {
@@ -165,33 +185,52 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
    * cleanup. Remove only what carries this spec's own names ("Android proof org ..." and "PhoneA/PhoneB ..." users).
    */
   async function sweepLeftovers() {
+    // One request per step for all leftovers together (metered-services rule 1): a fixed count, not one per row.
     let orgs = 0;
     let usersGone = 0;
     let skipped = 0;
     try {
       const found = await supabaseAdmin.from('organization').select('id').like('name', 'Android proof org %');
-      for (const o of found.data ?? []) {
-        const members = await supabaseAdmin.from('membership').select('user_id').eq('org_id', o.id);
-        const chats = await supabaseAdmin.from('chat_conversations').select('id').eq('org_id', o.id);
-        // A failed read looks like an empty list; deleting the organisation then would lose the only link to its users.
+      const orgIds = (found.data ?? []).map((o) => o.id as string);
+      if (orgIds.length) {
+        const members = await supabaseAdmin.from('membership').select('user_id').in('org_id', orgIds);
+        const chats = await supabaseAdmin.from('chat_conversations').select('id').in('org_id', orgIds);
+        // A failed read looks like an empty list; deleting the organisations then would lose the only link to their users.
         if (members.error || chats.error) {
-          skipped += 1;
-          continue;
-        }
-        for (const c of chats.data ?? []) {
-          await supabaseAdmin.from('chat_conversations').update({ calls_enabled: false }).eq('id', c.id);
-          await supabaseAdmin.from('transcribe_rooms').delete().eq('conversation_id', c.id);
-          await supabaseAdmin.from('chat_conversations').delete().eq('id', c.id);
-        }
-        await supabaseAdmin.from('organization').delete().eq('id', o.id);
-        for (const m of members.data ?? []) {
-          const prof = await supabaseAdmin.from('profiles').select('name').eq('id', m.user_id).maybeSingle();
-          if (/^Phone[AB] /.test(String(prof.data?.name ?? ''))) {
-            await deleteTestUser(m.user_id as string);
-            usersGone += 1;
+          skipped = orgIds.length;
+        } else {
+          // The users are found before anything is deleted: once the organisations are gone, membership no longer leads to them.
+          const memberIds = [...new Set((members.data ?? []).map((m) => m.user_id as string))];
+          const profs = memberIds.length ? await supabaseAdmin.from('profiles').select('id, name').in('id', memberIds) : { data: [], error: null };
+          if (profs.error) {
+            skipped = orgIds.length;
+            progress(`leftover sweep: the names of ${memberIds.length} user(s) could not be read, so nothing was removed`);
+          } else {
+            const ours = (profs.data ?? []).filter((x) => /^Phone[AB] /.test(String(x.name ?? ''))).map((x) => x.id as string);
+            const chatIds = (chats.data ?? []).map((c) => c.id as string);
+            // Each step must succeed before the next: a failed organisation delete keeps the membership that leads to the users.
+            const steps: [string, () => PromiseLike<{ error: unknown }>][] = [
+              ['switch', () => supabaseAdmin.from('chat_conversations').update({ calls_enabled: false }).in('id', chatIds)],
+              ['rooms', () => supabaseAdmin.from('transcribe_rooms').delete().in('conversation_id', chatIds)],
+              ['chats', () => supabaseAdmin.from('chat_conversations').delete().in('id', chatIds)],
+              ['organisations', () => supabaseAdmin.from('organization').delete().in('id', orgIds)],
+            ];
+            let failedAt = '';
+            for (const [name, run] of chatIds.length ? steps : steps.slice(3)) {
+              if ((await run()).error) {
+                failedAt = name;
+                break;
+              }
+            }
+            if (failedAt) {
+              skipped = orgIds.length;
+              progress(`leftover sweep: the ${failedAt} step failed, so it stopped there and kept the users`);
+            } else {
+              if (ours.length) usersGone = (await deleteTestUsers(ours)).deleted;
+              orgs = orgIds.length;
+            }
           }
         }
-        orgs += 1;
       }
     } catch (e) {
       progress(`leftover sweep stopped early: ${clean(String(e))}`);
@@ -250,13 +289,31 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         failures.push(name);
       }
     };
-    // The phone first: remove the test session from that origin and close ONLY the tab this run opened.
+    // The phone first: remove the test session from that origin and close ONLY the tab this run opened. A tab taken
+    // over on the test address is left open, so the next run can take it over again.
     await step('phone session removed', async () => {
       if (phone && !phone.isClosed()) await within(10_000, 'removing the test session from the phone tab', phone.evaluate((k) => localStorage.removeItem(k), storageKey));
       return undefined;
     });
-    await step('phone tab closed', async () => {
-      if (phone && !phone.isClosed()) await phone.close();
+    await step('phone tab closed, or a taken-over one moved off the app', async () => {
+      if (phone && !phone.isClosed()) {
+        // Leaving the app loaded could keep a microphone open after a failed stop; a full navigation to a page with no
+        // media (the app's not-found page) releases every camera and microphone track, and the tab stays on the address.
+        // The upload queue asks "leave this page?" while chunks are pending (chunk-upload-queue.ts), and Playwright
+        // answers an unhandled dialog with "stay", so accept it here; if the move still fails, close the tab instead.
+        if (phoneAdopted) {
+          const p = phone;
+          p.once('dialog', (d) => { void d.accept().catch(() => undefined); });
+          try {
+            await within(20_000, 'moving the taken-over phone tab off the app', p.goto(`${ORIGIN}/p1688-idle`, { timeout: 15_000 }));
+          } catch (e) {
+            await p.close({ runBeforeUnload: false }).catch(() => undefined);
+            throw e;
+          }
+        } else {
+          await phone.close();
+        }
+      }
       return undefined;
     });
     for (const c of bContexts.splice(0)) await c.close().catch(() => undefined);
@@ -314,7 +371,14 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     }
     progress(`phone permission: ${permissionNote}`);
     const errorsFrom = phoneErrors.length; // a new tab is judged on its own errors only
-    const page = await phoneCtx.newPage();
+    // Chrome 158 on Android keeps a tab opened over CDP off screen (2026-11-23: 0 animation frames a second in it,
+    // with visibilityState still 'visible', and neither Page.bringToFront, Target.activateTarget nor /json/activate
+    // brought it forward; the tab on screen drew about 60). So a tab already showing the test address is taken over
+    // instead; the founder's own tabs are never on that address. Without one, a new tab is opened as before.
+    const onTestAddress = phoneCtx.pages().find((p) => p.url().startsWith(`${ORIGIN}/`) || p.url() === ORIGIN);
+    phoneAdopted = !!onTestAddress;
+    const page = onTestAddress ?? (await phoneCtx.newPage());
+    progress(`phone tab: ${phoneAdopted ? 'took over the tab already on the test address' : 'opened a new tab'}`);
     phone = page;
     // This tab is not one of the test's own fixture pages, so test.use's actionTimeout may not reach it: give every
     // action, navigation and wait on it a 15 s limit directly (the call-first hang of 2026-11-18 had none).
@@ -326,7 +390,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       if (/\[room-capture\]|\[transcribe\]|ML Upload/.test(text)) captureLines.push(`${m.type()}: ${text}`);
     });
     page.on('pageerror', (e) => { phoneErrors.push(`pageerror: ${clean(e.message)}`); });
-    page.on('request', (r) => { if (r.url().includes('/functions/v1/call-pass')) stats.passRequests += 1; });
+    page.on('request', (r) => {
+      if (r.url().includes('/functions/v1/call-pass')) stats.passRequests += 1;
+      if (SUPABASE_URL && r.url().startsWith(SUPABASE_URL)) stats.pageBackendRequests += 1;
+    });
     await page.addInitScript(installProbe); // this tab only, never the whole phone context
     await page.goto(`${ORIGIN}/tree/calls`, { timeout: 60_000 }); // a cold dev server can take longer than the 15 s default
     // The session goes into this ORIGIN's storage from this one tab, before the app starts, like setTestSession does.
@@ -346,6 +413,21 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       }
     }, [SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY ?? '']));
     if (!reach.ok) unreachable(`a direct request from the phone tab answered ${reach.status || 'nothing'}`);
+    // A tab the phone does not draw takes no taps (Playwright waits for two animation frames before any click):
+    // stop now with the remedy, not after a 15 s click timeout that names neither.
+    const frames = await within(15_000, 'counting the phone tab\'s animation frames', page.evaluate(() => new Promise<number>((resolve) => {
+      let n = 0;
+      const t0 = performance.now();
+      const tick = () => { n += 1; if (performance.now() - t0 < 1000) requestAnimationFrame(tick); else resolve(n); };
+      requestAnimationFrame(tick);
+      setTimeout(() => resolve(n), 2_000);
+    })));
+    // Measured 2026-11-23: an off-screen tab drew 0 frames in 1 s, the tab on screen about 60. Under 10 is not on screen.
+    if (frames < 10) {
+      progress(`STOPPED: the phone does not draw the test tab (${frames} animation frames in 1 s); open (or reload) ${ORIGIN} in Chrome on the phone, leave it in front and run again`);
+      throw new Error(`p1688-android: the phone tab is not on screen; open ${ORIGIN} on the phone and run again`);
+    }
+    progress(`phone tab on screen: ${frames} animation frames in 1 s`);
     try {
       await expect(page.getByTestId('call-chat-id')).toBeVisible({ timeout: 45_000 });
     } catch {
@@ -368,8 +450,13 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     bContexts.push(context);
     const page = await context.newPage();
     localB = page;
+    page.on('console', (m) => { if (m.type() === 'error') bPageErrors.push(clean(m.text())); });
+    page.on('pageerror', (e) => { bPageErrors.push(`pageerror: ${clean(e.message)}`); });
     await page.addInitScript(installProbe);
-    page.on('request', (r) => { if (r.url().includes('/functions/v1/call-pass')) stats.passRequests += 1; });
+    page.on('request', (r) => {
+      if (r.url().includes('/functions/v1/call-pass')) stats.passRequests += 1;
+      if (SUPABASE_URL && r.url().startsWith(SUPABASE_URL)) stats.pageBackendRequests += 1;
+    });
     await setTestSession(page, users[1].email);
     await page.goto('/tree/calls', { timeout: 60_000 });
     await expect(page.getByTestId('call-chat-id')).toBeVisible({ timeout: 30_000 });
@@ -1124,19 +1211,19 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   });
 
   test('Order 1: capture first, 3 runs of 3 minutes', async ({ browser }) => {
-    test.skip(DIAG || TABS, 'full proof only');
+    test.skip(DIAG || TABS || NETWORKS_ONLY, 'full proof only');
     await runOrder(browser, 'capture-first');
     expectOrderPassed('capture-first'); // a failing test stops the serial rest of the file
   });
 
   test('Order 2: call first, 3 runs of 3 minutes', async ({ browser }) => {
-    test.skip(DIAG || TABS, 'full proof only');
+    test.skip(DIAG || TABS || NETWORKS_ONLY, 'full proof only');
     await runOrder(browser, 'call-first');
     expectOrderPassed('call-first');
   });
 
   test('Criteria 3: the same script once with a call on and once with it off, capture running both times', async ({ browser }) => {
-    test.skip(DIAG || TABS, 'full proof only');
+    test.skip(DIAG || TABS || NETWORKS_ONLY, 'full proof only');
     const a = await openPhone();
     const b = await openB(browser);
     const readings: { which: 'ON' | 'OFF'; readable: boolean; errors: number | null; void?: boolean }[] = [];
@@ -1186,8 +1273,600 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     expect(measured, 'criteria 3 was not measured: it needs a readable transcript with the call on and with it off').toBe(true);
   });
 
+  test('Networks: the phone on mobile data and this machine on Wi-Fi hear and see each other', async ({ browser }) => {
+    test.skip(!NETWORKS, 'needs the phone on mobile data: run with P1688_NETWORKS=1');
+    test.setTimeout(6 * 60_000);
+    // Which network each side uses, read only: dumpsys and ip on the phone; route, networksetup and ifconfig here.
+    const adbRead = (args: string[]) => execFileSync('adb', ['shell', ...args], { encoding: 'utf8', timeout: 15_000 });
+    const phoneNet = (): { def: string; wifiOff: boolean | null } => {
+      let def = 'unread';
+      let wifiOff: boolean | null = null;
+      try {
+        const out = adbRead(['dumpsys', 'connectivity']);
+        const id = /Active default network: (\d+)/.exec(out)?.[1];
+        def = id ? (new RegExp(`NetworkAgentInfo\\{network\\{${id}\\}[^\\n]*?ni\\{([A-Z]+)`).exec(out)?.[1] ?? 'unknown') : 'none';
+      } catch { /* stays unread */ }
+      try {
+        const w = /Wi-Fi is (enabled|disabled)/.exec(adbRead(['dumpsys', 'wifi']))?.[1];
+        wifiOff = w ? w === 'disabled' : null;
+      } catch { /* stays null */ }
+      return { def, wifiOff };
+    };
+    let macWifiPort = '';
+    const macNet = (): string => {
+      try {
+        const iface = /interface: (\S+)/.exec(execFileSync('route', ['-n', 'get', 'default'], { encoding: 'utf8', timeout: 10_000 }))?.[1] ?? '';
+        const ports = execFileSync('networksetup', ['-listallhardwareports'], { encoding: 'utf8', timeout: 10_000 });
+        macWifiPort = /Hardware Port: Wi-Fi\nDevice: (\S+)/.exec(ports)?.[1] ?? '';
+        return iface && iface === macWifiPort ? 'WIFI' : `not Wi-Fi (${iface || 'no default route'})`;
+      } catch {
+        return 'unread';
+      }
+    };
+    const phoneTop = (): string => {
+      try {
+        const lines = adbRead(['dumpsys', 'activity', 'activities']).split('\n');
+        // The resumed activity first; the focused app only when no resumed line exists.
+        const line = lines.find((l) => /(topResumedActivity|\bResumedActivity)[:=]/.test(l)) ?? lines.find((l) => /mFocusedApp=/.test(l)) ?? '';
+        return /\b(com\.[a-z0-9_.]+)\//i.exec(line)?.[1] ?? 'unread';
+      } catch {
+        return 'unread';
+      }
+    };
+    /** Interfaces the phone is sharing its connection on (its hotspot, USB or Bluetooth tethering); null when unread. */
+    const phoneTethered = (): string[] | null => {
+      try {
+        const out = adbRead(['dumpsys', 'tethering']);
+        const section = out.split(/\n\s*Tether state:\s*\n/)[1];
+        // No such heading: a format this test does not know, so unread rather than "nothing shared".
+        if (section === undefined) return null;
+        const state = section.split(/\n\s*\n|\n\s*\d{4}-\d\d-\d\dT/)[0] ?? '';
+        return [...state.matchAll(/^\s*(\S+) - TetheredState/gm)].map((m) => m[1] ?? '');
+      } catch {
+        return null;
+      }
+    };
+    type Net = { phone: { def: string; wifiOff: boolean | null }; mac: string };
+    /** This machine's default gateway: a move to another access point (the phone's hotspot among them) changes it. */
+    const macGateway = (): string => {
+      try {
+        return /gateway: (\S+)/.exec(execFileSync('route', ['-n', 'get', 'default'], { encoding: 'utf8', timeout: 10_000 }))?.[1] ?? '';
+      } catch {
+        return '';
+      }
+    };
+    const netOk = (n: Net) => n.phone.def === 'MOBILE' && n.phone.wifiOff === true && n.mac === 'WIFI';
+    const netLine = (n: Net) => `phone default ${n.phone.def}, phone Wi-Fi ${n.phone.wifiOff === null ? 'unread' : n.phone.wifiOff ? 'off' : 'on'}, this machine ${n.mac}`;
+    // Address -> interface name on each device, to tie the call's own path to a network (not just the default route).
+    // Canonical form, so the same IPv6 address written with or without zero compression still matches.
+    const norm = (a: string) => {
+      const x = a.toLowerCase().replace(/%.*$/, '').replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1');
+      if (!x.includes(':')) return x;
+      try {
+        const c = new URL(`http://[${x}]/`).hostname.replace(/^\[|\]$/g, '');
+        // An IPv4-mapped address in either spelling becomes the IPv4 address it carries.
+        const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(c);
+        if (mapped?.[1] && mapped[2]) {
+          const hi = parseInt(mapped[1], 16);
+          const lo = parseInt(mapped[2], 16);
+          return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+        }
+        return c;
+      } catch {
+        return x;
+      }
+    };
+    const phoneIfaces = (): Map<string, string> => {
+      const m = new Map<string, string>();
+      try {
+        for (const line of adbRead(['ip', '-o', 'addr']).split('\n')) {
+          const f = /^\d+:\s+(\S+)\s+inet6?\s+([0-9a-fA-F:.]+)\//.exec(line);
+          if (f?.[1] && f[2]) m.set(norm(f[2]), f[1]);
+        }
+      } catch { /* empty map: path unread */ }
+      return m;
+    };
+    const macIfaces = (): Map<string, string> => {
+      const m = new Map<string, string>();
+      try {
+        let cur = '';
+        for (const line of execFileSync('ifconfig', [], { encoding: 'utf8', timeout: 10_000 }).split('\n')) {
+          const h = /^(\S+?):\s/.exec(line);
+          if (h?.[1]) cur = h[1];
+          const a = /^\s+inet6?\s+([0-9a-fA-F:.]+)/.exec(line);
+          if (a?.[1] && cur) m.set(norm(a[1]), cur);
+        }
+      } catch { /* empty map: path unread */ }
+      return m;
+    };
+    /** Which phone network an interface belongs to. */
+    const phoneKind = (iface: string) => /^(rmnet|ccmni|v4-rmnet|v4-ccmni|clat|seth|pdp|wwan|ccinet)/.test(iface) ? 'MOBILE'
+      : /^(wlan|swlan|p2p)/.test(iface) ? 'WIFI'
+      : /^(rndis|ncm|usb|bt-pan|eth)/.test(iface) ? 'TETHER' : 'unknown';
+    const before: Net = { phone: phoneNet(), mac: macNet() };
+    progress(`networks before: ${netLine(before)}`);
+    if (!netOk(before)) {
+      progress('networks: NOT MEASURED (the phone must be on mobile data with its Wi-Fi off, this machine on Wi-Fi)');
+      expect(false, `networks not set: ${netLine(before)}; turn the phone's Wi-Fi off`).toBe(true);
+      return;
+    }
+    // This machine's Wi-Fi must not be the phone's own hotspot, or both would share the phone's mobile data.
+    const gatewayBefore = macGateway();
+    const tethered = phoneTethered();
+    progress(`networks: the phone shares its connection on: ${tethered === null ? 'unread' : tethered.join(', ') || 'nothing'}`);
+    if (tethered === null || tethered.some((i) => /^(wlan|swlan|ap|softap)/.test(i))) {
+      progress('networks: NOT MEASURED (the phone\'s hotspot is on or unread, so this machine\'s Wi-Fi could be the phone\'s mobile data)');
+      expect(false, `phone hotspot on or unread: ${String(tethered)}`).toBe(true);
+      return;
+    }
+    let vol = 'unread';
+    try { vol = execFileSync('osascript', ['-e', 'get volume settings'], { encoding: 'utf8', timeout: 10_000 }).trim(); } catch { /* stays unread */ }
+    progress(`networks: this machine's sound output: ${vol}`);
+    if (!/output volume:([1-9]\d*)/.test(vol) || /output muted:true/.test(vol)) {
+      progress('networks: NOT MEASURED (this machine\'s speakers are muted, at 0 or unread, so the phone has nothing to hear)');
+      expect(false, `speakers not usable: ${vol}`).toBe(true);
+      return;
+    }
+    let a: Page | null = null;
+    let b: Page | null = null;
+    const phoneErrorsFrom = phoneErrors.length;
+    const bErrorsFrom = bPageErrors.length;
+    const remoteVideo = (p: Page) => p.locator('[data-testid="call-tile"][data-local="false"]').first().getByTestId('call-video');
+    /** The other person's tile as the person sees it: picture width, frames the element showed (not dropped), whether it plays. */
+    const tile = (p: Page) => within(10_000, 'reading the other person\'s video', remoteVideo(p).evaluate((v: HTMLVideoElement) => ({
+      t: performance.timeOrigin + performance.now(),
+      width: v.videoWidth,
+      shown: v.getVideoPlaybackQuality().totalVideoFrames - v.getVideoPlaybackQuality().droppedVideoFrames,
+      playing: !v.paused && !v.ended,
+    })));
+    /**
+     * An inbound counter (audio energy or video frames decoded) summed over open connections, with the statistics
+     * report's own timestamp, so a rate uses the interval the browser measured over, not when the reply reached the
+     * test. NaN when there is no such report.
+     */
+    const counterAt = (p: Page, kind: 'audio' | 'video') => within(15_000, `reading inbound ${kind} statistics`, p.evaluate(async (k) => {
+      const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
+      let total = 0;
+      let seen = false;
+      let t = Number.NaN;
+      let badTime = false; // any contributing report without a usable timestamp voids the read
+      for (const pc of pcs) {
+        if (pc.connectionState === 'closed') continue;
+        for (const r of (await pc.getStats()).values()) {
+          const s = r as { type: string; kind?: string; timestamp?: number; totalAudioEnergy?: number; framesDecoded?: number };
+          if (s.type !== 'inbound-rtp' || s.kind !== k) continue;
+          seen = true;
+          const n = k === 'audio' ? s.totalAudioEnergy : s.framesDecoded;
+          total += typeof n === 'number' && Number.isFinite(n) ? n : Number.NaN;
+          if (typeof s.timestamp !== 'number' || !Number.isFinite(s.timestamp)) badTime = true;
+          else t = Number.isNaN(t) ? s.timestamp : Math.max(t, s.timestamp);
+        }
+      }
+      return { v: seen ? total : Number.NaN, t: seen && !badTime ? t : Number.NaN };
+    }, kind));
+    /**
+     * Received audio samples and how many of them the decoder had to make up for lost packets, leaving out the
+     * near-silent ones (LiveKit sends nothing in a speech pause, so filler there is not loss), and the packets
+     * received and lost (a run of lost packets fades to near-silence and so is missing from the first count; a speech
+     * pause sends no packets and so is not loss). Summed over open connections; NaN when a report lacks a field.
+     */
+    const concealAt = (p: Page) => within(15_000, 'reading inbound audio concealment', p.evaluate(async () => {
+      const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
+      let made = 0;
+      let all = 0;
+      let total = 0;
+      let got = 0;
+      let lost = 0;
+      let seen = false;
+      for (const pc of pcs) {
+        if (pc.connectionState === 'closed') continue;
+        for (const r of (await pc.getStats()).values()) {
+          const s = r as { type: string; kind?: string; concealedSamples?: number; silentConcealedSamples?: number; totalSamplesReceived?: number; packetsReceived?: number; packetsLost?: number };
+          if (s.type !== 'inbound-rtp' || s.kind !== 'audio') continue;
+          seen = true;
+          const ok = [s.concealedSamples, s.silentConcealedSamples, s.totalSamplesReceived, s.packetsReceived, s.packetsLost].every((n) => typeof n === 'number' && Number.isFinite(n));
+          made += ok ? s.concealedSamples! - s.silentConcealedSamples! : Number.NaN;
+          all += ok ? s.concealedSamples! : Number.NaN;
+          total += ok ? s.totalSamplesReceived! : Number.NaN;
+          got += ok ? s.packetsReceived! : Number.NaN;
+          lost += ok ? s.packetsLost! : Number.NaN;
+        }
+      }
+      return seen ? { made, all, total, got, lost } : { made: Number.NaN, all: Number.NaN, total: Number.NaN, got: Number.NaN, lost: Number.NaN };
+    }));
+    /** Seconds of received video the browser counted as frozen, summed over open connections; NaN when unreported. */
+    const frozenAt = (p: Page) => within(15_000, 'reading inbound video freezes', p.evaluate(async () => {
+      const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
+      let total = 0;
+      let seen = false;
+      for (const pc of pcs) {
+        if (pc.connectionState === 'closed') continue;
+        for (const r of (await pc.getStats()).values()) {
+          const s = r as { type: string; kind?: string; totalFreezesDuration?: number };
+          if (s.type !== 'inbound-rtp' || s.kind !== 'video') continue;
+          seen = true;
+          total += typeof s.totalFreezesDuration === 'number' && Number.isFinite(s.totalFreezesDuration) ? s.totalFreezesDuration : Number.NaN;
+        }
+      }
+      return seen ? total : Number.NaN;
+    }));
+    /** The selected pair's local candidate on every transport of every open connection (type 'none' when one has none). */
+    const pairs = (p: Page) => within(15_000, 'reading the selected candidate pairs', p.evaluate(async () => {
+      const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
+      const out: { id: string; type: string; address: string; related: string; protocol: string; remote: string }[] = [];
+      for (const pc of pcs) {
+        if (pc.connectionState === 'closed') continue;
+        const report = await pc.getStats();
+        const all = [...report.values()] as Array<Record<string, unknown>>;
+        const transports = all.filter((r) => r.type === 'transport');
+        if (transports.length === 0) out.push({ id: 'none', type: 'none', address: '', related: '', protocol: '', remote: '' });
+        for (const transport of transports) {
+          const pair = transport.selectedCandidatePairId ? (report.get(transport.selectedCandidatePairId as string) as Record<string, unknown> | undefined) : undefined;
+          const local = pair ? (report.get(pair.localCandidateId as string) as Record<string, unknown> | undefined) : undefined;
+          const remote = pair ? (report.get(pair.remoteCandidateId as string) as Record<string, unknown> | undefined) : undefined;
+          if (!local) {
+            out.push({ id: 'none', type: 'none', address: '', related: '', protocol: '', remote: '' });
+            continue;
+          }
+          out.push({
+            id: `${String(pair?.localCandidateId)}>${String(pair?.remoteCandidateId)}`,
+            type: String(local.candidateType ?? 'unknown'),
+            address: String(local.address ?? ''),
+            related: String(local.relatedAddress ?? ''),
+            protocol: String(local.protocol ?? ''),
+            remote: String(remote?.address ?? ''),
+          });
+        }
+      }
+      return out;
+    }));
+    // Sound the app could not start counts as not heard: tap the app's own "turn on sound" once if it is shown.
+    const soundBlocked = async (p: Page, tap: boolean) => {
+      if (tap && (await p.getByTestId('call-start-audio').count())) await p.getByTestId('call-start-audio').click({ timeout: 15_000 }).catch(() => undefined);
+      if (tap) await p.waitForTimeout(1_000);
+      return (await p.getByTestId('call-sound-blocked').count()) > 0;
+    };
+    /** The other person's picture shrunk to 16 x 16 grey levels: blank if all near black, frozen if two reads are identical. */
+    const picture = (p: Page) => within(10_000, 'reading the other person\'s picture', remoteVideo(p).evaluate((v: HTMLVideoElement) => {
+      const c = document.createElement('canvas');
+      c.width = 16;
+      c.height = 16;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      if (!g || !v.videoWidth) return [] as number[];
+      g.drawImage(v, 0, 0, 16, 16);
+      const d = g.getImageData(0, 0, 16, 16).data;
+      const out: number[] = [];
+      for (let i = 0; i < d.length; i += 4) out.push(Math.round(((d[i] ?? 0) + (d[i + 1] ?? 0) + (d[i + 2] ?? 0)) / 3));
+      return out;
+    })).catch(() => [] as number[]);
+    const mean = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0);
+    const changed = (x: number[], y: number[]) => x.length === y.length && x.length > 0 && x.some((v, i) => v !== y[i]);
+    // The call's own audio elements (appended to the page by call-join.ts): at least one with a stream, playing, audible.
+    const audioPlaying = (p: Page) => within(10_000, 'reading the call\'s audio elements', p.evaluate(() =>
+      [...document.querySelectorAll('audio')].some((el) => !!el.srcObject && !el.paused && !el.ended && !el.muted && el.volume > 0)));
+    let verdict = 'NOT MEASURED (the call did not get as far as measuring)';
+    let passed = false;
+    try {
+      a = await openPhone();
+      b = await openB(browser);
+      const pa = a;
+      const pb = b;
+      // Console and page errors on both sides during the call (decisions.md 2026-11-17 [process], point 2).
+      const topJoin = phoneTop();
+      await joinCall(pa, 'A');
+      await joinCall(pb, 'B');
+      await pa.getByTestId('call-camera').click();
+      await pb.getByTestId('call-camera').click();
+      for (const p of [pa, pb]) await expect.poll(() => tile(p).then((t) => t.width).catch(() => 0), { timeout: 30_000 }).toBeGreaterThan(0);
+      const blockedBefore = { phone: await soundBlocked(pa, true), mac: await soundBlocked(pb, true) };
+      // Every connection (publisher and subscriber) must have picked its path before the start read, or a path still being
+      // negotiated would read as a changed path. Up to 20 s; whatever is read then is used.
+      const settled = (c: { id: string }[] | null) => !!c && c.length > 0 && c.every((x) => x.id !== 'none');
+      for (const p of [pa, pb]) await expect.poll(() => pairs(p).then(settled).catch(() => false), { timeout: 20_000 }).toBe(true).catch(() => undefined);
+      const candsStart = { phone: await pairs(pa).catch(() => null), mac: await pairs(pb).catch(() => null) };
+      // Every count below carries its statistics report's own timestamp (tiles: the page's clock at the read), so each
+      // rate uses the interval the browser measured over, never time spent reading the other page or the devices.
+            // Part 1, 12 s: both see each other, and the phone hears B's stand-in microphone (a tone).
+      const topStart = phoneTop();
+      // The phone tab's longest gap between animation frames from here to the end of part 2: Chrome stops drawing when it
+      // leaves the screen, so a brief switch to another app between the foreground reads shows here.
+      await within(10_000, 'starting the phone frame-gap watch', pa.evaluate(() => {
+        const w = window as unknown as { __p1688gap?: { last: number; max: number; stop: boolean } };
+        const g = { last: performance.now(), max: 0, stop: false };
+        w.__p1688gap = g;
+        const tick = () => {
+          const n = performance.now();
+          g.max = Math.max(g.max, n - g.last);
+          g.last = n;
+          if (!g.stop) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }));
+      const t0 = Date.now();
+      const pic0 = { a: await picture(pa), b: await picture(pb) };
+      const f0 = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const z0 = { a: await frozenAt(pa), b: await frozenAt(pb) };
+      const s0 = { a: await tile(pa), b: await tile(pb) };
+      const ea0 = await counterAt(pa, 'audio');
+      const ca0 = await concealAt(pa);
+      // Sound is read every 3 s: a call that passes a burst and then drops the sound fails a 3 s part.
+      await pa.waitForTimeout(Math.max(0, 3_000 - (Date.now() - t0)));
+      const ea3 = await counterAt(pa, 'audio');
+      const ca3 = await concealAt(pa);
+      await pa.waitForTimeout(Math.max(0, 6_000 - (Date.now() - t0)));
+      // Frames at the half-way mark, before the device reads: the picture must move in each half, not in one burst.
+      const fm = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const eam = await counterAt(pa, 'audio');
+      const cam = await concealAt(pa);
+      const sm = { a: await tile(pa), b: await tile(pb) };
+      const candsMid = { phone: await pairs(pa).catch(() => null), mac: await pairs(pb).catch(() => null) };
+      const picMid = { a: await picture(pa), b: await picture(pb) };
+      const mid: Net = { phone: phoneNet(), mac: macNet() };
+      const topMid = phoneTop();
+      const ifaces = { phone: phoneIfaces(), mac: macIfaces() };
+      await pa.waitForTimeout(Math.max(0, 9_000 - (Date.now() - t0)));
+      const ea9 = await counterAt(pa, 'audio');
+      const ca9 = await concealAt(pa);
+      await pa.waitForTimeout(Math.max(0, 12_000 - (Date.now() - t0)));
+      const f1 = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const s1 = { a: await tile(pa), b: await tile(pb) };
+      const ea1 = await counterAt(pa, 'audio');
+      const ca1 = await concealAt(pa);
+      const pic1 = { a: await picture(pa), b: await picture(pb) };
+      // A freeze is added to the browser's total only when the next frame arrives: one more second must show new frames
+      // (a freeze still going fails here), and the totals are read after it (a freeze that ended in it is counted).
+      await pa.waitForTimeout(1_000);
+      const sTail = { a: await tile(pa), b: await tile(pb) };
+      const fTail = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const z1 = { a: await frozenAt(pa), b: await frozenAt(pb) };
+      const seeMs = Date.now() - t0;
+      // The phone's playback is judged in part 1, while B's sound is the thing it plays (B is muted in part 2).
+      const phonePlayingPart1 = await audioPlaying(pa).catch(() => false);
+      const phoneBlockedPart1 = await soundBlocked(pa, false);
+      const topEnd1 = phoneTop();
+      // Part 2: B mutes, so the phone has no tone of B's to play back into its own microphone. 6 s of the room alone,
+      // then 12 s of the spoken script from this machine's speakers: B hears the phone's real microphone.
+      await pb.getByTestId('call-mute').click({ timeout: 15_000 });
+      await expect(pb.getByTestId('call-mute')).toHaveText(CALL_COPY.micOff, { timeout: 10_000 });
+      await pa.waitForTimeout(2_000);
+      const q0 = await counterAt(pb, 'audio');
+      const pq0 = await counterAt(pa, 'audio');
+      await pa.waitForTimeout(6_000);
+      const q1 = await counterAt(pb, 'audio');
+      const pq1 = await counterAt(pa, 'audio');
+      const quiet = q1.v - q0.v;
+      const quietMs = q1.t - q0.t;
+      // What the phone still received from B while B was muted: near nothing, or B's tone was still going out.
+      const phoneWhileMuted = pq1.v - pq0.v;
+      const phoneQuietMs = pq1.t - pq0.t;
+      const eb0 = await counterAt(pb, 'audio');
+      const cb0 = await concealAt(pb);
+      // The pictures still move while the phone is heard: frames decoded on both pages over the speech window.
+      const fs0 = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const ts0 = { a: await tile(pa), b: await tile(pb) };
+      const ps0 = { a: await picture(pa), b: await picture(pb) };
+      const zs0 = { a: await frozenAt(pa), b: await frozenAt(pb) };
+      const pe0 = await counterAt(pa, 'audio');
+      const t1 = Date.now();
+      startSpeechLoop();
+      const loop = speaker;
+      // The test's own speech: its shell still running and a say process under it. Looked for once a second for 3 s at the
+      // start, and up to 3 times 300 ms apart at the end (the loop starts a new say for each pass of the script).
+      const sayRunning = () => {
+        try {
+          return !!loop?.pid && loop.exitCode === null && execFileSync('pgrep', ['-P', String(loop.pid), '-x', 'say'], { encoding: 'utf8', timeout: 5_000 }).trim().length > 0;
+        } catch {
+          return false;
+        }
+      };
+      let speaking = false;
+      for (let i = 0; i < 3 && !speaking; i++) {
+        await pa.waitForTimeout(1_000);
+        speaking = sayRunning();
+      }
+      // This machine's energy every 3 s of the speech: each part must carry the speech, not one brief burst.
+      await pa.waitForTimeout(Math.max(0, 3_000 - (Date.now() - t1)));
+      const eb3 = await counterAt(pb, 'audio');
+      const cb3 = await concealAt(pb);
+      await pa.waitForTimeout(Math.max(0, 6_000 - (Date.now() - t1)));
+      const ebm = await counterAt(pb, 'audio');
+      const cbm = await concealAt(pb);
+      const fsm = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const tsm = { a: await tile(pa), b: await tile(pb) };
+      const psm = { a: await picture(pa), b: await picture(pb) };
+      const topSpeech = phoneTop();
+      const speechNet: Net = { phone: phoneNet(), mac: macNet() };
+      const candsSpeech = { phone: await pairs(pa).catch(() => null), mac: await pairs(pb).catch(() => null) };
+      await pa.waitForTimeout(Math.max(0, 9_000 - (Date.now() - t1)));
+      const eb9 = await counterAt(pb, 'audio');
+      const cb9 = await concealAt(pb);
+      await pa.waitForTimeout(Math.max(0, 12_000 - (Date.now() - t1)));
+      let stillSpeaking = false;
+      for (let i = 0; i < 3 && !stillSpeaking; i++) {
+        if (i > 0) await pa.waitForTimeout(300);
+        stillSpeaking = sayRunning();
+      }
+      const eb1 = await counterAt(pb, 'audio');
+      const cb1 = await concealAt(pb);
+      const fs1 = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const ts1 = { a: await tile(pa), b: await tile(pb) };
+      const ps1 = { a: await picture(pa), b: await picture(pb) };
+      const pe1 = await counterAt(pa, 'audio');
+      const hearMs = Date.now() - t1;
+      const bSpeechMs = eb1.t - eb0.t;
+      const phoneDuringSpeech = pe1.v - pe0.v;
+      const phoneSpeechMs = pe1.t - pe0.t;
+      stopSpeaking();
+      // What the room alone gave this machine at the quiet read's rate, over the speech reads' own interval.
+      const roomOverWindow = quietMs > 0 ? (quiet / quietMs) * bSpeechMs : Number.NaN;
+      const blockedAfter = { phone: await soundBlocked(pa, false), mac: await soundBlocked(pb, false) };
+      const playing = { phone: phonePlayingPart1, mac: await audioPlaying(pb).catch(() => false) };
+      // As in part 1: a freeze is added only when the next frame arrives, so a new frame must be decoded after the speech
+      // window (a freeze still going fails), and the freeze totals are read after it. One second, as after part 1.
+      await pa.waitForTimeout(1_000);
+      const fsTail = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
+      const tsTail = { a: await tile(pa), b: await tile(pb) };
+      const zs1 = { a: await frozenAt(pa), b: await frozenAt(pb) };
+      // The call path after the last media read, so the path check covers the second after the speech too.
+      const cands = { phone: await pairs(pa).catch(() => null), mac: await pairs(pb).catch(() => null) };
+      // Addresses again at the end, next to the final path read (an address can be replaced during the call).
+      const ifacesEnd = { phone: phoneIfaces(), mac: macIfaces() };
+      const after: Net = { phone: phoneNet(), mac: macNet() };
+      const topAfter = phoneTop();
+      const maxGap = await within(10_000, 'reading the phone frame-gap watch', pa.evaluate(() => {
+        const g = (window as unknown as { __p1688gap?: { last: number; max: number; stop: boolean } }).__p1688gap;
+        if (!g) return Number.NaN;
+        g.stop = true;
+        return Math.max(g.max, performance.now() - g.last);
+      })).catch(() => Number.NaN);
+      const gatewayAfter = macGateway();
+      const tetheredAfter = phoneTethered();
+      // The same selected pairs from the start of part 1 to the end of part 2: media counted went over the paths checked.
+      const ids = (c: { id: string }[] | null) => JSON.stringify((c ?? []).map((x) => x.id));
+      const samePath = [candsMid, candsSpeech, cands].every((c) => ids(candsStart.phone) === ids(c.phone) && ids(candsStart.mac) === ids(c.mac));
+      // Each selected local candidate (its own address, else the address it was derived from) mapped to an interface.
+      const onIface = (c: { address: string; related: string }, m: Map<string, string>) => m.get(norm(c.address)) ?? m.get(norm(c.related)) ?? '';
+      const phonePath = (cands.phone ?? []).map((c) => onIface(c, ifacesEnd.phone) || onIface(c, ifaces.phone));
+      const macPath = (cands.mac ?? []).map((c) => onIface(c, ifacesEnd.mac) || onIface(c, ifaces.mac));
+      // The interface this machine routes each selected pair's REMOTE address over, in that address's family: a VPN or a
+      // more specific route to the call server shows here even when the local address and default route say Wi-Fi.
+      const macRoute = (cands.mac ?? []).map((c) => {
+        const remote = norm(c.remote);
+        if (!remote || !/^[0-9a-f:.]+$/.test(remote)) return '';
+        try {
+          const out = execFileSync('route', ['-n', 'get', ...(remote.includes(':') ? ['-inet6'] : []), remote], { encoding: 'utf8', timeout: 10_000 });
+          return /interface: (\S+)/.exec(out)?.[1] ?? '';
+        } catch {
+          return '';
+        }
+      });
+      // Share of the window's received audio made up for lost packets: speech chopped by loss fails, whatever its energy.
+      type Cx = { made: number; all: number; total: number; got: number; lost: number };
+      const madeUp = (x: Cx, y: Cx) => (y.made - x.made) / (y.total - x.total);
+      // B's tone never pauses, so on the phone every made-up sample is loss, near-silent ones included.
+      const madeUpAll = (x: Cx, y: Cx) => (y.all - x.all) / (y.total - x.total);
+      // Share of the window's audio packets lost (a sender in a speech pause sends none, so pauses do not count).
+      // No packet at all in an interval is a dropout: all of it lost.
+      const packetLoss = (x: Cx, y: Cx) => {
+        const sent = y.got - x.got + (y.lost - x.lost);
+        return sent > 0 ? (y.lost - x.lost) / sent : 1;
+      };
+      const lossA = madeUpAll(ca0, ca1);
+      const lossB = madeUp(cb0, cb1);
+      const plA = packetLoss(ca0, ca1);
+      const plB = packetLoss(cb0, cb1);
+      // The same limits in each 3 s part, so a dropout of a part's length cannot hide in the whole window. A speech part
+      // that is mostly pause carries few packets, so its packet loss counts only from 25 packets (half a second of speech).
+      const caParts = [ca0, ca3, cam, ca9, ca1];
+      const cbParts = [cb0, cb3, cbm, cb9, cb1];
+      // A part counts when it carried `min` packets, or lost 5 or more (100 ms of speech; a DTX pause loses none).
+      const worst = (xs: Cx[], f: (x: Cx, y: Cx) => number, min = 0) => Math.max(...xs.slice(1).map((y, i) => (y.got - xs[i]!.got + (y.lost - xs[i]!.lost) >= min || y.lost - xs[i]!.lost >= 5 ? f(xs[i]!, y) : 0)));
+      const partLossA = Math.max(worst(caParts, madeUpAll), worst(caParts, packetLoss));
+      // Each 3 s speech part must carry at least 1 s of voice (50 packets of 20 ms); a paused Opus stream sends about 7.
+      const voicedB = Math.min(...cbParts.slice(1).map((y, i) => y.got - cbParts[i]!.got));
+      const partLossB = Math.max(worst(cbParts, madeUp), worst(cbParts, packetLoss, 25));
+      // Seconds the received picture was frozen, against the part's own measured length (limit 20%).
+      const frozeA = z1.a - z0.a;
+      const frozeB = z1.b - z0.b;
+      const frozenOk = (z: number, x: Stamped, y: Stamped) => z < (0.2 * (y.t - x.t)) / 1000;
+      const frozeSpeech = { a: zs1.a - zs0.a, b: zs1.b - zs0.b };
+      const nums = [frozeSpeech.a, frozeSpeech.b, fsTail.a.v, fsTail.b.v, fsTail.a.t, fsTail.b.t, fTail.a.v, fTail.b.v, fTail.a.t, fTail.b.t, fs0.a.v, fs0.b.v, fsm.a.v, fsm.b.v, fs1.a.v, fs1.b.v, fs0.a.t, fs0.b.t, fsm.a.t, fsm.b.t, fs1.a.t, fs1.b.t,
+        ts0.a.t, ts0.b.t, tsm.a.t, tsm.b.t, ts1.a.t, ts1.b.t, ts0.a.shown, ts0.b.shown, tsm.a.shown, tsm.b.shown, ts1.a.shown, ts1.b.shown, tsTail.a.shown, tsTail.b.shown, sTail.a.shown, sTail.b.shown, lossA, lossB, plA, plB, partLossA, partLossB, frozeA, frozeB, f0.a.v, f0.b.v, fm.a.v, fm.b.v, f1.a.v, f1.b.v, ea0.v, ea3.v, eam.v, ea9.v, ea1.v, eb0.v, eb3.v, ebm.v, eb9.v, eb1.v, quiet, roomOverWindow, phoneWhileMuted, phoneDuringSpeech,
+        f0.a.t, f0.b.t, fm.a.t, fm.b.t, f1.a.t, f1.b.t, ea0.t, ea3.t, eam.t, ea9.t, ea1.t, q0.t, q1.t, pq0.t, pq1.t, eb0.t, eb3.t, ebm.t, eb9.t, eb1.t, pe0.t, pe1.t, s0.a.t, s0.b.t, sm.a.t, sm.b.t, s1.a.t, s1.b.t];
+      // Energy and frame counts only grow; a drop means a statistics report went away or was replaced mid-window.
+      const shrank = [fm.a.v - f0.a.v, fm.b.v - f0.b.v, f1.a.v - fm.a.v, f1.b.v - fm.b.v, ea1.v - ea0.v, ea3.v - ea0.v, eam.v - ea3.v, ea9.v - eam.v, ea1.v - ea9.v, eb3.v - eb0.v, ebm.v - eb3.v, eb9.v - ebm.v, eb1.v - eb9.v, quiet, phoneWhileMuted, phoneDuringSpeech, ca1.all - ca0.all, cb1.made - cb0.made, fsm.a.v - fs0.a.v, fs1.a.v - fsm.a.v, fsm.b.v - fs0.b.v, fs1.b.v - fsm.b.v, frozeSpeech.a, frozeSpeech.b, fsTail.a.v - fs1.a.v, fsTail.b.v - fs1.b.v, tsTail.a.shown - ts1.a.shown, tsTail.b.shown - ts1.b.shown, sTail.a.shown - s1.a.shown, sTail.b.shown - s1.b.shown, fTail.a.v - f1.a.v, fTail.b.v - f1.b.v, ca1.got - ca0.got, cb1.got - cb0.got, frozeA, frozeB, ...caParts.slice(1).map((y, i) => y.all - caParts[i]!.all), ...cbParts.slice(1).map((y, i) => y.made - cbParts[i]!.made), ...[caParts, cbParts].flatMap((xs) => xs.slice(1).map((y, i) => y.got - xs[i]!.got))].some((d) => d < 0) || [caParts, cbParts].some((xs) => xs.slice(1).some((y, i) => !(y.total - xs[i]!.total > 0))) || !(ca1.total - ca0.total > 0) || !(cb1.total - cb0.total > 0) || !(ca1.got - ca0.got > 0) || !(cb1.got - cb0.got > 0);
+      // Seeing: at least 24 new frames decoded AND presented by the tile in 12 s (2 a second), at least 12 decoded and 12 shown in each
+      // half, still playing, picture there.
+      type Tile = { t: number; width: number; shown: number; playing: boolean };
+      // The 2-a-second floor applies to each half's own length, so a stretched window needs more frames, not fewer.
+      type Stamped = { v: number; t: number };
+      const sees = (x: Stamped, m: Stamped, y: Stamped, sa: Tile, smid: Tile, sb: Tile) => {
+        const need1 = Math.max(12, (2 * (m.t - x.t)) / 1000);
+        const need2 = Math.max(12, (2 * (y.t - m.t)) / 1000);
+        const shown1 = Math.max(12, (2 * (smid.t - sa.t)) / 1000);
+        const shown2 = Math.max(12, (2 * (sb.t - smid.t)) / 1000);
+        return m.v - x.v >= need1 && y.v - m.v >= need2 && smid.shown - sa.shown >= shown1 && sb.shown - smid.shown >= shown2 && sb.playing && sb.width > 0;
+      };
+      // Hearing: energy growth of at least 0.001 in the window (about -41 dBFS held 12 s), well above silence. For this
+      // machine it must also be at least twice what the room alone gave at the quiet read's rate over the same length, so
+      // room noise alone cannot pass it.
+      // The floor is per 12 s, scaled to the reads' own interval, so a stretched window needs more sound, not less.
+      const hears = (d: number, ms: number) => d >= 0.001 * Math.max(1, ms / 12_000);
+      // And the picture itself: not near black (mean grey level over 8 of 255) and not the same image 12 s apart.
+      // Checked in each half: lit at the middle and the end, and changed within each half.
+      const live = (x: number[], m: number[], y: number[]) => mean(m) > 8 && mean(y) > 8 && changed(x, m) && changed(m, y);
+      // The speech window applies part 1's picture rules in each 6 s half: frames decoded and shown, the image lit and
+      // changing, frozen under 20%, and a new frame after it. So the pictures still move while the phone is heard.
+      const seesInSpeech = {
+        a: sees(fs0.a, fsm.a, fs1.a, ts0.a, tsm.a, ts1.a) && live(ps0.a, psm.a, ps1.a) && fsTail.a.v - fs1.a.v >= 1 && tsTail.a.shown - ts1.a.shown >= 1 && frozenOk(frozeSpeech.a, fs0.a, fs1.a),
+        b: sees(fs0.b, fsm.b, fs1.b, ts0.b, tsm.b, ts1.b) && live(ps0.b, psm.b, ps1.b) && fsTail.b.v - fs1.b.v >= 1 && tsTail.b.shown - ts1.b.shown >= 1 && frozenOk(frozeSpeech.b, fs0.b, fs1.b),
+      };
+      const aSees = sees(f0.a, fm.a, f1.a, s0.a, sm.a, s1.a) && live(pic0.a, picMid.a, pic1.a) && frozenOk(frozeA, f0.a, f1.a) && sTail.a.shown - s1.a.shown >= 1 && fTail.a.v - f1.a.v >= 1 && seesInSpeech.a;
+      const bSees = sees(f0.b, fm.b, f1.b, s0.b, sm.b, s1.b) && live(pic0.b, picMid.b, pic1.b) && frozenOk(frozeB, f0.b, f1.b) && sTail.b.shown - s1.b.shown >= 1 && fTail.b.v - f1.b.v >= 1 && seesInSpeech.b;
+      const roomRate = quiet / quietMs;
+      // Each 3 s part of a window at the same rate as the whole: the floor in proportion to the part's own length.
+      type At = { v: number; t: number };
+      const heardPart = (x: At, y: At) => y.v - x.v >= (0.001 * (y.t - x.t)) / 12_000;
+      const speechPart = (x: At, y: At) => heardPart(x, y) && y.v - x.v >= 2 * roomRate * (y.t - x.t);
+      const parts = (xs: At[], ok: (x: At, y: At) => boolean) => xs.slice(1).every((y, i) => ok(xs[i]!, y));
+      const aHears = hears(ea1.v - ea0.v, ea1.t - ea0.t) && parts([ea0, ea3, eam, ea9, ea1], heardPart) && lossA < 0.2 && plA < 0.2 && partLossA < 0.2 && !blockedBefore.phone && !phoneBlockedPart1 && playing.phone;
+      const bHears = hears(eb1.v - eb0.v, bSpeechMs) && eb1.v - eb0.v >= 2 * roomOverWindow && parts([eb0, eb3, ebm, eb9, eb1], speechPart) && lossB < 0.2 && plB < 0.2 && partLossB < 0.2 && voicedB >= 50 && speaking && !blockedBefore.mac && !blockedAfter.mac && playing.mac;
+      const errors = [...phoneErrors.slice(phoneErrorsFrom).map((e) => `phone: ${e}`), ...bPageErrors.slice(bErrorsFrom).map((e) => `this machine: ${e}`)];
+      progress(`networks: part 1 ${seeMs} ms; phone decodes ${f1.a.v - f0.a.v} frames (${fm.a.v - f0.a.v} + ${f1.a.v - fm.a.v}), its tile shows ${s1.a.shown - s0.a.shown} (playing ${s1.a.playing}, ${s1.a.width} px); this machine decodes ${f1.b.v - f0.b.v} (${fm.b.v - f0.b.v} + ${f1.b.v - fm.b.v}), shows ${s1.b.shown - s0.b.shown} (playing ${s1.b.playing}, ${s1.b.width} px); phone's sound energy from B ${(ea1.v - ea0.v).toFixed(4)}; picture mean grey (middle, end) and changed (each half): phone ${mean(picMid.a).toFixed(0)}, ${mean(pic1.a).toFixed(0)}, ${changed(pic0.a, picMid.a)}/${changed(picMid.a, pic1.a)}; this machine ${mean(picMid.b).toFixed(0)}, ${mean(pic1.b).toFixed(0)}, ${changed(pic0.b, picMid.b)}/${changed(picMid.b, pic1.b)}`);
+      const seg = (xs: At[]) => xs.slice(1).map((y, k) => (y.v - xs[k]!.v).toFixed(4)).join(', ');
+      progress(`networks: sound in 3 s parts, phone from B ${seg([ea0, ea3, eam, ea9, ea1])}; this machine from the phone ${seg([eb0, eb3, ebm, eb9, eb1])} (room per 3 s at the quiet rate: ${(roomRate * 3_000).toFixed(4)}); audio made up for lost packets and packets lost (limit 20% each): phone ${(lossA * 100).toFixed(1)}% / ${(plA * 100).toFixed(1)}%, this machine ${(lossB * 100).toFixed(1)}% / ${(plB * 100).toFixed(1)}%; worst 3 s part: phone ${(partLossA * 100).toFixed(1)}%, this machine ${(partLossB * 100).toFixed(1)}%; picture frozen: phone ${frozeA.toFixed(2)} s, this machine ${frozeB.toFixed(2)} s; frames shown / decoded in the second after part 1: phone ${sTail.a.shown - s1.a.shown} / ${fTail.a.v - f1.a.v}, this machine ${sTail.b.shown - s1.b.shown} / ${fTail.b.v - f1.b.v}; phone tab's longest drawing gap ${Math.round(maxGap)} ms; frames decoded during the speech: phone ${fs1.a.v - fs0.a.v}, this machine ${fs1.b.v - fs0.b.v}, shown ${ts1.a.shown - ts0.a.shown} / ${ts1.b.shown - ts0.b.shown}, fewest voice packets in a speech part ${voicedB} (frozen ${frozeSpeech.a.toFixed(2)} s / ${frozeSpeech.b.toFixed(2)} s; decoded / shown after it: phone ${fsTail.a.v - fs1.a.v} / ${tsTail.a.shown - ts1.a.shown}, this machine ${fsTail.b.v - fs1.b.v} / ${tsTail.b.shown - ts1.b.shown}); speech errors: ${clean(fs.existsSync(sayErrFile) ? fs.readFileSync(sayErrFile, 'utf8').slice(0, 200) : '') || 'none'}`);
+      progress(`networks: part 2 ${hearMs} ms; this machine's sound energy from the phone ${(eb1.v - eb0.v).toFixed(4)} (room only at the quiet rate over the same length: ${roomOverWindow.toFixed(4)}; the phone's sound from B while B was muted: ${phoneWhileMuted.toFixed(4)}, during the speech: ${phoneDuringSpeech.toFixed(4)}; speech started: ${speaking}); sound blocked before/after: phone ${blockedBefore.phone}/${blockedAfter.phone}, this machine ${blockedBefore.mac}/${blockedAfter.mac}; call audio playing: phone ${playing.phone}, this machine ${playing.mac}`);
+      progress(`networks: this machine routes the call server's address over ${macRoute.map((i) => i || 'unread').join(', ') || 'nothing read'} (Wi-Fi port ${macWifiPort || 'unread'})`);
+      progress(`networks: call path, phone ${JSON.stringify((cands.phone ?? []).map((c, i) => ({ type: c.type, protocol: c.protocol, iface: phonePath[i] || 'unmatched' })))}, this machine ${JSON.stringify((cands.mac ?? []).map((c, i) => ({ type: c.type, protocol: c.protocol, iface: macPath[i] || 'unmatched' })))}`);
+      progress(`networks during: ${netLine(mid)}; in the speech: ${netLine(speechNet)}; after: ${netLine(after)}; app in front on the phone: ${[topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].join(', ')}; this machine's gateway ${gatewayBefore || 'unread'}, then ${gatewayAfter || 'unread'}; same call path start to end: ${samePath}`);
+      progress(`networks: console and page errors during the call (sanitised, ${errors.length}): ${errors.slice(0, 5).join(' | ')}`);
+      if ([candsStart, candsMid, candsSpeech, cands].some((c) => !c.phone || !c.mac)) verdict = 'NOT MEASURED (the call path could not be read from one of the two pages)';
+      else if ([topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].some((t) => t !== 'com.android.chrome')) verdict = `NOT MEASURED (Chrome was not in front on the phone: ${[topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].join(', ')})`;
+      else if (!(maxGap < 1_000)) verdict = `NOT MEASURED (the phone tab stopped drawing for ${Number.isFinite(maxGap) ? Math.round(maxGap) : 'unread'} ms during the call: Chrome left the screen)`;
+      else if (!gatewayBefore || gatewayAfter !== gatewayBefore) verdict = `NOT MEASURED (this machine's gateway changed or was unread: ${gatewayBefore || 'unread'}, then ${gatewayAfter || 'unread'})`;
+      else if (tetheredAfter === null || tetheredAfter.some((i) => /^(wlan|swlan|ap|softap)/.test(i))) verdict = `NOT MEASURED (the phone's hotspot was on or unread at the end: ${String(tetheredAfter)})`;
+      else if (!samePath) verdict = 'NOT MEASURED (the call path changed during the measurement)';
+      else if (!netOk(mid) || !netOk(speechNet) || !netOk(after)) verdict = `NOT MEASURED (a network changed during the call: part 1 ${netLine(mid)}; speech ${netLine(speechNet)}; after ${netLine(after)})`;
+      else if (phonePath.length === 0 || phonePath.some((i) => phoneKind(i) !== 'MOBILE')) verdict = `NOT MEASURED (the phone's call path is not shown to be mobile data: ${phonePath.join(', ') || 'unread'})`;
+      else if (macRoute.length === 0 || macRoute.some((i) => i !== macWifiPort)) verdict = `NOT MEASURED (this machine does not route the call server's address over Wi-Fi: ${macRoute.map((i) => i || 'unread').join(', ') || 'unread'})`;
+      else if (macPath.length === 0 || macPath.some((i) => i !== macWifiPort)) verdict = `NOT MEASURED (this machine's call path is not shown to be Wi-Fi: ${macPath.join(', ') || 'unread'})`;
+      else if (seeMs > 25_000 || hearMs > 25_000) verdict = `NOT MEASURED (a 12 s window stretched to ${seeMs} / ${hearMs} ms while the devices were read)`;
+      else if (nums.some((n) => !Number.isFinite(n))) verdict = 'NOT MEASURED (a frame or sound count could not be read)';
+      else if ([fm.a.t - f0.a.t, f1.a.t - fm.a.t, fm.b.t - f0.b.t, f1.b.t - fm.b.t, ea1.t - ea0.t, ea3.t - ea0.t, eam.t - ea3.t, ea9.t - eam.t, ea1.t - ea9.t, quietMs, phoneQuietMs, bSpeechMs, eb3.t - eb0.t, ebm.t - eb3.t, eb9.t - ebm.t, eb1.t - eb9.t, phoneSpeechMs,
+        sm.a.t - s0.a.t, s1.a.t - sm.a.t, sm.b.t - s0.b.t, s1.b.t - sm.b.t, fsm.a.t - fs0.a.t, fs1.a.t - fsm.a.t, fsm.b.t - fs0.b.t, fs1.b.t - fsm.b.t,
+        tsm.a.t - ts0.a.t, ts1.a.t - tsm.a.t, tsm.b.t - ts0.b.t, ts1.b.t - tsm.b.t,
+        fTail.a.t - f1.a.t, fTail.b.t - f1.b.t, fsTail.a.t - fs1.a.t, fsTail.b.t - fs1.b.t, sTail.a.t - s1.a.t, sTail.b.t - s1.b.t, tsTail.a.t - ts1.a.t, tsTail.b.t - ts1.b.t].some((d) => !(d > 0))) verdict = 'NOT MEASURED (a statistics report did not advance between two reads)';
+      else if ([ea3.t - ea0.t, eam.t - ea3.t, ea9.t - eam.t, ea1.t - ea9.t, eb3.t - eb0.t, ebm.t - eb3.t, eb9.t - ebm.t, eb1.t - eb9.t].some((d) => d < 2_000)) {
+        // Slow device reads between two sound reads can squeeze a 3 s part to nothing, where a pause would read as silence.
+        verdict = 'NOT MEASURED (slow reads squeezed a 3 s sound part under 2 s)';
+      }
+      else if ([pic0.a, pic0.b, picMid.a, picMid.b, pic1.a, pic1.b, ps0.a, ps0.b, psm.a, psm.b, ps1.a, ps1.b].some((x) => x.length === 0)) verdict = 'NOT MEASURED (a picture could not be read from one of the two pages)';
+      else if (shrank) verdict = 'NOT MEASURED (a frame or sound count went down, so a statistics report changed during the measurement)';
+      // With no sound at all in part 1 there is nothing to compare the mute with: the hearing check fails below instead.
+      else if (ea1.v - ea0.v > 0 && (phoneWhileMuted / phoneQuietMs >= 0.05 * ((ea1.v - ea0.v) / (ea1.t - ea0.t)) || phoneDuringSpeech / phoneSpeechMs >= 0.05 * ((ea1.v - ea0.v) / (ea1.t - ea0.t)))) {
+        // The proof's mute rule (decisions.md 2026-11-17): muted, the receiver's energy rate stays under 5% of the unmuted rate.
+        verdict = `NOT MEASURED (B's sound still reached the phone after B muted: ${phoneWhileMuted.toFixed(4)} in the quiet read, ${phoneDuringSpeech.toFixed(4)} during the speech, against ${(ea1.v - ea0.v).toFixed(4)} unmuted in part 1)`;
+      }
+      else if (!speaking || !stillSpeaking) verdict = `NOT MEASURED (the spoken script was not running on this machine: at the start ${speaking}, at the end ${stillSpeaking})`;
+      else {
+        passed = aSees && bSees && aHears && bHears && errors.length === 0;
+        verdict = passed ? 'PASS (in the browsers; the phone\'s own loudness is not read, so the founder confirms hearing B\'s tone from the phone)' : `FAIL (phone sees ${aSees}, hears ${aHears}; this machine sees ${bSees}, hears ${bHears}; errors ${errors.length})`;
+      }
+    } catch (e) {
+      verdict = `NOT MEASURED (stopped before the verdict: ${clean(e instanceof Error ? e.message : String(e)).slice(0, 200)})`;
+      progress(`networks: ${verdict}`);
+      throw e;
+    } finally {
+      stopSpeaking();
+      if (a) await leaveCall(a, 'A').catch(() => undefined);
+      if (b) await leaveCall(b, 'B').catch(() => undefined);
+    }
+    progress(`networks: ${verdict}`);
+    expect(passed, `two networks: ${verdict}`).toBe(true);
+  });
+
   test('verdict: 3 of 3 runs passed in both orders', () => {
-    test.skip(DIAG || TABS, 'full proof only');
+    test.skip(DIAG || TABS || NETWORKS_ONLY, 'full proof only');
     progress(`verdicts: ${verdicts.join('; ')}; runs repeated after a void: ${voidRepeats.length ? voidRepeats.join(', ') : 'none'}`);
     expectOrderPassed('capture-first');
     expectOrderPassed('call-first');
