@@ -2541,19 +2541,37 @@ test.describe('P1440: stories reach the agent', () => {
     expect(reflLines()).toHaveLength(1) // nor is the stale copy saved over it
   })
 
-  test('each story says where it is; Mark done closes it once; earlier open stories are listed by name until marked', async ({ page }) => {
+  // P1717: three launches that carried these story versions: each is stuck
+  const launches = (keys: string[]) =>
+    [1, 2, 3].flatMap((n) => [
+      { kind: 'sent', id: `l${n}`, run_id: LATEST_PASS, state: 'pending', at: `2026-10-04T1${n}:00:00.000Z`, items: keys },
+      { kind: 'sent', id: `l${n}`, run_id: LATEST_PASS, state: 'started', at: `2026-10-04T1${n}:00:01.000Z` },
+    ])
+
+  test('P1717: each story says where it is; no close control while an agent can still take it; Drop closes a stuck one once', async ({ page }) => {
+    const EARLIER_STORY = 'Invented story from an earlier day.'
+    const stories = [refl('c2', { story: EARLIER_STORY }, EARLIER_PASS, '2026-10-03T09:00:00.000Z'), refl('c1', { position: 2, story: STORY })]
     await openDay(page)
-    writeLines([refl('c2', { story: 'Invented story from an earlier day.' }, EARLIER_PASS, '2026-10-03T09:00:00.000Z')])
+    writeLines(stories)
     await reopen(page)
     await reflTab(page).click()
     const earlier = page.locator('[data-earlier-stories]')
     await expect(earlier).toContainText('Earlier stories (1)')
-    await expect(earlier).toContainText('Invented story from an earlier day.')
+    await expect(earlier).toContainText(EARLIER_STORY)
     await expect(earlier.locator('[data-story-line]')).toHaveText('Not sent')
-    // this run's story: it saves itself, then is marked done on its card
-    await fillStory(page, STORY)
+    await openStmt(page, 'c1')
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
-    // O5: a slow Mark done clicked twice posts once
+    // a story is the founder's input to an agent: nothing to close while an agent can still pick it up
+    await expect(page.locator('[data-story-done], [data-story-resend]')).toHaveCount(0)
+    // three launches later, both are stuck: now the founder may Resend or Drop
+    writeLines([...stories, ...launches([sentKey.story(LATEST_PASS, 'c1', storyHash(STORY)), sentKey.story(EARLIER_PASS, 'c2', storyHash(EARLIER_STORY))])])
+    await reopen(page)
+    await reflTab(page).click()
+    await openStmt(page, 'c1')
+    await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Stuck')
+    await expect(page.locator('.d-cpcard [data-story-resend]')).toHaveCount(1)
+    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveText('Drop')
+    // O5: a slow Drop clicked twice posts once
     let posts = 0
     await page.route('**/api/day/stories/done', async (r) => {
       posts++
@@ -2562,23 +2580,37 @@ test.describe('P1440: stories reach the agent', () => {
     })
     await page.locator('.d-cpcard [data-story-done]').click()
     await page.locator('.d-cpcard [data-story-done]').click({ force: true })
-    await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Done · acted')
+    await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Dropped')
     expect(posts).toBe(1)
     expect(lines().filter((l) => l.kind === 'story_done')).toHaveLength(1)
     expect(lines().at(-1)).toEqual(expect.objectContaining({ kind: 'story_done', target: 'c1', outcome: 'acted', note: 'marked on the board' }))
     expect(lines().at(-1)?.story_hash).toMatch(/^[0-9a-f]{64}$/)
-    // the earlier one, by its accessible name: Mark done takes it off the list
-    await earlier.getByRole('button', { name: 'Mark done: Weekly events are a hobby until one produces a champion talk.' }).click()
+    // the earlier one, by its accessible name: Drop takes it off the list
+    await page.locator('[data-earlier-stories]').getByRole('button', { name: 'Drop: Weekly events are a hobby until one produces a champion talk.' }).click()
     await expect(page.locator('[data-earlier-stories]')).toHaveCount(0)
     expect(lines().at(-1)).toEqual(expect.objectContaining({ kind: 'story_done', run_id: EARLIER_PASS, target: 'c2' }))
-    // editing a done story reopens it once saved
+    // editing a dropped story reopens it once saved, as a new version nobody has been sent yet
     await fillStory(page, `${STORY} And one more line.`)
     await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Not sent')
+    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveCount(0)
   })
 
-  test('O5: Mark done waits while the card has a story that is not saved, and says why', async ({ page }) => {
+  test('P1717: an agent-closed story keeps its outcome chip, never "Dropped"', async ({ page }) => {
     await openDay(page)
-    writeLines([refl('c1', { position: 2, story: STORY })])
+    writeLines([
+      refl('c1', { position: 2, story: STORY }),
+      { kind: 'story_done', run_id: LATEST_PASS, target: 'c1', story_hash: storyHash(STORY), outcome: 'acted', note: 'acted', at: '2026-10-04T10:00:00.000Z' },
+    ])
+    await reopen(page)
+    await reflTab(page).click()
+    await openStmt(page, 'c1')
+    await expect(page.locator('.d-cpcard [data-story-line]')).toHaveText('Done · acted')
+    await expect(page.locator('[data-story-done], [data-story-resend]')).toHaveCount(0)
+  })
+
+  test('O5: Drop waits while the card has an unsaved story, and says why', async ({ page }) => {
+    await openDay(page)
+    writeLines([refl('c1', { position: 2, story: STORY }), ...launches([sentKey.story(LATEST_PASS, 'c1', storyHash(STORY))])])
     await reopen(page)
     await reflTab(page).click()
     await openStmt(page, 'c1')
@@ -2590,9 +2622,9 @@ test.describe('P1440: stories reach the agent', () => {
     const marker = page.locator('.d-cpcard [data-story-unsaved]')
     await expect(marker).toHaveText('Not saved. Your text is kept here.')
     await expect(page.locator('.d-cpcard [data-story-done-hint]')).toHaveCount(0)
-    // the reason lives on the disabled Done only (tooltip and accessible name)
+    // the reason lives on the disabled Drop only (tooltip and accessible name)
     await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAttribute('title', /The edited story is not saved yet/)
-    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAccessibleName(/^Mark done: .*The edited story is not saved yet/)
+    await expect(page.locator('.d-cpcard [data-story-done]')).toHaveAccessibleName(/^Drop: .*The edited story is not saved yet/)
     const look = (sel: string) => page.locator(sel).evaluate((e) => ({ color: getComputedStyle(e).color, weight: getComputedStyle(e).fontWeight }))
     expect(await look('.d-cpcard [data-story-unsaved]')).toEqual({ color: 'rgb(146, 64, 14)', weight: '600' }) // --amber-800, the "needs you" colour
     expect((await look('.d-cpcard [data-story-state]')).color).not.toBe('rgb(146, 64, 14)')
@@ -2698,10 +2730,10 @@ test.describe('P1440: stories reach the agent', () => {
       const target = `c${k + 1}`
       ls.push(refl(target, { story }, EARLIER_PASS, '2026-10-03T09:00:00.000Z'))
     })
-    // three launches that carried the first one: it is stuck
-    const key = sentKey.story(EARLIER_PASS, 'c1', storyHash(texts[0]))
+    // three launches that carried every one of them: all stuck, so each row has Resend and Drop (P1717)
+    const keys = texts.map((story, k) => sentKey.story(EARLIER_PASS, `c${k + 1}`, storyHash(story)))
     for (const n of [1, 2, 3]) {
-      ls.push({ kind: 'sent', id: `l${n}`, run_id: LATEST_PASS, state: 'pending', at: `2026-10-04T0${n}:00:00.000Z`, items: [key] })
+      ls.push({ kind: 'sent', id: `l${n}`, run_id: LATEST_PASS, state: 'pending', at: `2026-10-04T0${n}:00:00.000Z`, items: keys })
       ls.push({ kind: 'sent', id: `l${n}`, run_id: LATEST_PASS, state: 'started', at: `2026-10-04T0${n}:00:01.000Z` })
     }
     writeLines(ls)
@@ -2718,7 +2750,7 @@ test.describe('P1440: stories reach the agent', () => {
       await reflTab(page).click()
       const earlier = page.locator('[data-earlier-stories]')
       await expect(earlier).toContainText('Earlier stories (3)')
-      await expect(earlier.locator('[data-story-state="stuck"] [data-story-line]')).toHaveText('Stuck')
+      await expect(earlier.locator('[data-story-state="stuck"] [data-story-line]')).toHaveText(['Stuck', 'Stuck', 'Stuck'])
       // O6: no horizontal overflow, anywhere on the page or in a story
       const over = await page.evaluate(() => {
         const r = document.querySelector('.day-root')
@@ -2730,13 +2762,13 @@ test.describe('P1440: stories reach the agent', () => {
       for (const b of await earlier.locator('[data-story-done], [data-story-resend]').all()) {
         expect((await rectOf(b, 'story button')).height, 'story button height').toBeGreaterThanOrEqual(40)
       }
-      // V2: scrolled to the bottom, the last row's Mark done sits fully above the bar
+      // V2: scrolled to the bottom, the last row's Drop sits fully above the bar
       await page.evaluate(() => {
         const sc = document.querySelector('.day-root')?.parentElement
         if (sc) sc.scrollTop = sc.scrollHeight
       })
       const last = earlier.locator('[data-earlier-story]').last().locator('[data-story-done]')
-      const b = await rectOf(last, 'last Mark done')
+      const b = await rectOf(last, 'last Drop')
       const bar = await rectOf(page.locator('[data-bottom-bar]'), 'bottom bar')
       expect(b.y + b.height).toBeLessThanOrEqual(bar.y)
     })

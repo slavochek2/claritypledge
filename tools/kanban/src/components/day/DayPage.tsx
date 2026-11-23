@@ -4,7 +4,7 @@
 // Writes (rule 5): picking an option, "Accept & next" / "Accept" (P1432: written at once, like a
 // pick), rating, a typed story (P1860: after a pause, on leaving the box and before Start fixing
 // sends), a budget raise or undo, a connection Fix, the custom answer's text (on
-// blur), Bring back, a story's Mark done / Send again (P1440), and the batch on Start fixing / copy
+// blur), Bring back, a stuck story's Drop / Send again (P1440, P1717), and the batch on Start fixing / copy
 // (the unanswered agent work). Paging NEVER writes and never accepts: Previous, Next, ← and → and
 // the statement list only move.
 //
@@ -564,7 +564,7 @@ export function DayPage() {
   /** Its last save failed, and nothing was typed since. */
   const notSaved = useCallback((id: string) => isUnsaved(id) && failedStories.has(draftKey(id)), [isUnsaved, failedStories, draftKey])
 
-  /** P1440: Mark done (outcome "acted") or Send again, in click order with the other writes; one at a time per story. */
+  /** P1440/P1717: Drop on a stuck story (outcome "acted", note BOARD_NOTE) or Send again, in click order with the other writes; one at a time per story. */
   const storyBusy = useRef(new Set<string>())
   const [busyStories, setBusyStories] = useState<ReadonlySet<string>>(new Set())
   const storyAction = useCallback(

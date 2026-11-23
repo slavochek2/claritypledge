@@ -74,7 +74,7 @@ interface Props {
   notSaved: (id: string) => boolean
   /** the founder left the story box */
   onLeave: (id: string) => void
-  /** stories (run, statement) with a Mark done / Send again in flight */
+  /** stories (run, statement) with a Drop / Send again in flight */
   busy: ReadonlySet<string>
   onDraft: (id: string, text: string) => void
   onMarkDone: (e: StoryEntry) => void
@@ -157,7 +157,7 @@ function StatementCard({ s, portal, view, readOnly, onPosition, onRemove, runId,
               entry={entry}
               readOnly={readOnly}
               busy={busy}
-              blocked={unsaved(s.id) ? 'The edited story is not saved yet: Done would close the version saved before.' : undefined}
+              blocked={unsaved(s.id) ? 'The edited story is not saved yet: Drop would close the version saved before.' : undefined}
               onMarkDone={onMarkDone}
               onResend={onResend}
             />
@@ -208,12 +208,18 @@ function AgentStory({ agent }: { agent: DayAgentView }) {
   )
 }
 
-/** the note the board's own Mark done writes: not the agent's, so never offered as one */
+/** the note the board's own Drop writes: not the agent's, so never offered as one (P1717: its chip reads "Dropped") */
 export const BOARD_NOTE = 'marked on the board'
 
 const OUTCOME: Record<string, string> = { acted: 'acted', answered: 'answered', declined: 'declined', 'batch-closed': 'closed' }
 
-/** P1440: where a story is, as a chip (grey · amber when stuck · green when done), and its one or two actions. */
+/**
+ * P1440: where a story is, as a chip (grey · amber when stuck · green when done).
+ * P1717: a story is the founder's input to an agent, not a task for the founder, so the board offers
+ * no close control while an agent can still pick it up (Not sent, Sent ×1-2). Only a stuck story
+ * (sent 3+ times with no marker) gets the founder's two controls: Resend, and Drop. Drop writes the
+ * marker the board always wrote (outcome "acted", note BOARD_NOTE); the chip then says "Dropped".
+ */
 function StoryState({
   entry,
   readOnly,
@@ -225,13 +231,15 @@ function StoryState({
   entry: StoryEntry
   readOnly: boolean
   busy: ReadonlySet<string>
-  /** why Done must wait (an edited story not saved yet): disables it; said in its tooltip and accessible name only */
+  /** why Drop must wait (an edited story not saved yet): disables it; said in its tooltip and accessible name only */
   blocked?: string
   onMarkDone: (e: StoryEntry) => void
   onResend: (e: StoryEntry) => void
 }) {
-  const chip =
-    entry.state === 'done'
+  const dropped = entry.state === 'done' && entry.note?.trim() === BOARD_NOTE
+  const chip = dropped
+    ? 'Dropped'
+    : entry.state === 'done'
       ? `Done · ${OUTCOME[entry.outcome ?? ''] ?? entry.outcome ?? ''}`
       : entry.state === 'stuck'
         ? 'Stuck'
@@ -239,7 +247,8 @@ function StoryState({
           ? `Sent ×${entry.sends}`
           : 'Not sent'
   const inFlight = busy.has(`${entry.run_id}\u0000${entry.target}`)
-  const open = !readOnly && entry.state !== 'done'
+  // P1717: the founder's controls exist only on a stuck story
+  const open = !readOnly && entry.state === 'stuck'
   // P1445 (founder question 1, Codex): the agent's note on a handled story opens from the chip — tap,
   // click or keyboard, never hover only — and is never a permanent line. A note that only repeats the
   // outcome word adds nothing and is not offered.
@@ -262,7 +271,7 @@ function StoryState({
           {note}
         </p>
       )}
-      {open && entry.state === 'stuck' && (
+      {open && (
         <button type="button" className="d-link d-tap" data-story-resend aria-label={`Send again: ${entry.statement}`} disabled={inFlight} onClick={() => onResend(entry)}>
           Resend
         </button>
@@ -272,12 +281,12 @@ function StoryState({
           type="button"
           className="d-link d-tap"
           data-story-done
-          aria-label={`Mark done: ${entry.statement}${blocked ? ` (${blocked})` : ''}`}
+          aria-label={`Drop: ${entry.statement}${blocked ? ` (${blocked})` : ''}`}
           disabled={inFlight || !!blocked}
           title={blocked}
           onClick={() => onMarkDone(entry)}
         >
-          Done
+          Drop
         </button>
       )}
     </div>
