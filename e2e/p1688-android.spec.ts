@@ -38,6 +38,13 @@ const DIAG = process.env.P1688_ANDROID_DIAG === '1';
 const TABS = process.env.P1688_ANDROID_TABS === '1';
 /** Two-networks check (P1688_NETWORKS=1): opt-in, because it needs the phone on mobile data. */
 const NETWORKS = process.env.P1688_NETWORKS === '1';
+/**
+ * P1688_DIAG_ONE_CAMERA=phone or mac (Networks only): that side's camera alone, 30 s of one-way video, the signalling
+ * summary, then a stop that is never a verdict (2026-11-23: does the phone's link stall when it sends video or receives
+ * it?). Any other value stops the file before it starts.
+ */
+const ONE_CAMERA = process.env.P1688_DIAG_ONE_CAMERA ?? '';
+if (ONE_CAMERA && ONE_CAMERA !== 'phone' && ONE_CAMERA !== 'mac') throw new Error('P1688_DIAG_ONE_CAMERA must be phone or mac');
 const ON = process.env.P1688_ANDROID === '1' || DIAG || TABS || NETWORKS;
 /** The Networks check alone (P1688_NETWORKS=1 without P1688_ANDROID=1): the full proof's runs stay skipped. */
 const NETWORKS_ONLY = NETWORKS && process.env.P1688_ANDROID !== '1';
@@ -90,12 +97,48 @@ test.use({
   },
 });
 
-interface Probe { pcs: RTCPeerConnection[]; tracks: MediaStreamTrack[] }
+/** One call-engine signalling message: page time, direction, protobuf field number of the message kind, byte length. */
+interface SigMsg { t: number; d: 'out' | 'in'; f: number; n: number }
+/** One timed request from the page: target name, page time sent, round trip in ms (-1 when it failed or took over 20 s, NaN while in flight). */
+interface Beat { name: string; t: number; ms: number }
+interface Probe { pcs: RTCPeerConnection[]; tracks: MediaStreamTrack[]; sig: SigMsg[]; sigOrigin: string; beats: Beat[]; stopBeats?: () => void }
 
 /** Runs in each page before its own scripts: keeps the page's peer connections so real statistics can be read. */
 function installProbe() {
-  const probe: Probe = { pcs: [], tracks: [] };
+  const probe: Probe = { pcs: [], tracks: [], sig: [], sigOrigin: '', beats: [] };
   (window as unknown as { __p1688: Probe }).__p1688 = probe;
+  // The call engine's signalling socket: when each message went and came, and which kind it was (the first protobuf
+  // field number), never its content. Tells a late server answer from a stalled link (2026-11-23, camera publish timeouts).
+  const kind = (data: unknown): { f: number; n: number } | null => {
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+    if (!bytes || bytes.length === 0) return null;
+    let tag = 0;
+    for (let i = 0, shift = 0; i < Math.min(bytes.length, 5); i++, shift += 7) {
+      tag |= (bytes[i]! & 0x7f) << shift;
+      if (!(bytes[i]! & 0x80)) break;
+    }
+    return { f: tag >>> 3, n: bytes.length };
+  };
+  const OrigWs = window.WebSocket;
+  class WrappedWs extends OrigWs {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      if (!/\/rtc(\/|\?|$)/.test(String(url))) return;
+      // The call server's origin only (the URL's query carries an access token), for the timed requests below.
+      try { probe.sigOrigin = new URL(String(url)).origin.replace(/^ws/, 'http'); } catch { /* unread */ }
+      this.addEventListener('message', (e: MessageEvent) => {
+        const k = kind(e.data);
+        if (k && probe.sig.length < 5000) probe.sig.push({ t: performance.now(), d: 'in', ...k });
+      });
+      const send = this.send.bind(this);
+      this.send = (data: string | ArrayBufferLike | Blob | ArrayBufferView) => {
+        const k = kind(data);
+        if (k && probe.sig.length < 5000) probe.sig.push({ t: performance.now(), d: 'out', ...k });
+        send(data);
+      };
+    }
+  }
+  window.WebSocket = WrappedWs;
   const Orig = window.RTCPeerConnection;
   class Wrapped extends Orig {
     constructor(...args: ConstructorParameters<typeof RTCPeerConnection>) {
@@ -130,6 +173,9 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
   const voidRepeats: string[] = [];
   const phoneErrors: string[] = [];
   const bPageErrors: string[] = []; // this machine's page, from its creation (sign-in and first load included)
+  // Console warnings on both pages (the call engine logs at warning level), read only to explain a picture that never arrived.
+  const phoneWarnings: string[] = [];
+  const bPageWarnings: string[] = [];
   const captureLines: string[] = [];
   let permissionNote = '';
 
@@ -336,7 +382,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       });
     }
     progress(`traffic ${JSON.stringify({ ...stats, participantMinutes: Math.round((stats.participantSeconds / 60) * 100) / 100 })}`);
-    progress(`phone tab errors seen (sanitised, ${phoneErrors.length}): ${phoneErrors.slice(0, 5).join(' | ')}`);
+    // Distinct texts with their counts, so one repeated error cannot hide the rest (2026-11-23: five copies of the same
+    // network error hid the error that failed the join).
+    const distinct = [...phoneErrors.reduce((m, e) => m.set(e, (m.get(e) ?? 0) + 1), new Map<string, number>())].slice(0, 8);
+    progress(`phone tab errors seen (sanitised, ${phoneErrors.length}): ${distinct.map(([e, n]) => `${n} x ${e}`).join(' | ')}`);
     if (failures.length) throw new Error(`p1688-android cleanup failed at: ${failures.join(', ')}`);
   });
 
@@ -386,6 +435,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     page.on('console', (m) => {
       const text = clean(m.text());
       if (m.type() === 'error') phoneErrors.push(text);
+      if (m.type() === 'warning') phoneWarnings.push(text);
       // Every capture line, whatever its level, for the diagnosis.
       if (/\[room-capture\]|\[transcribe\]|ML Upload/.test(text)) captureLines.push(`${m.type()}: ${text}`);
     });
@@ -450,7 +500,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     bContexts.push(context);
     const page = await context.newPage();
     localB = page;
-    page.on('console', (m) => { if (m.type() === 'error') bPageErrors.push(clean(m.text())); });
+    page.on('console', (m) => {
+      if (m.type() === 'error') bPageErrors.push(clean(m.text()));
+      if (m.type() === 'warning') bPageWarnings.push(clean(m.text()));
+    });
     page.on('pageerror', (e) => { bPageErrors.push(`pageerror: ${clean(e.message)}`); });
     await page.addInitScript(installProbe);
     page.on('request', (r) => {
@@ -1277,7 +1330,9 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
     test.skip(!NETWORKS, 'needs the phone on mobile data: run with P1688_NETWORKS=1');
     test.setTimeout(6 * 60_000);
     // Which network each side uses, read only: dumpsys and ip on the phone; route, networksetup and ifconfig here.
-    const adbRead = (args: string[]) => execFileSync('adb', ['shell', ...args], { encoding: 'utf8', timeout: 15_000 });
+    // `dumpsys wifi` prints over 4 MB on the Android 17 test phone, past Node's 1 MB default, so the read threw ENOBUFS
+    // and the Wi-Fi state read as unread (2026-11-23). 64 MB leaves room for the larger dumps.
+    const adbRead = (args: string[]) => execFileSync('adb', ['shell', ...args], { encoding: 'utf8', timeout: 15_000, maxBuffer: 64 * 1024 * 1024 });
     const phoneNet = (): { def: string; wifiOff: boolean | null } => {
       let def = 'unread';
       let wifiOff: boolean | null = null;
@@ -1555,9 +1610,121 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       const topJoin = phoneTop();
       await joinCall(pa, 'A');
       await joinCall(pb, 'B');
-      await pa.getByTestId('call-camera').click();
-      await pb.getByTestId('call-camera').click();
-      for (const p of [pa, pb]) await expect.poll(() => tile(p).then((t) => t.width).catch(() => 0), { timeout: 30_000 }).toBeGreaterThan(0);
+      const warnFrom = { phone: phoneWarnings.length, mac: bPageWarnings.length };
+      // Each page's own clock just before the cameras, for the signalling summary below.
+      const clockOf = (p: Page) => within(5_000, 'reading the page clock', p.evaluate(() => performance.now())).catch(() => Number.NaN);
+      // Timed requests from each page, once a second, to the call server and to our test server: tells a stall of the
+      // whole link from a stall of the call server's connection only. Origins only; answers are opaque (no-cors).
+      const startBeats = (p: Page) => within(5_000, 'starting the timed requests', p.evaluate(() => {
+        const probe = (window as unknown as { __p1688: Probe }).__p1688;
+        const ours = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/(rest|auth)\/v1\//.test(u));
+        const targets: [string, string][] = [];
+        if (probe.sigOrigin) targets.push(['call server', probe.sigOrigin]);
+        if (ours) targets.push(['test server', new URL(ours).origin]);
+        let n = 0;
+        const open = new Set<AbortController>();
+        const id = setInterval(() => {
+          n += 1;
+          if (n > 90) { clearInterval(id); return; }
+          for (const [name, origin] of targets) {
+            const beat: Beat = { name, t: performance.now(), ms: Number.NaN };
+            probe.beats.push(beat);
+            const ac = new AbortController();
+            const timer = setTimeout(() => ac.abort(), 20_000);
+            open.add(ac);
+            fetch(`${origin}/?p1688beat=${n}`, { mode: 'no-cors', cache: 'no-store', signal: ac.signal })
+              .then(() => { beat.ms = performance.now() - beat.t; })
+              .catch(() => { beat.ms = -1; })
+              .finally(() => { clearTimeout(timer); open.delete(ac); });
+          }
+        }, 1_000);
+        // Stopped once the summary is read, so no timed request runs during the measured parts.
+        probe.stopBeats = () => {
+          clearInterval(id);
+          open.forEach((ac) => ac.abort());
+        };
+        return targets.map(([name]) => name).join(' and ') || 'nothing (no origin read)';
+      })).catch((e: unknown) => `not started (${clean(String(e)).slice(0, 80)})`);
+      const beatTargets = { phone: await startBeats(pa), mac: await startBeats(pb) };
+      const camAt = { phone: await clockOf(pa), mac: await clockOf(pb) };
+      /** Signalling since the camera press: how long the server took to confirm the camera (add_track 4 to track_published 6),
+       *  the longest silence from the server, and its ping answers (ping_req 16 to pong_resp 20). Kinds and times only. */
+      const sigLine = (p: Page, since: number) => within(10_000, 'reading the signalling times', p.evaluate((from: number) => {
+        const sig = (window as unknown as { __p1688: Probe }).__p1688.sig.filter((m) => m.t >= from);
+        const now = performance.now();
+        const ms = (x: number) => `${Math.round(x)} ms`;
+        const add = sig.find((m) => m.d === 'out' && m.f === 4);
+        const published = add ? sig.find((m) => m.d === 'in' && m.f === 6 && m.t >= add.t) : undefined;
+        const ins = sig.filter((m) => m.d === 'in').map((m) => m.t);
+        let gap = 0;
+        for (let i = 0, prev = from; i <= ins.length; prev = ins[i] ?? prev, i++) gap = Math.max(gap, (ins[i] ?? now) - prev);
+        // The engine sends both ping kinds together; pair ping_req with pong_resp (else the older ping with pong). Each
+        // ping pairs with the first answer before the next ping of its kind; a ping with none counts as unanswered.
+        const [pingF, pongF] = sig.some((m) => m.d === 'out' && m.f === 16) ? [16, 20] : [14, 18];
+        const rtts: string[] = [];
+        const pings = sig.filter((m) => m.d === 'out' && m.f === pingF);
+        pings.forEach((out, i) => {
+          const next = pings[i + 1]?.t ?? Number.POSITIVE_INFINITY;
+          const back = sig.find((m) => m.d === 'in' && m.f === pongF && m.t >= out.t && m.t < next);
+          rtts.push(back ? ms(back.t - out.t) : 'unanswered');
+        });
+        const kinds = [...new Set(sig.filter((m) => m.d === 'in').map((m) => m.f))].sort((x, y) => x - y).join(',');
+        // Server silences over 2 s, as start (seconds after the press) and length.
+        const silences: string[] = [];
+        for (let i = 0, prev = from; i <= ins.length; prev = ins[i] ?? prev, i++) {
+          const end = ins[i] ?? now;
+          if (end - prev > 2_000) silences.push(`${((prev - from) / 1000).toFixed(1)} s for ${((end - prev) / 1000).toFixed(1)} s`);
+        }
+        // Timed requests per target: how many, how many slow (over 2 s) or failed, and when the slow ones started.
+        const beats = (window as unknown as { __p1688: Probe }).__p1688.beats.filter((b) => b.t >= from);
+        const beatLine = [...new Set(beats.map((b) => b.name))].map((name) => {
+          const mine = beats.filter((b) => b.name === name);
+          const ok = mine.filter((b) => b.ms >= 0).map((b) => b.ms).sort((x, y) => x - y);
+          // Failed, slower than 2 s, or still waiting after 2 s when read.
+          const bad = mine.filter((b) => b.ms < 0 || b.ms > 2_000 || (Number.isNaN(b.ms) && now - b.t > 2_000));
+          const median = ok.length ? `${Math.round(ok[Math.floor(ok.length / 2)]!)} ms` : 'none';
+          return `${name} ${mine.length} sent, median ${median}, slow or failed ${bad.length}${bad.length ? ` (from ${bad.slice(0, 6).map((b) => `${((b.t - from) / 1000).toFixed(1)} s`).join(', ')})` : ''}`;
+        }).join('; ') || 'none';
+        return `camera request sent ${add ? `${ms(add.t - from)} after the press` : 'never'}, confirmed ${published && add ? `after ${ms(published.t - add.t)}` : 'never'}; longest silence from the server ${ms(gap)}; ping answers ${rtts.length ? rtts.join(', ') : 'none'}; server message kinds ${kinds || 'none'} (${ins.length} messages over ${ms(now - from)}); server silences over 2 s: ${silences.join(', ') || 'none'}; timed requests: ${beatLine}`;
+      }, since)).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+      const sigOf = (p: Page, since: number) => (Number.isFinite(since) ? sigLine(p, since) : Promise.resolve('unread (the page clock before the cameras was not read)'));
+      const oneCamera = ONE_CAMERA;
+      if (oneCamera !== 'mac') await pa.getByTestId('call-camera').click();
+      if (oneCamera !== 'phone') await pb.getByTestId('call-camera').click();
+      // When a picture never arrives, say which side and what its page shows before stopping (2026-11-23: two runs on
+      // mobile data stopped here with nothing to tell the phone's camera from the phone's receiving apart).
+      const callState = (p: Page) => within(10_000, 'reading the call page state', p.evaluate(() => {
+        const { pcs } = (window as unknown as { __p1688: Probe }).__p1688;
+        const remote = document.querySelectorAll('[data-testid="call-tile"][data-local="false"]').length;
+        const local = document.querySelectorAll('[data-testid="call-tile"][data-local="true"]').length;
+        const cam = document.querySelector('[data-testid="call-camera"]') as HTMLButtonElement | null;
+        const alerts = [...document.querySelectorAll('[role="alert"]')].map((e) => (e.textContent ?? '').slice(0, 80));
+        const conns = pcs.map((pc) => `${pc.connectionState}/${pc.iceConnectionState}`);
+        return `tiles ${local} own + ${remote} other; camera button ${cam ? (cam.disabled ? 'busy' : 'ready') : 'absent'}; alerts [${alerts.join(' | ')}]; connections [${conns.join(', ')}]`;
+      })).then(clean).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+      // With one camera, only the other side waits for a picture.
+      const watchers = ([[pa, 'phone'], [pb, 'this machine']] as const).filter(([, who]) => !oneCamera || (oneCamera === 'phone' ? who === 'this machine' : who === 'phone'));
+      for (const [p, who] of watchers) {
+        try {
+          await expect.poll(() => tile(p).then((t) => t.width).catch(() => 0), { timeout: 30_000 }).toBeGreaterThan(0);
+        } catch (e) {
+          const warns = (xs: string[], from: number) => xs.slice(from).slice(-5).join(' | ') || 'none';
+          progress(`networks: no picture of the other person on ${who} within 30 s; phone: ${await callState(pa)}; this machine: ${await callState(pb)}; warnings since the cameras: phone ${warns(phoneWarnings, warnFrom.phone)}; this machine ${warns(bPageWarnings, warnFrom.mac)}`);
+          progress(`networks: signalling since the cameras (timed requests to: phone ${beatTargets.phone}, this machine ${beatTargets.mac}), phone: ${await sigOf(pa, camAt.phone)}; this machine: ${await sigOf(pb, camAt.mac)}`);
+          throw e;
+        }
+      }
+      // A diagnosis watches 30 s of video in one direction before reading, so a stall that starts after the first picture shows.
+      if (oneCamera) {
+        await pa.waitForTimeout(30_000);
+        progress(`networks: after 30 s of one-way video; phone: ${await callState(pa)}; this machine: ${await callState(pb)}; picture width on the receiving side ${await within(10_000, 'reading the picture width', tile(oneCamera === 'phone' ? pb : pa)).then((t) => t.width).catch(() => 'unread')}`);
+      }
+      progress(`networks: signalling since the cameras (timed requests to: phone ${beatTargets.phone}, this machine ${beatTargets.mac}), phone: ${await sigOf(pa, camAt.phone)}; this machine: ${await sigOf(pb, camAt.mac)}`);
+      for (const [p, who] of [[pa, 'phone'], [pb, 'this machine']] as const) {
+        await within(5_000, 'stopping the timed requests', p.evaluate(() => (window as unknown as { __p1688: Probe }).__p1688.stopBeats?.()))
+          .catch((e: unknown) => progress(`networks: the timed requests on ${who} could not be stopped (${clean(String(e)).slice(0, 80)}); they end by themselves within 110 s`));
+      }
+      if (oneCamera) throw new Error(`diagnosis with ${oneCamera === 'phone' ? 'the phone\'s' : 'this machine\'s'} camera only: the picture arrived; not a measurement`);
       const blockedBefore = { phone: await soundBlocked(pa, true), mac: await soundBlocked(pb, true) };
       // Every connection (publisher and subscriber) must have picked its path before the start read, or a path still being
       // negotiated would read as a changed path. Up to 20 s; whatever is read then is used.
@@ -1819,6 +1986,12 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       progress(`networks: this machine routes the call server's address over ${macRoute.map((i) => i || 'unread').join(', ') || 'nothing read'} (Wi-Fi port ${macWifiPort || 'unread'})`);
       progress(`networks: call path, phone ${JSON.stringify((cands.phone ?? []).map((c, i) => ({ type: c.type, protocol: c.protocol, iface: phonePath[i] || 'unmatched' })))}, this machine ${JSON.stringify((cands.mac ?? []).map((c, i) => ({ type: c.type, protocol: c.protocol, iface: macPath[i] || 'unmatched' })))}`);
       progress(`networks during: ${netLine(mid)}; in the speech: ${netLine(speechNet)}; after: ${netLine(after)}; app in front on the phone: ${[topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].join(', ')}; this machine's gateway ${gatewayBefore || 'unread'}, then ${gatewayAfter || 'unread'}; same call path start to end: ${samePath}`);
+      // Which read changed, when one did (2026-11-23: a run on mobile data changed path with only the final read printed).
+      // Pair ids and candidate kinds only, never addresses.
+      if (!samePath) {
+        const kinds = (c: { id: string; type: string; protocol: string }[] | null) => (c ?? []).map((x) => `${x.id}:${x.type}/${x.protocol}`).join(' + ') || 'none';
+        progress(`networks: call path reads (start, middle of part 1, speech, end): phone ${[candsStart, candsMid, candsSpeech, cands].map((c) => kinds(c.phone)).join(' | ')}; this machine ${[candsStart, candsMid, candsSpeech, cands].map((c) => kinds(c.mac)).join(' | ')}`);
+      }
       progress(`networks: console and page errors during the call (sanitised, ${errors.length}): ${errors.slice(0, 5).join(' | ')}`);
       if ([candsStart, candsMid, candsSpeech, cands].some((c) => !c.phone || !c.mac)) verdict = 'NOT MEASURED (the call path could not be read from one of the two pages)';
       else if ([topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].some((t) => t !== 'com.android.chrome')) verdict = `NOT MEASURED (Chrome was not in front on the phone: ${[topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].join(', ')})`;
