@@ -26,6 +26,7 @@ export const CALL_COPY = {
   camOn: '[copy] Turn camera off',
   camOff: '[copy] Turn camera on',
   cameraError: '[copy] The camera could not be opened.',
+  cameraSendFailed: '[copy] Your camera could not be sent to the call. The connection may be slow; try again in a moment.',
   leave: '[copy] Leave call',
   forceRelay: '[copy] Force relay path',
   startTranscript: '[copy] Start transcript',

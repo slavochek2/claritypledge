@@ -154,7 +154,7 @@ function Notices({ call, active }: { call: UseCall; active: boolean }) {
       )}
       {call.status === 'reconnecting' && <p role="status">{CALL_COPY.reconnecting}</p>}
       {active && call.micLost && <p role="alert" data-testid="call-mic-lost">{CALL_COPY.micLost}</p>}
-      {call.cameraError && <p role="alert">{CALL_COPY.cameraError}</p>}
+      {active && call.cameraError && <p role="alert" data-testid={call.cameraSendFailed ? 'call-camera-send-failed' : 'call-camera-error'}>{call.cameraSendFailed ? CALL_COPY.cameraSendFailed : CALL_COPY.cameraError}</p>}
       {active && call.audioBlocked && (
         <div className="flex flex-col gap-2">
           <p role="alert" data-testid="call-sound-blocked">{CALL_COPY.soundBlocked}</p>

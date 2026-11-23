@@ -4,7 +4,7 @@
  * Every attempt owns exactly one teardown, so a late finisher can only ever touch its own attempt.
  */
 import { Track } from 'livekit-client';
-import { RELEASE_TIMEOUT_MS, type CallFailure, type CallRoom, type RemoteAudio } from './call-engine';
+import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, type CallFailure, type CallRoom, type RemoteAudio } from './call-engine';
 
 /** Everything one attempt has opened, so one function can release it all, safely more than once. */
 export interface Session {
@@ -57,6 +57,39 @@ export function boundedBy(p: Promise<unknown>, ms: number): Promise<void> {
     };
     p.then(done, done);
   });
+}
+
+/**
+ * Sends an opened camera track into the call; true when the server confirmed it. When the engine gives up on its
+ * fixed wait, the camera is asked for again with a fresh copy (a new track id, so a late answer to the dropped
+ * request cannot settle this one) and the dropped copy is stopped. A camera that ended during the wait (unplugged,
+ * permission withdrawn), a copy that cannot be made, any other refusal, or a call that moved on, returns false:
+ * the caller releases the camera.
+ */
+export async function publishCamera(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean): Promise<boolean> {
+  let sent = track;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await room.localParticipant.publishTrack(sent, { source: Track.Source.Camera });
+      return true;
+    } catch (e) {
+      const again = isPublishTimeout(e) && attempt < CAMERA_PUBLISH_ATTEMPTS && live() && s.videoTracks.includes(sent) && sent.readyState === 'live';
+      const next = again ? freshCopy(sent) : null;
+      if (!next) return false;
+      s.videoTracks.push(next);
+      s.videoTracks.splice(s.videoTracks.indexOf(sent), 1);
+      sent.stop();
+      sent = next;
+    }
+  }
+}
+
+function freshCopy(t: MediaStreamTrack): MediaStreamTrack | null {
+  try {
+    return t.clone();
+  } catch {
+    return null;
+  }
 }
 
 /** Stops every video track this call opened or published, then unpublishes them. Never throws, never waits for ever. */

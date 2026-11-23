@@ -101,7 +101,7 @@ test.use({
 interface SigMsg { t: number; d: 'out' | 'in'; f: number; n: number }
 /** One timed request from the page: target name, page time sent, round trip in ms (-1 when it failed or took over 20 s, NaN while in flight). */
 interface Beat { name: string; t: number; ms: number }
-interface Probe { pcs: RTCPeerConnection[]; tracks: MediaStreamTrack[]; sig: SigMsg[]; sigOrigin: string; beats: Beat[]; stopBeats?: () => void }
+interface Probe { pcs: RTCPeerConnection[]; tracks: MediaStreamTrack[]; sig: SigMsg[]; sigOrigin: string; beats: Beat[]; stopBeats?: () => void; stopSends?: () => void; sends?: string[] }
 
 /** Runs in each page before its own scripts: keeps the page's peer connections so real statistics can be read. */
 function installProbe() {
@@ -1615,24 +1615,26 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       const clockOf = (p: Page) => within(5_000, 'reading the page clock', p.evaluate(() => performance.now())).catch(() => Number.NaN);
       // Timed requests from each page, once a second, to the call server and to our test server: tells a stall of the
       // whole link from a stall of the call server's connection only. Origins only; answers are opaque (no-cors).
-      const startBeats = (p: Page) => within(5_000, 'starting the timed requests', p.evaluate(() => {
+      // A diagnosis adds a control outside both servers (an empty 204 answer), to tell the call server's path from the whole link.
+      const startBeats = (p: Page, control: boolean) => within(5_000, 'starting the timed requests', p.evaluate((withControl: boolean) => {
         const probe = (window as unknown as { __p1688: Probe }).__p1688;
         const ours = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/(rest|auth)\/v1\//.test(u));
         const targets: [string, string][] = [];
-        if (probe.sigOrigin) targets.push(['call server', probe.sigOrigin]);
-        if (ours) targets.push(['test server', new URL(ours).origin]);
+        if (probe.sigOrigin) targets.push(['call server', `${probe.sigOrigin}/`]);
+        if (ours) targets.push(['test server', `${new URL(ours).origin}/`]);
+        if (withControl) targets.push(['control', 'https://www.google.com/generate_204']);
         let n = 0;
         const open = new Set<AbortController>();
         const id = setInterval(() => {
           n += 1;
           if (n > 90) { clearInterval(id); return; }
-          for (const [name, origin] of targets) {
+          for (const [name, base] of targets) {
             const beat: Beat = { name, t: performance.now(), ms: Number.NaN };
             probe.beats.push(beat);
             const ac = new AbortController();
             const timer = setTimeout(() => ac.abort(), 20_000);
             open.add(ac);
-            fetch(`${origin}/?p1688beat=${n}`, { mode: 'no-cors', cache: 'no-store', signal: ac.signal })
+            fetch(`${base}?p1688beat=${n}`, { mode: 'no-cors', cache: 'no-store', signal: ac.signal })
               .then(() => { beat.ms = performance.now() - beat.t; })
               .catch(() => { beat.ms = -1; })
               .finally(() => { clearTimeout(timer); open.delete(ac); });
@@ -1644,8 +1646,23 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
           open.forEach((ac) => ac.abort());
         };
         return targets.map(([name]) => name).join(' and ') || 'nothing (no origin read)';
-      })).catch((e: unknown) => `not started (${clean(String(e)).slice(0, 80)})`);
-      const beatTargets = { phone: await startBeats(pa), mac: await startBeats(pb) };
+      }, control)).catch((e: unknown) => `not started (${clean(String(e)).slice(0, 80)})`);
+      const beatTargets = { phone: await startBeats(pa, !!ONE_CAMERA), mac: await startBeats(pb, !!ONE_CAMERA) };
+      // A diagnosis first measures 15 s of the audio-only call, as the baseline for the same requests.
+      let baseline = '';
+      if (ONE_CAMERA) {
+        const baseAt = await clockOf(pa);
+        await pa.waitForTimeout(15_000);
+        baseline = await within(5_000, 'reading the baseline requests', pa.evaluate((from: number) => {
+          const beats = (window as unknown as { __p1688: Probe }).__p1688.beats.filter((b) => b.t >= from);
+          return [...new Set(beats.map((b) => b.name))].map((name) => {
+            const ok = beats.filter((b) => b.name === name && b.ms >= 0).map((b) => b.ms).sort((x, y) => x - y);
+            const bad = beats.filter((b) => b.name === name && (b.ms < 0 || b.ms > 2_000)).length;
+            return `${name} ${ok.length} answered, median ${ok.length ? Math.round(ok[Math.floor(ok.length / 2)]!) : '-'} ms, max ${ok.length ? Math.round(ok[ok.length - 1]!) : '-'} ms, slow or failed ${bad}`;
+          }).join('; ') || 'none';
+        }, Number.isFinite(baseAt) ? baseAt : 0)).then(clean).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+        progress(`networks: phone, 15 s of the audio-only call before the camera: ${Number.isFinite(baseAt) ? baseline : 'unread (the page clock was not read)'}`);
+      }
       const camAt = { phone: await clockOf(pa), mac: await clockOf(pb) };
       /** Signalling since the camera press: how long the server took to confirm the camera (add_track 4 to track_published 6),
        *  the longest silence from the server, and its ping answers (ping_req 16 to pong_resp 20). Kinds and times only. */
@@ -1689,6 +1706,54 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       }, since)).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
       const sigOf = (p: Page, since: number) => (Number.isFinite(since) ? sigLine(p, since) : Promise.resolve('unread (the page clock before the cameras was not read)'));
       const oneCamera = ONE_CAMERA;
+      // A diagnosis also samples the sending page's video every 2 s from just before the press: kbit/s sent, picture
+      // size, frame rate, what limits the quality, round trip, the browser's outgoing estimate and the path in use.
+      const sendStatsStart = (p: Page) => within(5_000, 'starting the send samples', p.evaluate(() => {
+        const probe = (window as unknown as { __p1688: Probe }).__p1688;
+        probe.sends = [];
+        const t0 = performance.now();
+        let last = { bytes: 0, t: t0 };
+        let n = 0;
+        let busy = false;
+        const id = setInterval(() => {
+          n += 1;
+          if (n > 45) { clearInterval(id); return; }
+          // One read at a time: a read slower than 2 s skips the next tick instead of overlapping it.
+          if (busy) return;
+          busy = true;
+          void Promise.all(probe.pcs.filter((pc) => pc.connectionState !== 'closed').map((pc) => pc.getStats())).then((reports) => {
+            let bytes = 0; let w = 0; let fps = 0; let lim = ''; let rtt = -1; let avail = -1; let path = '';
+            for (const r of reports) {
+              const all: Record<string, unknown>[] = [];
+              r.forEach((v: Record<string, unknown>) => all.push(v));
+              const byId = new Map(all.map((v) => [v.id as string, v]));
+              const videoOut = all.filter((v) => v.type === 'outbound-rtp' && v.kind === 'video');
+              // Path and estimate only from the connection that is sending video (the publisher).
+              if (!videoOut.length) continue;
+              for (const v of videoOut) {
+                bytes += Number(v.bytesSent ?? 0);
+                w = Math.max(w, Number(v.frameWidth ?? 0));
+                fps = Math.max(fps, Number(v.framesPerSecond ?? 0));
+                if (v.qualityLimitationReason && v.qualityLimitationReason !== 'none') lim = String(v.qualityLimitationReason);
+              }
+              const transport = all.find((v) => v.type === 'transport' && v.selectedCandidatePairId);
+              const pair = transport ? byId.get(transport.selectedCandidatePairId as string) : undefined;
+              const local = pair ? byId.get(pair.localCandidateId as string) : undefined;
+              if (pair) { rtt = Number(pair.currentRoundTripTime ?? -1); avail = Number(pair.availableOutgoingBitrate ?? -1); }
+              if (local) path = `${String(local.candidateType)}/${String(local.protocol)}${local.relayProtocol ? `/${String(local.relayProtocol)}` : ''}`;
+            }
+            const now = performance.now();
+            const kbps = last.bytes && bytes >= last.bytes ? Math.round(((bytes - last.bytes) * 8) / (now - last.t)) : 0;
+            last = { bytes, t: now };
+            probe.sends?.push(`${((now - t0) / 1000).toFixed(0)}s ${kbps}k ${w}w ${Math.round(fps)}fps${lim ? ` ${lim}` : ''} rtt${rtt < 0 ? '?' : Math.round(rtt * 1000)} est${avail < 0 ? '?' : Math.round(avail / 1000)}k ${path || '-'}`);
+          }).catch(() => undefined).finally(() => { busy = false; });
+        }, 2_000);
+        probe.stopSends = () => clearInterval(id);
+      })).catch(() => undefined);
+      const sendStatsRead = (p: Page) => within(5_000, 'reading the send samples', p.evaluate(() => ((window as unknown as { __p1688: Probe }).__p1688.sends ?? []).join('; ')))
+        .then(clean).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+      const sender = oneCamera === 'phone' ? pa : pb;
+      if (oneCamera) await sendStatsStart(sender);
       if (oneCamera !== 'mac') await pa.getByTestId('call-camera').click();
       if (oneCamera !== 'phone') await pb.getByTestId('call-camera').click();
       // When a picture never arrives, say which side and what its page shows before stopping (2026-11-23: two runs on
@@ -1702,6 +1767,106 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         const conns = pcs.map((pc) => `${pc.connectionState}/${pc.iceConnectionState}`);
         return `tiles ${local} own + ${remote} other; camera button ${cam ? (cam.disabled ? 'busy' : 'ready') : 'absent'}; alerts [${alerts.join(' | ')}]; connections [${conns.join(', ')}]`;
       })).then(clean).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+      // Every incoming video stream on each page, and which one the other person's tile shows: tells a dark picture
+      // from a second, empty camera publication (a dropped camera request the server published late).
+      const videoIn = (p: Page) => within(10_000, 'reading the incoming video streams', p.evaluate(async () => {
+        const shown = new Set([...document.querySelectorAll('[data-testid="call-tile"][data-local="false"] video')]
+          .map((v) => ((v as HTMLVideoElement).srcObject as MediaStream | null)?.getVideoTracks()[0]?.id).filter(Boolean));
+        const rows: string[] = [];
+        for (const pc of (window as unknown as { __p1688: Probe }).__p1688.pcs.filter((x) => x.connectionState !== 'closed')) {
+          const stats = await pc.getStats();
+          stats.forEach((v: Record<string, unknown>) => {
+            if (v.type === 'inbound-rtp' && v.kind === 'video') {
+              rows.push(`${Number(v.framesDecoded ?? 0)} frames ${Number(v.frameWidth ?? 0)} px${shown.has(String(v.trackIdentifier)) ? ' (in the tile)' : ''}`);
+            }
+          });
+        }
+        // The other person's picture as drawn: its mean and its brightest pixel, to tell a dark scene from no picture.
+      const tileVideo = document.querySelector('[data-testid="call-tile"][data-local="false"] video') as HTMLVideoElement | null;
+      let drawn = 'no tile video';
+      if (tileVideo && tileVideo.videoWidth > 0) {
+        const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+        const g = c.getContext('2d');
+        if (!g) drawn = 'tile picture unread (no 2d context)';
+        else {
+          g.drawImage(tileVideo, 0, 0, 32, 32);
+          const d = g.getImageData(0, 0, 32, 32).data;
+          let sum = 0; let max = 0;
+          for (let i = 0; i < d.length; i += 4) { const y = (d[i]! + d[i + 1]! + d[i + 2]!) / 3; sum += y; max = Math.max(max, y); }
+          drawn = `tile picture mean ${(sum / 1024).toFixed(1)}, brightest ${Math.round(max)}`;
+        }
+      }
+      return `${rows.length} incoming: ${rows.join(', ') || 'none'}; tiles show ${shown.size} video; ${drawn}`;
+      })).then(clean).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+      // What each page sends: the track on every video sender (state, and its own picture), and the encoder's layers.
+      const videoOut = (p: Page) => within(15_000, 'reading the outgoing video', p.evaluate(async () => {
+        const rows: string[] = [];
+        for (const pc of (window as unknown as { __p1688: Probe }).__p1688.pcs.filter((x) => x.connectionState !== 'closed')) {
+          for (const sender of pc.getSenders()) {
+            const t = sender.track;
+            if (!t || t.kind !== 'video') continue;
+            const v = document.createElement('video');
+            v.muted = true; v.playsInline = true; v.srcObject = new MediaStream([t]);
+            document.body.appendChild(v);
+            let grey = 'unread';
+            try {
+              // play() can stay pending on a busy phone: give it 2 s, then read whatever frame there is.
+              await Promise.race([v.play().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
+              await new Promise((r) => setTimeout(r, 1_000));
+              const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+              const g = c.getContext('2d');
+              if (g && v.videoWidth > 0) {
+                g.drawImage(v, 0, 0, 32, 32);
+                const d = g.getImageData(0, 0, 32, 32).data;
+                let sum = 0; for (let i = 0; i < d.length; i += 4) sum += (d[i]! + d[i + 1]! + d[i + 2]!) / 3;
+                grey = String(Math.round(sum / 1024));
+              }
+            } finally {
+              v.srcObject = null;
+              v.remove();
+            }
+            const set = t.getSettings();
+            rows.push(`track ${t.readyState}, enabled ${t.enabled}, muted ${t.muted}, ${set.width ?? 0}x${set.height ?? 0}, its own picture grey ${grey}`);
+          }
+          const stats = await pc.getStats();
+          stats.forEach((v: Record<string, unknown>) => {
+            if (v.type === 'outbound-rtp' && v.kind === 'video') rows.push(`layer ${String(v.rid ?? '-')}: ${Number(v.framesEncoded ?? 0)} encoded ${Number(v.frameWidth ?? 0)} px, limited by ${String(v.qualityLimitationReason ?? '?')}, active ${String(v.active ?? '?')}`);
+            if (v.type === 'media-source' && v.kind === 'video') rows.push(`source ${Number(v.frames ?? 0)} frames ${Number(v.width ?? 0)} px`);
+          });
+        }
+        return rows.join('; ') || 'nothing sent';
+      })).then(clean).catch((e: unknown) => `unread (${clean(String(e)).slice(0, 80)})`);
+      // The brightest pixel of what a page's camera sends, read from the sending track itself (160 x 120). A camera facing a
+      // dark scene (a room at night, a phone lying face down) sends a picture the other side cannot tell from none.
+      const sourceBrightest = (p: Page) => within(15_000, 'reading the brightness of what the camera sends', p.evaluate(async () => {
+        let best: number | null = null;
+        let unread = false;
+        for (const pc of (window as unknown as { __p1688: Probe }).__p1688.pcs.filter((x) => x.connectionState !== 'closed')) {
+          for (const sender of pc.getSenders()) {
+            const t = sender.track;
+            if (!t || t.kind !== 'video' || t.readyState !== 'live') continue;
+            const v = document.createElement('video');
+            v.muted = true; v.playsInline = true; v.srcObject = new MediaStream([t]);
+            document.body.appendChild(v);
+            try {
+              await Promise.race([v.play().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
+              await new Promise((r) => setTimeout(r, 1_000));
+              const c = document.createElement('canvas'); c.width = 160; c.height = 120;
+              const g = c.getContext('2d');
+              if (!g || v.videoWidth === 0) { unread = true; continue; } // nothing drawn: unread, never dark
+              g.drawImage(v, 0, 0, 160, 120);
+              const d = g.getImageData(0, 0, 160, 120).data;
+              let max = 0; for (let i = 0; i < d.length; i += 4) max = Math.max(max, (d[i]! + d[i + 1]! + d[i + 2]!) / 3);
+              best = Math.max(best ?? 0, Math.round(max));
+            } finally {
+              v.srcObject = null;
+              v.remove();
+            }
+          }
+        }
+        // Any live camera that could not be read makes the whole reading unread: a dark one must not stand for it.
+        return unread ? null : best;
+      })).catch(() => null);
       // With one camera, only the other side waits for a picture.
       const watchers = ([[pa, 'phone'], [pb, 'this machine']] as const).filter(([, who]) => !oneCamera || (oneCamera === 'phone' ? who === 'this machine' : who === 'phone'));
       for (const [p, who] of watchers) {
@@ -1709,19 +1874,26 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
           await expect.poll(() => tile(p).then((t) => t.width).catch(() => 0), { timeout: 30_000 }).toBeGreaterThan(0);
         } catch (e) {
           const warns = (xs: string[], from: number) => xs.slice(from).slice(-5).join(' | ') || 'none';
+          if (oneCamera) progress(`networks: ${oneCamera === 'phone' ? 'the phone' : 'this machine'} sending, every 2 s from the press: ${await sendStatsRead(sender)}`);
           progress(`networks: no picture of the other person on ${who} within 30 s; phone: ${await callState(pa)}; this machine: ${await callState(pb)}; warnings since the cameras: phone ${warns(phoneWarnings, warnFrom.phone)}; this machine ${warns(bPageWarnings, warnFrom.mac)}`);
           progress(`networks: signalling since the cameras (timed requests to: phone ${beatTargets.phone}, this machine ${beatTargets.mac}), phone: ${await sigOf(pa, camAt.phone)}; this machine: ${await sigOf(pb, camAt.mac)}`);
+          progress(`networks: video in, phone ${await videoIn(pa)}; this machine ${await videoIn(pb)}`);
+          progress(`networks: video out, phone ${await videoOut(pa)}; this machine ${await videoOut(pb)}`);
+          for (const p of [pa, pb]) {
+            await within(5_000, 'stopping the timed requests', p.evaluate(() => { const probe = (window as unknown as { __p1688: Probe }).__p1688; probe.stopBeats?.(); probe.stopSends?.(); })).catch(() => undefined);
+          }
           throw e;
         }
       }
       // A diagnosis watches 30 s of video in one direction before reading, so a stall that starts after the first picture shows.
       if (oneCamera) {
         await pa.waitForTimeout(30_000);
+        progress(`networks: ${oneCamera === 'phone' ? 'the phone' : 'this machine'} sending, every 2 s from the press: ${await sendStatsRead(sender)}`);
         progress(`networks: after 30 s of one-way video; phone: ${await callState(pa)}; this machine: ${await callState(pb)}; picture width on the receiving side ${await within(10_000, 'reading the picture width', tile(oneCamera === 'phone' ? pb : pa)).then((t) => t.width).catch(() => 'unread')}`);
       }
       progress(`networks: signalling since the cameras (timed requests to: phone ${beatTargets.phone}, this machine ${beatTargets.mac}), phone: ${await sigOf(pa, camAt.phone)}; this machine: ${await sigOf(pb, camAt.mac)}`);
       for (const [p, who] of [[pa, 'phone'], [pb, 'this machine']] as const) {
-        await within(5_000, 'stopping the timed requests', p.evaluate(() => (window as unknown as { __p1688: Probe }).__p1688.stopBeats?.()))
+        await within(5_000, 'stopping the timed requests', p.evaluate(() => { const probe = (window as unknown as { __p1688: Probe }).__p1688; probe.stopBeats?.(); probe.stopSends?.(); }))
           .catch((e: unknown) => progress(`networks: the timed requests on ${who} could not be stopped (${clean(String(e)).slice(0, 80)}); they end by themselves within 110 s`));
       }
       if (oneCamera) throw new Error(`diagnosis with ${oneCamera === 'phone' ? 'the phone\'s' : 'this machine\'s'} camera only: the picture arrived; not a measurement`);
@@ -1771,9 +1943,18 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       const mid: Net = { phone: phoneNet(), mac: macNet() };
       const topMid = phoneTop();
       const ifaces = { phone: phoneIfaces(), mac: macIfaces() };
+      // What each camera sends, read inside part 1 (both sides at once, about 3 s, running while part 1 goes on);
+      // read again after the call.
+      const brightPart1 = Promise.all([sourceBrightest(pa), sourceBrightest(pb)]);
       await pa.waitForTimeout(Math.max(0, 9_000 - (Date.now() - t0)));
       const ea9 = await counterAt(pa, 'audio');
       const ca9 = await concealAt(pa);
+      // Bounded so part 1 still ends at 12 s: a reading that does not finish in time is unread, never dark.
+      const left = 12_000 - (Date.now() - t0) - 300;
+      const [brightPhone1, brightMac1] = await Promise.race([
+        brightPart1,
+        new Promise<[null, null]>((r) => setTimeout(() => r([null, null]), Math.max(0, left))),
+      ]);
       await pa.waitForTimeout(Math.max(0, 12_000 - (Date.now() - t0)));
       const f1 = { a: await counterAt(pa, 'video'), b: await counterAt(pb, 'video') };
       const s1 = { a: await tile(pa), b: await tile(pb) };
@@ -1993,6 +2174,10 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         progress(`networks: call path reads (start, middle of part 1, speech, end): phone ${[candsStart, candsMid, candsSpeech, cands].map((c) => kinds(c.phone)).join(' | ')}; this machine ${[candsStart, candsMid, candsSpeech, cands].map((c) => kinds(c.mac)).join(' | ')}`);
       }
       progress(`networks: console and page errors during the call (sanitised, ${errors.length}): ${errors.slice(0, 5).join(' | ')}`);
+      const bright = { phone: await sourceBrightest(pa), mac: await sourceBrightest(pb) };
+      const DARK = 40; // of 255: under this, the brightest pixel of the whole sent picture is still near black
+      const darkLine = `the brightest pixel of what each camera sends, in part 1 then after the call: phone ${brightPhone1 ?? 'unread'} then ${bright.phone ?? 'unread'}, this machine ${brightMac1 ?? 'unread'} then ${bright.mac ?? 'unread'} (of 255; under ${DARK} is a dark scene)`;
+      progress(`networks: ${darkLine}`);
       if ([candsStart, candsMid, candsSpeech, cands].some((c) => !c.phone || !c.mac)) verdict = 'NOT MEASURED (the call path could not be read from one of the two pages)';
       else if ([topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].some((t) => t !== 'com.android.chrome')) verdict = `NOT MEASURED (Chrome was not in front on the phone: ${[topJoin, topStart, topMid, topEnd1, topSpeech, topAfter].join(', ')})`;
       else if (!(maxGap < 1_000)) verdict = `NOT MEASURED (the phone tab stopped drawing for ${Number.isFinite(maxGap) ? Math.round(maxGap) : 'unread'} ms during the call: Chrome left the screen)`;
@@ -2022,8 +2207,27 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       }
       else if (!speaking || !stillSpeaking) verdict = `NOT MEASURED (the spoken script was not running on this machine: at the start ${speaking}, at the end ${stillSpeaking})`;
       else {
+        progress(`networks: video in, phone ${await videoIn(pa)}; this machine ${await videoIn(pb)}`);
+        progress(`networks: video out, phone ${await videoOut(pa)}; this machine ${await videoOut(pb)}`);
         passed = aSees && bSees && aHears && bHears && errors.length === 0;
-        verdict = passed ? 'PASS (in the browsers; the phone\'s own loudness is not read, so the founder confirms hearing B\'s tone from the phone)' : `FAIL (phone sees ${aSees}, hears ${aHears}; this machine sees ${bSees}, hears ${bHears}; errors ${errors.length})`;
+        // A dark scene on the sending side makes the picture check unjudgeable, never a failure of the call: the other
+        // side shows what the camera sees. Only the picture check is set aside; any other failure still fails.
+        // Set aside only for a MEASURED dark source (an unread one never excuses), and only when the receiving tile
+        // decoded and showed frames in part 1: video that never arrived is a failure, however dark the scene.
+        // The picture must also have kept moving: under the freeze limit, and a new frame decoded and shown after part 1.
+        const gotFrames = (x: Stamped, y: Stamped, sx: Tile, sy: Tile) => y.v - x.v >= 12 && sy.shown - sx.shown >= 12;
+        // Dark in part 1 AND after the call: a scene that went dark only at the end never excuses part 1.
+        const dark = (x: number | null, y: number | null) => x !== null && y !== null && x < DARK && y < DARK;
+        const keptMoving = (side: 'a' | 'b', froze: number) =>
+          gotFrames(f0[side], f1[side], s0[side], s1[side]) && frozenOk(froze, f0[side], f1[side]) && sTail[side].shown - s1[side].shown >= 1 && fTail[side].v - f1[side].v >= 1;
+        const darkFor = {
+          a: dark(brightMac1, bright.mac) && keptMoving('a', frozeA),
+          b: dark(brightPhone1, bright.phone) && keptMoving('b', frozeB),
+        };
+        if (!passed && aHears && bHears && errors.length === 0 && (aSees || darkFor.a) && (bSees || darkFor.b)) {
+          verdict = `NOT MEASURED (a camera faces a dark scene, so the picture cannot be judged; ${darkLine}; light the scene or point the camera at something lit, and run again)`;
+        }
+        else verdict = passed ? 'PASS (in the browsers; the phone\'s own loudness is not read, so the founder confirms hearing B\'s tone from the phone)' : `FAIL (phone sees ${aSees}, hears ${aHears}; this machine sees ${bSees}, hears ${bHears}; errors ${errors.length})`;
       }
     } catch (e) {
       verdict = `NOT MEASURED (stopped before the verdict: ${clean(e instanceof Error ? e.message : String(e)).slice(0, 200)})`;

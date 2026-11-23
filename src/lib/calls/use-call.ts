@@ -35,10 +35,11 @@ import {
 } from './call-engine';
 import { startCallLimits, wireRoomEvents } from './call-join';
 import { reacquireMicSteps } from './call-mic';
-import { emptySession, releaseCamera, releaseLate, releaseSession, type Session } from './call-session';
+import { emptySession, publishCamera, releaseCamera, releaseLate, releaseSession, type Session } from './call-session';
 
 export {
   CALL_MAX_MS,
+  CAMERA_PUBLISH_ATTEMPTS,
   HIDDEN_MAX_MS,
   RELEASE_TIMEOUT_MS,
   RECONNECT_MAX_ATTEMPTS,
@@ -70,6 +71,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraPending, setCameraPending] = useState(false);
   const [cameraError, setCameraError] = useState(false);
+  const [cameraSendFailed, setCameraSendFailed] = useState(false);
   const [micLost, setMicLost] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [tiles, setTiles] = useState<CallTile[]>([]);
@@ -96,6 +98,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setCameraOn(false);
     setCameraPending(false);
     setCameraError(false);
+    setCameraSendFailed(false);
     setAudioBlocked(false);
     setLost(false);
   }, [setLost]);
@@ -256,6 +259,7 @@ export function useCall(options: UseCallOptions): UseCall {
     s.cameraBusy = true;
     setCameraPending(true);
     setCameraError(false);
+    setCameraSendFailed(false);
     try {
       let stream: MediaStream;
       try {
@@ -271,12 +275,14 @@ export function useCall(options: UseCallOptions): UseCall {
         return;
       }
       s.videoTracks.push(track);
-      try {
-        await room.localParticipant.publishTrack(track, { source: Track.Source.Camera });
-      } catch {
+      if (!(await publishCamera(s, room, track, live))) {
         stream.getTracks().forEach((t) => t.stop());
         await releaseCamera(s, room);
-        if (live()) setCameraError(true);
+        if (live()) {
+          // The camera opened; it is the sending that failed, whatever the reason.
+          setCameraError(true);
+          setCameraSendFailed(true);
+        }
         return;
       }
       if (!live()) {
@@ -339,7 +345,7 @@ export function useCall(options: UseCallOptions): UseCall {
   }, [resetFlags]);
 
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, micLost, audioBlocked, tiles,
+    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, tiles,
     join, leave, toggleMute, toggleCamera, reacquireMic, startAudio,
   };
 }

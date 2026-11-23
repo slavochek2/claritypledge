@@ -4,6 +4,8 @@
  * The state machine itself lives in use-call.ts; every name here is re-exported from there.
  */
 import {
+  ConnectionError,
+  ConnectionErrorReason,
   RoomEvent,
   Track,
   type LocalAudioTrack,
@@ -22,6 +24,22 @@ export const CALL_MAX_MS = 30 * 60 * 1000;
 export const HIDDEN_MAX_MS = 2 * 60 * 1000;
 /** A teardown step that has not answered by now is given up on; the tracks are already stopped. */
 export const RELEASE_TIMEOUT_MS = 3000;
+
+/**
+ * How many times one camera turn-on asks the server to take the camera. The engine waits a fixed 10 s for the
+ * server's answer and then drops that copy of the track; on a congested mobile uplink the answer was measured
+ * arriving after 16 s (P1688 two-network runs). A second request with a fresh copy gets through. Bounded, because
+ * camera taps are ignored while a request is waiting.
+ */
+export const CAMERA_PUBLISH_ATTEMPTS = 2;
+
+/**
+ * A "no answer from the server in time" error from the engine. The engine raises this reason for its signalling
+ * timeouts too, so it is only read as the track-request timeout where it comes out of `publishTrack`.
+ */
+export function isPublishTimeout(e: unknown): boolean {
+  return e instanceof ConnectionError && e.reason === ConnectionErrorReason.Timeout;
+}
 
 /** Engine reconnect is bounded: stop after this many failed attempts or this long since the drop, whichever first. */
 export const RECONNECT_MAX_ATTEMPTS = 5;
@@ -140,6 +158,8 @@ export interface UseCall {
   /** A camera turn-on or turn-off is in progress; further taps are ignored. */
   cameraPending: boolean;
   cameraError: boolean;
+  /** With `cameraError`: the camera opened, but it could not be sent into the call (a slow connection, or the server refused it). */
+  cameraSendFailed: boolean;
   micLost: boolean;
   /** The browser refused to play remote audio; show a control that calls `startAudio`. */
   audioBlocked: boolean;

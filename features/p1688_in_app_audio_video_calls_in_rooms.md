@@ -1461,6 +1461,73 @@ report replaced mid-window on the same path shows only as a drop (refused) or no
 stops for most of a part fails, but a gap shorter than a part inside an otherwise heard part is not
 seen.
 
+
+**Two people on different networks: overnight runs 10 to 26, 2026-11-23 to 11-24. Not passed; the
+criterion stays open.** The phone on mobile data with Wi-Fi off, this machine on Wi-Fi, same commands
+as above (`P1688_NETWORKS=1`; runs 15 to 18 with the phone's camera only, `P1688_DIAG_ONE_CAMERA=phone`).
+No run reached PASS. What they found:
+
+1. **An app defect, fixed.** On this phone's mobile link the server's "camera published" answer came
+   after 14 to 22 s (runs 10, 15, 17, 19 to 25). The call engine waits a fixed 10 s, then drops the
+   camera, and the user was told "the camera could not be opened", which was false: the camera had
+   opened, and the sending had failed. Fix (`src/lib/calls/use-call.ts`): after the engine's own
+   publish timeout, and only after it, the camera is asked for once more with a fresh copy of the
+   same track (`CAMERA_PUBLISH_ATTEMPTS = 2`); any sending failure after the camera opened now reads
+   "[copy] Your camera could not be sent to the call…" (placeholder; the founder writes the copy).
+   Unit tests cover the retry, the limit, other errors, a camera that ended during the wait, a leave
+   during either wait, a copy that cannot be made, and a rejoin clearing the message. On the phone the retry fired and the picture reached this machine in runs 19, 20,
+   22 and 24; in runs 21, 23 and 25 the link dropped the signalling connection (WS 1006, negotiation
+   timed out, one full reconnect) and the app showed the "could not be sent" alert, as designed.
+   Runs 20, 22 and 24 each show exactly one incoming video stream on each side, so the dropped copy
+   left no second, empty publication behind. Run 19 logged the engine's "missing track resolver"
+   (the dropped request's late answer); the proof counts it as an error, so a run where the first
+   answer arrives late cannot PASS as written.
+2. **The phone's mobile link at night, not the app.** Requests to the call server from the phone
+   took a median of 4.6 to 8 s with silences up to 18 s once the call was running, while the same
+   requests from this machine took about 99 ms. A control request to an unrelated public address
+   stalled together with them (run 18), so the whole link stalls, not the call server. The phone's
+   own traffic during a call, read from its interface counters every 2 s (run 24): about 130 to 310
+   kbit/s up and 500 kbit/s down, with 0 while idle; the same link carried a 49 Mbit/s burst down.
+   So the call's own load is small and the uplink is weak at this hour. The phone's encoder sent only
+   its 180 px layer (the larger layer paused), and in runs 22 and 24 up to 22% of a 3 s part of B's
+   sound reaching the phone was made up for lost packets, over the 20% limit.
+3. **A black scene, not a black picture.** This machine decoded the phone's video in every run that
+   got that far, but drew it all black (mean 0, brightest pixel 0). Read on the phone with no call,
+   the front camera's own picture had a mean of 11 and a brightest pixel of 16 of 255, with no pixel
+   over 30: it faced a dark room at night. A daytime run (run 4) read 147. The proof now reads the
+   brightest pixel of what each camera sends (160 x 120), once inside part 1 and once after the call.
+   When only the picture check fails, both readings are under 40, and the receiving tile kept decoding and showing new frames (at least 12 in
+   part 1, under the freeze limit, and more after part 1), the verdict is NOT MEASURED rather than
+   FAIL. An unread brightness never sets the check aside, and neither does a picture that stalled.
+4. **Readouts added for the next run** (`e2e/p1688-android.spec.ts`): every incoming video stream
+   and which one the tile shows; every outgoing sender's track state, layers and own picture; the
+   tile's brightest pixel. Diagnosis mode also samples the sender every 2 s and adds a 15 s audio-only
+   baseline.
+5. **Test server functions.** From run 19 on, the run-start check found the test server's functions
+   matching this branch (`[P1312] match: 169 file(s)`). Earlier that night a deploy from main
+   replaced the branch's functions on the test server, which this branch's calls depend on, and they
+   had to be redeployed from the branch first (filed as INBOX-390).
+
+Run 26 (after the review fixes, at night) checked the new part-1 brightness reading, but the
+phone's link collapsed before part 1 (the camera confirmed after 15 s, pings to the call server
+unanswered, the phone's connection to the call dropped), so it stopped before the verdict as NOT
+MEASURED. The same way of reading a camera's picture on this phone read real pixels earlier (16 at
+night, 147 in daylight), so the reading itself works on the phone.
+
+**Known limits added with these runs** (recorded, not fixed):
+- A run whose first camera answer arrives late logs the engine's "missing track resolver", which the
+  proof counts as an error, so that run cannot PASS even when both sides then see and hear each other.
+  Left strict on purpose; loosening it is the founder's call.
+- The proof page's camera button stays busy for up to 20 s (two waits of 10 s) with no message while
+  the retry runs. The proof page is not the product surface; the room's call bar (step two) owns it.
+- The diagnosis readouts each have a time bound; on a stalled phone they can come back "unread",
+  which is reported as such and never counts for or against the verdict.
+
+**What would settle the criterion:** the same run in daylight, or with the room lit and the phone's
+front camera facing something lit, at a time when the phone's mobile link is not stalling (the
+signalling line in the output shows it: the phone's request median should be near this machine's).
+The run then reads PASS, or a FAIL that is the app's.
+
 ## Carried to step two
 
 Findings from the spec review that hold against the code and belong to the call in the room. Step

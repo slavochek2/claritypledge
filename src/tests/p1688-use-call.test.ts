@@ -6,9 +6,10 @@
 import { StrictMode, createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { RoomEvent } from 'livekit-client';
+import { ConnectionError, RoomEvent } from 'livekit-client';
 import {
   CALL_ROOM_OPTIONS,
+  CAMERA_PUBLISH_ATTEMPTS,
   RECONNECT_MAX_ATTEMPTS,
   RECONNECT_MAX_TOTAL_MS,
   RELEASE_TIMEOUT_MS,
@@ -470,6 +471,185 @@ describe('P1688 call hook: camera', () => {
     expect(hook.result.current.cameraOn).toBe(false);
     expect(hook.result.current.cameraError).toBe(true);
     expect(hook.result.current.status).toBe('in-call');
+  });
+
+  // On a slow link the server's answer to the camera request can arrive after the engine's fixed wait; the
+  // engine then drops that copy of the track. The call asks again with a fresh copy of the same camera.
+  const publishTimeout = () => ConnectionError.timeout('publication of local track timed out, no response from server');
+  const cameraCalls = (rig: Rig) => rig.fake.local.publishTrack.mock.calls.filter((c) => (c[1] as { source?: string } | undefined)?.source === 'camera');
+
+  it('a camera publish that times out is asked for again with a fresh copy, and the camera comes on', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout());
+    await act(async () => hook.result.current.toggleCamera());
+    const calls = cameraCalls(rig);
+    expect(calls).toHaveLength(2);
+    const [first, second] = calls.map((c) => c[0] as FakeTrack) as [FakeTrack, FakeTrack];
+    expect(second).not.toBe(first);
+    expect(rig.cameras[0]!.clones).toContain(second);
+    expect(first.readyState).toBe('ended'); // the dropped copy is stopped
+    expect(second.readyState).toBe('live');
+    expect(hook.result.current.cameraOn).toBe(true);
+    expect(hook.result.current.cameraError).toBe(false);
+    expect(hook.result.current.cameraSendFailed).toBe(false);
+    // Turning it off stops the copy that is live.
+    await act(async () => hook.result.current.toggleCamera());
+    expect(second.readyState).toBe('ended');
+    expect(rig.fake.local.unpublishTrack).toHaveBeenCalledWith(second, false);
+  });
+
+  it('a camera publish that keeps timing out stops after its attempts and says the camera could not be sent', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    for (let i = 0; i < CAMERA_PUBLISH_ATTEMPTS; i++) rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout());
+    await act(async () => hook.result.current.toggleCamera());
+    expect(cameraCalls(rig)).toHaveLength(CAMERA_PUBLISH_ATTEMPTS);
+    for (const c of cameraCalls(rig)) expect((c[0] as FakeTrack).readyState).toBe('ended');
+    expect(rig.cameras[0]!.readyState).toBe('ended');
+    expect(hook.result.current.cameraOn).toBe(false);
+    expect(hook.result.current.cameraError).toBe(true);
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    expect(hook.result.current.cameraPending).toBe(false);
+    expect(hook.result.current.status).toBe('in-call');
+  });
+
+  it('a camera publish refused for another reason is not asked for again, and still reads as not sent (the camera opened)', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockRejectedValueOnce(new Error('no'));
+    await act(async () => hook.result.current.toggleCamera());
+    expect(cameraCalls(rig)).toHaveLength(1);
+    expect(hook.result.current.cameraError).toBe(true);
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+  });
+
+  it('a connection error that is not the publish timeout is not asked for again', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockRejectedValueOnce(ConnectionError.serverUnreachable('down'));
+    await act(async () => hook.result.current.toggleCamera());
+    expect(cameraCalls(rig)).toHaveLength(1);
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    expect(hook.result.current.cameraOn).toBe(false);
+  });
+
+  it('a copy that cannot be made after a timeout releases the camera and reads as not sent', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout());
+    rig.openCamera.mockImplementationOnce(async () => {
+      const cam = new FakeTrack('video');
+      cam.clone = () => { throw new Error('InvalidStateError'); };
+      rig.cameras.push(cam);
+      return streamOf(cam);
+    });
+    await act(async () => hook.result.current.toggleCamera());
+    expect(cameraCalls(rig)).toHaveLength(1);
+    expect(hook.result.current.cameraError).toBe(true);
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    expect(hook.result.current.cameraPending).toBe(false);
+    expect(rig.cameras[0]!.readyState).toBe('ended');
+  });
+
+  it('a camera that ended during the wait is not asked for again', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockImplementationOnce(async (given: FakeTrack | FakeEngineTrack) => {
+      (given as FakeTrack).stop();
+      throw publishTimeout();
+    });
+    await act(async () => hook.result.current.toggleCamera());
+    expect(cameraCalls(rig)).toHaveLength(1);
+    expect(rig.cameras[0]!.clones).toHaveLength(0);
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    expect(hook.result.current.cameraPending).toBe(false);
+  });
+
+  it('a rejoin clears a camera that could not be sent', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockRejectedValueOnce(new Error('no'));
+    await act(async () => hook.result.current.toggleCamera());
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    await act(async () => hook.result.current.leave());
+    await act(async () => { await hook.result.current.join('chat-1'); });
+    expect(hook.result.current.status).toBe('in-call');
+    expect(hook.result.current.cameraError).toBe(false);
+    expect(hook.result.current.cameraSendFailed).toBe(false);
+  });
+
+  it('a timeout then another refusal reads as not sent, never as a camera that could not be opened', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout()).mockRejectedValueOnce(new Error('no'));
+    await act(async () => hook.result.current.toggleCamera());
+    expect(cameraCalls(rig)).toHaveLength(2);
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    for (const c of rig.cameras[0]!.clones) expect(c.readyState).toBe('ended');
+  });
+
+  it('a camera that could not be opened is not called a send failure', async () => {
+    const rig = makeRig();
+    rig.openCamera.mockRejectedValueOnce(new Error('denied'));
+    const hook = await joined(rig);
+    await act(async () => hook.result.current.toggleCamera());
+    expect(hook.result.current.cameraError).toBe(true);
+    expect(hook.result.current.cameraSendFailed).toBe(false);
+  });
+
+  it('a leave during the second attempt releases the fresh copy and the camera', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    const g = gate<never>();
+    rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout()).mockImplementationOnce(() => g.promise);
+    let on!: Promise<void>;
+    act(() => {
+      on = hook.result.current.toggleCamera();
+    });
+    await tick(6);
+    expect(cameraCalls(rig)).toHaveLength(2);
+    await act(async () => hook.result.current.leave());
+    await act(async () => {
+      g.reject(publishTimeout());
+      await on;
+    });
+    expect(cameraCalls(rig)).toHaveLength(2);
+    expect(rig.cameras[0]!.readyState).toBe('ended');
+    for (const c of rig.cameras[0]!.clones) expect(c.readyState).toBe('ended');
+    expect(hook.result.current.status).toBe('idle');
+  });
+
+  it('a leave during the wait for a camera answer asks no second time and releases the camera', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    const g = gate<never>();
+    rig.fake.local.publishTrack.mockImplementationOnce(() => g.promise);
+    let on!: Promise<void>;
+    act(() => {
+      on = hook.result.current.toggleCamera();
+    });
+    await tick();
+    await act(async () => hook.result.current.leave());
+    await act(async () => {
+      g.reject(publishTimeout());
+      await on;
+    });
+    expect(cameraCalls(rig)).toHaveLength(1);
+    expect(rig.cameras[0]!.readyState).toBe('ended');
+    for (const c of rig.cameras[0]!.clones) expect(c.readyState).toBe('ended');
+    expect(hook.result.current.status).toBe('idle');
+  });
+
+  it('a new camera attempt clears the slow-connection message', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    for (let i = 0; i < CAMERA_PUBLISH_ATTEMPTS; i++) rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout());
+    await act(async () => hook.result.current.toggleCamera());
+    expect(hook.result.current.cameraSendFailed).toBe(true);
+    await act(async () => hook.result.current.toggleCamera());
+    expect(hook.result.current.cameraSendFailed).toBe(false);
+    expect(hook.result.current.cameraOn).toBe(true);
   });
 
   it('camera-off racing a leave never throws and leaves the call idle', async () => {

@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => {
   const call = {
-    status: 'idle', failure: null as string | null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
+    status: 'idle', failure: null as string | null, muted: false, cameraOn: false, cameraPending: false, cameraError: false, cameraSendFailed: false,
     micLost: false, audioBlocked: false, tiles: [] as unknown[],
     join: vi.fn(), leave: vi.fn(), toggleMute: vi.fn(), toggleCamera: vi.fn(), reacquireMic: vi.fn(), startAudio: vi.fn(),
   };
@@ -30,7 +30,7 @@ const tile = (over: Record<string, unknown> = {}) => ({
 
 function reset() {
   Object.assign(h.call, {
-    status: 'idle', failure: null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
+    status: 'idle', failure: null, muted: false, cameraOn: false, cameraPending: false, cameraError: false, cameraSendFailed: false,
     micLost: false, audioBlocked: false, tiles: [],
   });
   for (const k of ['join', 'leave', 'toggleMute', 'toggleCamera', 'reacquireMic', 'startAudio'] as const) h.call[k].mockReset();
@@ -152,7 +152,29 @@ describe('P1688 call proof page', () => {
     h.call.status = 'in-call';
     h.call.cameraError = true;
     render(<CallProofPage />);
-    expect(screen.getByText(CALL_COPY.cameraError)).toBeTruthy();
+    expect(screen.getByTestId('call-camera-error').textContent).toBe(CALL_COPY.cameraError);
+    expect(screen.queryByTestId('call-camera-send-failed')).toBeNull();
+  });
+
+  it('a camera that opened but could not be sent says so, not that the camera could not be opened', () => {
+    h.call.status = 'in-call';
+    h.call.cameraError = true;
+    h.call.cameraSendFailed = true;
+    render(<CallProofPage />);
+    expect(screen.getByText(CALL_COPY.cameraSendFailed).getAttribute('role')).toBe('alert');
+    expect(screen.queryByText(CALL_COPY.cameraError)).toBeNull();
+    expect(screen.getByTestId('call-camera-send-failed').textContent).toBe(CALL_COPY.cameraSendFailed);
+    expect(screen.queryByTestId('call-camera-error')).toBeNull();
+  });
+
+  it('a camera message left from a call that has ended is not shown beside the ending', () => {
+    h.call.status = 'failed';
+    h.call.failure = 'connection_lost';
+    h.call.cameraError = true;
+    h.call.cameraSendFailed = true;
+    render(<CallProofPage />);
+    expect(screen.queryByTestId('call-camera-send-failed')).toBeNull();
+    expect(screen.queryByTestId('call-camera-error')).toBeNull();
   });
 
   it('camera pending disables the camera button', () => {
