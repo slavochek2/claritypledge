@@ -283,8 +283,15 @@ run that day against the redeployed function; "unit" is `src/tests/p1688-*.test.
       Evidence: unit (ends the call, ends the microphone track, disconnects); case 14, run 5 on
       2026-11-20: signed out with the camera on, every camera and microphone track ends and the
       other person sees only their own tile.
-- [ ] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
-      Open: not run (needs two networks and a second device).
+- [x] Two people on different networks (Wi-Fi and mobile data) hear and see each other.
+      Evidence: two-network proof run 34 on 2026-11-24 (`e2e/p1688-android.spec.ts`, "Networks"),
+      a real Android phone on mobile data with Wi-Fi off and this machine on Wi-Fi, both cameras on,
+      in daylight: PASS. Seeing: frames decoded and shown on both sides (241 and 238), freeze 0.00 s,
+      lit pictures. Hearing, by the same measure as the second criterion above (inbound audio energy
+      read in each page): the phone's page received B's tone (energy 0.0525, growing in every part),
+      this machine's page the phone's voice (4.69), sound made up for lost packets 0.0% and 0.1%.
+      Neither this nor any other criterion reads a loudspeaker. Errors counted: 0; one late answer to
+      a dropped camera request was set aside under the founder decision of 2026-11-24 (Proof results).
 - [x] Decision Criteria 1 and 3 are run and their results are written into this spec
       (Criteria 4 is carried to P1711 by name, below).
       Evidence: criteria 1 passed 3 of 3 in both orders on 2026-11-19; criteria 3 passed on the phone
@@ -1534,8 +1541,8 @@ Wi-Fi, a lit scene: the phone's own picture grey 152, against 16 at night).
   other: frames decoded and shown on both sides (241 and 238 in part 1, 640 px and 480 px), freeze
   0.00 s on both, sound made up for lost packets 0.0% on the phone and 0.1% on this machine, speech
   heard on this machine (energy 4.69), lit pictures (brightest 191 and 117). Errors counted: 0; the
-  phone asked for its camera twice and its one late answer was set aside. The phone's own
-  loudspeaker is not read by the proof; the founder confirms hearing this machine's tone from it.
+  phone asked for its camera twice and its one late answer was set aside. The phone's page received
+  this machine's tone (energy 0.0525); its loudspeaker is not read, as in every other criterion.
 - An open pattern, not explained: in every two-camera run that got as far as the cameras (night and
   day), the phone's link stalled from about 1 s after both cameras were pressed, before any of its
   video could flow (runs 30, 33 and 34 in daylight: the camera confirmed after 14.5 to 17 s); in
