@@ -317,3 +317,22 @@ function speechInto(dir: string): string {
   fs.writeFileSync(file, out);
   return file;
 }
+
+/** The call engine's note that a camera answer arrived for a request the page had already given up on. */
+export const LATE_ANSWER = /^missing track resolver for [^\n]*$/;
+
+/**
+ * The two-network proof's one excused error (founder decision 2026-11-24, after run 33). On a slow mobile link the
+ * server can answer the first camera request after the engine's wait; the app then asks for the camera again, and the
+ * engine logs the late answer to the dropped request. That note does not fail the proof when the same page sent at
+ * least one more camera request after the press than there are such notes; any other error, or more notes than
+ * extra requests, is counted as before. `cameraRequests` is the page's own count of camera requests sent since the
+ * press (null when unread: nothing is excused). The proof still requires both sides to see and hear. The page records
+ * message kinds, not content, so a microphone request after the press would count too; the two-network proof sends none
+ * (muting does not send one, and it never starts recording, the only thing that hands the microphone over).
+ */
+export function lateAnswersExcused(errors: string[], cameraRequests: number | null): { counted: string[]; excused: string[] } {
+  const late = errors.filter((e) => LATE_ANSWER.test(e));
+  if (cameraRequests === null || !Number.isInteger(cameraRequests) || late.length === 0 || late.length > cameraRequests - 1) return { counted: errors, excused: [] };
+  return { counted: errors.filter((e) => !LATE_ANSWER.test(e)), excused: late };
+}

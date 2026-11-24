@@ -1514,10 +1514,48 @@ unanswered, the phone's connection to the call dropped), so it stopped before th
 MEASURED. The same way of reading a camera's picture on this phone read real pixels earlier (16 at
 night, 147 in daylight), so the reading itself works on the phone.
 
+**Daylight runs 30 to 33, 2026-11-24 morning** (phone on mobile data with Wi-Fi off, this machine on
+Wi-Fi, a lit scene: the phone's own picture grey 152, against 16 at night).
+- Run 30 (both cameras): the phone's link stalled from 1 s after the cameras came on (23 of 30
+  requests to the call server slow or failed, the camera confirmed after 17 s, the phone's connection
+  to the call dropped). NOT MEASURED. So the stall is not the night, and not the dark scene.
+- Run 31 (diagnosis, the phone's camera only) and run 32 (diagnosis, this machine's camera only):
+  both clean. The audio-only baseline answered every request (median about 0.5 s), and once the
+  camera ran every request from the phone answered in a median of about 0.1 s, the camera was
+  confirmed in 0.1 s (run 31), and the phone received a 640 px picture at about 0.6 Mbit/s (run 32).
+  So each direction works on this link by itself.
+- Run 33 (both cameras): **both sides see and hear each other, and every quality measure passes**:
+  sound made up for lost packets 0.0% on the phone and 0.3% on this machine (limit 20%), longest
+  freeze 0.43 s, both pictures moving and lit (brightest 175 and 117), speech heard (energy 6.8). It
+  reads FAIL only for one error line: the engine's "missing track resolver", because the phone's
+  first camera answer again came after 15 s and the retry sent the picture. This is the known
+  limit below.
+- Run 34 (both cameras, after the founder's decision below): **PASS.** Both sides see and hear each
+  other: frames decoded and shown on both sides (241 and 238 in part 1, 640 px and 480 px), freeze
+  0.00 s on both, sound made up for lost packets 0.0% on the phone and 0.1% on this machine, speech
+  heard on this machine (energy 4.69), lit pictures (brightest 191 and 117). Errors counted: 0; the
+  phone asked for its camera twice and its one late answer was set aside. The phone's own
+  loudspeaker is not read by the proof; the founder confirms hearing this machine's tone from it.
+- An open pattern, not explained: in every two-camera run that got as far as the cameras (night and
+  day), the phone's link stalled from about 1 s after both cameras were pressed, before any of its
+  video could flow (runs 30, 33 and 34 in daylight: the camera confirmed after 14.5 to 17 s); in
+  both one-camera runs it did not. Two one-camera runs are a small sample. Every timing here is
+  read inside the phone's page, so a page that stopped running for those seconds would look the
+  same as a stalled link; the control request does not tell them apart either.
+  Step two should measure a call where the second camera is turned on a few seconds after the first.
+
 **Known limits added with these runs** (recorded, not fixed):
-- A run whose first camera answer arrives late logs the engine's "missing track resolver", which the
-  proof counts as an error, so that run cannot PASS even when both sides then see and hear each other.
-  Left strict on purpose; loosening it is the founder's call.
+- A run whose first camera answer arrives late logs the engine's "missing track resolver". **Founder
+  decision 2026-11-24, after run 33:** that note alone does not fail the two-network proof when the
+  same page asked for its camera again after the press (it sent more camera requests than there are
+  such notes) and both sides see and hear each other. Any other error, an unread request count, or
+  more notes than extra requests still fails (`lateAnswersExcused` in `e2e/helpers/p1688-proof.ts`,
+  tested in `src/tests/p1688-late-answer.test.ts`; the run prints both counts). The count is of
+  camera requests of any cause, so a full reconnect that publishes the camera again also counts as
+  asking again. The note names no track kind, so a late answer to a microphone request would be set aside
+  too when the camera was asked for again; the proof still requires both sides to hear, so a
+  microphone that never arrived still fails. A note with no id, or broken by a carriage return or
+  a trailing newline, is counted (the engine prints one line with the id, as in runs 33 and 34).
 - The proof page's camera button stays busy for up to 20 s (two waits of 10 s) with no message while
   the retry runs. The proof page is not the product surface; the room's call bar (step two) owns it.
 - The diagnosis readouts each have a time bound; on a stalled phone they can come back "unread",

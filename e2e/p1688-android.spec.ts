@@ -26,7 +26,7 @@ import { createTestUser, deleteTestUser, deleteTestUsers, setTestSession, type T
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN, signIn } from './helpers/test-chat';
-import { SCRIPT, words, wordErrors, wordsFound, within } from './helpers/p1688-proof';
+import { SCRIPT, lateAnswersExcused, words, wordErrors, wordsFound, within } from './helpers/p1688-proof';
 import { CALL_COPY } from '../src/app/tree/calls/call-copy';
 
 /** Diagnosis mode (P1688_ANDROID_DIAG=1): three separating runs instead of the full proof. */
@@ -2159,7 +2159,17 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
       const parts = (xs: At[], ok: (x: At, y: At) => boolean) => xs.slice(1).every((y, i) => ok(xs[i]!, y));
       const aHears = hears(ea1.v - ea0.v, ea1.t - ea0.t) && parts([ea0, ea3, eam, ea9, ea1], heardPart) && lossA < 0.2 && plA < 0.2 && partLossA < 0.2 && !blockedBefore.phone && !phoneBlockedPart1 && playing.phone;
       const bHears = hears(eb1.v - eb0.v, bSpeechMs) && eb1.v - eb0.v >= 2 * roomOverWindow && parts([eb0, eb3, ebm, eb9, eb1], speechPart) && lossB < 0.2 && plB < 0.2 && partLossB < 0.2 && voicedB >= 50 && speaking && !blockedBefore.mac && !blockedAfter.mac && playing.mac;
-      const errors = [...phoneErrors.slice(phoneErrorsFrom).map((e) => `phone: ${e}`), ...bPageErrors.slice(bErrorsFrom).map((e) => `this machine: ${e}`)];
+      // Camera requests (add_track, kind 4) each page sent since the press: a second one means the camera was asked for again.
+      const cameraRequests = (p: Page, since: number) => within(5_000, 'counting the camera requests', p.evaluate((from: number) =>
+        (window as unknown as { __p1688: Probe }).__p1688.sig.filter((m) => m.t >= from && m.d === 'out' && m.f === 4).length, since))
+        .then((n) => ({ n, why: '' })).catch((e: unknown) => ({ n: null, why: clean(String(e)).slice(0, 80) }));
+      const asked = { phone: await cameraRequests(pa, camAt.phone), mac: await cameraRequests(pb, camAt.mac) };
+      const asks = { phone: asked.phone.n, mac: asked.mac.n };
+      const phoneLate = lateAnswersExcused(phoneErrors.slice(phoneErrorsFrom), asks.phone);
+      const macLate = lateAnswersExcused(bPageErrors.slice(bErrorsFrom), asks.mac);
+      const errors = [...phoneLate.counted.map((e) => `phone: ${e}`), ...macLate.counted.map((e) => `this machine: ${e}`)];
+      const excused = phoneLate.excused.length + macLate.excused.length;
+      const excusedLine = `camera requests since the press: phone ${asks.phone ?? `unread (${asked.phone.why})`}, this machine ${asks.mac ?? `unread (${asked.mac.why})`}; late answers to a dropped camera request set aside: phone ${phoneLate.excused.length}, this machine ${macLate.excused.length}`;
       progress(`networks: part 1 ${seeMs} ms; phone decodes ${f1.a.v - f0.a.v} frames (${fm.a.v - f0.a.v} + ${f1.a.v - fm.a.v}), its tile shows ${s1.a.shown - s0.a.shown} (playing ${s1.a.playing}, ${s1.a.width} px); this machine decodes ${f1.b.v - f0.b.v} (${fm.b.v - f0.b.v} + ${f1.b.v - fm.b.v}), shows ${s1.b.shown - s0.b.shown} (playing ${s1.b.playing}, ${s1.b.width} px); phone's sound energy from B ${(ea1.v - ea0.v).toFixed(4)}; picture mean grey (middle, end) and changed (each half): phone ${mean(picMid.a).toFixed(0)}, ${mean(pic1.a).toFixed(0)}, ${changed(pic0.a, picMid.a)}/${changed(picMid.a, pic1.a)}; this machine ${mean(picMid.b).toFixed(0)}, ${mean(pic1.b).toFixed(0)}, ${changed(pic0.b, picMid.b)}/${changed(picMid.b, pic1.b)}`);
       const seg = (xs: At[]) => xs.slice(1).map((y, k) => (y.v - xs[k]!.v).toFixed(4)).join(', ');
       progress(`networks: sound in 3 s parts, phone from B ${seg([ea0, ea3, eam, ea9, ea1])}; this machine from the phone ${seg([eb0, eb3, ebm, eb9, eb1])} (room per 3 s at the quiet rate: ${(roomRate * 3_000).toFixed(4)}); audio made up for lost packets and packets lost (limit 20% each): phone ${(lossA * 100).toFixed(1)}% / ${(plA * 100).toFixed(1)}%, this machine ${(lossB * 100).toFixed(1)}% / ${(plB * 100).toFixed(1)}%; worst 3 s part: phone ${(partLossA * 100).toFixed(1)}%, this machine ${(partLossB * 100).toFixed(1)}%; picture frozen: phone ${frozeA.toFixed(2)} s, this machine ${frozeB.toFixed(2)} s; frames shown / decoded in the second after part 1: phone ${sTail.a.shown - s1.a.shown} / ${fTail.a.v - f1.a.v}, this machine ${sTail.b.shown - s1.b.shown} / ${fTail.b.v - f1.b.v}; phone tab's longest drawing gap ${Math.round(maxGap)} ms; frames decoded during the speech: phone ${fs1.a.v - fs0.a.v}, this machine ${fs1.b.v - fs0.b.v}, shown ${ts1.a.shown - ts0.a.shown} / ${ts1.b.shown - ts0.b.shown}, fewest voice packets in a speech part ${voicedB} (frozen ${frozeSpeech.a.toFixed(2)} s / ${frozeSpeech.b.toFixed(2)} s; decoded / shown after it: phone ${fsTail.a.v - fs1.a.v} / ${tsTail.a.shown - ts1.a.shown}, this machine ${fsTail.b.v - fs1.b.v} / ${tsTail.b.shown - ts1.b.shown}); speech errors: ${clean(fs.existsSync(sayErrFile) ? fs.readFileSync(sayErrFile, 'utf8').slice(0, 200) : '') || 'none'}`);
@@ -2174,6 +2184,7 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
         progress(`networks: call path reads (start, middle of part 1, speech, end): phone ${[candsStart, candsMid, candsSpeech, cands].map((c) => kinds(c.phone)).join(' | ')}; this machine ${[candsStart, candsMid, candsSpeech, cands].map((c) => kinds(c.mac)).join(' | ')}`);
       }
       progress(`networks: console and page errors during the call (sanitised, ${errors.length}): ${errors.slice(0, 5).join(' | ')}`);
+      progress(`networks: ${excusedLine}`);
       const bright = { phone: await sourceBrightest(pa), mac: await sourceBrightest(pb) };
       const DARK = 40; // of 255: under this, the brightest pixel of the whole sent picture is still near black
       const darkLine = `the brightest pixel of what each camera sends, in part 1 then after the call: phone ${brightPhone1 ?? 'unread'} then ${bright.phone ?? 'unread'}, this machine ${brightMac1 ?? 'unread'} then ${bright.mac ?? 'unread'} (of 255; under ${DARK} is a dark scene)`;
@@ -2225,9 +2236,9 @@ test.describe('P1688 real Android phone (Decision Criteria 1 and 3)', () => {
           b: dark(brightPhone1, bright.phone) && keptMoving('b', frozeB),
         };
         if (!passed && aHears && bHears && errors.length === 0 && (aSees || darkFor.a) && (bSees || darkFor.b)) {
-          verdict = `NOT MEASURED (a camera faces a dark scene, so the picture cannot be judged; ${darkLine}; light the scene or point the camera at something lit, and run again)`;
+          verdict = `NOT MEASURED (a camera faces a dark scene, so the picture cannot be judged; ${darkLine}${excused ? `; ${excused} late answer(s) to a dropped camera request set aside` : ''}; light the scene or point the camera at something lit, and run again)`;
         }
-        else verdict = passed ? 'PASS (in the browsers; the phone\'s own loudness is not read, so the founder confirms hearing B\'s tone from the phone)' : `FAIL (phone sees ${aSees}, hears ${aHears}; this machine sees ${bSees}, hears ${bHears}; errors ${errors.length})`;
+        else verdict = passed ? `PASS (in the browsers; the phone's own loudness is not read, so the founder confirms hearing B's tone from the phone${excused ? `; ${excused} late answer(s) to a dropped camera request set aside, the camera having been asked for again` : ''})` : `FAIL (phone sees ${aSees}, hears ${aHears}; this machine sees ${bSees}, hears ${bHears}; errors ${errors.length}${excused ? `; ${excused} late answer(s) to a dropped camera request set aside` : ''})`;
       }
     } catch (e) {
       verdict = `NOT MEASURED (stopped before the verdict: ${clean(e instanceof Error ? e.message : String(e)).slice(0, 200)})`;
