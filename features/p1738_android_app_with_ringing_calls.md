@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 363
 created_date: '2026-11-26'
@@ -9,8 +9,8 @@ tags:
   - app
   - notifications
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
