@@ -21,7 +21,7 @@ related:
   - p1593
   - p1325
   - p1380
-spec_review_hash: 9ad998ee0db7df1b1e829d0ee4cb1ee20bcaf6a63f2bd43b47e512b06f45e7da
+spec_review_hash: 1da382e22c7e173c2c2197fb474c14023c3cba1804569b3b899534f0be3e4abd
 spec_review_vendors: [codex, gemini, openrouter]
 ---
 
@@ -84,8 +84,17 @@ proof (Open Questions).
 
 ## Release order
 
-- **Part 0, the shell proof:** can start as soon as P1688's development call page is on main.
-  See Solution 0. It settles which shell is used, before any of Part A is built.
+- **Part 0, the shell proof:** settles which shell is used, before any of Part A is built (Solution
+  0). Each criterion runs as soon as its own precondition is met, and the pick waits for all five:
+  - criterion 1: P1688's development call page on main, included in the proof build at the test
+    host below;
+  - every criterion: an https test host on the standard port that the phone can open, accepted by
+    the functions' origin check, serving a built deploy and `assetlinks.json` with the
+    local signing fingerprint, allowed by the test auth server's redirect list, and for criterion 2
+    sending sign-in mail through the release's mail provider and tracking setting;
+  - criterion 3 under Capacitor: an Android sign-in client for the proof package and local signing
+    fingerprint, from the founder's Google setup session (D5);
+  - criterion 5: a Firebase project with the proof app registered (D5).
 - **Part A, the app without ringing:** can be built alongside P1711. It covers the shell, sign-in
   inside the app, the phone registering itself, the version handshake, hiding the install offer in
   the app, and the store listing. It does not touch the call code.
@@ -187,8 +196,11 @@ is most likely to reject (Risks).
    and its outcome is the row's end reason. This spec adds one thing to that step. When the row is
    created, the server sends a high-priority Firebase Cloud Messaging message to each phone
    registered to the person called (Solution 3). It uses a service-account credential and an access
-   token it caches. The push is sent only for a row `chat_call_ring` created, so a ring P1711's
-   rules refuse sends nothing. Group and event calls create no ringing row and push nothing. The
+   token it caches. The push is sent only when `chat_call_ring` returns `ringing` for a row it
+   created in that same call, so a ring P1711's rules refuse sends nothing. That excludes three
+   paths that are not new rings: busy (the function creates the row, then ends it as `busy` at
+   once), a repeated Call that returns the row already ringing, and a call answered at once because
+   the other person was calling too. Group and event calls create no ringing row and push nothing. The
    message carries the call id, the caller's name and photo and the chat (D6), the deadline, and a
    ring token (Solution 5). A failed send never fails the ring: the browser tabs still ring as P1711
    designs.
@@ -207,10 +219,13 @@ is most likely to reject (Risks).
    - **Accept** opens the app in that chat, and the page then runs P1711's Accept (microphone first,
      then `accept`, D21). Join is authorised again at that moment by P1711's rules.
    - **Decline from the lock screen** works without the page, so it has no signed-in session to
-     send. The push carries a single-use ring token for that call, and the native screen posts it
-     with the project's public key, which the functions gateway accepts (any signed, unexpired
-     project token, `supabase/selfhosted/functions-main/index.ts:96-98`). This is a token path into
-     P1711's respond logic, for two actions only: `ringing` and `decline`. It takes the same locks as
+     send. The push carries a ring token for that call, and the native screen posts it with the
+     project's anon key, which is a signed project token on this server, so the functions gateway
+     accepts it (`isValidJWT`, `supabase/selfhosted/functions-main/index.ts:96-98`; a new-style
+     publishable key is not a token and would not pass). This is a token path into P1711's respond
+     logic, for two actions only, each usable once: one `ringing` report and one `decline`, so the
+     `ringing` report does not use up the Decline. The token is never stored on `chat_calls`,
+     because that table is in the realtime feed the caller's page reads. It takes the same locks as
      `chat_call_respond`, so it cannot race an Accept or a cancel, and it returns the row as it now
      stands. The token is the authority for that call only and dies when the ring ends. It is never
      added to `supabase/no-verify-jwt-functions.txt`.
@@ -230,7 +245,14 @@ is most likely to reject (Risks).
      backstop: a phone whose stop message is lost still stops at `ring_until`. A phone ignores a
      ring that arrives after its deadline or after its stop message. Before it rings, it checks that
      the ring is addressed to the person signed in on it now, so a message queued before a sign-out
-     or account switch shows nothing.
+     or account switch shows nothing. The stop message is sent from where P1711 ends a ring
+     (`_chat_call_end`) and from where it sets `answered_at` (Accept, and both people pressing Call),
+     not only from `chat_call_respond`.
+   - **One ring inside the app.** P1711 rings an open page with its own notification and in-page
+     ringtone (`src/lib/calls/call-notify.ts` on P1711's branch). Inside the store app the native
+     call screen rings instead, and the page's own ring is switched off behind the store-app check,
+     so the person never hears two ringtones or sees two Accept buttons. Browsers keep P1711's ring
+     unchanged (D3).
 
 6. **Keeping the call alive** *(Part B)*. While a call runs, the app keeps a foreground call
    service with an ongoing-call notification. It is started from the foreground after Accept,
@@ -262,8 +284,9 @@ is most likely to reject (Risks).
    (decisions.md 2026-10-29 [product]). Once the app is public, D12 changes it on Android only:
    the offer goes to Google Play, with a small "or install the web version" link under it, and
    reads "Open the app" when the store app is installed. Whether the store app is installed is
-   asked of Chrome, which answers only once the site and the app vouch for each other (the same
-   `assetlinks.json`). When that answer is unavailable, the offer goes to the Play page, which shows
+   asked of Chrome, which answers only once the site and the app vouch for each other: the web
+   manifest names the app under `related_applications` (absent from `vite.config.ts` today), and the
+   app names the site back (the same `assetlinks.json` association). When that answer is unavailable, the offer goes to the Play page, which shows
    "Open" itself. The site's existing device check decides who counts as Android
    (`use-pwa-install.tsx:50-63`). Its known edges: an Android phone without Google Play gets the
    fallback link, while a phone set to "desktop site" and a Chromebook count as computers and keep
@@ -288,7 +311,8 @@ is most likely to reject (Risks).
       email and photo, messages and stories, audio and transcripts, app activity (Mixpanel),
       diagnostics (Sentry), and device identifiers (the push token), checked against what the chosen
       shell and the Firebase library actually send, plus how long ring and registration records
-      are kept (rings: deleted after their outcome is final plus a set period, decided in `/dev`). The privacy policy gains a
+      are kept (call rows are P1711's `chat_calls` under D9, so their retention is P1711's; this
+      spec decides only how long a registration outlives its last use, in `/dev`). The privacy policy gains a
       line naming Firebase. The account-deletion web address for the listing is a public page that
       explains the steps and what is deleted, linking to the Settings page
       (`src/app/pages/settings-page.tsx:170`, behind sign-in). Whether Play accepts a page behind
@@ -323,12 +347,49 @@ Pre-registered for Solution 0, before the proof runs. Each candidate is scored o
    registered to the signed-in person's session. A test message to that token rings the locked
    phone natively, and Accept opens the app signed in as the same person.
 
-**Pick:** the candidate that passes all five. If both pass, the TWA wins, because it carries fewer
-native parts: no bridge to secure and no separate Google sign-in. If neither passes criterion 1,
-stop and bring the result to the founder. Neither shell can ring usefully if the call drops when the
-phone locks. If one passes 1 but fails 2, 3, 4 or 5, bring that trade-off to the founder. If the pick is
-Capacitor, the vendor's "not intended for production" warning goes to the founder with the result,
-as a risk to accept or a reason to stop, before Part A starts.
+**How each run is made, so a pass cannot be a false one:**
+- Both shells load a built deploy of the site from an https test host on the standard port, never
+  a development server. A development server has no service worker (`vite.config.ts`,
+  `devOptions.enabled: false`), so criterion 4 could not fail there, and a TWA cannot be verified
+  on `http://localhost`. P1688's call page is included in that build by a build setting that is off
+  in production.
+- A TWA run counts only when the app opens without the address bar. A run in the fallback Chrome
+  tab measures Chrome, not the shell. The record names the phone's default browser and mail app,
+  since a TWA opens in the default browser when it supports TWAs (Samsung Internet does).
+- Criterion 1: three runs per shell, and all three must pass. The phone runs on battery during the
+  lock, not charging over USB, because charging holds off Android's power saving. The other person
+  is on a computer. The page's 2-minute hidden limit is switched off by a development-only setting
+  whose default stays as P1688 ships it (P1711 D7 keeps the page's own limits). Each shell carries a
+  minimal ongoing-call service started after joining, as Solution 6 would ship. If a shell never
+  reports the page hidden while the screen is locked, the run is scored on sound alone and the
+  record says so.
+- Criterion 2: each leg starts signed out in both the app and Chrome, and the record says where the
+  session ended.
+- Criterion 4: the shell opens version A of the site, showing a visible marker. Version B is then
+  deployed at the same address, and the record notes whether the site's service worker controlled
+  the reopen.
+- Criterion 5: plain Chrome and the home-screen web app are run as controls and must fail the
+  store-app check. The token reaches the server through the page under the session, never copied
+  by hand; a throwaway registration on TEST that Part A replaces is enough. The test message is a
+  data message sent through Firebase's server API with the service-account credential, because a
+  console test message is shown by the system without running the app's code. The record names
+  the phone's Android version and its notification and full-screen settings. A locally installed
+  build may hold the full-screen permission that Play would withhold, so a local pass says nothing
+  about that setting; Part B tests both states.
+- A criterion that could not be run counts as not passed.
+
+**Pick,** in this order:
+1. Exactly one candidate passes all five: it wins.
+2. Both pass all five: the TWA wins, because it carries fewer native parts: no bridge to secure and
+   no separate Google sign-in.
+3. Neither passes criterion 1: stop and bring the result to the founder. Neither shell can ring
+   usefully if the call drops when the phone locks.
+4. Anything else (at least one passes criterion 1, and none passes all five): bring the scored table
+   and a recommendation to the founder. Hiding the Google button (Open Questions 3) is one of the
+   answers the founder can give here.
+
+If the pick is Capacitor, the vendor's "not intended for production" warning goes to the founder
+with the result, as a risk to accept or a reason to stop, before Part A starts.
 
 ## Invariants
 
@@ -349,8 +410,8 @@ as a risk to accept or a reason to stop, before Part A starts.
   never opens the microphone itself. The page does, exactly as in a browser.
 - **A phone is rung only for the account whose session is live on it** (Solution 3).
 - **Who may ring, and the ring's outcomes, are P1711's alone** (D9). This spec adds no rule, no
-  second ring record and no second deadline. A push is sent only for a row P1711's ring function
-  created.
+  second ring record and no second deadline. A push is sent only for a new ring: P1711's ring
+  function returned `ringing` for a row it created in that call (Solution 4).
 - **The ring-token path accepts only the call's own token, for `ringing` and `decline` only**
   (Solution 5). It is never added to `supabase/no-verify-jwt-functions.txt`. The token dies when
   the ring ends.
@@ -367,7 +428,7 @@ as a risk to accept or a reason to stop, before Part A starts.
 | A test build signed with the upload key verifies App Links while the store build does not | MITIGATE | `assetlinks.json` carries the Play App Signing fingerprint; Part 0 runs on a local build, so Part A's criteria re-run sign-in on a Play-delivered build |
 | Permissions turned off in Android settings while the app is closed: a ring is sent and not shown, and the caller is not told | ACCEPT | Nothing runs on the phone to report it; the app re-checks and unregisters at its next open (Solution 5). The caller sees an unanswered ring, as with a phone on silent |
 | People run an old app version after a native change | MITIGATE | Solution 7 |
-| Ringing is used to pester people | MITIGATE | One database rule including blocks, per-caller and per-recipient limits (Solution 4) |
+| Ringing is used to pester people | MITIGATE | P1711's rules (D9): one database rule including blocks, a per-caller rate, and at most 3 unanswered rings of one person by one caller per 15 minutes |
 | A late stop message leaves a phone ringing | MITIGATE | The ring's expiry is enforced on the phone too (Solution 5) |
 | If a closed test is needed (D14): it is judged too thin and production access is refused | ACCEPT | Recruit 14 to 15 testers for the required 12; a refusal costs another test window and a resubmission |
 | The company account cannot show "Clarity Pledge" as the developer, or still needs the tester period | MITIGATE | The setup session checks both before paying (D14); a tester period would add about two weeks before production |
@@ -402,7 +463,8 @@ Part A, on a build delivered by Google Play's internal track:
       app, or its gap is listed in this spec and accepted by the founder.
 - [ ] A shell older than the site supports shows "please update" with the store link. That screen
       never appears during a call.
-- [ ] Two accounts used in turn on one phone: only the account signed in now registers and rings.
+- [ ] Two accounts used in turn on one phone: only the account signed in now is registered. (That
+      only that account rings is Part B's sign-out criterion.)
 - [ ] Under Capacitor only: a page in a frame, or on any host other than the build's trusted one,
       cannot reach any native function, including after a reload.
 
@@ -445,7 +507,8 @@ Android version, notification and full-screen settings, and Do Not Disturb state
       shell proof makes them apply.
 - [ ] Firebase Cloud Messaging has a sourced row in the registry in
       `docs/technical/metered-services.md`, added in the same change that first calls it.
-- [ ] Every Acceptance Criterion passes on an internal-track build pointed at a named, stable test
+- [ ] Every Part A and Part B Acceptance Criterion passes (Part 0 runs on a local build by design)
+      on an internal-track build pointed at a named, stable test
       host. That host serves `assetlinks.json`, is not behind deployment protection, sends sign-in
       mail through the release's mail setup (Decision Criteria 2), and its name is written here.
       Whether the apex domain serves the same association correctly can only be seen after the
@@ -516,7 +579,7 @@ Post-deploy verification is in Store steps 5, as prose, because no box can be ti
 ## Open Questions
 
 Everything the founder was asked is answered (D1 to D14). What remains applies only if the shell
-proof picks Capacitor:
+proof picks Capacitor, or reaches the founder under step 4 of the pick rule:
 
 1. Accept the vendor's "not intended for production" warning, or stop (Decision Criteria pick rule).
 2. Accept that an email link tapped in Chrome opens the app instead (Invariants, browsers).
@@ -595,3 +658,46 @@ Not folded in:
 - Codex counted gate 3.5's four unticked boxes as a deadlock. Unticked boxes before `/dev` are
   expected. The deadlock class was a box that can only be ticked after the push, and none remain.
 
+
+### Round three (after D9 to D14, at `/dev` entry)
+
+Reviewers: Gemini ok · GLM ok · Codex ok · Opus ok · 4 of 4 received. Verified by command and
+folded in:
+
+- Part 0 had no runnable environment. Test auth mail goes to a local mail catcher, not Brevo (the
+  test auth container's mail host, read 2026-11-26). The call page exists only in development builds
+  (`tree-routes.tsx` on P1688's branch). A development server runs no service worker
+  (`vite.config.ts`, `devOptions.enabled: false`). Applies to the Release order preconditions and
+  to the run method.
+- The pick rule left both-pass-1-but-neither-passes-all-five unassigned, and it overlapped with the
+  all-five winner. Rewritten as four ordered steps; a run that could not be made counts as not
+  passed.
+- The hidden-page limit is not passed by P1688's page (`CallProofPage.tsx`, `HIDDEN_MAX_MS` in
+  `call-engine.ts`), and no visibility log exists. Both are proof work.
+- Busy rings create a row and end it at once (`chat_call_ring` on P1711's branch), so "a row it
+  created" would push for busy. Applies to Solution 4 and Invariants.
+- A single-use token cannot serve both `ringing` and `decline`; now each once.
+- The gateway accepts a signed token (`isValidJWT`); the test anon key is one, a publishable key is
+  not.
+- `related_applications` is absent from the web manifest (`vite.config.ts`). Applies to Solution 8.
+- `chat_calls` is in the realtime publication (P1711's room-calls migration), so the ring token
+  cannot live there.
+- The page rings too inside the app (`call-notify.ts` on P1711's branch). Applies to Solution 5.
+- Other folds, wording: call-row retention is P1711's; Part A's two-account check covers registration
+  only; Done-When's internal-track rule covers Parts A and B; the stale per-recipient limit.
+
+Not folded in, or left for a later `/dev`:
+
+- GLM: a prod-shaped email must link to the apex. "Prod-shaped" means provider and tracking; the
+  criterion already names the test host.
+- GLM: criterion 2 cannot fail under a TWA. It can: the link may open in a mail app's own tab or in
+  a browser that does not share the TWA's storage, so the record names both.
+- GLM: P1711's internals are cited before it ships. That is the stated Part B dependency.
+- Gemini: the origin check does not "refuse". It names prod for any other origin, so the browser
+  refuses the response; the wording stands.
+- Gemini and Codex: no criterion tests D12's browser offer. D12 applies only once the app is public;
+  Part A's `/dev` adds the check.
+- Codex, GLM and Opus: the 5-second clock and D10's denominator. Part B's measurement, set in Part
+  B's `/dev`; D10's numbers are the founder's and are unchanged.
+- Opus: Part B on the newest Android may need a newer SDK platform than the installed 35. That is an
+  install, asked when Part B starts.
