@@ -8,7 +8,7 @@ import type { RawGeminiResponse } from '../_shared/raw-gemini-response.ts';
 
 /** What the server stores (D6): never a model free-text field. */
 export type ClarifyResult =
-  | { decision: 'draft'; statement: string; cited: { a: string[]; b: string[] }; target: unknown }
+  | { decision: 'draft'; statement: string; cited: { a: string[]; b: string[] }; target: string | null }
   | { decision: 'refuse'; suggestions: string[] };
 
 /**
@@ -28,14 +28,48 @@ export type TopicsMoreOutcome =
 const strings = (v: unknown, max: number): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : [];
 
-/** The model's `topics` reduced to what the server validates: at most 20 entries, a label of at most 200 characters (the server keeps 80). */
+/**
+ * Text PostgreSQL's jsonb accepts: a NUL is dropped and a lone surrogate becomes U+FFFD. jsonb refuses both (22P05, 22P02), and the model's answer and
+ * its topics travel in one call, so one such character anywhere would fail the whole press (Opus r14 F5, Codex r14b #4, Opus r14b F1).
+ */
+const jsonbText = (s: string): string =>
+  s.split('\u0000').join('').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+
+/**
+ * The model's `target` as the server reads it: a string, or null when absent. Anything else becomes 'invalid', which the server refuses as bad output,
+ * as it refused the object's text before; nothing nested reaches jsonbSafe, so a deeply nested value cannot overflow it (Opus r15 F3).
+ */
+const targetOf = (t: unknown): string | null => (typeof t === 'string' ? t : t === undefined || t === null ? null : 'invalid');
+
+/** At most n characters, counted by code point, as jsonb-safe text: a cut never splits a surrogate pair. */
+export const cutText = (s: string, n: number): string => Array.from(jsonbText(s)).slice(0, n).join('');
+
+/** Every string inside a value made jsonb-safe, at any depth: what the handler sends to the database from the model's answer (parsed JSON: plain objects, arrays and primitives only). */
+export function jsonbSafe<T>(v: T): T {
+  if (typeof v === 'string') return jsonbText(v) as T;
+  if (Array.isArray(v)) return v.map((e) => jsonbSafe(e)) as T;
+  // a key that is not jsonb-safe is dropped rather than rewritten, so it can never overwrite a real key (Codex r15 #6)
+  if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => jsonbText(k) === k).map(([k, e]) => [k, jsonbSafe(e)])) as T;
+  return v;
+}
+
+/** The model's `topics` reduced to what the server validates: at most 20 entries, each label in the exact form the server stores (at most 80 characters). */
 export function topicsOf(v: unknown): ModelTopic[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, 20).flatMap((t): ModelTopic[] => {
     if (!t || typeof t !== 'object' || Array.isArray(t)) return [];
     const o = t as Record<string, unknown>;
     if (typeof o.label !== 'string') return [];
-    return [{ label: o.label.slice(0, 200), row_ids: strings(o.row_ids, 20), quote: typeof o.quote === 'string' ? o.quote.slice(0, 400) : null, drafted: o.drafted === true }];
+    // The server's label rule (_clarify_topics_add) removes '#', collapses [[:space:]], trims and keeps 80 characters, and its [[:space:]] depends on the
+    // database locale. So the label is sent already in a form that rule leaves unchanged under ICU and standard glibc locales of a UTF-8 database:
+    // '#' removed, every control character and U+180E made a space (U+0000 is already gone: jsonbText), whitespace collapsed to one U+0020, trimmed,
+    // cut to 80 code points (as left() counts) and trimmed again. Every character those locales count as space is \s, \p{Cc} or U+180E (older ICU
+    // and glibc tables), so the only one left is U+0020, single and inside. What is sent is what is stored, and the
+    // empty check runs on it: a label empty here is no topic, so an answer of only such labels is bad output and never "no more topics", which would
+    // mark the set exhausted for good (Opus r16, Codex r17 #4, Codex r18 #2). Sanitized first: a NUL-only label is empty (Codex r15 #1)
+    const label = cutText(jsonbText(o.label).replace(/#/g, '').replace(/[\p{Cc}\u180E]/gu, ' ').replace(/\s+/g, ' ').trim(), 80).trim();
+    if (label === '') return [];
+    return [{ label, row_ids: strings(o.row_ids, 20), quote: typeof o.quote === 'string' ? cutText(o.quote, 400) : null, drafted: o.drafted === true }];
   });
 }
 
@@ -92,7 +126,7 @@ export function parseClarifyResponse(response: unknown): ClarifyOutcome {
     return { ok: false, code: 'bad_output', costUsd: cost };
   }
   const side = (k: 'side_a' | 'side_b') => strings((point[k] as { row_ids?: unknown } | undefined)?.row_ids, 20);
-  return { ok: true, costUsd: cost, topics, result: { decision: 'draft', statement: point.statement.trim(), cited: { a: side('side_a'), b: side('side_b') }, target: obj.target ?? null } };
+  return { ok: true, costUsd: cost, topics, result: { decision: 'draft', statement: point.statement.trim(), cited: { a: side('side_a'), b: side('side_b') }, target: targetOf(obj.target) } };
 }
 
 /** P1733: a "Show 5 more" answer is `{"topics": [...]}`; an empty array means no new topic. Anything else is bad output. */
@@ -100,5 +134,9 @@ export function parseTopicsMoreResponse(response: unknown): TopicsMoreOutcome {
   const reply = readReply(response);
   if ('code' in reply) return { ok: false, code: reply.code, costUsd: reply.cost };
   if (!Array.isArray(reply.obj.topics)) return { ok: false, code: 'bad_output', costUsd: reply.cost };
-  return { ok: true, topics: topicsOf(reply.obj.topics), costUsd: reply.cost };
+  const topics = topicsOf(reply.obj.topics);
+  // P1733 r12: entries that were all invalid (no label) are bad output, not "no more": storing nothing would mark the set exhausted for good. Entries
+  // whose row ids are all unusable are the handler's check, after topicsOnKeptRows (handler.ts)
+  if (reply.obj.topics.length > 0 && topics.length === 0) return { ok: false, code: 'bad_output', costUsd: reply.cost };
+  return { ok: true, topics, costUsd: reply.cost };
 }

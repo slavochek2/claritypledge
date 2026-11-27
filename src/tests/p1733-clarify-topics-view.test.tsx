@@ -13,6 +13,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 
 import { ClarifyDraftsView } from '@/app/pages/chat/ClarifyDrafts';
 import { getClarifyTopics } from '@/app/data/clarify-topics-service';
+import { TopicList } from '@/app/pages/chat/ClarifyTopics';
 import type { ClarifyTopicsControl } from '@/app/pages/chat/use-clarify-topics';
 import { CAPPED_TEXT, FAILED_TEXT, NO_MORE_TOPICS_TEXT, TOPIC_REFUSED_TEXT } from '@/app/pages/chat/clarify-copy';
 
@@ -95,6 +96,26 @@ describe('Other topics (N)', () => {
     expect(c.pick).toHaveBeenCalledWith('idle');
     fireEvent.click(screen.getByTestId('clarify-topic-retry'));
     expect(c.retry).toHaveBeenCalledWith('f');
+  });
+
+  it('tapping a drafted row scrolls to its draft card and picks nothing', () => {
+    const c = control(set([drafted, topic('done', { draftId: 'draft-c', draftState: 'done' }), topic('t2')]));
+    const card = document.createElement('div');
+    card.setAttribute('data-testid', 'clarify-draft-draft-c');
+    card.scrollIntoView = vi.fn();
+    document.body.appendChild(card);
+    try {
+      view(c);
+      open();
+      fireEvent.click(screen.getByTestId('clarify-topic-done'));
+      expect(card.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(c.pick).not.toHaveBeenCalled();
+      // control: an idle row picks
+      fireEvent.click(screen.getByTestId('clarify-topic-t2'));
+      expect(c.pick).toHaveBeenCalledWith('t2');
+    } finally {
+      card.remove();
+    }
   });
 
   it('a recording topic shows its minute; a topic with a quote shows it in curly quotes; else no anchor line', () => {
@@ -201,6 +222,66 @@ describe('refused press', () => {
     view(control(set([topic('t1'), topic('t2')])), [refused, later]);
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
     expect(toggle()).toHaveTextContent('Other topics');
+  });
+});
+
+describe('cap line vs the time the list was opened', () => {
+  const capped = (at: number) => control(set([drafted, topic('t1')]), { moreResult: 'capped', moreResultAt: at });
+  it('a list opened after the answer offers Show 5 more again and shows no cap line', () => {
+    view(capped(Date.now() - 60_000));
+    open();
+    expect(screen.getByTestId('clarify-topics-more')).toBeInTheDocument();
+    expect(screen.queryByTestId('clarify-topics-capped')).toBeNull();
+  });
+
+  it('an answer that came after the list was opened shows the cap line and hides the button', () => {
+    view(capped(Date.now() + 1_000));
+    open();
+    expect(screen.getByTestId('clarify-topics-capped')).toHaveTextContent(CAPPED_TEXT);
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+  });
+});
+
+describe('forced list and a fresh capped answer', () => {
+  const freshCapped = () => control(set([topic('t1'), topic('t2')], { pressDraftId: 'press' }), { moreResult: 'capped', moreResultAt: Date.now() + 1_000 });
+
+  it('TopicList forced: shows BOTH the cap line and Show 5 more', () => {
+    render(<TopicList set={freshCapped().set as ClarifyTopicSet} control={freshCapped()} name="Mirror" forced />);
+    expect(screen.getByTestId('clarify-topics-capped')).toHaveTextContent(CAPPED_TEXT);
+    expect(screen.getByTestId('clarify-topics-more')).toBeInTheDocument();
+  });
+
+  it('CONTROL: TopicList not forced: cap line shown, Show 5 more absent', () => {
+    render(<TopicList set={freshCapped().set as ClarifyTopicSet} control={freshCapped()} name="Mirror" />);
+    expect(screen.getByTestId('clarify-topics-capped')).toHaveTextContent(CAPPED_TEXT);
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+  });
+
+  it('through ClarifyDraftsView: a refused press with 2 topics and a fresh capped answer shows both', () => {
+    view(freshCapped(), [draft({ state: 'refused', point: null })]);
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(screen.getByTestId('clarify-topics-capped')).toBeInTheDocument();
+    expect(screen.getByTestId('clarify-topics-more')).toBeInTheDocument();
+  });
+});
+
+describe('refused press: forced list until a later draft is done', () => {
+  const refused = draft({ state: 'refused', point: null, suggestions: ['One'] });
+  const topics = () => control(set([topic('t1'), topic('t2')], { pressDraftId: 'press' }));
+  const later = (state: ClarifyDraft['state']) => draft({ id: 'later', state, point: state === 'done' ? { id: 'p2', statement: 'Later point', ownerPosition: null } : null, createdAt: '2026-11-10T11:00:00Z' });
+
+  for (const state of ['queued', 'running', 'refused', 'failed'] as const) {
+    it(`stays open with no toggle while the later draft is ${state}`, () => {
+      view(topics(), [refused, later(state)]);
+      expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+      expect(toggle()).toBeNull();
+    });
+  }
+
+  it('CONTROL: a later draft that is done moves the list to the toggle', () => {
+    view(topics(), [refused, later('done')]);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    expect(toggle()).toBeInTheDocument();
   });
 });
 

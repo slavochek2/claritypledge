@@ -15,14 +15,15 @@ const ROW_BASE = 'flex min-h-11 w-full min-w-0 items-start justify-between gap-2
 const OUTLINE_BLUE = 'h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700';
 
 function RowText({ topic, fresh, muted }: { topic: MockTopic; fresh: boolean; muted: boolean }) {
-  const anchorClass = topic.anchor.kind === 'quote' ? 'line-clamp-2 italic' : '';
+  // line-clamp sets its own display: `block` next to it would override it and the quote would run on
+  const anchorClass = topic.anchor.kind === 'quote' ? 'line-clamp-2 italic' : 'block';
   return (
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className={`break-words text-sm font-medium ${muted ? 'text-muted-foreground' : 'text-foreground'}`}>{topic.label}</span>
         {fresh && <span className="rounded-full border border-blue-300 px-1.5 text-[11px] text-blue-700">New</span>}
       </span>
-      <span className={`block break-words text-xs text-muted-foreground ${anchorClass}`}>{anchorText(topic.anchor)}</span>
+      <span className={`break-words text-xs text-muted-foreground ${anchorClass}`}>{anchorText(topic.anchor)}</span>
     </span>
   );
 }

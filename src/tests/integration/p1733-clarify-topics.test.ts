@@ -9,6 +9,7 @@ import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { createTestUser, deleteTestUsers, TEST_PASSWORD, type TestUser } from '../../../e2e/helpers/test-user';
+import { topicsOf as parseTopics } from '../../../supabase/functions/clarify-draft/clarify-parse';
 
 type Row = Record<string, any>;
 const URL_ = process.env.VITE_SUPABASE_URL!;
@@ -130,6 +131,26 @@ async function pressRec(who: Who, roomId: string) {
   return { draft: s.draft_id as string, root: s.thread_root_id as string, run, reused: s.reused as boolean };
 }
 const topicsOf = async (who: Who, root: string): Promise<Row[]> => ok(who.c, 'get_clarify_topics', { p_thread_root: root });
+/** every stored set of a thread, oldest first, read from the tables (the owner read hides all but the newest press's set), shaped like topicsOf rows */
+async function storedSets(root: string): Promise<Row[]> {
+  const { data: sets, error } = await admin.from('clarify_topic_sets').select('*').eq('thread_root_id', root).order('created_at', { ascending: true });
+  if (error) throw new Error(`storedSets: ${error.message}`);
+  const out: Row[] = [];
+  for (const s of sets ?? []) {
+    const { data: topics, error: te } = await admin.from('clarify_topics').select('*').eq('set_id', s.id).order('position', { ascending: true });
+    if (te) throw new Error(`storedSets topics: ${te.message}`);
+    out.push({ ...s, topics: topics ?? [] });
+  }
+  return out;
+}
+/** the draft row's point exists in points */
+async function expectPointOf(draftId: string) {
+  const d = await draftRow(draftId);
+  expect(d.point_id, 'the press draft has a point').toBeTruthy();
+  const p = await admin.from('points').select('id').eq('id', d.point_id).maybeSingle();
+  expect(p.error).toBeNull();
+  expect(p.data?.id, 'a points row exists for the draft point').toBe(d.point_id);
+}
 
 /** a "Show 5 more" run through the worker functions; returns what each step answered and the spend row right after the settle */
 async function moreRun(who: Who, set: string, topics: any, usd: number | null = 0.01) {
@@ -411,9 +432,14 @@ describe('P1733 clarify topics', () => {
       expect(p.root).toBe(recRoot);
       expect(idsOf(p.run)).toContain(newLine);
       await completeRun(p.draft, [newLine], [{ label: 'The new line', row_ids: [newLine] }, { label: 'Hiring harm, restated', row_ids: [L[1]!, L[2]!] }]);
-      const sets = await topicsOf(a, recRoot);
-      expect(sets).toHaveLength(2);
-      const [oldSet, newSet] = sets;
+      const shown = await topicsOf(a, recRoot);
+      expect(shown, 'the owner read returns only the newest press set').toHaveLength(1);
+      expect(shown[0].press_draft_id).toBe(p.draft);
+      const stored = await storedSets(recRoot);
+      expect(stored).toHaveLength(2);
+      const oldSet = stored[0]!;
+      const newSet = shown[0];
+      expect(oldSet.press_draft_id).not.toBe(p.draft);
       expect(oldSet.created_at <= newSet.created_at).toBe(true);
       const oldRead = (await setRow(oldSet.id)).read_ids as string[];
       const newRead = (await setRow(newSet.id)).read_ids as string[];
@@ -456,9 +482,192 @@ describe('P1733 clarify topics', () => {
       const p2 = await pressRec(a, rm3.id);
       await completeRun(p2.draft, [l2], [{ label: 'Late again', row_ids: [l2] }], idsOf(p2.run));
       const sets = await topicsOf(a, p1.root);
-      expect(sets).toHaveLength(2);
-      expect(sets[1].partial_minutes).toBeNull();
-      expect(sets[1].partial_messages).toBeNull();
+      expect(sets, 'only the newest press set is returned').toHaveLength(1);
+      expect(sets[0].press_draft_id).toBe(p2.draft);
+      expect(sets[0].partial_minutes).toBeNull();
+      expect(sets[0].partial_messages).toBeNull();
+      const stored = await storedSets(p1.root);
+      expect(stored, 'the older set still exists').toHaveLength(2);
+      expect(stored[0]!.id).toBe(s1.id);
+      expect(stored[0]!.partial_minutes).toBe(4);
+      await settle(a);
+    });
+
+    it('18. a newer recording press hides the older press\'s list, also while it runs and when it found no topics', async () => {
+      const g18 = await mk('G18');
+      const conv18 = await dm(a, g18);
+      const rm18 = await room(conv18, [a, g18]);
+      const base = Date.now() - 20 * 60_000;
+      const m0 = await lineAt(rm18.id, rm18.seat[g18.id]!, 'first line of eighteen', base);
+      const m1 = await lineAt(rm18.id, rm18.seat[a.id]!, 'second line of eighteen', base + 2 * 60_000);
+      const p1 = await pressRec(a, rm18.id);
+      await completeRun(p1.draft, [m1], [{ label: 'First', row_ids: [m0] }, { label: 'Second', row_ids: [m1] }]);
+      const first = await topicsOf(a, p1.root);
+      expect(first, 'control: one press, its set is returned').toHaveLength(1);
+      expect(first[0].press_draft_id).toBe(p1.draft);
+      await lineAt(rm18.id, rm18.seat[g18.id]!, 'third line of eighteen', base + 4 * 60_000);
+      await settle(a);
+      const s2 = await ok(a.c, 'clarify_start_recording', { p_room: rm18.id });
+      expect(s2.status).toBe('started');
+      expect(s2.thread_root_id).toBe(p1.root);
+      const run2 = await beginRun(s2.draft_id);
+      expect(run2.status).toBe('run');
+      expect(await topicsOf(a, p1.root), 'press 2 is running: the older list is hidden').toEqual([]);
+      await completeRun(s2.draft_id, [m1], null);
+      expect(await topicsOf(a, p1.root), 'press 2 found no topics: still hidden').toEqual([]);
+      const stored = await storedSets(p1.root);
+      expect(stored, 'hidden, not deleted').toHaveLength(1);
+      expect(stored[0]!.id).toBe(first[0].id);
+      await settle(a);
+    });
+
+    it('19. a set whose press card was deleted is still returned until a newer press exists, then hidden (round 11)', async () => {
+      const g19 = await mk('G19');
+      const conv19 = await dm(a, g19);
+      const rm19 = await room(conv19, [a, g19]);
+      const base = Date.now() - 20 * 60_000;
+      const m0 = await lineAt(rm19.id, rm19.seat[g19.id]!, 'first line of nineteen', base);
+      const m1 = await lineAt(rm19.id, rm19.seat[a.id]!, 'second line of nineteen', base + 2 * 60_000);
+      const p1 = await pressRec(a, rm19.id);
+      await completeRun(p1.draft, [m1], [{ label: 'First', row_ids: [m0] }, { label: 'Second', row_ids: [m1] }]);
+      const s1 = (await topicsOf(a, p1.root))[0];
+      expect(s1.topics.length, 'S1 has at least 2 topics').toBeGreaterThanOrEqual(2);
+      const del = await ok(a.c, 'clarify_draft_delete', { p_draft: p1.draft });
+      expect(del.status, 'the owner deleted the finished, unpublished press card').toBe('ok');
+      const stored = await storedSets(p1.root);
+      expect(stored, 'S1 stays stored').toHaveLength(1);
+      expect(stored[0]!.id).toBe(s1.id);
+      expect(stored[0]!.press_draft_id, 'the foreign key set the press pointer to null').toBeNull();
+      const before = await topicsOf(a, p1.root);
+      expect(before.map((s) => s.id), 'control: no newer press yet, S1 is still returned').toEqual([s1.id]);
+      await lineAt(rm19.id, rm19.seat[g19.id]!, 'third line of nineteen', base + 4 * 60_000);
+      await settle(a);
+      const s2 = await ok(a.c, 'clarify_start_recording', { p_room: rm19.id });
+      expect(s2.status).toBe('started');
+      expect(s2.thread_root_id).toBe(p1.root);
+      const run2 = await beginRun(s2.draft_id);
+      expect(run2.status).toBe('run');
+      const after = await topicsOf(a, p1.root);
+      expect(after.map((s) => s.id), 'a newer press exists: the card-less S1 is hidden').not.toContain(s1.id);
+      expect((await storedSets(p1.root)).map((s) => s.id), 'hidden, not deleted').toContain(s1.id);
+      await completeRun(s2.draft_id, [m1], null);
+      await settle(a);
+    });
+
+    it('20. with both press cards deleted, only the newer set is returned (round 12)', async () => {
+      const g20 = await mk('G20');
+      const conv20 = await dm(a, g20);
+      const rm20 = await room(conv20, [a, g20]);
+      const base = Date.now() - 20 * 60_000;
+      const m0 = await lineAt(rm20.id, rm20.seat[g20.id]!, 'first line of twenty', base);
+      const m1 = await lineAt(rm20.id, rm20.seat[a.id]!, 'second line of twenty', base + 2 * 60_000);
+      const p1 = await pressRec(a, rm20.id);
+      await completeRun(p1.draft, [m1], [{ label: 'First', row_ids: [m0] }, { label: 'Second', row_ids: [m1] }]);
+      const s1 = (await topicsOf(a, p1.root))[0];
+      await lineAt(rm20.id, rm20.seat[g20.id]!, 'third line of twenty', base + 4 * 60_000);
+      const m3 = await lineAt(rm20.id, rm20.seat[a.id]!, 'fourth line of twenty', base + 6 * 60_000);
+      await settle(a);
+      const p2 = await pressRec(a, rm20.id);
+      expect(p2.root, 'the second press is in the same thread').toBe(p1.root);
+      await completeRun(p2.draft, [m3], [{ label: 'Third', row_ids: [m3] }, { label: 'Fourth', row_ids: [m1, m3] }]);
+      const stored = await storedSets(p1.root);
+      expect(stored, 'both sets are stored').toHaveLength(2);
+      const s2 = stored.find((s) => s.id !== s1.id)!;
+      // control: before any delete, only the newer press's set is returned
+      expect((await topicsOf(a, p1.root)).map((s) => s.id), 'control: before deleting, only S2').toEqual([s2.id]);
+      await settle(a);
+      const del1 = await ok(a.c, 'clarify_draft_delete', { p_draft: p1.draft });
+      expect(del1.status).toBe('ok');
+      expect((await topicsOf(a, p1.root)).map((s) => s.id), 'P1 card deleted: still only S2').toEqual([s2.id]);
+      const del2 = await ok(a.c, 'clarify_draft_delete', { p_draft: p2.draft });
+      expect(del2.status).toBe('ok');
+      expect((await storedSets(p1.root)).map((s) => s.id).sort(), 'both sets stay stored').toEqual([s1.id, s2.id].sort());
+      expect((await storedSets(p1.root)).every((s) => s.press_draft_id === null), 'both press pointers are null').toBe(true);
+      expect((await topicsOf(a, p1.root)).map((s) => s.id), 'both cards deleted: only the newer set is returned').toEqual([s2.id]);
+    });
+
+    it('21. a retried older press does not replace the newer press\'s list (round 13)', async () => {
+      const g21 = await mk('G21');
+      const conv21 = await dm(a, g21);
+      const rm21 = await room(conv21, [a, g21]);
+      const base = Date.now() - 20 * 60_000;
+      const m0 = await lineAt(rm21.id, rm21.seat[g21.id]!, 'first line of twentyone', base);
+      const m1 = await lineAt(rm21.id, rm21.seat[a.id]!, 'second line of twentyone', base + 2 * 60_000);
+      const p1 = await pressRec(a, rm21.id);
+      await failRun(p1.draft); // P1 fails, so a newer press is allowed
+      expect((await draftRow(p1.draft)).state).toBe('failed');
+      await lineAt(rm21.id, rm21.seat[g21.id]!, 'third line of twentyone', base + 4 * 60_000);
+      const m3 = await lineAt(rm21.id, rm21.seat[a.id]!, 'fourth line of twentyone', base + 6 * 60_000);
+      const p2 = await pressRec(a, rm21.id);
+      expect(p2.root, 'same thread').toBe(p1.root);
+      await completeRun(p2.draft, [m3], [{ label: 'Third', row_ids: [m3] }, { label: 'Fourth', row_ids: [m1, m3] }]);
+      const s2 = (await storedSets(p1.root)).find((s) => s.press_draft_id === p2.draft)!;
+      expect(s2, 'S2 is stored').toBeTruthy();
+      expect((await topicsOf(a, p1.root)).map((s) => s.id), 'control: before the retry only S2').toEqual([s2.id]);
+      // retry the older press (the owner, through the client RPC) and complete it: its set is stored after S2
+      await settle(a);
+      const re = await ok(a.c, 'clarify_retry', { p_draft: p1.draft });
+      expect(re.status).toBe('started');
+      const run1 = await beginRun(p1.draft);
+      expect(run1.status).toBe('run');
+      await completeRun(p1.draft, [m1], [{ label: 'First', row_ids: [m0] }, { label: 'Second', row_ids: [m1] }]);
+      const s1 = (await storedSets(p1.root)).find((s) => s.press_draft_id === p1.draft)!;
+      expect(s1, 'S1 is stored').toBeTruthy();
+      expect(Date.parse(s1.created_at), 'S1 was stored later than S2').toBeGreaterThan(Date.parse(s2.created_at));
+      const p1Row = await draftRow(p1.draft);
+      expect((await setRow(s1.id)).press_created_at, 'S1 carries its press\'s created_at').toBe(p1Row.created_at);
+      expect((await topicsOf(a, p1.root)).map((s) => s.id), 'the retried older press does not replace the newer list').toEqual([s2.id]);
+      const del = await ok(a.c, 'clarify_draft_delete', { p_draft: p1.draft });
+      expect(del.status).toBe('ok');
+      expect((await topicsOf(a, p1.root)).map((s) => s.id), 'P1 card deleted: still only S2').toEqual([s2.id]);
+      expect((await setRow(s1.id)).press_created_at, 'the copied value survives the card').toBe(p1Row.created_at);
+    });
+
+    it('22. "Show 5 more" on a superseded set answers gone and reserves nothing (round 14)', async () => {
+      const g22 = await mk('G22');
+      const conv22 = await dm(a, g22);
+      const rm22 = await room(conv22, [a, g22]);
+      const base = Date.now() - 20 * 60_000;
+      const m0 = await lineAt(rm22.id, rm22.seat[g22.id]!, 'first line of twentytwo', base);
+      const m1 = await lineAt(rm22.id, rm22.seat[a.id]!, 'second line of twentytwo', base + 2 * 60_000);
+      const p1 = await pressRec(a, rm22.id);
+      await completeRun(p1.draft, [m1], [{ label: 'First', row_ids: [m0] }, { label: 'Second', row_ids: [m1] }]);
+      const s1 = (await topicsOf(a, p1.root))[0];
+      const spendCount = async () => (await admin.from('mirror_ai_spend').select('id').eq('owner_id', a.id).eq('bucket', 'canvas')).data!.length;
+      // control: S1 is the newest set, so "Show 5 more" is not gone (a run is begun, then failed so nothing stays running)
+      const ctl = await moreRun(a, s1.id, [{ label: 'Extra one', row_ids: [m0, m1] }]);
+      expect(ctl.begin.status, 'control: the newest set begins a run').toBe('run');
+      await settle(a);
+      // a newer press exists (running): S1 is superseded
+      await lineAt(rm22.id, rm22.seat[g22.id]!, 'third line of twentytwo', base + 4 * 60_000);
+      const m3 = await lineAt(rm22.id, rm22.seat[a.id]!, 'fourth line of twentytwo', base + 6 * 60_000);
+      const p2 = await pressRec(a, rm22.id);
+      expect(p2.root).toBe(p1.root);
+      const spendBefore = await spendCount();
+      const runsBefore = (await setRow(s1.id)).more_runs;
+      const g1 = await ok(A, '_clarify_more_begin', { p_set: s1.id, p_owner: a.id });
+      expect(g1.status, 'a newer press (running) supersedes S1').toBe('gone');
+      expect(await spendCount(), 'nothing reserved').toBe(spendBefore);
+      expect((await setRow(s1.id)).more_runs, 'more_runs unchanged').toBe(runsBefore);
+      expect((await setRow(s1.id)).more_state, 'S1 not running').not.toBe('running');
+      // P2 completes with topics: S2 is the newest set; S1 stays gone and S2 is not
+      await completeRun(p2.draft, [m3], [{ label: 'Third', row_ids: [m3] }, { label: 'Fourth', row_ids: [m1, m3] }]);
+      const s2 = (await storedSets(p1.root)).find((s) => s.press_draft_id === p2.draft)!;
+      expect(s2).toBeTruthy();
+      await settle(a);
+      const spend2 = await spendCount();
+      const g2 = await ok(A, '_clarify_more_begin', { p_set: s1.id, p_owner: a.id });
+      expect(g2.status, 'a newer set supersedes S1').toBe('gone');
+      expect(await spendCount()).toBe(spend2);
+      // only a newer set exists, its press card deleted: still gone for S1
+      expect((await ok(a.c, 'clarify_draft_delete', { p_draft: p2.draft })).status).toBe('ok');
+      const g3 = await ok(A, '_clarify_more_begin', { p_set: s1.id, p_owner: a.id });
+      expect(g3.status, 'the newer set outlives its card').toBe('gone');
+      expect(await spendCount()).toBe(spend2);
+      expect((await setRow(s1.id)).more_runs).toBe(runsBefore);
+      // control: the newest set (S2, card deleted) is not gone
+      const c2 = await moreRun(a, s2.id, [{ label: 'Extra', row_ids: [m1] }]);
+      expect(c2.begin.status, 'control: the newest set begins a run').toBe('run');
       await settle(a);
     });
   });
@@ -703,6 +912,37 @@ describe('P1733 clarify topics', () => {
     await settle(o);
   });
 
+  it('23. a label the parser sends is stored unchanged: the server rule leaves it as it is under this database\'s locale (Codex r17 #4, r18 #2)', async () => {
+    const o = await mk('O16');
+    const q = await mk('Q16');
+    const cv = await dm(o, q);
+    const first = await ok(q.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} label parity 0`, p_client_id: randomUUID() });
+    for (let i = 1; i < 7; i += 1) await ok(o.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} label parity ${i}`, p_client_id: randomUUID() });
+    const p = await pressMsg(o, first.id);
+    const ids = idsOf(p.run);
+    expect(ids.length, 'one row per raw label').toBeGreaterThanOrEqual(7);
+    const raw = [
+      'Price\u0007terms',
+      '\u0085'.repeat(200) + 'Pricing',
+      'Tab\u180eand\u00a0nbsp\u2003em\ufeffzw',
+      'x'.repeat(79) + '\u0085Y',
+      ' \u3000Lead and trail\u2029 ',
+      'Emoji \u{1F600} ' + '\u00e9'.repeat(80),
+      'a\u001f\u001cb\u202fc\u1680d',
+    ];
+    const sent = parseTopics(raw.map((label, i) => ({ label, row_ids: [ids[i]!], drafted: false })));
+    expect(sent, 'every raw label has text, so the parser keeps all of them').toHaveLength(raw.length);
+    // a run stores at most 5 topics: the press takes the first 5, one "Show 5 more" run the rest
+    const done = await completeRun(p.draft, [ids[0]!], sent.slice(0, 5));
+    expect(done.status).toBe('done');
+    const setId16 = (await topicsOf(o, p.root))[0].id as string;
+    const more = await moreRun(o, setId16, sent.slice(5));
+    expect(more.done).toMatchObject({ status: 'done', added: 2 });
+    const stored = (await topicsOf(o, p.root))[0].topics.map((t: Row) => t.label);
+    expect(stored, 'stored exactly as sent').toEqual(sent.map((t) => t.label));
+    await settle(o);
+  });
+
   it('9. reload: topics persist across separate sign-ins and match the stored rows', async () => {
     const c1 = await signIn(a.u);
     const c2 = await signIn(a.u);
@@ -718,5 +958,109 @@ describe('P1733 clarify topics', () => {
     // control: a different user's fresh sign-in still reads nothing
     expect(await ok(await signIn(b.u), 'get_clarify_topics', { p_thread_root: root })).toEqual([]);
     expect(readIds.length).toBeGreaterThan(0);
+  });
+
+  describe('long text and short text', () => {
+    let org: string | undefined;
+    afterAll(async () => {
+      if (org) {
+        const { error } = await admin.from('organization').delete().eq('id', org);
+        if (error) throw new Error(`cleanup organization: ${error.message}`);
+      }
+    });
+
+    it('16. a long pasted text in a group chat: three topics on one row, quote anchors kept, a pick carries label and quote', async () => {
+      const o = await admin.from('organization').insert({ slug: `p1733g-${RUN}`, name: `${TAG} org` }).select('id').single();
+      if (o.error) throw new Error(`fixture org: ${o.error.message}`);
+      org = o.data.id as string;
+      const old = new Date(Date.now() - 3_600_000).toISOString();
+      for (const who of [a, b]) {
+        const m = await admin.from('membership').insert({ org_id: org, user_id: who.id, accepted_at: old });
+        if (m.error) throw new Error(`fixture membership: ${m.error.message}`);
+      }
+      const g = await admin.from('chat_conversations').insert({ kind: 'group', org_id: org }).select('id').single();
+      if (g.error) throw new Error(`fixture group chat: ${g.error.message}`);
+      const gconv = g.data.id as string;
+      const Q1 = 'The launch date slips unless we cut scope now.';
+      const Q2 = 'Support has no capacity for a second queue.';
+      const Q3 = 'Finance wants the refund policy settled first.';
+      const long = await ok(a.c, 'send_chat_message', { p_conversation: gconv, p_body: `${TAG} ${Q1} ${Q2} ${Q3}`, p_client_id: randomUUID() });
+      const p = await pressMsg(a, long.id);
+      const rLong = rowBy(p.run, 'launch date slips');
+      const done = await completeRun(p.draft, [rLong], [
+        { label: 'Launch scope', row_ids: [rLong], quote: Q1, drafted: true },
+        { label: 'Support capacity', row_ids: [rLong], quote: Q2 },
+        { label: 'Refund policy', row_ids: [rLong], quote: Q3 },
+      ]);
+      expect(done.status).toBe('done');
+      const sets = await topicsOf(a, p.root);
+      expect(sets).toHaveLength(1);
+      const s = sets[0];
+      expect(s.press_draft_id).toBe(p.draft);
+      await expectPointOf(p.draft);
+      // the group peer is a member of the chat but not the owner: reads nothing, picks nothing
+      expect(await topicsOf(b, p.root)).toEqual([]);
+      const bPick = await rpc(b.c, 'clarify_topic_pick', { p_topic: topicByLabel(s, 'Refund policy').id });
+      expect(bPick.error, 'a non-owner pick is refused').not.toBeNull();
+      expect(bPick.error.code).toBe('42501');
+      expect(s.topics).toHaveLength(3);
+      expect(topicByLabel(s, 'Launch scope').quote).toBe(Q1);
+      expect(topicByLabel(s, 'Support capacity').quote).toBe(Q2);
+      expect(topicByLabel(s, 'Refund policy').quote).toBe(Q3);
+      expect(s.topics.filter((t: Row) => t.draft_id !== s.press_draft_id), 'the topics other than the drafted one').toHaveLength(2);
+      expect(topicByLabel(s, 'Launch scope').draft_id).toBe(p.draft);
+      const pick = await ok(a.c, 'clarify_topic_pick', { p_topic: topicByLabel(s, 'Refund policy').id });
+      expect(pick.status).toBe('started');
+      const run = await beginRun(pick.draft_id);
+      expect(run.status).toBe('run');
+      expect(run.picked_topic).toEqual({ label: 'Refund policy', quote: Q3 });
+      expect(run.focus_ids).toEqual([rLong]);
+      await failRun(pick.draft_id);
+      await settle(a);
+      // control: a quote that is not in the row verbatim is stored as null
+      const p2 = await pressMsg(a, long.id);
+      await completeRun(p2.draft, [rowBy(p2.run, 'launch date slips')], [
+        { label: 'Launch scope', row_ids: [rLong], quote: Q1, drafted: true }, // a real quote, so the nulled one below is not a same-rows-same-quote duplicate
+        { label: 'Invented quote', row_ids: [rLong], quote: 'Finance wants the refund policy settled LAST.' },
+      ]);
+      const s2 = (await topicsOf(a, p2.root)).find((x: Row) => x.press_draft_id === p2.draft) as Row;
+      expect(s2, 'control: the second press has its own set').toBeTruthy();
+      expect(topicByLabel(s2, 'Invented quote').quote).toBeNull();
+      await settle(a);
+    });
+
+    it('17. a short single message drafts a point; no topics or only the drafted one leaves nothing to list', async () => {
+      // no topics at all: the draft completes, no set is stored
+      const p = await pressMsg(a, msgs[3]!.id);
+      const done = await completeRun(p.draft, [rowBy(p.run, 'who decides')], null);
+      expect(done.status, 'it still drafts a point').toBe('done');
+      expect((await draftRow(p.draft)).state).toBe('done');
+      await expectPointOf(p.draft);
+      expect(await topicsOf(a, p.root), 'no topics: no set').toEqual([]);
+      await settle(a);
+      // only the drafted topic: the set is stored, with zero non-drafted topics (the UI hides the control at N = 0)
+      const q = await pressMsg(a, msgs[3]!.id);
+      const done2 = await completeRun(q.draft, [rowBy(q.run, 'who decides')], [{ label: 'Who decides', row_ids: [rowBy(q.run, 'who decides')], drafted: true }]);
+      expect(done2.status).toBe('done');
+      expect((await draftRow(q.draft)).state).toBe('done');
+      await expectPointOf(q.draft);
+      const sets = (await topicsOf(a, q.root)).filter((x: Row) => x.press_draft_id === q.draft);
+      expect(sets, 'the press has its one set').toHaveLength(1);
+      expect(sets[0].topics, 'the set holds only the drafted topic').toHaveLength(1);
+      expect(sets[0].topics.filter((t: Row) => t.draft_id !== sets[0].press_draft_id), 'zero non-drafted topics').toHaveLength(0);
+      await settle(a);
+      // a one-message conversation: the press reads exactly that message; an empty topics array stores no set
+      const e = await mk('E');
+      const f = await mk('F');
+      const cEF = await dm(e, f);
+      const only = await ok(e.c, 'send_chat_message', { p_conversation: cEF, p_body: `${TAG} The only message in this chat.`, p_client_id: randomUUID() });
+      const r = await pressMsg(e, only.id);
+      expect(idsOf(r.run)).toEqual([only.id]);
+      const done3 = await completeRun(r.draft, [only.id], []);
+      expect(done3.status).toBe('done');
+      await expectPointOf(r.draft);
+      expect(await topicsOf(e, r.root), 'an empty topics array: no set').toEqual([]);
+      await settle(e);
+    });
   });
 });

@@ -3,7 +3,7 @@
  * @description P1733: the "Other topics (N)" link and the open topic list under a Clarify press (founder-picked layout B). Labels and quotes are model
  * text: drawn as plain React text only.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { ClarifyTopic, ClarifyTopicSet } from '@/app/data/clarify-topics-service';
@@ -111,13 +111,16 @@ function partialLine(set: ClarifyTopicSet): string | null {
   return null;
 }
 
-function Footer({ set, control, name }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string }) {
+function Footer({ set, control, name, forced }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string; forced: boolean }) {
   const partial = partialLine(set);
   const working = control.more === 'loading' || set.moreState === 'running';
-  // the cap line answers the press that met the cap; a set stored as capped offers the press again later (the cap is daily; pressing while still capped
-  // costs no model call), so a capped set never loses its control for good
-  const capped = control.moreResult === 'capped';
-  const canMore = !working && !capped && set.moreRuns < 3 && (set.moreState === 'idle' || set.moreState === 'failed' || set.moreState === 'capped');
+  // the cap line answers the press that met the cap, while the list it was pressed in stays open. A set stored as capped, or a list opened after the
+  // answer came, offers the press again (the cap is daily), so a capped set never loses its control for good. Pressing while still capped by this app's
+  // own daily cap makes no model call; a provider cap (429) is one refused call, charged nothing, and counts against the same daily cap.
+  const [openedAt] = useState(() => Date.now());
+  const capped = control.moreResult === 'capped' && (control.moreResultAt === undefined || control.moreResultAt >= openedAt);
+  // a list shown open with no toggle (a refused press) cannot be closed and reopened, so there the cap line keeps the button under it
+  const canMore = !working && !(capped && !forced) && set.moreRuns < 3 && (set.moreState === 'idle' || set.moreState === 'failed' || set.moreState === 'capped');
   return (
     <div className="space-y-2 px-3 py-2">
       {partial && <p className="text-xs text-muted-foreground" data-testid="clarify-topics-partial">{partial}</p>}
@@ -130,7 +133,7 @@ function Footer({ set, control, name }: { set: ClarifyTopicSet; control: Clarify
 }
 
 /** The open list: every topic of the newest set except the one the press drafted. */
-export function TopicList({ set, control, name }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string }) {
+export function TopicList({ set, control, name, forced = false }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string; forced?: boolean }) {
   return (
     <div className="px-3 pt-2">
       <div id={listId(set.id)} data-testid={LIST_TESTID} className="rounded-lg border border-border bg-card">
@@ -138,7 +141,7 @@ export function TopicList({ set, control, name }: { set: ClarifyTopicSet; contro
         <div className="divide-y divide-border">
           {otherTopics(set).map((t) => <TopicRow key={t.id} topic={t} scope={set.scope} control={control} />)}
         </div>
-        <div className="border-t border-border"><Footer set={set} control={control} name={name} /></div>
+        <div className="border-t border-border"><Footer set={set} control={control} name={name} forced={forced} /></div>
       </div>
     </div>
   );

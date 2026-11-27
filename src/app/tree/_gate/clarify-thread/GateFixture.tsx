@@ -2,8 +2,11 @@
  * P955 gate fixture (P1631): the Clarify thread's drafts in each state the server can put them in. PERMANENT RENDER SUBSTRATE, never pruned.
  * Obviously fake data only. Renders the real ClarifyDraftsView (no network).
  * ?phase=loading | thinking | draft | draft-cited | refused | failed | capped | load-failed | two-drafts | refined
- *   | topics | topics-long | topics-drafted | topics-partial | topics-working | topics-no-more | topics-capped | topics-cap-reached
+ *   | topics | topics-long | topics-drafted | topics-partial | topics-working | topics-no-more | topics-capped | topics-cap-reached | topics-rows
+ *   | topics-refused-press | topics-refused-pick
  * The topics-* phases are a finished press with the "Other topics (N)" link; the list starts closed, tap the link to open it.
+ * topics-refused-press is the exception: a refused press with 2+ topics shows its list open, with no link.
+ * topics-refused-pick is that refused press after a pick: a later draft is queued, so the list stays open with no link.
  */
 import { useSearchParams } from 'react-router-dom';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
@@ -54,7 +57,8 @@ const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?
     })),
   },
   'topics-drafted': {
-    drafts: [DONE],
+    // draft-id-9 is mounted as a done card, so the drafted row's Open has a card to scroll to
+    drafts: [DONE, base('draft-id-9', { point: { ...POINT, id: 'point-id-3456' } })],
     topics: control(topicSet({
       topics: [topic(1, { draftId: 'draft-id-9', draftState: 'done' }), topic(2, { draftId: 'draft-id-10', draftState: 'refused' }), topic(3)],
     })),
@@ -67,6 +71,29 @@ const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?
   'topics-no-more': { drafts: [DONE], topics: control(topicSet({ moreState: 'exhausted' })) },
   'topics-capped': { drafts: [DONE], topics: control(topicSet(), { moreResult: 'capped' }) },
   'topics-cap-reached': { drafts: [DONE], topics: control(topicSet({ moreRuns: 3 })) },
+  // the in-flight and failed row states: drafting (queued, running), capped, failed (with its Retry); drafted and refused rows are in topics-drafted
+  'topics-rows': {
+    drafts: [DONE],
+    topics: control(topicSet({
+      topics: [
+        topic(1, { draftId: 'draft-id-11', draftState: 'queued' }), topic(2, { draftId: 'draft-id-12', draftState: 'running' }),
+        topic(3, { draftId: 'draft-id-13', draftState: 'capped' }), topic(4, { draftId: 'draft-id-14', draftState: 'failed' }), topic(5),
+      ],
+    })),
+  },
+  // the press itself was refused and found at least 2 topics: the list shows open under the refusal, with no link
+  'topics-refused-press': {
+    drafts: [base('draft-id-1', { state: 'refused', suggestions: ['Example suggestion one', 'Example suggestion two', 'Example suggestion three'] })],
+    topics: control(topicSet()),
+  },
+  // the refused press's pick is drafting (a later draft is queued): the list stays open, so the picked row's state is visible
+  'topics-refused-pick': {
+    drafts: [
+      base('draft-id-1', { state: 'refused', suggestions: ['Example suggestion one', 'Example suggestion two', 'Example suggestion three'] }),
+      base('draft-id-15', { state: 'queued', createdAt: '2026-01-01T01:00:00Z' }),
+    ],
+    topics: control(topicSet({ topics: [topic(1), topic(2, { draftId: 'draft-id-15', draftState: 'queued' }), topic(3)] })),
+  },
 };
 
 const ACTIONS = { onPick: noop, onRetry: noop, onAnother: noop, onChanged: noop };

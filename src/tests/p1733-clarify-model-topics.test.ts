@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { handleClarifyDraft, type ClarifyDeps } from '../../supabase/functions/clarify-draft/handler';
+import { cutText, jsonbSafe } from '../../supabase/functions/clarify-draft/clarify-parse';
 import { buildClarifyRequest, clarifyStub, parseClarifyResponse, parseTopicsMoreResponse, topicsOf, topicsOnKeptRows, type ClarifyRun } from '../../supabase/functions/clarify-draft/clarify-model';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -84,11 +85,11 @@ describe('P1733 request', () => {
 });
 
 describe('P1733 parse', () => {
-  it('topics are bounded, not validated: 20 entries, label 200, quote 400, row ids 20; non-objects and label-less entries dropped', () => {
+  it('topics are bounded, not validated: 20 entries, label 80 (what the server stores), quote 400, row ids 20; non-objects and label-less entries dropped', () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ label: `t${i}`, row_ids: [R1] }));
     expect(topicsOf(many)).toHaveLength(20);
     const [t] = topicsOf([{ label: 'L'.repeat(300), row_ids: Array.from({ length: 30 }, (_, i) => `id${i}`), quote: 'q'.repeat(500), drafted: true }]);
-    expect(t!.label).toHaveLength(200);
+    expect(t!.label).toHaveLength(80);
     expect(t!.row_ids).toHaveLength(20);
     expect(t!.quote).toHaveLength(400);
     expect(t!.drafted).toBe(true);
@@ -110,6 +111,23 @@ describe('P1733 parse', () => {
     expect(parseTopicsMoreResponse(gem({ decision: 'draft' }))).toMatchObject({ ok: false, code: 'bad_output' });
     expect(parseTopicsMoreResponse({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'not json' }] } }] })).toMatchObject({ ok: false, code: 'bad_output' });
     expect(parseTopicsMoreResponse({ promptFeedback: { blockReason: 'SAFETY' } })).toMatchObject({ ok: false, code: 'blocked' });
+  });
+  it('"Show 5 more": a non-empty list whose every entry is invalid is bad output with its cost; an empty list stays ok (control)', () => {
+    const bad = parseTopicsMoreResponse(gem({ topics: [{ row_ids: ['r1'] }] }));
+    expect(bad).toMatchObject({ ok: false, code: 'bad_output' });
+    expect(typeof (bad as { costUsd: unknown }).costUsd).toBe('number');
+    expect(parseTopicsMoreResponse(gem({ topics: [null, 'x', { label: 3 }] }))).toMatchObject({ ok: false, code: 'bad_output' });
+    expect(parseTopicsMoreResponse(gem({ topics: [{ row_ids: ['r1'] }, { label: 'ok', row_ids: ['r1'] }] }))).toMatchObject({ ok: true, topics: [{ label: 'ok' }] });
+    expect(parseTopicsMoreResponse(gem({ topics: [] }))).toMatchObject({ ok: true, topics: [] });
+  });
+  it('labels are normalised like the server: "#" removed, whitespace collapsed, trimmed; a label empty after that is dropped', () => {
+    const bad = parseTopicsMoreResponse(gem({ topics: [{ label: '###', row_ids: [R1] }] }));
+    expect(bad).toMatchObject({ ok: false, code: 'bad_output' });
+    expect(typeof (bad as { costUsd: unknown }).costUsd).toBe('number');
+    expect(parseTopicsMoreResponse(gem({ topics: [{ label: '  a  #b ', row_ids: [R1] }] }))).toMatchObject({ ok: true, topics: [{ label: 'a b' }] });
+    // control: a plain label is kept as it is
+    expect(parseTopicsMoreResponse(gem({ topics: [{ label: 'plain', row_ids: [R1] }] }))).toMatchObject({ ok: true, topics: [{ label: 'plain' }] });
+    expect(topicsOf([{ label: '# #', row_ids: [R1] }, { label: 'kept', row_ids: [R1] }]).map((t) => t.label)).toEqual(['kept']);
   });
 });
 
@@ -133,8 +151,8 @@ describe('P1733 stub', () => {
     const out = parseClarifyResponse(await ask(press()));
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    expect(out.topics.map((t) => t.label)).toEqual(['pricing on Monday #stub', 'hiring a designer #stub', 'Cites nothing that was sent']);
-    expect(out.topics.filter((t) => t.drafted).map((t) => t.label)).toEqual(['pricing on Monday #stub']);
+    expect(out.topics.map((t) => t.label)).toEqual(['pricing on Monday stub', 'hiring a designer stub', 'Cites nothing that was sent']);
+    expect(out.topics.filter((t) => t.drafted).map((t) => t.label)).toEqual(['pricing on Monday stub']);
     expect(out.result.decision === 'draft' && out.result.statement).toBe('pricing on Monday');
   });
   it('a press without STUB-TOPICS lists nothing (CONTROL: no stray topics)', async () => {
@@ -143,7 +161,7 @@ describe('P1733 stub', () => {
   });
   it('"Show 5 more" lists every segment, "more:" included', async () => {
     const out = parseTopicsMoreResponse(await ask(more()));
-    expect(out.ok && out.topics.map((t) => t.label)).toEqual(expect.arrayContaining(['more:the office move #stub', 'pricing on Monday #stub']));
+    expect(out.ok && out.topics.map((t) => t.label)).toEqual(expect.arrayContaining(['more:the office move stub', 'pricing on Monday stub']));
   });
   it('a pick drafts its quote; a pick labelled refuse-me refuses', async () => {
     const d = parseClarifyResponse(await ask(pick()));
@@ -241,6 +259,44 @@ describe('P1733 handler', () => {
     const stored = calls.find((c) => c.name === '_clarify_more_complete')!.args.p_topics as Array<{ label: string; row_ids: string[] }>;
     expect(stored.map((t) => [t.label, t.row_ids])).toEqual([['sent row', [R1]], ['mixed', [R4]]]);
   });
+  it('"Show 5 more" whose every topic cites unsent rows fails as bad output (charged), never stores an empty answer that exhausts the set', async () => {
+    const calls: Call[] = [];
+    const model = async () => ({ status: 200, body: gem({ topics: [{ label: 'unsent one', row_ids: ['not-sent'] }, { label: 'unsent two', row_ids: ['also-not-sent'] }] }) });
+    const r = await call(deps(calls, { callModel: model }), { topic_set_id: SET });
+    expect(r.status).toBe(502);
+    expect(calls.some((c) => c.name === '_clarify_more_complete'), 'nothing stored').toBe(false);
+    expect(calls.find((c) => c.name === '_clarify_more_fail')!.args).toMatchObject({ p_set: SET, p_run: TOKEN, p_code: 'bad_output' });
+    // control: a reply that really holds no topics is stored, and the server answers exhausted
+    const empty: Call[] = [];
+    const e = await call(deps(empty, { callModel: async () => ({ status: 200, body: gem({ topics: [] }) }) }, { _clarify_more_complete: { status: 'done', added: 0 } }), { topic_set_id: SET });
+    expect(e.body.state).toBe('exhausted');
+    expect(empty.some((c) => c.name === '_clarify_more_fail')).toBe(false);
+  });
+  it('"Show 5 more" whose topics are all invalid entries (no label) is a 502 bad_output fail, never completed', async () => {
+    const calls: Call[] = [];
+    const model = async () => ({ status: 200, body: gem({ topics: [{ row_ids: [R1] }] }) });
+    const r = await call(deps(calls, { callModel: model }), { topic_set_id: SET });
+    expect(r.status).toBe(502);
+    expect(calls.some((c) => c.name === '_clarify_more_complete'), 'nothing stored').toBe(false);
+    const fail = calls.find((c) => c.name === '_clarify_more_fail')!.args;
+    expect(fail).toMatchObject({ p_set: SET, p_run: TOKEN, p_code: 'bad_output' });
+    expect(typeof fail.p_usd).toBe('number');
+  });
+  it('"Show 5 more" whose only topic label is "# #" (empty once normalised) is a 502 bad_output fail, never completed', async () => {
+    const calls: Call[] = [];
+    const model = async () => ({ status: 200, body: gem({ topics: [{ label: '# #', row_ids: [R1] }] }) });
+    const r = await call(deps(calls, { callModel: model }), { topic_set_id: SET });
+    expect(r.status).toBe(502);
+    expect(calls.some((c) => c.name === '_clarify_more_complete'), 'nothing stored').toBe(false);
+    const fail = calls.find((c) => c.name === '_clarify_more_fail')!.args;
+    expect(fail).toMatchObject({ p_set: SET, p_run: TOKEN, p_code: 'bad_output' });
+    expect(typeof fail.p_usd).toBe('number');
+    // control: a reply with a real label next to it is stored
+    const ok: Call[] = [];
+    const good = async () => ({ status: 200, body: gem({ topics: [{ label: '# #', row_ids: [R1] }, { label: 'real', row_ids: [R1] }] }) });
+    expect((await call(deps(ok, { callModel: good }), { topic_set_id: SET })).status).toBe(200);
+    expect((ok.find((c) => c.name === '_clarify_more_complete')!.args.p_topics as Array<{ label: string }>).map((t) => t.label)).toEqual(['real']);
+  });
   it('a topics store failure keeps the draft (200) and logs the SQLSTATE as a fixed code', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
@@ -278,5 +334,147 @@ describe('P1733 handler', () => {
       expect(r).toEqual({ status: 202, body: { state: 'running', draft_id: DRAFT } });
       expect(calls.filter((c) => c.name === '_clarify_begin_run')).toHaveLength(3);
     });
+  });
+});
+
+describe('P1733 cutText and topicsOf keep text well-formed', () => {
+  const lone = /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/i;
+
+  it('(a) a 199-char label + an emoji keeps the emoji whole: 200 code points, well-formed', () => {
+    const input = `${'x'.repeat(199)}😀b`;
+    expect(input.slice(0, 200).isWellFormed(), 'control: a plain slice of the same string splits the emoji').toBe(false);
+    const out = cutText(input, 200);
+    expect(Array.from(out)).toHaveLength(200);
+    expect(out.isWellFormed()).toBe(true);
+    expect(out.endsWith('😀')).toBe(true);
+    // a label is cut at 80 code points the same way: a 79-char label + an emoji keeps the emoji whole
+    const label = `${'x'.repeat(79)}\u{1F600}b`;
+    const viaTopics = topicsOf([{ label, row_ids: ['a1'] }])[0]!.label;
+    expect(Array.from(viaTopics)).toHaveLength(80);
+    expect(viaTopics.isWellFormed()).toBe(true);
+    expect(viaTopics.endsWith('\u{1F600}')).toBe(true);
+  });
+
+  it('(b) a label with a lone high surrogate becomes U+FFFD and is well-formed', () => {
+    const out = cutText('ab\ud83dcd', 200);
+    expect(out).toBe('ab�cd');
+    expect(out.isWellFormed()).toBe(true);
+    const label = topicsOf([{ label: 'ab\ud83dcd', row_ids: ['a1'] }])[0]!.label;
+    expect(label).toBe('ab�cd');
+    expect(label.isWellFormed()).toBe(true);
+    // control: a paired emoji is left alone
+    expect(cutText('ab😀cd', 200)).toBe('ab😀cd');
+  });
+
+  it('(c) a 400+ code-unit quote with an emoji at the cut is well-formed', () => {
+    const quote = `${'q'.repeat(399)}😀tail`;
+    expect(quote.length).toBeGreaterThan(400);
+    expect(quote.slice(0, 400).isWellFormed(), 'control: a plain slice splits the emoji').toBe(false);
+    const out = topicsOf([{ label: 'L', row_ids: ['a1'], quote }])[0]!.quote!;
+    expect(out.isWellFormed()).toBe(true);
+    expect(Array.from(out)).toHaveLength(400);
+  });
+
+  it('(d) the JSON of topicsOf carries no lone surrogate escape', () => {
+    const topics = topicsOf([
+      { label: `${'x'.repeat(199)}😀b`, row_ids: ['a1'], quote: `${'q'.repeat(399)}😀tail` },
+      { label: 'ab\ud83dcd', row_ids: ['a1'], quote: 'lone \ude00 low' },
+    ]);
+    const json = JSON.stringify(topics);
+    expect(lone.test(json)).toBe(false);
+    // control: the regex does find a lone escape in a plain slice of the same input
+    expect(lone.test(JSON.stringify(`${'x'.repeat(199)}😀b`.slice(0, 200)))).toBe(true);
+  });
+});
+
+describe('P1733 jsonbSafe and NUL', () => {
+  const lone = /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])|\\ude[0-9a-f]{2}|\\udc[0-9a-f]{2}/i;
+  const bad = { 'k\u0000ey\ud800': [{ 'n\ud800': 'v\u0000al\ud800ue', ok: 'fine 😀' }, 'x\u0000'], n: 3, f: 1.5, t: true, no: false, z: null };
+
+  it('cutText drops a NUL (control: a plain string is unchanged)', () => {
+    expect(cutText('a\u0000b', 200)).toBe('ab');
+    expect(cutText('ab', 200)).toBe('ab');
+  });
+
+  it('a nested value with NUL and lone surrogates, in values and in keys, stringifies with neither', () => {
+    const json = JSON.stringify(jsonbSafe(bad));
+    expect(json).not.toContain('\\u0000');
+    expect(lone.test(json)).toBe(false);
+    // control: the unsafe input does carry both
+    const raw = JSON.stringify(bad);
+    expect(raw).toContain('\\u0000');
+    expect(lone.test(raw)).toBe(true);
+  });
+
+  it('numbers, booleans, null and a paired emoji are unchanged', () => {
+    const out = jsonbSafe(bad) as Record<string, unknown>;
+    expect(out.n).toBe(3);
+    expect(out.f).toBe(1.5);
+    expect(out.t).toBe(true);
+    expect(out.no).toBe(false);
+    expect(out.z).toBeNull();
+    expect(jsonbSafe('plain')).toBe('plain');
+    const nested = jsonbSafe({ list: [{ ok: 'fine 😀', 'n\ud800': 'gone' }] }) as { list: Array<Record<string, string>> };
+    expect(nested.list[0]).toEqual({ ok: 'fine 😀' });
+  });
+
+  it('an unsafe key is dropped, never rewritten onto a real key (Codex r15 #6)', () => {
+    expect(jsonbSafe({ id: 1, 'i\u0000d': 2 })).toEqual({ id: 1 });
+    expect(Object.keys(jsonbSafe(bad) as object)).toEqual(['n', 'f', 't', 'no', 'z']);
+  });
+
+  it('a deeply nested target becomes the refused string, so jsonbSafe never recurses into it (Opus r15 F3); controls: a string and an absent target', () => {
+    let deep: unknown = 'x';
+    for (let i = 0; i < 5000; i += 1) deep = [deep];
+    const point = { statement: 's', side_a: { row_ids: [R1] }, side_b: { row_ids: [] } };
+    const d = parseClarifyResponse(gem({ decision: 'draft', point, target: deep }));
+    expect(d.ok && d.result.decision === 'draft' && d.result.target).toBe('invalid');
+    expect(() => jsonbSafe(d.ok ? d.result : null)).not.toThrow();
+    const s = parseClarifyResponse(gem({ decision: 'draft', point, target: 'new' }));
+    expect(s.ok && s.result.decision === 'draft' && s.result.target).toBe('new');
+    const n = parseClarifyResponse(gem({ decision: 'draft', point }));
+    expect(n.ok && n.result.decision === 'draft' && n.result.target).toBeNull();
+  });
+
+  it('a label of only control characters or U+180E is no topic, whatever the database locale counts as space (Opus r16)', () => {
+    expect(topicsOf([{ label: '\u001c\u001f\u0085\u180e', row_ids: ['r1'] }])).toEqual([]);
+    expect(topicsOf([{ label: ' \u180e\t#', row_ids: ['r1'] }])).toEqual([]);
+  });
+
+  it('a label is sent in the form the server stores under ICU and standard glibc locales: control characters and U+180E become one space, cut at 80 (Codex r17 #4, r18 #2)', () => {
+    const labels = (raw: string[]) => topicsOf(raw.map((label) => ({ label, row_ids: ['r1'] }))).map((t) => t.label);
+    expect(labels(['Price\u180eterms', 'Price\u001cand\u0085terms', '  Price \t and\n terms ', 'Price\u00a0\u2003\ufeffterms'])).toEqual(['Price terms', 'Price and terms', 'Price and terms', 'Price terms']);
+    // the empty check runs after the cut: 200 control characters then text is the text, never a blank label (Codex r18 #2)
+    expect(labels(['\u0085'.repeat(200) + 'Pricing', '\u180e'.repeat(100) + 'Pricing'])).toEqual(['Pricing', 'Pricing']);
+    // the cut lands before the text: an 80-character run of spaces and controls ahead of the text is still text, as collapsing comes first
+    expect(labels([' \u0007'.repeat(90) + 'Late'])).toEqual(['Late']);
+    // a cut that ends on a space is trimmed, as the server's second btrim does
+    expect(labels(['x'.repeat(79) + '\u0085Y'])).toEqual(['x'.repeat(79)]);
+    // what is sent holds no character a locale may count as space other than single inner U+0020 (TEST's ICU set, read from the database)
+    // eslint-disable-next-line no-control-regex -- the database's space set includes U+001C-U+001F, so the check must name them
+    const icuSpace = /[\t\n\v\f\r\u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u180e]/u;
+    const sent = labels(['a\u0085\u00a0b', ' \u2028x\u3000y\u001f', 'p\u202fq']);
+    expect(sent).toEqual(['a b', 'x y', 'p q']);
+    for (const l of sent) { expect(icuSpace.test(l)).toBe(false); expect(l).not.toMatch(/ {2}|^ | $/); }
+  });
+
+  it('a label that is only NUL is no topic (Codex r15 #1); control: a real label next to it stays', () => {
+    expect(topicsOf([{ label: '\u0000\u0000', row_ids: ['r1'] }])).toEqual([]);
+    expect(topicsOf([{ label: '\u0000\u0000', row_ids: ['r1'] }, { label: 'Pricing', row_ids: ['r1'] }]).map((t) => t.label)).toEqual(['Pricing']);
+  });
+
+  it('through the handler: a press answer with NUL and a lone surrogate reaches _clarify_complete_run jsonb-safe', async () => {
+    const calls: Call[] = [];
+    const model = async () => ({ status: 200, body: gem({
+      decision: 'draft', point: { statement: 'pric\u0000ing\ud800 now', side_a: { row_ids: [R1, '\ud800'] }, side_b: { row_ids: [R2] } },
+      topics: [{ label: 'top\u0000ic\ud800', row_ids: ['\ud800', R1], quote: 'q\u0000' }],
+    }) });
+    await call(deps(calls, { callModel: model }), { draft_id: DRAFT });
+    const done = calls.find((c) => c.name === '_clarify_complete_run');
+    expect(done, 'the run completed').toBeTruthy();
+    const json = JSON.stringify([done!.args.p_result, done!.args.p_topics]);
+    expect(json).not.toContain('\\u0000');
+    expect(lone.test(json)).toBe(false);
+    expect(json).toContain('pricing');
   });
 });

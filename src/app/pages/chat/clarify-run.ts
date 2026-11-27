@@ -3,8 +3,14 @@
  * reads the drafts again. The run itself is the `clarify-draft` edge function; what it ended in is read back from the database.
  */
 import { invokeClarifyDraft, markClarifyFailed, type InvokeResult } from '@/app/data/clarify-service';
+import { whenVisible } from '@/app/prototypes/events/when-visible';
+
+/** Metered-services rule 3: a hidden tab makes no requests. Resolves now when the tab is visible, else when it is next shown. */
+const untilVisible = () => new Promise<void>((go) => { whenVisible(go); });
 
 const started = new Set<string>();
+/** The newest run of each draft in this tab: a run parked waiting for the tab, then replaced by a retry, sends nothing once shown (Opus r12 #5). */
+const runs = new Map<string, number>();
 
 /** Re-invokes after a pending (202) answer, and the wait before each: 1 to 3 seconds. */
 export const REINVOKES = 2;
@@ -80,16 +86,30 @@ export function onClarifyRunEnded(listener: (draftId: string) => void): () => vo
 export async function runClarifyDraft(draftId: string): Promise<InvokeResult | null> {
   if (started.has(draftId)) return null;
   started.add(draftId);
+  const run = (runs.get(draftId) ?? 0) + 1;
+  runs.set(draftId, run);
+  const replaced = () => runs.get(draftId) !== run;
+  // each call waits for the tab to be visible: a pick tapped just before the tab was hidden, or a re-invoke whose pause ran while it was
+  // hidden, is sent when the tab is shown again. One that never returns leaves the draft queued for the server's 5-minute sweep.
+  await untilVisible();
+  if (replaced()) return null;
   let result = await invokeClarifyDraft(draftId);
   // 202 (the context was locked, or another call has the draft): ask again after a short jittered pause, at most twice, so the draft
   // is not left "thinking" until the server's 5-minute abandon sweep. A call another device is really running just answers pending again.
   for (let again = 0; again < REINVOKES && result.ok && result.pending; again += 1) {
     await new Promise<void>((go) => setTimeout(go, reinvokeDelayMs()));
+    await untilVisible();
+    if (replaced()) return null;
     result = await invokeClarifyDraft(draftId);
   }
   // A call that could not start the run (network, 5xx, boot error) leaves the draft queued: the server fails it now, so the thread
   // shows Retry on its next read and not "thinking" until the 5-minute sweep. A cap and a still-pending answer are not this case.
-  if (!result.ok && result.reason === 'failed') {
+  // Only at once and only from a visible tab (metered-services rule 3). A mark held until the tab is shown again could land after the sweep failed the
+  // draft and another tab queued a retry of it, and fail that fresh attempt (clarify_mark_failed accepts any never-started queued draft), so a run
+  // that fails while hidden leaves the draft to the sweep.
+  // A run a retry replaced while its call was out marks nothing either: the draft is the retry's now, queued and not yet started, which the mark would
+  // fail (Codex r14 #1). Another tab's retry cannot be seen from here; that window is a known limitation in P1733.
+  if (!result.ok && result.reason === 'failed' && document.visibilityState !== 'hidden' && !replaced()) {
     try { await markClarifyFailed(draftId); } catch { /* the sweep is the backstop */ }
   }
   listeners.forEach((l) => l(draftId));
@@ -104,6 +124,7 @@ export function forgetClarifyRun(draftId: string): void {
 /** Tests only. */
 export function resetClarifyRuns(): void {
   started.clear();
+  runs.clear();
   threads.clear();
   startsInFlight = 0;
   startWaiters = [];

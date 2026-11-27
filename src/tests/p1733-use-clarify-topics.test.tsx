@@ -13,7 +13,7 @@ vi.mock('@/app/data/clarify-service', () => ({ retryClarify: h.retryClarify }));
 vi.mock('@/app/pages/chat/clarify-run', () => ({ forgetClarifyRun: h.forgetClarifyRun, runClarifyDraft: h.runClarifyDraft, touchClarifyThread: h.touchClarifyThread }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: h.toastError }) }));
 
-import { useClarifyTopics } from '@/app/pages/chat/use-clarify-topics';
+import { MORE_SETTLE_JITTER_MS, MORE_SETTLE_READS_MS, READ_RETRY_MAX_MS, READ_RETRY_MS, TOPICS_READ_DEADLINE_MS, useClarifyTopics } from '@/app/pages/chat/use-clarify-topics';
 
 const mkSet = (id: string, createdAt: string): ClarifyTopicSet => ({
   id, pressDraftId: 'press', scope: 'chat', createdAt, partialMinutes: null, partialMessages: null, moreRuns: 0, moreState: 'idle', topics: [],
@@ -29,7 +29,18 @@ beforeEach(() => {
   svc.pickClarifyTopic.mockReset();
   Object.values(h).forEach((f) => f.mockReset());
 });
-afterEach(cleanup);
+/** Promises a test settles itself. Each is registered, and any the test left open is rejected after it, once the hook is unmounted, followed by one
+ * macrotask, so nothing it would do lands in a later test (decisions.md 2026-11-24, P1718; Codex r26 #6). */
+const openPromises: Array<(reason?: unknown) => void> = [];
+function testPromise<T>(executor: (ok: (value: T | PromiseLike<T>) => void, fail: (reason?: unknown) => void) => void): Promise<T> {
+  return new Promise<T>((ok, fail) => { openPromises.push(fail); executor(ok, fail); });
+}
+afterEach(async () => {
+  cleanup();
+  vi.useRealTimers();
+  openPromises.splice(0).forEach((fail) => fail(new Error('test ended')));
+  await new Promise((r) => setTimeout(r, 0));
+});
 
 describe('useClarifyTopics', () => {
   it('makes no read while the tab is hidden, and exactly one when it is shown again', async () => {
@@ -45,17 +56,34 @@ describe('useClarifyTopics', () => {
     expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
   });
 
-  it('a failed first read is asked again when the tab is next shown, and a good read is not', async () => {
-    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+  it('a failed first read, whose retry fails too, is asked again when the tab is next shown, and a good read is not', async () => {
+    // the first failure is now retried by a timer after READ_RETRY_MS; only a failed retry waits for the tab to be shown again
+    vi.useFakeTimers();
+    try {
+      svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network')).mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+      const { result } = renderHook(() => useClarifyTopics('root-1', drafts));
+      await act(async () => { await vi.advanceTimersByTimeAsync(READ_RETRY_MAX_MS); });
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      expect(result.current.set).toBeNull();
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+      expect(result.current.set?.id).toBe('A');
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(3);
+      // control: after a good read, being shown again reads nothing
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a good first read is not read again when the tab is shown', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
     const { result } = renderHook(() => useClarifyTopics('root-1', drafts));
-    await waitFor(() => expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1));
-    expect(result.current.set).toBeNull();
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(result.current.set?.id).toBe('A'));
-    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
     // control: after a good read, being shown again reads nothing
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
   });
 
   it('a "Show 5 more" answer applies to the set it was asked on only', async () => {
@@ -124,7 +152,7 @@ describe('useClarifyTopics', () => {
 
     it('a second tap while the first is pending makes no second call', async () => {
       let release: (v: unknown) => void = () => undefined;
-      svc.pickClarifyTopic.mockReturnValue(new Promise((r) => { release = r; }));
+      svc.pickClarifyTopic.mockReturnValue(testPromise((r) => { release = r; }));
       const { result } = await ready();
       await act(async () => { result.current.pick('t1'); result.current.pick('t2'); });
       expect(svc.pickClarifyTopic).toHaveBeenCalledTimes(1);
@@ -177,5 +205,1305 @@ describe('useClarifyTopics', () => {
     await waitFor(() => expect(result.current.moreResult).toBe('failed'));
     expect(h.toastError).toHaveBeenCalledWith(FAILED_TOAST);
     expect(result.current.more).toBe('idle');
+  });
+});
+
+describe('useClarifyTopics: bounded follow-up reads (fake timers)', () => {
+  const running = (): ClarifyTopicSet => ({ ...mkSet('A', '2026-11-10T10:00:00Z'), moreState: 'running' });
+  const idle = (): ClarifyTopicSet => mkSet('A', '2026-11-10T10:00:00Z');
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const TEN_MIN = 10 * 60_000;
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** Renders, lets the first read settle, presses "Show 5 more" and lets that call and the read after it settle; then clears the read count. */
+  async function pressMore(answer: 'failed' | 'capped' | 'ok') {
+    svc.invokeClarifyTopicsMore.mockResolvedValue(answer);
+    const hook = renderHook(() => useClarifyTopics('root-1', drafts));
+    await advance(0);
+    expect(hook.result.current.set?.id).toBe('A');
+    await act(async () => { hook.result.current.showMore(); });
+    await advance(0);
+    expect(svc.invokeClarifyTopicsMore).toHaveBeenCalledTimes(1);
+    svc.getClarifyTopics.mockClear();
+    return hook;
+  }
+
+  describe('failed read', () => {
+    it('is asked exactly once more after READ_RETRY_MS', async () => {
+      svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([idle()]);
+      const { result } = renderHook(() => useClarifyTopics('root-1', drafts));
+      await advance(0);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      await advance(READ_RETRY_MS - 1);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      await advance(READ_RETRY_MAX_MS - READ_RETRY_MS + 1);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      expect(result.current.set?.id).toBe('A');
+      await advance(TEN_MIN);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    });
+
+    it('jitter: with Math.random at 0.99 no retry at READ_RETRY_MS, exactly one by READ_RETRY_MAX_MS', async () => {
+      const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+      try {
+        svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([idle()]);
+        renderHook(() => useClarifyTopics('root-1', drafts));
+        await advance(0);
+        await advance(READ_RETRY_MS);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+        await advance(READ_RETRY_MAX_MS - READ_RETRY_MS);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+        await advance(TEN_MIN);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      } finally {
+        rnd.mockRestore();
+      }
+    });
+
+    it('jitter control: with Math.random at 0 the retry comes at READ_RETRY_MS', async () => {
+      const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+      try {
+        svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([idle()]);
+        renderHook(() => useClarifyTopics('root-1', drafts));
+        await advance(0);
+        await advance(READ_RETRY_MS - 1);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+        await advance(1);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      } finally {
+        rnd.mockRestore();
+      }
+    });
+
+    it('a retry timer of root A reads nothing after the hook moved to root B', async () => {
+      svc.getClarifyTopics.mockImplementation((root: string) => (root === 'root-A' && svc.getClarifyTopics.mock.calls.length === 1
+        ? Promise.reject(new Error('network')) : Promise.resolve([idle()])));
+      const { rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+      await advance(0);
+      rerender({ r: 'root-B' });
+      await advance(READ_RETRY_MAX_MS);
+      await advance(TEN_MIN);
+      const roots = svc.getClarifyTopics.mock.calls.map((c) => c[0]);
+      expect(roots.filter((r) => r === 'root-A')).toHaveLength(1);
+      expect(roots).toContain('root-B');
+    });
+
+    it('control: the same failed read with no change of root is retried for root A', async () => {
+      svc.getClarifyTopics.mockImplementation((root: string) => (svc.getClarifyTopics.mock.calls.length === 1
+        ? Promise.reject(new Error('network')) : Promise.resolve([idle()]).then((s) => (root ? s : s))));
+      renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+      await advance(0);
+      await advance(READ_RETRY_MAX_MS);
+      expect(svc.getClarifyTopics.mock.calls.filter((c) => c[0] === 'root-A')).toHaveLength(2);
+    });
+
+    it('a failed retry waits for the tab to be shown again, then reads exactly once', async () => {
+      svc.getClarifyTopics.mockRejectedValueOnce(new Error('n1')).mockRejectedValueOnce(new Error('n2')).mockResolvedValue([idle()]);
+      renderHook(() => useClarifyTopics('root-1', drafts));
+      await advance(0);
+      await advance(READ_RETRY_MAX_MS);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      await advance(TEN_MIN);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      visibility = 'visible';
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await advance(0);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(3);
+    });
+
+    it('CONTROL: a successful first read schedules nothing', async () => {
+      svc.getClarifyTopics.mockResolvedValue([idle()]);
+      renderHook(() => useClarifyTopics('root-1', drafts));
+      await advance(0);
+      await advance(TEN_MIN);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('"Show 5 more" settle reads', () => {
+    // the follow-ups are jittered; pinning the draw at 0 keeps the exact times below, and the jitter test sets the largest draw
+    let random: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { random = vi.spyOn(Math, 'random').mockReturnValue(0); });
+    afterEach(() => { random.mockRestore(); });
+
+    it('a call that failed with the set still running reads at +30 s and +305 s, never more', async () => {
+      svc.getClarifyTopics.mockResolvedValue([running()]);
+      await pressMore('failed');
+      await advance(MORE_SETTLE_READS_MS[0] - 1);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(0);
+      await advance(1);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] - 1);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      await advance(1);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    });
+
+    it('the +30 s read finding the set idle ends it: no read at +305 s', async () => {
+      svc.getClarifyTopics.mockResolvedValueOnce([idle()]).mockResolvedValueOnce([running()]).mockResolvedValueOnce([idle()]).mockResolvedValue([idle()]);
+      await pressMore('failed');
+      await advance(MORE_SETTLE_READS_MS[0]);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1); // the +30 s read (the count was cleared after the call)
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+    });
+
+    it('CONTROL: the read right after the call showing idle schedules no follow-up', async () => {
+      svc.getClarifyTopics.mockResolvedValue([idle()]);
+      await pressMore('failed');
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).not.toHaveBeenCalled(); // the count was cleared after the call's own read
+    });
+
+    it('(a) the +30 s read skipped because the tab is hidden: +305 s still reads once shown, never more than bounded', async () => {
+      svc.getClarifyTopics.mockResolvedValue([running()]);
+      await pressMore('failed');
+      visibility = 'hidden';
+      await advance(MORE_SETTLE_READS_MS[0]);
+      expect(svc.getClarifyTopics, 'hidden: no read at +30 s').toHaveBeenCalledTimes(0);
+      visibility = 'visible'; // shown before +305 s: the one read made on show
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await advance(0);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0]);
+      expect(svc.getClarifyTopics, '+305 s read still comes').toHaveBeenCalledTimes(2);
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    });
+
+    it('(a) the +30 s read rejecting: the +305 s read still comes, exactly one read at each time and none between or after', async () => {
+      svc.getClarifyTopics.mockResolvedValue([running()]);
+      await pressMore('failed');
+      svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+      const reads = () => svc.getClarifyTopics.mock.calls.length;
+      await advance(MORE_SETTLE_READS_MS[0] - 1);
+      const n = reads();
+      expect(n, 'nothing before +30 s').toBe(0);
+      await advance(1);
+      expect(reads(), 'the +30 s read').toBe(n + 1);
+      svc.getClarifyTopics.mockResolvedValue([running()]);
+      await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] - 1);
+      expect(reads(), 'no retry read between +30 s and +305 s').toBe(n + 1);
+      await advance(1);
+      expect(reads(), 'the +305 s read').toBe(n + 2);
+      await advance(20 * 60_000);
+      expect(reads(), 'nothing beyond the bounded reads').toBe(n + 2);
+    });
+
+    it('(b) the read right after the edge call rejecting: a guessed read at exactly +30 s, which shows the run running and hands over to its own pair (+30 s, +305 s from there); that read schedules no retry of its own', async () => {
+      svc.getClarifyTopics.mockResolvedValue([idle()]);
+      svc.invokeClarifyTopicsMore.mockResolvedValue('ok');
+      const hook = renderHook(() => useClarifyTopics('root-1', drafts));
+      await advance(0);
+      svc.getClarifyTopics.mockReset();
+      svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([running()]);
+      await act(async () => { hook.result.current.showMore(); });
+      await advance(0);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1); // the rejected read
+      svc.getClarifyTopics.mockClear();
+      const reads = () => svc.getClarifyTopics.mock.calls.length;
+      await advance(READ_RETRY_MAX_MS + 1_000); // past any 3-6 s retry: there is none
+      expect(reads(), 'no retry of the read after the call').toBe(0);
+      await advance(MORE_SETTLE_READS_MS[0] - READ_RETRY_MAX_MS - 1_000 - 1);
+      const n = reads();
+      expect(n).toBe(0);
+      await advance(1);
+      expect(reads(), '+30 s read').toBe(n + 1);
+      await advance(MORE_SETTLE_READS_MS[0] - 1);
+      expect(reads(), 'nothing between').toBe(n + 1);
+      await advance(1);
+      expect(reads(), 'the run\'s own +30 s read').toBe(n + 2);
+      await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] - 1);
+      expect(reads(), 'nothing between').toBe(n + 2);
+      await advance(1);
+      expect(reads(), 'the run\'s own +305 s read').toBe(n + 3);
+      await advance(20 * 60_000);
+      expect(reads(), 'nothing after').toBe(n + 3);
+    });
+
+    describe('a change of root', () => {
+      const rootsRead = () => svc.getClarifyTopics.mock.calls.map((c) => c[0]);
+      /** Presses "Show 5 more" on root A with the edge call as given and the read showing the set running, then clears the read count. */
+      async function pressOnA(invoke: Promise<'failed'> | 'failed') {
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        svc.invokeClarifyTopicsMore.mockReturnValue(invoke instanceof Promise ? invoke : Promise.resolve(invoke));
+        const hook = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+        await advance(0);
+        await act(async () => { hook.result.current.showMore(); });
+        await advance(0);
+        return hook;
+      }
+
+      it('(a) clears every pending timer of the old thread: no read of root A afterwards', async () => {
+        const { rerender } = await pressOnA('failed');
+        svc.getClarifyTopics.mockClear();
+        rerender({ r: 'root-B' });
+        await advance(MORE_SETTLE_READS_MS[1] + READ_RETRY_MAX_MS);
+        await advance(20 * 60_000);
+        expect(rootsRead().filter((r) => r === 'root-A')).toEqual([]);
+      });
+
+      it('(a) control: without the change of root, root A is read at +30 s', async () => {
+        await pressOnA('failed');
+        svc.getClarifyTopics.mockClear();
+        await advance(MORE_SETTLE_READS_MS[0]);
+        expect(rootsRead().filter((r) => r === 'root-A')).toEqual(['root-A']);
+      });
+
+      it('(b) showMore returning after the root changed: no toast, no moreResult, no follow-up read of root A', async () => {
+        let release: (v: 'failed') => void = () => undefined;
+        const { result, rerender } = await pressOnA(testPromise<'failed'>((r) => { release = r; }));
+        rerender({ r: 'root-B' });
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await act(async () => { release('failed'); });
+        await advance(MORE_SETTLE_READS_MS[1] + READ_RETRY_MAX_MS);
+        expect(h.toastError).not.toHaveBeenCalled();
+        expect(result.current.moreResult).toBeNull(); // root B reads the same set id, so a stale answer would show here
+        expect(rootsRead().filter((r) => r === 'root-A')).toEqual([]);
+      });
+
+      it('(b) control: the same call returning with the root unchanged toasts, answers failed and follows up on root A', async () => {
+        let release: (v: 'failed') => void = () => undefined;
+        const { result } = await pressOnA(testPromise<'failed'>((r) => { release = r; }));
+        svc.getClarifyTopics.mockClear();
+        await act(async () => { release('failed'); });
+        await advance(MORE_SETTLE_READS_MS[0]);
+        expect(h.toastError).toHaveBeenCalledWith('Could not start Clarify. Try again.');
+        expect(result.current.moreResult).toBe('failed');
+        expect(rootsRead().filter((r) => r === 'root-A').length).toBeGreaterThanOrEqual(1);
+      });
+
+      it('(c) the +30 s read of A answering while B is shown: going back to A reads A once (its mount read), no late +305 s read (Codex r16 #4)', async () => {
+        const { rerender } = await pressOnA('failed');
+        let releaseA: (v: ClarifyTopicSet[]) => void = () => undefined;
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementation((r: string) => (r === 'root-A' ? testPromise<ClarifyTopicSet[]>((ok) => { releaseA = ok; }) : Promise.resolve([idle()])));
+        await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS); // the +30 s read of A is out and held
+        expect(rootsRead()).toEqual(['root-A']);
+        rerender({ r: 'root-B' });
+        await advance(0);
+        await act(async () => { releaseA([running()]); }); // answers while B is shown: the set still reads as running
+        await advance(0);
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        rerender({ r: 'root-A' }); // back to A before +305 s, at t0 = 35 s after the press
+        await advance(0);
+        expect(rootsRead(), 'the mount read of A').toEqual(['root-A']);
+        // the mount read shows the set running, so this visit has its own pair, timed from that read (Codex r18 #1): t0 + 30 s and t0 + 305 s
+        await advance(MORE_SETTLE_READS_MS[0]);
+        expect(rootsRead(), 'this visit\'s own +30 s read').toEqual(['root-A', 'root-A']);
+        // the earlier visit's +305 s read was due at press + 305 s = t0 + 270 s: it never comes
+        await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] - 1);
+        expect(rootsRead(), 'no late follow-up of the earlier visit').toEqual(['root-A', 'root-A']);
+        await advance(1);
+        expect(rootsRead(), 'this visit\'s own +305 s read').toEqual(['root-A', 'root-A', 'root-A']);
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'and nothing after it').toEqual(['root-A', 'root-A', 'root-A']);
+      });
+
+      it('(e) a set already running when the thread opens (another tab\'s or an earlier visit\'s run) is followed up: +30 s, +305 s, then nothing (Codex r18 #1)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        expect(result.current.set?.moreState).toBe('running');
+        svc.getClarifyTopics.mockClear();
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        await advance(MORE_SETTLE_READS_MS[0] - 1);
+        expect(rootsRead()).toEqual([]);
+        await advance(1);
+        expect(rootsRead(), 'the +30 s read').toEqual(['root-A']);
+        svc.getClarifyTopics.mockResolvedValue([idle()]); // the run ends: the +305 s read shows it
+        await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0]);
+        expect(rootsRead(), 'the +305 s read').toEqual(['root-A', 'root-A']);
+        expect(result.current.set?.moreState, 'the footer leaves "working"').toBe('idle');
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'bounded').toEqual(['root-A', 'root-A']);
+      });
+
+      it('(e) control: a set idle when the thread opens has no follow-up read', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(20 * 60_000);
+        expect(rootsRead()).toEqual([]);
+      });
+
+      it('(f) many reads showing the same run running start one pair only: at most 2 follow-up reads per run per visit', async () => {
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [mk('d1', 'queued')] } });
+        await advance(0);
+        rerender({ d: [mk('d1', 'running')] });
+        await advance(0);
+        rerender({ d: [mk('d1', 'done')] });
+        await advance(0);
+        expect(rootsRead(), 'three reads on draft changes, each showing the run').toEqual(['root-A', 'root-A', 'root-A']);
+        svc.getClarifyTopics.mockClear();
+        await advance(MORE_SETTLE_READS_MS[1] + MORE_SETTLE_JITTER_MS);
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'one pair, not three').toEqual(['root-A', 'root-A']);
+      });
+
+      it('(h) a later run of the same set, after the first ended, gets its own pair', async () => {
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [mk('d1', 'done')] } });
+        await advance(0);
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        await advance(MORE_SETTLE_READS_MS[0]); // the first run's +30 s read shows it ended
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        rerender({ d: [mk('d1', 'done'), mk('d2', 'queued')] }); // a draft change: the read shows a second run
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(MORE_SETTLE_READS_MS[0]);
+        expect(rootsRead(), 'the second run\'s +30 s read').toEqual(['root-A']);
+      });
+
+      /** A read of A's first visit is out (a draft change), then A -> B -> A with B's read and the new mount read of A both held: only the visit check can drop the old answer. */
+      async function oldReadAcrossVisits() {
+        const held = () => testPromise<ClarifyTopicSet[]>(() => undefined);
+        let settleOld: { ok: (v: ClarifyTopicSet[]) => void; fail: (e: Error) => void } = { ok: () => undefined, fail: () => undefined };
+        let releaseNew: (v: ClarifyTopicSet[]) => void = () => undefined;
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        const hook = renderHook(({ r, d }) => useClarifyTopics(r, d), { initialProps: { r: 'root-A', d: [] as ClarifyDraft[] } });
+        await advance(0);
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics
+          .mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((ok, fail) => { settleOld = { ok, fail }; }))
+          .mockImplementationOnce(held) // root B
+          .mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((ok) => { releaseNew = ok; }))
+          .mockResolvedValue([idle()]);
+        hook.rerender({ r: 'root-A', d: [mk('d1', 'queued')] });
+        await advance(0);
+        hook.rerender({ r: 'root-B', d: [mk('d1', 'queued')] });
+        await advance(0);
+        hook.rerender({ r: 'root-A', d: [mk('d1', 'queued')] });
+        await advance(0);
+        expect(rootsRead(), 'the old read, B, the new mount read of A').toEqual(['root-A', 'root-B', 'root-A']);
+        svc.getClarifyTopics.mockClear();
+        return { hook, settleOld: () => settleOld, releaseNew: () => releaseNew };
+      }
+
+      it('(i) a read of the first visit answering after A -> B -> A applies nothing and starts nothing (Opus r18 F3)', async () => {
+        const { hook, settleOld, releaseNew } = await oldReadAcrossVisits();
+        await act(async () => { settleOld().ok([running()]); });
+        await advance(0);
+        expect(hook.result.current.set, 'the old answer is not shown').toBeNull();
+        // the new visit's read answers before its deadline, with another set: it cannot release a pair the old answer might have started for A
+        await act(async () => { releaseNew()([{ ...idle(), id: 'B' }]); });
+        await advance(0);
+        expect(hook.result.current.set?.id, 'the new visit\'s own read applies').toBe('B');
+        await advance(MORE_SETTLE_READS_MS[1] + MORE_SETTLE_JITTER_MS);
+        expect(rootsRead(), 'and the old answer starts no follow-up').toEqual([]);
+      });
+
+      it('(i) a read of the first visit failing after A -> B -> A arms no retry (Opus r18 F3)', async () => {
+        const { settleOld } = await oldReadAcrossVisits();
+        await act(async () => { settleOld().fail(new Error('network')); });
+        await advance(READ_RETRY_MAX_MS + 1);
+        expect(rootsRead(), 'no retry of the old visit\'s read').toEqual([]);
+      });
+
+      it('(l) a read outside the pair that shows the run ended releases it: its pending +30 s read is not made (Opus r19 F2)', async () => {
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+        await advance(0); // a pair starts
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        rerender({ d: [mk('d1', 'done')] }); // a draft change: its read shows the run ended
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'no follow-up read after the run was seen ended').toEqual([]);
+      });
+
+      it('(l) a run seen ended by an outside read, then a newer run with the same count seen running, gets its own pair (Codex r20 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0); // no jitter: the two pairs' reads fall at known times
+        try {
+          const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+          await advance(0); // run A: a pair from t0 (reads at +30 s and +305 s)
+          const t0 = Date.now();
+          svc.getClarifyTopics.mockResolvedValue([idle()]);
+          rerender({ d: [mk('d1', 'queued')] }); // run A ended uncharged (more_runs unchanged)
+          await advance(10_000);
+          // run B, same more_runs, runs until t0 + 310 s: after A's pair would have ended, before B's own last read at t0 + 315 s
+          svc.getClarifyTopics.mockImplementation(async () => [Date.now() - t0 < 310_000 ? running() : idle()]);
+          rerender({ d: [mk('d1', 'done')] });
+          await advance(0);
+          svc.getClarifyTopics.mockClear();
+          await advance(20 * 60_000);
+          expect(rootsRead(), 'B\'s own pair: +30 s and +305 s from the read that showed it').toEqual(['root-A', 'root-A']);
+          expect(result.current.set?.moreState, 'the list leaves "working"').toBe('idle');
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(n) a set hidden for a while by a newer press and shown again keeps its one pair: no second pair for the same run (Codex r21 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+          await advance(0); // a pair from t0
+          await advance(MORE_SETTLE_READS_MS[0]); // its +30 s read: still running
+          svc.getClarifyTopics.mockClear();
+          svc.getClarifyTopics.mockResolvedValue([]);
+          rerender({ d: [mk('p2', 'queued')] }); // a newer press with no set yet: the list is hidden
+          await advance(0);
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          rerender({ d: [] }); // that press card is deleted: the same run shows again
+          await advance(0);
+          await advance(60 * 60_000);
+          expect(rootsRead(), 'the two draft-change reads and the pair\'s +305 s read, nothing more').toHaveLength(3);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(n) the pair\'s own read finding the set hidden keeps the pair: the set shown again gets no second pair (Codex r21 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+          await advance(0); // a pair from t0
+          svc.getClarifyTopics.mockClear();
+          svc.getClarifyTopics.mockResolvedValue([]); // a newer press hides the set
+          await advance(MORE_SETTLE_READS_MS[0]); // the pair's +30 s read lists no set
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          rerender({ d: [mk('p2', 'done')] }); // the set shows again, same run
+          await advance(0);
+          await advance(60 * 60_000);
+          expect(rootsRead(), '+30 s, the draft-change read and +305 s, nothing more').toHaveLength(3);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it.each(['capped', 'cap_reached', 'exhausted'] as const)('(o) a tap answered %s, whose read fails: that read is retried once, no follow-up pair (Codex r21 #2, r22 #4, r23 #3)', async (answer) => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue(answer);
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+        await act(async () => { result.current.showMore(); });
+        await advance(READ_RETRY_MAX_MS);
+        expect(rootsRead(), 'the tap\'s read and its one retry').toEqual(['root-A', 'root-A']);
+        await advance(60 * 60_000);
+        expect(svc.invokeClarifyTopicsMore).toHaveBeenCalledTimes(1);
+        expect(rootsRead(), 'nothing more').toEqual(['root-A', 'root-A']);
+      });
+
+      it('(o) an exhausted answer whose read fails shows the set\'s end state once the retry answers (Codex r23 #3)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('exhausted');
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([{ ...idle(), moreState: 'exhausted' }]);
+        await act(async () => { result.current.showMore(); });
+        await advance(READ_RETRY_MAX_MS);
+        expect(result.current.set?.moreState, 'the list shows the end state').toBe('exhausted');
+      });
+
+      it('(r) a read still out when a pair ended, answering late with a NEWER run running (a higher count), gives that run its pair (Codex r23 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+          await advance(0);
+          let releaseHeld: (v: ClarifyTopicSet[]) => void = () => undefined;
+          svc.getClarifyTopics.mockReset();
+          svc.getClarifyTopics.mockResolvedValueOnce([running()])
+            .mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((ok) => { releaseHeld = ok; }))
+            .mockRejectedValueOnce(new Error('network'))
+            .mockResolvedValue([{ ...running(), moreRuns: 1 }]);
+          await advance(MORE_SETTLE_READS_MS[0]);
+          await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] - 5_000);
+          rerender({ d: [mk('d1', 'done')] });
+          await advance(5_000); // the pair's last read fails: it ends
+          svc.getClarifyTopics.mockClear();
+          await act(async () => { releaseHeld([{ ...running(), moreRuns: 1 }]); }); // run A ended charged, run B runs
+          await advance(60 * 60_000);
+          expect(rootsRead(), 'B\'s own pair').toEqual(['root-A', 'root-A']);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(s) a tap whose read shows a run this visit already followed starts no second pair for it (Codex r23 #2)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('running');
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0); // a pair for run 0
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockResolvedValueOnce([running()]).mockRejectedValueOnce(new Error('network')).mockResolvedValue([running()]);
+        await advance(MORE_SETTLE_READS_MS[1] + MORE_SETTLE_JITTER_MS * 2); // +30 s, then +305 s fails: the pair ends
+        svc.getClarifyTopics.mockClear();
+        await act(async () => { result.current.showMore(); });
+        await advance(60 * 60_000);
+        expect(rootsRead(), 'the tap\'s read only').toEqual(['root-A']);
+      });
+
+      it('(t) a second tap whose read fails, while a pair already follows the set, starts no guessed pair of its own', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          svc.getClarifyTopics.mockResolvedValue([idle()]);
+          svc.invokeClarifyTopicsMore.mockResolvedValue('failed');
+          const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+          await advance(0);
+          svc.getClarifyTopics.mockReset();
+          svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+          await act(async () => { result.current.showMore(); });
+          await advance(10_000);
+          await act(async () => { result.current.showMore(); });
+          svc.getClarifyTopics.mockClear();
+          await advance(MORE_SETTLE_READS_MS[0] - 10_000);
+          expect(rootsRead(), 'the first tap\'s pair reads at its +30 s').toEqual(['root-A']);
+          await advance(60 * 60_000);
+          expect(rootsRead(), 'and its +305 s, nothing more').toEqual(['root-A', 'root-A']);
+        } finally { rnd.mockRestore(); }
+      });
+
+      /** a read that answers only when the test says so; every test settles it before it ends (decisions.md 2026-11-24, P1718) */
+      const held = <T = ClarifyTopicSet[]>() => {
+        let ok: (v: T) => void = () => undefined;
+        let fail: (e: Error) => void = () => undefined;
+        const promise = testPromise<T>((res, rej) => { ok = res; fail = rej; });
+        return { promise, ok: (v: T) => ok(v), fail: (e: Error) => fail(e) };
+      };
+      const B = (): ClarifyTopicSet => mkSet('B', '2026-11-10T11:00:00Z');
+
+      it('(u) a +30 s read slower than the deadline does not hold back the +305 s read, which ends the pair; its late answer then changes nothing (Codex r24 #2, r25 #3)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+          await advance(0); // a pair from t0
+          const slow = held();
+          svc.getClarifyTopics.mockReset();
+          svc.getClarifyTopics.mockImplementationOnce(() => slow.promise).mockResolvedValue([idle()]);
+          await advance(MORE_SETTLE_READS_MS[1]);
+          expect(rootsRead(), '+30 s (slow) and +305 s').toEqual(['root-A', 'root-A']);
+          expect(result.current.set?.moreState, 'the last read shows the run ended').toBe('idle');
+          await act(async () => { slow.ok([running()]); });
+          await advance(0);
+          expect(result.current.set?.moreState, 'the +30 s answer is older than the applied +305 s one').toBe('idle');
+          await advance(60 * 60_000);
+          expect(rootsRead(), 'nothing more').toHaveLength(2);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(v) a tap whose read is slower than the deadline frees the action guard at it; the late answer is applied and ends the guessed pair (Codex r24 #2, r25 #1 #3)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('done');
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        const slow = held();
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementationOnce(() => slow.promise).mockResolvedValue([idle()]);
+        await act(async () => { result.current.showMore(); });
+        await advance(TOPICS_READ_DEADLINE_MS - 1);
+        expect(result.current.more, 'still waiting just before the deadline').toBe('loading');
+        await advance(1);
+        expect(result.current.more, 'the read counts as failed at the deadline').toBe('idle');
+        await act(async () => { slow.ok([{ ...idle(), moreRuns: 1 }]); });
+        await advance(0);
+        expect(result.current.set?.moreRuns, 'slow is not offline: the late answer is applied').toBe(1);
+        await advance(MORE_SETTLE_READS_MS[1] + MORE_SETTLE_JITTER_MS);
+        expect(rootsRead(), 'it lists the set not running, which ends the guessed pair: no follow-up read').toHaveLength(1);
+        await act(async () => { result.current.showMore(); });
+        expect(svc.invokeClarifyTopicsMore, 'the next tap is made').toHaveBeenCalledTimes(2);
+      });
+
+      it('(w) the pair\'s last read slower than the deadline: its late answer is applied, so the list leaves "working" (Codex r25 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+          await advance(0);
+          const slow = held();
+          svc.getClarifyTopics.mockReset();
+          svc.getClarifyTopics.mockResolvedValueOnce([running()]).mockImplementationOnce(() => slow.promise).mockResolvedValue([idle()]);
+          await advance(MORE_SETTLE_READS_MS[1] + TOPICS_READ_DEADLINE_MS + 1);
+          expect(rootsRead(), '+30 s and the slow +305 s').toHaveLength(2);
+          expect(result.current.set?.moreState, 'past the deadline nothing has answered yet').toBe('running');
+          await act(async () => { slow.ok([idle()]); });
+          await advance(0);
+          expect(result.current.set?.moreState, 'the late answer shows the run ended').toBe('idle');
+          await advance(60 * 60_000);
+          expect(rootsRead(), 'nothing more').toHaveLength(2);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it.each([['answers', 0], ['fails', 1]] as const)('(w2) the pair\'s last read past the deadline whose late read %s: the tab shown again reads %i more (Gemini r26 #1, GLM r26 #4)', async (outcome, more) => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          svc.getClarifyTopics.mockResolvedValue([running()]);
+          renderHook(() => useClarifyTopics('root-A', drafts));
+          await advance(0);
+          const slow = held();
+          svc.getClarifyTopics.mockReset();
+          svc.getClarifyTopics.mockResolvedValueOnce([running()]).mockImplementationOnce(() => slow.promise).mockResolvedValue([idle()]);
+          await advance(MORE_SETTLE_READS_MS[1] + TOPICS_READ_DEADLINE_MS + 1);
+          await act(async () => { if (outcome === 'answers') slow.ok([idle()]); else slow.fail(new Error('network')); });
+          await advance(0);
+          expect(rootsRead()).toHaveLength(2);
+          visibility = 'hidden';
+          await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+          visibility = 'visible';
+          await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+          await advance(0);
+          expect(rootsRead(), 'reads when shown again').toHaveLength(2 + more);
+        } finally { rnd.mockRestore(); visibility = 'visible'; }
+      });
+
+      it('(ac) a thread-open read past its deadline whose late answer comes after a change of thread shows nothing and starts nothing (Gemini r26 #3)', async () => {
+        const slow = held();
+        svc.getClarifyTopics.mockImplementation((r: string) => (r === 'root-A' ? slow.promise : Promise.resolve([B()])));
+        const { result, rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+        await advance(TOPICS_READ_DEADLINE_MS);
+        rerender({ r: 'root-B' });
+        await advance(0);
+        expect(result.current.set?.id).toBe('B');
+        svc.getClarifyTopics.mockClear();
+        await act(async () => { slow.ok([running()]); });
+        await advance(TEN_MIN);
+        expect(result.current.set?.id, 'A\'s late answer is not shown on B').toBe('B');
+        expect(rootsRead(), 'and starts no read, retry or follow-up').toEqual([]);
+      });
+
+      it('(x) a thread-open read past its deadline whose late answer comes before the retry makes the retry moot (Codex r25 #1 #3)', async () => {
+        const slow = held();
+        svc.getClarifyTopics.mockImplementationOnce(() => slow.promise).mockResolvedValue([idle()]);
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(TOPICS_READ_DEADLINE_MS);
+        await act(async () => { slow.ok([B()]); });
+        await advance(READ_RETRY_MAX_MS + 1);
+        expect(result.current.set?.id, 'the late answer is shown').toBe('B');
+        expect(rootsRead(), 'no retry').toHaveLength(1);
+      });
+
+      it('(x2) a thread-open read past its deadline is retried once, and its later answer does not replace the retry\'s (Codex r25 #3)', async () => {
+        const slow = held();
+        svc.getClarifyTopics.mockImplementationOnce(() => slow.promise).mockResolvedValue([B()]);
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(TOPICS_READ_DEADLINE_MS + READ_RETRY_MAX_MS + 1);
+        expect(rootsRead(), 'the read and one retry').toHaveLength(2);
+        expect(result.current.set?.id).toBe('B');
+        await act(async () => { slow.ok([idle()]); });
+        await advance(TEN_MIN);
+        expect(result.current.set?.id, 'the older answer is dropped').toBe('B');
+        expect(rootsRead(), 'and nothing more').toHaveLength(2);
+      });
+
+      it('(y) a "capped" tap whose read is slower than the deadline gets its one retry and no follow-up (GLM r25 #3)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('capped');
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        const slow = held();
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementationOnce(() => slow.promise).mockResolvedValue([idle()]);
+        await act(async () => { result.current.showMore(); });
+        await advance(TOPICS_READ_DEADLINE_MS + READ_RETRY_MAX_MS + 1);
+        expect(rootsRead(), 'the tap\'s read and one retry').toHaveLength(2);
+        await advance(TEN_MIN);
+        expect(rootsRead(), 'no follow-up').toHaveLength(2);
+        await act(async () => { slow.fail(new Error('network')); });
+        await advance(TEN_MIN);
+        expect(rootsRead(), 'its late failure arms nothing').toHaveLength(2);
+      });
+
+      /** a thread with one draft-change read issued before the tap and held; the tap is answered "done" */
+      const olderReadThenTap = async () => {
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('done');
+        const hook = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+        await advance(0);
+        const older = held();
+        svc.getClarifyTopics.mockImplementationOnce(() => older.promise);
+        hook.rerender({ d: [mk('d1', 'done')] }); // a draft change: its read is issued before the tap
+        await advance(0);
+        return { hook, older, readsSoFar: svc.getClarifyTopics.mock.calls.length };
+      };
+
+      it('(aa) a read issued before the tap that answers after the guessed pair started does not end it (Codex r26 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const { hook, older, readsSoFar } = await olderReadThenTap();
+          svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')); // the tap's own read fails: a guessed pair
+          await act(async () => { hook.result.current.showMore(); });
+          await advance(0);
+          await act(async () => { older.ok([idle()]); }); // the pre-tap snapshot: the set idle
+          await advance(0);
+          expect(svc.getClarifyTopics.mock.calls.length - readsSoFar, 'the tap\'s read').toBe(1);
+          await advance(MORE_SETTLE_READS_MS[0]);
+          expect(svc.getClarifyTopics.mock.calls.length - readsSoFar, 'the guessed pair still reads at +30 s').toBe(2);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(ab) a read issued before the tap that answers while the tap\'s read is in flight is no answer to the tap: a failed tap read still gets its guessed pair (Codex r26 #1, Opus r24 F3)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const { hook, older, readsSoFar } = await olderReadThenTap();
+          const tapRead = held();
+          svc.getClarifyTopics.mockImplementationOnce(() => tapRead.promise);
+          await act(async () => { hook.result.current.showMore(); });
+          await advance(0);
+          await act(async () => { older.ok([idle()]); }); // applies first: it is the newest read answered so far
+          await advance(0);
+          await act(async () => { tapRead.fail(new Error('network')); });
+          await advance(MORE_SETTLE_READS_MS[0]);
+          expect(svc.getClarifyTopics.mock.calls.length - readsSoFar, 'the tap\'s read, then the guessed pair\'s +30 s read').toBe(2);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(ad) two reads issued before the call returned, "running" then idle, answering after the guessed pair started neither replace nor end it (Codex r27 #1)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+          svc.getClarifyTopics.mockResolvedValue([idle()]);
+          const call = held<'done'>();
+          svc.invokeClarifyTopicsMore.mockImplementationOnce(() => call.promise);
+          const hook = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+          await advance(0);
+          await act(async () => { hook.result.current.showMore(); });
+          await advance(0);
+          const r1 = held(); const r2 = held();
+          svc.getClarifyTopics.mockImplementationOnce(() => r1.promise).mockImplementationOnce(() => r2.promise)
+            .mockRejectedValueOnce(new Error('network')); // the tap's own read fails: a guessed pair
+          hook.rerender({ d: [mk('d1', 'queued')] });
+          await advance(0);
+          hook.rerender({ d: [mk('d1', 'done')] });
+          await advance(0);
+          const before = svc.getClarifyTopics.mock.calls.length;
+          await act(async () => { call.ok('done'); });
+          await advance(0);
+          expect(svc.getClarifyTopics.mock.calls.length - before, 'the tap\'s read').toBe(1);
+          await act(async () => { r1.ok([running()]); }); // a snapshot of the tap's run going
+          await advance(0);
+          await act(async () => { r2.ok([idle()]); }); // a snapshot from before the call returned
+          await advance(0);
+          expect(svc.getClarifyTopics.mock.calls.length - before, 'nothing more yet').toBe(1);
+          await advance(MORE_SETTLE_READS_MS[0]);
+          expect(svc.getClarifyTopics.mock.calls.length - before, 'the guessed pair still reads at +30 s').toBe(2);
+        } finally { rnd.mockRestore(); }
+      });
+
+      it('(ae) a tap read past its deadline while a hidden-tab miss is marked at its number: its late answer does not clear that miss (Codex r27 #2)', async () => {
+        const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+        try {
+          const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+          svc.getClarifyTopics.mockResolvedValue([idle()]);
+          svc.invokeClarifyTopicsMore.mockResolvedValue('done');
+          const hook = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+          await advance(0);
+          const tapRead = held();
+          svc.getClarifyTopics.mockImplementationOnce(() => tapRead.promise);
+          await act(async () => { hook.result.current.showMore(); });
+          await advance(0);
+          visibility = 'hidden';
+          await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+          hook.rerender({ d: [mk('d1', 'done')] }); // a draft change while hidden: a miss marked while the tap's read is out
+          await advance(TOPICS_READ_DEADLINE_MS + 1);
+          await act(async () => { tapRead.ok([idle()]); }); // the tap's read, late: issued before the draft change
+          await advance(0);
+          const before = svc.getClarifyTopics.mock.calls.length;
+          visibility = 'visible';
+          await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+          await advance(0);
+          expect(svc.getClarifyTopics.mock.calls.length - before, 'the draft change is read when the tab is shown').toBe(1);
+        } finally { rnd.mockRestore(); visibility = 'visible'; }
+      });
+
+      it('(z) a tap whose read times out after the hook unmounted arms no timer (Codex r25 #2)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('done');
+        const { result, unmount } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        const slow = held();
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementationOnce(() => slow.promise);
+        await act(async () => { result.current.showMore(); });
+        unmount();
+        await advance(TOPICS_READ_DEADLINE_MS);
+        expect(vi.getTimerCount(), 'no pair timer outlives the hook').toBe(0);
+        await act(async () => { slow.fail(new Error('network')); });
+      });
+
+      it('(o) control: a tap answered "failed" whose read fails is followed up at +30 s and +305 s', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('failed');
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+        await act(async () => { result.current.showMore(); });
+        await advance(60 * 60_000);
+        expect(rootsRead(), 'the tap\'s read and two follow-ups').toEqual(['root-A', 'root-A', 'root-A']);
+      });
+
+      it('(m) "Show 5 more" whose reads fail until the last one, which shows a newer charged run, follows that run (Codex r20 #2)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('failed');
+        const { result } = renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0); // the set is known at more_runs 0
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'))
+          .mockResolvedValueOnce([{ ...running(), moreRuns: 1 }]).mockResolvedValue([{ ...running(), moreRuns: 1 }]);
+        await act(async () => { result.current.showMore(); });
+        await advance(0); // the tap's read fails
+        await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS); // +30 s fails
+        await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS); // +305 s shows run 1 running: a newer run than the tap's
+        expect(svc.getClarifyTopics, 'tap read, +30 s, +305 s').toHaveBeenCalledTimes(3);
+        await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS);
+        expect(svc.getClarifyTopics, 'the newer run gets its own +30 s read').toHaveBeenCalledTimes(4);
+        await advance(60 * 60_000);
+        expect(svc.getClarifyTopics, 'and its +305 s read, then nothing').toHaveBeenCalledTimes(5);
+      });
+
+      it('(j) the followed run ends and a newer one starts before the last read: the newer run gets its own pair, then the reads end (Codex r19 #1)', async () => {
+        const at = (runs: number): ClarifyTopicSet => ({ ...running(), moreRuns: runs });
+        svc.getClarifyTopics.mockResolvedValue([at(0)]);
+        renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        svc.getClarifyTopics.mockResolvedValue([at(1)]); // run A ended (charged, more_runs 1) and run B is running
+        await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS);
+        expect(rootsRead(), 'A\'s +30 s read, which shows B running: B\'s pair replaces A\'s').toEqual(['root-A']);
+        await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS);
+        expect(rootsRead(), 'B\'s own +30 s read').toEqual(['root-A', 'root-A']);
+        await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS);
+        expect(rootsRead(), 'B\'s own +305 s read').toHaveLength(3);
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'the same count at B\'s last read: no third pair').toHaveLength(3);
+      });
+
+      it('(j) control: one run reported running at every read gets two reads only, never a read every 5 minutes', async () => {
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        renderHook(() => useClarifyTopics('root-A', drafts));
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(60 * 60_000);
+        expect(rootsRead()).toEqual(['root-A', 'root-A']);
+      });
+
+      it('(k) the read after "Show 5 more" dropped because a newer read already showed the set idle starts no follow-up (Codex r19 #2)', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        svc.invokeClarifyTopicsMore.mockResolvedValue('ok');
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+        await advance(0);
+        let releaseTap: (v: ClarifyTopicSet[]) => void = () => undefined;
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((ok) => { releaseTap = ok; })).mockResolvedValue([idle()]);
+        await act(async () => { result.current.showMore(); });
+        await advance(0); // the edge call answered; its read is out and held
+        rerender({ d: [mk('d1', 'done')] }); // a draft change: a newer read answers idle first
+        await advance(0);
+        await act(async () => { releaseTap([running()]); }); // the older read answers late and is dropped
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'no follow-up: the newer read already answered').toEqual([]);
+      });
+
+      it('(k) a failed read whose retry a newer good read made moot sends no retry (Codex r19 #2)', async () => {
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')).mockResolvedValue([idle()]);
+        const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+        await advance(0); // the mount read failed: a retry is armed for 3 to 6 s
+        rerender({ d: [mk('d1', 'done')] }); // a newer read answers first
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(READ_RETRY_MAX_MS + 1);
+        expect(rootsRead(), 'no retry').toEqual([]);
+      });
+
+      it('(k) a follow-up read dropped because a newer read already showed the run ended makes no further follow-up (Codex r19 #2)', async () => {
+        const mk = (id: string, state: ClarifyDraft['state']) => ({ id, state }) as ClarifyDraft;
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        const { rerender } = renderHook(({ d }) => useClarifyTopics('root-A', d), { initialProps: { d: [] as ClarifyDraft[] } });
+        await advance(0); // the mount read shows the run: a pair starts
+        let releaseFollow: (v: ClarifyTopicSet[]) => void = () => undefined;
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((ok) => { releaseFollow = ok; })).mockResolvedValue([idle()]);
+        await advance(MORE_SETTLE_READS_MS[0]); // the +30 s read is out and held
+        rerender({ d: [mk('d1', 'done')] }); // a newer read answers: the run ended
+        await advance(0);
+        await act(async () => { releaseFollow([running()]); }); // the +30 s read answers late and is dropped
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'no +305 s read').toEqual([]);
+      });
+
+      it('(g) A -> B -> A while the "Show 5 more" call of the first visit is out: its late answer reads nothing and starts nothing (Codex r18 #3)', async () => {
+        let releaseMore: (v: 'failed') => void = () => undefined;
+        const { rerender, result } = await pressOnA(testPromise<'failed'>((ok) => { releaseMore = ok; }));
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        rerender({ r: 'root-B' });
+        await advance(0);
+        rerender({ r: 'root-A' }); // the second visit: its mount read shows the set idle
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        h.toastError.mockClear();
+        await act(async () => { releaseMore('failed'); });
+        await advance(0);
+        expect(rootsRead(), 'no read for the old call').toEqual([]);
+        expect(h.toastError, 'no toast for the old call').not.toHaveBeenCalled();
+        expect(result.current.moreResult, 'no answer for the old call').toBeNull();
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'and no follow-up').toEqual([]);
+      });
+
+      it('(d) A -> B -> A before the +30 s read of the first visit answers: its late answer schedules nothing in the new visit (Codex r17 #5)', async () => {
+        const { rerender } = await pressOnA('failed');
+        let releaseOld: (v: ClarifyTopicSet[]) => void = () => undefined;
+        svc.getClarifyTopics.mockReset();
+        svc.getClarifyTopics.mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((ok) => { releaseOld = ok; }));
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS); // the +30 s read of the first visit is out and held
+        expect(rootsRead()).toEqual(['root-A']);
+        rerender({ r: 'root-B' });
+        await advance(0);
+        rerender({ r: 'root-A' }); // back to A: its mount read answers idle first
+        await advance(0);
+        svc.getClarifyTopics.mockClear();
+        svc.getClarifyTopics.mockResolvedValue([running()]);
+        await act(async () => { releaseOld([running()]); }); // the old visit's read answers late: stale, so reload gives null
+        await advance(0);
+        await advance(MORE_SETTLE_READS_MS[1] + 2 * MORE_SETTLE_JITTER_MS + READ_RETRY_MAX_MS);
+        await advance(20 * 60_000);
+        expect(rootsRead(), 'no follow-up of the first visit in the second').toEqual([]);
+      });
+    });
+
+    it('jitter: at the largest draw each follow-up comes up to MORE_SETTLE_JITTER_MS later, never earlier, and still only two (metered-services rule 4)', async () => {
+      random.mockReturnValue(0.999999);
+      svc.getClarifyTopics.mockResolvedValue([running()]);
+      await pressMore('failed');
+      const J = Math.ceil(0.999999 * MORE_SETTLE_JITTER_MS);
+      await advance(MORE_SETTLE_READS_MS[0]);
+      expect(svc.getClarifyTopics, 'not at +30 s exactly').toHaveBeenCalledTimes(0);
+      await advance(J);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      await advance(MORE_SETTLE_READS_MS[1] - MORE_SETTLE_READS_MS[0] - 10);
+      expect(svc.getClarifyTopics, 'not before +305 s plus its own draw (both reads are timed from the pair\'s start)').toHaveBeenCalledTimes(1);
+      await advance(10);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    });
+
+    describe('a read missed while hidden', () => {
+      it('(d) is answered by a later successful read: being shown afterwards reads nothing more', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        visibility = 'hidden';
+        const { rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+        await advance(0);
+        expect(svc.getClarifyTopics, 'hidden: the read was skipped').toHaveBeenCalledTimes(0);
+        visibility = 'visible'; // shown, with no event seen yet
+        rerender({ d: [{ id: 'd2', state: 'done' } as ClarifyDraft] }); // a change of drafts: a successful read
+        await advance(0);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        await advance(0);
+        expect(svc.getClarifyTopics, 'the show adds no read').toHaveBeenCalledTimes(1);
+      });
+
+      it('(d) control: with no read in between, being shown makes exactly one', async () => {
+        svc.getClarifyTopics.mockResolvedValue([idle()]);
+        visibility = 'hidden';
+        renderHook(() => useClarifyTopics('root-1', drafts));
+        await advance(0);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(0);
+        visibility = 'visible';
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        await advance(0);
+        expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('control (b): the call ok and the read showing idle makes no follow-up', async () => {
+      svc.getClarifyTopics.mockResolvedValue([idle()]);
+      await pressMore('ok');
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).not.toHaveBeenCalled();
+    });
+
+    it('unmounting before +30 s cancels the follow-ups', async () => {
+      svc.getClarifyTopics.mockResolvedValue([running()]);
+      const { unmount } = await pressMore('failed');
+      svc.getClarifyTopics.mockClear();
+      await advance(29_000);
+      unmount();
+      await advance(20 * 60_000);
+      expect(svc.getClarifyTopics).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('useClarifyTopics: round 14 races', () => {
+  const idle = (): ClarifyTopicSet => mkSet('A', '2026-11-10T10:00:00Z');
+  const flush = () => act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
+  const showTab = () => { visibility = 'visible'; return act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+  const hideTab = () => { visibility = 'hidden'; return act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+  const d2 = [{ id: 'd2', state: 'done' } as ClarifyDraft];
+
+  /** Read 1 is issued visible and left pending; the tab is hidden and the drafts change (a read is asked and missed); then read 1 answers. */
+  async function olderAnswersAfterMiss() {
+    let resolveRead1: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockImplementationOnce(() => testPromise<ClarifyTopicSet[]>((r) => { resolveRead1 = r; })).mockResolvedValue([idle()]);
+    const hook = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await flush();
+    expect(svc.getClarifyTopics, 'read 1 issued while visible').toHaveBeenCalledTimes(1);
+    await hideTab();
+    hook.rerender({ d: d2 });
+    await flush();
+    expect(svc.getClarifyTopics, 'hidden: the read for the changed drafts is not sent').toHaveBeenCalledTimes(1);
+    await act(async () => { resolveRead1([idle()]); });
+    await flush();
+    return hook;
+  }
+
+  it('B1. an older read answering after a missed read does not clear the miss: showing the tab sends exactly one read', async () => {
+    await olderAnswersAfterMiss();
+    expect(svc.getClarifyTopics, 'the older answer sends nothing').toHaveBeenCalledTimes(1);
+    await showTab();
+    await flush();
+    expect(svc.getClarifyTopics, 'the show makes the missed read').toHaveBeenCalledTimes(2);
+  });
+
+  it('B2. control: a read issued after the miss (the show-triggered one) clears it: a second show sends nothing more', async () => {
+    await olderAnswersAfterMiss();
+    await showTab();
+    await flush();
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    await showTab();
+    await flush();
+    expect(svc.getClarifyTopics, 'the miss was answered').toHaveBeenCalledTimes(2);
+  });
+
+  describe('fake timers', () => {
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const callsFor = (root: string) => svc.getClarifyTopics.mock.calls.filter((c) => c[0] === root).length;
+
+    it('B3. A to B to A inside the retry window: the old thread\'s retry timer is cancelled', async () => {
+      const rnd = vi.spyOn(Math, 'random').mockReturnValue(0); // the retry would fire at READ_RETRY_MS
+      try {
+        let aCalls = 0;
+        svc.getClarifyTopics.mockImplementation((root: string) => {
+          if (root === 'root-A') { aCalls += 1; if (aCalls === 1) return Promise.reject(new Error('network')); }
+          return Promise.resolve([idle()]);
+        });
+        const { rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+        await advance(0);
+        expect(callsFor('root-A'), 'the first read of A failed and scheduled a retry').toBe(1);
+        rerender({ r: 'root-B' });
+        await advance(500);
+        rerender({ r: 'root-A' }); // back on A before the timer would fire
+        await advance(0);
+        expect(callsFor('root-A'), 'the read caused by coming back to A').toBe(2);
+        await advance(READ_RETRY_MAX_MS * 2);
+        expect(callsFor('root-A'), 'the old timer did not fire an extra retry').toBe(2);
+      } finally {
+        rnd.mockRestore();
+      }
+    });
+
+    it('B3 control: with no change of root the same failed read is retried once', async () => {
+      const rnd = vi.spyOn(Math, 'random').mockReturnValue(0);
+      try {
+        let aCalls = 0;
+        svc.getClarifyTopics.mockImplementation(() => { aCalls += 1; return aCalls === 1 ? Promise.reject(new Error('network')) : Promise.resolve([idle()]); });
+        renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+        await advance(0);
+        await advance(READ_RETRY_MAX_MS * 2);
+        expect(aCalls).toBe(2);
+      } finally {
+        rnd.mockRestore();
+      }
+    });
+
+    it('B5. a read of thread A that fails after the switch to B schedules no retry and leaves no miss', async () => {
+      let failA: (e: Error) => void = () => undefined;
+      svc.getClarifyTopics.mockImplementation((root: string) => (root === 'root-A'
+        ? testPromise<ClarifyTopicSet[]>((_, rej) => { failA = rej; }) : Promise.resolve([idle()])));
+      const { rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+      await advance(0);
+      rerender({ r: 'root-B' });
+      await advance(0);
+      expect(callsFor('root-B'), 'B reads once on its own').toBe(1);
+      await act(async () => { failA(new Error('network')); });
+      await advance(READ_RETRY_MAX_MS * 3);
+      expect(callsFor('root-A'), 'no retry of A').toBe(1);
+      await hideTab();
+      await showTab();
+      await advance(0);
+      expect(callsFor('root-A'), 'no read caused by A\'s failure on show').toBe(1);
+      expect(callsFor('root-B'), 'no miss: the show adds nothing').toBe(1);
+    });
+
+    it('B5b. a settle follow-up read (retried=true) of thread A that fails after the switch to B leaves no miss: hide+show adds no read', async () => {
+      const running = (): ClarifyTopicSet => ({ ...idle(), moreState: 'running' });
+      let failFollowUp: (e: Error) => void = () => undefined;
+      let aReads = 0;
+      svc.getClarifyTopics.mockImplementation((root: string) => {
+        if (root !== 'root-A') return Promise.resolve([idle()]);
+        aReads += 1;
+        // read 1 (mount) and read 2 (after the call) show the set running; read 3 is the +30 s follow-up, answered by hand
+        return aReads <= 2 ? Promise.resolve([running()]) : testPromise<ClarifyTopicSet[]>((_, rej) => { failFollowUp = rej; });
+      });
+      svc.invokeClarifyTopicsMore.mockResolvedValue('ok');
+      const { result, rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+      await advance(0);
+      await act(async () => { result.current.showMore(); });
+      await advance(0);
+      expect(callsFor('root-A'), 'mount read and the read after the call').toBe(2);
+      await advance(MORE_SETTLE_READS_MS[0] + MORE_SETTLE_JITTER_MS); // past the follow-up at any jitter draw;
+      expect(callsFor('root-A'), 'the follow-up read of A is out').toBe(3);
+      rerender({ r: 'root-B' });
+      await advance(0);
+      expect(callsFor('root-B'), 'B reads once on its own').toBe(1);
+      await act(async () => { failFollowUp(new Error('network')); });
+      await advance(0);
+      await hideTab();
+      await showTab();
+      await advance(0);
+      expect(callsFor('root-A'), 'no further read of A').toBe(3);
+      expect(callsFor('root-B'), 'A\'s failure left no miss for B: the show adds nothing').toBe(1);
+    });
+
+    it('B6. same thread, out of order: an older read failing after a newer read succeeded schedules nothing', async () => {
+      const held: Array<{ ok: (s: ClarifyTopicSet[]) => void; fail: (e: Error) => void }> = [];
+      svc.getClarifyTopics.mockImplementation(() => testPromise<ClarifyTopicSet[]>((ok, fail) => { held.push({ ok, fail }); }));
+      const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+      await advance(0);
+      rerender({ d: d2 }); // a second read while the first is out
+      await advance(0);
+      expect(held).toHaveLength(2);
+      await act(async () => { held[1]!.ok([idle()]); });
+      await advance(0);
+      expect(result.current.set?.id, 'read 2 was applied').toBe('A');
+      await act(async () => { held[0]!.fail(new Error('network')); });
+      await advance(READ_RETRY_MAX_MS * 2);
+      expect(held, 'the older failure schedules no retry').toHaveLength(2);
+      // control: a failure of the newest read, with no newer answer applied, is retried
+      rerender({ d: [{ id: 'd3', state: 'done' } as ClarifyDraft] });
+      await advance(0);
+      expect(held).toHaveLength(3);
+      await act(async () => { held[2]!.fail(new Error('network')); });
+      await advance(READ_RETRY_MAX_MS);
+      expect(held, 'control: the newest read\'s failure is retried once').toHaveLength(4);
+    });
+
+    it('B7. a retried read failing while a newer read is out: the newer read\'s answer clears the miss', async () => {
+      const held: Array<{ ok: (s: ClarifyTopicSet[]) => void; fail: (e: Error) => void }> = [];
+      let n = 0;
+      svc.getClarifyTopics.mockImplementation(() => {
+        n += 1;
+        if (n === 1) return Promise.resolve([idle()]);
+        return testPromise<ClarifyTopicSet[]>((ok, fail) => { held.push({ ok, fail }); });
+      });
+      svc.invokeClarifyTopicsMore.mockResolvedValue('ok');
+      const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+      await advance(0);
+      await act(async () => { result.current.showMore(); }); // after the call: reload(true), held
+      await advance(0);
+      expect(held, 'the read after the call is out').toHaveLength(1);
+      rerender({ d: d2 }); // a newer read is out while the retried one is
+      await advance(0);
+      expect(held).toHaveLength(2);
+      await act(async () => { held[0]!.fail(new Error('network')); }); // retried=true: marks a miss at its own number
+      await advance(0);
+      await act(async () => { held[1]!.ok([idle()]); }); // the newer read answers it
+      await advance(0);
+      const before = svc.getClarifyTopics.mock.calls.length;
+      await hideTab();
+      await showTab();
+      await advance(0);
+      expect(svc.getClarifyTopics.mock.calls.length, 'no extra read on show').toBe(before);
+      // control: with no newer answer the miss stands and the show reads once
+      rerender({ d: [{ id: 'd3', state: 'done' } as ClarifyDraft] });
+      await advance(0);
+      await act(async () => { held[2]!.fail(new Error('network')); });
+      await advance(READ_RETRY_MAX_MS); // its one retry
+      const afterRetry = svc.getClarifyTopics.mock.calls.length;
+      await act(async () => { held[3]!.fail(new Error('network')); }); // the retry fails too: a miss
+      await advance(0);
+      await hideTab();
+      await showTab();
+      await advance(0);
+      expect(svc.getClarifyTopics.mock.calls.length, 'control: the standing miss is read once on show').toBe(afterRetry + 1);
+    });
+
+    it('B8. an older retried read failing after a newer miss keeps the newer mark: a read issued before the miss does not clear it (Codex r15 #2)', async () => {
+      const held: Array<{ ok: (s: ClarifyTopicSet[]) => void; fail: (e: Error) => void }> = [];
+      let n = 0;
+      svc.getClarifyTopics.mockImplementation(() => {
+        n += 1;
+        if (n === 1) return Promise.resolve([idle()]);
+        return testPromise<ClarifyTopicSet[]>((ok, fail) => { held.push({ ok, fail }); });
+      });
+      svc.invokeClarifyTopicsMore.mockResolvedValue('ok');
+      const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+      await advance(0);
+      await act(async () => { result.current.showMore(); }); // read 2: retried=true, held
+      await advance(0);
+      rerender({ d: d2 }); // read 3: ordinary, held
+      await advance(0);
+      expect(held).toHaveLength(2);
+      await hideTab();
+      rerender({ d: [{ id: 'd3', state: 'done' } as ClarifyDraft] }); // hidden: a miss after read 3 was issued
+      await advance(0);
+      expect(held, 'no read from the hidden tab').toHaveLength(2);
+      await act(async () => { held[0]!.fail(new Error('network')); }); // the older retried read fails
+      await advance(0);
+      await act(async () => { held[1]!.ok([idle()]); }); // read 3 answers, but it was issued before the miss
+      await advance(0);
+      const before = svc.getClarifyTopics.mock.calls.length;
+      await showTab();
+      await advance(0);
+      expect(svc.getClarifyTopics.mock.calls.length, 'the miss stands: the show reads once').toBe(before + 1);
+    });
+
+    it('B4. "Show 5 more" pending on thread A does not block thread B, and its late answer does not clobber B\'s guard', async () => {
+      let releaseMore: (v: 'failed') => void = () => undefined;
+      svc.getClarifyTopics.mockResolvedValue([idle()]);
+      svc.invokeClarifyTopicsMore.mockReturnValue(testPromise<'failed'>((r) => { releaseMore = r; }));
+      let releasePick: (v: unknown) => void = () => undefined;
+      svc.pickClarifyTopic.mockReturnValue(testPromise((r) => { releasePick = r; }));
+      const { result, rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-A' } });
+      await advance(0);
+      expect(result.current.set?.id).toBe('A');
+      await act(async () => { result.current.showMore(); });
+      expect(result.current.more).toBe('loading');
+      rerender({ r: 'root-B' });
+      await advance(0);
+      expect(result.current.more, 'B is not loading').toBe('idle');
+      await act(async () => { result.current.pick('t1'); });
+      expect(svc.pickClarifyTopic, 'B\'s pick is not blocked by A\'s pending action').toHaveBeenCalledTimes(1);
+      await act(async () => { releaseMore('failed'); });
+      await advance(0);
+      expect(h.toastError, 'A\'s late answer toasts nothing').not.toHaveBeenCalled();
+      expect(result.current.more).toBe('idle');
+      expect(result.current.moreResult).toBeNull();
+      await act(async () => { result.current.pick('t2'); });
+      expect(svc.pickClarifyTopic, 'A\'s finally did not free B\'s guard: a second pick while B\'s is pending is ignored').toHaveBeenCalledTimes(1);
+      await act(async () => { releasePick({ status: 'busy' }); });
+      svc.pickClarifyTopic.mockResolvedValue({ status: 'busy' });
+      await act(async () => { result.current.pick('t3'); });
+      expect(svc.pickClarifyTopic, 'control: free again once B\'s pick settled').toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -318,7 +318,9 @@ describe('which side the pressed message is on (P1631 step 1b)', () => {
     const body = (extra: object) => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ decision: 'draft', point: { statement: 'S', side_a: { row_ids: [] }, side_b: { row_ids: [] } }, ...extra }) }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } });
     expect((parseClarifyResponse(body({ target: 'new' })) as { result: { target: unknown } }).result.target).toBe('new');
     expect((parseClarifyResponse(body({})) as { result: { target: unknown } }).result.target).toBeNull();
-    expect((parseClarifyResponse(body({ target: 7 })) as { result: { target: unknown } }).result.target).toBe(7);
+    // a non-string target reaches the server as 'invalid' (P1733, Opus r15 F3: nothing nested reaches jsonbSafe), which `complete` refuses as
+    // bad_output exactly as it refused the number's text before: the server still decides
+    expect((parseClarifyResponse(body({ target: 7 })) as { result: { target: unknown } }).result.target).toBe('invalid');
   });
   it('the stub answers "another" with a new draft and any other instruction with a refine', async () => {
     const ask = async (instruction: string) => {

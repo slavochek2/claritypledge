@@ -190,8 +190,11 @@ function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () =
   const pressState = all.find((d) => d.id === set.pressDraftId)?.state;
   // a refused press with fewer than two topics is today's refusal: nothing was drafted, so its one topic is not "other"
   if (pressState === 'refused' && set.topics.length < 2) return { forced: null, slot: undefined };
-  // forced open only while the refusal is the newest draft; once a later draft exists the list moves to the toggle under it
-  if (all[all.length - 1]?.id === set.pressDraftId && listForcedOpen(set, pressState)) return { forced: { set, control: topics }, slot: undefined };
+  // forced open until a later draft is done: only then is there a row (Publish, Another point) to carry the toggle. While a pick's draft is thinking,
+  // refused or failed there is none, and the list (with that row's Retry) would be unreachable
+  const pressAt = all.findIndex((d) => d.id === set.pressDraftId);
+  const doneAfter = pressAt >= 0 && all.slice(pressAt + 1).some((d) => d.state === 'done');
+  if (!doneAfter && listForcedOpen(set, pressState)) return { forced: { set, control: topics }, slot: undefined };
   return { forced: null, slot: last ? { control: topics, name, open, onToggle } : undefined };
 }
 
@@ -235,7 +238,7 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
       {drafts.map((d) => (
         <Fragment key={d.id}>
           <DraftTurn draft={d} props={props} earlier={earlier} />
-          {forced?.set.pressDraftId === d.id && <TopicList set={forced.set} control={forced.control} name={props.name} />}
+          {forced?.set.pressDraftId === d.id && <TopicList set={forced.set} control={forced.control} name={props.name} forced />}
           {here?.id === d.id && <LatestRow latest={here} onAnother={shared ? actions.onAnother : undefined} onPublished={actions.onPublished} onReload={onReload} sourceName={warningSourceName(here.sourceKind, props.sourceTitle ?? null)} topics={standalone ? undefined : slot} />}
         </Fragment>
       ))}

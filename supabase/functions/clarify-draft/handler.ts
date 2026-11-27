@@ -29,6 +29,7 @@ import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJs
 import { TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
 import type { GeminiRequest } from '../_shared/mirror-agent.ts';
 import { buildClarifyRequest, parseClarifyResponse, parseTopicsMoreResponse, topicsOnKeptRows, type ClarifyCaller, type ClarifyRun } from './clarify-model.ts';
+import { jsonbSafe } from './clarify-parse.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -142,8 +143,8 @@ async function storeAnswer(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, outc
   const usd = outcome.costUsd ?? begunRun.reserved_usd;
   const press = begunRun.want_topics === true;
   const { data: done, error: completeError } = await d.rpc('_clarify_complete_run', {
-    p_draft: t.id, p_result: outcome.result, p_usd: usd, p_run: begunRun.run_token,
-    p_topics: press ? outcome.topics : null, p_kept: press ? kept : null,
+    p_draft: t.id, p_result: jsonbSafe(outcome.result), p_usd: usd, p_run: begunRun.run_token,
+    p_topics: press ? jsonbSafe(outcome.topics) : null, p_kept: press ? kept : null,
   });
   if (completeError || !done) {
     console.error('clarify-draft: complete failed', { code: completeError?.code });
@@ -162,7 +163,7 @@ async function storeAnswer(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, outc
 /** P1733: store a "Show 5 more" answer. The server adds only new valid topics; none new means the set is exhausted. */
 async function storeMore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, topics: unknown[], costUsd: number | null): Promise<Response> {
   const usd = costUsd ?? begunRun.reserved_usd;
-  const { data: done, error } = await d.rpc('_clarify_more_complete', { p_set: t.id, p_run: begunRun.run_token, p_topics: topics, p_usd: usd });
+  const { data: done, error } = await d.rpc('_clarify_more_complete', { p_set: t.id, p_run: begunRun.run_token, p_topics: jsonbSafe(topics), p_usd: usd });
   if (error || !done) {
     console.error('clarify-draft: more complete failed', { code: error?.code });
     await failRun(d, t, 'complete', usd, begunRun.run_token);
@@ -182,7 +183,11 @@ async function callAndStore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, req
     if (t.kind === 'set') {
       const more = parseTopicsMoreResponse(body);
       if (!more.ok) return await outputRejected(d, t, begunRun, more);
-      return await storeMore(d, t, begunRun, topicsOnKeptRows(more.topics, kept), more.costUsd);
+      const onKept = topicsOnKeptRows(more.topics, kept);
+      // P1733 r9: topics that all cite rows this run never sent are bad output, not "nothing left": failing it keeps "Show 5 more" offered, where
+      // storing nothing would mark the set exhausted for good. A reply with no topics at all is the real "no more"
+      if (more.topics.length > 0 && onKept.length === 0) return await outputRejected(d, t, begunRun, { ok: false, code: 'bad_output', costUsd: more.costUsd });
+      return await storeMore(d, t, begunRun, onKept, more.costUsd);
     }
     const outcome = parseClarifyResponse(body);
     if (!outcome.ok) return await outputRejected(d, t, begunRun, outcome);
