@@ -391,6 +391,23 @@ Pre-registered for Solution 0, before the proof runs. Each candidate is scored o
 If the pick is Capacitor, the vendor's "not intended for production" warning goes to the founder
 with the result, as a risk to accept or a reason to stop, before Part A starts.
 
+### Part 0 results
+
+**Build inputs, checked 2026-11-27 before any download** (registry and advisory reads only; nothing
+installed):
+
+| Input | Publisher, licence | Version | Known advisories | Notes |
+|---|---|---|---|---|
+| Android Browser Helper (TWA) | Google, Apache-2.0, Google's Maven | 2.8.0 (2026-11-24) | none in GitHub's database | Depends only on AndroidX, Kotlin and Guava. 2.8.0 hardens the fallback browser view (no local files, trusted origins only) |
+| Capacitor core, CLI, Android | Ionic/OutSystems, MIT, npm with build provenance | 8.6.3 (2026-11-25) | three, all fixed in 8.6.3 (Risks) | The CLI has 18 direct dependencies; none of the three packages runs an install script |
+| Google sign-in for Capacitor, criterion 3 only | Capgo, MPL-2.0, npm with build provenance | 8.7.13 | none | Chosen over the Firebase-based plugin, which also needs the Firebase web SDK, and over the Codetrix plugin, unmaintained since 2024. Facebook's SDK is excluded by a build setting |
+| Firebase Messaging, criterion 5 only | Google | current at the time | n/a | Google's own library |
+
+Both shells also need Android platform 36 and a newer Android build plugin than this Mac has:
+AndroidX core 1.17.0 and browser 1.10.0 declare `minCompileSdk=36` and need build plugin 8.9.1 or
+later, and Capacitor 8.6.3 builds with plugin 8.13.0. Platform 37 is also available; the proof uses
+36, the level both libraries are built against.
+
 ## Invariants
 
 - **Browsers are unchanged** (D3). App-only code is gated by a shell check that is false in every
@@ -432,6 +449,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 | A late stop message leaves a phone ringing | MITIGATE | The ring's expiry is enforced on the phone too (Solution 5) |
 | If a closed test is needed (D14): it is judged too thin and production access is refused | ACCEPT | Recruit 14 to 15 testers for the required 12; a refusal costs another test window and a resubmission |
 | The company account cannot show "Clarity Pledge" as the developer, or still needs the tester period | MITIGATE | The setup session checks both before paying (D14); a tester period would add about two weeks before production |
+| Capacitor's bridge lets content inside the app reach native functions. Three advisories in three months concern exactly that: GHSA-rvm3-566m-v7fv (critical, 2026-08-31), GHSA-jjx3-p5hf-mvvc (high, 2026-11-25) and GHSA-2wpp-cw6c-mj9q (medium, 2026-11-25). The first two let a link in user content, such as a chat message, run script at the app's origin | MITIGATE | Part 0 uses 8.6.3 or later, the first version with all three fixed, and loads only the test site. If Capacitor is picked, the founder weighs this record together with the vendor's remote-loading warning (pick rule), and the app tracks Capacitor's security releases |
 | Firebase ties ringing to Google's services | ACCEPT | D4 chose Google Play; another build could use another transport later |
 
 **Non-Goals**
