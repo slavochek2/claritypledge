@@ -462,6 +462,26 @@ verifier is in the WebView's storage, and the callback returns there because the
 test host's link to the app. It would not work for a link the App Link check refuses, and Google
 leaves a Chrome tab open each time.
 
+Caveat for the real app: both proof shells claim every path on the test host, and the Google
+callback returns to the page the sign-in started from (`/events/list` here). The design above
+says the real app claims only the sign-in paths. Under that rule the Capacitor flow passes only
+if Google's return address is a dedicated sign-in path that then forwards to the starting page.
+The proof did not test that shape. The TWA does not depend on it, since its sign-in stays in
+Chrome's storage.
+
+Known limits of the proof code (from the end-of-build review, not fixed because nothing in the
+proof produces them; the real app should handle each):
+
+- The Capacitor shell checks the link before loading it, but `BridgeActivity` hands the raw
+  intent to plugins first. The proof installs no plugin that listens for links. A real app with
+  the App plugin must validate in that listener too, or a refused link still reaches the page.
+- A percent-encoded backslash (`%5C`) in a link's path is passed through. The host is fixed, so
+  the page sees what a browser opening the same link would see.
+- The test-host build script assumes one person runs it at a time, copies `.vercel` without
+  checking whether it is a symlink, and strips the content policy's report directives with a
+  pattern that would also eat a host whose name contains `report-to`. None of these shapes
+  exists here.
+
 ## Invariants
 
 - **Browsers are unchanged** (D3). App-only code is gated by a shell check that is false in every

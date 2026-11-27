@@ -16,30 +16,39 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        loadAppLink(getIntent());
+        // Only on a fresh start: when Android recreates the activity, getIntent() is still the
+        // link that opened it, and a sign-in link is single-use, so replaying it would fail.
+        Intent intent = getIntent();
+        if (savedInstanceState == null) loadAppLink(intent);
+        // Handled or refused, the link does not stay on the activity: a sign-in link is single-use,
+        // and nothing reading getIntent() later (a re-creation, a plugin) should see it.
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // Not stored with setIntent: a refused link must not stay on the activity for later readers.
         loadAppLink(intent);
     }
 
     private void loadAppLink(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
         Uri data = intent.getData();
-        if (data == null || !"https".equals(data.getScheme()) || !HOST.equals(data.getHost())) return;
         // android.net.Uri and the WebView's URL parser can disagree on the host of a crafted string
-        // (userinfo, a port, backslashes). Refuse those shapes, then load a URL rebuilt from the
-        // parsed parts with the host fixed, never the raw string.
-        String raw = data.toString();
-        if (data.getEncodedUserInfo() != null || data.getPort() != -1 || raw.indexOf('\\') >= 0) return;
+        // (userinfo, a port, backslashes). Require the authority to be exactly the host, refuse
+        // backslashes, then load a URL rebuilt from the parsed parts, never the raw string.
+        if (data == null || !"https".equals(data.getScheme()) || !HOST.equals(data.getEncodedAuthority())) return;
+        if (data.toString().indexOf('\\') >= 0) return;
         String path = data.getEncodedPath();
-        if (path != null && !path.startsWith("/")) return;
+        // The bare origin (no slash after the host) has an empty path; it means the root.
+        if (path == null || path.isEmpty()) path = "/";
+        // A path starting "//" reads as another host to code that resolves it as a URL.
+        if (!path.startsWith("/") || path.startsWith("//")) return;
         Uri safe = new Uri.Builder()
             .scheme("https")
             .encodedAuthority(HOST)
-            .encodedPath(path == null ? "/" : path)
+            .encodedPath(path)
             .encodedQuery(data.getEncodedQuery())
             .encodedFragment(data.getEncodedFragment())
             .build();
