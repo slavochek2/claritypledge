@@ -135,11 +135,18 @@ export function _resetProbeForTesting(): void {
 async function runProbe(timeoutMs: number): Promise<boolean> {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   if (!url) return false;
+  // P1739: the gateway answers an unkeyed request 401, which the browser logs as a red resource error.
+  // A missing key still sends the check, unkeyed: a missing key must never read as "unreachable".
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   const startedAt = networkMark();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    await fetch(`${url.replace(/\/$/, '')}/auth/v1/health`, { cache: 'no-store', signal: controller.signal });
+    await fetch(`${url.replace(/\/$/, '')}/auth/v1/health`, {
+      cache: 'no-store',
+      signal: controller.signal,
+      ...(anonKey ? { headers: { apikey: anonKey } } : {}),
+    });
     recordNetworkSuccess(startedAt);
     return true;
   } catch {
