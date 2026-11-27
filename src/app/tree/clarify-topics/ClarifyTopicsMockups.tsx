@@ -54,8 +54,9 @@ function Tabs<T extends string>({ items, active, onPick, label }: { items: { id:
       {items.map((it) => (
         <Button
           key={it.id} type="button" aria-pressed={it.id === active}
-          variant={it.id === active ? 'default' : 'outline'}
-          className={it.id === active ? 'h-10 min-h-10' : 'h-10 min-h-10 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700'}
+          // page chrome, never filled: the frames' Publish stays the only filled primary on screen
+          variant="outline"
+          className={`h-10 min-h-10 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700 ${it.id === active ? 'font-semibold ring-2 ring-blue-600' : ''}`}
           onClick={() => onPick(it.id)}
         >
           {it.label}

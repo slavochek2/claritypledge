@@ -11,9 +11,9 @@ export const otherTopicsLabel = (n: number): string => `Other topics (${n})`;
 export const SHOW_MORE_LABEL = 'Show 5 more';
 // [FOUNDER DECISION: copy] spec proposal.
 export const NO_MORE_TEXT = 'No more issues found.';
-// [FOUNDER DECISION: copy] spec proposals for the partial-read line (Solution 6).
+// [FOUNDER DECISION: copy] spec proposal for the partial-read line on a recording (Solution 6). The text-scope line
+// ("Read the latest N messages.") is not drawn: a press on one pasted message has no older messages to trim.
 export const partialRecordingText = (minutes: number): string => `Read the last ~${minutes} minutes.`;
-export const partialTextText = (messages: number): string => `Read the latest ${messages} messages.`;
 // [FOUNDER DECISION: copy] a row that already has a draft; tapping it opens that draft.
 export const DRAFTED_ROW_TEXT = 'Drafted';
 export const OPEN_DRAFT_LABEL = 'Open';

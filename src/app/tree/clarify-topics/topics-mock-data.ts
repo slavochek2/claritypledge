@@ -4,7 +4,7 @@
  * (a two-founder bookkeeping startup), no real people or chats.
  */
 import type { MockDraft, MockTopic, PickOutcome, TopicAnchor, TopicSim } from './topics-types';
-import { partialRecordingText, partialTextText } from './topics-copy';
+import { partialRecordingText } from './topics-copy';
 
 const topic = (id: string, label: string, anchor: TopicAnchor, statement: string, outcome: PickOutcome = 'drafted'): MockTopic => ({
   id, label, anchor, statement, outcome, status: 'idle',
@@ -68,7 +68,7 @@ export const PRESETS: Preset[] = [
   { id: 'open', title: 'List open', note: 'Label and minute anchor per row. The read window dropped older lines, so the list says so.', build: () => ({ ...base('recording'), open: true }) },
   { id: 'drafting', title: 'Drafting a topic', note: 'A picked row shows the working state; the rest of the list stays usable. This frame holds that row on it; pick a row in any other state to see one finish.', build: () => withStatus({ ...base('recording'), open: true }, 'rec-1', 'drafting') },
   {
-    id: 'drafted', title: 'Topic already drafted', note: 'The picked topic now has its own card at the end of the thread; its row says so and opens it. Delete that card and the row returns to plain.',
+    id: 'drafted', title: 'Topic already drafted', note: 'The picked topic now has its own card at the end of the thread; its row says so and opens it. Delete that second card and the row returns to plain.',
     build: () => {
       const s = withStatus({ ...base('recording'), open: true }, 'rec-3', 'drafted');
       const t = s.topics.find((x) => x.id === 'rec-3');
@@ -93,7 +93,7 @@ export const PRESETS: Preset[] = [
     id: 'first-refused', title: 'First draft refused, topics found', note: 'No point for the best topic, but two or more topics came back: the refusal shows with the list open.',
     build: () => ({ ...base('recording'), firstRefused: true, current: null, drafts: [], open: true }),
   },
-  { id: 'text', title: 'Long pasted text', note: 'One long message in a group chat: one row, several topics, each anchored by a verbatim quote. The input trim dropped older lines, so the list says so.', build: () => ({ ...base('text'), open: true, partial: partialTextText(60) }) },
+  { id: 'text', title: 'Long pasted text', note: 'One long message in a group chat: one row, several topics, each anchored by a verbatim quote.', build: () => ({ ...base('text'), open: true }) },
 ];
 
 export const presetById = (id: string): Preset => PRESETS.find((p) => p.id === id) ?? (PRESETS[1] as Preset);

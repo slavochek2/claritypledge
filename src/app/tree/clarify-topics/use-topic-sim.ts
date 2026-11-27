@@ -34,9 +34,12 @@ function settleMore(s: TopicSim): TopicSim {
 function eraseDraft(s: TopicSim, draftId: string): TopicSim {
   const d = s.drafts.find((x) => x.id === draftId);
   if (!d || !s.topics.some((t) => t.id === d.topicId)) return s; // the first draft has no row to return to
+  const drafts = s.drafts.filter((x) => x.id !== draftId);
   return {
     ...s,
-    drafts: s.drafts.filter((x) => x.id !== draftId),
+    drafts,
+    // back to the refusal-only view, which always shows its list: keep the toggle state in step with it
+    open: drafts.length === 0 ? true : s.open,
     topics: s.topics.map((t) => (t.id === d.topicId ? { ...t, status: 'idle' as const } : t)),
   };
 }
