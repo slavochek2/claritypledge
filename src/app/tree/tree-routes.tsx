@@ -34,6 +34,7 @@ const ComparePositionsPrototype = lazy(() => import("@/app/pages/prototypes/p133
 const HostControlsPrototype = lazy(() => import("@/app/pages/prototypes/p1337-host-controls-prototype").then(m => ({ default: m.HostControlsPrototype })));
 const ProfileCompareEntryPrototype = lazy(() => import("@/app/pages/prototypes/p1337-profile-compare-entry-prototype").then(m => ({ default: m.ProfileCompareEntryPrototype })));
 const EventTranscriptionPrototype = lazy(() => import("@/app/prototypes/event-transcription/EventTranscriptionPrototype").then(m => ({ default: m.EventTranscriptionPrototype })));
+const ClarifyTopicsMockups = lazy(() => import("@/app/tree/clarify-topics/ClarifyTopicsMockups").then(m => ({ default: m.ClarifyTopicsMockups })));
 const LoadingDemoPage = lazy(() => import("@/app/pages/loading-demo-page").then(m => ({ default: m.LoadingDemoPage })));
 const UspContrastDemo = lazy(() => import("@/app/pages/usp-contrast-demo").then(m => ({ default: m.UspContrastDemo })));
 const NotFoundDrift = lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundDrift })));
@@ -135,6 +136,7 @@ function prototypeRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/admin-users" element={<LazyRoute><AdminUsersPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/event-transcription" element={<LazyRoute><EventTranscriptionPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/calls" element={<LazyRoute><CallProofPage /></LazyRoute>} />}
+      {import.meta.env.DEV && <Route path="/tree/clarify-topics" element={<LazyRoute><ClarifyTopicsMockups /></LazyRoute>} />}
     </>
   );
 }

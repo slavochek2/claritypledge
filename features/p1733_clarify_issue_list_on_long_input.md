@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 359
 workstream: clarify
 created_date: '2026-11-26'
 tags: [clarify, mirror, transcription, ux]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high

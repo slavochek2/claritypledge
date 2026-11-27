@@ -110,6 +110,11 @@ const devPages = [
     description: 'Clickable prototype — transcribe toggle on /ready, cross-page bar, transcript view, practice session. Mock state only.'
   },
   {
+    path: '/tree/clarify-topics',
+    label: 'P1733: Clarify other topics',
+    description: 'Three card layouts for listing the other topics Clarify found, in every state, side by side. Mock data only.'
+  },
+  {
     path: '/tree/design-blue',
     label: 'Design decisions: primary blue',
     description: 'Three candidate primary blues (light, medium, dark navy) shown on the same mock screens'
