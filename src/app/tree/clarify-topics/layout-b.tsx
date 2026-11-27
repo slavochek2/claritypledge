@@ -10,14 +10,21 @@ import { otherTopicsLabel } from './topics-copy';
 import { TopicList } from './topics-list';
 import type { LayoutProps } from './topics-types';
 
-function QuietLink({ sim, actions, frameId }: LayoutProps) {
+/**
+ * The link is drawn in one of two places, and the other copy is display:none, so it leaves the tab order too. Row at least
+ * 372px wide (link, Another point and Publish fit, measured with "(20)"): first in the row, at its left end. Narrower: its
+ * own right-aligned line under the buttons. Each copy sits where it shows, so focus order follows what the eye reads at
+ * both widths. Tailwind reads these classes literally, so they stay spelled out.
+ */
+function QuietLink({ sim, actions, frameId, place }: LayoutProps & { place: 'row' | 'below' }) {
+  const shown = place === 'row'
+    ? 'mr-auto hidden [@container_(min-width:372px)]:inline-flex'
+    : '[@container_(min-width:372px)]:hidden';
   return (
     <Button
       type="button" variant="ghost" aria-expanded={sim.open} aria-controls={sim.open ? `${frameId}-topic-list` : undefined}
-      // Narrow row: its own line, right-aligned under the buttons. Row at least 372px (link, Another point and Publish fit,
-      // measured): first on the row, pushed to the left end. Tailwind reads these classes literally, so they stay spelled out.
-      className="h-11 min-h-11 basis-full justify-end px-1 text-blue-700 hover:bg-blue-50 hover:text-blue-700 [@container_(min-width:372px)]:order-first [@container_(min-width:372px)]:mr-auto [@container_(min-width:372px)]:basis-auto"
-      data-testid={`${frameId}-topics-toggle`} onClick={actions.toggleOpen}
+      className={`h-11 min-h-11 px-1 text-blue-700 hover:bg-blue-50 hover:text-blue-700 ${shown}`}
+      data-testid={`${frameId}-topics-toggle-${place}`} onClick={actions.toggleOpen}
     >
       {otherTopicsLabel(sim.topics.length)}
       <ChevronDown className={`ml-1 h-4 w-4 transition-transform ${sim.open ? 'rotate-180' : ''}`} aria-hidden />
@@ -50,11 +57,11 @@ export function LayoutQuietLink(props: LayoutProps) {
             <MockAgentTurn><MockDraftCard draft={d} frameId={frameId} onDelete={() => actions.erase(d.id)} /></MockAgentTurn>
             {last && (
               <>
-                <div className="px-3 pt-1 [container-type:inline-size]">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <MockAnotherButton /><MockPublishButton />
-                    {hasTopics && <QuietLink {...props} />}
-                  </div>
+                {/* the row is its own container, so the 372px threshold is measured on exactly the width the buttons share */}
+                <div className="mx-3 mt-1 flex flex-wrap items-center justify-end gap-2 [container-type:inline-size]">
+                  {hasTopics && <QuietLink {...props} place="row" />}
+                  <MockAnotherButton /><MockPublishButton />
+                  {hasTopics && <div className="flex basis-full justify-end [@container_(min-width:372px)]:hidden"><QuietLink {...props} place="below" /></div>}
                 </div>
                 {hasTopics && sim.open && <TopicList {...props} />}
               </>
