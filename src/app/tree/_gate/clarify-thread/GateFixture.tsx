@@ -1,18 +1,36 @@
 /**
  * P955 gate fixture (P1631): the Clarify thread's drafts in each state the server can put them in. PERMANENT RENDER SUBSTRATE, never pruned.
  * Obviously fake data only. Renders the real ClarifyDraftsView (no network).
- * ?phase=loading | thinking | draft | draft-cited | refused | failed | capped | load-failed | two-drafts
+ * ?phase=loading | thinking | draft | draft-cited | refused | failed | capped | load-failed | two-drafts | refined
+ *   | topics | topics-long | topics-drafted | topics-partial | topics-working | topics-no-more | topics-capped | topics-cap-reached
+ * The topics-* phases are a finished press with the "Other topics (N)" link; the list starts closed, tap the link to open it.
  */
 import { useSearchParams } from 'react-router-dom';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
+import type { ClarifyTopic, ClarifyTopicSet } from '@/app/data/clarify-topics-service';
 import { ClarifyDraftsView } from '@/app/pages/chat/ClarifyDrafts';
+import type { ClarifyTopicsControl } from '@/app/pages/chat/use-clarify-topics';
 
 const POINT = { id: 'point-id-1234', statement: 'Example bet: owners of two cafes will pay for monthly books (fake data).', ownerPosition: null };
 const base = (id: string, over: Partial<ClarifyDraft>): ClarifyDraft => ({ id, state: 'done', point: null, suggestions: [], errorCode: null, cited: [], createdAt: '2026-01-01T00:00:00Z', refineTargetId: null, sourceKind: 'dm', published: [], ...over });
 const DONE = base('draft-id-1', { point: POINT });
 const CITED = base('draft-id-2', { point: POINT, cited: [{ id: 'row-id-1', text: 'Example line one (fake data).', at: null }, { id: 'row-id-2', text: 'Example line two (fake data).', at: null }] });
 
-const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?: boolean }> = {
+const noop = () => undefined;
+
+// P1733: topic sets (obviously fake). The press draft is DONE ('draft-id-1'); a topic's draftId must differ from it to count as "other".
+const topic = (n: number, over: Partial<ClarifyTopic> = {}): ClarifyTopic => ({ id: `topic-id-${n}`, label: `Example topic ${n}: budget timing (fake data)`, quote: null, anchorMinute: null, run: 0, draftId: null, draftState: null, ...over });
+const topicSet = (over: Partial<ClarifyTopicSet> = {}): ClarifyTopicSet => ({
+  id: 'set-id-1', pressDraftId: 'draft-id-1', scope: 'chat', createdAt: '2026-01-01T00:00:00Z', partialMinutes: null, partialMessages: null, moreRuns: 0, moreState: 'idle',
+  topics: [topic(1), topic(2), topic(3)], ...over,
+});
+const control = (set: ClarifyTopicSet, over: Partial<ClarifyTopicsControl> = {}): ClarifyTopicsControl => ({
+  set, loaded: true, pick: noop, retry: noop, showMore: noop, more: 'idle', moreResult: null, ...over,
+});
+const LONG_LABEL = `${'Example long topic label (fake data) '.concat('word '.repeat(20)).slice(0, 79)}.`; // exactly 80 characters
+const LONG_QUOTE = `Example quote (fake data) ${'lorem ipsum '.repeat(30)}`.slice(0, 299).concat('.'); // 300 characters
+
+const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?: boolean; topics?: ClarifyTopicsControl }> = {
   loading: { drafts: [], loaded: false },
   thinking: { drafts: [base('draft-id-3', { state: 'running' })] },
   draft: { drafts: [DONE] },
@@ -24,16 +42,40 @@ const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?
   'two-drafts': { drafts: [DONE, base('draft-id-7', { point: { ...POINT, id: 'point-id-5678' } })] },
   // a refine: the second card replaced the first, which stays as an earlier version
   refined: { drafts: [DONE, base('draft-id-8', { point: { ...POINT, id: 'point-id-9012' }, refineTargetId: 'draft-id-1' })] },
+  // P1733 topic list: the "Other topics (N)" link shows under the press; tap it to open the list
+  topics: { drafts: [DONE], topics: control(topicSet()) },
+  'topics-long': {
+    drafts: [DONE],
+    topics: control(topicSet({
+      topics: [
+        topic(1, { label: LONG_LABEL, quote: LONG_QUOTE }), topic(2, { label: LONG_LABEL }), topic(3, { quote: LONG_QUOTE }),
+        topic(4), topic(5), topic(6),
+      ],
+    })),
+  },
+  'topics-drafted': {
+    drafts: [DONE],
+    topics: control(topicSet({
+      topics: [topic(1, { draftId: 'draft-id-9', draftState: 'done' }), topic(2, { draftId: 'draft-id-10', draftState: 'refused' }), topic(3)],
+    })),
+  },
+  'topics-partial': {
+    drafts: [DONE],
+    topics: control(topicSet({ scope: 'recording', partialMinutes: 45, topics: [topic(1, { anchorMinute: 12 }), topic(2, { anchorMinute: 31 }), topic(3, { anchorMinute: 44 })] })),
+  },
+  'topics-working': { drafts: [DONE], topics: control(topicSet(), { more: 'loading' }) },
+  'topics-no-more': { drafts: [DONE], topics: control(topicSet({ moreState: 'exhausted' })) },
+  'topics-capped': { drafts: [DONE], topics: control(topicSet(), { moreResult: 'capped' }) },
+  'topics-cap-reached': { drafts: [DONE], topics: control(topicSet({ moreRuns: 3 })) },
 };
 
-const noop = () => undefined;
 const ACTIONS = { onPick: noop, onRetry: noop, onAnother: noop, onChanged: noop };
 
 export function GateFixture() {
   const [params] = useSearchParams();
   const requested = params.get('phase') ?? 'draft';
   const phase = requested in PHASES ? requested : 'draft';
-  const { drafts, loaded = true, failed = false } = PHASES[phase] ?? { drafts: [] };
+  const { drafts, loaded = true, failed = false, topics } = PHASES[phase] ?? { drafts: [] };
   return (
     <div className="flex flex-col px-4 pb-24 pt-3">
       <nav style={{ display: 'flex', gap: '0.5rem', padding: '0.5rem', flexWrap: 'wrap' }}>
@@ -43,7 +85,7 @@ export function GateFixture() {
       </nav>
       <ClarifyDraftsView
         drafts={drafts} all={drafts} loaded={loaded} failed={failed} name="Test Owner" userId="user-id-1234"
-        mentionedId={null} onMention={noop} actions={ACTIONS} onReload={noop} first last
+        mentionedId={null} onMention={noop} actions={ACTIONS} onReload={noop} first last topics={topics}
       />
     </div>
   );

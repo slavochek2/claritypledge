@@ -57,6 +57,15 @@ describe('Other topics (N)', () => {
     expect(screen.getByTestId('clarify-topic-t1')).toBeInTheDocument();
   });
 
+  it('the toggle controls its own set\'s list: the element id carries the set id', () => {
+    const s = set([drafted, topic('t1'), topic('t2')]);
+    view(control(s));
+    open();
+    const list = screen.getByTestId('clarify-topic-list');
+    expect(list.id).toBe(`clarify-topic-list-${s.id}`);
+    expect(screen.getByTestId('clarify-topics-toggle-row').getAttribute('aria-controls')).toBe(list.id);
+  });
+
   it('the control hides at N = 0, and without topics at all', () => {
     view(control(set([drafted])));
     expect(toggle()).toBeNull();
@@ -95,6 +104,9 @@ describe('Other topics (N)', () => {
     const quote = screen.getByText('“we ship Friday”');
     expect(quote.className).toContain('italic');
     expect(quote.className).toContain('line-clamp-2');
+    // `block` overrides line-clamp's own display and the clamp silently stops working (measured: a 300-char quote ran 10 lines). jsdom computes no
+    // cascade, so the guard is that the two classes never meet on one element.
+    expect(quote.classList.contains('block')).toBe(false);
     expect(screen.getByTestId('clarify-topic-n').querySelectorAll('span.text-xs')).toHaveLength(0);
   });
 });

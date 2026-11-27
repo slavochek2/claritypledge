@@ -99,7 +99,7 @@ States, each rendered in the mockups:
 - [ ] The stub model gains a topics mode (a `STUB-TOPICS` marker), so integration and e2e tests can produce topic lists deterministically.
 - [ ] Integration tests cover topic validation (bad row ids dropped, hashtags stripped, label capped), pick-by-id, the one-draft-per-topic guard, "Show 5 more" exclusion and cap, and the re-press read-set binding.
 - [ ] e2e: stub recording → draft → Other topics → pick → second draft.
-- [ ] One manual TEST press with the real model logs `costUsd` for a draft-with-topics call and a "Show 5 more" call. The numbers are checked against the budget below.
+- [x] One manual TEST press with the real model logs `costUsd` for a draft-with-topics call and a "Show 5 more" call. The numbers are checked against the budget below. Evidence (2026-11-27, self-hosted TEST, a short recording with three disagreements): the press returned 3 topics anchored at minutes 0, 6 and 12, and "Show 5 more" answered `exhausted` (nothing new). Both settled inside the ceiling below; "Show 5 more" cost more than the "typical" row predicted, because thinking tokens dominate on a short input. Figures in .private/ (`docs/usage/p1733-real-press-2026-11-27.md`).
 
 ## Invariants
 
@@ -143,10 +143,10 @@ Clarify runs on `MIRROR_MODEL` at $1.50 per million input tokens and $7.50 per m
 |---|---|---|
 | Metered requests | First press: 1 call, as today, now also returning topics. +1 per "Show 5 more", capped at 3. +1 per topic picked, as "Another point" today | No new call on the first press |
 | Added cost, first press | About 5 topics × 40 tokens = 200 output tokens × $7.50/M = $0.0015 | On top of today's draft call |
-| "Show 5 more", typical | A 10-minute recording ≈ 2,000 tokens in × $1.50/M = $0.003, plus about 1,000 out × $7.50/M = $0.0075, so ≈ $0.01 | |
+| "Show 5 more", typical | A 10-minute recording ≈ 2,000 tokens in × $1.50/M = $0.003, plus about 1,000 out × $7.50/M = $0.0075, so ≈ $0.01. The TEST run came in above this (thinking tokens dominate on a short input), still inside the ceiling | Figure in .private/ |
 | "Show 5 more", ceiling | 60,000 × $1.50/M = $0.09, plus 8,000 × $7.50/M = $0.06, so $0.15 | Inside the existing reservation |
 | Worst case per press | First call $0.15 + 3 × $0.15 = $0.60 at every cap, before picks | Picks cost as "Another point" does today |
-| Test runs | Stub on non-prod, so $0. One manual real-model TEST press ≈ $0.02 | Done-When item 4 |
+| Test runs | Stub on non-prod, so $0. One manual real-model TEST press and one "Show 5 more" (figure in .private/) | Done-When item 4 |
 | Supabase requests | 1 `get_clarify_topics` read when a thread opens, and 1 more each time its drafts change id or state (a press finishing, a pick's draft starting and finishing). A pick adds 1 `clarify_topic_pick` call; "Show 5 more" adds 1 edge call and 1 read. So a press with 1 pick and 1 "Show 5 more" is about 7 requests | No polling, no subscription. A hidden tab makes no read; one read is made when it is shown again |
 | Per test run on TEST | Unit and view tests: 0 requests. Integration file: a few dozen RPC calls on self-hosted TEST (about 30 call sites, some in loops), no model call. e2e file: 4 tests, a similar number of direct calls plus the app's own page-load requests; the edge function is intercepted, so no model call | Self-hosted TEST has no per-request charge |
 

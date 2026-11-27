@@ -17,17 +17,19 @@ import { scrollToDraftCard, type ClarifyTopicsControl } from './use-clarify-topi
 
 const ROW_BASE = 'flex min-h-11 w-full min-w-0 items-start justify-between gap-2 px-3 py-2 text-left';
 const OUTLINE_BLUE = 'h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700';
-const LIST_ID = 'clarify-topic-list';
+const LIST_TESTID = 'clarify-topic-list';
+/** the list's element id, unique per set so two lists on one page never share it (aria-controls points at it) */
+const listId = (setId: string) => `clarify-topic-list-${setId}`;
 
 /**
  * The link is drawn in one of two places and the other copy is display:none, so it leaves the tab order too. A row at least 372px wide (link, Another point
  * and Publish fit): first in the row, at its left end. Narrower: its own right-aligned line under the buttons. Tailwind reads these classes literally.
  */
-export function TopicsToggle({ count, open, onToggle, place }: { count: number; open: boolean; onToggle: () => void; place: 'row' | 'below' }) {
+export function TopicsToggle({ count, open, onToggle, place, controls }: { count: number; open: boolean; onToggle: () => void; place: 'row' | 'below'; controls: string }) {
   const shown = place === 'row' ? 'mr-auto hidden [@container_(min-width:372px)]:inline-flex' : '[@container_(min-width:372px)]:hidden';
   return (
     <Button
-      type="button" variant="ghost" aria-expanded={open} aria-controls={open ? LIST_ID : undefined}
+      type="button" variant="ghost" aria-expanded={open} aria-controls={open ? controls : undefined}
       className={`h-11 min-h-11 px-1 text-blue-700 hover:bg-blue-50 hover:text-blue-700 ${shown}`}
       data-testid={`clarify-topics-toggle-${place}`} onClick={onToggle}
     >
@@ -42,9 +44,9 @@ export function TopicsToggles({ set, open, onToggle, children }: { set: ClarifyT
   const count = otherTopics(set).length;
   return (
     <>
-      <TopicsToggle count={count} open={open} onToggle={onToggle} place="row" />
+      <TopicsToggle count={count} open={open} onToggle={onToggle} place="row" controls={listId(set.id)} />
       {children}
-      <div className="flex basis-full justify-end [@container_(min-width:372px)]:hidden"><TopicsToggle count={count} open={open} onToggle={onToggle} place="below" /></div>
+      <div className="flex basis-full justify-end [@container_(min-width:372px)]:hidden"><TopicsToggle count={count} open={open} onToggle={onToggle} place="below" controls={listId(set.id)} /></div>
     </>
   );
 }
@@ -54,7 +56,8 @@ function RowText({ topic, scope, muted }: { topic: ClarifyTopic; scope: ClarifyT
   return (
     <span className="min-w-0 flex-1">
       <span className={`block break-words text-sm font-medium ${muted ? 'text-muted-foreground' : 'text-foreground'}`}>{topic.label}</span>
-      {anchor && <span className={`block break-words text-xs text-muted-foreground ${anchor.quote ? 'line-clamp-2 italic' : ''}`}>{anchor.text}</span>}
+      {/* a quote is clamped to 2 lines: line-clamp sets its own display, so it must not also carry `block`, which overrides it and lets the quote run on */}
+      {anchor && <span className={`break-words text-xs text-muted-foreground ${anchor.quote ? 'line-clamp-2 italic' : 'block'}`}>{anchor.text}</span>}
     </span>
   );
 }
@@ -130,7 +133,7 @@ function Footer({ set, control, name }: { set: ClarifyTopicSet; control: Clarify
 export function TopicList({ set, control, name }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string }) {
   return (
     <div className="px-3 pt-2">
-      <div id={LIST_ID} data-testid={LIST_ID} className="rounded-lg border border-border bg-card">
+      <div id={listId(set.id)} data-testid={LIST_TESTID} className="rounded-lg border border-border bg-card">
         <p className="px-3 pt-2 text-xs text-muted-foreground">{TOPICS_HEADING}</p>
         <div className="divide-y divide-border">
           {otherTopics(set).map((t) => <TopicRow key={t.id} topic={t} scope={set.scope} control={control} />)}
