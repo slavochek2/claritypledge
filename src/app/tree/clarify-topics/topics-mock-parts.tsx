@@ -2,8 +2,8 @@
  * @file topics-mock-parts.tsx
  * @description P1733 step 0 mockups: look-alikes of the shipped Clarify thread pieces (src/app/pages/chat/ClarifyDrafts.tsx and
  * ClarifyDraftCard.tsx), built from the same presentational parts and classes. The shipped card, Publish and visibility
- * controls call the Clarify service when tapped, and /tree pages import no data code, so the mockups draw copies:
- * the same look, no network. Every layout uses these, so the three mockups differ only in the topic control.
+ * controls call the Clarify service when tapped, so the mockups draw copies: the same look, no network calls. (MirrorMark
+ * and MirrorThinking come from chat modules that import data services transitively; nothing here calls them.) Every layout uses these, so the three mockups differ only in the topic control.
  */
 import { useState, type ReactNode } from 'react';
 import { MessageSquare, Mic, Pencil, Trash2 } from 'lucide-react';
@@ -15,6 +15,7 @@ import { CANVAS_QUIET_ACTION } from '@/app/components/canvas/canvas-pill-styles'
 import { MirrorMark } from '@/app/pages/chat/chat-kit';
 import { MirrorThinking } from '@/app/pages/chat/MirrorReplyState';
 import { ANOTHER_POINT_LABEL, CAPPED_TEXT, DRAFT_PILL, FAILED_TEXT, NO_SPLIT_TEXT, PUBLISH_MIRROR_LABEL, RETRY_LABEL } from '@/app/pages/chat/clarify-copy';
+import { draftDomId } from './topics-reveal';
 import type { MockDraft, MockScope } from './topics-types';
 import type { PositionType } from '@/app/types';
 
@@ -60,15 +61,15 @@ export function MockPressLine({ scope }: { scope: MockScope }) {
 }
 
 /** The draft card: Draft pill and private badge, statement, the owner's position row, then the quiet icon row (no network). */
-export function MockDraftCard({ draft, highlighted = false }: { draft: MockDraft; highlighted?: boolean }) {
+export function MockDraftCard({ draft, frameId, onDelete }: { draft: MockDraft; frameId: string; onDelete?: () => void }) {
   const [position, setPosition] = useState<PositionType | null>(null);
   const icon = `${CANVAS_QUIET_ACTION} h-auto min-h-11 w-11 px-0`;
   return (
     <PointCardShell
-      id={`mock-draft-${draft.id}`}
+      id={draftDomId(frameId, draft.id)}
       aria-label={`Draft point: ${draft.statement}`}
-      data-testid={`topics-draft-${draft.id}`}
-      className={`${highlighted ? 'ring-2 ring-blue-500 ' : ''}transition-shadow`}
+      data-testid={draftDomId(frameId, draft.id)}
+      className="transition-shadow"
       header={
         <div className="mb-1 flex items-center gap-2">
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{DRAFT_PILL}</span>
@@ -79,7 +80,7 @@ export function MockDraftCard({ draft, highlighted = false }: { draft: MockDraft
       footer={
         <div className="flex flex-wrap items-center justify-end gap-x-1 px-2 pb-2">
           <Button type="button" variant="ghost" className={icon} aria-label="Edit"><Pencil className="h-4 w-4" aria-hidden /></Button>
-          <Button type="button" variant="ghost" className={icon} aria-label="Delete"><Trash2 className="h-4 w-4" aria-hidden /></Button>
+          <Button type="button" variant="ghost" className={icon} aria-label="Delete" onClick={onDelete}><Trash2 className="h-4 w-4" aria-hidden /></Button>
           <Button type="button" variant="ghost" className={`${CANVAS_QUIET_ACTION} h-auto shrink-0`}>
             <MessageSquare aria-hidden="true" /><span>{MENTION_LABEL}</span>
           </Button>
@@ -120,7 +121,7 @@ export function MockFirstRefusal() {
 /** The shipped capped and failed lines, for a row or a press. */
 export function MockFailLine({ capped, onRetry }: { capped: boolean; onRetry?: () => void }) {
   return (
-    <span role="alert" className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+    <span role={capped ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
       <span>{capped ? CAPPED_TEXT : FAILED_TEXT}</span>
       {!capped && onRetry && (
         <Button type="button" variant="ghost" className="h-11 min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={onRetry}>{RETRY_LABEL}</Button>

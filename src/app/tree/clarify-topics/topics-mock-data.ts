@@ -4,7 +4,7 @@
  * (a two-founder bookkeeping startup), no real people or chats.
  */
 import type { MockDraft, MockTopic, PickOutcome, TopicAnchor, TopicSim } from './topics-types';
-import { partialRecordingText } from './topics-copy';
+import { partialRecordingText, partialTextText } from './topics-copy';
 
 const topic = (id: string, label: string, anchor: TopicAnchor, statement: string, outcome: PickOutcome = 'drafted'): MockTopic => ({
   id, label, anchor, statement, outcome, status: 'idle',
@@ -25,7 +25,8 @@ const REC_MORE: MockTopic[] = [
   topic('rec-6', 'How often owners get a report', min(38), 'Owners want one report a month, not a weekly one.'),
   topic('rec-7', 'An app or plain email', min(45), 'Cafe owners will read an email but never open an app.', 'capped'),
   topic('rec-8', 'Who decides on discounts', min(52), 'Only one founder should be allowed to give a discount.'),
-  topic('rec-9', 'When to stop doing books by hand', min(59), 'We should automate the books before the twentieth client, not after.'),
+  // near the proposed 80-character label cap, so the layouts are judged on a long label too
+  topic('rec-9', 'When to stop doing the books by hand and pay for software that does it for us', min(59), 'We should automate the books before the twentieth client, not after.'),
 ];
 
 /** One long pasted message in a group chat: one row, several topics, each anchored by a verbatim quote. */
@@ -65,9 +66,9 @@ export const PRESETS: Preset[] = [
   { id: 'loading', title: 'Working', note: 'The press is running: the existing Clarify working state, unchanged.', build: () => ({ ...base('recording'), loading: true, drafts: [], current: null }) },
   { id: 'fresh', title: 'Fresh draft', note: 'The best point is drafted; 4 other topics are one tap away.', build: () => base('recording') },
   { id: 'open', title: 'List open', note: 'Label and minute anchor per row. The read window dropped older lines, so the list says so.', build: () => ({ ...base('recording'), open: true }) },
-  { id: 'drafting', title: 'Drafting a topic', note: 'A picked row shows the working state; the rest of the list stays usable.', build: () => withStatus({ ...base('recording'), open: true }, 'rec-1', 'drafting') },
+  { id: 'drafting', title: 'Drafting a topic', note: 'A picked row shows the working state; the rest of the list stays usable. This frame holds that row on it; pick a row in any other state to see one finish.', build: () => withStatus({ ...base('recording'), open: true }, 'rec-1', 'drafting') },
   {
-    id: 'drafted', title: 'Topic already drafted', note: 'The picked topic now has its own card at the end of the thread; its row says so and opens it. An erased draft returns the row to plain.',
+    id: 'drafted', title: 'Topic already drafted', note: 'The picked topic now has its own card at the end of the thread; its row says so and opens it. Delete that card and the row returns to plain.',
     build: () => {
       const s = withStatus({ ...base('recording'), open: true }, 'rec-3', 'drafted');
       const t = s.topics.find((x) => x.id === 'rec-3');
@@ -92,7 +93,7 @@ export const PRESETS: Preset[] = [
     id: 'first-refused', title: 'First draft refused, topics found', note: 'No point for the best topic, but two or more topics came back: the refusal shows with the list open.',
     build: () => ({ ...base('recording'), firstRefused: true, current: null, drafts: [], open: true }),
   },
-  { id: 'text', title: 'Long pasted text', note: 'One long message in a group chat: one row, several topics, each anchored by a verbatim quote.', build: () => ({ ...base('text'), open: true }) },
+  { id: 'text', title: 'Long pasted text', note: 'One long message in a group chat: one row, several topics, each anchored by a verbatim quote. The input trim dropped older lines, so the list says so.', build: () => ({ ...base('text'), open: true, partial: partialTextText(60) }) },
 ];
 
 export const presetById = (id: string): Preset => PRESETS.find((p) => p.id === id) ?? (PRESETS[1] as Preset);

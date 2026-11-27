@@ -23,8 +23,6 @@ export const OPEN_DRAFT_LABEL = 'Open';
 export const ROW_REFUSED_TEXT = 'No clear disagreement here.';
 // [FOUNDER DECISION: copy] the list's heading when it is open (layouts that show one).
 export const LIST_HEADING = 'Topics the Mirror found';
-/** "Hide" on the open control (layouts that toggle). */
-export const HIDE_TOPICS_LABEL = 'Hide topics';
 
 /** The anchor as a row shows it: "12 min" for a recording, the quote in curly quotes for a text. */
 export function anchorText(anchor: TopicAnchor): string {

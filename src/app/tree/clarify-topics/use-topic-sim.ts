@@ -30,6 +30,17 @@ function settleMore(s: TopicSim): TopicSim {
   };
 }
 
+/** Deleting a picked topic's draft: the card goes, the row is plain again (picking it drafts it anew). */
+function eraseDraft(s: TopicSim, draftId: string): TopicSim {
+  const d = s.drafts.find((x) => x.id === draftId);
+  if (!d || !s.topics.some((t) => t.id === d.topicId)) return s; // the first draft has no row to return to
+  return {
+    ...s,
+    drafts: s.drafts.filter((x) => x.id !== draftId),
+    topics: s.topics.map((t) => (t.id === d.topicId ? { ...t, status: 'idle' as const } : t)),
+  };
+}
+
 export function useTopicSim(presetId: string): { sim: TopicSim; actions: TopicSimActions } {
   const [sim, setSim] = useState<TopicSim>(() => presetById(presetId).build());
   const timers = useRef<number[]>([]);
@@ -54,7 +65,8 @@ export function useTopicSim(presetId: string): { sim: TopicSim; actions: TopicSi
     setSim((s) => (s.more === 'idle' && s.morePresses < MORE_CAP ? { ...s, more: 'loading', freshIds: [] } : s));
     later(() => setSim(settleMore));
   }, [later]);
+  const erase = useCallback((draftId: string) => setSim((s) => eraseDraft(s, draftId)), []);
   const reset = useCallback(() => { clear(); setSim(presetById(presetId).build()); }, [presetId, clear]);
   const draftFor = useCallback((id: string) => sim.drafts.find((d) => d.topicId === id) ?? null, [sim.drafts]);
-  return { sim, actions: { toggleOpen, pick, showMore, reset, draftFor } };
+  return { sim, actions: { toggleOpen, pick, showMore, erase, reset, draftFor } };
 }

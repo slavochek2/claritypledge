@@ -50,10 +50,10 @@ function Frame({ layout, presetId, heading, note }: { layout: LayoutMeta; preset
 
 function Tabs<T extends string>({ items, active, onPick, label }: { items: { id: T; label: string }[]; active: T; onPick: (id: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {items.map((it) => (
         <Button
-          key={it.id} type="button" role="tab" aria-selected={it.id === active}
+          key={it.id} type="button" aria-pressed={it.id === active}
           variant={it.id === active ? 'default' : 'outline'}
           className={it.id === active ? 'h-10 min-h-10' : 'h-10 min-h-10 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700'}
           onClick={() => onPick(it.id)}

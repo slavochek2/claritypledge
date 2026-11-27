@@ -69,7 +69,7 @@ export function TopicRow({ topic, frameId, sim, actions }: { topic: MockTopic } 
     case 'idle':
       return <TappableRow topic={topic} fresh={fresh} testId={testId} onTap={() => actions.pick(topic.id)} />;
     case 'drafted':
-      return <TappableRow topic={topic} fresh={fresh} testId={testId} onTap={() => { const d = actions.draftFor(topic.id); if (d) revealDraft(d.id); }} />;
+      return <TappableRow topic={topic} fresh={fresh} testId={testId} onTap={() => { const d = actions.draftFor(topic.id); if (d) revealDraft(frameId, d.id); }} />;
     case 'drafting':
       return <StaticRow topic={topic} fresh={fresh} testId={testId} busy><DraftingMark /></StaticRow>;
     case 'refused':

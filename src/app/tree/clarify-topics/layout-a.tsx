@@ -12,7 +12,7 @@ import type { LayoutProps } from './topics-types';
 function TopicsToggle({ sim, actions, frameId }: LayoutProps) {
   return (
     <Button
-      type="button" variant="outline" aria-expanded={sim.open} aria-controls={`${frameId}-topic-list`}
+      type="button" variant="outline" aria-expanded={sim.open} aria-controls={sim.open ? `${frameId}-topic-list` : undefined}
       className="h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
       data-testid={`${frameId}-topics-toggle`} onClick={actions.toggleOpen}
     >
@@ -26,22 +26,25 @@ function FirstRefused(props: LayoutProps) {
   return (
     <>
       <MockAgentTurn><MockFirstRefusal /></MockAgentTurn>
-      {props.sim.topics.length >= 1 && <TopicList {...props} />}
+      {props.sim.topics.length >= 2 && <TopicList {...props} />}
     </>
   );
 }
 
 export function LayoutReplace(props: LayoutProps) {
-  const { sim } = props;
-  if (sim.firstRefused && sim.current === null) return <FirstRefused {...props} />;
+  const { sim, actions, frameId } = props;
+  // spec §8: a refused first call keeps its refusal on top; once a pick drafts, its card follows as usual
+  const refused = sim.firstRefused && sim.current === null;
+  if (refused && sim.drafts.length === 0) return <FirstRefused {...props} />;
   const hasTopics = sim.topics.length >= 1;
   return (
     <>
+      {refused && <MockAgentTurn><MockFirstRefusal /></MockAgentTurn>}
       {sim.drafts.map((d, i) => {
         const last = i === sim.drafts.length - 1;
         return (
           <div key={d.id}>
-            <MockAgentTurn><MockDraftCard draft={d} /></MockAgentTurn>
+            <MockAgentTurn><MockDraftCard draft={d} frameId={frameId} onDelete={() => actions.erase(d.id)} /></MockAgentTurn>
             {last && (
               <>
                 <MockLatestRow>

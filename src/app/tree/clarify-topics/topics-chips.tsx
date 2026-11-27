@@ -5,7 +5,7 @@
  */
 import { Check } from 'lucide-react';
 import { CLARIFY_WAITING_TEXT } from '@/app/pages/chat/clarify-copy';
-import { DRAFTED_ROW_TEXT, NO_MORE_TEXT, ROW_REFUSED_TEXT, SHOW_MORE_LABEL, anchorText, otherTopicsLabel } from './topics-copy';
+import { DRAFTED_ROW_TEXT, LIST_HEADING, NO_MORE_TEXT, ROW_REFUSED_TEXT, SHOW_MORE_LABEL, anchorText } from './topics-copy';
 import { MockFailLine, MockThinking } from './topics-mock-parts';
 import { revealDraft } from './topics-reveal';
 import type { LayoutProps, MockTopic } from './topics-types';
@@ -49,13 +49,14 @@ function IdleChip({ topic, props }: ChipProps) {
   );
 }
 
+/** Not a button while it works: nothing to tap, like the drafting row in A and B. */
 function DraftingChip({ topic }: { topic: MockTopic }) {
   return (
-    <button type="button" aria-busy="true" className={`${CHIP_BASE} border-blue-300 bg-background text-blue-700`}>
+    <span aria-busy="true" className={`${CHIP_BASE} border-blue-300 bg-background text-blue-700`}>
       <span className="min-w-0">{topic.label}</span>
       {/* P1586: a control waits with its own label, no pulse */}
       <span className="shrink-0 text-xs font-normal text-muted-foreground">{CLARIFY_WAITING_TEXT}</span>
-    </button>
+    </span>
   );
 }
 
@@ -63,7 +64,7 @@ function DraftedChip({ topic, props }: ChipProps) {
   const { actions } = props;
   const open = () => {
     const d = actions.draftFor(topic.id);
-    if (d) revealDraft(d.id);
+    if (d) revealDraft(props.frameId, d.id);
   };
   return (
     <button type="button" title={DRAFTED_ROW_TEXT} aria-label={`${topic.label}, ${DRAFTED_ROW_TEXT}`} className={`${CHIP_BASE} border-blue-600 bg-blue-50 text-blue-700`} onClick={open}>
@@ -74,7 +75,7 @@ function DraftedChip({ topic, props }: ChipProps) {
   );
 }
 
-/** Refused and capped chips are muted and inert; a failed chip stays tappable so its status line and the chip both retry. */
+/** Refused, capped and failed chips are muted and inert; a failed one retries from its status line's Try again. */
 function MutedChip({ topic }: { topic: MockTopic }) {
   return (
     <span className={`${CHIP_BASE} border-border bg-background text-muted-foreground`}>
@@ -134,7 +135,7 @@ export function TopicChips(props: LayoutProps) {
   if (sim.topics.length < 1) return null;
   return (
     <div className="min-w-0 max-w-full space-y-1.5 pb-1">
-      <div role="group" aria-label={otherTopicsLabel(sim.topics.length)} data-testid={`${frameId}-topic-chips`} className="flex min-w-0 max-w-full flex-wrap gap-2">
+      <div role="group" aria-label={LIST_HEADING} data-testid={`${frameId}-topic-chips`} className="flex min-w-0 max-w-full flex-wrap gap-2">
         {sim.current && <CurrentChip topic={sim.current} />}
         {sim.topics.map((t) => <TopicChip key={t.id} topic={t} props={props} />)}
         <MoreChip props={props} />

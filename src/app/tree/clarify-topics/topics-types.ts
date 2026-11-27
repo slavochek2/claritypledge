@@ -64,6 +64,8 @@ export interface TopicSimActions {
   pick: (topicId: string) => void;
   showMore: () => void;
   reset: () => void;
+  /** Delete on a picked topic's draft card: the card goes and its row returns to plain. The first draft has no row, so it stays. */
+  erase: (draftId: string) => void;
   /** The draft card a drafted topic opens; layouts scroll it into view. */
   draftFor: (topicId: string) => MockDraft | null;
 }

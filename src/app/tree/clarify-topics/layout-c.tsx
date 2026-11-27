@@ -8,22 +8,22 @@ import type { LayoutProps } from './topics-types';
 
 // sim.open is ignored in this layout: the chips are always visible.
 export function LayoutChips(props: LayoutProps) {
-  const { sim } = props;
-  if (sim.firstRefused && sim.current === null) {
-    return (
-      <MockAgentTurn testId={`${props.frameId}-turn-refused`}>
-        <MockFirstRefusal />
-        <TopicChips {...props} />
-      </MockAgentTurn>
-    );
-  }
+  const { sim, actions, frameId } = props;
+  // spec §8: a refused first call keeps its refusal on top; the chips show only with two or more topics
+  const refused = sim.firstRefused && sim.current === null;
   const last = sim.drafts.length - 1;
   return (
     <>
+      {refused && (
+        <MockAgentTurn testId={`${frameId}-turn-refused`}>
+          <MockFirstRefusal />
+          {sim.topics.length >= 2 && <TopicChips {...props} />}
+        </MockAgentTurn>
+      )}
       {sim.drafts.map((draft, i) => (
-        <MockAgentTurn key={draft.id} testId={`${props.frameId}-turn-${draft.id}`}>
-          {i === 0 && <TopicChips {...props} />}
-          <MockDraftCard draft={draft} />
+        <MockAgentTurn key={draft.id} testId={`${frameId}-turn-${draft.id}`}>
+          {i === 0 && !refused && <TopicChips {...props} />}
+          <MockDraftCard draft={draft} frameId={frameId} onDelete={() => actions.erase(draft.id)} />
           {i === last && (
             <MockLatestRow>
               <MockAnotherButton />
