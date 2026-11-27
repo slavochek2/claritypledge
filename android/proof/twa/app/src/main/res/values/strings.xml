@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Clarity proof T</string>
+    <!-- The app's half of the site-app link; the site's half is /.well-known/assetlinks.json. -->
+    <string name="asset_statements">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {\"namespace\": \"web\", \"site\": \"https://app-test.claritypledge.com\"}
+        }]
+    </string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Clarity proof C</string>
+    <string name="title_activity_main">Clarity proof C</string>
+    <string name="package_name">com.claritypledge.app.proof.cap</string>
+    <string name="custom_url_scheme">com.claritypledge.app.proof.cap</string>
+</resources>

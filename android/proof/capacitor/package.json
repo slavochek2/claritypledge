@@ -1,0 +1,10 @@
+{
+  "name": "p1738-proof-capacitor",
+  "private": true,
+  "description": "P1738 Part 0: Capacitor shell loading the test host. Kept apart from the site's own package.json.",
+  "devDependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  }
+}

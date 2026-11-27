@@ -1,0 +1,6 @@
+# P1738 proof build outputs and machine-local files
+build/
+.gradle/
+local.properties
+.kotlin/
+capacitor/android/app/src/main/assets/public/

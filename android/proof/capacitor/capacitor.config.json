@@ -1,0 +1,10 @@
+{
+  "appId": "com.claritypledge.app.proof.cap",
+  "appName": "Clarity proof C",
+  "webDir": "www",
+  "server": {
+    "url": "https://app-test.claritypledge.com",
+    "cleartext": false,
+    "androidScheme": "https"
+  }
+}

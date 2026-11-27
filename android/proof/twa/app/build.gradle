@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.claritypledge.app.proof.twa'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.claritypledge.app.proof.twa'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '0.1-proof'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Google's TWA library, exact version (checked 2026-11-27, see the spec's Part 0 results).
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}
