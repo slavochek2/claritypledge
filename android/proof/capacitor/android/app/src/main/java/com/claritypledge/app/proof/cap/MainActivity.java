@@ -29,8 +29,22 @@ public class MainActivity extends BridgeActivity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
         Uri data = intent.getData();
         if (data == null || !"https".equals(data.getScheme()) || !HOST.equals(data.getHost())) return;
+        // android.net.Uri and the WebView's URL parser can disagree on the host of a crafted string
+        // (userinfo, a port, backslashes). Refuse those shapes, then load a URL rebuilt from the
+        // parsed parts with the host fixed, never the raw string.
+        String raw = data.toString();
+        if (data.getEncodedUserInfo() != null || data.getPort() != -1 || raw.indexOf('\\') >= 0) return;
+        String path = data.getEncodedPath();
+        if (path != null && !path.startsWith("/")) return;
+        Uri safe = new Uri.Builder()
+            .scheme("https")
+            .encodedAuthority(HOST)
+            .encodedPath(path == null ? "/" : path)
+            .encodedQuery(data.getEncodedQuery())
+            .encodedFragment(data.getEncodedFragment())
+            .build();
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().loadUrl(data.toString());
+            getBridge().getWebView().loadUrl(safe.toString());
         }
     }
 }
