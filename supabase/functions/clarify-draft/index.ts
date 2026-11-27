@@ -48,6 +48,10 @@ Deno.serve((req: Request) => {
       const { data } = await service.from('clarify_drafts').select('owner_id').eq('id', draftId).maybeSingle();
       return (data as { owner_id: string } | null) ?? null;
     },
+    loadTopicSet: async (setId) => {
+      const { data } = await service.from('clarify_topic_sets').select('owner_id').eq('id', setId).maybeSingle();
+      return (data as { owner_id: string } | null) ?? null;
+    },
     rpc: async (name, args) => await service.rpc(name, args),
     callModel: stubbed ? clarifyStub() : geminiClarifyCaller(GEMINI_KEY),
   };

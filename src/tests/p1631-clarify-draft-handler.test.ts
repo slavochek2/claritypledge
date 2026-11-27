@@ -11,6 +11,7 @@ const DRAFT = '22222222-2222-4222-8222-222222222222';
 const R1 = '33333333-3333-4333-8333-333333333333';
 const R2 = '44444444-4444-4444-8444-444444444444';
 const TOKEN = '66666666-6666-4666-8666-666666666666';
+const SET = '77777777-7777-4777-8777-777777777777';
 const RUN: ClarifyRun = {
   status: 'run', draft_id: DRAFT, run_token: TOKEN, owner_id: OWNER, reserved_usd: 0.27, owner_instruction: null,
   source_message: { id: R1, text: 'We should ship the pricing change on Monday.', is_pressed: true },
@@ -24,10 +25,11 @@ function deps(over: Partial<ClarifyDeps> = {}, begin: unknown = RUN, calls: Call
     authUser: async (t) => (t === 'good' ? OWNER : null),
     hasTerms: async () => true,
     loadDraft: async (id) => (id === DRAFT ? { owner_id: OWNER } : null),
+    loadTopicSet: async (id) => (id === SET ? { owner_id: OWNER } : null),
     rpc: async (name, args) => {
       calls.push({ name, args });
-      if (name === '_clarify_begin') return { data: begin, error: null };
-      if (name === '_clarify_complete') return { data: { status: 'done' }, error: null };
+      if (name === '_clarify_begin_run') return { data: begin, error: null };
+      if (name === '_clarify_complete_run') return { data: { status: 'done' }, error: null };
       return { data: true, error: null };
     },
     callModel: clarifyStub(),
@@ -48,7 +50,7 @@ describe('clarify-draft gates', () => {
     const r = await run(deps({}, RUN, calls));
     expect(r.status).toBe(200);
     expect(r.body.state).toBe('done');
-    expect(names(calls)).toEqual(['_clarify_begin', '_clarify_complete']);
+    expect(names(calls)).toEqual(['_clarify_begin_run', '_clarify_complete_run']);
     const result = calls[1]!.args.p_result as { decision: string; statement: string; cited: { a: string[]; b: string[] } };
     expect(result.decision).toBe('draft');
     expect(result.cited.a).toEqual([R1]);
@@ -82,25 +84,25 @@ describe('clarify-draft outcomes', () => {
   it('refuse: a refusal with suggestions is completed as a refusal', async () => {
     const calls: Call[] = [];
     const refuse = { ...RUN, source_message: { ...RUN.source_message, text: 'STUB-REFUSE we all agree' } };
-    const r = await run(deps({ rpc: async (n, a) => { calls.push({ name: n, args: a }); return n === '_clarify_begin' ? { data: refuse, error: null } : { data: { status: 'refused' }, error: null }; } }));
+    const r = await run(deps({ rpc: async (n, a) => { calls.push({ name: n, args: a }); return n === '_clarify_begin_run' ? { data: refuse, error: null } : { data: { status: 'refused' }, error: null }; } }));
     expect(r.body.state).toBe('refused');
-    const sent = calls.find((c) => c.name === '_clarify_complete')!.args.p_result as { decision: string; suggestions: string[] };
+    const sent = calls.find((c) => c.name === '_clarify_complete_run')!.args.p_result as { decision: string; suggestions: string[] };
     expect(sent.decision).toBe('refuse');
     expect(sent.suggestions).toHaveLength(3);
   });
   it('the model free text never reaches the server: only decision, statement, cited ids, suggestions and the target token (step 1b: the one-word choice the server validates)', async () => {
     const calls: Call[] = [];
     await run(deps({}, RUN, calls));
-    expect(Object.keys(calls.find((c) => c.name === '_clarify_complete')!.args.p_result as object).sort()).toEqual(['cited', 'decision', 'statement', 'target']);
-    expect((calls.find((c) => c.name === '_clarify_complete')!.args.p_result as { target: unknown }).target, 'no instruction, no target').toBeNull();
+    expect(Object.keys(calls.find((c) => c.name === '_clarify_complete_run')!.args.p_result as object).sort()).toEqual(['cited', 'decision', 'statement', 'target']);
+    expect((calls.find((c) => c.name === '_clarify_complete_run')!.args.p_result as { target: unknown }).target, 'no instruction, no target').toBeNull();
   });
   it('bad ids: the server answers failed bad_output and the handler reports it (settled at actual cost, not released)', async () => {
     const calls: Call[] = [];
     const bad = { ...RUN, source_message: { ...RUN.source_message, text: 'STUB-BADIDS pricing' } };
-    const r = await run(deps({ rpc: async (n, a) => { calls.push({ name: n, args: a }); return n === '_clarify_begin' ? { data: bad, error: null } : { data: { status: 'failed', code: 'bad_output' }, error: null }; } }));
+    const r = await run(deps({ rpc: async (n, a) => { calls.push({ name: n, args: a }); return n === '_clarify_begin_run' ? { data: bad, error: null } : { data: { status: 'failed', code: 'bad_output' }, error: null }; } }));
     expect(r.status).toBe(502);
     expect(r.body.state).toBe('failed');
-    const done = calls.find((c) => c.name === '_clarify_complete')!;
+    const done = calls.find((c) => c.name === '_clarify_complete_run')!;
     expect((done.args.p_result as { cited: { b: string[] } }).cited.b).toEqual(['00000000-0000-4000-8000-000000000000']);
     // the stub reports 1000 in and 500 out: (1000 x 1.5 + 500 x 7.5) / 1e6
     expect(done.args.p_usd).toBeCloseTo(0.00525, 6);
@@ -144,13 +146,13 @@ describe('clarify-draft outcomes', () => {
     const junk = { ...RUN, source_message: { ...RUN.source_message, text: 'STUB-JUNK' } };
     const r = await run(deps({}, junk, calls));
     expect(r.body.code).toBe('BAD_OUTPUT');
-    expect(names(calls)).toEqual(['_clarify_begin', '_clarify_fail']);
+    expect(names(calls)).toEqual(['_clarify_begin_run', '_clarify_fail']);
     expect(calls[1]!.args).toMatchObject({ p_code: 'bad_output' });
   });
   it('every complete and fail carries the run token begin issued (a stale run cannot touch a newer one)', async () => {
     const ok: Call[] = [];
     await run(deps({}, RUN, ok));
-    expect(ok.find((c) => c.name === '_clarify_complete')!.args.p_run).toBe(TOKEN);
+    expect(ok.find((c) => c.name === '_clarify_complete_run')!.args.p_run).toBe(TOKEN);
     for (const model of [async () => ({ status: 500, body: null }), async () => { throw new Error('boom'); }]) {
       const calls: Call[] = [];
       await run(deps({ callModel: model }, RUN, calls));
@@ -166,20 +168,20 @@ describe('clarify-draft outcomes', () => {
       random: () => 0.5,
       rpc: async (name, args) => {
         calls.push({ name, args });
-        if (name === '_clarify_begin') return { data: ++n < 3 ? { status: 'busy', reason: 'locked' } : RUN, error: null };
+        if (name === '_clarify_begin_run') return { data: ++n < 3 ? { status: 'busy', reason: 'locked' } : RUN, error: null };
         return { data: { status: 'done' }, error: null };
       },
     };
     const r = await run(deps(flaky));
     expect(r.body.state).toBe('done');
-    expect(calls.filter((c) => c.name === '_clarify_begin')).toHaveLength(3);
+    expect(calls.filter((c) => c.name === '_clarify_begin_run')).toHaveLength(3);
     expect(waits).toEqual([250, 750]);
     // jitter: the waits follow the random source (0 -> half the base, 0.999 -> about 1.5x)
     const lo: number[] = []; const hi: number[] = [];
     for (const [out, r] of [[lo, 0], [hi, 0.999]] as const) {
       let k = 0;
       await run(deps({ sleep: async (ms) => { out.push(ms); }, random: () => r,
-        rpc: async (name) => name === '_clarify_begin' ? { data: ++k < 3 ? { status: 'busy', reason: 'locked' } : RUN, error: null } : { data: { status: 'done' }, error: null } }));
+        rpc: async (name) => name === '_clarify_begin_run' ? { data: ++k < 3 ? { status: 'busy', reason: 'locked' } : RUN, error: null } : { data: { status: 'done' }, error: null } }));
     }
     expect(lo).toEqual([125, 375]);
     expect(hi).toEqual([375, 1124]);
@@ -206,7 +208,7 @@ describe('clarify-draft outcomes', () => {
   });
   it('a complete that errors still records a failure', async () => {
     const calls: Call[] = [];
-    const r = await run(deps({ rpc: async (n, a) => { calls.push({ name: n, args: a }); return n === '_clarify_begin' ? { data: RUN, error: null } : n === '_clarify_complete' ? { data: null, error: { code: 'XX' } } : { data: true, error: null }; } }));
+    const r = await run(deps({ rpc: async (n, a) => { calls.push({ name: n, args: a }); return n === '_clarify_begin_run' ? { data: RUN, error: null } : n === '_clarify_complete_run' ? { data: null, error: { code: 'XX' } } : { data: true, error: null }; } }));
     expect(r.status).toBe(502);
     expect(calls.map((c) => c.name)).toContain('_clarify_fail');
   });

@@ -496,7 +496,9 @@ describe('20261112260000 point card migration: _clarify_row_text', () => {
         if (l.includes('_clarify_row_text') && !l.trim().startsWith('--') && fn !== '_clarify_row_text') callers.add(fn);
       }
     }
-    expect([...callers].sort()).toEqual(['_clarify_begin', '_clarify_cited_rows', 'clarify_start_chat']);
+    // P1733 adds two reviewed callers: _clarify_topic_rows (a topic set's rows, after the same access check _clarify_begin makes) and
+    // _clarify_topics_add (only tests that a topic's quote occurs in a cited row; it never returns the text). Both in 20261127052608_p1733_clarify_topics.sql.
+    expect([...callers].sort()).toEqual(['_clarify_begin', '_clarify_cited_rows', '_clarify_topic_rows', '_clarify_topics_add', 'clarify_start_chat']);
   });
 });
 

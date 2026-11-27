@@ -10,6 +10,7 @@ import { ClarifyComposer } from './ClarifyComposer';
 import { ClarifyDraftsView } from './ClarifyDrafts';
 import { useClarifyThread } from './use-clarify-thread';
 import { useClarifyActions } from './use-clarify-actions';
+import { useClarifyTopics } from './use-clarify-topics';
 import { registerClarifyThread } from './clarify-run';
 import { draftsByMessage, lastDraftPlace } from './clarify-timeline';
 import { mirrorRole } from './chat-view-model';
@@ -31,7 +32,8 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
   // Registered in a layout effect: it runs in the commit, before paint and before any realtime callback can run, and render stays pure.
   useLayoutEffect(() => { if (rootId) registerClarifyThread(rootId); }, [rootId]);
   // one read of the drafts, shared by the list and the composer (which waits while a draft is being made)
-  const thread = useClarifyThread(rootId ?? null);
+  const threadRoot = rootId ?? null;
+  const thread = useClarifyThread(threadRoot);
   const baseActions = useClarifyActions(rootId ?? '', thread.markQueued);
   // a published point: the caller gets the answer (which chat, which message, which thread) and shows the new card
   const actions = useMemo(() => ({ ...baseActions, onPublished }), [baseActions, onPublished]);
@@ -39,6 +41,8 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
   const [mentionId, setMentionId] = useState<string | null>(null);
   const clearMention = useCallback(() => setMentionId(null), []);
   const { drafts, loaded } = thread;
+  // P1733: the topic list, read again whenever the drafts change (no polling of its own)
+  const topics = useClarifyTopics(threadRoot, drafts);
   // a mentioned card that was deleted takes its pill with it
   useEffect(() => {
     if (mentionId && loaded && !drafts.some((d) => d.id === mentionId)) setMentionId(null);
@@ -60,7 +64,7 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
         drafts={placed.get(id) ?? []} all={drafts} loaded={loaded} failed={thread.failed} name={name} userId={userId}
         mentionedId={mentionId} onMention={setMentionId} actions={actions} onReload={() => void thread.reload()}
         first={id === root.id} last={id === lastPlace} awaitingFirstReply={awaitingFirstReply}
-        sourceTitle={root.forwardSnapshot?.conversationTitle}
+        sourceTitle={root.forwardSnapshot?.conversationTitle} topics={topics}
       />
     );
   }

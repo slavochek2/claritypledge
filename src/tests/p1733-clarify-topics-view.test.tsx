@@ -1,0 +1,177 @@
+/**
+ * P1733: the topic list of a Clarify press. The real ClarifyDraftsView with a topics control built by hand (no network), and the mapping of the
+ * get_clarify_topics answer with the rpc mocked.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ClarifyDraft } from '@/app/data/clarify-service';
+import type { ClarifyTopic, ClarifyTopicSet } from '@/app/data/clarify-topics-service';
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase', () => ({ supabase: { rpc, functions: { invoke: vi.fn() } } }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+
+import { ClarifyDraftsView } from '@/app/pages/chat/ClarifyDrafts';
+import { getClarifyTopics } from '@/app/data/clarify-topics-service';
+import type { ClarifyTopicsControl } from '@/app/pages/chat/use-clarify-topics';
+import { CAPPED_TEXT, FAILED_TEXT, NO_MORE_TOPICS_TEXT, TOPIC_REFUSED_TEXT } from '@/app/pages/chat/clarify-copy';
+
+const draft = (over: Partial<ClarifyDraft> = {}): ClarifyDraft => ({
+  id: 'press', state: 'done', point: { id: 'p1', statement: 'A point', ownerPosition: null }, suggestions: [], errorCode: null, cited: [],
+  createdAt: '2026-11-10T10:00:00Z', refineTargetId: null, sourceKind: 'dm', published: [], ...over,
+});
+const topic = (id: string, over: Partial<ClarifyTopic> = {}): ClarifyTopic => ({
+  id, label: `Label ${id}`, quote: null, anchorMinute: null, run: 1, draftId: null, draftState: null, ...over,
+});
+const set = (topics: ClarifyTopic[], over: Partial<ClarifyTopicSet> = {}): ClarifyTopicSet => ({
+  id: 'set1', pressDraftId: 'press', scope: 'chat', createdAt: '2026-11-10T10:00:00Z', partialMinutes: null, partialMessages: null,
+  moreRuns: 0, moreState: 'idle', topics, ...over,
+});
+const control = (s: ClarifyTopicSet | null, over: Partial<ClarifyTopicsControl> = {}): ClarifyTopicsControl => ({
+  set: s, loaded: true, pick: vi.fn(), retry: vi.fn(), showMore: vi.fn(), more: 'idle', moreResult: null, ...over,
+});
+const actions = { onPick: vi.fn(), onRetry: vi.fn(), onAnother: vi.fn(), onChanged: vi.fn() };
+
+function view(topics: ClarifyTopicsControl, drafts: ClarifyDraft[] = [draft()]) {
+  render(
+    <ClarifyDraftsView
+      drafts={drafts} all={drafts} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+      actions={actions} onReload={() => undefined} first last topics={topics}
+    />,
+  );
+}
+const toggle = () => screen.queryByTestId('clarify-topics-toggle-row');
+const open = () => fireEvent.click(screen.getByTestId('clarify-topics-toggle-row'));
+const drafted = topic('t0', { draftId: 'press', draftState: 'done' });
+
+afterEach(cleanup);
+
+describe('Other topics (N)', () => {
+  it('N excludes the topic the press drafted, and the list is closed by default', () => {
+    view(control(set([drafted, topic('t1'), topic('t2')])));
+    expect(toggle()).toHaveTextContent('Other topics (2)');
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    open();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('clarify-topic-t0')).toBeNull();
+    expect(screen.getByTestId('clarify-topic-t1')).toBeInTheDocument();
+  });
+
+  it('the control hides at N = 0, and without topics at all', () => {
+    view(control(set([drafted])));
+    expect(toggle()).toBeNull();
+    cleanup();
+    view(control(null));
+    expect(toggle()).toBeNull();
+  });
+
+  it('row states follow the draft state', () => {
+    const rows = [
+      topic('idle'), topic('q', { draftId: 'a', draftState: 'queued' }), topic('r', { draftId: 'b', draftState: 'running' }),
+      topic('done', { draftId: 'c', draftState: 'done' }), topic('ref', { draftId: 'd', draftState: 'refused' }),
+      topic('cap', { draftId: 'e', draftState: 'capped' }), topic('fail', { draftId: 'f', draftState: 'failed' }),
+    ];
+    const c = control(set([drafted, ...rows]));
+    view(c);
+    open();
+    const status = (id: string) => screen.getByTestId(`clarify-topic-${id}`).getAttribute('data-status');
+    expect([status('idle'), status('q'), status('r'), status('done'), status('ref'), status('cap'), status('fail')])
+      .toEqual(['idle', 'drafting', 'drafting', 'drafted', 'refused', 'capped', 'failed']);
+    expect(screen.getByTestId('clarify-topic-q')).toHaveTextContent('Drafting…');
+    expect(screen.getByTestId('clarify-topic-done')).toHaveTextContent('Drafted');
+    expect(screen.getByTestId('clarify-topic-ref')).toHaveTextContent(TOPIC_REFUSED_TEXT);
+    expect(screen.getByTestId('clarify-topic-cap')).toHaveTextContent(CAPPED_TEXT);
+    expect(screen.getByTestId('clarify-topic-fail')).toHaveTextContent(FAILED_TEXT);
+    fireEvent.click(screen.getByTestId('clarify-topic-idle'));
+    expect(c.pick).toHaveBeenCalledWith('idle');
+    fireEvent.click(screen.getByTestId('clarify-topic-retry'));
+    expect(c.retry).toHaveBeenCalledWith('f');
+  });
+
+  it('a recording topic shows its minute; a topic with a quote shows it in curly quotes; else no anchor line', () => {
+    view(control(set([drafted, topic('m', { anchorMinute: 12 }), topic('q', { quote: 'we ship Friday' }), topic('n')], { scope: 'recording' })));
+    open();
+    expect(screen.getByTestId('clarify-topic-m')).toHaveTextContent('12 min');
+    const quote = screen.getByText('“we ship Friday”');
+    expect(quote.className).toContain('italic');
+    expect(quote.className).toContain('line-clamp-2');
+    expect(screen.getByTestId('clarify-topic-n').querySelectorAll('span.text-xs')).toHaveLength(0);
+  });
+});
+
+describe('footer', () => {
+  it('says there are no more topics when exhausted, with no Show 5 more', () => {
+    view(control(set([drafted, topic('t1')], { moreState: 'exhausted', moreRuns: 1 })));
+    open();
+    expect(screen.getByTestId('clarify-topics-no-more')).toHaveTextContent(NO_MORE_TOPICS_TEXT);
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+  });
+
+  it('Show 5 more is offered while idle and gone after 3 runs', () => {
+    const c = control(set([drafted, topic('t1')], { moreRuns: 2 }));
+    view(c);
+    open();
+    fireEvent.click(screen.getByTestId('clarify-topics-more'));
+    expect(c.showMore).toHaveBeenCalled();
+    cleanup();
+    view(control(set([drafted, topic('t1')], { moreRuns: 3 })));
+    open();
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+    expect(screen.queryByTestId('clarify-topics-no-more')).toBeNull();
+  });
+
+  it('a capped press shows the cap line; the partial line reads minutes for a recording and messages otherwise', () => {
+    view(control(set([drafted, topic('t1')], { scope: 'recording', partialMinutes: 45, partialMessages: 9 }), { moreResult: 'capped' }));
+    open();
+    expect(screen.getByTestId('clarify-topics-capped')).toHaveTextContent(CAPPED_TEXT);
+    expect(screen.getByTestId('clarify-topics-partial')).toHaveTextContent('Read the last ~45 minutes.');
+    cleanup();
+    view(control(set([drafted, topic('t1')], { partialMessages: 9 })));
+    open();
+    expect(screen.getByTestId('clarify-topics-partial')).toHaveTextContent('Read the latest 9 messages.');
+  });
+});
+
+describe('refused press', () => {
+  const refused = draft({ state: 'refused', point: null });
+  it('with 2 or more topics shows the list open under the refusal, with no toggle', () => {
+    view(control(set([topic('t1'), topic('t2')])), [refused]);
+    expect(screen.getByTestId('clarify-refused-press')).toBeInTheDocument();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(toggle()).toBeNull();
+  });
+
+  it('with fewer than 2 topics nothing changes', () => {
+    view(control(set([topic('t1')])), [refused]);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+});
+
+describe('model text', () => {
+  it('a label with markup is drawn literally', () => {
+    view(control(set([drafted, topic('t1', { label: 'Is <b>x</b> true?' })])));
+    open();
+    expect(screen.getByTestId('clarify-topic-t1')).toHaveTextContent('Is <b>x</b> true?');
+    expect(screen.getByTestId('clarify-topic-t1').querySelector('b')).toBeNull();
+  });
+});
+
+describe('getClarifyTopics', () => {
+  it('maps the snake_case answer and drops malformed entries', async () => {
+    rpc.mockResolvedValueOnce({
+      data: [
+        {
+          id: 's1', press_draft_id: 'press', scope: 'recording', created_at: '2026-11-10T10:00:00Z', partial_minutes: 45, partial_messages: null, more_runs: 1, more_state: 'failed',
+          topics: [{ id: 't1', label: 'L', quote: null, anchor_minute: 7, run: 1, draft_id: 'd1', draft_state: 'done' }, { id: 't2' }],
+        },
+        { id: 's2', scope: 'nonsense' },
+      ],
+      error: null,
+    });
+    const sets = await getClarifyTopics('root-1');
+    expect(rpc).toHaveBeenCalledWith('get_clarify_topics', { p_thread_root: 'root-1' });
+    expect(sets).toHaveLength(1);
+    expect(sets[0]).toMatchObject({ id: 's1', pressDraftId: 'press', partialMinutes: 45, moreRuns: 1, moreState: 'failed' });
+    expect(sets[0]?.topics).toEqual([{ id: 't1', label: 'L', quote: null, anchorMinute: 7, run: 1, draftId: 'd1', draftState: 'done' }]);
+  });
+});

@@ -5,7 +5,7 @@
  * (the ones that follow one owner message), so the thread reads in time order; the first place also carries the loading and load-failure lines, the last carries the
  * row under the latest card: "Another point" and "Publish to chat".
  */
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
@@ -16,6 +16,13 @@ import { MirrorMark } from './chat-kit';
 import { ANOTHER_POINT_LABEL, CAPPED_TEXT, CITED_LEAD, ERASED_TEXT, FAILED_TEXT, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, UPDATED_LEAD, warningSourceName } from './clarify-copy';
 import { earlierDraftIds, mayAddAnother } from './clarify-timeline';
 import type { ClarifyActions } from './use-clarify-actions';
+import type { ClarifyTopicsControl } from './use-clarify-topics';
+import type { ClarifyTopicSet } from '@/app/data/clarify-topics-service';
+import { TopicList, TopicsToggles } from './ClarifyTopics';
+import { listForcedOpen, otherTopics } from './clarify-topics-model';
+
+/** What the latest row needs to draw the "Other topics" link and its open list (P1733). */
+interface TopicsSlot { control: ClarifyTopicsControl; name: string; open: boolean; onToggle: () => void }
 
 /**
  * One Mirror message: its face and name on one line, then what it says UNDER them across the whole width. Beside the face the card would lose 46px, and the
@@ -100,9 +107,11 @@ function publishable(all: ClarifyDraft[]): ClarifyDraft | null {
 }
 
 /** A right-aligned row: Another point (the product's blue-outline secondary) and/or Publish to chat (the filled primary, right-most). */
-function LatestRow({ latest, onAnother, onPublished, onReload, sourceName }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string }) {
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1" data-testid="clarify-latest-row">
+function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topics }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string; topics?: TopicsSlot }) {
+  const set = topics?.control.set;
+  const showTopics = !!topics && !!set && otherTopics(set).length > 0;
+  const buttons = (
+    <>
       {onAnother && (
         <Button type="button" variant="outline" className="h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700" onClick={onAnother} data-testid="clarify-another">
           {ANOTHER_POINT_LABEL}
@@ -114,7 +123,17 @@ function LatestRow({ latest, onAnother, onPublished, onReload, sourceName }: { l
           published={latest.published.length > 0} sourceKind={latest.sourceKind} visibility={latest.visibility ?? 'private'} publicWarning={latest.publicWarning} everPublished={latest.everPublished === true} statement={latest.point.statement} sourceName={sourceName} onReload={onReload} onPublished={onPublished}
         />
       )}
-    </div>
+    </>
+  );
+  if (!showTopics || !topics || !set) return <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1" data-testid="clarify-latest-row">{buttons}</div>;
+  return (
+    <>
+      {/* the row is its own container, so the 372px threshold is measured on exactly the width the buttons share */}
+      <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1 [container-type:inline-size]" data-testid="clarify-latest-row">
+        <TopicsToggles set={set} open={topics.open} onToggle={topics.onToggle}>{buttons}</TopicsToggles>
+      </div>
+      {topics.open && <TopicList set={set} control={topics.control} name={topics.name} />}
+    </>
   );
 }
 
@@ -141,6 +160,8 @@ export interface ClarifyDraftsViewProps {
   awaitingFirstReply?: boolean;
   /** P1722: the source chat's own title (the Clarify root's snapshot), named in the warning before a point goes public. */
   sourceTitle?: string | null;
+  /** P1733: the topic list of this thread. Absent (the gate fixture, tests of the drafts alone) draws no topics and makes no call. */
+  topics?: ClarifyTopicsControl;
 }
 
 function DraftTurn({ draft, props, earlier }: { draft: ClarifyDraft; props: ClarifyDraftsViewProps; earlier: ReadonlySet<string> }) {
@@ -158,9 +179,22 @@ function DraftTurn({ draft, props, earlier }: { draft: ClarifyDraft; props: Clar
   );
 }
 
+/**
+ * P1733: where the topic list goes. A refused press with two or more topics shows its list open under the refusal, with no toggle (spec Solution 8);
+ * otherwise the last place carries the toggle in its latest row.
+ */
+function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () => void): { forced: { set: ClarifyTopicSet; control: ClarifyTopicsControl } | null; slot: TopicsSlot | undefined } {
+  const { topics, all, last, name } = props;
+  const set = topics?.set ?? null;
+  if (!topics || !set) return { forced: null, slot: undefined };
+  if (listForcedOpen(set, all.find((d) => d.id === set.pressDraftId)?.state)) return { forced: { set, control: topics }, slot: undefined };
+  return { forced: null, slot: last ? { control: topics, name, open, onToggle } : undefined };
+}
+
 /** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const { drafts, all, loaded, failed, onReload, first, last, actions } = props;
+  const [topicsOpen, setTopicsOpen] = useState(false); // closed by default
   if (!loaded) {
     return first ? (
       <div role="status" aria-label="Drafts" className="px-3 py-2" data-testid="clarify-drafts-loading">
@@ -177,6 +211,8 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const here = current && drafts.some((d) => d.id === current.id) ? current : null;
   const shared = another && here !== null && drafts[drafts.length - 1]?.id === here.id;
   if (drafts.length === 0 && !another && !(first && failed)) return null;
+  const { forced, slot } = topicsPlan(props, topicsOpen, () => setTopicsOpen((o) => !o));
+  const standalone = another && !shared; // that row exists: it alone carries the link, so the link never shows twice
   return (
     <div className="min-w-0 max-w-full space-y-1" data-testid="clarify-drafts">
       {first && failed && (
@@ -188,10 +224,11 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
       {drafts.map((d) => (
         <Fragment key={d.id}>
           <DraftTurn draft={d} props={props} earlier={earlier} />
-          {here?.id === d.id && <LatestRow latest={here} onAnother={shared ? actions.onAnother : undefined} onPublished={actions.onPublished} onReload={onReload} sourceName={warningSourceName(here.sourceKind, props.sourceTitle ?? null)} />}
+          {forced?.set.pressDraftId === d.id && <TopicList set={forced.set} control={forced.control} name={props.name} />}
+          {here?.id === d.id && <LatestRow latest={here} onAnother={shared ? actions.onAnother : undefined} onPublished={actions.onPublished} onReload={onReload} sourceName={warningSourceName(here.sourceKind, props.sourceTitle ?? null)} topics={standalone ? undefined : slot} />}
         </Fragment>
       ))}
-      {another && !shared && <LatestRow latest={null} onAnother={actions.onAnother} />}
+      {standalone && <LatestRow latest={null} onAnother={actions.onAnother} topics={slot} />}
     </div>
   );
 }
