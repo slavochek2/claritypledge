@@ -469,16 +469,153 @@ if Google's return address is a dedicated sign-in path that then forwards to the
 The proof did not test that shape. The TWA does not depend on it, since its sign-in stays in
 Chrome's storage.
 
-Known limits of the proof code (from the end-of-build review, not fixed because nothing in the
-proof produces them; the real app should handle each):
+**Criterion 5: one ring end to end. Not yet passed: every observed step passed in both shells,
+and the criterion stays open until the founder confirms the phone rang out loud.** Run 2026-11-27
+on test-host build F, with both apps rebuilt from this branch's uncommitted work at 12:05Z. The artifacts
+that rang, read back after the run (SHA-256): TWA app `9726e3ea…ec18f7`, Capacitor app `a496d04c…ba93bddf`
+(both read from the phone and equal to the local build files dated 12:05Z, before either ring), and
+build F's `proof-push.js` as served `698978bc…806d22`; the full digests are in `artifact-digests.txt`
+in the private evidence folder named below. The run covers those artifacts only: every later edit to
+the page, the call screens, the plugin and the sender (the end-of-build review fixes) is untested on
+the phone.
+
+Settings recorded before the rings: Android 17, Chrome 158 as the default browser. Notifications
+were granted to each app over USB (`pm grant ... POST_NOTIFICATIONS`) after each install. The app
+logged `fullScreenAllowed=true` and the call channel at importance 4 (high) when it posted each
+ring. Do Not Disturb was off. The ring volume was muted at first; the founder turned it on before
+the run. A local install holds the full-screen permission by default (`appops` reports the default
+mode), so this says nothing about a Play install (Part B).
+
+| Step | TWA | Capacitor |
+|---|---|---|
+| Store-app check on `/proof-push.html` | `twa`, version `0.1-proof`, referrer `android-app://com.claritypledge.app.proof.twa/`, no address bar on screen | `capacitor`, version `1.0`, through the app's plugin, which the hosted page reaches |
+| Token registered by the page, under the session, to the founder's TEST account | 12:07:27Z, token `…o2QChk` | 12:08:27Z, token `…svR5GQ` |
+| Phone locked before the send | lock screen showing, phone dozing | lock screen showing |
+| Ring (`send-ring.mjs`, data message) | call `5bef6938…` sent 12:16:49Z | call `ddaf2bea…` sent 12:17:26Z |
+| On the phone (app log) | received, notification posted, and the call screen's start logged within 0.3 s of arrival (the log line comes before the screen is drawn, so this is not a measured draw time; the screen was over the lock screen when the founder looked); arrival matched the send to within the two clocks' difference (about a second) | the same, 0.3 s from arrival to the call screen's start log |
+| Accept | pressed 12 s after the ring; the founder unlocked; the app opened at the proof page 2 s later | pressed 7 s after the ring; opened 2 s later |
+| Page after Accept | call id matches the sender's, rang for the signed-in account, token matches; the screenshot after Accept shows no address bar | the same |
+
+The page's verdict alone is not the evidence: an answer address opened by hand would show the same
+text. Each pass rests on the app's log, read over USB during the run, matching the page. The log
+names the call id on arrival and on Accept; "notification posted", "call screen shown" and "opened
+app" carry no id and belong to the call by order and time (one ring per app, each log cleared
+before its ring). Screenshots and logs are kept privately in `.private/p1738-evidence/2026-11-27-criterion5/`
+(they show the test account's id): `c5-twa-registered.png`, `c5-twa-answered.png` (after Accept, no
+address bar), `c5-cap-answered.png`, `c5-webapk-control.png`, `c5-twa-logcat.txt`, `c5-cap-logcat.txt`.
+
+In both apps the first open of the proof page found the saved session expired, so the page sent
+nothing to TEST (the app had still asked Firebase for its token, as on every open). Opening the
+app's home page once refreshed it. The proof page in build F read the session without
+refreshing it; a later edit, not on the phone, refreshes it itself (see the known limits). The real
+app uses the site's own client, which refreshes.
+
+Controls, both refused:
+- Plain Chrome on the same phone: "not the store app", nothing registered.
+- The home-screen web app. With the TWA installed, Chrome would not install the test site at all.
+  It offered only "This app is already installed" (open the app instead) or a shortcut that opens
+  in Chrome. With the TWA removed for the check, the site installed as a home-screen app. Opened at
+  the proof page with a forged copy of the TWA's hand-off in the address, it showed "not the store
+  app", with no referrer, and registered nothing. The TWA was reinstalled afterwards, from the same
+  build file. A reinstall can give the app a new push token while TEST still holds the old one, so
+  before any further TWA ring (the audible check included) open the proof page in the TWA until it
+  shows "Registered this app's push token" (the first launch after a reinstall can open the page
+  before the token arrives, and then registers nothing); a ring to the old token does not reach the
+  phone.
+
+Not run, and therefore not proven:
+- A TWA whose site association fails falls back to a Chrome tab, which also sends the app's referrer.
+  So the page alone cannot tell that tab from the trusted view. This run rests on the screenshots
+  showing no address bar. In Part A, which phone may receive rings must not depend on the page's
+  check.
+- Whether the ring was audible. The founder answered both calls; the record waits on their word
+  that the phone rang out loud.
+
+Known limits of the proof code (from the end-of-build review, not fixed; some are shapes the proof
+never produces, others the proof does produce and accepts, as each entry says; the real app should
+handle each):
+
+- A second ring arriving while the first call screen is still shown reuses the notification and
+  its actions, so a tap on the first screen can cancel the second ring. While the first call is
+  being answered (the unlock prompt is open), the call screen ignores a second ring, but its
+  notification still rings and its buttons do nothing. The proof sends one ring at a time. The
+  real app keys each call screen to its call.
+- The pre-commit word scan skips `send-ring.mjs` and `proof-push.js` when gitleaks ran clean
+  (founder decision 2026-11-27), because their code names keys by role. Checked with made-up values
+  on 2026-11-27: gitleaks caught a service-role token, a hex API key, a Google API key and a
+  private key in both files; it missed an `sb_secret_` key and a literal bearer token, and the word
+  scan's own pattern misses those two as well (its one catch, a value named `apikey`, gitleaks also
+  catches). So the skip loses no coverage for these shapes, and neither layer catches the last two.
+- The test-host build reads the TEST settings: the address once for the proof page, then the
+  address and key the site build would resolve (env files, exported values and the P1672 TEST lane);
+  the two addresses must match and the key must be a public one. The site build is then handed both
+  checked values as exported variables, which Vite ranks above every env file, so editing the
+  settings mid-build cannot reach the bundle. Before anything is published every file the build
+  produced, the proof page included, is scanned (the output folder's existing `.vercel` link, copied
+  in afterwards, is not): a secret-style key, a private key or Google
+  service-account key file, any JWT-shaped token other than the checked key (another anon key included), a publishable key other than the
+  checked key (only these formats are recognised; an opaque token of another shape would pass), or no file
+  carrying the checked address and key together (the proof page aside) stops the build. The scan does not read code, so it
+  cannot tell which address a file hands the client; the exported values are what decide that. Still open: a TEST lane switched on in this worktree
+  during the build would override the handed values; no lane is used for this proof. Do not change
+  the TEST settings or lanes while a build runs.
+- Accept opens the proof page with the TEST user's id and the call id in the address query (every
+  Accept in the proof does this), so the
+  test host's request log on Vercel records the TEST account's id, the phone's browser history keeps
+  it, and the page's own script request carries it as its referrer.
+- Accept on a locked phone, with the unlock finished after the 45-second window: the call screen
+  closes and only the app log says the call expired; nothing on screen explains it, and another
+  ring is needed. The proof produces this if the unlock is slow; the run's unlocks were well inside
+  the window. No test asserts this branch, in either app.
+- Accept with the phone offline, or the network slower than the site's 4-second navigation timeout:
+  the site's offline cache answers the proof address with the app's own page instead of the proof
+  page, so no proof verdict or recovery message shows, and another ring is needed once online. The
+  proof can produce this; the run's Accepts were online. Not fixed here because the fix is in the
+  site's shared offline cache, which Part A changes anyway.
+- Back on the call screen closes it while the ring continues: the ringing notification stays until
+  the 45-second timeout, and stopping it means declining from the notification. The proof can
+  produce this if the tester presses Back; the run's rings were answered. No test asserts it.
+- A second phone running the same app, signed in to the same TEST account, registering while the
+  first phone rings: the sender read the first phone's token, but the answer page compares with the
+  slot as it is now, so the first phone's correct answer shows a failure. The proof uses one phone
+  per app; no test asserts it.
+- Signing out and back in to the same account while the answer read is still waiting: the page
+  checks only that the account is the same, so it can show a pass from the earlier sign-in's read.
+  It needs a sign-out and a new sign-in to that account, in the app or another tab, while the read
+  waits (up to 20 seconds), which no step of the proof does; the read's duration was not measured,
+  and no test asserts this.
+- The phone's 45-second answer window starts when the ring arrives, not when it was sent. Firebase
+  keeps an undelivered ring for 30 seconds, so a late delivery can be answered up to about 75
+  seconds after sending. The run did not measure delivery delay.
+- Both proof apps now need Android 8 or later (minimum raised from 7 after the run): below 8 the
+  ring had no sound and no 45-second timeout. The run's phone is Android 17, unaffected.
+- If the TEST session expires after the app registered, the page now refreshes it once shown
+  (1 TEST auth request) and saves the new session where the site reads it, unless the saved
+  session changed during the request (a sign-out or another sign-in wins and the page stops, unless it
+  lands in the instant between the page's last check and its write; if
+  another tab of the site saved a valid session for the same account meanwhile, the page uses it,
+  whether its own refresh worked or was refused); the run's phone builds
+  predate this and the run refreshed both sessions from the app home before ringing, so the refresh
+  path is checked only against a mocked server. The page assumes a refresh returns a session lasting
+  well over 50 seconds (its 30-second margin plus the 20-second request limit) and sends whatever
+  the server returns: the repo's session length is one hour (`jwt_expiry = 3600`, and the
+  self-hosted lane's `JWT_EXPIRY` defaults to the same; the TEST server's own value was not read).
+  If the refresh is refused (a revoked or reused
+  refresh token, or a sign-out elsewhere), Accept still lands on a page asking to sign in again, and
+  that call's answer is checked again with a new ring (in the Capacitor app a reload of the same page
+  after signing in can also pass; the TWA loses its handed-over values on reload). Part A answers in the app, not on a web page. Only test accounts ring in this
+  proof; Part A must keep user ids out of addresses (the fragment, or nothing).
+- The sender takes the push token from the person's own metadata, which they can edit. It checks
+  the token's shape only. Part A registers phones through the server, bound to the session.
 
 - The Capacitor shell checks the link before loading it, but `BridgeActivity` hands the raw
   intent to plugins first. The proof installs no plugin that listens for links. A real app with
   the App plugin must validate in that listener too, or a refused link still reaches the page.
 - A percent-encoded backslash (`%5C`) in a link's path is passed through. The host is fixed, so
   the page sees what a browser opening the same link would see.
-- The test-host build script assumes one person runs it at a time, copies `.vercel` without
-  checking whether it is a symlink, and strips the content policy's report directives with a
+- The test-host build script assumes one person runs it at a time, carries an output folder's
+  `.vercel` link only when it names the test project (by name: a same-named project in another
+  Vercel account would pass), copies that link without checking whether it is a symlink, and strips the content policy's report directives with a
   pattern that would also eat a host whose name contains `report-to`. None of these shapes
   exists here.
 
@@ -597,8 +734,9 @@ Android version, notification and full-screen settings, and Do Not Disturb state
 
 - [ ] The conditional founder decisions in Open Questions are answered and recorded here if the
       shell proof makes them apply.
-- [ ] Firebase Cloud Messaging has a sourced row in the registry in
-      `docs/technical/metered-services.md`, added in the same change that first calls it.
+- [x] Firebase Cloud Messaging has a sourced row in the registry in
+      `docs/technical/metered-services.md`, added in the same change that first calls it (the
+      Part 0 proof, read 2026-11-27).
 - [ ] Every Part A and Part B Acceptance Criterion passes (Part 0 runs on a local build by design)
       on an internal-track build pointed at a named, stable test
       host. That host serves `assetlinks.json`, is not behind deployment protection, sends sign-in
@@ -632,12 +770,16 @@ minutes are P1711's budget and are not counted here.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Registration: 1 upsert per install, token change or sign-in, plus 1 delete per unregistered token. Ringing: P1711's ring call (P1711's budget), plus `phones` sends for the ring and `phones` sends for the stop, so `2 × phones` sends per ring. Lock-screen Decline: 1 token call, plus 1 `ringing` report per phone. The caller's screen already follows the call row (P1711) | Bounded by P1711's limits: at most 3 unanswered rings of one person by one caller per 15 minutes, so `12 × 2 × phones` sends per caller-person pair per hour, under P1711 D3's per-person rate. Refused requests are not capped by the limit, since a refusal still costs one function call; each costs 1 call and 1 counter update, no sends. Firebase retries are not ours (no extra request) Access-token mint: about `1 per function instance per hour` (cached) | The e2e for both functions: `N cases × 1 call`, with N set by `/dev`. Firebase is stubbed in e2e. Real sends happen only in manual phone tests: `20 + 20` tries for the ring-delay criterion = 40 rings, so `40 × 2 = 80` sends |
+| Requests | Registration: 1 upsert per install, token change or sign-in, plus 1 delete per unregistered token. Ringing: P1711's ring call (P1711's budget), plus `phones` sends for the ring and `phones` sends for the stop, so `2 × phones` sends per ring. Lock-screen Decline: 1 token call, plus 1 `ringing` report per phone. The caller's screen already follows the call row (P1711) | Bounded by P1711's limits: at most 3 unanswered rings of one person by one caller per 15 minutes, so `12 × 2 × phones` sends per caller-person pair per hour, under P1711 D3's per-person rate. Refused requests are not capped by the limit, since a refusal still costs one function call; each costs 1 call and 1 counter update, no sends. Firebase retries are not ours (no extra request) Access-token mint: about `1 per function instance per hour` (cached) | The e2e for both functions: `N cases × 1 call`, with N set by `/dev`. Firebase is stubbed in e2e. Real sends happen only in manual phone tests: `20 + 20` tries for the ring-delay criterion = 40 rings, each with its stop, so `40 × 2 × phones` sends: 80 with one phone per tester, 160 with two |
 | Egress (bytes) | One small payload per send (opaque ring id, display fields) | Negligible next to the call | Negligible |
 | Log lines | 1 per ring, 1 per failed send; refusals are counted, not logged one per request, so a flood of refused calls cannot flood the logs | Bounded by the rate limits | 1 per case |
-| Service unit × registry price | Firebase quota: 600,000 messages a minute per project ([Firebase](https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas), read 2026-11-26). Price: no per-message price is known, but this is UNVERIFIED until the registry row cites Firebase's pricing page | `12 × 2 × phones` per pair, far under 600,000 a minute | 80 sends |
+| Service unit × registry price | Firebase quota: 600,000 messages a minute per project, and 240 a minute or 5,000 an hour to one Android phone (registry row, read 2026-11-27). Price: no-cost on the Spark plan (registry row); the Blaze column states no FCM price | Per pair: `12 × 2 × phones` an hour. The 600,000 quota is per project per minute, so it is compared with every send in the project in one minute: the sum, over the rings and stops sent in that minute, of the phones each one reaches (a stop can fall in the minute after its ring, and reach a different number of phones). An upper bound is `maxPhones × (R + S)` for `R` rings and `S` stops sent in that minute. P1711's limits are per pair, so they do not bound `R`; Part A states the expected peak sends a minute before sign-off. One phone is checked on both of its limits: ring and stop sends to it in any minute under 240, and in any hour under 5,000 (42 rings and 42 stops a minute is under 240 a minute but 5,040 an hour) | `40 × 2 × phones`: 80 with one phone per tester |
 
 The limits are P1711's (D9). This spec adds none, so a change there moves these numbers.
+
+**Part 0 criterion 5 proof traffic (TEST and the throwaway Firebase proof project, counted under rules 5 and 6).** One registration per app is 1 write on the TEST auth server. Each ring then costs 4: the sender's admin read of the token, 1 Google token exchange, 1 Firebase send, and the answer read on Accept. Each `--check-key` run costs 1 token exchange and 1 validate-only Firebase request that is **meant to fail** (one refused request; any log line is Google's, we write none). Planned: 2 registrations, up to 3 rings per app (`6 × 4 = 24`) and about 3 key checks (`3 × 2 = 6`), so 32, plus one browser preflight for each registration and answer read the page makes (up to 8): about 40 of our requests, before any sign-in refresh (each refresh of an expired session is 1 TEST auth request, plus a preflight in the browser). The apps also ask Firebase for their token: the Capacitor app on each proof-page open, the TWA on each launch. How many of those lookups reached Google was not measured.
+
+Run on 2026-11-27, counted from this session's commands. Proof-page opens in the apps: 6 (per app, one that found the saved session expired and sent nothing to TEST, one registration, one answer), plus 2 home-screen launches to refresh the session. TEST auth requests: 2 registrations, 2 answer reads and 2 refreshes, each with a browser preflight: at most 12. Sender runs naming a user: 7, of which 2 were the rings (3 sender requests each: the admin read, the Google token exchange and the send: 6; the answer read is counted above) and the rest stopped at a check or got a 404 for a made-up user (at most 5 admin reads on TEST). Key checks: **11 runs, not the planned 3**, each at most 2 Google requests with one refused on purpose (at most 22). The 2 home-screen launches also each read the person's profile from TEST while restoring the session: at most 4 more with preflights. Total counted: at most `12 + 4 + 6 + 5 + 22 = 49`. Not in it: the apps' Firebase token lookups (the Capacitor app on each visible proof-page open, 3 in the run; the TWA on each launch, 4 in the run, made by its launcher screen, which is in the foreground because the person opened the app, so not a hidden-page request), whose network traffic was not measured, and the two browser controls, which registered nothing. Log lines from the deliberate failures: up to 11 refusals in Firebase's own request logs (Google's, not read by us) and up to 5 entries in the self-hosted TEST server's access log (its own disk, not metered); the terminal output (a few lines per run) is not stored. Cost and limits, checked 2026-11-27 against the proof project's own plan and quotas (readings kept privately in `.private/docs/usage/p1738-firebase-proof-2026-11-27.md`): the proof project cannot be charged, at this traffic or at ten times it, so a limit that is exceeded refuses requests instead of billing them. Ten times this run (20 rings, 110 key checks, 70 explicit token lookups across a session) is far under the project-wide send and installation quotas. Two parts are not bounded by a count: the 110 key checks all go to one made-up token, and if Google counts them against its per-registration-token minute quota (the proof project's reading is private; 110 exceeds it), not the separate 240-a-minute per-device limit, running them all within one minute could have the last few refused; whether validate-only requests count against it at all is unverified; and the Firebase SDK's own installation and registration traffic was not measured. Either way the result is refused requests, not cost. Egress, as an estimate (response sizes were not measured): the self-hosted TEST server's machine cost does not grow with requests, but its internet egress is priced per gigabyte (registry row: Compute Engine). Assuming at most 10 KB per TEST response (a sign-in answer with its tokens and user record is the largest), the TEST traffic is at most `(12 + 4 + 7) x 10 KB = 230 KB` per run, and 2.3 MB at ten times it. Priced at the highest premium-tier rate out of the server's region, $0.23 per GiB (to China; to Europe it is $0.12; registry row), that is about $0.00005 per run and $0.0005 at ten times it, on the 10 KB assumption, which is an estimate and not a bound read from the server. Per month, as the registry asks: `23 responses x average response size x 10 x runs per month x $0.23 per GiB`, so 3 runs a month at ten times this traffic is about $0.0015 at 10 KB a response, and about $0.15 even if every response were 1 MB. Verdict: fits, on either figure, inside the egress line already accepted for the TEST server, which is paid from Google credits (that budget and the credit balance are kept privately in `.private/docs/usage/`). The Google requests (`2 x 2 + 22 = 26`: each ring's token exchange and send, and the key checks) leave from this laptop and the phone, not from a metered server of ours. The site and the proof page come from the test host on Vercel (registry row: Vercel). Opens in the run: 6 proof-page opens and 2 home launches in the apps, plus the 2 browser controls, so 10. An estimate, not a measured bound: with nothing cached, each built file fetched at most twice per open, once by the page and once more by the offline cache as it installs, so `10 x 2 x 2.66 MB = 53.2 MB` per run, 532 MB at ten times it, against Hobby's 100 GB a month, the smaller of the two plans' allowances; requests `10 x 2 x 849 = 16,980` per run, 169,800 at ten times it, against Hobby's 1M a month. Per month, as the registry asks: `532 MB x runs per month + the account's other usage` against 100 GB, and `169,800 x runs per month + the account's other requests` against 1M (both inputs read in the Vercel dashboard, Usage). Verdict: not established, because the account's other usage was not read in this run. What it depends on: at 3 runs a month at ten times this traffic, the estimate adds `3 x 169,800 = 509,400` requests and `3 x 532 MB = 1.6 GB`, so it fits if the account's other traffic stays under about 490,600 requests and 98.4 GB that month; a number of opens or refetches beyond the estimate moves these thresholds, which is why the dashboard reading is the check. Reading the Vercel dashboard before running the proof often is the founder's check. While hidden, the proof page makes no TEST request and asks the app for nothing; it waits until shown. On a locked phone, Accept asks for the page only from the unlock's success callback (`onDismissSucceeded` in both apps' `IncomingCallActivity`), and on an unlocked phone straight away, so the request is made as the app the person just answered comes to the front. That ordering does not prove the browser or WebView was visible when the HTML request started: whether the HTML can be requested while hidden in the hand-over is **unverified** (the run did not record the page's visibility at load; the run table above records the page opening 2 s after each Accept). If it is, that is one HTML request per Accept, a load the person started; the script, and every TEST request, wait until the page is shown (the script gate is a change made after the run: the run's page fetched it at once).
 
 ## Pre-deploy Checklist
 

@@ -4,3 +4,12 @@ build/
 local.properties
 .kotlin/
 capacitor/android/app/src/main/assets/public/
+# Firebase config for the proof project: copied in from .private before a build, never committed.
+google-services.json
+# Signing keys and service-account credentials: never committed (none exist yet; set before release signing).
+*.jks
+*.keystore
+keystore.properties
+*service-account*.json
+*-sa.json
+*firebase-adminsdk*.json

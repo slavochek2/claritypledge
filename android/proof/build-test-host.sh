@@ -64,7 +64,18 @@ if len(found) == 1:
 PY
 )"
 [[ -n "$test_url" ]] || { echo "build-test-host: VITE_SUPABASE_URL in .env.test.local is missing, defined more than once, or not a plain https origin" >&2; exit 1; }
-case "$test_url" in *supabase.co*) echo "build-test-host: .env.test.local points at hosted Supabase; refusing (the proof uses the self-hosted TEST server)" >&2; exit 1 ;; esac
+# The page sends a signed-in TEST session to this address, so it must be exactly the self-hosted TEST
+# server. The repo's resolver (P1591) judges the very value read above, not a second read of the
+# file: it gets that value as both address lines and answers "selfhosted" only when it equals the
+# self-hosted server's fixed address.
+# shellcheck source=../../scripts/lib/active-test.sh
+source scripts/lib/active-test.sh
+addr_file="$(mktemp)"
+printf 'VITE_SUPABASE_URL=%s\nSELFHOSTED_TEST_ORIGIN=%s\n' "$test_url" "$test_url" > "$addr_file"
+target="$(CP_ACTIVE_TEST_FILE="$addr_file" active_test_target)" || target=""
+rm -f "$addr_file"
+[[ -n "$target" ]] || { echo "build-test-host: the TEST address in .env.test.local is not the self-hosted server's; refusing" >&2; exit 1; }
+[[ "$target" == selfhosted ]] || { echo "build-test-host: .env.test.local names the $target TEST server; the proof uses the self-hosted one" >&2; exit 1; }
 
 # The debug key's SHA-256: the proof apps are local debug builds (Part 0 runs on a local build).
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
@@ -80,17 +91,54 @@ old=""
 # moved aside but nothing took its place, put it back.
 cleanup() {
   rm -rf "$staging"
+  if [[ -n "${anon_file:-}" ]]; then rm -f "$anon_file"; fi
   if [[ -n "$old" && -e "$old" && ! -e "$out" ]]; then mv "$old" "$out"; fi
   # The out-dir is in place (old or new), so whatever sits at the aside path is spare.
   if [[ -n "$old" && -e "$out" ]]; then rm -rf "$old"; fi
 }
 trap cleanup EXIT
-P1738_MARKER="$marker" npx --no-install vite build --mode test --config android/proof/vite.proof.config.ts --outDir "$staging" --emptyOutDir
 
-python3 - "$staging" "$sha256" "$test_url" "$marker" <<'PY'
+# The page and the bundle publish the anon key, so the build stops before either is made unless the
+# values the site build will use are the checked ones. Vite resolves the proof build's own config,
+# so its env is exactly what the build bakes in: every env file merged for --mode test, any exported
+# VITE_ value, and the P1672 TEST-lane values the site config applies first. Its address must equal
+# the checked address above, and its key must be a public one: a JWT whose role is "anon", or a
+# publishable key. A service-role key in the anon slot would otherwise go out in public JavaScript.
+# The page step then uses the same checked key, from a private temp file rather than another read,
+# and the site build is handed both checked values as exported variables, which Vite ranks above
+# every env file, so an edit to the TEST settings during the build cannot reach the bundle.
+anon_file="$(mktemp)"
+P1738_MARKER="$marker" node --input-type=module -e "
+import { resolveConfig } from 'vite';
+import { writeFileSync } from 'node:fs';
+const { env } = await resolveConfig({ configFile: 'android/proof/vite.proof.config.ts', mode: 'test' }, 'build', 'production');
+writeFileSync(process.argv[1], JSON.stringify({ url: env.VITE_SUPABASE_URL ?? '', anon: env.VITE_SUPABASE_ANON_KEY ?? '' }), { mode: 0o600 });
+" "$anon_file"
+python3 - "$anon_file" "$test_url" <<'PY'
+import base64, json, re, sys
+path, test_url = sys.argv[1:3]
+env = json.load(open(path))
+if env['url'] != test_url:
+    sys.exit('build-test-host: the site build would use a different TEST address than the checked one; refusing')
+key, role = env['anon'], None
+if not re.fullmatch(r'[A-Za-z0-9._-]+', key):
+    sys.exit('build-test-host: VITE_SUPABASE_ANON_KEY is missing or not a plain token; refusing')
+if key.count('.') == 2:
+    try:
+        payload = key.split('.')[1]
+        role = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4))).get('role')
+    except Exception:
+        role = None
+if not (role == 'anon' or (key.count('.') != 2 and key.startswith('sb_publishable_'))):
+    sys.exit('build-test-host: VITE_SUPABASE_ANON_KEY is not a public anon key; refusing to publish it')
+open(path, 'w').write(key)
+PY
+P1738_MARKER="$marker" VITE_SUPABASE_URL="$test_url" VITE_SUPABASE_ANON_KEY="$(<"$anon_file")" npx --no-install vite build --mode test --config android/proof/vite.proof.config.ts --outDir "$staging" --emptyOutDir
+
+python3 - "$staging" "$sha256" "$test_url" "$marker" "$anon_file" <<'PY'
 import json, os, re, sys
 from urllib.parse import urlsplit
-out, sha, test_url, marker = sys.argv[1:5]
+out, sha, test_url, marker, anon_file = sys.argv[1:6]
 host = urlsplit(test_url).netloc  # validated before the build
 os.makedirs(os.path.join(out, '.well-known'), exist_ok=True)
 links = [{
@@ -98,6 +146,55 @@ links = [{
     "target": {"namespace": "android_app", "package_name": pkg, "sha256_cert_fingerprints": [sha]},
 } for pkg in ("com.claritypledge.app.proof.twa", "com.claritypledge.app.proof.cap")]
 json.dump(links, open(os.path.join(out, '.well-known', 'assetlinks.json'), 'w'), indent=2)
+
+# Criterion 5's proof page, with the TEST server and its public anon key filled in (the bundle
+# already carries both). The key is the one checked before the build.
+anon = [open(anon_file).read()]
+
+# Every file about to be published is checked last, before anything is published (a failure
+# discards the staging build): no secret-style key, no private key or service-account key file, no
+# token-shaped string or publishable key other
+# than the checked key, and one file of the site build itself carrying the checked address and key
+# together. It reads strings, not code: which address a file hands the client is settled by the
+# exported values above.
+import base64
+def scan_published(out, key_b, url_b, own_pages):
+    jwt_re = re.compile(rb'eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}')
+    client_found = False
+    for dirpath, _, files in os.walk(out):
+        for name in files:
+            data = open(os.path.join(dirpath, name), 'rb').read()
+            if b'sb_secret_' in data:
+                sys.exit(f'build-test-host: the built {name} contains a secret-style key; refusing to publish')
+            # The proof's other credential: a Google service-account key file, or its private key.
+            if re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|"private_key"\s*:|"type"\s*:\s*"service_account"', data):
+                sys.exit(f'build-test-host: the built {name} contains a private key or a service-account key; refusing to publish')
+            for tok in jwt_re.findall(data):
+                if tok == key_b:
+                    continue
+                payload = tok.split(b'.')[1].decode()
+                try:
+                    role = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4))).get('role')
+                except Exception:
+                    role = 'unreadable'
+                sys.exit(f'build-test-host: the built {name} contains a token other than the checked key (role {role!r}); refusing to publish')
+            for pub in re.findall(rb'sb_publishable_[A-Za-z0-9_-]+', data):
+                if pub != key_b:
+                    sys.exit(f'build-test-host: the built {name} contains a publishable key other than the checked one; refusing to publish')
+            if dirpath == out and name in own_pages:
+                continue
+            if key_b in data and url_b in data:
+                client_found = True
+    if not client_found:
+        sys.exit('build-test-host: no built file carries the checked TEST address together with the checked key; refusing to publish')
+web = os.path.join('android', 'proof', 'web')
+html = open(os.path.join(web, 'proof-push.html')).read()
+js = open(os.path.join(web, 'proof-push.js')).read()
+for placeholder, value in (('__P1738_SUPABASE_URL__', test_url.rstrip('/')), ('__P1738_ANON_KEY__', anon[0])):
+    assert js.count(placeholder) == 1, placeholder
+    js = js.replace(placeholder, value)
+open(os.path.join(out, 'proof-push.html'), 'w').write(html)
+open(os.path.join(out, 'proof-push.js'), 'w').write(js)
 
 site = json.load(open('vercel.json'))
 headers = []
@@ -132,11 +229,18 @@ cfg = {
 json.dump(cfg, open(os.path.join(out, 'vercel.json'), 'w'), indent=2)
 if f'proof build {marker}' not in open(os.path.join(out, 'index.html')).read():
     sys.exit(f'build-test-host: index.html does not carry the marker "proof build {marker}"')
+scan_published(out, anon[0].encode(), test_url.encode(), {'proof-push.html', 'proof-push.js'})
 PY
 
 # Publish: copy the deploy link into the new build, move the previous build aside, and put it back
 # if the swap fails. One build per out-dir at a time (a single operator runs this proof).
-if [[ -d "$out/.vercel" ]]; then cp -RP "$out/.vercel" "$staging/"; fi
+if [[ -d "$out/.vercel" ]]; then
+  # The link decides which site a later upload from this folder reaches: carry it only if it names
+  # the test host.
+  linked="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("projectName",""))' "$out/.vercel/project.json" 2>/dev/null || true)"
+  [[ "$linked" == claritypledge-app-test ]] || { echo "build-test-host: $out is linked to a Vercel project other than claritypledge-app-test; refusing" >&2; exit 1; }
+  cp -RP "$out/.vercel" "$staging/"
+fi
 if [[ -e "$out" ]]; then
   old="$(mktemp -d "$out_parent/.$(basename "$out").old.XXXXXX")"; rmdir "$old"; mv "$out" "$old"
 fi
@@ -145,5 +249,6 @@ if ! mv "$staging" "$out"; then
   echo "build-test-host: could not put the new build in place; the previous build is unchanged" >&2; exit 1
 fi
 trap - EXIT
+rm -f "$anon_file"  # the success path turns cleanup off, so the key file goes here too
 if [[ -n "$old" ]]; then rm -rf "$old"; fi
-echo "build-test-host: ok: marker $marker in index.html; assetlinks for 2 apps; TEST host added to the content policy"
+echo "build-test-host: ok: marker $marker in index.html; assetlinks for 2 apps; TEST host added to the content policy; proof-push page added"

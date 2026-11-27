@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- P1738 Part 0, criterion 5 only. Added to the test-host build by build-test-host.sh; never part of production. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P1738 push proof</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 16px; color: #111; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 16px; }
+    dt { font-weight: 600; }
+    dd { margin: 0; word-break: break-all; }
+    #verdict { padding: 8px 12px; border-radius: 6px; background: #eef; }
+    #verdict.pass { background: #e6f4ea; }
+    #verdict.fail { background: #fdecea; }
+  </style>
+</head>
+<body>
+  <h1>P1738 push proof</h1>
+  <dl id="facts"></dl>
+  <p id="verdict">Checking…</p>
+  <script>
+    // A hidden page makes no requests (docs/technical/metered-services.md rule 3). The call screen
+    // asks for this page only after the unlock succeeds; whether it can still load hidden during the
+    // hand-over is unverified, so its script is fetched only once it is shown.
+    (function () {
+      function load() {
+        var s = document.createElement('script');
+        s.src = '/proof-push.js';
+        s.onerror = function () {
+          // The script would have dropped the TWA's fragment (it holds the push token); drop it here.
+          if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+          var v = document.getElementById('verdict');
+          v.textContent = /[?&]answered=1(&|$)/.test(location.search)
+            ? 'Failed: this page could not load its script, so this answer cannot be checked. Check the connection, then send another ring.'
+            : 'Failed: this page could not load its script. Check the connection, then open the proof link again (in the TWA app: close it and open the link from outside it, since a reload loses what the app handed over).';
+          v.className = 'fail';
+        };
+        document.body.appendChild(s);
+      }
+      if (document.visibilityState !== 'hidden') return load();
+      document.addEventListener('visibilitychange', function onShow() {
+        if (document.visibilityState === 'hidden') return;
+        document.removeEventListener('visibilitychange', onShow);
+        load();
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,1 +1,5 @@
-plugins { id 'com.android.application' version '8.13.0' apply false }
+plugins {
+    id 'com.android.application' version '8.13.0' apply false
+    // P1738 criterion 5: reads app/google-services.json (copied from .private, never committed).
+    id 'com.google.gms.google-services' version '4.6.0' apply false
+}

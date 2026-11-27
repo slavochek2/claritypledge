@@ -1,11 +1,16 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
 
 android {
     namespace 'com.claritypledge.app.proof.twa'
     compileSdk 36
     defaultConfig {
         applicationId 'com.claritypledge.app.proof.twa'
-        minSdk 24
+        // Android 8 or later: the ring's sound and its 45-second timeout come from notification
+        // channel features that older versions lack.
+        minSdk 26
         targetSdk 36
         versionCode 1
         versionName '0.1-proof'
@@ -19,4 +24,9 @@ android {
 dependencies {
     // Google's TWA library, exact version (checked 2026-11-27, see the spec's Part 0 results).
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    // P1738 criterion 5: Firebase Cloud Messaging (latest BoM checked 2026-11-27), and the AndroidX
+    // notification helpers the call notification uses, the version Capacitor's shell pins.
+    implementation platform('com.google.firebase:firebase-bom:35.2.0')
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'androidx.core:core:1.17.0'
 }

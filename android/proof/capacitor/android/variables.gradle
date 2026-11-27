@@ -1,5 +1,6 @@
 ext {
-    minSdkVersion = 24
+    // Android 8 or later (P1738 proof): the ring's sound and timeout need notification channels.
+    minSdkVersion = 26
     compileSdkVersion = 36
     targetSdkVersion = 36
     androidxActivityVersion = '1.11.0'

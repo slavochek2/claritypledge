@@ -15,6 +15,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Criterion 5: the page asks this plugin for the app's version and push token.
+        registerPlugin(ProofShellPlugin.class);
         super.onCreate(savedInstanceState);
         // Only on a fresh start: when Android recreates the activity, getIntent() is still the
         // link that opened it, and a sign-in link is single-use, so replaying it would fail.
