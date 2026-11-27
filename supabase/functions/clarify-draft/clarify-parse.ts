@@ -39,6 +39,19 @@ export function topicsOf(v: unknown): ModelTopic[] {
   });
 }
 
+/**
+ * "Show 5 more": only the rows the model was actually sent can back a new topic. `shown_topics` names earlier topics' row ids, and the input trim can drop
+ * a row from `transcript_rows` while its id stays visible there, so a new topic citing it would rest on text this run never read. Such ids are removed,
+ * and a topic left with none is dropped. (A press already binds its set to the kept rows on the server: `_clarify_topics_store`'s p_kept.)
+ */
+export function topicsOnKeptRows(topics: ModelTopic[], kept: readonly string[]): ModelTopic[] {
+  const sent = new Set(kept);
+  return topics.flatMap((t) => {
+    const rowIds = t.row_ids.filter((id) => sent.has(id));
+    return rowIds.length > 0 ? [{ ...t, row_ids: rowIds }] : [];
+  });
+}
+
 /** The reply text of a Gemini response: thought parts dropped, a stray code fence removed. */
 function replyText(r: RawGeminiResponse): string {
   const text = (r.candidates?.[0]?.content?.parts ?? [])

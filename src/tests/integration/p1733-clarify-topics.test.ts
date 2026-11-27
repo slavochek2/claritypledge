@@ -1,5 +1,5 @@
 /**
- * P1733 Clarify topic sets (migrations 20261127052608_p1733_clarify_topics.sql, 20261127053428_p1733_fix_round_1.sql) on the test database.
+ * P1733 Clarify topic sets (migration 20261127052608_p1733_clarify_topics.sql and its fix rounds 053428, 054316, 055044, 060504, 061843, 062709, 063309) on the test database.
  *   npm run test:integration -- src/tests/integration/p1733-clarify-topics.test.ts
  * The model is never called: runs are begun and completed through the service-role worker functions with hand-written results and topics,
  * as p1631-clarify-drafts.test.ts does. Fixtures (users, DM, recording room and seats) follow p1631-recording-clarify.test.ts.
@@ -518,6 +518,189 @@ describe('P1733 clarify topics', () => {
     expect(late.status).toBe('gone');
     expect(Number((await spendRow(more.run_token)).actual_usd), 'not charged twice').toBeCloseTo(Number(more.reserved_usd), 6);
     await settle(e1);
+  });
+
+  it('10. a charged "Show 5 more" failure counts toward the 3 presses; a released one does not', async () => {
+    const p = await pressChat(a, conv);
+    const rows = idsOf(p.run);
+    await completeRun(p.draft, [rows[0]!], [{ label: 'Only', row_ids: [rows[0]!] }]);
+    const set = (await topicsOf(a, p.root))[0].id as string;
+    await admin.from('mirror_ai_spend').delete().eq('owner_id', a.id).eq('bucket', 'canvas');
+    const released = await ok(A, '_clarify_more_begin', { p_set: set, p_owner: a.id });
+    expect(released.status).toBe('run');
+    expect(await ok(A, '_clarify_more_fail', { p_set: set, p_run: released.run_token, p_code: 'boom', p_usd: null })).toBe(true);
+    expect((await topicsOf(a, p.root))[0].more_runs, 'a run the model never reached').toBe(0);
+    // round 7: a refusal before generating (the provider's cap included) is settled at 0 and costs nothing, so it does not count either
+    const refused = await ok(A, '_clarify_more_begin', { p_set: set, p_owner: a.id });
+    expect(refused.status).toBe('run');
+    expect(await ok(A, '_clarify_more_fail', { p_set: set, p_run: refused.run_token, p_code: 'cap', p_usd: 0 })).toBe(true);
+    expect((await topicsOf(a, p.root))[0], 'a cost-free cap').toMatchObject({ more_runs: 0, more_state: 'capped' });
+    const charged = await ok(A, '_clarify_more_begin', { p_set: set, p_owner: a.id });
+    expect(charged.status).toBe('run');
+    expect(await ok(A, '_clarify_more_fail', { p_set: set, p_run: charged.run_token, p_code: 'boom', p_usd: 0.01 })).toBe(true);
+    expect((await topicsOf(a, p.root))[0].more_runs, 'a charged failure').toBe(1);
+    await settle(a);
+  });
+
+  it('11. a picked topic whose set erasure removed is not begun as an ordinary draft: it fails source_gone', async () => {
+    const e1 = await mk('G1');
+    const e2 = await mk('G2');
+    const cv = await dm(e1, e2);
+    const m2 = await ok(e2.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} g2 says ship it friday`, p_client_id: randomUUID() });
+    await ok(e1.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} g1 wants a review first`, p_client_id: randomUUID() });
+    const p = await pressMsg(e1, m2.id);
+    const ids = idsOf(p.run);
+    await completeRun(p.draft, [p.run.source_message.id], [
+      { label: 'Ship date', row_ids: [p.run.source_message.id], drafted: true },
+      { label: 'Review first', row_ids: [ids[ids.length - 1]!] },
+    ]);
+    const s = (await topicsOf(e1, p.root))[0];
+    const pick = await ok(e1.c, 'clarify_topic_pick', { p_topic: topicByLabel(s, 'Review first').id });
+    expect(pick.status).toBe('started');
+    expect((await draftRow(pick.draft_id)).topic_pick, 'a pick is marked on its draft').toBe(true);
+    expect((await draftRow(p.draft)).topic_pick, 'control: the press is not').toBe(false);
+    const er = await admin.rpc('erase_chat_data_for', { p_uid: e2.id });
+    expect(er.error).toBeNull();
+    expect((await admin.from('clarify_topic_sets').select('id').eq('id', s.id)).data, 'premise: the set is gone').toHaveLength(0);
+    expect(await beginRun(pick.draft_id)).toEqual({ status: 'gone' });
+    expect(await draftRow(pick.draft_id)).toMatchObject({ state: 'failed', error_code: 'source_gone' });
+    await settle(e1);
+  });
+
+  it('12. a topic whose quoted row was deleted is picked with no quote; one whose quoted row survives keeps it', async () => {
+    const f1 = await mk('H1');
+    const f2 = await mk('H2');
+    const cv = await dm(f1, f2);
+    const send = (who: Who, body: string) => ok(who.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} ${body}`, p_client_id: randomUUID() });
+    const m1 = await send(f2, 'alpha one is the plan');
+    const m2 = await send(f1, 'beta two is the risk');
+    const m3 = await send(f2, 'gamma three is the date');
+    const m4 = await send(f1, 'delta four is the owner');
+    const p = await pressChat(f1, cv);
+    await completeRun(p.draft, [m4.id], [
+      { label: 'Alpha', row_ids: [m1.id, m2.id], quote: 'alpha one is the plan' },
+      { label: 'Gamma', row_ids: [m3.id, m4.id], quote: 'gamma three is the date' },
+      { label: 'The pressed one', row_ids: [m4.id], drafted: true }, // the press draft links here, so Alpha and Gamma can be picked
+    ]);
+    const s = (await topicsOf(f1, p.root))[0];
+    expect(topicByLabel(s, 'Alpha').quote, 'premise: the quote was stored').toBe('alpha one is the plan');
+    const del = await admin.from('chat_messages').update({ body: null, deleted_at: new Date().toISOString() }).eq('id', m1.id);
+    expect(del.error).toBeNull();
+    const pickA = await ok(f1.c, 'clarify_topic_pick', { p_topic: topicByLabel(s, 'Alpha').id });
+    expect(pickA.status).toBe('started');
+    const runA = await beginRun(pickA.draft_id);
+    expect(runA.status).toBe('run');
+    expect(runA.picked_topic).toEqual({ label: 'Alpha', quote: null });
+    await failRun(pickA.draft_id);
+    const pickG = await ok(f1.c, 'clarify_topic_pick', { p_topic: topicByLabel(s, 'Gamma').id });
+    expect(pickG.status).toBe('started');
+    const runG = await beginRun(pickG.draft_id);
+    expect(runG.picked_topic).toEqual({ label: 'Gamma', quote: 'gamma three is the date' });
+    await failRun(pickG.draft_id);
+    await settle(f1);
+  });
+
+  it('13. an abandoned "Show 5 more" is settled at the owner\'s next press and counts toward the 3', async () => {
+    const o = await mk('O13');
+    const q = await mk('Q13');
+    const cv = await dm(o, q);
+    for (const [who, body] of [[q, 'one'], [o, 'two'], [q, 'three']] as const) {
+      await ok(who.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} ${body} abandoned`, p_client_id: randomUUID() });
+    }
+    const p1 = await pressChat(o, cv);
+    const r1 = idsOf(p1.run);
+    await completeRun(p1.draft, [r1[0]!], [{ label: 'Old', row_ids: [r1[0]!] }]);
+    const old = (await topicsOf(o, p1.root))[0].id as string;
+    const p2 = await pressChat(o, cv);
+    const r2 = idsOf(p2.run);
+    await completeRun(p2.draft, [r2[0]!], [{ label: 'Fresh', row_ids: [r2[0]!] }]);
+    const fresh = (await topicsOf(o, p2.root))[0].id as string;
+    await admin.from('mirror_ai_spend').delete().eq('owner_id', o.id).eq('bucket', 'canvas');
+    const abandoned = await ok(A, '_clarify_more_begin', { p_set: old, p_owner: o.id });
+    expect(abandoned.status).toBe('run');
+    const stale = new Date(Date.now() - 6 * 60_000).toISOString();
+    expect((await admin.from('clarify_topic_sets').update({ more_started_at: stale }).eq('id', old)).error).toBeNull();
+    const running = await ok(A, '_clarify_more_begin', { p_set: fresh, p_owner: o.id });
+    expect(running.status, 'control premise: a second set can run').toBe('run');
+    // the owner's next press (no settle(): it would clear the spend rows under test)
+    const s = await ok(o.c, 'clarify_start_chat', { p_conversation: cv, p_draft: true });
+    expect(s.status).toBe('started');
+    expect((await beginRun(s.draft_id)).status).toBe('run');
+    expect(await setRow(old)).toMatchObject({ more_state: 'failed', more_error: 'abandoned', more_runs: 1 });
+    const sp = await spendRow(abandoned.run_token);
+    expect(sp.state).toBe('settled');
+    expect(Number(sp.actual_usd)).toBeCloseTo(Number(sp.reserved_usd), 6);
+    // control: a running set that was not backdated is left alone
+    expect(await setRow(fresh)).toMatchObject({ more_state: 'running', more_runs: 0 });
+    expect((await spendRow(running.run_token)).state).toBe('reserved');
+    await failRun(s.draft_id);
+    expect(await ok(A, '_clarify_more_fail', { p_set: fresh, p_run: running.run_token, p_code: 'test_cleanup', p_usd: null })).toBe(true);
+    await settle(o);
+  });
+
+  it('14. a message press records partial_messages when the trim dropped rows, null when it read everything', async () => {
+    const x = await mk('X14');
+    const y = await mk('Y14');
+    const cv = await dm(x, y);
+    const last: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const m = await ok((i % 2 ? x : y).c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} trim line ${i}`, p_client_id: randomUUID() });
+      last.push(m.id);
+    }
+    const trimmed = await pressMsg(x, last[3]!);
+    const sent = idsOf(trimmed.run);
+    expect(sent.length).toBeGreaterThanOrEqual(4);
+    const kept = sent.slice(0, sent.length - 1);
+    await completeRun(trimmed.draft, [kept[0]!], [{ label: 'Kept', row_ids: [kept[0]!] }], kept);
+    const s1 = (await topicsOf(x, trimmed.root))[0];
+    expect(s1.scope).toBe('message');
+    expect(s1.partial_messages).toBe(kept.length);
+    expect(s1.partial_minutes).toBeNull();
+    // control: a fresh DM, everything sent is kept
+    const x2 = await mk('X14b');
+    const y2 = await mk('Y14b');
+    const cv2 = await dm(x2, y2);
+    const m1 = await ok(y2.c, 'send_chat_message', { p_conversation: cv2, p_body: `${TAG} whole one`, p_client_id: randomUUID() });
+    await ok(x2.c, 'send_chat_message', { p_conversation: cv2, p_body: `${TAG} whole two`, p_client_id: randomUUID() });
+    const whole = await pressMsg(x2, m1.id);
+    const all = idsOf(whole.run);
+    await completeRun(whole.draft, [all[0]!], [{ label: 'Whole', row_ids: [all[0]!] }], all);
+    const s2 = (await topicsOf(x2, whole.root))[0];
+    expect(s2.partial_messages).toBeNull();
+    expect(s2.partial_minutes).toBeNull();
+    await settle(x);
+    await settle(x2);
+  });
+
+  it('15. a topic pick is never a press, even when its thread has no other draft left', async () => {
+    const o = await mk('O15');
+    const q = await mk('Q15');
+    const cv = await dm(o, q);
+    const m = await ok(q.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} pick one is the plan`, p_client_id: randomUUID() });
+    await ok(o.c, 'send_chat_message', { p_conversation: cv, p_body: `${TAG} pick two is the risk`, p_client_id: randomUUID() });
+    const p = await pressMsg(o, m.id);
+    const ids = idsOf(p.run);
+    await completeRun(p.draft, [ids[0]!], [
+      { label: 'Plan', row_ids: [ids[0]!], drafted: false },
+      { label: 'Risk', row_ids: [ids[ids.length - 1]!], drafted: false },
+    ]);
+    const s = (await topicsOf(o, p.root))[0];
+    expect(s.topics.length).toBeGreaterThanOrEqual(2);
+    expect((await admin.from('clarify_drafts').delete().eq('id', p.draft)).error).toBeNull();
+    const after = await setRow(s.id);
+    expect(after.id, 'the set survives its press draft').toBe(s.id);
+    expect(after.press_draft_id).toBeNull();
+    const pick = await ok(o.c, 'clarify_topic_pick', { p_topic: topicByLabel(s, 'Risk').id });
+    expect(pick.status).toBe('started');
+    const row = await draftRow(pick.draft_id);
+    expect(row.topic_pick).toBe(true);
+    expect(row.is_press, 'with no other draft in the thread, only NOT NEW.topic_pick keeps this false').toBe(false);
+    const run = await beginRun(pick.draft_id);
+    expect(run.status).toBe('run');
+    expect(run.scope).toBe('topic');
+    expect(run).not.toHaveProperty('want_topics');
+    await failRun(pick.draft_id);
+    await settle(o);
   });
 
   it('9. reload: topics persist across separate sign-ins and match the stored rows', async () => {

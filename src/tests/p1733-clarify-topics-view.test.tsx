@@ -107,6 +107,25 @@ describe('footer', () => {
     expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
   });
 
+  it('while "Show 5 more" is loading the button is not offered and the working indicator shows', () => {
+    view(control(set([drafted, topic('t1')]), { more: 'loading' }));
+    open();
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+    expect(screen.getByTestId('clarify-topics-working')).toBeInTheDocument();
+  });
+
+  it('a set whose more run is still running shows the working indicator, not the button (CONTROL: idle shows the button)', () => {
+    view(control(set([drafted, topic('t1')], { moreState: 'running' })));
+    open();
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+    expect(screen.getByTestId('clarify-topics-working')).toBeInTheDocument();
+    cleanup();
+    view(control(set([drafted, topic('t1')])));
+    open();
+    expect(screen.getByTestId('clarify-topics-more')).toBeInTheDocument();
+    expect(screen.queryByTestId('clarify-topics-working')).toBeNull();
+  });
+
   it('Show 5 more is offered while idle and gone after 3 runs', () => {
     const c = control(set([drafted, topic('t1')], { moreRuns: 2 }));
     view(c);
@@ -143,6 +162,61 @@ describe('refused press', () => {
 
   it('with fewer than 2 topics nothing changes', () => {
     view(control(set([topic('t1')])), [refused]);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+
+  it('with exactly 1 topic shows no toggle and no forced list', () => {
+    view(control(set([topic('t1')])), [refused]);
+    expect(toggle()).toBeNull();
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+
+  it('with exactly 1 topic still shows no toggle once a later draft exists (spec Solution 8: today\'s refusal)', () => {
+    const later = draft({ id: 'later', createdAt: '2026-11-10T11:00:00Z' });
+    view(control(set([topic('t1')])), [refused, later]);
+    expect(toggle()).toBeNull();
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+
+  it('is open with no toggle while it is the newest draft', () => {
+    view(control(set([topic('t1'), topic('t2')])), [refused]);
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(toggle()).toBeNull();
+  });
+
+  it('once a later draft exists the list is not forced and the toggle shows on the last place', () => {
+    const later = draft({ id: 'later', createdAt: '2026-11-10T11:00:00Z' });
+    view(control(set([topic('t1'), topic('t2')])), [refused, later]);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    expect(toggle()).toHaveTextContent('Other topics');
+  });
+});
+
+describe('capped set and open state', () => {
+  it('a set stored as capped with fewer than 3 runs still offers Show 5 more; the cap line appears only for the press that met the cap', () => {
+    view(control(set([drafted, topic('t1')], { moreState: 'capped', moreRuns: 1 })));
+    open();
+    expect(screen.getByTestId('clarify-topics-more')).toBeInTheDocument();
+    expect(screen.queryByTestId('clarify-topics-capped')).toBeNull();
+    cleanup();
+    view(control(set([drafted, topic('t1')], { moreState: 'capped', moreRuns: 1 }), { moreResult: 'capped' }));
+    open();
+    expect(screen.getByTestId('clarify-topics-capped')).toHaveTextContent(CAPPED_TEXT);
+    expect(screen.queryByTestId('clarify-topics-more')).toBeNull();
+  });
+
+  it('the open state belongs to the set: a set with another id renders closed', () => {
+    const drafts = [draft()];
+    const props = (s: ClarifyTopicSet) => (
+      <ClarifyDraftsView
+        drafts={drafts} all={drafts} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={control(s)}
+      />
+    );
+    const { rerender } = render(props(set([drafted, topic('t1')], { id: 'setA' })));
+    open();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    rerender(props(set([drafted, topic('t1')], { id: 'setB' })));
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
   });
 });

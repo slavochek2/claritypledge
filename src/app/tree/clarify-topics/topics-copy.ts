@@ -9,8 +9,8 @@ import type { TopicAnchor } from './topics-types';
 export const otherTopicsLabel = (n: number): string => `Other topics (${n})`;
 // Spec wording.
 export const SHOW_MORE_LABEL = 'Show 5 more';
-// [FOUNDER DECISION: copy] spec proposal.
-export const NO_MORE_TEXT = 'No more issues found.';
+// founder's pick (spec Solution 8); the shipped copy is NO_MORE_TOPICS_TEXT in clarify-copy.ts.
+export const NO_MORE_TEXT = 'No more topics found.';
 // [FOUNDER DECISION: copy] spec proposal for the partial-read line on a recording (Solution 6). The text-scope line
 // ("Read the latest N messages.") is not drawn: a press on one pasted message has no older messages to trim.
 export const partialRecordingText = (minutes: number): string => `Read the last ~${minutes} minutes.`;

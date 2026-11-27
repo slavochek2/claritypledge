@@ -187,14 +187,25 @@ function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () =
   const { topics, all, last, name } = props;
   const set = topics?.set ?? null;
   if (!topics || !set) return { forced: null, slot: undefined };
-  if (listForcedOpen(set, all.find((d) => d.id === set.pressDraftId)?.state)) return { forced: { set, control: topics }, slot: undefined };
+  const pressState = all.find((d) => d.id === set.pressDraftId)?.state;
+  // a refused press with fewer than two topics is today's refusal: nothing was drafted, so its one topic is not "other"
+  if (pressState === 'refused' && set.topics.length < 2) return { forced: null, slot: undefined };
+  // forced open only while the refusal is the newest draft; once a later draft exists the list moves to the toggle under it
+  if (all[all.length - 1]?.id === set.pressDraftId && listForcedOpen(set, pressState)) return { forced: { set, control: topics }, slot: undefined };
   return { forced: null, slot: last ? { control: topics, name, open, onToggle } : undefined };
+}
+
+/** P1733: whether the topic list is open: closed by default, and per set, so a new press's list starts closed. */
+function useTopicsOpen(setId: string | undefined): [boolean, () => void] {
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const id = setId ?? null;
+  return [id !== null && openFor === id, () => setOpenFor((o) => (o === id ? null : id))];
 }
 
 /** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const { drafts, all, loaded, failed, onReload, first, last, actions } = props;
-  const [topicsOpen, setTopicsOpen] = useState(false); // closed by default
+  const [topicsOpen, toggleTopics] = useTopicsOpen(props.topics?.set?.id);
   if (!loaded) {
     return first ? (
       <div role="status" aria-label="Drafts" className="px-3 py-2" data-testid="clarify-drafts-loading">
@@ -211,7 +222,7 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const here = current && drafts.some((d) => d.id === current.id) ? current : null;
   const shared = another && here !== null && drafts[drafts.length - 1]?.id === here.id;
   if (drafts.length === 0 && !another && !(first && failed)) return null;
-  const { forced, slot } = topicsPlan(props, topicsOpen, () => setTopicsOpen((o) => !o));
+  const { forced, slot } = topicsPlan(props, topicsOpen, toggleTopics);
   const standalone = another && !shared; // that row exists: it alone carries the link, so the link never shows twice
   return (
     <div className="min-w-0 max-w-full space-y-1" data-testid="clarify-drafts">

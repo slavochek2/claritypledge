@@ -111,8 +111,10 @@ function partialLine(set: ClarifyTopicSet): string | null {
 function Footer({ set, control, name }: { set: ClarifyTopicSet; control: ClarifyTopicsControl; name: string }) {
   const partial = partialLine(set);
   const working = control.more === 'loading' || set.moreState === 'running';
-  const capped = control.moreResult === 'capped' || set.moreState === 'capped';
-  const canMore = !working && !capped && set.moreRuns < 3 && (set.moreState === 'idle' || set.moreState === 'failed');
+  // the cap line answers the press that met the cap; a set stored as capped offers the press again later (the cap is daily; pressing while still capped
+  // costs no model call), so a capped set never loses its control for good
+  const capped = control.moreResult === 'capped';
+  const canMore = !working && !capped && set.moreRuns < 3 && (set.moreState === 'idle' || set.moreState === 'failed' || set.moreState === 'capped');
   return (
     <div className="space-y-2 px-3 py-2">
       {partial && <p className="text-xs text-muted-foreground" data-testid="clarify-topics-partial">{partial}</p>}

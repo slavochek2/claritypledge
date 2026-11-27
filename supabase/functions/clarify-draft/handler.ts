@@ -15,6 +15,7 @@
  *     200 { state: 'exhausted' }                         nothing new was found (now, or on an earlier run): the list says so
  *     200 { state: 'cap_reached' }                       the set had its 3 runs
  *     202 { state: 'running' } | 429 { state: 'capped' } | 502 { state: 'failed', code } | 404 NOT_AVAILABLE | 409 GONE, as for a draft
+ *     503 { state: 'failed', code: 'LOCKED' }           still locked after the retries: nothing runs, so ask again (a draft answers 202 here)
  *
  * Gate order: method, env, auth, body, availability, enabled, terms (P1544), the draft (or set) is the caller's, begin (reserves the spend),
  * model, complete. After begin, ANY failure records `_clarify_fail` (`_clarify_more_fail` for a set): the model never ran -> the
@@ -27,7 +28,7 @@
 import { authUserOrResponse, availabilityOrDisabledResponse, gateRequest, readJsonBody } from '../_shared/user-call-gates.ts';
 import { TERMS_NOT_ACCEPTED_BODY, TERMS_NOT_ACCEPTED_STATUS } from '../_shared/terms-gate.ts';
 import type { GeminiRequest } from '../_shared/mirror-agent.ts';
-import { buildClarifyRequest, parseClarifyResponse, parseTopicsMoreResponse, type ClarifyCaller, type ClarifyRun } from './clarify-model.ts';
+import { buildClarifyRequest, parseClarifyResponse, parseTopicsMoreResponse, topicsOnKeptRows, type ClarifyCaller, type ClarifyRun } from './clarify-model.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -149,7 +150,9 @@ async function storeAnswer(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, outc
     await failRun(d, t, 'complete', usd, begunRun.run_token);
     return json(failedBody(t, 'MODEL_ERROR'), 502, d.cors);
   }
-  const result = done as { status: string; code?: string };
+  const result = done as { status: string; code?: string; topics_error?: string };
+  // the draft is kept whatever happened to its topics; a failure storing them is logged as its SQLSTATE (P1733 r4)
+  if (result.topics_error) console.error('clarify-draft: topics store failed', { code: result.topics_error });
   if (result.status === 'gone') return json(GONE_BODY, 409, d.cors);
   if (result.status === 'failed') return json(failedBody(t, 'BAD_OUTPUT'), 502, d.cors);
   console.log('clarify-draft: answered', { state: result.status, cost: outcome.costUsd, topics: press ? outcome.topics.length : null });
@@ -179,7 +182,7 @@ async function callAndStore(d: ClarifyDeps, t: Target, begunRun: ClarifyRun, req
     if (t.kind === 'set') {
       const more = parseTopicsMoreResponse(body);
       if (!more.ok) return await outputRejected(d, t, begunRun, more);
-      return await storeMore(d, t, begunRun, more.topics, more.costUsd);
+      return await storeMore(d, t, begunRun, topicsOnKeptRows(more.topics, kept), more.costUsd);
     }
     const outcome = parseClarifyResponse(body);
     if (!outcome.ok) return await outputRejected(d, t, begunRun, outcome);
@@ -217,7 +220,10 @@ async function run(d: ClarifyDeps, t: Target, ownerId: string): Promise<Response
     console.error('clarify-draft: begin failed', { code: beginError?.code, kind: t.kind });
     return json({ error: 'Service temporarily unavailable' }, 503, d.cors);
   }
-  const early = beginAnswer(d, t, (begun as { status: string }).status);
+  const b = begun as { status: string; reason?: string };
+  // a "Show 5 more" still locked after the retries is a failure to retry, not "running": nothing is running, and the list would silently stay as it was
+  if (t.kind !== 'draft' && b.status === 'busy' && b.reason === 'locked') return json(failedBody(t, 'LOCKED'), 503, d.cors);
+  const early = beginAnswer(d, t, b.status);
   if (early) return early;
   const begunRun = begun as ClarifyRun;
 

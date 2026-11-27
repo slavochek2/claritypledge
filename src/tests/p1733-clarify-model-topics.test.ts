@@ -3,9 +3,9 @@
  * topics; the STUB-TOPICS stub; the handler's { topic_set_id } run and the press's topics reaching _clarify_complete_run.
  * Each refusal sits next to the same thing succeeding (the control).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { handleClarifyDraft, type ClarifyDeps } from '../../supabase/functions/clarify-draft/handler';
-import { buildClarifyRequest, clarifyStub, parseClarifyResponse, parseTopicsMoreResponse, topicsOf, type ClarifyRun } from '../../supabase/functions/clarify-draft/clarify-model';
+import { buildClarifyRequest, clarifyStub, parseClarifyResponse, parseTopicsMoreResponse, topicsOf, topicsOnKeptRows, type ClarifyRun } from '../../supabase/functions/clarify-draft/clarify-model';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const DRAFT = '22222222-2222-4222-8222-222222222222';
@@ -110,6 +110,20 @@ describe('P1733 parse', () => {
     expect(parseTopicsMoreResponse(gem({ decision: 'draft' }))).toMatchObject({ ok: false, code: 'bad_output' });
     expect(parseTopicsMoreResponse({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'not json' }] } }] })).toMatchObject({ ok: false, code: 'bad_output' });
     expect(parseTopicsMoreResponse({ promptFeedback: { blockReason: 'SAFETY' } })).toMatchObject({ ok: false, code: 'blocked' });
+  });
+});
+
+describe('P1733 topicsOnKeptRows', () => {
+  const mk = (label: string, row_ids: string[]) => ({ label, row_ids, quote: 'q', drafted: false });
+  it('removes row ids that were not sent from each topic', () => {
+    expect(topicsOnKeptRows([mk('a', [R1, 'x', R2])], [R1, R2]).map((t) => t.row_ids)).toEqual([[R1, R2]]);
+  });
+  it('drops a topic left with no row ids', () => {
+    expect(topicsOnKeptRows([mk('gone', ['x']), mk('stays', [R1])], [R1]).map((t) => t.label)).toEqual(['stays']);
+  });
+  it('leaves a topic whose ids are all kept unchanged', () => {
+    const t = mk('same', [R1, R2]);
+    expect(topicsOnKeptRows([t], [R1, R2, R3])).toEqual([t]);
   });
 });
 
@@ -218,10 +232,51 @@ describe('P1733 handler', () => {
     expect(typeof fail.p_usd).toBe('number');
     expect(calls.some((c) => c.name === '_clarify_fail')).toBe(false);
   });
+  it('"Show 5 more" stores only topics whose rows were sent to the model', async () => {
+    const calls: Call[] = [];
+    const model = async () => ({ status: 200, body: gem({ topics: [
+      { label: 'sent row', row_ids: [R1] }, { label: 'mixed', row_ids: [R4, 'not-sent'] }, { label: 'unsent only', row_ids: ['not-sent'] },
+    ] }) });
+    expect((await call(deps(calls, { callModel: model }), { topic_set_id: SET })).status).toBe(200);
+    const stored = calls.find((c) => c.name === '_clarify_more_complete')!.args.p_topics as Array<{ label: string; row_ids: string[] }>;
+    expect(stored.map((t) => [t.label, t.row_ids])).toEqual([['sent row', [R1]], ['mixed', [R4]]]);
+  });
+  it('a topics store failure keeps the draft (200) and logs the SQLSTATE as a fixed code', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const r = await call(deps([], {}, { _clarify_complete_run: { status: 'done', topics_error: '23505' } }), { draft_id: DRAFT });
+      expect(r.status).toBe(200);
+      expect(spy).toHaveBeenCalledWith('clarify-draft: topics store failed', { code: '23505' });
+    } finally {
+      spy.mockRestore();
+    }
+  });
   it('a provider cap on "Show 5 more" is capped (429) and recorded as cap', async () => {
     const calls: Call[] = [];
     const r = await call(deps(calls, { callModel: async () => ({ status: 429, body: null }) }), { topic_set_id: SET });
     expect(r.status).toBe(429);
     expect(calls.find((c) => c.name === '_clarify_more_fail')!.args).toMatchObject({ p_code: 'cap' });
+  });
+  describe('a set or draft begin still busy/locked after the retries', () => {
+    const noSleep = { sleep: async () => undefined, random: () => 0 };
+    it('"Show 5 more" answers 503 failed LOCKED, tries every attempt and makes no model call', async () => {
+      const calls: Call[] = [];
+      let modelCalls = 0;
+      const d = deps(calls, { ...noSleep, callModel: async () => { modelCalls += 1; return { status: 200, body: null }; } }, { _clarify_more_begin: { status: 'busy', reason: 'locked' } });
+      const r = await call(d, { topic_set_id: SET });
+      expect(r).toEqual({ status: 503, body: { state: 'failed', topic_set_id: SET, code: 'LOCKED' } });
+      expect(calls.filter((c) => c.name === '_clarify_more_begin')).toHaveLength(3);
+      expect(modelCalls).toBe(0);
+    });
+    it('CONTROL: busy with no reason answers 202 running', async () => {
+      const r = await call(deps([], noSleep, { _clarify_more_begin: { status: 'busy' } }), { topic_set_id: SET });
+      expect(r).toEqual({ status: 202, body: { state: 'running', topic_set_id: SET } });
+    });
+    it('a draft whose begin stays busy/locked still answers 202 (only the set path changed)', async () => {
+      const calls: Call[] = [];
+      const r = await call(deps(calls, noSleep, { _clarify_begin_run: { status: 'busy', reason: 'locked' } }), { draft_id: DRAFT });
+      expect(r).toEqual({ status: 202, body: { state: 'running', draft_id: DRAFT } });
+      expect(calls.filter((c) => c.name === '_clarify_begin_run')).toHaveLength(3);
+    });
   });
 });

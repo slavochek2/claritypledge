@@ -114,7 +114,20 @@ States, each rendered in the mockups:
 | The model lists near-duplicate topics | MITIGATE | Merge instruction; the server drops topics with identical cited rows |
 | The label carries injected text from other people's lines | MITIGATE | Plain-text render, cap, owner-only, never an instruction (Invariants) |
 | Oldest topics fall outside the read window | MITIGATE | Partial-read line (Solution 6) |
-| Each "Show 5 more" costs a call | ACCEPT | Capped per set, and bounded by the existing Clarify caps |
+| Each "Show 5 more" costs a call | ACCEPT | Capped per set (a charged failure counts toward the 3), and bounded by the existing Clarify caps |
+| A topic label outlives the owner's access to the lines it summarises (leaving the chat, losing the recording seat, the author deleting the message) | ACCEPT | Founder decision D6: like a draft's statement, the label is the owner's model text, kept owner-only, at most 80 characters, no '#'. The verbatim quote is hidden once no readable row holds it, and erasure deletes the set |
+
+**Known limitations** (end-of-build review; realistic but not fixed)
+- A topic whose rows were all deleted since the press opens a draft that says the source is gone. The list still shows it.
+- Only the newest set of a thread is drawn. An older press's list is not shown once a newer press exists.
+- With the same thread open in two tabs, a "Show 5 more" in one leaves the other showing "working" until its drafts change or it is reloaded.
+- The two-transaction races between erasure and a finishing press or "Show 5 more" are fixed by lock order (fix round 4), and since fix round 6 the sweep inside a press skips any set another transaction holds, so a press never waits on a set. Both are checked by reading the code. No test runs two transactions at once.
+- The "Read the latest N messages." line may over-report: it counts any older message in the chat, including ones a message press would never read (a forwarded card, another person's transcribed line at an event). A Mirror whose first row is a forward shows the line on every later press. The sentence stays true; it never under-reports.
+- When a person erases their own chat data during their own "Show 5 more", their Mirror's deletion cascades the set away before the erasure reaches it, so that run's spend row stays reserved. It counts against only that person's cap, only for that day.
+- "Show 5 more" still sends the model the labels of topics already shown, even when their rows are no longer readable. Labels are the accepted exception (D6); quotes are not sent.
+- `get_clarify_topics` re-checks each topic's quote with its own access query, so a set of 20 topics makes about 20 of them per read. A read happens only when the drafts change or the tab is shown after a missed read, never on a timer. Accepted for now; one query per set is the fix if reads show up as slow.
+- `_clarify_sweep` (P1631) still locks spend rows before drafts, the reverse of erasure's order. This was there before P1733. P1733 only adds two callers (`clarify_topic_pick`, `_clarify_begin_topic`). Filed as a follow-up, not fixed here.
+- A topics-store failure is logged by the edge function (`topics_error`), which a unit test covers. No input reaches the SQL exception path, because the store validates and drops bad topics, so no integration test can trigger it.
 
 **Non-Goals**
 - Do NOT add grouping or nested lists.
@@ -134,6 +147,8 @@ Clarify runs on `MIRROR_MODEL` at $1.50 per million input tokens and $7.50 per m
 | "Show 5 more", ceiling | 60,000 × $1.50/M = $0.09, plus 8,000 × $7.50/M = $0.06, so $0.15 | Inside the existing reservation |
 | Worst case per press | First call $0.15 + 3 × $0.15 = $0.60 at every cap, before picks | Picks cost as "Another point" does today |
 | Test runs | Stub on non-prod, so $0. One manual real-model TEST press ≈ $0.02 | Done-When item 4 |
+| Supabase requests | 1 `get_clarify_topics` read when a thread opens, and 1 more each time its drafts change id or state (a press finishing, a pick's draft starting and finishing). A pick adds 1 `clarify_topic_pick` call; "Show 5 more" adds 1 edge call and 1 read. So a press with 1 pick and 1 "Show 5 more" is about 7 requests | No polling, no subscription. A hidden tab makes no read; one read is made when it is shown again |
+| Per test run on TEST | Unit and view tests: 0 requests. Integration file: a few dozen RPC calls on self-hosted TEST (about 30 call sites, some in loops), no model call. e2e file: 4 tests, a similar number of direct calls plus the app's own page-load requests; the edge function is intercepted, so no model call | Self-hosted TEST has no per-request charge |
 
 Rules: the existing Clarify caps and budget-capped keys apply unchanged. No polling is added, and nothing runs from a hidden tab.
 
