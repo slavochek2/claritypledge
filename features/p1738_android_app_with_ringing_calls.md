@@ -406,7 +406,43 @@ installed):
 Both shells also need Android platform 36 and a newer Android build plugin than this Mac has:
 AndroidX core 1.17.0 and browser 1.10.0 declare `minCompileSdk=36` and need build plugin 8.9.1 or
 later, and Capacitor 8.6.3 builds with plugin 8.13.0. Platform 37 is also available; the proof uses
-36, the level both libraries are built against.
+36, the level both libraries are built against. Capacitor 8 compiles its Java at release 21, so its
+build runs on JDK 21 (the TWA builds on JDK 17). Using JDK 27 as the compiler for release 21 failed
+in the build plugin's JDK image step.
+
+**Run environment** (2026-11-27):
+- Phone: Samsung S25 Ultra (SM-S938B), Android 17, USB debugging. Default browser: Chrome
+  (`com.android.chrome`, read from the browser role), Chrome 158. Mail app: not yet recorded.
+- Test host: `https://app-test.claritypledge.com`, a separate Vercel project (production protection
+  does not cover it), certificate valid to 2027-02-25. It serves a `vite build --mode test` of the
+  branch against the self-hosted TEST server, with a visible "proof build X" label
+  (`android/proof/build-test-host.sh`), no analytics keys, and `/.well-known/assetlinks.json` for
+  both proof packages. Google's Digital Asset Links API lists both statements.
+- Apps: `android/proof/twa` (package `com.claritypledge.app.proof.twa`) and
+  `android/proof/capacitor` (`com.claritypledge.app.proof.cap`), debug builds signed with the debug
+  key named in `assetlinks.json`. `pm get-app-links` reports `app-test.claritypledge.com: verified`
+  for both after a re-verify against the live host.
+- The TWA opens without the address bar: Chrome's own `CustomTabActivity` is on top, the page reports
+  `display-mode: standalone`, and Chrome shows its "Running in Chrome" notice. The first build
+  crashed at launch because `ManageDataLauncherActivity` was left out of the manifest; Google's
+  `twa-basic` demo declares it, and the library enables it at every launch.
+- Readings come from the phone's DevTools sockets (`chrome_devtools_remote`, and
+  `webview_devtools_remote_<pid>` for the debug WebView), using a probe that reads the label,
+  `navigator.serviceWorker.controller`, the page's load time and its navigation type.
+
+**Criterion 4: website changes need no store release. Both pass.**
+
+| Shell | Before (version A, second open) | Version deployed | Reopen after a force-stop | Reading 10 s after the reopen |
+|---|---|---|---|---|
+| TWA | label A, service worker controlling | B, 05:42:12Z | 05:42:27Z | label B, controlling; the same at +30 s |
+| Capacitor | label A, service worker controlling | B, 05:42:12Z | 05:42:58Z | label B, controlling, but read late (after +30 s) because the probe hung on a stale socket; replaced by the C run |
+| TWA | label B | C, 05:46:27Z | 05:46:35Z | label C, controlling, page loaded 05:46:35.528Z by a plain `navigate`, so no reload after the open |
+| Capacitor | label B | C, 05:46:27Z | 05:46:46Z | label C, controlling, page loaded 05:46:46.143Z by a plain `navigate` |
+
+The site's service worker runs inside both shells and controls the reopen (Solution 7's open
+question): the new version arrives on the first load after the open, with no extra reload. The
+force-stop stands in for swiping the app away. Screenshots: Capacitor shows "proof build C"; in the
+TWA, Chrome's first-run notice covers the label on screen, and the page text reads "proof build C".
 
 ## Invariants
 

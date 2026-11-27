@@ -39,8 +39,12 @@ sha256="$("$JAVA_HOME/bin/keytool" -list -v -keystore "$HOME/.android/debug.keys
   -storepass android -keypass android 2>/dev/null | sed -n 's/^[[:space:]]*SHA256: //p')"
 [[ "$sha256" =~ ^([0-9A-F]{2}:){31}[0-9A-F]{2}$ ]] || { echo "build-test-host: could not read the debug key fingerprint" >&2; exit 1; }
 
+# Keep the folder's Vercel project link (.vercel/) across the rebuild, or the next deploy is unlinked.
+link_keep=""
+if [[ -d "$out/.vercel" ]]; then link_keep="$(mktemp -d)"; mv "$out/.vercel" "$link_keep/"; fi
 rm -rf "$out"
 P1738_MARKER="$marker" npx --no-install vite build --mode test --config android/proof/vite.proof.config.ts --outDir "$out" --emptyOutDir
+if [[ -n "$link_keep" ]]; then mv "$link_keep/.vercel" "$out/"; rmdir "$link_keep"; fi
 
 python3 - "$out" "$sha256" "$test_url" <<'PY'
 import json, os, sys
