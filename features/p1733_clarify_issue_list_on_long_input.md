@@ -38,10 +38,10 @@ spec_review_vendors: [gemini]
 
 ## Solution
 
-**Founder decisions, 2026-11-26:**
+**Founder decisions, 2026-11-26** (copy and caps answered 2026-11-27: control "Other topics (N)", list heading "Topics the Mirror found", no-more line "No more topics found.", 3 "Show 5 more" presses, 80-character labels, the D6 label exception accepted):
 
 - **A: draft first.** Clarify drafts the best point straight away, as today. The topic list is one tap away and never forced.
-- **Up to 5 topics at a time.** The list is flat, with related topics merged by the model. "Show 5 more" finds new ones. When none are left it says `[FOUNDER DECISION: copy, proposed "No more issues found."]`.
+- **Up to 5 topics at a time.** The list is flat, with related topics merged by the model. "Show 5 more" finds new ones. When none are left it says "No more topics found." (founder, 2026-11-27).
 - **Only one topic: no list control at all.**
 - **No "or type what you mean" hint.** It is a chat ("I don't think it needs extra redundancy").
 - **Works anywhere Clarify works:** a single message (including one long pasted text), a thread, a whole chat, and a recording.
@@ -52,20 +52,20 @@ spec_review_vendors: [gemini]
 - (b) "Other topics (N)" is a quiet text link below the card's action row.
 - (c) Topics appear as tappable chips above the draft.
 
-`[FOUNDER DECISION: layout, picked from the mockups]`. Build the rest only after the pick.
+**Picked (founder, 2026-11-27): layout B.** "Other topics (N)" is a quiet link at the left end of the Another point / Publish row where the row is wide enough (measured: 372px), and drops to its own right-aligned line under the buttons where it is not. "Another point" stays. Mockup: `/tree/clarify-topics?view=b`, `src/app/tree/clarify-topics/layout-b.tsx`.
 
 1. **Topics come with the first draft, in the same call.** The draft call's response gains a `topics` list (up to 5, the drafted one included). Each topic carries a short label and the ids of the rows it rests on. That adds output tokens, not a call. A single-message press works the same way: a short message yields at most one topic, so no control shows. That needs no length threshold.
 2. **The server owns the topic record.** It validates the cited row ids against the stored read set, and drops a topic that cites no valid row. It derives the anchor from the cited rows, not from model text:
    - a recording: the minutes since the recording started, from `spoken_at`;
    - text: a short verbatim quote the model returns with the topic. The server keeps it only if it occurs exactly in a cited row, and drops it otherwise. This lets one long pasted message, which is one row, carry several topics with different anchors.
 
-   The label is the one model free-text field kept, which narrows D6 (`clarify-model.ts:8`). It is capped (`[FOUNDER DECISION: length, proposed 80 chars]`), stripped of hashtags, rendered as plain text, and shown only to the thread's owner. `[FOUNDER DECISION: accept this D6 exception]`.
+   The label is the one model free-text field kept, which narrows D6 (`clarify-model.ts:8`). It is capped at 80 characters, stripped of hashtags, rendered as plain text, and shown only to the thread's owner. The D6 exception is accepted (founder, 2026-11-27).
 3. **Topic storage.** Topics are stored server-side per press, as a topic set bound to that press's read set and cutoff. A later press in the same recording makes a new set with its own read set. Older sets keep theirs, and their "Show 5 more" and picks read only that stored set (decisions.md 2026-11-13). Each topic gets a server id, and once picked a `draft_id`, unique per topic. Exact tables are `/dev`'s call. Erasure removes topic sets with the thread.
 4. **Picking a topic** sends the topic id, never its label. The server builds the draft request with that topic's cited rows marked pressed (today a run marks at most one row; this marks several), and for a single-row topic its verified quote as a data field, through the existing draft path, charging and caps included. A topic that already has a draft opens that draft. A double tap creates one draft.
-5. **"Show 5 more"** is a new run type on the existing Clarify run path, with its own spend reservation, settle and retry like a draft run. It is one call over the same stored read set. It passes the already-shown topics' row ids and labels as quoted data. The server also drops any new topic whose cited rows and quote both equal an earlier topic's. Presses are capped per set (`[FOUNDER DECISION: cap, proposed 3, so at most 20 topics]`). An empty result shows the no-more line and removes the control.
-6. **Partial reads are said.** When the read window (server) or the input trim (edge function) dropped older lines, the list says so: `[FOUNDER DECISION: copy, proposed "Read the last ~N minutes." for a recording, "Read the latest N messages." otherwise]`.
+5. **"Show 5 more"** is a new run type on the existing Clarify run path, with its own spend reservation, settle and retry like a draft run. It is one call over the same stored read set. It passes the already-shown topics' row ids and labels as quoted data. The server also drops any new topic whose cited rows and quote both equal an earlier topic's. Presses are capped at 3 per set, so at most 20 topics (founder, 2026-11-27). An empty result shows the no-more line and removes the control.
+6. **Partial reads are said.** When the read window (server) or the input trim (edge function) dropped older lines, the list says so: "Read the last ~N minutes." for a recording, "Read the latest N messages." otherwise (founder, 2026-11-27).
 8. **Counting and refusal.** N in "Other topics (N)" counts topics that are not the drafted one, after validation. If the first call refuses to draft but returns two or more valid topics, the card shows the refusal copy with the topic list open, so the owner can pick one. With fewer than two, it shows today's refusal.
-7. **"Another point"** stays where it is or is replaced, per the layout pick.
+7. **"Another point"** stays where it is (layout B).
 
 ## UX Notes
 
@@ -74,8 +74,8 @@ States, each rendered in the mockups:
 - **Draft with topics:** the control reads "Other topics (N)", where N excludes the drafted topic.
 - **List open:** rows of label and anchor, at least 44px tall.
 - **Drafting:** a picked row shows the working state.
-- **Drafted:** a row shows that it has a draft (`[FOUNDER DECISION: copy]`), and tapping it opens the draft.
-- **Refused:** the row shows the existing refusal copy, and the rest of the list stays usable.
+- **Drafted:** a row shows "Drafted" and an "Open" action, and tapping it opens the draft.
+- **Refused:** the row shows "No clear disagreement here." (the shipped refusal sentence speaks of one message and offers suggestions, so it does not fit a row), and the rest of the list stays usable.
 - **Capped:** a 429 shows the existing capped copy, distinct from a failure. Failure shows the existing Retry.
 - **More:** "Show 5 more" uses the outline (blue-bordered) variant.
 - **No more:** the no-more line.
@@ -83,8 +83,8 @@ States, each rendered in the mockups:
 
 ## Acceptance Criteria
 
-- [ ] Every `[FOUNDER DECISION]` in this spec is answered and recorded here before the backend build starts.
-- [ ] The founder picked a card layout from `/tree/clarify-topics`; the pick is recorded here.
+- [x] Every `[FOUNDER DECISION]` in this spec is answered and recorded here before the backend build starts.
+- [x] The founder picked a card layout from `/tree/clarify-topics`; the pick is recorded here.
 - [ ] Clarify on a stub recording with three distinct disagreements drafts one point, and "Other topics" lists the other two, each with a minute anchor.
 - [ ] The same works on a long pasted text in a group chat, with quote anchors.
 - [ ] A short single message drafts a point and shows no topic control.
