@@ -19,7 +19,7 @@ interface LayoutMeta { id: 'a' | 'b' | 'c'; name: string; summary: string; Compo
 
 const LAYOUTS: LayoutMeta[] = [
   { id: 'a', name: 'A. Replaces "Another point"', summary: '"Other topics (N)" takes Another point\'s place beside Publish. The list opens under that row.', Component: LayoutReplace },
-  { id: 'b', name: 'B. Quiet link under the row', summary: 'Another point and Publish stay. "Other topics (N)" is a quiet text link under them.', Component: LayoutQuietLink },
+  { id: 'b', name: 'B. Quiet link under the row', summary: 'Another point and Publish stay. "Other topics (N)" is a quiet text link at the left of their row; on a phone it drops under them.', Component: LayoutQuietLink },
   { id: 'c', name: 'C. Chips above the draft', summary: 'The topics sit as tappable chips above the first draft, always visible. Another point stays.', Component: LayoutChips },
 ];
 
