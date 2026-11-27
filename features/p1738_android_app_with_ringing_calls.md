@@ -444,6 +444,24 @@ question): the new version arrives on the first load after the open, with no ext
 force-stop stands in for swiping the app away. Screenshots: Capacitor shows "proof build C"; in the
 TWA, Chrome's first-run notice covers the label on screen, and the page text reads "proof build C".
 
+**Criterion 3: Google sign-in. TWA passes; Capacitor passes sign-in and the return to the page,
+and sign-up and the pledge in it are not yet run.** TEST's auth server has Google switched on. The
+founder's second Google account had no TEST account before the run (checked against TEST's user
+list, 428 users), so the TWA run was a first-time sign-up.
+
+| Step | TWA | Capacitor (no native Google plugin) |
+|---|---|---|
+| "Continue with Google" | Google's account chooser opens in a Chrome tab over the app | The chooser opens in full Chrome (`ChromeTabbedActivity`), outside the app |
+| Pick the account | Back in the app, full-screen, signed in at `/feed`, new-user terms screen shown | The return link opens the app (App Link): the app is on top, signed in, at the starting page. A spare Chrome tab with the chooser is left behind |
+| Sign-up | Passed: first-time account created | Not run: no unused Google account remained on the phone |
+| Pledge | Passed: `/sign-pledge` signed in the app, landed on `/p/<slug>/pledge` | Not run (the account had already pledged in the TWA) |
+| Return to the starting page | Passed: signed out, `/login?redirect=/events/list`, Google, landed on `/events/list` signed in, still standalone | Passed: same start, the app came back at `/events/list` with a session in the WebView's storage |
+
+The Capacitor result rests on the App Link: the sign-in is started in the WebView, so the code
+verifier is in the WebView's storage, and the callback returns there because the phone hands the
+test host's link to the app. It would not work for a link the App Link check refuses, and Google
+leaves a Chrome tab open each time.
+
 ## Invariants
 
 - **Browsers are unchanged** (D3). App-only code is gated by a shell check that is false in every
