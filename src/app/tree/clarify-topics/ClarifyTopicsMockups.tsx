@@ -4,7 +4,7 @@
  * DEV-gated at /tree/clarify-topics. Mock data only, no network. ?view=compare|a|b|c &state=<preset id>
  * "Side by side" shows one state in all three layouts; a single layout shows all its states. Every frame is clickable.
  */
-import type { ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { PRESETS, presetById } from './topics-mock-data';
@@ -29,6 +29,9 @@ const VIEWS: { id: View; label: string }[] = [{ id: 'compare', label: 'Side by s
 /** One phone-width Mirror thread running one layout from one preset. */
 function Frame({ layout, presetId, heading, note }: { layout: LayoutMeta; presetId: string; heading: string; note: string }) {
   const { sim, actions } = useTopicSim(presetId);
+  // Reset also remounts the layout, so each card's own state (the owner's position) starts over with the preset
+  const [generation, setGeneration] = useState(0);
+  const reset = () => { actions.reset(); setGeneration((g) => g + 1); };
   const frameId = `f-${layout.id}-${presetId}`;
   const { Component } = layout;
   return (
@@ -38,11 +41,11 @@ function Frame({ layout, presetId, heading, note }: { layout: LayoutMeta; preset
           <h3 id={`${frameId}-h`} className="text-sm font-semibold text-foreground">{heading}</h3>
           <p className="text-xs text-muted-foreground">{note}</p>
         </div>
-        <Button type="button" variant="outline" className="h-10 min-h-10 shrink-0 border-blue-600 px-3 text-blue-600 hover:bg-blue-50 hover:text-blue-700" onClick={actions.reset}>Reset</Button>
+        <Button type="button" variant="outline" className="h-10 min-h-10 shrink-0 border-blue-600 px-3 text-blue-600 hover:bg-blue-50 hover:text-blue-700" onClick={reset}>Reset</Button>
       </div>
       <div className="min-h-[220px] overflow-hidden rounded-xl border border-border bg-background pb-4 shadow-sm">
         <MockPressLine scope={sim.scope} />
-        {sim.loading ? <MockAgentTurn><MockThinking /></MockAgentTurn> : <Component sim={sim} actions={actions} frameId={frameId} />}
+        {sim.loading ? <MockAgentTurn><MockThinking /></MockAgentTurn> : <Component key={generation} sim={sim} actions={actions} frameId={frameId} />}
       </div>
     </section>
   );

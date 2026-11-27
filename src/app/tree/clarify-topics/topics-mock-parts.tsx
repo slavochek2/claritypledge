@@ -9,7 +9,9 @@ import { useState, type ReactNode } from 'react';
 import { MessageSquare, Mic, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PointCardShell } from '@/app/components/shared/presentational/point-card-shell';
-import { PositionButtons, type SevenPointCounts } from '@/app/components/shared';
+// The presentational core, not the product wrapper: the wrapper writes the intensity-learning flags to localStorage and
+// tracks analytics, and tapping a mockup must change nothing real. The core's default adapter is a no-op.
+import { PositionButtons, type SevenPointCounts } from '@/app/components/shared/presentational/position-buttons';
 import { VisibilityBadge } from '@/app/components/shared/visibility-badge';
 import { CANVAS_QUIET_ACTION } from '@/app/components/canvas/canvas-pill-styles';
 import { MirrorMark } from '@/app/pages/chat/chat-kit';
