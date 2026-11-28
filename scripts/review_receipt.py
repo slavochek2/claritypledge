@@ -42,6 +42,7 @@ a pass. Deleted files are skipped (there is nothing left to review). Receipts ar
 classified LEXICALLY (the link, not its target). The Stop hook
 (.claude/hooks/verify-before-stop.py) imports this module, so these rules live in one place.
 """
+import calendar
 import fcntl
 import functools
 import hashlib
@@ -239,10 +240,88 @@ def _deleted_tracked(path):
     return _git(repo[0], "cat-file", "-e", "HEAD:" + rel) is not None or bool(_git(repo[0], "ls-files", "--", rel))
 
 
+ROUND_WINDOW_DAYS = 7
+STOP_ROUND = 10
+CLOCK_ENV = "REVIEW_RECEIPT_NOW"  # test-only clock, same format as a snapshot's ts
+
+
+def _now_epoch():
+    override = os.environ.get(CLOCK_ENV)
+    if override:
+        try:
+            return calendar.timegm(time.strptime(override, "%Y-%m-%dT%H:%M:%SZ"))
+        except ValueError:
+            pass
+    return time.time()
+
+
+def _file_identity(path):
+    """realpath(dirname) + basename: a symlinked root is the same place, a symlink file stays
+    distinct from its target, and another worktree's path differs."""
+    path = os.path.abspath(path)
+    return os.path.realpath(os.path.dirname(path)) + os.sep + os.path.basename(path)
+
+
+def _count_rounds(groups, new_name, now):
+    """Snapshots from the last 7 days (by recorded ts) that share a file with the new one, the new
+    one included. Scans the store of every repo in `groups`; unreadable snapshots are skipped."""
+    mine = {_file_identity(v[0]) for m in groups.values() for v in m.values()}
+    cutoff = now - ROUND_WINDOW_DAYS * 86400
+    mtime_floor = time.time() - (ROUND_WINDOW_DAYS + 1) * 86400  # slack: ts, not mtime, decides
+    seen = {new_name}
+    count = 1
+    for rf in groups:
+        store = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR)
+        if not os.path.isdir(store):
+            continue
+        for name in os.listdir(store):
+            if name in seen or not name.endswith(".json"):
+                continue
+            seen.add(name)
+            try:
+                p = os.path.join(store, name)
+                if not os.path.isfile(p) or os.path.getmtime(p) < mtime_floor:
+                    continue
+                body = _load_snapshot(p)
+                ts = calendar.timegm(time.strptime(body["ts"], "%Y-%m-%dT%H:%M:%SZ"))
+                if ts < cutoff:
+                    continue
+                if any(_file_identity(v[0]) in mine for m in body["groups"].values() for v in m.values()):
+                    count += 1
+            except Exception:
+                continue
+    return count
+
+
+def _report_round(groups, snap_path, continued_to):
+    try:
+        n = _count_rounds(groups, os.path.basename(snap_path), _now_epoch())
+        print(f"review round {n} on these files ({ROUND_WINDOW_DAYS} days)", file=sys.stderr)
+        if n >= STOP_ROUND and not (continued_to is not None and n < continued_to):
+            print(f"STOP: review round {n} on these files — ask the founder before running reviewers",
+                  file=sys.stderr)
+    except Exception as e:
+        print(f"review round count unavailable ({type(e).__name__}: {e})", file=sys.stderr)
+
+
 def cmd_snapshot(argv):
-    files = argv[argv.index("--") + 1:] if "--" in argv else argv
+    head, files = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
+    continued_to, bare, i = None, [], 0
+    while i < len(head):
+        if head[i] == "--continued-to":
+            try:
+                continued_to = int(head[i + 1])
+            except (IndexError, ValueError):
+                files = []
+                break
+            i += 2
+        else:
+            bare.append(head[i])
+            i += 1
+    if "--" not in argv:
+        files = bare
     if not files:
-        print("usage: review_receipt.py snapshot -- FILE...", file=sys.stderr)
+        print("usage: review_receipt.py snapshot [--continued-to M] -- FILE...", file=sys.stderr)
         return 2
     # A path that does not exist is a caller mistake (e.g. a whole file list passed as ONE
     # argument by an unsplit shell variable), never a "deleted" file to snapshot silently.
@@ -265,7 +344,7 @@ def cmd_snapshot(argv):
     # The nonce makes two identical snapshots taken in the same second two rounds (P1734). The
     # commit is the one the reviewers read: a co-tenant can move HEAD before the tally runs.
     first_top = next(iter(next(iter(groups.values())))).split("::", 1)[0]
-    body = {"ts": _now(), "session": session, "nonce": os.urandom(8).hex(),
+    body = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now_epoch())), "session": session, "nonce": os.urandom(8).hex(),
             "head": _git(first_top, "rev-parse", "HEAD"),
             "groups": {rf: {rel: list(v) for rel, v in m.items()} for rf, m in groups.items()}}
     blob = json.dumps(body, sort_keys=True)
@@ -278,6 +357,7 @@ def cmd_snapshot(argv):
             idx_dir = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR)
             os.makedirs(idx_dir, exist_ok=True)
             _append_line(os.path.join(idx_dir, _safe_id(session) + ".txt"), path)
+    _report_round(groups, path, continued_to)
     print(path)
     return 0
 
