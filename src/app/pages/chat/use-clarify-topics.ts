@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { retryClarify, type ClarifyDraft } from '@/app/data/clarify-service';
-import { getClarifyTopics, invokeClarifyTopicsMore, pickClarifyTopic, type ClarifyTopicSet } from '@/app/data/clarify-topics-service';
+import { getClarifyTopics, invokeClarifyTopicsMore, pickClarifyTopic, type ClarifyTopicSet, type MoreTopicsResult } from '@/app/data/clarify-topics-service';
 import { RequestTimeoutError, withDeadline } from '@/lib/with-deadline';
 import { CLARIFY_FAILED_TOAST } from './clarify-copy';
 import { forgetClarifyRun, runClarifyDraft, touchClarifyThread } from './clarify-run';
@@ -40,6 +40,12 @@ export const MORE_SETTLE_READS_MS = [30_000, 305_000] as const;
 /** A topic read that has not answered by then counts as failed: requests have no default timeout, and an unanswered read would hold the tap's
  * "loading" and the one-action guard for the whole visit (Codex r24 #2, decisions.md 2026-11-05 P1549). The request itself is not cancelled. */
 export const TOPICS_READ_DEADLINE_MS = 15_000;
+/** "Show 5 more" is one model call (90 s timeout on the server, CLARIFY_CALL_TIMEOUT_MS): the client waits 30 s longer for sign-in, setup and storing; a
+ * call slower than that in total counts as timed out, and the reads that follow show its topics (Gemini r37 #2) */
+export const SHOW_MORE_DEADLINE_MS = 120_000;
+/** a pick or a retry is database calls with no model call inside. Its own value, equal to the read deadline today, so retuning one does not move the
+ * other (GLM r42 #9) */
+export const TOPIC_ACTION_DEADLINE_MS = 15_000;
 /** each follow-up waits up to this much longer, never less, so tabs whose calls ended together do not read together (metered-services rule 4, Codex r16 #2) */
 export const MORE_SETTLE_JITTER_MS = 5_000;
 
@@ -95,6 +101,7 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
   // keeps reporting as running gets two reads in all. An applied read that lists the set not running forgets the set's runs: reads apply in the
   // order they were issued, so a later read showing the same count running shows a newer run, one whose predecessor ended uncharged (Codex r20 #1)
   const followed = useRef(new Set<string>());
+  const lastApplied = useRef<ClarifyTopicSet[]>([]); // the sets of the newest read applied, whichever read that was
   // set below, once the follow-up reads exist: each applied read ends the pairs of runs it shows ended and follows a run it shows running
   const watch = useRef<(sets: ClarifyTopicSet[], seq: number) => void>(() => undefined);
   const reload = useCallback(async (retried = false): Promise<ClarifyTopicSet[] | null> => {
@@ -105,6 +112,7 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
     const apply = (next: ClarifyTopicSet[]): ClarifyTopicSet[] | null => {
       if (!alive.current || currentRoot.current !== rootId || visit.current !== v || seq < applied.current) return null;
       applied.current = seq;
+      lastApplied.current = next;
       if (seq > missedAt.current || seq === missedBy.current) missed.current = false; // a read issued after the miss answers it
       setSets(next);
       watch.current(next, seq);
@@ -152,6 +160,7 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
     visit.current += 1;
     settling.current.clear();
     followed.current.clear();
+    lastApplied.current = []; // only read once a read of this visit has applied (it is then that read's), cleared so nothing of the old thread lingers
     timers.current.forEach(clearTimeout);
     timers.current = [];
     missed.current = false;
@@ -176,26 +185,50 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
   }, [reload]);
 
 
-  const pick = useCallback((topicId: string) => void guarded(async () => {
-    const r = await pickClarifyTopic(topicId);
+  // A pick or a retry waits TOPIC_ACTION_DEADLINE_MS. Past it the guard is released with no toast, and the answer, if it comes, is still applied (slow is
+  // not offline, P1337) by the same `apply` as an on-time one, so a late `started` still starts the draft's run. `late` answers do nothing the person has
+  // moved on from: a late `open` scrolls nowhere, a late refusal toasts nothing.
+  // The run of a `started` answer is module-level work, so it happens on time or late, in any visit, mounted or not; only the screen effects
+  // (scroll, toast) belong to the current visit and an on-time answer. One `effects` function decides both, so the two paths cannot drift.
+  const act = useCallback(<R,>(start: () => Promise<R>, label: string, effects: (r: R, screen: boolean) => void) => void guarded(async () => {
+    const mine = visit.current;
+    const here = () => alive.current && currentRoot.current === rootId && visit.current === mine;
+    const call = start(); // inside the guard: a tap the guard refuses makes no request
+    let r: R;
+    try {
+      r = await withDeadline(call, TOPIC_ACTION_DEADLINE_MS, label);
+    } catch (e) {
+      // Codex r38 #1: one thread read, no model call, so a committed pick whose answer was lost is drawn and its poll starts
+      if (rootId) touchClarifyThread(rootId);
+      if (!(e instanceof RequestTimeoutError)) {
+        if (here()) throw e; // a failure after the owner moved on toasts nothing
+        return;
+      }
+      // a late failure reads once more: the write may have committed after the deadline's read (Gemini r39 #1, Codex r39 #1)
+      call.then((late) => effects(late, false), () => { if (rootId) touchClarifyThread(rootId); });
+      return;
+    }
+    effects(r, here());
+  }), [guarded, rootId]);
+
+  const pick = useCallback((topicId: string) => act(() => pickClarifyTopic(topicId), 'topic pick', (r, screen) => {
     if (r.status === 'started') {
       void runClarifyDraft(r.draftId);
       if (rootId) touchClarifyThread(rootId);
-    } else if (r.status === 'open') {
+    } else if (r.status === 'open' && screen) {
       scrollToDraftCard(r.draftId);
     }
-  }), [guarded, rootId]);
+  }), [act, rootId]);
 
-  const retry = useCallback((draftId: string) => void guarded(async () => {
-    const r = await retryClarify(draftId);
+  const retry = useCallback((draftId: string) => act(() => retryClarify(draftId), 'topic retry', (r, screen) => {
     if (r.status === 'started') {
       forgetClarifyRun(draftId);
       void runClarifyDraft(draftId);
       if (rootId) touchClarifyThread(rootId);
-    } else if (r.status === 'refused') {
+    } else if (r.status === 'refused' && screen) {
       toast.error(CLARIFY_FAILED_TOAST);
     }
-  }), [guarded, rootId]);
+  }), [act, rootId]);
 
   // the bounded follow-up reads of MORE_SETTLE_READS_MS, both timed from the pair's start, so a slow read cannot hold back the next (Codex r24 #2). token: the pair's own; a pair released (the run ended) or replaced (a newer run's pair)
   // reads nothing more. Every applied read, the pair's own included, goes through `watch`, which ends the pair or starts a newer run's, so the pair
@@ -239,13 +272,40 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
 
   const set = useMemo(() => newest(sets), [sets]);
   const setId = set?.id ?? null;
+  // any late answer of a timed-out "Show 5 more", in the visit that tapped, reads once: a `done` or `exhausted` changed the set, a `running` names a
+  // run this visit may never have seen, a `cap_reached` says another tab's run spent the set, and a `failed` or `capped` may have stored a charged
+  // run (`_clarify_more_fail`; the service reports a provider refusal as `capped` too), so the guessed pair, which may already have ended on a read
+  // made before the call reached the server, cannot be trusted to have seen it (Codex r41 #2, r44 #2, r46 #1, r48 #3, r53 #2). A read that shows the
+  // run running starts its pair as usual
+  const readOnLateMore = useCallback((_late: MoreTopicsResult, mine: number) => {
+    if (alive.current && currentRoot.current === rootId && visit.current === mine) void reload(true);
+  }, [reload, rootId]);
+  // A timed-out call may not have reached the server yet, so no read made so far answers it, the tap's own (whose late answer may still land)
+  // included: it gets a fresh pair, replacing any under way, that only a read issued after the pair starts can end (Codex r32 #1, Gemini r32 #2).
+  // No guessed pair when that read shows the run running (it already started the run's own pair, as for any tap, Gemini r34 #1), or shows the set
+  // can run no more, exhausted or at 3 runs (Gemini r33 #2). "That read" is the newest one applied since the call returned: a draft-change read
+  // that answered first discards the tap's own, and what it showed counts the same (Gemini r35 #1, Codex r35 #1)
+  const pairAfterTimeout = useCallback((id: string, callDone: number) => {
+    const shown = applied.current > callDone ? lastApplied.current.find((s) => s.id === id) : undefined;
+    const followedOrEnded = shown && (shown.moreState === 'running' || shown.moreState === 'exhausted' || shown.moreRuns >= 3);
+    if (!followedOrEnded) startPair(id, issued.current + 1);
+  }, [startPair]);
   const showMore = useCallback(() => void guarded(async () => {
     if (!setId) return;
     const mine = visit.current; // every answer below belongs to this visit only (Codex r18 #3)
     setMoreAnswer(null);
     setMore('loading');
     try {
-      const r = await invokeClarifyTopicsMore(setId);
+      // past the deadline the call counts as an answer that said nothing: no toast, no result; the read and the guessed pair below cover it, and the
+      // call's own late answer shows nothing itself, apart from the one read of `readOnLateMore`
+      let timedOut = false;
+      const call = invokeClarifyTopicsMore(setId);
+      call.then((late) => { if (timedOut) readOnLateMore(late, mine); }, () => undefined);
+      const r = await withDeadline(call, SHOW_MORE_DEADLINE_MS, 'show more').catch((e: unknown) => {
+        if (e instanceof RequestTimeoutError) { timedOut = true; return 'timeout' as const; }
+        if (!alive.current || currentRoot.current !== rootId || visit.current !== mine) return 'gone' as const; // a failure after the owner moved on toasts nothing
+        throw e;
+      });
       if (!alive.current || currentRoot.current !== rootId || visit.current !== mine) return; // the owner moved to another thread (or left and came back): no answer, toast or follow-up for this visit
       if (r === 'capped') setMoreAnswer({ setId, result: 'capped', at: Date.now() });
       else if (r === 'failed') { setMoreAnswer({ setId, result: 'failed', at: Date.now() }); toast.error(CLARIFY_FAILED_TOAST); }
@@ -262,12 +322,12 @@ export function useClarifyTopics(rootId: string | null, drafts: ClarifyDraft[]):
       // A read skipped or failed says nothing, so a tap whose run may still be going gets a pair on a guess, unless a pair already follows the set;
       // a guessed pair's read that shows the run running hands over to that run's own pair (Codex r22 #3)
       // A read issued before the call that answers meanwhile is no answer to it (Codex r26 #1, Opus r24 F3)
-      const known = applied.current > callDone;
-      if (!known && !noRun && !settling.current.has(setId)) startPair(setId, callDone + 1);
+      if (r === 'timeout') pairAfterTimeout(setId, callDone);
+      else if (applied.current <= callDone && !noRun && !settling.current.has(setId)) startPair(setId, callDone + 1);
     } finally {
       if (alive.current && currentRoot.current === rootId && visit.current === mine) setMore('idle'); // a thread change already reset it
     }
-  }), [guarded, setId, rootId, reload, startPair]);
+  }), [guarded, setId, rootId, reload, startPair, readOnLateMore, pairAfterTimeout]);
 
   const moreResult = moreAnswer && moreAnswer.setId === setId ? moreAnswer.result : null;
   return { set, loaded, pick, retry, showMore, more, moreResult, moreResultAt: moreResult ? moreAnswer?.at : undefined };

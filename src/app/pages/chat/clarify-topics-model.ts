@@ -19,9 +19,24 @@ export function rowStatus(t: ClarifyTopic): TopicRowStatus {
   }
 }
 
-/** Every topic except the one the press itself drafted (the topic whose draft is the press draft). N in "Other topics (N)" is its length. */
+/** Every topic except the one the press itself drafted (the topic whose draft is the press draft). These are the list's rows. */
 export function otherTopics(set: ClarifyTopicSet): ClarifyTopic[] {
   return set.topics.filter((t) => !(set.pressDraftId && t.draftId === set.pressDraftId));
+}
+
+/** the list's element id, unique per set so two lists on one page never share it (aria-controls points at it) */
+export const listId = (setId: string): string => `clarify-topic-list-${setId}`;
+
+/** With no other topics there is no list to open or draw. */
+export const showsList = (set: ClarifyTopicSet): boolean => otherTopics(set).length > 0;
+
+/**
+ * Whether the list still has something to offer: a row not yet picked or a failed row (it has a Retry; refused, capped, drafting and drafted rows do not count), or "Show 5 more" still allowed (fewer than 3 runs, set not exhausted; a run
+ * under way counts, so the button does not turn into a Mirror call mid-run). While true, "Another point" opens and closes the list.
+ */
+export function listHasMore(set: ClarifyTopicSet): boolean {
+  if (otherTopics(set).some((t) => { const s = rowStatus(t); return s === 'idle' || s === 'failed'; })) return true;
+  return set.moreRuns < 3 && set.moreState !== 'exhausted';
 }
 
 /** The anchor line of a row: "12 min" for a recording topic, the quote in curly quotes, else none. */

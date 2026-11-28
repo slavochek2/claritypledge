@@ -4,9 +4,9 @@
  * ?phase=loading | thinking | draft | draft-cited | refused | failed | capped | load-failed | two-drafts | refined
  *   | topics | topics-long | topics-drafted | topics-partial | topics-working | topics-no-more | topics-capped | topics-cap-reached | topics-rows
  *   | topics-refused-press | topics-refused-pick
- * The topics-* phases are a finished press with the "Other topics (N)" link; the list starts closed, tap the link to open it.
- * topics-refused-press is the exception: a refused press with 2+ topics shows its list open, with no link.
- * topics-refused-pick is that refused press after a pick: a later draft is queued, so the list stays open with no link.
+ * The topics-* phases are a finished press whose "Another point" opens the topic list; the list starts closed, tap Another point to open it.
+ * topics-refused-press is the exception: a refused press with 2+ topics shows its list open, with no toggle.
+ * topics-refused-pick is that refused press after a pick: a later draft is queued, so the list stays open with no toggle.
  */
 import { useSearchParams } from 'react-router-dom';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
@@ -45,7 +45,7 @@ const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?
   'two-drafts': { drafts: [DONE, base('draft-id-7', { point: { ...POINT, id: 'point-id-5678' } })] },
   // a refine: the second card replaced the first, which stays as an earlier version
   refined: { drafts: [DONE, base('draft-id-8', { point: { ...POINT, id: 'point-id-9012' }, refineTargetId: 'draft-id-1' })] },
-  // P1733 topic list: the "Other topics (N)" link shows under the press; tap it to open the list
+  // P1733 topic list: "Another point" under the press opens the list
   topics: { drafts: [DONE], topics: control(topicSet()) },
   'topics-long': {
     drafts: [DONE],
@@ -81,7 +81,7 @@ const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?
       ],
     })),
   },
-  // the press itself was refused and found at least 2 topics: the list shows open under the refusal, with no link
+  // the press itself was refused and found at least 2 topics: the list shows open under the refusal, with no toggle
   'topics-refused-press': {
     drafts: [base('draft-id-1', { state: 'refused', suggestions: ['Example suggestion one', 'Example suggestion two', 'Example suggestion three'] })],
     topics: control(topicSet()),

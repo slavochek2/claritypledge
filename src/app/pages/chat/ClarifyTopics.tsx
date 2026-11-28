@@ -1,55 +1,23 @@
 /**
  * @file ClarifyTopics.tsx
- * @description P1733: the "Other topics (N)" link and the open topic list under a Clarify press (founder-picked layout B). Labels and quotes are model
+ * @description P1733: the open topic list under a Clarify press ("Another point" opens and closes it). Labels and quotes are model
  * text: drawn as plain React text only.
  */
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { ClarifyTopic, ClarifyTopicSet } from '@/app/data/clarify-topics-service';
 import { MirrorThinking } from './MirrorReplyState';
 import {
   CAPPED_TEXT, CLARIFY_WAITING_TEXT, FAILED_TEXT, NO_MORE_TOPICS_TEXT, RETRY_LABEL, SHOW_MORE_LABEL, TOPICS_HEADING, TOPIC_DRAFTED_TEXT, TOPIC_OPEN_LABEL, TOPIC_REFUSED_TEXT,
-  otherTopicsLabel, partialMessagesText, partialMinutesText,
+  partialMessagesText, partialMinutesText,
 } from './clarify-copy';
-import { anchorLine, otherTopics, rowStatus } from './clarify-topics-model';
+import { anchorLine, listId, otherTopics, rowStatus } from './clarify-topics-model';
 import { scrollToDraftCard, type ClarifyTopicsControl } from './use-clarify-topics';
 
 const ROW_BASE = 'flex min-h-11 w-full min-w-0 items-start justify-between gap-2 px-3 py-2 text-left';
 const OUTLINE_BLUE = 'h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700';
 const LIST_TESTID = 'clarify-topic-list';
-/** the list's element id, unique per set so two lists on one page never share it (aria-controls points at it) */
-const listId = (setId: string) => `clarify-topic-list-${setId}`;
-
-/**
- * The link is drawn in one of two places and the other copy is display:none, so it leaves the tab order too. A row at least 372px wide (link, Another point
- * and Publish fit): first in the row, at its left end. Narrower: its own right-aligned line under the buttons. Tailwind reads these classes literally.
- */
-export function TopicsToggle({ count, open, onToggle, place, controls }: { count: number; open: boolean; onToggle: () => void; place: 'row' | 'below'; controls: string }) {
-  const shown = place === 'row' ? 'mr-auto hidden [@container_(min-width:372px)]:inline-flex' : '[@container_(min-width:372px)]:hidden';
-  return (
-    <Button
-      type="button" variant="ghost" aria-expanded={open} aria-controls={open ? controls : undefined}
-      className={`h-11 min-h-11 px-1 text-blue-700 hover:bg-blue-50 hover:text-blue-700 ${shown}`}
-      data-testid={`clarify-topics-toggle-${place}`} onClick={onToggle}
-    >
-      {otherTopicsLabel(count)}
-      <ChevronDown className={`ml-1 h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
-    </Button>
-  );
-}
-
-/** The link in both places, to be placed inside the latest row (the row is the `@container`). */
-export function TopicsToggles({ set, open, onToggle, children }: { set: ClarifyTopicSet; open: boolean; onToggle: () => void; children: ReactNode }) {
-  const count = otherTopics(set).length;
-  return (
-    <>
-      <TopicsToggle count={count} open={open} onToggle={onToggle} place="row" controls={listId(set.id)} />
-      {children}
-      <div className="flex basis-full justify-end [@container_(min-width:372px)]:hidden"><TopicsToggle count={count} open={open} onToggle={onToggle} place="below" controls={listId(set.id)} /></div>
-    </>
-  );
-}
 
 function RowText({ topic, scope, muted }: { topic: ClarifyTopic; scope: ClarifyTopicSet['scope']; muted: boolean }) {
   const anchor = anchorLine(topic, scope);

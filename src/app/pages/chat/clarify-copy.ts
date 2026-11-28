@@ -81,8 +81,7 @@ export const TAGS_ONLY_TEXT = 'A point needs some words besides the #tags.';
 export const ERASED_TEXT = 'This draft can no longer be made: the person whose words it used was erased.';
 // The point's words changed after the owner saw them: Publish stopped.
 export const PUBLISH_CHANGED_TOAST = 'This point changed. Check it and publish again.';
-// P1733: the topic list (founder-picked layout B).
-export const otherTopicsLabel = (n: number): string => `Other topics (${n})`;
+// P1733: the topic list.
 export const TOPICS_HEADING = 'Topics the Mirror found';
 export const SHOW_MORE_LABEL = 'Show 5 more';
 export const NO_MORE_TOPICS_TEXT = 'No more topics found.';

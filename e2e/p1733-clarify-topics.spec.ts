@@ -1,6 +1,6 @@
 /**
  * @file p1733-clarify-topics.spec.ts
- * @description P1733: Clarify on a recording drafts one point and "Other topics (N)" lists the rest. Browser, as the thread's owner.
+ * @description P1733: Clarify on a recording drafts one point and "Another point" opens the list of the rest. Browser, as the thread's owner.
  * The press is made with the owner's own RPC (clarify_start_recording) and its run is finished by the service-role worker functions with hand-written
  * topics; the page then opens the Clarify thread. Picks and "Show 5 more" go through the real UI: the clarify-draft edge function is intercepted with
  * page.route, and the handler acts as the worker (begin / complete through service-role RPCs). The model is never called.
@@ -81,7 +81,8 @@ async function installStub(page: Page) {
   });
 }
 
-const visibleToggle = (page: Page) => page.locator('[data-testid^="clarify-topics-toggle-"]:visible');
+// "Another point" is the one way into the topic list while it has a row left to pick
+const anotherPoint = (page: Page) => page.getByTestId('clarify-another');
 const draftCards = (page: Page) => page.getByTestId(/^clarify-draft-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const topicRows = (page: Page) => page.locator('[data-testid^="clarify-topic-"][data-status]');
 
@@ -146,7 +147,7 @@ test.afterAll(async () => {
   await deleteTestUsers(ids);
 });
 
-test.describe('P1733: Other topics on a recording Clarify', () => {
+test.describe('P1733: the topic list on a recording Clarify', () => {
   let page: Page;
   const errors: string[] = [];
   const url = () => `/chats/c/${conv}?clarify=${root}`;
@@ -167,13 +168,30 @@ test.describe('P1733: Other topics on a recording Clarify', () => {
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([]);
   });
 
-  test('the press draft shows, with "Other topics (2)" and a list of the two non-drafted topics with minute anchors', async () => {
+  test('the press draft shows, with "Another point" opening a list of the two non-drafted topics with minute anchors', async () => {
     await expect(draftCards(page)).toHaveCount(1);
     await expect(page.getByText(`${TAG} the press point`)).toBeVisible();
-    const toggle = visibleToggle(page);
+    const toggle = anotherPoint(page);
     await expect(toggle).toHaveCount(1);
-    await expect(toggle).toContainText('Other topics (2)');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // the two buttons share one line at desktop, 375 px and 320 px (founder, 2026-11-28; at 280 px they stack, which this check fails on): same vertical centre, Publish to the right
+    const publish = page.getByTestId(`clarify-publish-${pressDraft}`);
+    // soft: one run reports every width that fails, not just the first. The describe is serial, so a failure here still skips the later flows (Codex r46 #3, r51 #5)
+    for (const width of [1280, 375, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect.soft(await page.evaluate(() => window.innerWidth), 'control: the resize took effect').toBe(width);
+      const a = await toggle.boundingBox();
+      const p = await publish.boundingBox();
+      expect.soft(a && p, `both buttons drawn at ${width}px`).toBeTruthy();
+      if (!a || !p) continue;
+      expect.soft(Math.abs((a.y + a.height / 2) - (p.y + p.height / 2)), `one line at ${width}px`).toBeLessThan(2);
+      expect.soft(p.x, `Publish right of Another point at ${width}px`).toBeGreaterThanOrEqual(a.x + a.width);
+      expect.soft(a.x, `Another point inside the viewport at ${width}px`).toBeGreaterThanOrEqual(0);
+      expect.soft(p.x + p.width, `Publish inside the viewport at ${width}px (Codex r44 #3)`).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const list = page.getByTestId('clarify-topic-list');
     await expect(list).toBeVisible();
     await expect(topicRows(page)).toHaveCount(2);

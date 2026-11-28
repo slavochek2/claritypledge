@@ -18,10 +18,10 @@ import { earlierDraftIds, mayAddAnother } from './clarify-timeline';
 import type { ClarifyActions } from './use-clarify-actions';
 import type { ClarifyTopicsControl } from './use-clarify-topics';
 import type { ClarifyTopicSet } from '@/app/data/clarify-topics-service';
-import { TopicList, TopicsToggles } from './ClarifyTopics';
-import { listForcedOpen, otherTopics } from './clarify-topics-model';
+import { TopicList } from './ClarifyTopics';
+import { listForcedOpen, listHasMore, listId, showsList } from './clarify-topics-model';
 
-/** What the latest row needs to draw the "Other topics" link and its open list (P1733). */
+/** What the latest row needs to open "Another point"'s topic list and draw it (P1733). */
 interface TopicsSlot { control: ClarifyTopicsControl; name: string; open: boolean; onToggle: () => void }
 
 /**
@@ -106,17 +106,30 @@ function publishable(all: ClarifyDraft[]): ClarifyDraft | null {
   return null;
 }
 
+/**
+ * One way in: while the topic list has something to offer, "Another point" opens and closes it (aria-expanded, aria-controls when open) and makes no
+ * Mirror call; when it has nothing left it does what it did before the list existed.
+ */
+function AnotherButton({ onAnother, topics }: { onAnother: () => void; topics?: TopicsSlot }) {
+  const set = topics?.control.set;
+  const toggles = topics && set && showsList(set) && (topics.open || listHasMore(set));
+  return (
+    <Button
+      type="button" variant="outline" className="h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+      onClick={toggles ? topics.onToggle : onAnother} data-testid="clarify-another"
+      aria-expanded={toggles ? topics.open : undefined} aria-controls={toggles && topics.open ? listId(set.id) : undefined}
+    >
+      {ANOTHER_POINT_LABEL}
+    </Button>
+  );
+}
+
 /** A right-aligned row: Another point (the product's blue-outline secondary) and/or Publish to chat (the filled primary, right-most). */
 function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topics }: { latest: ClarifyDraft | null; onAnother?: () => void; onPublished?: ClarifyActions['onPublished']; onReload?: () => void; sourceName?: string; topics?: TopicsSlot }) {
   const set = topics?.control.set;
-  const showTopics = !!topics && !!set && otherTopics(set).length > 0;
   const buttons = (
     <>
-      {onAnother && (
-        <Button type="button" variant="outline" className="h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700" onClick={onAnother} data-testid="clarify-another">
-          {ANOTHER_POINT_LABEL}
-        </Button>
-      )}
+      {onAnother && <AnotherButton onAnother={onAnother} topics={topics} />}
       {latest?.point && (
         <ClarifyPublishButton
           id={latest.id} pointId={latest.point.id} serverHasPosition={latest.point.ownerPosition !== null}
@@ -125,14 +138,10 @@ function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topic
       )}
     </>
   );
-  if (!showTopics || !topics || !set) return <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1" data-testid="clarify-latest-row">{buttons}</div>;
   return (
     <>
-      {/* the row is its own container, so the 372px threshold is measured on exactly the width the buttons share */}
-      <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1 [container-type:inline-size]" data-testid="clarify-latest-row">
-        <TopicsToggles set={set} open={topics.open} onToggle={topics.onToggle}>{buttons}</TopicsToggles>
-      </div>
-      {topics.open && <TopicList set={set} control={topics.control} name={topics.name} />}
+      <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1" data-testid="clarify-latest-row">{buttons}</div>
+      {topics?.open && set && showsList(set) && <TopicList set={set} control={topics.control} name={topics.name} />}
     </>
   );
 }
@@ -181,7 +190,7 @@ function DraftTurn({ draft, props, earlier }: { draft: ClarifyDraft; props: Clar
 
 /**
  * P1733: where the topic list goes. A refused press with two or more topics shows its list open under the refusal, with no toggle (spec Solution 8);
- * otherwise the last place carries the toggle in its latest row.
+ * otherwise the last place carries the list in its latest row, opened by "Another point".
  */
 function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () => void): { forced: { set: ClarifyTopicSet; control: ClarifyTopicsControl } | null; slot: TopicsSlot | undefined } {
   const { topics, all, last, name } = props;
@@ -226,7 +235,7 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const shared = another && here !== null && drafts[drafts.length - 1]?.id === here.id;
   if (drafts.length === 0 && !another && !(first && failed)) return null;
   const { forced, slot } = topicsPlan(props, topicsOpen, toggleTopics);
-  const standalone = another && !shared; // that row exists: it alone carries the link, so the link never shows twice
+  const standalone = another && !shared; // that row has Another point and alone carries the slot, so the list never shows twice; else the Publish row carries it (list only, no toggle)
   return (
     <div className="min-w-0 max-w-full space-y-1" data-testid="clarify-drafts">
       {first && failed && (

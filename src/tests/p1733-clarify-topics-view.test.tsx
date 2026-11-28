@@ -14,6 +14,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 import { ClarifyDraftsView } from '@/app/pages/chat/ClarifyDrafts';
 import { getClarifyTopics } from '@/app/data/clarify-topics-service';
 import { TopicList } from '@/app/pages/chat/ClarifyTopics';
+import { listHasMore } from '@/app/pages/chat/clarify-topics-model';
 import type { ClarifyTopicsControl } from '@/app/pages/chat/use-clarify-topics';
 import { CAPPED_TEXT, FAILED_TEXT, NO_MORE_TOPICS_TEXT, TOPIC_REFUSED_TEXT } from '@/app/pages/chat/clarify-copy';
 
@@ -41,16 +42,17 @@ function view(topics: ClarifyTopicsControl, drafts: ClarifyDraft[] = [draft()]) 
     />,
   );
 }
-const toggle = () => screen.queryByTestId('clarify-topics-toggle-row');
-const open = () => fireEvent.click(screen.getByTestId('clarify-topics-toggle-row'));
+// "Another point" is the one way in: it is a list toggle only while it carries aria-expanded (otherwise it makes a Mirror call)
+const toggle = () => { const b = screen.queryByTestId('clarify-another'); return b?.hasAttribute('aria-expanded') ? b : null; };
+const open = () => fireEvent.click(screen.getByTestId('clarify-another'));
 const drafted = topic('t0', { draftId: 'press', draftState: 'done' });
 
 afterEach(cleanup);
 
-describe('Other topics (N)', () => {
+describe('Another point opens the topic list', () => {
   it('N excludes the topic the press drafted, and the list is closed by default', () => {
     view(control(set([drafted, topic('t1'), topic('t2')])));
-    expect(toggle()).toHaveTextContent('Other topics (2)');
+    expect(toggle()).toHaveTextContent('Another point');
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
     open();
     expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
@@ -64,7 +66,120 @@ describe('Other topics (N)', () => {
     open();
     const list = screen.getByTestId('clarify-topic-list');
     expect(list.id).toBe(`clarify-topic-list-${s.id}`);
-    expect(screen.getByTestId('clarify-topics-toggle-row').getAttribute('aria-controls')).toBe(list.id);
+    expect(screen.getByTestId('clarify-another').getAttribute('aria-controls')).toBe(list.id);
+  });
+
+  it('there is no "Other topics" link anywhere: Another point opens and closes the list and makes no Mirror call', () => {
+    actions.onAnother.mockClear();
+    view(control(set([drafted, topic('t1'), topic('t2')])));
+    expect(document.querySelector('[data-testid^="clarify-topics-toggle"]')).toBeNull();
+    expect(screen.queryByText(/other topics/i), 'no "Other topics" control under any test id (Codex r44 #4)').toBeNull();
+    const another = screen.getByTestId('clarify-another');
+    expect(another.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(another);
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(another.getAttribute('aria-expanded')).toBe('true');
+    expect(actions.onAnother).not.toHaveBeenCalled();
+    fireEvent.click(another);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    expect(another.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-testid^="clarify-topics-toggle"]')).toBeNull();
+  });
+
+  it('the standalone Another point (the done card drawn at an earlier place, nothing after it here) opens the list too, with no Mirror call (Codex r36 #4)', () => {
+    actions.onAnother.mockClear();
+    render(
+      <ClarifyDraftsView
+        drafts={[]} all={[draft()]} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={control(set([drafted, topic('t1')]))}
+      />,
+    );
+    expect(screen.queryByTestId('clarify-publish-press'), 'control: no Publish row here, so Another point stands alone').toBeNull();
+    expect(screen.getAllByTestId('clarify-another')).toHaveLength(1);
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+    open();
+    expect(screen.getByTestId('clarify-topic-t1')).toBeInTheDocument();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('with every topic drafted and the set exhausted, Another point calls onAnother and opens no list', () => {
+    actions.onAnother.mockClear();
+    const all = [drafted, topic('t1', { draftId: 'd1', draftState: 'done' })];
+    view(control(set(all, { moreState: 'exhausted', moreRuns: 1 })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+
+  it('with every topic drafted but Show 5 more still allowed (fewer than 3 runs, idle), Another point opens the list', () => {
+    actions.onAnother.mockClear();
+    view(control(set([drafted, topic('t1', { draftId: 'd1', draftState: 'done' })], { moreRuns: 1, moreState: 'idle' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('an open list is closed by the next tap even once nothing is left to offer; the tap after that is the Mirror call', () => {
+    actions.onAnother.mockClear();
+    const idleRows = set([drafted, topic('t1'), topic('t2')], { moreRuns: 1, moreState: 'idle' });
+    const drive = (s: ClarifyTopicSet) => (
+      <ClarifyDraftsView
+        drafts={[draft()]} all={[draft()]} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={control(s)}
+      />
+    );
+    const { rerender } = render(drive(idleRows));
+    open();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    const spent = set([drafted, topic('t1', { draftId: 'd1', draftState: 'done' }), topic('t2', { draftId: 'd2', draftState: 'done' })], { moreRuns: 2, moreState: 'exhausted' });
+    rerender(drive(spent));
+    expect(screen.getByTestId('clarify-topic-list'), 'the list is still drawn').toBeInTheDocument();
+    expect(screen.getByTestId('clarify-another').getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.queryByTestId('clarify-topic-list'), 'a tap closes it').toBeNull();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+
+  it('with 3 runs and every topic drafted, Another point calls onAnother', () => {
+    actions.onAnother.mockClear();
+    view(control(set([drafted, topic('t1', { draftId: 'd1', draftState: 'done' })], { moreRuns: 3, moreState: 'idle' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+  });
+
+  it('a row with Publish but no Another point (newest draft thinking) draws no toggle, and an open list stays drawn', () => {
+    const s = set([drafted, topic('t1'), topic('t2')]);
+    const { rerender } = render(
+      <ClarifyDraftsView
+        drafts={[draft()]} all={[draft()]} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={control(s)}
+      />,
+    );
+    open();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    const thinking = draft({ id: 'later', state: 'running', point: null, createdAt: '2026-11-10T11:00:00Z' });
+    const both = [draft(), thinking];
+    rerender(
+      <ClarifyDraftsView
+        drafts={both} all={both} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={control(s)}
+      />,
+    );
+    expect(screen.queryByTestId('clarify-another')).toBeNull();
+    expect(screen.getByTestId('clarify-latest-row')).toBeInTheDocument();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+  });
+
+  it('Another point and Publish share one row', () => {
+    view(control(set([drafted, topic('t1'), topic('t2')])));
+    const row = screen.getByTestId('clarify-latest-row');
+    expect(row).toContainElement(screen.getByTestId('clarify-another'));
+    expect(row.querySelectorAll('button')).toHaveLength(2);
+    expect(screen.getAllByTestId('clarify-latest-row')).toHaveLength(1);
   });
 
   it('the control hides at N = 0, and without topics at all', () => {
@@ -73,6 +188,17 @@ describe('Other topics (N)', () => {
     cleanup();
     view(control(null));
     expect(toggle()).toBeNull();
+  });
+
+  it.each([
+    ['a set with no other topics', () => set([drafted])],
+    ['no set at all', () => null],
+  ] as const)('with %s, Another point calls onAnother and opens no list (GLM r43 #3)', (_name, make) => {
+    actions.onAnother.mockClear();
+    view(control(make()));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
   });
 
   it('row states follow the draft state', () => {
@@ -129,6 +255,31 @@ describe('Other topics (N)', () => {
     // cascade, so the guard is that the two classes never meet on one element.
     expect(quote.classList.contains('block')).toBe(false);
     expect(screen.getByTestId('clarify-topic-n').querySelectorAll('span.text-xs')).toHaveLength(0);
+  });
+});
+
+describe('listHasMore', () => {
+  const done = (id: string) => topic(id, { draftId: `d-${id}`, draftState: 'done' });
+  it('true while a row is not yet picked, even with the set exhausted and at 3 runs', () => {
+    expect(listHasMore(set([drafted, topic('t1')], { moreState: 'exhausted', moreRuns: 3 }))).toBe(true);
+  });
+  it('the press-drafted topic is not an "other" row: only it unpicked does not count', () => {
+    expect(listHasMore(set([topic('t0', { draftId: null }), done('t1')], { pressDraftId: null, moreState: 'exhausted' }))).toBe(true);
+    expect(listHasMore(set([drafted, done('t1')], { moreState: 'exhausted' }))).toBe(false);
+  });
+  it.each(['idle', 'failed', 'capped', 'running'] as const)('all drafted, fewer than 3 runs, more state %s: true', (moreState) => {
+    expect(listHasMore(set([drafted, done('t1')], { moreRuns: 2, moreState }))).toBe(true);
+  });
+  it('all drafted, exhausted: false', () => {
+    expect(listHasMore(set([drafted, done('t1')], { moreRuns: 1, moreState: 'exhausted' }))).toBe(false);
+  });
+  it('all drafted, 3 runs: false for every more state', () => {
+    for (const moreState of ['idle', 'failed', 'capped', 'running'] as const) expect(listHasMore(set([drafted, done('t1')], { moreRuns: 3, moreState }))).toBe(false);
+  });
+  it('a failed row (it has a Retry) still counts; a refused or capped row does not', () => {
+    expect(listHasMore(set([drafted, topic('t1', { draftId: 'x', draftState: 'failed' })], { moreRuns: 3 }))).toBe(true);
+    expect(listHasMore(set([drafted, topic('t1', { draftId: 'x', draftState: 'refused' })], { moreRuns: 3 }))).toBe(false);
+    expect(listHasMore(set([drafted, topic('t1', { draftId: 'x', draftState: 'capped' })], { moreRuns: 3 }))).toBe(false);
   });
 });
 
@@ -221,7 +372,7 @@ describe('refused press', () => {
     const later = draft({ id: 'later', createdAt: '2026-11-10T11:00:00Z' });
     view(control(set([topic('t1'), topic('t2')])), [refused, later]);
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
-    expect(toggle()).toHaveTextContent('Other topics');
+    expect(toggle()).toHaveTextContent('Another point');
   });
 });
 
