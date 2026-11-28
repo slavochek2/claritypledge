@@ -553,8 +553,8 @@ handle each):
   settings mid-build cannot reach the bundle. Before anything is published every file the build
   produced, the proof page included, is scanned (the output folder's existing `.vercel` link, copied
   in afterwards, is not): a secret-style key, a private key or Google
-  service-account key file, any JWT-shaped token other than the checked key (another anon key included), a publishable key other than the
-  checked key (only these formats are recognised; an opaque token of another shape would pass), or no file
+  service-account key file, any compact JWT (header and payload each starting `eyJ`, the shape Supabase issues) other than the checked key (another anon key included), a publishable key other than the
+  checked key (only these formats are recognised; an opaque token, or a JWT whose JSON is not compact, would pass), or no file
   carrying the checked address and key together (the proof page aside) stops the build. The scan does not read code, so it
   cannot tell which address a file hands the client; the exported values are what decide that. Still open: a TEST lane switched on in this worktree
   during the build would override the handed values; no lane is used for this proof. Do not change
@@ -572,6 +572,16 @@ handle each):
   page, so no proof verdict or recovery message shows, and another ring is needed once online. The
   proof can produce this; the run's Accepts were online. Not fixed here because the fix is in the
   site's shared offline cache, which Part A changes anyway.
+- The phone's push token can change (Firebase rotates it): both apps save the new token on the
+  phone but do not update the TEST account, so the next ring goes to the old token and does not
+  arrive. Open the proof link in the app again to re-register, after a rotation as after a reinstall.
+  The proof can produce this over time; the run registered just before ringing.
+- Android recreating the call screen while the unlock prompt is open (a rotation, for example):
+  the ring has already stopped, and the new screen has no pending answer, so no proof page opens
+  and another ring is needed. The proof does not produce this in normal use; no test asserts it.
+- A TEST settings file that names the self-hosted server without its origin setting: the test-host
+  build accepts it, the page registers, and the sender then refuses to send, naming the setting.
+  The failure is loud and costs nothing; the run's settings had both.
 - Back on the call screen closes it while the ring continues: the ringing notification stays until
   the 45-second timeout, and stopping it means declining from the notification. The proof can
   produce this if the tester presses Back; the run's rings were answered. No test asserts it.
