@@ -171,6 +171,23 @@ printed values: the stamp copies them literally (a shell variable does not survi
 describes the tree the reviewers read, not the tree when the stamp is written (P1662). The receipt
 records exactly what the reviewers saw, and nothing written later.
 
+**Round STOP (P1743).** `snapshot` prints `review round N on these files (7 days)` to stderr. From round 10 it also
+prints `STOP: review round N on these files — ask the founder before running reviewers`, on every round, whoever runs
+the loop: a skill, a fix round, or a hand-run loop. On a `STOP:` line:
+1. Launch no reviewer for this snapshot.
+2. Close it: `python3 scripts/review_receipt.py tally --abandoned <snapshot> --reason "STOP: awaiting founder"`,
+   so it cannot block a later receipt.
+3. Ask the founder, giving the round count and the open findings, with three choices:
+   - **continue:** take a new snapshot with `snapshot --continued-to M -- <files>`, where M is N + 10 rounded up to
+     a multiple of 10 (N = 10 → 20, N = 19 → 30); stderr then says `STOP held until round M (founder continued)`;
+   - **ship the last reviewed state** with known limitations: its receipt stands, and edits made after it stay
+     unreviewed, so `write` still refuses them;
+   - **stop** the work.
+
+An unattended batch stops this item and moves to the next one. The rule governs the outside reviewers launched after
+a snapshot; criteria subagents are not counted. A `review round count unavailable (...)` line means counting failed:
+go on, and report the line.
+
 | Reviewer | Runs when | How |
 |---|---|---|
 | Gemini (review model) | **every run** | write a prompt file (the `criteria/code.md` text plus the diffs), then run `~/.agents/bin/delegate-gemini --model "$(sed -n 's/^REVIEW_GEMINI_MODEL=//p' ~/.agents/model-defaults.env)" --file <prompt file>` |
@@ -287,6 +304,7 @@ independent review of this content ran, not that the code is clean.
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
 - **Freshness:** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
   - Re-snapshot and re-review the changed files, and tally the new snapshot with `--after` the previous one.
+    A `STOP:` line on the new snapshot follows the Round STOP rule in step 0, not this one.
     Every new snapshot needs **at least one fresh Gemini or Codex
     run**, or no receipt can be written: `write` refuses a re-review by GLM alone. The reviewer that found the fixed
     issue re-runs too, one attempt per snapshot; if that fails, report it missing, and nothing blocks. GLM runs on a
