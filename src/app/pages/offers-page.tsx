@@ -28,6 +28,8 @@
  *
  * Wrapped in ClarityLandingLayout at the route (App.tsx), like the coach page.
  */
+import { Navigate } from "react-router-dom";
+import { isStoreApp } from "@/lib/store-app";
 import { SEO } from "@/app/components/seo";
 import {
   OffersSection,
@@ -44,6 +46,8 @@ import {
 import { CHAMPIONS_FAQS } from "@/app/content/faqs";
 
 export function OffersPage() {
+  // P1738 D15: inside the Android store app nothing on this page can be bought (D7), so it goes home.
+  if (isStoreApp()) return <Navigate to="/" replace />;
   return (
     <div className="bg-background text-foreground">
       <SEO

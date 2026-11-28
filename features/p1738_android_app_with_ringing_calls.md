@@ -81,6 +81,7 @@ proof (Open Questions).
 | D12 | 2026-11-26 | Once the app is public, the Android browser's install offer goes to Google Play, with a small "or install the web version" link under it for phones without Google Play. If the store app is already installed, the offer reads "Open the app". iPhone, iPad and computers keep the web install unchanged. Before the app is public, the offer stays as it is. | Founder: *"yes all recommended"*, after asking how devices are told apart |
 | D13 | 2026-11-26 | The agent drafts the store listing in the site's current voice. The founder approves it on one page, together with P1711's call wording page. | Founder: *"yes all recommended"* |
 | D14 | 2026-11-26 | A company developer account, in the name of the founder's company (named in the private account registry, `.private/docs/accounts.md`), not a personal one. The setup session checks three things before paying: the company's business ID number, whether the listing can show "Clarity Pledge" as the developer, and whether the 12-tester rule really does not apply to company accounts. | Founder: *"better company accoutn"* |
+| D15 | 2026-11-28 | Inside the app, the pricing page (`/pricing`, and `/program` and `/offers`, which redirect to it) sends people to the home page. With its buy buttons hidden (D7) it showed cards that lead nowhere, an empty "Join" section and refund and tax text. No menu links to it; it is reached only by a typed or shared link. Browsers are unchanged. |
 
 ## Release order
 
@@ -98,7 +99,7 @@ proof (Open Questions).
 - **Part A, the app without ringing:** can be built alongside P1711. It covers the shell, sign-in
   inside the app, the phone registering itself, the version handshake, hiding the install offer in
   the app, and the store listing. It does not touch the call code.
-- **Part B, ringing:** needs P1711 shipped, including its direct-call ring (D15 to D23), which
+- **Part B, ringing:** needs P1711 shipped, including its direct-call ring (P1711 D15 to D23), which
   this part reuses. It covers ringing, Accept / Decline, missed calls, and keeping the call
   alive with the screen locked.
 - **Part A's criteria need the founder's developer account** (D5, D14), because they run on a build
@@ -732,7 +733,7 @@ Part A, on a build delivered by Google Play's internal track:
 - [ ] Google sign-in works inside the app, or is hidden, as the founder decided.
 - [ ] An event email's "Continue as …" link, for a non-admin account, ends signed in inside the app.
 - [ ] Inside the app there is no "Install as app" row, no install nudge, and no membership or
-      donation button (D7). In Chrome on the same phone, and in the home-screen web app, the site
+      donation button (D7), and the pricing page goes to the home page (D15). In Chrome on the same phone, and in the home-screen web app, the site
       looks and behaves as before, apart from the browser install offer if the founder changes it
       (Solution 8).
 - [ ] Each button that downloads a generated file (share image, badge, calendar file) works in the
@@ -932,7 +933,7 @@ proof picks Capacitor, or reaches the founder under step 4 of the pick rule:
 ## Related
 
 - P1688: the call core, on a development page; Part 0's proof uses it. P1711: the call in the chat;
-  Part B reuses its direct-call ring (D15 to D23) and needs its requirement 9 and hidden-tab rule (D7).
+  Part B reuses its direct-call ring (P1711 D15 to D23) and needs its requirement 9 and hidden-tab rule (D7).
 - P1593: the install offer and its label.
 - P1325: email sign-in links redeem in any browser; the click-tracking redirect; the typed code was rejected.
 - P1380: event-email sign-in tickets.

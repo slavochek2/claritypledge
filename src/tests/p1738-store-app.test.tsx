@@ -33,6 +33,7 @@ import { MeSheet } from '@/app/components/layout/app-shell/me-sheet';
 import { NavigationMenuItems } from '@/app/components/layout/navigation-menu-items';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { DonatePage } from '@/app/pages/donate-page';
+import { OffersPage } from '@/app/pages/offers-page';
 import { BottomNav } from '@/app/components/layout/bottom-nav';
 import { PwaInstallProvider } from '@/hooks/use-pwa-install';
 
@@ -219,6 +220,43 @@ describe('P1738 donate page', () => {
     renderDonate();
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByText('home')).toBeInTheDocument();
+  });
+});
+
+describe('P1738 pricing page (D15)', () => {
+  // The file-level afterEach's vi.unstubAllGlobals() also removes the shared setup's IntersectionObserver
+  // stub after the first test, and the page's scroll-in animations need one to mount, so this block adds
+  // its own (removed again by that same afterEach).
+  beforeEach(() => {
+    vi.stubGlobal('IntersectionObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    });
+  });
+
+  const renderPricing = () =>
+    render(
+      <MemoryRouter initialEntries={['/pricing']}>
+        <Routes>
+          <Route path="/pricing" element={<OffersPage />} />
+          <Route path="/" element={<div>home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('browser: the pricing page renders', () => {
+    renderPricing();
+    expect(screen.queryByText('home')).toBeNull();
+    expect(screen.getByRole('heading', { name: /join the clarity champions program/i })).toBeInTheDocument();
+  });
+
+  it('store app: the pricing page goes to the home route', () => {
+    stageTwa();
+    renderPricing();
+    expect(screen.getByText('home')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /join the clarity champions program/i })).toBeNull();
   });
 });
 
