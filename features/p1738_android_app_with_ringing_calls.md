@@ -105,9 +105,11 @@ proof (Open Questions).
   Google Play delivers (Play App Signing changes the fingerprint App Links and the TWA check). An
   internal-track upload is a test, not a release: D8 forbids a closed-test or production release
   of Part A alone, not internal testing.
-- **The closed test,** if the company account needs one (D14): needs Part B on prod **and** P1711
-  requirement 9 (privacy) done. Until then the invariant below allows rings only between the
-  founder's own test accounts, so testers would have nothing to test.
+- **No closed test is needed** (D14 checked in the founder's setup session, 2026-11-28): the Play
+  account is an organization account, and Google's 12-tester rule covers only personal accounts
+  created after 2023-11-13. Production access is requested once Part A and Part B pass on the
+  internal track. P1711 requirement 9 (privacy) still gates any ring between people other than the
+  founder's own test accounts (Invariants).
 
 **Shipping:** one spec ships at once, so Part A, built early, waits on its branch for Part B (D8).
 A Part A build without ringing is the "website in a box" that Google's minimum-functionality policy
@@ -393,6 +395,19 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 
 ### Part 0 results
 
+**Score on 2026-11-28, so no pick yet:**
+
+| Criterion | TWA | Capacitor |
+|---|---|---|
+| 1. The call survives the lock | not run: needs P1688's call page on main | not run |
+| 2. Email sign-in lands in the app | not run: needs the mail-sending key for the test host | not run |
+| 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
+| 4. Website changes need no store release | passes | passes |
+| 5. One ring end to end | passes | passes |
+
+A criterion not run counts as not passed, so the pick rule cannot be applied yet. Only criterion 1
+or 2 can change the outcome: if the TWA passes both, it wins under rule 1 or 2.
+
 **Build inputs, checked 2026-11-27 before any download** (registry and advisory reads only; nothing
 installed):
 
@@ -469,8 +484,9 @@ if Google's return address is a dedicated sign-in path that then forwards to the
 The proof did not test that shape. The TWA does not depend on it, since its sign-in stays in
 Chrome's storage.
 
-**Criterion 5: one ring end to end. Not yet passed: every observed step passed in both shells,
-and the criterion stays open until the founder confirms the phone rang out loud.** Run 2026-11-27
+**Criterion 5: one ring end to end. Both pass.** Every observed step passed in both shells, and
+the founder confirmed on 2026-11-28 that the phone rang out loud for both rings, which they saw and
+accepted. Run 2026-11-27
 on test-host build F, with both apps rebuilt from this branch's uncommitted work at 12:05Z. The artifacts
 that rang, read back after the run (SHA-256): TWA app `9726e3ea…ec18f7`, Capacitor app `a496d04c…ba93bddf`
 (both read from the phone and equal to the local build files dated 12:05Z, before either ring), and
@@ -528,8 +544,8 @@ Not run, and therefore not proven:
   So the page alone cannot tell that tab from the trusted view. This run rests on the screenshots
   showing no address bar. In Part A, which phone may receive rings must not depend on the page's
   check.
-- Whether the ring was audible. The founder answered both calls; the record waits on their word
-  that the phone rang out loud.
+- How loud the ring was, or whether it rang through Do Not Disturb: the founder's confirmation
+  (2026-11-28) covers an audible ring with Do Not Disturb off, as recorded above.
 
 Known limits of the proof code (from the end-of-build review, not fixed; some are shapes the proof
 never produces, others the proof does produce and accepts, as each entry says; the real app should
@@ -759,11 +775,18 @@ Android version, notification and full-screen settings, and Do Not Disturb state
 These are not checkboxes, because no merge can tick them. They are recorded so nobody forgets them.
 
 1. **Developer account and Firebase project.** Payment, identity check and device check are done
-   in the founder's setup session (D5).
+   in the founder's setup session (D5). State on 2026-11-28: the organization account exists; the
+   company already held a D-U-N-S number, so there was no 30-day wait; an organization account
+   shows its legal name, registered address and D-U-N-S number publicly next to the developer name
+   "Clarity Pledge" (the D14 question, answered). Still open before publishing: the identity
+   document, the EU trader declaration, verification of claritypledge.com, and phone verification.
+   A Firebase project for the store app ID `com.claritypledge.app` exists with Cloud Messaging V1
+   enabled (named in the private account registry). The proof's separate throwaway project is not
+   used for the real app; its service-account key was deleted on 2026-11-28.
 2. **Internal test track.** Available as soon as a build exists, with no waiting period.
-3. **Closed test, only if the company account still needs one (D14).** Once Part B is on prod and P1711 requirement 9 is done, at least 12 testers
-   stay opted in for 14 days in a row before production access can be requested. The rule applies
-   to personal accounts created after 2023-11-13
+3. **Closed test: not needed (D14, checked 2026-11-28).** The rule that at least 12 testers stay
+   opted in for 14 days in a row before production access applies only to personal accounts
+   created after 2023-11-13, and this is an organization account
    ([Google](https://support.google.com/googleplay/android-developer/answer/14151465), read
    2026-11-26).
 4. **Production access request, then Google's review.** How long the review takes was not checked.
