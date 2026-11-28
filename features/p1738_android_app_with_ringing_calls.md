@@ -186,12 +186,22 @@ is most likely to reject (Risks).
    sign-out from another device, an expired session and an offline sign-out, none of which runs a
    client hook. The session is the `session_id` claim of the person's access token at
    registration; the push step checks with the server role that this session still exists and has
-   not passed its `not_after`, the same check P1711's respond function makes (D16). A sign-out made offline cannot reach the server, so until the phone
+   not passed its `not_after`, the same check P1711's respond function makes (P1711 D16). A sign-out made offline cannot reach the server, so until the phone
    reconnects that session stays live; the phone-side check in Solution 5 covers that window. A token is registered only once notification permission is granted and "receive
    calls" is on, since Android issues a push token even without permission. Registrations are
    deleted with the account (a foreign key to the account with
    cascade, covered by an integration test). A token Firebase reports as unregistered is deleted.
-   Tokens are written only by their own session and read only by the server role that sends.
+   Tokens are written only by their own session and read only by the server role that sends. Built in Part A as `push_registrations` with `register_push_token` and `unregister_push_token`
+   (migrations `20261128070425`, `20261128071832`, `20261128072752` and `20261128073637`): an account keeps at most 10 phones (an 11th
+   registration drops the least recently registered, never the phone registering), registering also
+   removes the account's rows whose session has ended, an anonymous account cannot register, and only the
+   session that registered a row can unregister it.
+   **Retention (decided in `/dev`, 2026-11-28; the founder may change the figure):** a registration is
+   kept until its phone unregisters, its account is deleted, another account takes the token, it falls out of
+   the 10-phone cap, or its session ends (removed at the account's next registration). Part B adds the rest:
+   its send deletes a row whose session has ended or that Firebase reports unregistered, and a daily sweep
+   deletes rows not refreshed for 90 days. The app re-registers at every open, so that is 90 days after the
+   phone last opened the app. Part A has no sweep; nothing sends before Part B.
 
 4. **Ringing is P1711's direct call** *(Part B, D9)*. No new ring record and no new rule: the ring
    is the `chat_calls` row that P1711's `chat_call_ring` creates, with its `ring_until` deadline,
@@ -541,7 +551,9 @@ Controls, both refused:
 
 Not run, and therefore not proven:
 - A TWA whose site association fails falls back to a Chrome tab, which also sends the app's referrer.
-  So the page alone cannot tell that tab from the trusted view. This run rests on the screenshots
+  So the page alone cannot tell that tab from the trusted view. For purchases this is accepted (Part A, 2026-11-28): that tab is opened by
+  the app, so hiding the Stripe buttons there too is the cautious reading of Play's payments policy, and
+  the stored flag lives only in that tab's session storage. This run rests on the screenshots
   showing no address bar. In Part A, which phone may receive rings must not depend on the page's
   check.
 - How loud the ring was, or whether it rang through Do Not Disturb: the founder's confirmation
@@ -687,6 +699,15 @@ handle each):
 | If a closed test is needed (D14): it is judged too thin and production access is refused | ACCEPT | Recruit 14 to 15 testers for the required 12; a refusal costs another test window and a resubmission |
 | The company account cannot show "Clarity Pledge" as the developer, or still needs the tester period | MITIGATE | The setup session checks both before paying (D14); a tester period would add about two weeks before production |
 | Capacitor's bridge lets content inside the app reach native functions. Three advisories in three months concern exactly that: GHSA-rvm3-566m-v7fv (critical, 2026-08-31), GHSA-jjx3-p5hf-mvvc (high, 2026-11-25) and GHSA-2wpp-cw6c-mj9q (medium, 2026-11-25). The first two let a link in user content, such as a chat message, run script at the app's origin | MITIGATE | Part 0 uses 8.6.3 or later, the first version with all three fixed, and loads only the test site. If Capacitor is picked, the founder weighs this record together with the vendor's remote-loading warning (pick rule), and the app tracks Capacitor's security releases |
+| A push token that leaks lets another signed-in account register it, so that phone rings for the other account's calls and not its owner's. Registering moves a token to whoever registers it, by design for a shared phone (Solution 3) | DEFER | A token is known only to the phone and the server's own table. Part B decides before its first ring whether a move needs a secret held by the app, as the end-of-build review proposed (2026-11-28) |
+| The app version must be numbers and dots (`1.2.3`); a version name such as `1.0-beta` makes registration fail, so the phone never rings | MITIGATE | The app build sets a numeric version name; Part B's criteria register a Play-delivered build |
+| A sign-out that lands while a registration is in flight leaves a row bound to the ended session | ACCEPT | Narrowed by migration `20261128073637`: a registration that waited on the account lock checks the session only after the wait and is refused, which the opt-in held-lock test proves (it failed before that migration). What remains is a sign-out inside the registration's own few milliseconds after the check, or during another account's concurrent registration of the same token (the swap case below, or the deferred leaked-token case above): the row is then removed, the phone does not ring until the app next opens and re-registers, and the push step sends only to live sessions (Solution 3) |
+| Two accounts each moving a token the other holds, in the same second, can deadlock one registration (Postgres aborts it) | ACCEPT | Needs a phone swap timed to the second or the deferred leaked-token case; one failed call, which the app repeats at its next open, and no wrong data (review 2026-11-28) |
+| The anonymous-account refusal reads the access token's `is_anonymous` claim, not the account row as two older functions do | ACCEPT | The auth server sets the claim on every token it issues; a claim of the wrong type is refused with a different error code, still a refusal (review 2026-11-28) |
+| A registration that waits on the account lock compares the session's expiry (`not_after`) with the time its call started, not the time the wait ended | ACCEPT | The wait is one other registration's few milliseconds, and a timed session would have to expire inside it; a sign-out deletes the session row, which the check after the lock does see (review round 4, 2026-11-28) |
+| The opt-in held-lock test's cleanup cannot fully prove the queued registration stopped: if the test already failed before the sign-out and the SSH connection also drops, that call can still commit after cleanup deletes the rows | ACCEPT | Needs a failing run plus a lost connection, and touches only a throwaway test account whose rows go when cleanup deletes the account (foreign-key cascade, tested); review rounds 7 to 10, 2026-11-28, each narrowed it (queued call stopped first, 150 s statement limit, cleanup waits for the call) |
+| The 10-phone cap under concurrent registrations has no test | ACCEPT | The lock is proven to block by the opt-in held-lock test (which runs only with `P1592_INTERLEAVING=1`, as the erasure interleaving tests do); the cap itself is tested one call at a time |
+| Unregister removes a row only for the session it is bound to. After a sign-out the server never saw (the phone was offline), the row stays bound to that old session, which is still live on the server; if the person then signs in with "receive calls" off or notifications refused, the open-time action is the unregister (Solution 3), it does nothing, and the old session's account keeps sending ring pushes to the phone | DEFER | When the person signed in to another account, the phone-side check stops the ring (the Part B criterion that a ring message arriving after the phone switched to another account shows nothing). When they signed back in to the same account with "receive calls" off, nothing stops it today. Part B decides before its first ring whether a live session of the same account may also remove the token it presents (review rounds 3 and 4, 2026-11-28) |
 | Firebase ties ringing to Google's services | ACCEPT | D4 chose Google Play; another build could use another transport later |
 
 **Non-Goals**
@@ -795,6 +816,62 @@ These are not checkboxes, because no merge can tick them. They are recorded so n
    a ring between two founder test accounts on the prod build rings the founder's phone, and Sentry
    shows no new errors in the first 10 minutes.
 
+### Part A drafts for the store and the privacy policy (A4, 2026-11-28)
+
+Drafts only. Nothing here is live: `src/app/content/privacy.md` is unchanged, and no store form is
+filled in. Every line marked `[FOUNDER DECISION]` waits on the founder. The listing text itself
+waits on P1711's call wording page, because D13 approves the two together.
+
+**Privacy policy: a row for "Who Processes Your Data"** `[FOUNDER DECISION: wording]`
+
+| Provider | What for | Data | Where |
+|---|---|---|---|
+| Google Firebase Cloud Messaging | Rings the Android app when someone calls you | The app's push token for your phone, and a ring message (an opaque call id and the caller's display name and photo address) | Google's global infrastructure |
+
+The "Where" column follows the table's other Google rows. Whether Google offers an EU-only region
+for Cloud Messaging was not checked; the row says "global" until it is.
+
+**Privacy policy: a new paragraph under "Technical data"** `[FOUNDER DECISION: wording]`
+
+> **The Android app.** If you install our Android app and sign in, the app registers a push token
+> for your phone with your account, so that a call to you can ring the phone. We store the token,
+> which version of the app you use, and which sign-in session it belongs to. Signing out on the phone
+> removes it, and so does deleting your account. A token also stops being used when your sign-in
+> session ends or another account signs in on that phone. We delete tokens not refreshed for 90 days.
+> The token is sent to Google's Firebase Cloud Messaging only to ring that phone.
+
+Notes for the founder:
+- The 90-day sweep is Part B's (Solution 3, retention), so this sentence is true only once Part B
+  ships. Part A sends nothing, so the paragraph is published with Part B, not before.
+- The ring message's fields are P1711's (D6: caller's name, photo, chat); the line lists them so the
+  policy does not promise less than is sent.
+- A matching line in "Data Retention": *"Push tokens of the Android app: until you sign out on that
+  phone, delete your account, or 90 days after the app last opened."* `[FOUNDER DECISION: wording]`
+- Legal basis: contract, Art. 6(1)(b), on the row that already lists Clarity Chat (ringing is how a
+  call reaches you). `[FOUNDER DECISION: confirm]`
+
+**Play data-safety form: inventory** (from `src/app/content/privacy.md` and the code; every answer
+`[FOUNDER DECISION: confirm before submitting]`)
+
+| Play category | Collected | Shared (Play's meaning: sent to a third party that is not a processor) | Purpose | Optional? |
+|---|---|---|---|---|
+| Personal info: name, email address | Yes | No | Account management, app functionality | Required for an account |
+| Photos (profile picture) | Yes, if added | No | App functionality | Optional |
+| Messages (chat messages, stories, points) | Yes | No | App functionality | Optional |
+| Audio (voice recordings, voice messages) | Yes, when recording is switched on | No | App functionality | Optional |
+| App activity (product events, session replays: Mixpanel) | Yes | No | Analytics | Required today: there is no in-app switch (privacy.md, Analytics) |
+| App info and performance (crash and error logs: Sentry) | Yes | No | Analytics, app functionality | Required today, same reason |
+| Device or other IDs (push token: Firebase Cloud Messaging) | Yes | No | App functionality (ringing) | Collected only after sign-in in the app |
+| Financial info | No inside the app | | | Purchases are hidden in the app (D7); Stripe acts as its own controller on the website |
+
+Other answers the form asks for:
+- **Encrypted in transit:** yes (HTTPS throughout). Not end-to-end encrypted (privacy.md, Clarity
+  Chat), which the form does not ask about.
+- **Deletion:** people can ask for deletion. The deletion web address is the public page Solution 10
+  calls for, which does not exist yet. `[FOUNDER DECISION: page wording]`
+- **Checked against what the shell sends:** not yet. The Firebase library and the chosen shell's own
+  traffic are read on the internal-track build, before the form is submitted (Solution 10).
+
 ## Cost Budget
 
 The services are Supabase (a push step on P1711's ring, a token path, and a table of registered
@@ -803,7 +880,7 @@ minutes are P1711's budget and are not counted here.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Registration: 1 upsert per install, token change or sign-in, plus 1 delete per unregistered token. Ringing: P1711's ring call (P1711's budget), plus `phones` sends for the ring and `phones` sends for the stop, so `2 × phones` sends per ring. Lock-screen Decline: 1 token call, plus 1 `ringing` report per phone. The caller's screen already follows the call row (P1711) | Bounded by P1711's limits: at most 3 unanswered rings of one person by one caller per 15 minutes, so `12 × 2 × phones` sends per caller-person pair per hour, under P1711 D3's per-person rate. Refused requests are not capped by the limit, since a refusal still costs one function call; each costs 1 call and 1 counter update, no sends. Firebase retries are not ours (no extra request) Access-token mint: about `1 per function instance per hour` (cached) | The e2e for both functions: `N cases × 1 call`, with N set by `/dev`. Firebase is stubbed in e2e. Real sends happen only in manual phone tests: `20 + 20` tries for the ring-delay criterion = 40 rings, each with its stop, so `40 × 2 × phones` sends: 80 with one phone per tester, 160 with two |
+| Requests | Registration: 1 upsert per install, token change or sign-in, plus 1 delete per unregistered token. Ringing: P1711's ring call (P1711's budget), plus `phones` sends for the ring and `phones` sends for the stop, so `2 × phones` sends per ring. Lock-screen Decline: 1 token call, plus 1 `ringing` report per phone. The caller's screen already follows the call row (P1711) | Bounded by P1711's limits: at most 3 unanswered rings of one person by one caller per 15 minutes, so `12 × 2 × phones` sends per caller-person pair per hour, under P1711 D3's per-person rate. Refused requests are not capped by the limit, since a refusal still costs one function call; each costs 1 call and 1 counter update, no sends. Firebase retries are not ours (no extra request) Access-token mint: about `1 per function instance per hour` (cached) | The e2e for both functions: `N cases × 1 call`, with N set by `/dev`. Firebase is stubbed in e2e. The registration integration test (Part A, 10 cases by default) makes per run: 13 sign-ins (1 anonymous), 3 sign-outs, 37 calls to the two registration functions (8 of them refused by design), 22 table reads (1 refused by design), 6 cleanup deletes, 2 refused server-role writes and 1 raw SQL request, plus the creation and deletion of 3 test users and 1 anonymous user. Its opt-in held-lock case (`P1592_INTERLEAVING=1`) adds 2 sign-ins, 1 sign-out, 1 registration call, 1 table read, 1 cleanup delete, and at most 25 short psql sessions over SSH to the TEST server (the held lock, the queued call, up to 15 lock polls, 2 session checks, 3 lock releases and up to 3 cleanup checks), all on a server whose cost does not grow with requests; no Firebase traffic. Real sends happen only in manual phone tests: `20 + 20` tries for the ring-delay criterion = 40 rings, each with its stop, so `40 × 2 × phones` sends: 80 with one phone per tester, 160 with two |
 | Egress (bytes) | One small payload per send (opaque ring id, display fields) | Negligible next to the call | Negligible |
 | Log lines | 1 per ring, 1 per failed send; refusals are counted, not logged one per request, so a flood of refused calls cannot flood the logs | Bounded by the rate limits | 1 per case |
 | Service unit × registry price | Firebase quota: 600,000 messages a minute per project, and 240 a minute or 5,000 an hour to one Android phone (registry row, read 2026-11-27). Price: no-cost on the Spark plan (registry row); the Blaze column states no FCM price | Per pair: `12 × 2 × phones` an hour. The 600,000 quota is per project per minute, so it is compared with every send in the project in one minute: the sum, over the rings and stops sent in that minute, of the phones each one reaches (a stop can fall in the minute after its ring, and reach a different number of phones). An upper bound is `maxPhones × (R + S)` for `R` rings and `S` stops sent in that minute. P1711's limits are per pair, so they do not bound `R`; Part A states the expected peak sends a minute before sign-off. One phone is checked on both of its limits: ring and stop sends to it in any minute under 240, and in any hour under 5,000 (42 rings and 42 stops a minute is under 240 a minute but 5,040 an hour) | `40 × 2 × phones`: 80 with one phone per tester |

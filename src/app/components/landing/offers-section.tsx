@@ -32,6 +32,7 @@ import * as Sentry from "@sentry/react";
 import { CheckIcon, ShieldCheckIcon, ArrowRightIcon, LinkedinIcon, UserIcon } from "lucide-react";
 import { analytics } from "@/lib/mixpanel";
 import { isStripeLink } from "@/lib/stripe-links";
+import { isStoreApp } from "@/lib/store-app";
 
 /**
  * Stripe subscription Payment Link (P1087/P954). Public URL — a Stripe payment link
@@ -195,6 +196,8 @@ function PaidCta({
   brokenClassName?: string;
   onClick: () => void;
 }) {
+  // P1738 D7: no Stripe purchase inside the Android store app. No replacement text (founder decision).
+  if (isStoreApp()) return null;
   if (broken) {
     // Muted/gray, not a dimmed version of the active blue CTA — a lighter blue still
     // reads as "a working button" in a screenshot (visual QA finding on P1087). The

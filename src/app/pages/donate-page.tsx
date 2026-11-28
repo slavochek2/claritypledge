@@ -23,7 +23,8 @@
  * button objects. Three moving parts in the money path, rejected for a redirect.
  */
 import { useEffect, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { Navigate, useParams } from "react-router-dom";
+import { isStoreApp } from "@/lib/store-app";
 import * as Sentry from "@sentry/react";
 import { analytics } from "@/lib/mixpanel";
 import { parseTier, resolveDonateUrl } from "@/lib/donate-links";
@@ -35,8 +36,11 @@ export function DonatePage() {
   // StrictMode double-invokes effects in dev. Without this the redirect fires
   // twice and donate_redirect is counted twice.
   const fired = useRef(false);
+  const inStoreApp = isStoreApp();
 
   useEffect(() => {
+    // P1738 D7: never go to Stripe from inside the Android store app (the render below redirects home).
+    if (inStoreApp) return;
     if (href === null) {
       Sentry.captureMessage("P1123: Stripe donate link unset/invalid on /donate", {
         level: "error",
@@ -62,7 +66,9 @@ export function DonatePage() {
         extra: { amount: amount ?? null, error: String(err) },
       });
     }
-  }, [href, tier, amount]);
+  }, [href, tier, amount, inStoreApp]);
+
+  if (inStoreApp) return <Navigate to="/" replace />;
 
   if (href === null) {
     return (

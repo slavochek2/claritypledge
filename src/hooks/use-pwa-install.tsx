@@ -5,6 +5,7 @@
  */
 import { useState, useEffect, useCallback, createContext, useContext, useRef, type ReactNode } from 'react';
 import { analytics } from '@/lib/mixpanel';
+import { isStoreApp } from '@/lib/store-app';
 import { IosInstallDrawer } from '@/app/components/pwa/ios-install-drawer';
 import { isIOSDevice } from '@/lib/device/is-ios';
 
@@ -60,6 +61,8 @@ function getIsDesktop(): boolean {
 
 function getIsInstalled(): boolean {
   if (typeof window === 'undefined') return false;
+  // P1738: a TWA already reports standalone; a Capacitor WebView does not.
+  if (isStoreApp()) return true;
   // Check standalone display mode (works on all platforms)
   if (window.matchMedia('(display-mode: standalone)').matches) return true;
   // iOS standalone check
