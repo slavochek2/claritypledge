@@ -80,14 +80,40 @@ snap
 check "no files: usage, exit 2" rc_is 2
 check "no files: usage message kept" grep -q "usage: review_receipt.py snapshot" "$ERR"
 
-# 2. The 7-day window follows the recorded ts, read through the test clock.
+# 2. The 7-day window follows the recorded ts. The test clock moves only the window's "now";
+# older rounds are seeded by rewriting the stored ts of a snapshot.
+age_ts() {  # age_ts SNAPSHOT TS — rewrite the ts field of a stored snapshot
+  python3 -I -c 'import json,sys; p=sys.argv[1]; b=json.load(open(p)); b["ts"]=sys.argv[2]; open(p,"w").write(json.dumps(b, sort_keys=True))' "$1" "$2"
+}
 newrepo r2; cd "$work/r2"
-REVIEW_RECEIPT_NOW=2026-11-01T00:00:00Z snap -- src/a.ts
+snap -- src/a.ts
 check "window: first round" err_has "$(round_line 1)"
+age_ts "$(cat "$OUT")" 2026-11-01T00:00:00Z
 REVIEW_RECEIPT_NOW=2026-11-07T23:00:00Z snap -- src/a.ts
 check "window: 6 days later still counts together" err_has "$(round_line 2)"
+age_ts "$(cat "$OUT")" 2026-11-07T23:00:00Z
 REVIEW_RECEIPT_NOW=2026-11-20T00:00:00Z snap -- src/a.ts
 check "window: older than 7 days by ts is not counted" err_has "$(round_line 1)"
+
+# 2b. A ts exactly 7 days before the clock still counts; one second older does not.
+newrepo r2b; cd "$work/r2b"
+snap -- src/a.ts
+age_ts "$(cat "$OUT")" 2026-11-01T00:00:00Z
+REVIEW_RECEIPT_NOW=2026-11-08T00:00:00Z snap -- src/a.ts
+check "window: exactly 7 days old still counts" err_has "$(round_line 2)"
+newrepo r2c; cd "$work/r2c"
+snap -- src/a.ts
+age_ts "$(cat "$OUT")" 2026-10-31T23:59:59Z
+REVIEW_RECEIPT_NOW=2026-11-08T00:00:00Z snap -- src/a.ts
+check "window: 7 days and one second old does not count" err_has "$(round_line 1)"
+
+# 2d. The test clock never reaches stored data: the stored ts is real time.
+newrepo r2d; cd "$work/r2d"
+REVIEW_RECEIPT_NOW=2099-01-01T00:00:00Z snap -- src/a.ts
+stored_ts_is_real() {
+  python3 -I -c 'import json,sys,time,calendar; b=json.load(open(sys.argv[1])); t=calendar.timegm(time.strptime(b["ts"],"%Y-%m-%dT%H:%M:%SZ")); sys.exit(0 if abs(time.time()-t)<300 else 1)' "$(cat "$OUT")"
+}
+check "clock: stored ts is real time, not the test clock" stored_ts_is_real
 
 # 3. No shared file, no shared count; a later snapshot of both joins them.
 newrepo r3; cd "$work/r3"
@@ -149,12 +175,15 @@ check "jump: the joining round is 11 and prints STOP" err_has "$(stop_line 11)"
 newrepo r9; cd "$work/r9"
 for i in 1 2 3 4 5 6 7 8 9; do snap -- src/a.ts; done
 silent=1
+held=1
 for i in 10 11 12 13 14 15 16 17 18 19; do
   snap --continued-to 20 -- src/a.ts
   grep -qF "STOP:" "$ERR" && silent=0
   err_has "$(round_line "$i")" || silent=0
+  err_has "STOP held until round 20 (founder continued)" || held=0
 done
 check "continued-to 20: silent at rounds 10 to 19" [ "$silent" -eq 1 ]
+check "continued-to 20: held line printed at rounds 10 to 19" [ "$held" -eq 1 ]
 snap --continued-to 20 -- src/a.ts
 check "continued-to 20: stop prints at round 20" err_has "$(stop_line 20)"
 check "continued-to 20: stdout is the path alone" stdout_is_path
@@ -168,10 +197,46 @@ printf '{"ts":"2026-11-28T00:00:00Z","groups":[]}' > "$store/wrongtype.json"
 printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":"str"}}' > "$store/wrongtype2.json"
 printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":{"y":"str"}}}' > "$store/wrongtype3.json"
 mkdir "$store/dir.json"
-snap -- src/a.ts
+REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
 check "malformed: valid rounds still counted" err_has "$(round_line 2)"
 check "malformed: stdout is the path alone" stdout_is_path
 check "malformed: exit 0" rc_is 0
+
+# 10b. An in-window snapshot whose matching entry has no fingerprint is not counted; a
+# well-formed entry beside a malformed one still matches.
+newrepo r10b; cd "$work/r10b"
+store="$work/r10b/.git/.review-snapshots"
+mkdir -p "$store"
+aabs="$work/r10b/src/a.ts"
+printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":{"k":["%s"]}}}' "$aabs" > "$store/nofp.json"
+REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
+check "no fingerprint: the entry is not counted" err_has "$(round_line 1)"
+printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":{"k":["%s"],"j":["%s","h"]}}}' "$aabs" "$aabs" > "$store/mixed.json"
+REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
+check "no fingerprint: a valid entry beside a bad one still counts" err_has "$(round_line 3)"
+
+# 10c. A symlink FILE counts apart from its target.
+newrepo r10c; cd "$work/r10c"
+ln -s a.ts src/link.ts
+snap -- src/a.ts
+snap -- src/link.ts
+check "symlink file: counted apart from its target" err_has "$(round_line 1)"
+snap -- src/link.ts
+check "symlink file: counts with itself" err_has "$(round_line 2)"
+
+# 10d. A bad --continued-to is a usage error, with and without --.
+newrepo r10d; cd "$work/r10d"
+usage_line="usage: review_receipt.py snapshot [--continued-to M] -- FILE..."
+snap --continued-to -- src/a.ts
+check "continued-to without value, with --: usage exit 2" rc_is 2
+check "continued-to without value, with --: usage line" err_has "$usage_line"
+snap --continued-to abc -- src/a.ts
+check "continued-to non-integer, with --: usage exit 2" rc_is 2
+snap --continued-to abc src/a.ts
+check "continued-to non-integer, without --: usage exit 2" rc_is 2
+check "continued-to non-integer, without --: usage line" err_has "$usage_line"
+snap src/a.ts --continued-to
+check "continued-to missing value, without --: usage exit 2" rc_is 2
 
 # 11. A scan failure is reported, and the result is unchanged.
 newrepo r11; cd "$work/r11"
@@ -188,6 +253,68 @@ else
   check "scan failure: exit 0" rc_is 0
 fi
 chmod 700 "$store"
+
+# 12. Same session: rounds that snapshot only the changed files still reach STOP.
+many_files() {  # many_files REPO — commits f1.ts..f12.ts
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "export const f$i = 1;" > "$1/src/f$i.ts"; done
+  git -C "$1" add -A
+  git -C "$1" commit -q -m files
+}
+newrepo r12; many_files "$work/r12"; cd "$work/r12"
+all12="src/f1.ts src/f2.ts src/f3.ts src/f4.ts src/f5.ts src/f6.ts src/f7.ts src/f8.ts src/f9.ts src/f10.ts src/f11.ts src/f12.ts"
+CLAUDE_CODE_SESSION_ID=sess-wide snap -- $all12
+for i in 1 2 3 4 5 6 7 8 9 10 11; do
+  CLAUDE_CODE_SESSION_ID=sess-wide snap -- "src/f$i.ts"
+  case "$i" in
+    8) check "wide round then single files: no stop at round 9" err_lacks "STOP:"
+       check "wide round then single files: round 9 counted" err_has "$(round_line 9)" ;;
+    9) check "wide round then single files: STOP at round 10" err_has "$(stop_line 10)" ;;
+    10) check "wide round then single files: STOP again at round 11" err_has "$(stop_line 11)" ;;
+  esac
+done
+
+# 12b. Same session chain {f1,f2},{f2,f3},...: STOP at the 10th.
+newrepo r12b; many_files "$work/r12b"; cd "$work/r12b"
+for i in 1 2 3 4 5 6 7 8 9 10 11; do
+  CLAUDE_CODE_SESSION_ID=sess-chain snap -- "src/f$i.ts" "src/f$((i + 1)).ts"
+  case "$i" in
+    9) check "chain: no stop at round 9" err_lacks "STOP:"
+       check "chain: round 9 counted" err_has "$(round_line 9)" ;;
+    10) check "chain: STOP at round 10" err_has "$(stop_line 10)" ;;
+  esac
+done
+
+# 12c. Two sessions on overlapping files do not merge into one chain.
+newrepo r12c; many_files "$work/r12c"; cd "$work/r12c"
+CLAUDE_CODE_SESSION_ID=sess-a snap -- src/f1.ts src/f2.ts
+CLAUDE_CODE_SESSION_ID=sess-b snap -- src/f2.ts src/f3.ts
+CLAUDE_CODE_SESSION_ID=sess-a snap -- src/f3.ts src/f4.ts
+check "two sessions: the bridge through another session is not followed" err_has "$(round_line 2)"
+
+# 12d. Cross-repo, same session: the earlier round is stored in X's store, later rounds in Y's.
+newrepo rx; newrepo ry; cd "$work"
+CLAUDE_CODE_SESSION_ID=sess-x snap -- rx/src/a.ts ry/src/a.ts
+CLAUDE_CODE_SESSION_ID=sess-x snap -- ry/src/a.ts
+check "cross-repo: the round stored in the other repo counts" err_has "$(round_line 2)"
+CLAUDE_CODE_SESSION_ID=sess-x snap -- ry/src/a.ts
+check "cross-repo: and again" err_has "$(round_line 3)"
+
+# 13. A closed or broken stderr leaves the path on stdout and exit 0.
+newrepo r13; cd "$work/r13"
+RC=0
+python3 "$PY" snapshot -- src/a.ts > "$OUT" 2>&- || RC=$?
+check "closed stderr: stdout is the path alone" stdout_is_path
+check "closed stderr: exit 0" rc_is 0
+RC=0
+python3 -I -c 'import os,subprocess,sys
+r, w = os.pipe()
+os.close(r)
+out = open(sys.argv[1], "w")
+p = subprocess.run([sys.executable, sys.argv[2], "snapshot", "--", "src/a.ts"], stdout=out, stderr=w)
+sys.exit(p.returncode)' "$OUT" "$PY" || RC=$?
+check "broken stderr pipe: stdout is the path alone" stdout_is_path
+check "broken stderr pipe: exit 0" rc_is 0
 
 echo "=== Results: ${passed} passed, ${failed} failed ==="
 exit "$failed"

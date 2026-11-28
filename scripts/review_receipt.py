@@ -242,7 +242,7 @@ def _deleted_tracked(path):
 
 ROUND_WINDOW_DAYS = 7
 STOP_ROUND = 10
-CLOCK_ENV = "REVIEW_RECEIPT_NOW"  # test-only clock, same format as a snapshot's ts
+CLOCK_ENV = "REVIEW_RECEIPT_NOW"  # test-only clock for the 7-day count window; never stored
 
 
 def _now_epoch():
@@ -255,21 +255,65 @@ def _now_epoch():
     return time.time()
 
 
-def _file_identity(path):
+def _warn(msg):
+    """Write a line to stderr; nothing it raises may escape. A closed stderr is None, and
+    print(file=None) would write to STDOUT, so that case is skipped explicitly."""
+    try:
+        if sys.stderr is not None:
+            print(msg, file=sys.stderr, flush=True)
+    except Exception:
+        # A failed write leaves text in the stream's buffer, and the interpreter's exit flush
+        # would turn that into exit status 120. Drop the stream so the exit code stays ours.
+        try:
+            sys.stderr = None
+        except Exception:
+            pass
+
+
+def _file_identity(path, dircache=None):
     """realpath(dirname) + basename: a symlinked root is the same place, a symlink file stays
-    distinct from its target, and another worktree's path differs."""
+    distinct from its target, and another worktree's path differs. `dircache` memoizes the
+    realpath per directory within one count."""
     path = os.path.abspath(path)
-    return os.path.realpath(os.path.dirname(path)) + os.sep + os.path.basename(path)
+    d = os.path.dirname(path)
+    if dircache is None:
+        real = os.path.realpath(d)
+    else:
+        real = dircache.get(d)
+        if real is None:
+            real = dircache[d] = os.path.realpath(d)
+    return real + os.sep + os.path.basename(path)
 
 
-def _count_rounds(groups, new_name, now):
-    """Snapshots from the last 7 days (by recorded ts) that share a file with the new one, the new
-    one included. Scans the store of every repo in `groups`; unreadable snapshots are skipped."""
-    mine = {_file_identity(v[0]) for m in groups.values() for v in m.values()}
+def _snapshot_identities(body, dircache):
+    """File identities of a snapshot's well-formed entries ([path, fingerprint] with a str path);
+    anything else is ignored, the snapshot may still match on its other entries."""
+    out = set()
+    groups = body.get("groups")
+    if not isinstance(groups, dict):
+        return out
+    for m in groups.values():
+        if not isinstance(m, dict):
+            continue
+        for v in m.values():
+            if isinstance(v, (list, tuple)) and len(v) == 2 and isinstance(v[0], str):
+                out.add(_file_identity(v[0], dircache))
+    return out
+
+
+def _count_rounds(groups, new_name, now, session=None):
+    """The round number of the new snapshot: max(direct, chain), over snapshots from the last 7 days
+    (by recorded ts), the new one included.
+    direct: snapshots that share a file with the new one (store of every repo in `groups`).
+    chain: with a session, the connected component of the new snapshot among that session's
+    snapshots, two being connected when they share a file; it also reads the session index files,
+    which reach a snapshot stored in another repo's store. Unreadable snapshots are skipped."""
+    dircache = {}
+    mine = {_file_identity(v[0], dircache) for m in groups.values() for v in m.values()}
     cutoff = now - ROUND_WINDOW_DAYS * 86400
     mtime_floor = time.time() - (ROUND_WINDOW_DAYS + 1) * 86400  # slack: ts, not mtime, decides
     seen = {new_name}
-    count = 1
+    store_paths, index_paths = [], []
     for rf in groups:
         store = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR)
         if not os.path.isdir(store):
@@ -278,33 +322,78 @@ def _count_rounds(groups, new_name, now):
             if name in seen or not name.endswith(".json"):
                 continue
             seen.add(name)
+            store_paths.append(os.path.join(store, name))
+    if session:
+        for rf in groups:
+            idx = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR, _safe_id(session) + ".txt")
             try:
-                p = os.path.join(store, name)
-                if not os.path.isfile(p) or os.path.getmtime(p) < mtime_floor:
-                    continue
-                body = _load_snapshot(p)
-                ts = calendar.timegm(time.strptime(body["ts"], "%Y-%m-%dT%H:%M:%SZ"))
-                if ts < cutoff:
-                    continue
-                if any(_file_identity(v[0]) in mine for m in body["groups"].values() for v in m.values()):
-                    count += 1
-            except Exception:
+                with open(idx) as f:
+                    lines = f.read().splitlines()
+            except OSError:
                 continue
-    return count
+            for line in lines:
+                line = line.strip()
+                name = os.path.basename(line)
+                if not line or name in seen:
+                    continue
+                seen.add(name)
+                index_paths.append(line)
+
+    def load(p):  # (session, identities) of an in-window snapshot, else None
+        try:
+            if not os.path.isfile(p) or os.path.getmtime(p) < mtime_floor:
+                return None
+            body = _load_snapshot(p)
+            ts = calendar.timegm(time.strptime(body["ts"], "%Y-%m-%dT%H:%M:%SZ"))
+            if ts < cutoff:
+                return None
+            return body.get("session"), _snapshot_identities(body, dircache)
+        except Exception:
+            return None
+
+    direct = 1
+    pending = []
+    for p in store_paths:
+        r = load(p)
+        if r is None:
+            continue
+        if r[1] & mine:
+            direct += 1
+        if session and r[0] == session:
+            pending.append(r[1])
+    for p in index_paths:
+        r = load(p)
+        if r is not None and session and r[0] == session:
+            pending.append(r[1])
+    chain, comp, changed = 1, set(mine), True
+    while changed:
+        changed, rest = False, []
+        for ids in pending:
+            if ids & comp:
+                comp |= ids
+                chain += 1
+                changed = True
+            else:
+                rest.append(ids)
+        pending = rest
+    return max(direct, chain)
 
 
-def _report_round(groups, snap_path, continued_to):
+def _report_round(groups, snap_path, continued_to, session=None):
     try:
-        n = _count_rounds(groups, os.path.basename(snap_path), _now_epoch())
-        print(f"review round {n} on these files ({ROUND_WINDOW_DAYS} days)", file=sys.stderr)
-        if n >= STOP_ROUND and not (continued_to is not None and n < continued_to):
-            print(f"STOP: review round {n} on these files — ask the founder before running reviewers",
-                  file=sys.stderr)
+        n = _count_rounds(groups, os.path.basename(snap_path), _now_epoch(), session)
+        _warn(f"review round {n} on these files ({ROUND_WINDOW_DAYS} days)")
+        if n >= STOP_ROUND:
+            if continued_to is not None and n < continued_to:
+                _warn(f"STOP held until round {continued_to} (founder continued)")
+            else:
+                _warn(f"STOP: review round {n} on these files — ask the founder before running reviewers")
     except Exception as e:
-        print(f"review round count unavailable ({type(e).__name__}: {e})", file=sys.stderr)
+        _warn(f"review round count unavailable ({type(e).__name__}: {e})")
 
 
 def cmd_snapshot(argv):
+    usage = "usage: review_receipt.py snapshot [--continued-to M] -- FILE..."
     head, files = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
     continued_to, bare, i = None, [], 0
     while i < len(head):
@@ -312,8 +401,8 @@ def cmd_snapshot(argv):
             try:
                 continued_to = int(head[i + 1])
             except (IndexError, ValueError):
-                files = []
-                break
+                _warn(usage)
+                return 2
             i += 2
         else:
             bare.append(head[i])
@@ -321,7 +410,7 @@ def cmd_snapshot(argv):
     if "--" not in argv:
         files = bare
     if not files:
-        print("usage: review_receipt.py snapshot [--continued-to M] -- FILE...", file=sys.stderr)
+        _warn(usage)
         return 2
     # A path that does not exist is a caller mistake (e.g. a whole file list passed as ONE
     # argument by an unsplit shell variable), never a "deleted" file to snapshot silently.
@@ -339,12 +428,12 @@ def cmd_snapshot(argv):
     os.makedirs(snap_dir, exist_ok=True)
     session = _session()
     if not session:
-        print(f"review_receipt: WARNING — {SESSION_ENV} is unset, so this snapshot records no session "
-              "and the tally can never be enforced for it (P1734).", file=sys.stderr)
+        _warn(f"review_receipt: WARNING — {SESSION_ENV} is unset, so this snapshot records no session "
+              "and the tally can never be enforced for it (P1734).")
     # The nonce makes two identical snapshots taken in the same second two rounds (P1734). The
     # commit is the one the reviewers read: a co-tenant can move HEAD before the tally runs.
     first_top = next(iter(next(iter(groups.values())))).split("::", 1)[0]
-    body = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now_epoch())), "session": session, "nonce": os.urandom(8).hex(),
+    body = {"ts": _now(), "session": session, "nonce": os.urandom(8).hex(),
             "head": _git(first_top, "rev-parse", "HEAD"),
             "groups": {rf: {rel: list(v) for rel, v in m.items()} for rf, m in groups.items()}}
     blob = json.dumps(body, sort_keys=True)
@@ -357,7 +446,7 @@ def cmd_snapshot(argv):
             idx_dir = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR)
             os.makedirs(idx_dir, exist_ok=True)
             _append_line(os.path.join(idx_dir, _safe_id(session) + ".txt"), path)
-    _report_round(groups, path, continued_to)
+    _report_round(groups, path, continued_to, session)
     print(path)
     return 0
 
