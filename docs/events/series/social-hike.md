@@ -283,22 +283,21 @@ ONLY platform formatting. Edit here to change all platforms at once. Placeholder
                     Canonical rule: promote-all.md § "Short-link cache-buster")
   {register_cta}  → the register_cta frontmatter value
   {trail_name} {park} {distance} {type} {elevation} {walk_time} {highlights}
-  {cafe_name} {area} {meet_time} {date} {altitude_clause} {duration}
+  {cafe_name} {area} {meet_time} {date} {duration}
   {after_hike_line} → the event page's dinner line as plain text, e.g. "Then join us for dinner,
                     18:30 at Reform Kafé in the Old City." Omit the line if the page has none.
 Keep it plain text (no markdown) — the most restrictive platform wins.
+Founder, 2026-11-28: the link appears ONCE, at the bottom; no packing list (the event page has it);
+dinner is one line.
 -->
 
 ```
-{register_cta} {short_url}
-
 Morning hike this Sunday, {date}. For people who do a short introduction first, no hiking experience needed.
 
 {trail_name}, in {park}
 Meet {meet_time} at {cafe_name}, {area}. Coffee first, then we walk to the trailhead. Plan for about {duration} total.
 {distance} {type}, {elevation}m of climb, about {walk_time} of walking. One group up to about 15 people, a brisk and a relaxed group if more come. Cut it short whenever you like.
 {highlights}
-Bring trail shoes, 2L of water, snacks, {altitude_clause}a rain jacket, a cap, mosquito spray and some cash.
 {after_hike_line}
 
 {register_cta} {short_url}

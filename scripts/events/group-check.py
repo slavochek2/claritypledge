@@ -1,97 +1,60 @@
 #!/usr/bin/env python3
 """Read-only checks on event group chats through the Beeper local API.
 
-  group-check.py preflight <type>   identity + moderation signals, reopens Beeper if it is down
+  group-check.py preflight <type>   identity + moderation signals; checks lid, API and token first
   group-check.py recheck <slug>     are this event's sent posts still there?
 
-Exit: 0 clean, 1 something needs the founder, 3 Beeper unreachable. Sends nothing.
+Chats are found BY NAME (beeper_api.find_chat): stored chat IDs are never trusted, because Beeper
+renumbers them across updates. A final CONTROL line proves the lookup path works, so a run where
+every group fails cannot be mistaken for a real verdict about the groups.
+
+Exit: 0 clean, 1 something needs the founder, 3 Beeper unreachable, 4 lid closed, 5 token invalid.
+Sends nothing.
 """
-import json, os, re, subprocess, sys, time, unicodedata
-from urllib.parse import quote
-
-BASE = "http://localhost:23373"
-
-
-def token():
-    tok = os.environ.get("BEEPER_TOKEN")
-    if tok:
-        return tok
-    # The token file's location lives in the gitignored channel config.
-    env_file = json.load(open(".private/event-channels.json"))["beeper_env_file"]
-    env = open(os.path.expanduser(env_file)).read()
-    return re.search(r"BEEPER_TOKEN=(\S+)", env).group(1)
-
-
-TOK = token()
-
-
-def get(path):
-    out = subprocess.run(
-        ["curl", "-s", "--max-time", "30", "-K", "-", BASE + path],
-        input=f'header = "Authorization: Bearer {TOK}"\n',  # stdin, never argv
-        capture_output=True, text=True,
-    ).stdout
-    return json.loads(out)
-
-
-def up():
-    code = subprocess.run(
-        ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5", BASE + "/v1/info"],
-        capture_output=True, text=True,
-    ).stdout
-    return code == "200"
-
-
-def ensure_beeper():
-    if up():
-        return
-    print("Beeper is down, reopening it")
-    subprocess.run(["open", "-a", "Beeper Desktop"])
-    for _ in range(24):
-        time.sleep(5)
-        if up():
-            time.sleep(20)  # let the bridges reconnect
-            return
-    print("BEEPER UNREACHABLE")
-    sys.exit(3)
-
-
-def norm(s):
-    return unicodedata.normalize("NFC", s or "").lower().strip()
-
-
-def messages(chat):
-    return get(f"/v1/chats/{quote(chat, safe='')}/messages").get("items", [])
+import re, sys
+from beeper_api import config, ensure_environment, find_chat, messages, norm
 
 
 def preflight(type_name):
-    types = json.load(open(".private/event-channels.json"))["types"]
+    cfg = config()
+    types = cfg["types"]
     entry = next(t for t in types if t["type"] == type_name) if isinstance(types, list) else types[type_name]
-    blocked = {g["chatID"] for g in entry.get("do_not_post", [])}
+    blocked = {norm(d["name"]) for d in entry.get("do_not_post", [])}
     flagged = 0
     for g in entry["groups"]:
         if g.get("status") == "declined":
             continue
-        chat = get(f"/v1/chats/{quote(g['chatID'], safe='')}")
-        ok = (chat.get("type") == "group" and chat.get("accountID") == g["platform"]
-              and norm(chat.get("title")) == norm(g.get("verified_name")) and g["chatID"] not in blocked)
-        items = messages(g["chatID"])
+        name = g.get("verified_name") or g["name"]
+        chat, note = find_chat(name, g["platform"], "group")
+        ok = chat is not None and chat.get("type") == "group" and norm(name) not in blocked
+        if not ok:
+            print(f"{g['name']}: IDENTITY FAILED ({note if chat is None else 'blocked or not a group'})")
+            flagged = 1
+            continue
+        items = messages(chat["id"])
         deleted = [m for m in items if m.get("isDeleted")]
         bot = [m for m in items if re.search(r"\b(banned|anti.?spam|no (ads|promo))\b", m.get("text") or "", re.I)]
         by = sorted({m.get("senderName") or "?" for m in deleted})
-        status = "OK" if ok else "IDENTITY FAILED"
-        print(f"{g['name']}: {status}; read {len(items)}; deleted {len(deleted)} {by if by else ''}; moderation words {len(bot)}")
-        flagged += (not ok) or bool(deleted) or bool(bot)
-    return 1 if flagged else 0
+        print(f"{g['name']}: OK; read {len(items)}; deleted {len(deleted)} {by if by else ''}; moderation words {len(bot)}")
+        flagged += bool(deleted) or bool(bot)
+    sc = cfg["self_chat"]
+    control, note = find_chat(sc["name"], sc["platform"], "single")
+    print(f"CONTROL: self_chat {sc['name']!r} {'resolves' if control else 'DOES NOT RESOLVE (' + note + ')'}")
+    return 1 if flagged or not control else 0
 
 
 def recheck(slug):
+    import json, os
     path = os.path.expanduser(f"~/.private/event-state/{slug}.groups.json")
     flagged = 0
     for g in json.load(open(path))["groups"]:
         if g["status"] != "sent":
             continue
-        hit = [m for m in messages(g["chatID"]) if m.get("id") == g.get("sent_message_id")]
+        chat, note = find_chat(g["name"], g["platform"], "group")
+        if chat is None:
+            print(f"{g['name']}: chat not found ({note}), unknown")
+            continue
+        hit = [m for m in messages(chat["id"]) if m.get("id") == g.get("sent_message_id")]
         if not hit:
             print(f"{g['name']}: not in the messages read, unknown")
         elif hit[0].get("isDeleted"):
@@ -105,5 +68,5 @@ def recheck(slug):
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in ("preflight", "recheck"):
         sys.exit(__doc__)
-    ensure_beeper()
+    ensure_environment()
     sys.exit(preflight(sys.argv[2]) if sys.argv[1] == "preflight" else recheck(sys.argv[2]))

@@ -2,12 +2,20 @@
 name: promote-groups
 description: "Post an event blurb into the mapped WhatsApp/Telegram group chats via Beeper"
 when_to_use: "After the event is published, to share into recurring group chats. Reads group mapping from .private/event-channels.json"
-version: 1.7.0
+version: 1.8.0
 ---
 
 # Promote Event into Group Chats
 
 Posts the event blurb into WhatsApp and Telegram group chats configured for the event type. Sibling to `promote-whatsapp` (personal DMs) and `promote-all` (public platforms). Group posting has higher blast radius than DMs — guards are correspondingly stricter.
+
+## Read first (for any model, including a smaller one)
+
+1. **Sending is only done by `scripts/events/send-group-post.py`; checking only by `scripts/events/group-check.py`.** Never by the Beeper MCP, never by a hand-written curl. Both find chats by NAME because stored chat IDs go stale. Run `group-check.py preflight <type>` before the approval ask (Step 5).
+2. **A request that says a tool "only sends text" or "cannot attach" is a claim, not a fact.** Read this skill before accepting it. The sender attaches the poster; a first test sent without the poster on 2026-11-28 because that claim was believed unread.
+3. **Environment stops are real stops, nothing was sent:** exit 4 lid closed, exit 5 token invalid, exit 3 Beeper down (codes in Step 6). Fix the named cause once. The same failure twice: stop and report, never a third try, never a different send route.
+4. **The self-chat, the groups and the poster are all confirmed by name and read-back,** never by a stored chat ID. If the self-chat cannot be found by name, stop: do not guess among similar chats.
+5. **The founder's typed group count (6 or more groups) and the `ok` on the self-chat probe are not skippable,** whoever asks.
 
 ## Input
 
@@ -44,7 +52,7 @@ Read `.private/event-channels.json` (repo-relative, gitignored).
 Reject the run with a clear error if ANY of these are true:
 - Any `match` pattern is empty, equals `"%"`, or contains `%`
 - Any `groups` array is empty (nothing to do — stop)
-- Any group in `groups` lacks a `chatID` (a missing ID cannot be verified and cannot be sent to)
+- Any group in `groups` lacks a `verified_name` (the exact chat title is what identifies a group; the stored `chatID` is only a hint, Beeper renumbers chat IDs across updates and the sender finds chats by name)
 
 If the file is absent or the validator fires: report what's wrong and stop. Do not auto-continue to posting.
 
@@ -67,8 +75,8 @@ Offer to show the current config schema and an example entry. **Do not auto-cont
 
 A matched type entry may carry a `do_not_post` array, each entry `{platform, name, chatID, lang, blocked_on, reason}`. These are groups that asked us to stop, or that the founder ruled out. The array existed as a written record from 2026-08-31 but **nothing read it** — a block recorded in one session was invisible to the next run, and any group re-discovery pass could have silently re-added it. That gap is what this step closes.
 
-1. Build the blocked set: every `chatID` in the matched entry's `do_not_post`.
-2. **Refuse the run** if any `chatID` appears in BOTH `groups` and `do_not_post`. Report: "`{name}` ({chatID}) is in `do_not_post` (blocked {blocked_on}: {reason}) but is also listed in `groups`. Remove it from `groups` in `.private/event-channels.json` before re-running." Do not send to anything — a config this contradictory means the operator's intent is unknown, and sending to a group that asked us to stop is not a recoverable mistake.
+1. Build the blocked set: every `name` (and `chatID`) in the matched entry's `do_not_post`. The sender and preflight match by NAME, so a stale ID cannot hide a block.
+2. **Refuse the run** if any group appears (by name or `chatID`) in BOTH `groups` and `do_not_post`. Report: "`{name}` ({chatID}) is in `do_not_post` (blocked {blocked_on}: {reason}) but is also listed in `groups`. Remove it from `groups` in `.private/event-channels.json` before re-running." Do not send to anything — a config this contradictory means the operator's intent is unknown, and sending to a group that asked us to stop is not a recoverable mistake.
 3. Never send to, verify, count, or display a blocked `chatID` as eligible. It does not appear in the eligible list.
 4. Report the blocks explicitly so they stay visible: "Blocked (do_not_post): {name} ({lang}) — {reason}". Silence here would make a shrinking group list look like an accident.
 
@@ -86,32 +94,33 @@ Each group carries a `lang` field (`en`/`es`/`ru`/`de`, default `en` if absent).
 
 **The post earns the click; the event page carries the logistics.** If a detail helps someone decide whether to come, keep it. If it only helps once they are coming, leave it to the page. Founder, 2026-11-02, after about ten test rounds on one post: both a story-style rewrite and a bare teaser were rejected, and details stayed because a full Sunday out of town is a big ask.
 
-Hike blurbs only (other event types keep the same click-earning rule and voice, without the hike lines). Structure: one opening line with "free social hike" and the date, then one emoji line each, in this order: where we meet (with what makes the place special), a review of the place, the route, a review of the trail, duration and finish time, what kind of hike it is, what to bring, dinner as optional. Then the footer.
+**Current standard (founder, 2026-11-28, replaces the 2026-11-02 emoji-per-line version).** Hike blurbs only (other event types keep the same click-earning rule and voice, without the hike lines). Layout: a friendly opener, then one short paragraph per topic with a **blank line between paragraphs** (readability in a chat), each starting with one emoji, then the link once as the very last line. Paragraph order: when and where we meet (with what makes the place special), the trail and what is on it, the lengths or options, group size and what kind of hike it is, dinner as ONE optional line.
 
-- **Voice:** address "you", never "everyone". No story style. **No em/en dashes** (founder-voice rule); hyphens in ranges ("5-6") are fine.
-- **Kind-of-hike line, standard wording:** "Self-organized, no guide, not commercial. Just people who like walking. Cut it short whenever you like". Do not describe how the group walks: that is on the event page, and a summary here is easy to get wrong.
-- **Reviews:** quote from the event page with their ratings. Lead with the most attractive true detail of the place.
-- **Footer:** "Organized by the Clarity Practice Community." with no city, then the RSVP link. One link only.
-- **Before the first test,** reread for repeats ("eco-lodge" twice, "free" plus "no fee").
+- **Opener:** friendly, in the founder's voice: "Hello! I'd like to invite you to a morning hike this Sunday, December 6 👋 Everyone is welcome, no hiking experience needed." No story style. **No em/en dashes** (founder-voice rule); hyphens in ranges ("5-6") are fine.
+- **No packing list.** The "bring" paragraph is gone from group posts (the event page has it).
+- **Link once, at the bottom,** as `RSVP: <short_url>`. Never at the top, never twice, no footer line before it.
+- **Kind-of-hike wording:** "Not a commercial or guided hike. Cut it short whenever you like". Do not describe how the group walks beyond the facts on the event page: a summary here is easy to get wrong.
+- **Reviews:** optional now. Quote only if short and true, with the rating. Lead with the most attractive true detail of the place.
+- **Before the first test,** reread for repeats and check every number against the event page.
 
-Pull the facts from the event's `description`, `duration_minutes`, `location`, and `datetime` (query the events REST API by slug, same call as Step 1 with `select=description,duration_minutes,location,datetime`). If a hike entry's config `blurbs` do not meet this standard, rewrite them before probing.
+Pull the facts from the event's `description`, `duration_minutes`, `location`, and `datetime` (query the events REST API by slug, same call as Step 1 with `select=description,duration_minutes,location,datetime`). If a hike entry's config `blurbs` do not meet this standard, rewrite them (all languages) before the self-chat probe; the staleness and link checks below run on the rewritten text.
 
-**Reference example (English, hike):**
+**Reference example (English, hike; this exact text went to 7 groups on 2026-11-28):**
 
 ```
-Hey, I'd like to invite you to a free social hike on Sunday, Nov 8 👋
+Hello! I'd like to invite you to a morning hike this Sunday, December 6 👋 Everyone is welcome, no hiking experience needed.
 
-🕘 We meet at 9:00 at Chai Lai Orchid in Mae Wang, an elephant eco-lodge and cafe by the river. Coffee first
-🐘 "Great experience and definitely a unique one. The staff treats the elephants well." (Chai Lai Orchid, 4.7★, 2,633 reviews)
-🥾 Mae Wang Elephant Camp Loop, about 9.2 km: forest and bamboo, river crossings, a break at the Wang River, then Mae Wang Waterfall and a 23 minute road walk back to the cafe
-🌿 "Amazing hike! lots of waterfalls, a beach to swim, lots of bamboo, great view points." (AllTrails, 4.4★, 34 reviews)
-⏱️ Plan for about 5.5 hours, finishing by 16:00
-🚶 Self-organized, no guide, not commercial. Just people who like walking. Cut it short whenever you like
-🎒 Trail shoes you don't mind getting wet, 2L water, snacks, swimwear if you like, rain jacket, some cash
-🍜 Hungry after? Join us for dinner around 17:00 at Phupha Cafe & Restaurant, a 5 minute drive down the valley
+🕘 We meet at 9:00 at A Tale 900, a hikers' cafe in On Tai village. Coffee first, then a 13 minute walk to the loop.
 
-Organized by the Clarity Practice Community.
-Details and RSVP: claritypledge.com/hike?d=261108
+🥾 Mon Jing Loop, in Mae Takhrai National Park (Mae On). A steep forest climb to a Buddha statue and an old volcanic crater, then a ridge with long views and back down to the reservoir.
+
+📏 Two lengths, one start: we all walk the loop together, then choose at the reservoir. Short, about 9 km, back at the cafe around 14:00. Long, about 14 km along the lake and stream valley, back around 15:30.
+
+🚶 Up to about 15 people in one group, a second group if more come. Not a commercial or guided hike. Cut it short whenever you like.
+
+🍜 Dinner around 16:30 at Baanpong Lodge, a 10 minute drive away.
+
+RSVP: claritypledge.com/hike?d=261206&utm_source=whatsapp&utm_medium=community-group&utm_campaign=hike
 ```
 
 (The `?d=` carries THIS event's date and is mandatory: never copy the suffix from a previous post. See the `{short_url}` rule below.)
@@ -227,8 +236,7 @@ photo and a QR to the series link.
 **Fallback only when no poster JPEG exists:** if `.private/campaigns/<campaign>/invite-card.jpg` does not exist for this event, offer
 `/slava:events:messenger-card` now and build it before the probe — the founder wants it shown at the
 start of every group/DM promotion (2026-10-02). Once approved, **every group post carries it**:
-upload via the Beeper local API (`POST /v1/assets/upload`) and send text + `attachment` (the MCP
-`send_message` tool cannot attach). Include the card in the self-chat probe so the founder sees the
+send it with `send-group-post.py --poster <card>` (the script uploads and attaches it). Include the card in the self-chat probe so the founder sees the
 exact message as it will land.
 
 **Moderation check before a group's first event post with an image.** On 2026-10-02 two groups
@@ -240,11 +248,11 @@ registration link now.
 
 ### 4. Transport probe
 
-When a post image exists, send through the Beeper local API (step 3c), because the MCP `send_message` tool cannot attach. Otherwise load Beeper MCP via ToolSearch. Send **each distinct-language blurb** to self-chat chatID `1011` as a transport probe (one message per language, prefixed with the lang code, e.g. `[EN] …`, `[ES] …`).
+Send **each distinct-language blurb** to the founder's self-chat with `python3 scripts/events/send-group-post.py <slug> <type> --text-file <file> --probe-only` (one run per language). The self-chat is the `self_chat` entry in the config, found by NAME (`My Czech`, WhatsApp, 1:1). The stored `chatID` is never used: on 2026-11-28 the old one pointed at a stranger's chat. The script attaches the poster and reads the message back.
 
 **This test post is the founder's copy review.** Send it with the poster attached, show the text in chat as well, and revise from his replies (founder, 2026-11-02). This covers group blurbs only; platform copy is still reviewed in the filled forms.
 
-Show: "Probe sent to your self-chat (1011) — {N} language variant(s). Reply `ok` to continue, or abort."
+Show: "Probe sent to your self-chat — {N} language variant(s). Reply `ok` to continue, or abort."
 
 Wait for `ok`. (Group posting is higher-stakes than DMs — the probe is required, not optional.)
 
@@ -303,8 +311,8 @@ Schema:
       "status": "sent|skipped_declined|verify_unavailable|verify_needed|failed",
       "posted_at": "<ISO timestamp or null>",
       "blurb_hash": "<first 8 chars of blurb sha256 — detects same group, different text>",
-      "verify_method": "content_confirmed|timestamp_fallback",
-      "sent_message_id": "<id of the landed message, resolved per step 6c below — null if verify_method is timestamp_fallback, no confident match was found, or status != sent>"
+      "verify_method": "content_confirmed",
+      "sent_message_id": "<id of the landed message, set by send-group-post.py from the read-back — null when status != sent>"
     }
   ],
   "updated_at": "<ISO timestamp>"
@@ -315,71 +323,23 @@ Schema:
 - **Same `{type, chatID}` AND same `blurb_hash`** → already posted, identical text. Skip: "Already posted to {name} on {posted_at} — skipping." A rescheduled event (different slug, same type/chatID/text) is recognized and not re-posted.
 - **Same `{type, chatID}` but DIFFERENT `blurb_hash`** → the text changed since last post (a correction — fixed date, broken link, etc.). Do NOT silently skip. Warn: "Text changed since {posted_at} for {name}. Re-post the corrected version? (yes/skip)" and act on the reply. (Silent skip here means a correction never reaches the group that saw the wrong post.)
 
-For each eligible group (in config order):
+**The sender script does steps a to d. Do not send any other way.** Not the Beeper MCP `send_message`, not `focus_app` drafts, not a hand-written curl. Write the approved text of one language to a file in the scratchpad, then run:
 
-**a. Verify — positive confirmation only (fail-closed):**
-
-Call Beeper `get_chat` on the chatID. **The loaded `get_chat` tool returns rendered markdown, not
-JSON** — measured live from 27+ real transcript samples (2026-09-03), consistently shaped:
-
-```
-## <chat title> (chatID: <id>)
-Chat on <Platform label> (<platform-key>) with <participants>. It has N unread messages.
-**Type**: group
-**Last Activity**: <ISO8601>
-
-# Using this information
-...
+```bash
+python3 scripts/events/send-group-post.py <slug> <type> --text-file <file> [--poster <jpg>]
 ```
 
-There is no `isGroup` boolean and no `chat.network` field on this tool — do not assert on either.
-Parse the markdown instead. The send proceeds **only if ALL of the following hold**:
-- The call returned a non-error result (no error, no timeout, no empty response)
-- The `**Type**:` line reads exactly `group` (not `single`)
-- The `Chat on <Platform label> (<platform-key>)` line has a parenthetical platform key
-  immediately after the label, and that key — lowercased — equals `group.platform` (exact match —
-  `whatsapp` ≠ `telegram`). Native Beeper/Matrix chats render as `Chat on Beeper (Matrix)`, which
-  fails this check against `whatsapp`/`telegram` targets by design — that's a correct fail-closed
-  outcome, not a bug. If the `Chat on ...` line has no parenthetical key at all, treat the platform
-  check as failed (never assume a match from an absent key).
-- The chat title — everything between `## ` and ` (chatID:` on the first line — equals
-  `group.verified_name` after **both** are Unicode-normalized to NFC, lowercased, and trimmed.
-  (NFC normalization is mandatory — emoji/flag names like `🇨🇭🇩🇪🇦🇹Chiang Mai🇨🇭🇩🇪🇦🇹` and
-  `Español Mai? 🌯🌮` can arrive in a different normalization form than the config literal, which
-  would fail an unnormalized `===` and silently drop the group on every run.) A chat with no set
-  name renders its title as a synthesized participant list (e.g. `Bella, Charlotte, Derk & 6
-  others`) instead of a real name — that will not equal any real `verified_name` and correctly
-  fails closed.
+The script holds the checks that used to be prose here, in this order: lid open, Beeper API up, token valid, poster is a real JPEG, lock free. Then per group: find the chat BY NAME (stored chat IDs are never trusted, Beeper renumbers them), require `type=group`, the platform prefix, the exact `verified_name` and not in `do_not_post`; skip a group already sent with the same text; upload the poster; send; read the chat back for the text; write that group's state row immediately. A group that fails any check is skipped and marked, never sent to. It never resends blind: an unconfirmed send says to read the chat first.
 
-If **any** check fails or the result is ambiguous:
-- Skip this group. Flag as `verify_unavailable` (call failed/empty/timeout) or `verify_needed` (call succeeded but assertion failed).
-- Write the status immediately to the state file.
-- Log: "⚠️ Skipped {name}: {reason}. Not sent."
-- Continue to the next group.
+`--only "<exact group name>" ...` retries named groups. `--probe-only` sends to your self-chat and touches no group (Step 4). The script does not ask for approval; Step 5 does, before you call it. A changed text for a group already posted needs the "Re-post the corrected version?" question from the idempotency block above, asked before you run it.
 
-**Never send when verification did not positively confirm.** A call that did not return a positive result is not a pass.
+**Exit codes:** 0 done · 1 a group failed or is unconfirmed (read the output, report, do not loop) · 2 bad input or a lock is held · 3 Beeper unreachable · 4 lid closed (open the lid, keep it open until the run ends; a launchd agent quits Beeper every 30 seconds in clamshell mode) · 5 token invalid (tell the founder to recreate it: Beeper Desktop, Settings, Integrations, Beeper Desktop API, Approved connections, the plus; the new token goes on the `BEEPER_TOKEN` line of the env file named in the config). On exits 3, 4 and 5 nothing was sent. Fix the cause once and re-run; the same error twice means stop and report, never a third try.
 
-**b. Send:**
+**In a worktree** the gitignored `.private/` is absent: set `EVENT_CHANNELS_FILE` to the main checkout's `.private/event-channels.json`.
 
-Select the blurb for **this group's `lang`** (resolved in Step 3). Send it to the chat object returned by the verify call, via the local API with the attachment when a post image exists (step 3c), otherwise via Beeper `send_message` — not to a re-resolved config string (avoids TOCTOU drift). A group never receives a language other than its own `lang`.
+The idempotency key in practice is `{type, group name, blurb_hash}`, because chat IDs change. The `chatID` written to the state row is the one found by name on that run.
 
-**c. Verify-by-content, not by timestamp:**
-
-After the send call returns, confirm the message actually landed by searching the chat's recent content for a distinctive substring of the sent text — not by checking that the chat's last-activity timestamp moved (one busy chat's timestamp moved from unrelated traffic while the send itself hadn't landed).
-
-**Which tool call to use:** this file does not hardcode a Beeper MCP tool name for content search — `ToolSearch` for the Beeper MCP's message/content-search tool at runtime (its exact name is not verified as of this writing; do not guess or invent one). If no content-search tool exists in the loaded Beeper MCP, content verification is unavailable — fall back to `get_chat`'s last-activity field, but treat that fallback as weaker evidence and note it explicitly in the status write (e.g. `"verify_method": "timestamp_fallback"`).
-
-**Capturing `sent_message_id` needs a SEPARATE, JSON-returning lookup — never take an id (or anything that looks like one) out of the content-search tool's own result.** A Beeper MCP content-search tool may render its hits as markdown/links rather than structured JSON — e.g. a link shaped like `/open/<chatID>/<N>` where `N` is a **sort key**, not the message's `id`, and a sort key will never equal a reply's `linkedMessageID` (adversarial review, 2026-09-03 — an earlier version of this instruction told the agent to "take that id" from the content-search hit itself, which silently produces a `sent_message_id` from the wrong namespace on every send if the loaded content-search tool is link-only; `check_event_replies.py`'s own id-validation, added the same day, is the backstop but the id should be right in the first place).
-
-To get the real `id`: `ToolSearch` for the Beeper MCP's message-*listing* tool (JSON output, an `id` field on every message — as of this writing this is a different tool than the content-search one above; do not assume either name persists). Call it on this chatID and find the candidate: among messages with `isSender: true` whose text contains the distinctive substring used for the content-search, **take the newest one whose timestamp is at or after this send's transport time** — most-recent-wins, so a correction re-post (see the idempotency section above) never anchors `sent_message_id` to the superseded post's id. That id is the value written to `sent_message_id` in step 6d, **overwriting** any prior value for this group when re-posting a correction.
-
-If content verification fell back to `timestamp_fallback`, or the listing lookup returns no matching candidate, `sent_message_id` is `null` for that group. `check_event_replies.py` treats `null`, or an id it cannot independently find among Slava's own messages in the chat when it later reads this row, identically — "announcement id unknown/unverifiable for this send" — and degrades to its old, less precise matching for that row rather than erroring or silently trusting an unverified id.
-
-**Never resend blind after a connection error.** If the send call itself errors (timeout, dropped connection), re-verify by content **before** retrying — the message may have landed despite the error. Only retry if content verification confirms it did NOT land. Retrying without this check risks a duplicate post to a live group.
-
-**d. Write status immediately:**
-
-After each send (success or failure) and its content verification, write the group's row to the state file before moving to the next group — including the `sent_message_id` captured in step 6c (or `null` if unavailable). Never batch.
+**d. State is written by the script**, one row per group, immediately after that group. `sent_message_id` is the id of the landed message found in the read-back (the newest of your own messages containing the distinctive text).
 
 ### 7. Summary
 
@@ -418,4 +378,4 @@ promote run, run `scripts/events/group-check.py recheck <slug>` (exit 1 means a 
 - **Staleness is a token test, never a judgment call** — every resolved blurb must contain the current event's date (and venue token, if the type defines one). A reused blurb with zero unresolved placeholders is exactly the shape that must fail this check.
 - **Probe binds to the text being sent, not to "a probe happened this run"** — any mid-run copy revision needs its own fresh self-chat probe before it reaches a group.
 - **Verify-by-content, never by timestamp, and never resend blind** — a send is confirmed by finding the actual text in the chat, not by a moved last-activity timestamp; a connection error triggers re-verification before any retry.
-- **The landed message's own id is persisted, not just "sent after X"** — `sent_message_id` (resolved via a JSON message-listing lookup, step 6c — never taken from the content-search hit's own markdown/link, which may expose a sort key instead of the real id) lets `check_event_replies.py` match replies to the specific announcement instead of to any message Slava sent in that chat afterward. Most-recent-match-at-or-after-send-time wins, so a correction re-post never anchors to a superseded post. `null` when content verification fell back to timestamp-only or no confident candidate was found.
+- **The landed message's own id is persisted, not just "sent after X"** — `sent_message_id` (taken by `send-group-post.py` from the JSON message listing, never from a search hit's link) lets `check_event_replies.py` match replies to the specific announcement instead of to any message Slava sent in that chat afterward. Most-recent-match-at-or-after-send-time wins, so a correction re-post never anchors to a superseded post. `null` when content verification fell back to timestamp-only or no confident candidate was found.
