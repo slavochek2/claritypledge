@@ -131,9 +131,9 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     catchUp.current = request;
     const before = issued.current;
     const reading = read(request.signal);
-    // the number read() took (an async function runs up to its first await before returning); 0 when it took none (no thread), which no
-    // landed read is below, so such a catch-up owes nothing
-    const mine = issued.current > before ? issued.current : 0;
+    // the number read() took (an async function runs up to its first await before returning, and read() takes exactly one there); 0 on any
+    // other count (no thread: none), which no landed read is below, so such a catch-up owes nothing: it fails closed
+    const mine = issued.current === before + 1 ? issued.current : 0;
     catchUpSeq.current = mine;
     void reading.then((result) => {
       request.abort();

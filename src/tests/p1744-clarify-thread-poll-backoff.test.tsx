@@ -1166,9 +1166,13 @@ describe('P1744 review rounds 10 to 15: an invalidated catch-up is cancelled and
     expect(answerLanded).toBe(false);
     expect(total).toBe(4);
     // that show's read was the catch-up, and it failed with nothing newer landed, so the refresh is owed once more
-    await act(async () => { setVisible('hidden'); setVisible('visible'); });
+    await act(async () => {
+      setVisible('hidden');
+      setVisible('visible');
+      expect(calls()).toBe(5); // counted before any microtask or timer runs: the show issues the catch-up synchronously
+    });
     await advance(0);
-    expect(calls()).toBe(5); // the show issues the catch-up synchronously, so this also pins that onShown reads before it returns
+    expect(calls()).toBe(5);
   });
 });
 
