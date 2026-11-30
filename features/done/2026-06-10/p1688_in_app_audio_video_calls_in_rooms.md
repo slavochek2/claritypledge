@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 341
 created_date: '2026-11-16'
@@ -9,7 +9,6 @@ tags:
   - chat
   - live
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev, ship, dev.2]
 drafted_by: fable
 exec_model: opus
@@ -21,6 +20,7 @@ related:
   - p1390
 spec_review_hash: 05c6fe5fe02c3fe501d1e018d5dd356c44266051acb6964ee3c0f4520a7e0df1
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-11-30
 ---
 
 # P1688: Calls, step one — people talk and see each other on real phones while the room transcribes
