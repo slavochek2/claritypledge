@@ -82,6 +82,7 @@ proof (Open Questions).
 | D13 | 2026-11-26 | The agent drafts the store listing in the site's current voice. The founder approves it on one page, together with P1711's call wording page. | Founder: *"yes all recommended"* |
 | D14 | 2026-11-26 | A company developer account, in the name of the founder's company (named in the private account registry, `.private/docs/accounts.md`), not a personal one. The setup session checks three things before paying: the company's business ID number, whether the listing can show "Clarity Pledge" as the developer, and whether the 12-tester rule really does not apply to company accounts. | Founder: *"better company accoutn"* |
 | D15 | 2026-11-28 | Inside the app, the pricing page (`/pricing`, and `/program` and `/offers`, which redirect to it) sends people to the home page. With its buy buttons hidden (D7) it showed cards that lead nowhere, an empty "Join" section and refund and tax text. No menu links to it; it is reached only by a typed or shared link. Browsers are unchanged. |
+| D16 | 2026-11-30 | The founder approved the A4 drafts: the privacy-policy row, paragraph and retention line as written, the contract legal basis, and the data-safety answers (re-checked against the internal-track build before submitting). The agent drafts the deletion page for approval. The public developer name changes from "ClarityPledge" to "Clarity Pledge". |
 
 ## Release order
 
@@ -820,10 +821,10 @@ These are not checkboxes, because no merge can tick them. They are recorded so n
 ### Part A drafts for the store and the privacy policy (A4, 2026-11-28)
 
 Drafts only. Nothing here is live: `src/app/content/privacy.md` is unchanged, and no store form is
-filled in. Every line marked `[FOUNDER DECISION]` waits on the founder. The listing text itself
+filled in. The founder approved these drafts on 2026-11-30 (decision D16); the deletion page text is still to come. The listing text itself
 waits on P1711's call wording page, because D13 approves the two together.
 
-**Privacy policy: a row for "Who Processes Your Data"** `[FOUNDER DECISION: wording]`
+**Privacy policy: a row for "Who Processes Your Data"** (founder approved as written, 2026-11-30)
 
 | Provider | What for | Data | Where |
 |---|---|---|---|
@@ -832,7 +833,7 @@ waits on P1711's call wording page, because D13 approves the two together.
 The "Where" column follows the table's other Google rows. Whether Google offers an EU-only region
 for Cloud Messaging was not checked; the row says "global" until it is.
 
-**Privacy policy: a new paragraph under "Technical data"** `[FOUNDER DECISION: wording]`
+**Privacy policy: a new paragraph under "Technical data"** (founder approved as written, 2026-11-30)
 
 > **The Android app.** If you install our Android app and sign in, the app registers a push token
 > for your phone with your account, so that a call to you can ring the phone. We store the token,
@@ -847,12 +848,12 @@ Notes for the founder:
 - The ring message's fields are P1711's (D6: caller's name, photo, chat); the line lists them so the
   policy does not promise less than is sent.
 - A matching line in "Data Retention": *"Push tokens of the Android app: until you sign out on that
-  phone, delete your account, or 90 days after the app last opened."* `[FOUNDER DECISION: wording]`
+  phone, delete your account, or 90 days after the app last opened."* (founder approved, 2026-11-30)
 - Legal basis: contract, Art. 6(1)(b), on the row that already lists Clarity Chat (ringing is how a
-  call reaches you). `[FOUNDER DECISION: confirm]`
+  call reaches you). (founder confirmed, 2026-11-30)
 
 **Play data-safety form: inventory** (from `src/app/content/privacy.md` and the code; every answer
-`[FOUNDER DECISION: confirm before submitting]`)
+founder approved 2026-11-30; the agent re-checks it against the internal-track build before submitting)
 
 | Play category | Collected | Shared (Play's meaning: sent to a third party that is not a processor) | Purpose | Optional? |
 |---|---|---|---|---|
@@ -869,7 +870,7 @@ Other answers the form asks for:
 - **Encrypted in transit:** yes (HTTPS throughout). Not end-to-end encrypted (privacy.md, Clarity
   Chat), which the form does not ask about.
 - **Deletion:** people can ask for deletion. The deletion web address is the public page Solution 10
-  calls for, which does not exist yet. `[FOUNDER DECISION: page wording]`
+  calls for, which does not exist yet. The agent drafts it; the founder approves the text (2026-11-30).
 - **Checked against what the shell sends:** not yet. The Firebase library and the chosen shell's own
   traffic are read on the internal-track build, before the form is submitted (Solution 10).
 
