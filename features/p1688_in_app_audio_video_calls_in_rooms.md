@@ -807,21 +807,25 @@ test secrets, the migration and functions matching the branch). Nothing on the *
 until the proof has passed; a failed proof ships nothing to the live project.
 
 ### Secrets to provision
-- [ ] The engine's key, secret and address as edge function secrets on the **test** project,
+- [x] The engine's key, secret and address as edge function secrets on the **test** project,
       registered in the edge-function secrets registry (P834).
-- [ ] The same three on the **prod** project before this ships to main: the deploy guard refuses a
+- [x] The same three on the **prod** project before this ships to main: the deploy guard refuses a
       project that lacks a secret the function reads. They come from a separate engine account, not
       the test project's (founder decision, 2026-11-20), so live calls never share the test account's
-      free minutes; the call environment set to live there.
-- [ ] No `VITE_*` variable is added: the address reaches the browser in the pass response.
+      free minutes; the call environment set to live there. Set 2026-11-30 from the founder's separate live account (four names confirmed in the live project's secret list).
+- [x] No `VITE_*` variable is added: the address reaches the browser in the pass response.
 
 ### Deploy commands
-- [ ] The migration (the chat's switch column, default off, and the database function that checks
+- [x] The migration (the chat's switch column, default off, and the database function that checks
       posting rights and the switch) applied to test, then to prod with the push. It only adds;
-      it carries `-- client-safe`.
-- [ ] The pass function deployed to test, then to prod with the push.
+      it carries `-- client-safe`. Applied to test (deploy manifest, 2026-11-30). `[at push]` prod by /push, after the merge.
+- [x] The pass function deployed to test, then to prod with the push. On test: every two-person run on 2026-11-30
+      used it. `[at push]` prod by /push step 7.
 
-### Post-deploy verification
+## After the push
+
+These can only be checked once the push has deployed, so they sit outside the pre-deploy checklist (moved
+there 2026-11-30, at ship, per the repo's rule that a post-deploy check is never its own pre-deploy box).
 - [ ] On the live project, a signed-in member's direct request for a pass is refused (no chat has
       the switch on). A pass being returned is a failure: turn the function off and report.
 - [ ] Sentry shows no new error type from the pass function or room capture in the first 10
