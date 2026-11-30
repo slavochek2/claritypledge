@@ -1000,7 +1000,7 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     expect(read).toHaveBeenCalledTimes(6);
   });
 
-  it('a superseded catch-up that fails after its replacement worked changes nothing: no error, nothing owed', async () => {
+  it('a catch-up replaced by a newer one is cancelled, so its late failure changes nothing: no error, nothing owed (touch path; run-ended shares the same line)', async () => {
     svc.getClarifyThread.mockResolvedValue([draft('done')]);
     const hook = renderHook(() => useClarifyThread('root-1'));
     await advance(0);
@@ -1017,6 +1017,45 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     await act(async () => { setVisible('hidden'); setVisible('visible'); });
     await advance(MIN);
     expect(calls()).toBe(3);
+  });
+
+  it('a catch-up overtaken by a poll read that works is dropped, not cancelled: its late failure shows no error and owes nothing', async () => {
+    let rejectOld!: (e: Error) => void;
+    let n = 0;
+    const hook = await mountQueued(() => {
+      n += 1;
+      if (n === 1) return new Promise<ClarifyDraft[]>((_, reject) => { rejectOld = reject; }); // the show's catch-up: open
+      return Promise.resolve([draft('queued')]); // the poll's next read works
+    });
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    expect(calls()).toBe(2);
+    await advance(3_000); // the poll read works while the catch-up is still open: it is newer, so it is applied
+    expect(calls()).toBe(3);
+    await act(async () => { rejectOld(new Error('down')); }); // only the older-than-applied check stands between this and the error state
+    expect(hook.result.current.failed).toBe(false);
+    const before = calls();
+    await act(async () => { setVisible('hidden'); setVisible('visible'); }); // nothing owed and nothing missed: the show adds no read
+    await advance(0);
+    expect(calls()).toBe(before);
+    await advance(3_000); // the poll keeps its working 3 s pace
+    expect(calls()).toBe(before + 1);
+  });
+
+  it('Try again that cancels a catch-up keeps the missed refresh owed: when the retry\'s own read fails, the next show reads once', async () => {
+    svc.getClarifyThread.mockResolvedValue([draft('failed')]);
+    const hook = renderHook(() => useClarifyThread('root-1'));
+    await advance(0);
+    expect(calls()).toBe(1);
+    svc.getClarifyThread.mockImplementationOnce(() => new Promise<ClarifyDraft[]>(() => undefined)); // the show's catch-up: open
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    expect(calls()).toBe(2);
+    svc.getClarifyThread.mockRejectedValueOnce(new Error('down')); // the read the retry's touch makes fails
+    await act(async () => { hook.result.current.markQueued('d1'); touchClarifyThread('root-1'); }); // production order: markQueued, then the touch
+    expect(calls()).toBe(3);
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); }); // before the poll's next timed read
+    await advance(0);
+    expect(calls()).toBe(4);
   });
 });
 

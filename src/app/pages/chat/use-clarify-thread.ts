@@ -98,6 +98,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       // can no longer land after the show's catch-up, whether that read works, fails or is still open
       applied.current = issued.current + 1;
       catchUp.current?.abort(); // a catch-up still open is now older than what this event reports: its answer would be dropped
+      catchUp.current = null;
       return;
     }
     await reload();
@@ -131,7 +132,11 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
     // one past the newest request issued so far: every read already in flight is older, and is dropped
     applied.current = issued.current + 1;
-    catchUp.current?.abort(); // a catch-up still open was sent before this; its answer would be dropped
+    // a catch-up still open was sent before this; its answer would be dropped. What it was owed stays owed until a newer read is applied
+    // (the read the retry's touch makes may fail too)
+    if (catchUp.current) missed.current = true;
+    catchUp.current?.abort();
+    catchUp.current = null;
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
   }, []);

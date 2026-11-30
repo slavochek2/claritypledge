@@ -103,7 +103,7 @@ export function useBackoffPoll(
     const control = {
       show: () => {
         // set only from a stop, then kept through every state the owed read can pass through (armed, or re-owed because its tick found the
-        // tab hidden) until that read starts, a read elsewhere works (recovered) or the poll turns off
+        // tab hidden) until that read starts, recovered() runs on a stopped or failing poll (it returns early on a healthy one, where the armed read's own tick clears the flag) or the poll turns off
         if (waiting.current === 'failed') afterStop.current = true;
         waiting.current = null;
         now.current = true;
