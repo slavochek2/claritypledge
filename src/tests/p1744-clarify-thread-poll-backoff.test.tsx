@@ -1101,6 +1101,8 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     await act(async () => { setVisible('visible'); }); // the run end is owed: the show reads once
     await advance(0);
     expect(calls()).toBe(before + 1);
+    await advance(30_000); // every draft is done, so no poll runs: that one read was the catch-up
+    expect(calls()).toBe(before + 1);
   });
 
   it('Try again after a newer poll read already settled an open catch-up owes nothing: a failing retry read adds no show read', async () => {
@@ -1119,6 +1121,31 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     await act(async () => { setVisible('hidden'); setVisible('visible'); }); // before the poll's next timed read
     await advance(0);
     expect(calls()).toBe(4);
+  });
+
+  it('Try again in the moment after a catch-up applied its own answer, before its callback ran, owes nothing', async () => {
+    let n = 0;
+    let finish: (v: ClarifyDraft[]) => void = () => undefined;
+    const hook = await mountQueued(() => {
+      n += 1;
+      if (n === 1) return new Promise<ClarifyDraft[]>((resolve) => { finish = resolve; }); // the show's catch-up
+      return Promise.reject(new Error('down')); // the read the retry's touch makes, and any after it
+    });
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    expect(calls()).toBe(2);
+    await act(async () => {
+      finish([draft('queued')]);
+      // the catch-up's answer lands two microtasks after it resolves and its callback clears the ref one later; Try again lands between them
+      // (one microtask earlier the answer has not landed and is dropped, so the refresh stays owed, as the round-11 test pins)
+      await Promise.resolve().then(() => undefined).then(() => undefined).then(() => {
+        hook.result.current.markQueued('d1');
+        touchClarifyThread('root-1');
+      });
+    });
+    expect(calls()).toBe(3);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(3);
   });
 });
 

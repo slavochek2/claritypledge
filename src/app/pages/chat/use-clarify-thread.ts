@@ -38,15 +38,18 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // Requests are numbered; an answer older than one already applied is dropped, so a slow poll never overwrites a newer read.
   const issued = useRef(0);
   const applied = useRef(0);
+  // the sequence number of the last read actually applied; `applied` is also raised past reads it drops (a hidden event, Try again), so
+  // only this one tells whether a given read's answer landed
+  const landed = useRef(0);
   // an event missed while the tab was hidden, read once on show (see onShown); and that catch-up's own request, cancelled when a newer
   // catch-up replaces it, the thread changes or the hook unmounts
   const missed = useRef(false);
   const catchUp = useRef<AbortController | null>(null);
   const catchUpSeq = useRef(0); // the sequence number of that catch-up's read
-  // cancel the catch-up still open (its answer would be dropped); `owed` keeps what it was reading for owed, unless a newer read was
-  // already applied (that read settled it)
+  // cancel the catch-up still open (its answer would be dropped); `owed` keeps what it was reading for owed, unless that read or a newer
+  // one already landed (it settled it; the catch-up's own answer can land a moment before its callback clears the ref)
   const cancelCatchUp = useCallback((owed: boolean) => {
-    if (owed && catchUp.current && applied.current <= catchUpSeq.current) missed.current = true;
+    if (owed && catchUp.current && landed.current < catchUpSeq.current) missed.current = true;
     catchUp.current?.abort();
     catchUp.current = null;
   }, []);
@@ -63,6 +66,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       const next = await (signal ? withDeadline(asked, POLL_READ_DEADLINE_MS, 'get_clarify_thread') : asked);
       if (signal?.aborted || dropped()) return 'ignored'; // a request the poll cancelled is never applied, even if it answered anyway
       applied.current = seq;
+      landed.current = seq;
       // an applied read was sent after any event missed while hidden (older reads are dropped when one is missed), so it settles a catch-up
       // still owed
       missed.current = false;
@@ -116,7 +120,9 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const onShown = useCallback(() => {
     if (!missed.current) return false;
     missed.current = false;
-    cancelCatchUp(false); // defensive: every path that sets `missed` has already cancelled an open catch-up, so none is open here
+    // defensive, and unpinned because no path reaches it: every writer of `missed` cancels an open catch-up first, so none is open here.
+    // Re-derive that when adding a writer of `missed`.
+    cancelCatchUp(false);
     const request = new AbortController();
     catchUp.current = request;
     const mine = issued.current + 1; // the sequence number read() is about to take, synchronously
