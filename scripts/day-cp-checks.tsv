@@ -50,6 +50,7 @@ cp.mixpanel	cp.w2b	User analytics	Product errors	normal	mixpanel
 cp.analytics	cp.w2b	Weekly product read	Product errors	normal
 cp.baseline	cp.w3	Tests and lint	Code	normal
 cp.ops	cp.w3	Ops alerts (GitHub)	Servers & blog	normal		yes
+cp.opsmail	cp.w3	Ops inbox (unread mail at ops@)	Email & sessions	normal		
 cp.rls	cp.w3	Database access rules	Database	high		yes
 cp.grants	cp.w3	Database function permissions	Database	normal		yes
 cp.tablegrants	cp.w3	Database table and column permissions	Database	high		yes
