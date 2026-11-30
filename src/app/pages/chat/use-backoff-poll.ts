@@ -61,6 +61,7 @@ export function useBackoffPoll(
       now.current = false;
       return;
     }
+    const wasStopped = waiting.current === 'failed'; // a restart (new options) keeps a stop, whatever the new threshold
     waiting.current = null;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -110,6 +111,13 @@ export function useBackoffPoll(
       resume: () => {
         if (waiting.current === 'failed' || (!now.current && waiting.current !== 'hidden')) return;
         now.current = false;
+        if (failures.current >= maxFailures) {
+          // the show read it drops was a stopped poll's: it is stopped again (the caller's read restarts it if it works)
+          if (timer) clearTimeout(timer);
+          timer = null;
+          waiting.current = 'failed';
+          return;
+        }
         waiting.current = null;
         schedule(failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs);
       },
@@ -118,7 +126,7 @@ export function useBackoffPoll(
     // a show's read still owed is made at once; a poll stopped by failed reads stays stopped across a restart (new options); otherwise the
     // next read falls due as the failures say
     if (now.current) schedule(0);
-    else if (failures.current >= maxFailures) waiting.current = 'failed';
+    else if (wasStopped || failures.current >= maxFailures) waiting.current = 'failed';
     else schedule(failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs);
     return () => {
       stopped = true;

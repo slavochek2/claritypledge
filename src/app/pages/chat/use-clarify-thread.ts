@@ -86,17 +86,28 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     if (!currentRoot.current) return; // no thread: nothing to read now or on show
     if (document.visibilityState === 'hidden') {
       missed.current = true;
+      // every read already in flight was sent before what this event reports, so its answer is dropped (as in markQueued): an older snapshot
+      // can no longer land after the show's catch-up, whether that read works, fails or is still open
+      applied.current = issued.current + 1;
       return;
     }
     await reload();
   }, [reload]);
-  // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own
+  // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own. It
+  // stands in for the poll's read, so it keeps that read's deadline: a hung catch-up fails at POLL_READ_DEADLINE_MS and shows the thread's
+  // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed, so the next show reads once more even
+  // when no poll is running (every draft looked finished): one read per show, never a retry loop
   const onShown = useCallback(() => {
     if (!missed.current) return false;
     missed.current = false;
-    void reload();
+    const request = new AbortController();
+    void read(request.signal).then((result) => {
+      request.abort();
+      if (result === 'ok') recoveredRef.current();
+      else if (result === 'failed') missed.current = true;
+    });
     return true;
-  }, [reload]);
+  }, [read]);
   useEffect(() => onClarifyRunEnded(() => void reloadIfVisible()), [reloadIfVisible]);
   useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) void reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
 
