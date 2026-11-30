@@ -44,8 +44,10 @@ def distinctive(text):
         # A contiguous run of the ORIGINAL line (so it is a real substring of what lands), made of
         # letters of any script, digits, spaces and basic punctuation: no emoji, quotes or links.
         m = re.search(r"[\w .,!?-]{25,}", line)
-        if m:
+        if m and len(m.group(0).strip()) >= 20:  # a run of spaces must not become an empty marker
             lines = [l.strip() for l in text.splitlines() if l.strip()]
+            if re.search(r"[<>]", lines[-1]) or re.search(r"[<>]", m.group(0)):
+                sys.exit("the markers contain < or >, which the landed-text comparison would strip; refusing to send")
             return (m.group(0).strip()[:40].strip(), lines[-1])
     sys.exit("text has no 25-character plain line to verify against; refusing to send")
 
@@ -75,6 +77,16 @@ def stamp_ok(ts, since):
     return t >= since - datetime.timedelta(seconds=15)
 
 
+KNOWN_STATUS = {"sent", "unconfirmed", "failed", "verify_needed"}
+
+
+def check_rows(rows, where):
+    """Every row must be an object with a known status: a damaged row must stop a send, not vanish."""
+    for r in rows:
+        if not isinstance(r, dict) or r.get("status") not in KNOWN_STATUS or not r.get("name"):
+            raise ValueError(f"{where} holds a malformed row")
+
+
 def blocks(row, digest):
     """A prior row that must stop another send: unconfirmed always, sent when the text is identical."""
     return row.get("status") == "unconfirmed" or (row.get("status") == "sent" and row.get("blurb_hash") == digest)
@@ -93,6 +105,7 @@ def load_history(state_path, type_name, digest):
             raise ValueError("groups is not a list")
         if own.get("type") != type_name:
             raise ValueError(f"this slug's state file belongs to type {own.get('type')!r}, not {type_name!r}")
+        check_rows(rows, "this slug's state file")
     skip, ids = {}, set()
     state_dir = os.path.dirname(state_path)
     for fname in os.listdir(state_dir):
@@ -105,6 +118,7 @@ def load_history(state_path, type_name, digest):
             raise ValueError(f"{fname} has no type or no groups list")
         if other["type"] != type_name:
             continue
+        check_rows(other["groups"], fname)
         for r in other["groups"]:
             if blocks(r, digest):
                 for key in (r.get("name"), r.get("verified_name")):  # names change, so index both
@@ -183,7 +197,7 @@ def send_one(chat, text, poster, probe, again=None):
         new = [m for m in after if m.get("id") and m.get("id") not in seen and m.get("isSender") and not m.get("isDeleted")
                and stamp_ok(m.get("timestamp"), started)
                and all(w in landed_text(m.get("text")) for w in want)]
-        if new and st == 200:  # the POST must have succeeded AND a new message of ours must be visible
+        if new and 200 <= st < 300:  # the POST must have succeeded (any 2xx) AND a new message of ours must be visible
             new.sort(key=lambda m: m.get("timestamp", ""))
             return "sent", new[-1]["id"]
     return "unconfirmed", None
@@ -221,7 +235,7 @@ def main():
         return 0 if status == "sent" else 1
 
     types = cfg["types"]
-    entry = next((t for t in types if t["type"] == a.type), None)
+    entry = next((t for t in types if t["type"] == a.type), None) if isinstance(types, list) else types.get(a.type)
     if entry is None:
         print(f"unknown event type {a.type!r} in the config")
         return 2
@@ -254,10 +268,13 @@ def main():
     # One lock per TYPE, not per slug: two runs for different slugs share the same groups.
     lock = os.path.join(os.path.dirname(state_path), f".send-{a.type}.lock")
     os.makedirs(os.path.dirname(lock), exist_ok=True)
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})  # no SIGTERM between taking the lock and the try
     if not take_lock(lock):
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
         print(f"LOCK held ({lock}); another run may be in progress. Delete it only if that run has ended.")
         return 2
     try:  # everything after the lock is taken is inside this try, so no failure can strand the lock
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
         state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
         failures = 0
         try:
@@ -302,6 +319,9 @@ def main():
                 row.update(status=status, sent_message_id=mid, posted_at=now() if status != "failed" else None)
                 if status in ("sent", "unconfirmed"):
                     sent_chat_ids.add(chat["id"])
+                    for key in (g["name"], g["verified_name"]):  # same-run guard that survives a renumbering
+                        if norm(key) not in skip or status == "unconfirmed":
+                            skip[norm(key)] = status
                 print(f"{g['name']}: {status}" + ("  (read the chat before any retry)" if status == "unconfirmed" else ""))
             failures += row["status"] != "sent"
             state["groups"] = [r for r in state["groups"] if not (norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest)] + [row]
