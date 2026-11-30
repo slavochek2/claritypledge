@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 369
 workstream: infrastructure
@@ -100,7 +100,11 @@ P1369 rules cache at runtime like any other lazy chunk.
 
 ## Done-When
 
-- [x] In a build with `VITE_SENTRY_DSN` set (the Production shape), no chunk in the generated `sw.js` precache list contains `livekit-client` sources (checked via each chunk's source map), with entry sizes before and after pasted Evidence: entry before 2,189,221 B (livekit sources 1, build exit 1), after 1,602,179 B (livekit sources 0); engine chunk `call-runtime` 584.71 kB, not precached.
+- [x] In a build with `VITE_SENTRY_DSN` set (the Production shape), no chunk in the generated `sw.js` precache list contains `livekit-client` sources (checked via each chunk's source map), with entry sizes before and after pasted Evidence: entry before 2,189,221 B (livekit sources 1, build exit 1), after 1,602,359 B on the final commit (livekit sources 0); engine chunk `call-runtime` 584.71 kB, not precached.
 - [x] That build exits 0 with the `p1369-shell-precache` guard passing and every precached JS file under 2,097,152 B Evidence: `VITE_SENTRY_DSN=<dummy>` build with `SENTRY_AUTH_TOKEN` unset, exit 0; sw.js precaches 1 JS file, 0 over the limit.
 - [x] Existing call tests (p1688, p1711, `src/tests/call*`) and P1369 SW tests pass with no test file changed Evidence: p1688/p1711/p1369/p864 75 files 1,409 passed (same as baseline); full vitest 1301 files passed; no `src/tests/call*` files exist. New test `p1749-call-engine-lazy.test.ts` added (guard seen failing on a mutation).
-- [x] In a real browser on the local app with a founder test account, a call starts and joins, and the network log shows the engine chunk requested only after the call button is pressed Evidence: `e2e/p1711-chat-calls.spec.ts` real Chromium, founder allow list, TEST engine, FUNCTIONS trusted: 13 passed (first run, before the call-loader extraction, had 1 failure, call stayed ringing; not reproduced on re-run, main passed 13/13: unexplained flake). Built entry reaches the engine only via `import("./call-runtime-*.js")` inside the join loader; index.html has no preload of it.
+- [x] In a real browser on the local app with a founder test account, a call starts and joins, and the network log shows the engine chunk requested only after the call button is pressed Evidence: `e2e/p1711-chat-calls.spec.ts` real Chromium, founder allow list, TEST engine, FUNCTIONS trusted: 13 passed, re-run on the final commit b8951639c: 13 passed (first run, before the call-loader extraction, had 1 failure, call stayed ringing; not reproduced on re-run, main passed 13/13: unexplained flake). Built entry reaches the engine only via `import("./call-runtime-*.js")` inside the join loader; index.html has no preload of it.
+
+## Review outcome
+
+Three external review rounds (Gemini, Codex, GLM; receipt written). Fixed: no metered pass is spent once an engine load has failed on the page; a refused pass no longer waits for the download; the import guard scans all of `src`. Rejected: an idle warm-up (it would download the engine before the call button, against Done-When). Accepted residual: on a tab older than a deploy, the first failed join can spend one pass, because the existing tests specify the pass request starts at once on join. Follow-ups for the founder: a reload prompt instead of generic `failed` when the engine chunk is gone; two test-strength gaps (retry reaching the loader; a timer-advanced no-warm-up test).
