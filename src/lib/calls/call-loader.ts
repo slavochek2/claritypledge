@@ -8,6 +8,9 @@ import type { Session } from './call-config';
 export type CallRuntime = typeof import('./call-runtime');
 let loadedRuntime: CallRuntime | null = null;
 let loadingRuntime: Promise<CallRuntime> | null = null;
+/** A load on this page has failed. From then on a join asks for its (metered) pass only once the engine is in hand. */
+let loadFailed = false;
+let warmScheduled = false;
 
 /** Fetches the engine chunk once per page. A failed fetch (offline, or a tab older than the deploy) is forgotten, so
  *  the next join tries again. */
@@ -17,15 +20,11 @@ export function loadCallRuntime(): Promise<CallRuntime> {
     (m) => (loadedRuntime = m),
     (e: unknown) => {
       loadingRuntime = null;
+      loadFailed = true;
       throw e;
     },
   );
   return loadingRuntime;
-}
-
-/** The engine when it has loaded, else null. Read synchronously so a join after the first takes no extra await. */
-export function loadedCallRuntime(): CallRuntime | null {
-  return loadedRuntime;
 }
 
 /** Waits for a load started earlier; null when it failed. Never rejects. */
@@ -57,12 +56,34 @@ export async function releaseLateAny(s: Session): Promise<void> {
   return releaseAny(s);
 }
 
-/** The pass and the engine, awaited together: an engine that failed to load turns a granted pass into `failed`, so the
- *  join opens nothing. A refused pass is returned as it is; a pass request that throws still throws. */
+/** Starts the engine download when the browser is idle, once per page, for a signed-in person who may call. A failed
+ *  download (a tab older than the deploy, or offline) is then known before any join, so no pass is spent on it. */
+export function warmCallRuntime(): void {
+  if (warmScheduled || loadedRuntime) return;
+  warmScheduled = true;
+  const start = () => void loadCallRuntime().catch(() => undefined);
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) window.requestIdleCallback(start, { timeout: 10_000 });
+  else setTimeout(start, 2_000);
+}
+
+/**
+ * The pass and the engine for one join. Normally the pass is asked for at once, alongside the download (warmCallRuntime
+ * has usually finished it already), a refused pass is returned without waiting for the engine, and an engine that
+ * failed turns a granted pass into `failed`, so the join opens nothing. Once a load has failed on this page, the pass
+ * (metered: the server records it and opens a room) is asked for only after the engine is in hand, and not at all when
+ * it fails again or the join went stale meanwhile. A pass request that throws still throws.
+ */
 export async function passWithEngine<R extends { ok: boolean }>(
-  pass: Promise<R>,
   load: Promise<CallRuntime>,
+  live: () => boolean,
+  requestPass: () => Promise<R>,
 ): Promise<R | { ok: false; reason: 'failed' }> {
-  const [result, engine] = await Promise.all([pass, settleCallRuntime(load)]);
-  return result.ok && !engine ? { ok: false, reason: 'failed' } : result;
+  const failed = { ok: false as const, reason: 'failed' as const };
+  if (loadFailed && !loadedRuntime) {
+    if (!(await settleCallRuntime(load)) || !live()) return failed;
+    return requestPass();
+  }
+  const result = await requestPass();
+  if (!result.ok) return result;
+  return (await settleCallRuntime(load)) ? result : failed;
 }

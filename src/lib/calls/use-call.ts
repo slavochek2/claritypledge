@@ -38,7 +38,7 @@ import {
   type UseCallOptions,
 } from './call-config';
 
-import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime } from './call-loader';
+import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime, warmCallRuntime } from './call-loader';
 
 export {
   CALL_CAMERA_CONSTRAINTS,
@@ -182,13 +182,13 @@ export function useCall(options: UseCallOptions): UseCall {
     setFailure(null);
     move('joining');
     const deps = depsRef.current;
-    // P1749: the engine chunk downloads alongside the pass request. Caught here so a failure is never an unhandled
-    // rejection; it is read (and acted on) below.
+    // P1749: the engine chunk loads alongside the pass request, or before it after a failed load (passWithEngine). Caught
+    // here so a failure is never an unhandled rejection; passWithEngine reads it.
     const engineLoad = loadCallRuntime();
     engineLoad.catch(() => undefined);
 
     try {
-      const result = await passWithEngine(deps.requestPass(conversationId, mine.abort.signal), engineLoad);
+      const result = await passWithEngine(engineLoad, () => !stale(), () => deps.requestPass(conversationId, mine.abort.signal));
       if (stale()) return;
       if (!result.ok) return await end(result.reason);
       // Review round 1 (Codex 8): the pass names its call; a direct join connects only to the call it was asked for.
@@ -368,8 +368,9 @@ export function useCall(options: UseCallOptions): UseCall {
     if (session.current === s) setAudioBlocked(!room.canPlaybackAudio);
   }, []);
 
-  // Sign-out leaves the call.
+  // Sign-out leaves the call. Signed in, the engine downloads when the browser is idle (P1749, call-loader.ts).
   useEffect(() => {
+    if (signedIn) warmCallRuntime();
     if (!signedIn && statusRef.current !== 'idle') void end('idle');
   }, [signedIn, end]);
 
