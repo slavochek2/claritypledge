@@ -320,6 +320,21 @@ check "corrupt index: STOP still printed" err_has "$(stop_line 10)"
 check "corrupt index: no unavailable line" err_lacks "unavailable"
 check "corrupt index: exit 0" rc_is 0
 
+# 12f2. One bad byte in the OTHER repo's index keeps that index's valid lines (cross-repo chain).
+newrepo rcxa; newrepo rcxb; cd "$work"
+for i in 1 2 3 4 5 6 7 8 9; do CLAUDE_CODE_SESSION_ID=sess-cx snap -- rcxa/src/a.ts rcxb/src/a.ts; done
+printf '\377\n' >> "$work/rcxb/.git/.review-snapshots/sessions/sess-cx.txt"
+CLAUDE_CODE_SESSION_ID=sess-cx snap -- rcxb/src/a.ts
+check "corrupt other-repo index: round 10 still counted" err_has "$(round_line 10)"
+check "corrupt other-repo index: STOP still printed" err_has "$(stop_line 10)"
+
+# 12f3. No-session rounds in this repo and same-session rounds stored in another repo add up.
+newrepo rua; newrepo rub; cd "$work"
+for i in 1 2 3 4 5; do CLAUDE_CODE_SESSION_ID=sess-u snap -- rua/src/a.ts rub/src/a.ts; done
+for i in 1 2 3 4; do snap -- rub/src/a.ts; done
+CLAUDE_CODE_SESSION_ID=sess-u snap -- rub/src/a.ts
+check "union: 5 indexed + 4 local + this one is round 10" err_has "$(round_line 10)"
+
 # 12g. An entry counts only when both its path and its fingerprint are strings.
 newrepo rnull; cd "$work/rnull"
 store="$work/rnull/.git/.review-snapshots"
@@ -343,12 +358,17 @@ check "future-dated: 30 minutes ahead (skew) counts" err_has "$(round_line 3)"
 # 12i. Usage errors write no snapshot.
 newrepo ru; cd "$work/ru"
 nsnaps() { find "$work/ru/.git/.review-snapshots" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
-for bad in "--continued-too 20 -- src/a.ts" "--continued-to=20 -- src/a.ts" "src/b.ts -- src/a.ts" "--continued-to 10 -- src/a.ts" "--continued-to 3 -- src/a.ts" "--continued-to 10 src/a.ts"; do
+err_starts() { grep -qF -- "$1" "$ERR"; }
+for bad in "--continued-too 20 -- src/a.ts" "--continued-to=20 -- src/a.ts" "src/b.ts -- src/a.ts" "--continued-to 10 -- src/a.ts" "--continued-to 3 -- src/a.ts" "--continued-to 10 src/a.ts" "--continued-to 20 --continued-to 30 -- src/a.ts" "--continued-too 20 src/a.ts" "--continued-to=20 src/a.ts"; do
   # shellcheck disable=SC2086
   snap $bad
   check "usage error ($bad): exit 2" rc_is 2
-  check "usage error ($bad): usage line" err_has "$usage_line"
+  check "usage error ($bad): usage line" err_starts "$usage_line"
 done
+snap --continued-to 10 -- src/a.ts
+check "M of 10 names the floor" err_starts "(M must be greater than 10)"
+snap --continued-to 20 --continued-to 30 -- src/a.ts
+check "a repeated --continued-to is named" err_starts "(--continued-to given twice)"
 check "usage errors: no snapshot written" [ "$(nsnaps)" = "0" ]
 snap --continued-to 11 -- src/a.ts
 check "continued-to 11 is accepted" rc_is 0
@@ -365,6 +385,7 @@ r, w = os.pipe()
 os.close(r)
 out = open(sys.argv[1], "w")
 p = subprocess.run([sys.executable, sys.argv[2], "snapshot", "--", "src/a.ts"], stdout=out, stderr=w)
+os.close(w)
 sys.exit(p.returncode)' "$OUT" "$PY" || RC=$?
 check "broken stderr pipe: stdout is the path alone" stdout_is_path
 check "broken stderr pipe: exit 0" rc_is 0

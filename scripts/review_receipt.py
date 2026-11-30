@@ -340,17 +340,17 @@ def _count_rounds(groups, new_name, now, session=None):
         except Exception:
             return None
 
-    direct = 1
-    pending = []
+    direct = set()  # names of earlier snapshots sharing a file with this one
+    pending = []  # (name, identities) of this session's earlier snapshots
     queue = list(groups) if session else []  # receipts files whose repo's session index is still to read
     for p in store_paths:
         r = load(p)
         if r is None:
             continue
         if r[1] & mine:
-            direct += 1
+            direct.add(os.path.basename(p))
         if session and r[0] == session:
-            pending.append(r[1])
+            pending.append((os.path.basename(p), r[1]))
             queue.extend(r[2])
     done = set()
     while queue:  # each index once; a same-session snapshot adds the repos it names
@@ -360,9 +360,9 @@ def _count_rounds(groups, new_name, now, session=None):
             continue
         done.add(idx)
         try:
-            with open(idx) as f:
+            with open(idx, errors="surrogateescape") as f:  # a bad byte spoils one line, not the index
                 lines = f.read().splitlines()
-        except Exception:  # unreadable or corrupt: skip this index only
+        except Exception:  # unreadable: skip this index only
             continue
         for line in lines:
             line = line.strip()
@@ -372,20 +372,20 @@ def _count_rounds(groups, new_name, now, session=None):
             seen.add(name)
             r = load(line)
             if r is not None and r[0] == session:
-                pending.append(r[1])
+                pending.append((name, r[1]))
                 queue.extend(r[2])
-    chain, comp, changed = 1, set(mine), True
+    chain, comp, changed = set(), set(mine), True
     while changed:
         changed, rest = False, []
-        for ids in pending:
+        for name, ids in pending:
             if ids & comp:
                 comp |= ids
-                chain += 1
+                chain.add(name)
                 changed = True
             else:
-                rest.append(ids)
+                rest.append((name, ids))
         pending = rest
-    return max(direct, chain)
+    return 1 + len(direct | chain)  # each earlier snapshot once, whichever way it was reached
 
 
 def _report_round(groups, snap_path, continued_to, session=None):
@@ -407,19 +407,25 @@ def cmd_snapshot(argv):
     continued_to, bare, i = None, [], 0
     while i < len(head):
         if head[i] == "--continued-to":
+            if continued_to is not None:  # a second value would silently replace the first
+                _warn(usage + " (--continued-to given twice)")
+                return 2
             try:
                 continued_to = int(head[i + 1])
             except (IndexError, ValueError):
                 _warn(usage)
                 return 2
             if continued_to <= STOP_ROUND:  # such an M can never hold a stop
-                _warn(usage)
+                _warn(usage + f" (M must be greater than {STOP_ROUND})")
                 return 2
             i += 2
         else:
             bare.append(head[i])
             i += 1
     if "--" not in argv:
+        if any(t.startswith("--") for t in bare):  # a mistyped flag, not a file
+            _warn(usage)
+            return 2
         files = bare
     elif bare:  # anything before -- other than --continued-to M is a mistake
         _warn(usage)
