@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 364
 severity: low
@@ -12,7 +12,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [offline, network, console-errors, e2e-flake]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/p1739-reproduce.spec.ts
@@ -23,6 +22,7 @@ reproduce_artifact:
   reproduced_at: 2026-11-27
 spec_review_hash: b0bbee568b4e07baf84c89d655a7bfa6909bcae3011d79f977e458bf2d628400
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-11-30
 ---
 
 # P1739: The reachability check logs a red console 401 in every browser
@@ -67,7 +67,7 @@ allowance matches nothing and can stay or go; removing it is not required here.
 
 ## Invariants
 
-- **Any response means reachable** (P1540, [decisions.md](../docs/decisions.md) 2026-10-22). Only a rejected or
+- **Any response means reachable** (P1540, [decisions.md](../../../docs/decisions.md) 2026-10-22). Only a rejected or
   timed-out fetch counts as unreachable. A non-200 status must never become "offline", or a gateway answering
   4xx/5xx would show the offline banner while the backend is up.
 - Outcomes are still reported through `network-outcome.ts` with the send-time mark (`networkMark()` taken
