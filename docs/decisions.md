@@ -34,6 +34,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The session index reader inside `_count_rounds` tolerates bad bytes. The reader that enforces waivers (`_session_snapshots`) stays strict on purpose: making it tolerant in review round 4 let a corrupt line slip past the waive refusal (Codex, round 5), and it was reverted. Of the HIGH findings, two were false and caught only by checking the files (create-spec step 0 already blocked reviewers; a test claimed blind had failed on the old code). Known limits: M has no upper bound (a founder decision if it matters), and snapshots up to 1 hour in the future count (clock skew).
 **References:** [p1743](../features/p1743_fix_round_reviews_send_only_what_changed.md), `scripts/test-p1743-round-counter.sh`
 
+---
+
+## 2026-11-30 [process]: Group posts go through one fail-closed sender script that finds chats by name and confirms by a new landed message
+
+**Context:** A weaker model ran the group-promotion skill and it seemed "worse" than before. The cause was mostly environment drift, not model strength: a messenger update renumbered every local chat ID and invalidated the API token, and a launchd agent quits the app every 30 seconds while the lid is closed. The skill also told the agent to hand-roll the send and verify steps, so each run improvised them. Three external code-review rounds found further holes: a stored ID once pointed at a stranger's 1:1 chat, a failed read was treated as "no messages", and an unrelated identical message could count as confirmation.
+
+**Decision:** One script, `scripts/events/send-group-post.py`, is the only sender (shared helpers in `beeper_api.py`; read-only checks in `group-check.py`). It checks lid, API and token first (exit codes 3/4/5), never trusts stored chat IDs (exact title, platform, type), requires a `verified_name`, honours `do_not_post` by name, id and title, and takes a per-type atomic lock. It confirms a send only when the POST returned 200 and a NEW message of ours appears whose plain text contains two markers (first line and RSVP link), compared as HTML-stripped text for up to 90 seconds. Anything unconfirmed is recorded, never auto-retried, and blocks that group even if the copy is edited. A 23-case stub-server test covers each reproduced defect; the sender was also run live against the founder's own chat.
+
+**Alternatives rejected:** Keeping verify and send as prose steps for the agent (the improvisation was the defect). Trusting stored chat IDs with a refresh step (they renumber silently). A fixed 24-second confirmation wait (a freshly restarted app delivered about a minute late, so a real send read as unconfirmed).
+
+**Consequences:** Model strength matters less, since the skill's judgment is reduced to showing copy and typing a group count. Known limit: a different chat that takes an approved group's exact title cannot be told apart from it. `UNTESTED` live: the group send path itself (only the self-chat path ran live) and the token-dead exit. Falsifier: a real group send reads `unconfirmed` while the post is visibly there, which would mean the marker or wait is wrong.
+
+**References:** [promote-groups.md](../.claude/commands/slava/events/promote-groups.md) · `scripts/events/send-group-post.py` · `scripts/events/test-send-group-post.py`
+
+---
+
 ## 2026-11-27 [technical]: A failed profile read on a cold load keeps the stored session; only a definite refusal ends it
 
 **Context:** P1297. A signed-in person opening a page cold was sent to `/login` whenever the profile read failed (network, 5xx, timeout) or auth-js's near-expiry refresh failed on the network: the provider settled `user = null`, which is exactly the state every auth gate redirects on. The 2026-03-13 retry (3 attempts, 1 s apart) only delayed that by about 2 s.
