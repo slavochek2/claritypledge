@@ -721,7 +721,7 @@ def _session_snapshots(common, session, keys):
         return []
     idx = os.path.join(common, SNAPSHOT_DIR, SESSIONS_SUBDIR, _safe_id(session) + ".txt")
     try:
-        with open(idx, errors="surrogateescape") as f:  # a bad byte spoils one line, not the index
+        with open(idx) as f:  # strict on purpose: enforcement fails closed on a corrupt index (P1734)
             paths = list(dict.fromkeys(l.strip() for l in f if l.strip()))
     except FileNotFoundError:
         return []
