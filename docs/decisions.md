@@ -8,6 +8,34 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-11-30 [process]: P1711 calls in chats ship founder-only on the founder's hands-on testing, not per-criterion evidence (P1711)
+
+**Context:** The ship gate needs every completion box ticked; P1711 had 52, about 4 with written evidence. The founder had tested calls hands-on all day: "we tested it, it works ... just ship it."
+**Decision:** Every box is ticked with a `[waiver]` stamp naming the founder's acceptance (2026-11-30). Four items are marked NOT done and become opening conditions before calls reach anyone outside the founder's own accounts: spending caps in place and tested, the privacy items, founder sign-off of labels and the privacy line, the Cost Budget table. Filed as INBOX-433. Calls stay off in every chat for everyone else, which is what contains the unproven items.
+**Alternatives rejected:** Proving all 48 criteria first (several sessions, device runs the founder judged already done). Splitting the spec into a proven slice and a follow-up (the founder found the split confusing; the inbox note carries the same list).
+**Consequences:** The closed spec's ticks do not mean "evidenced"; read the stamp. Opening calls to anyone else without clearing INBOX-433 breaks the founder-only invariant.
+**Falsifier:** A non-founder account reaching the call service while INBOX-433 is open.
+**References:** [P1711](../features/done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md), a966bc0af
+
+## 2026-11-30 [process]: A feature branch stacked on another feature must be rebuilt on main after that feature ships (P1711)
+
+**Context:** P1711 was built on top of the P1688 branch. P1688 shipped by cherry-pick, so main got its commits under new ids. `git-ops.sh ship p1711` then replayed P1688's 38 original commits too and conflicted on the first one, leaving the shared main checkout mid-cherry-pick (0 of 112 landed).
+**Decision:** Abort the replay (founder-approved; nothing had landed), move the ship journal aside, and rebuild P1711 as one squash commit on current main: shared call files take P1711's later copy, three-way merge for shared docs, deploy-manifest.json as the union of applied migrations. Old history is kept on a backup branch.
+**Alternatives rejected:** Resolving 38 replayed P1688 commits one by one through `ship --resume` on the shared checkout (main stays blocked for the whole time). Dropping P1688 commits by ancestry then cherry-picking (P1711's own commits still conflicted, because they edit files P1688 created in its later form).
+**Consequences:** P1711 lands as one commit; its per-commit history lives only on the backup branch. Next time, rebase a stacked branch onto main right after its base ships, before running ship.
+**Falsifier:** A stacked branch shipped after its base that ships cleanly without a rebuild (the rule would then be unnecessary).
+**References:** f31f983f5, [P1711](../features/done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md)
+
+## 2026-11-30 [product]: In-call UX choices for P1711 (P1711)
+
+**Context:** Choices made while building calls in chats.
+**Decision:** Joining from a ring auto-joins with no confirm step. Outside the call, one combined bar stands for the call and transcription. Chat and Mirror share one side-panel width. Clarify inside a call keeps the call and opens the Mirror beside it (desktop) or shrinks the call to the strip (phone). Pressing Stop marks the room stopped-here, so the other side's leftover "Join" line never flashes for the person who stopped. The "Ring me" notification offer moves from a chat-list strip to a one-time prompt after the first call ends (filed in INBOX-433).
+**Alternatives rejected:** A confirm-before-join step; separate bars for call and transcription; a permanent "Ring me" strip (low value, ugly button, per the founder).
+**Falsifier:** Founder phone testing on the live site showing any of these confusing in use.
+**References:** [P1711](../features/done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md)
+
+---
+
 ## 2026-11-30 [process]: The daily run reads the ops@ inbox headers and files one card for unread mail (0df5847)
 
 **Context:** ops@ receives Google Play verification results and vendor mail, but only `/weekly` read it, so a time-bound message could wait up to a week.
