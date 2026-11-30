@@ -179,9 +179,11 @@ a stop):
    running may finish; it does not stand in for them.
 2. Close it: `python3 scripts/review_receipt.py tally --abandoned <snapshot> --reason "STOP: awaiting founder"`,
    so it cannot block a later receipt.
-3. Ask the founder, giving the round count and the open findings (this conversation's, plus
-   `python3 scripts/review_receipt.py tally --show --last 10` for earlier rounds), with three choices, before any
-   findings question.
+3. Ask the founder, giving the round count and the open findings, with three choices, before any findings
+   question. Open findings are this conversation's verified ones not yet fixed; for rounds from an earlier
+   session, `python3 scripts/review_receipt.py tally --show --last 10` lists recent tallies with their triage
+   states but no fixed/unfixed state and rounds from other work mixed in, so name those as "recorded, status
+   unknown".
    Only the founder's answer in this session picks one; never choose it yourself. Until the answer, the calling skill
    pauses: no fix, stamp, receipt or status change runs, and a Stop-hook block is answered by saying the founder's
    answer is pending, not by another snapshot.
@@ -395,6 +397,10 @@ fi
 ---
 
 ## Step 6: Write Artifact
+
+**After a Round STOP answer (P1743):** on "ship as is", write the stamp the Round STOP paragraph gives (the STOP
+snapshot's REVIEWED_SHA, `clean` false, `waived` as the last field) and skip Step 6b, since the waiver stands in for
+it; on "stop", skip this step and Step 6b.
 
 **Subagent mode — skip this step and Step 6b.** When `/finish` is dispatched as a subagent by `/dev` (step 9.5) or `/fix` (QA gate step 1), the caller writes the stamp and the receipt itself in step 9.5a / 1a. Subagents cannot reliably run this step — only standalone `/finish` invocations reach Step 6.
 
