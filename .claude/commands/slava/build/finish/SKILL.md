@@ -179,7 +179,9 @@ a stop):
    running may finish; it does not stand in for them.
 2. Close it: `python3 scripts/review_receipt.py tally --abandoned <snapshot> --reason "STOP: awaiting founder"`,
    so it cannot block a later receipt.
-3. Ask the founder, giving the round count and the open findings, with three choices, before any findings question.
+3. Ask the founder, giving the round count and the open findings (this conversation's, plus
+   `python3 scripts/review_receipt.py tally --show --last 10` for earlier rounds), with three choices, before any
+   findings question.
    Only the founder's answer in this session picks one; never choose it yourself. Until the answer, the calling skill
    pauses: no fix, stamp, receipt or status change runs, and a Stop-hook block is answered by saying the founder's
    answer is pending, not by another snapshot.
@@ -187,12 +189,19 @@ a stop):
      of 10 that is at least N + 10 (N = 10 → 20, N = 19 → 30, N = 20 → 30); stderr then says
      `STOP held until round M (founder continued)`. Pass the same `--continued-to M` on **every** later snapshot of
      this loop, or the next one stops again. A freshness tally's `--after` names the last snapshot that was
-     reviewed, never the abandoned one (`tally` refuses it); with no reviewed round yet, leave `--after` out;
-   - **ship as is** with known limitations: the edits since the last reviewed round stay unreviewed. Record the
-     founder's word with `review_receipt.py waive --reason "founder: ship at review round N" -- <files>`, and take
-     the `.finish-reviewed` stamp's REVIEWED_SHA from the last reviewed snapshot, never from the STOP snapshot
-     (for a spec review, the spec keeps its last stamp);
-   - **stop** the work.
+     reviewed, never the abandoned one (`tally` refuses it); with no reviewed round yet, leave `--after` out.
+     M lives only in this conversation: after a new session, or a compaction that lost it, the next STOP asks again;
+   - **ship as is** with known limitations: the edits since the last reviewed round stay unreviewed, and no further
+     fix, findings question, re-review or `write` runs. Instead:
+     - record the founder's word for every file this review covers (all the files of this work, not only the fix
+       round's): `python3 scripts/review_receipt.py waive --reason "founder: ship as is at review round N" -- <files>`.
+       The waiver stands in for the Step 6b receipt;
+     - write the `.finish-reviewed` stamp (Step 6, `/dev` 9.5a, `/fix` 1a) with the STOP snapshot's printed
+       REVIEWED_SHA, `clean` false, and `"waived":"founder at round N"` as its last field, so it never reads as a
+       full review;
+     - for a spec review there is no waiver: the spec keeps whatever stamp it has, and this answer is the founder
+       instruction that lets `/dev` and `/fix` skip their step 0.5 spec re-review in this session;
+   - **stop** the work: no stamp, receipt or status change; name it in the Handoff line.
 
 An unattended batch stops this item and moves to the next one. Criteria subagents are not counted. A
 `review round count unavailable (...)` line means counting failed: go on, and report the line.
