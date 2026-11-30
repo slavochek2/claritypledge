@@ -191,6 +191,7 @@ check "continued-to 20: stdout is the path alone" stdout_is_path
 # 10. Malformed snapshots are skipped; the command result does not change.
 newrepo r10; cd "$work/r10"
 snap -- src/a.ts
+age_ts "$(cat "$OUT")" 2026-11-27T00:00:00Z  # the clock below is 2026-11-28; no snapshot may be in its future
 store="$work/r10/.git/.review-snapshots"
 printf '{"ts": "2026-11-28T00:00:00Z", "gro' > "$store/torn.json"
 printf '{"ts":"2026-11-28T00:00:00Z","groups":[]}' > "$store/wrongtype.json"
@@ -211,6 +212,7 @@ aabs="$work/r10b/src/a.ts"
 printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":{"k":["%s"]}}}' "$aabs" > "$store/nofp.json"
 REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
 check "no fingerprint: the entry is not counted" err_has "$(round_line 1)"
+age_ts "$(cat "$OUT")" 2026-11-27T00:00:00Z
 printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":{"k":["%s"],"j":["%s","h"]}}}' "$aabs" "$aabs" > "$store/mixed.json"
 REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
 check "no fingerprint: a valid entry beside a bad one still counts" err_has "$(round_line 3)"
@@ -299,6 +301,57 @@ CLAUDE_CODE_SESSION_ID=sess-x snap -- ry/src/a.ts
 check "cross-repo: the round stored in the other repo counts" err_has "$(round_line 2)"
 CLAUDE_CODE_SESSION_ID=sess-x snap -- ry/src/a.ts
 check "cross-repo: and again" err_has "$(round_line 3)"
+
+# 12e. Transitive cross-repo chain: 8 rounds on A/x, one on {A/x,B/x}, then {B/x} alone is round 10.
+newrepo rta; newrepo rtb; cd "$work"
+for i in 1 2 3 4 5 6 7 8; do CLAUDE_CODE_SESSION_ID=sess-t snap -- rta/src/a.ts; done
+CLAUDE_CODE_SESSION_ID=sess-t snap -- rta/src/a.ts rtb/src/a.ts
+CLAUDE_CODE_SESSION_ID=sess-t snap -- rtb/src/a.ts
+check "transitive: the chain through the other repo's index counts (round 10)" err_has "$(round_line 10)"
+check "transitive: STOP at round 10" err_has "$(stop_line 10)"
+
+# 12f. A corrupt session index loses nothing the local store establishes.
+newrepo rci; cd "$work/rci"
+for i in 1 2 3 4 5 6 7 8 9; do CLAUDE_CODE_SESSION_ID=sess-c snap -- src/a.ts; done
+printf '\377\n' >> "$work/rci/.git/.review-snapshots/sessions/sess-c.txt"
+CLAUDE_CODE_SESSION_ID=sess-c snap -- src/a.ts
+check "corrupt index: round 10 still counted" err_has "$(round_line 10)"
+check "corrupt index: STOP still printed" err_has "$(stop_line 10)"
+check "corrupt index: no unavailable line" err_lacks "unavailable"
+check "corrupt index: exit 0" rc_is 0
+
+# 12g. An entry counts only when both its path and its fingerprint are strings.
+newrepo rnull; cd "$work/rnull"
+store="$work/rnull/.git/.review-snapshots"
+mkdir -p "$store"
+printf '{"ts":"2026-11-28T00:00:00Z","groups":{"x":{"k":["%s",null]}}}' "$work/rnull/src/a.ts" > "$store/nullfp.json"
+REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
+check "null fingerprint: not counted" err_has "$(round_line 1)"
+
+# 12h. A snapshot more than an hour in the clock's future is skipped; half an hour still counts.
+newrepo rfut; cd "$work/rfut"
+store="$work/rfut/.git/.review-snapshots"
+mkdir -p "$store"
+printf '{"ts":"2026-11-28T02:00:00Z","groups":{"x":{"k":["%s","h"]}}}' "$work/rfut/src/a.ts" > "$store/future.json"
+REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
+check "future-dated: 2 hours ahead is skipped" err_has "$(round_line 1)"
+age_ts "$(cat "$OUT")" 2026-11-27T00:00:00Z
+printf '{"ts":"2026-11-28T00:30:00Z","groups":{"x":{"k":["%s","h"]}}}' "$work/rfut/src/a.ts" > "$store/skew.json"
+REVIEW_RECEIPT_NOW=2026-11-28T00:00:00Z snap -- src/a.ts
+check "future-dated: 30 minutes ahead (skew) counts" err_has "$(round_line 3)"
+
+# 12i. Usage errors write no snapshot.
+newrepo ru; cd "$work/ru"
+nsnaps() { find "$work/ru/.git/.review-snapshots" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
+for bad in "--continued-too 20 -- src/a.ts" "--continued-to=20 -- src/a.ts" "src/b.ts -- src/a.ts" "--continued-to 10 -- src/a.ts" "--continued-to 3 -- src/a.ts" "--continued-to 10 src/a.ts"; do
+  # shellcheck disable=SC2086
+  snap $bad
+  check "usage error ($bad): exit 2" rc_is 2
+  check "usage error ($bad): usage line" err_has "$usage_line"
+done
+check "usage errors: no snapshot written" [ "$(nsnaps)" = "0" ]
+snap --continued-to 11 -- src/a.ts
+check "continued-to 11 is accepted" rc_is 0
 
 # 13. A closed or broken stderr leaves the path on stdout and exit 0.
 newrepo r13; cd "$work/r13"

@@ -242,6 +242,7 @@ def _deleted_tracked(path):
 
 ROUND_WINDOW_DAYS = 7
 STOP_ROUND = 10
+FUTURE_SKEW_SECONDS = 3600  # a snapshot dated further ahead than this is clock skew, not a round
 CLOCK_ENV = "REVIEW_RECEIPT_NOW"  # test-only clock for the 7-day count window; never stored
 
 
@@ -296,7 +297,8 @@ def _snapshot_identities(body, dircache):
         if not isinstance(m, dict):
             continue
         for v in m.values():
-            if isinstance(v, (list, tuple)) and len(v) == 2 and isinstance(v[0], str):
+            if (isinstance(v, (list, tuple)) and len(v) == 2
+                    and isinstance(v[0], str) and isinstance(v[1], str)):
                 out.add(_file_identity(v[0], dircache))
     return out
 
@@ -312,8 +314,9 @@ def _count_rounds(groups, new_name, now, session=None):
     mine = {_file_identity(v[0], dircache) for m in groups.values() for v in m.values()}
     cutoff = now - ROUND_WINDOW_DAYS * 86400
     mtime_floor = time.time() - (ROUND_WINDOW_DAYS + 1) * 86400  # slack: ts, not mtime, decides
+    future_limit = now + FUTURE_SKEW_SECONDS
     seen = {new_name}
-    store_paths, index_paths = [], []
+    store_paths = []
     for rf in groups:
         store = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR)
         if not os.path.isdir(store):
@@ -323,36 +326,23 @@ def _count_rounds(groups, new_name, now, session=None):
                 continue
             seen.add(name)
             store_paths.append(os.path.join(store, name))
-    if session:
-        for rf in groups:
-            idx = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR, _safe_id(session) + ".txt")
-            try:
-                with open(idx) as f:
-                    lines = f.read().splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                line = line.strip()
-                name = os.path.basename(line)
-                if not line or name in seen:
-                    continue
-                seen.add(name)
-                index_paths.append(line)
 
-    def load(p):  # (session, identities) of an in-window snapshot, else None
+    def load(p):  # (session, identities, repos) of an in-window snapshot, else None
         try:
             if not os.path.isfile(p) or os.path.getmtime(p) < mtime_floor:
                 return None
             body = _load_snapshot(p)
             ts = calendar.timegm(time.strptime(body["ts"], "%Y-%m-%dT%H:%M:%SZ"))
-            if ts < cutoff:
+            if ts < cutoff or ts > future_limit:
                 return None
-            return body.get("session"), _snapshot_identities(body, dircache)
+            repos = [k for k in body["groups"] if isinstance(k, str)]
+            return body.get("session"), _snapshot_identities(body, dircache), repos
         except Exception:
             return None
 
     direct = 1
     pending = []
+    queue = list(groups) if session else []  # receipts files whose repo's session index is still to read
     for p in store_paths:
         r = load(p)
         if r is None:
@@ -361,10 +351,29 @@ def _count_rounds(groups, new_name, now, session=None):
             direct += 1
         if session and r[0] == session:
             pending.append(r[1])
-    for p in index_paths:
-        r = load(p)
-        if r is not None and session and r[0] == session:
-            pending.append(r[1])
+            queue.extend(r[2])
+    done = set()
+    while queue:  # each index once; a same-session snapshot adds the repos it names
+        rf = queue.pop()
+        idx = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR, _safe_id(session) + ".txt")
+        if idx in done:
+            continue
+        done.add(idx)
+        try:
+            with open(idx) as f:
+                lines = f.read().splitlines()
+        except Exception:  # unreadable or corrupt: skip this index only
+            continue
+        for line in lines:
+            line = line.strip()
+            name = os.path.basename(line)
+            if not line or name in seen:
+                continue
+            seen.add(name)
+            r = load(line)
+            if r is not None and r[0] == session:
+                pending.append(r[1])
+                queue.extend(r[2])
     chain, comp, changed = 1, set(mine), True
     while changed:
         changed, rest = False, []
@@ -403,12 +412,18 @@ def cmd_snapshot(argv):
             except (IndexError, ValueError):
                 _warn(usage)
                 return 2
+            if continued_to <= STOP_ROUND:  # such an M can never hold a stop
+                _warn(usage)
+                return 2
             i += 2
         else:
             bare.append(head[i])
             i += 1
     if "--" not in argv:
         files = bare
+    elif bare:  # anything before -- other than --continued-to M is a mistake
+        _warn(usage)
+        return 2
     if not files:
         _warn(usage)
         return 2
