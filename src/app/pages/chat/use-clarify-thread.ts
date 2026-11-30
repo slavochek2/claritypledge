@@ -63,9 +63,9 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     }
   }, [threadRootId]);
   // a read made outside the poll (an event, the tab shown, Retry) that worked brings a backed-off or stopped poll back to every 3 s
-  const recoveredRef = useRef<(readWorked: boolean) => void>(() => undefined);
+  const recoveredRef = useRef<() => void>(() => undefined);
   const reload = useCallback(async () => {
-    if ((await read()) === 'ok') recoveredRef.current(true);
+    if ((await read()) === 'ok') recoveredRef.current();
   }, [read]);
 
   // Event-driven reads wait while the tab is hidden and catch up once when it is shown again.
@@ -108,7 +108,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     // one past the newest request issued so far: every read already in flight is older, and is dropped
     applied.current = issued.current + 1;
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
-    recoveredRef.current(false); // the server just answered (it queued the draft): a poll stopped by failed reads starts again; nothing was read
+    recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
   }, []);
 
   return { drafts, loaded, failed, reload: reloadIfVisible, markQueued };

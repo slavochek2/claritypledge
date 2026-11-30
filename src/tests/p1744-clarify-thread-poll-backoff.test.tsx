@@ -255,7 +255,7 @@ describe('P1744 controls: what already worked keeps working', () => {
 });
 
 describe('P1744 review round 2: a poll read never overlaps, and a dropped answer counts neither way', () => {
-  it('an event read that works while a backed-off poll read hangs cancels that request before the poll reads again 3 s later', async () => {
+  it('an event read that works while a backed-off poll read hangs leaves that request to its deadline; its late failure counts neither way and the poll reads 3 s after it', async () => {
     await mountQueued(() => Promise.reject(new Error('down')));
     await advance(6_000); // failed at 3 and 6 s: 2 in a row, the next poll read is due at 12 s
     let hung: AbortSignal | undefined;
@@ -266,11 +266,15 @@ describe('P1744 review round 2: a poll read never overlaps, and a dropped answer
     svc.getClarifyThread.mockResolvedValueOnce([draft('queued')]); // an event read at 12 s answers
     await act(async () => { touchClarifyThread('root-1'); });
     await advance(0);
-    expect(hung?.aborted).toBe(true); // cancelled before any new poll read starts
+    // never cancelled by the recovery: a poll read in flight may be newer than the read that worked (a show's catch-up), so it is left to finish
+    expect(hung?.aborted).toBe(false);
     svc.getClarifyThread.mockImplementation(() => { at.push(Date.now()); return Promise.resolve([draft('queued')]); });
     const t0 = Date.now();
+    await advance(10_000); // the hung read's deadline: cancelled, and its failure is older than the event read, so it counts neither way
+    expect(hung?.aborted).toBe(true);
+    expect(at).toEqual([]);
     await advance(3_000);
-    expect(at.map((t) => t - t0)).toEqual([3_000]);
+    expect(at.map((t) => t - t0)).toEqual([13_000]); // one poll read, 3 s after (no backoff: no failure was counted)
   });
 
   it('unmounting while a poll read is open cancels its request', async () => {
@@ -459,7 +463,7 @@ describe('P1744 review round 3: cancelled and stale answers, one read per show, 
     expect(svc.getClarifyThread.mock.calls.map((c) => c[0])).toEqual(['root-1', 'root-2']);
   });
 
-  it('a read that works after a show armed the poll\'s read, before that read starts, replaces it: the poll waits 3 s', async () => {
+  it('a read that works after a show armed the poll\'s read, before that read starts, does not cancel it: the poll still reads at once', async () => {
     const hook = await mountQueued(() => Promise.reject(new Error('down')));
     await advance(10 * MIN);
     expect(calls()).toBe(6); // stopped
@@ -469,9 +473,9 @@ describe('P1744 review round 3: cancelled and stale answers, one read per show, 
     await act(async () => { await hook.result.current.reload(); }); // Retry answers before the armed read has started
     expect(calls()).toBe(7);
     await advance(0);
-    expect(calls()).toBe(7);
+    expect(calls()).toBe(8); // the armed read still runs: the read that worked may have been sent before the show
     await advance(3_000);
-    expect(calls()).toBe(8);
+    expect(calls()).toBe(9);
   });
 
   it('a reload asked for while the tab is hidden (a publish that answered after the hide) makes no request until the show, then one', async () => {
@@ -517,16 +521,59 @@ describe('P1744 review round 3: cancelled and stale answers, one read per show, 
     expect(calls()).toBe(8);
   });
 
-  it('on a healthy poll, a read that works after a show armed the poll\'s read replaces it: the poll waits 3 s', async () => {
+  it('a read sent before a hide that answers after the show does not cancel the show\'s catch-up (a thread touched while hidden is read)', async () => {
     const hook = await mountQueued(() => Promise.resolve([draft('queued')]));
+    const stale = deferred<ClarifyDraft[]>();
+    svc.getClarifyThread.mockImplementationOnce(() => stale.promise);
+    const pending = act(async () => { await hook.result.current.reload(); }); // a visible reload, still unanswered
     await act(async () => { setVisible('hidden'); });
-    await advance(3_000); // the tick falls hidden: no request, a read is owed to the show
-    expect(calls()).toBe(1);
-    await act(async () => { setVisible('visible'); }); // arms the poll's read at once
-    await act(async () => { await hook.result.current.reload(); }); // a read that works before the armed read starts
+    await advance(3_000); // the poll's tick falls hidden: no request, a read is owed to the show
     expect(calls()).toBe(2);
+    await act(async () => { touchClarifyThread('root-1'); }); // the thread changes while hidden: no request
+    expect(calls()).toBe(2);
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { setVisible('visible'); }); // the poll arms its catch-up read
+    stale.resolve([draft('queued')]); // the old snapshot answers now, and works
+    await pending;
     await advance(0);
-    expect(calls()).toBe(2);
+    expect(calls()).toBe(3); // the catch-up still reads, so the touch is seen
+    await advance(0);
+    expect(calls()).toBe(3);
+  });
+
+  it('Try again answered while hidden on a stopped poll: no request while hidden, and the show reads at once', async () => {
+    const hook = await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(10 * MIN);
+    expect(calls()).toBe(6); // stopped
+    await act(async () => { setVisible('hidden'); });
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { hook.result.current.markQueued('d1'); });
+    await advance(1_000); // shown before a 3 s timer would have fired
+    expect(calls()).toBe(6);
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(7); // at once, not 3 s after the show
+    await advance(2_999);
+    expect(calls()).toBe(7);
+    await advance(1);
+    expect(calls()).toBe(8);
+  });
+
+  it('Try again answered while hidden on a thread whose drafts had all failed (no poll): the show reads at once', async () => {
+    svc.getClarifyThread.mockResolvedValueOnce([draft('failed')]);
+    const hook = renderHook(({ root }: { root: string }) => useClarifyThread(root), { initialProps: { root: 'root-1' } });
+    await advance(0);
+    expect(calls()).toBe(1);
+    await advance(MIN);
+    expect(calls()).toBe(1); // nothing working: no poll
+    await act(async () => { setVisible('hidden'); });
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { hook.result.current.markQueued('d1'); }); // the draft is queued again: the poll turns on while hidden
+    await advance(1_000); // shown before a 3 s timer would have fired
+    expect(calls()).toBe(1); // no request while hidden
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(2); // at once
     await advance(3_000);
     expect(calls()).toBe(3);
   });
