@@ -63,7 +63,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // that has not answered in POLL_READ_DEADLINE_MS is 'failed', and the poll then cancels its request; a late answer is dropped.
   const read = useCallback(async (signal?: AbortSignal): Promise<PollResult> => {
     if (!threadRootId) return 'ignored';
-    const seq = ++issued.current; // at most one number per read (none without a thread), taken before the first await: onShown reads it right after calling read()
+    const seq = ++issued.current; // exactly one number per read with a thread (none without one), taken before the first await: onShown reads it right after calling read()
     const dropped = () => !alive.current || currentRoot.current !== threadRootId || seq < applied.current;
     try {
       const asked = signal ? getClarifyThread(threadRootId, signal) : getClarifyThread(threadRootId);
