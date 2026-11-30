@@ -10,7 +10,6 @@ let loadedRuntime: CallRuntime | null = null;
 let loadingRuntime: Promise<CallRuntime> | null = null;
 /** A load on this page has failed. From then on a join asks for its (metered) pass only once the engine is in hand. */
 let loadFailed = false;
-let warmScheduled = false;
 
 /** Fetches the engine chunk once per page. A failed fetch (offline, or a tab older than the deploy) is forgotten, so
  *  the next join tries again. */
@@ -56,19 +55,8 @@ export async function releaseLateAny(s: Session): Promise<void> {
   return releaseAny(s);
 }
 
-/** Starts the engine download when the browser is idle, once per page, for a signed-in person who may call. A failed
- *  download (a tab older than the deploy, or offline) is then known before any join, so no pass is spent on it. */
-export function warmCallRuntime(): void {
-  if (warmScheduled || loadedRuntime) return;
-  warmScheduled = true;
-  const start = () => void loadCallRuntime().catch(() => undefined);
-  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) window.requestIdleCallback(start, { timeout: 10_000 });
-  else setTimeout(start, 2_000);
-}
-
 /**
- * The pass and the engine for one join. Normally the pass is asked for at once, alongside the download (warmCallRuntime
- * has usually finished it already), a refused pass is returned without waiting for the engine, and an engine that
+ * The pass and the engine for one join. Normally the pass is asked for at once, alongside the download, a refused pass is returned without waiting for the engine, and an engine that
  * failed turns a granted pass into `failed`, so the join opens nothing. Once a load has failed on this page, the pass
  * (metered: the server records it and opens a room) is asked for only after the engine is in hand, and not at all when
  * it fails again or the join went stale meanwhile. A pass request that throws still throws.

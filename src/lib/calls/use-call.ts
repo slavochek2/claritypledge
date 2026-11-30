@@ -38,7 +38,7 @@ import {
   type UseCallOptions,
 } from './call-config';
 
-import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime, warmCallRuntime } from './call-loader';
+import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime } from './call-loader';
 
 export {
   CALL_CAMERA_CONSTRAINTS,
@@ -368,9 +368,8 @@ export function useCall(options: UseCallOptions): UseCall {
     if (session.current === s) setAudioBlocked(!room.canPlaybackAudio);
   }, []);
 
-  // Sign-out leaves the call. Signed in, the engine downloads when the browser is idle (P1749, call-loader.ts).
+  // Sign-out leaves the call.
   useEffect(() => {
-    if (signedIn) warmCallRuntime();
     if (!signedIn && statusRef.current !== 'idle') void end('idle');
   }, [signedIn, end]);
 

@@ -9,7 +9,7 @@
  *    no further (metered) pass is asked for until the engine loads.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
@@ -24,8 +24,8 @@ const read = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8'
 /** Every static `import ... from '<spec>'` / `export ... from '<spec>'` that is not type-only, either quote style. */
 function valueImports(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/^\s*(import|export)\s+(?!type\s)([^;]*?)\s+from\s+['"]([^'"]+)['"]/gms)) out.push(m[3] ?? '');
-  for (const m of src.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm)) out.push(m[1] ?? '');
+  for (const m of src.matchAll(/^\s*(import|export)(?!\s+type\s)\s*([^;]*?)\s*from\s*['"]([^'"]+)['"]/gms)) out.push(m[3] ?? '');
+  for (const m of src.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)) out.push(m[1] ?? '');
   return out;
 }
 
@@ -46,7 +46,7 @@ function shellCandidates(dir = resolve(__dirname, '..')): string[] {
       if (e.name !== 'tests' && e.name !== 'node_modules') out.push(...shellCandidates(p));
     } else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
       const base = e.name.replace(/\.tsx?$/, '');
-      if (!(p.includes(`${'lib'}/calls/`) && ENGINE_MODULES.includes(base))) out.push(p);
+      if (!(p.split(sep).join('/').endsWith(`lib/calls/${e.name}`) && ENGINE_MODULES.includes(base))) out.push(p);
     }
   }
   return out;
@@ -63,6 +63,7 @@ describe('P1749: the engine stays out of the app shell', () => {
   it('the matcher catches a value import (control)', () => {
     expect(valueImports("import { Room } from 'livekit-client';\nimport type { X } from './call-engine';")).toEqual(['livekit-client']);
     expect(valueImports('export * from "./call-join";')).toEqual(['./call-join']);
+    expect(valueImports("import{Room}from'livekit-client';")).toEqual(['livekit-client']);
     expect(['@/lib/calls/call-session', '../lib/calls/call-engine', 'livekit-client'].every(engineBound)).toBe(true);
     expect(['./call-config', '@/lib/calls/call-loader', './call-pass'].some(engineBound)).toBe(false);
   });
@@ -76,7 +77,7 @@ describe('P1749: the engine stays out of the app shell', () => {
 describe('P1749: a failed engine download', () => {
   const PASS = { ok: true, pass: { token: 'tkn', url: 'wss://engine.example' } };
 
-  it('ends the join as failed and never opens the microphone', async () => {
+  it('ends the join as failed without opening the microphone; after that, a join spends no pass while it still fails', async () => {
     const requestPass = vi.fn().mockResolvedValue(PASS);
     const acquireMic = vi.fn();
     const { result } = renderHook(() => useCall({ signedIn: true, requestPass, acquireMic }));
@@ -86,13 +87,9 @@ describe('P1749: a failed engine download', () => {
     expect(acquireMic).not.toHaveBeenCalled();
     expect(result.current.status).toBe('failed');
     expect(result.current.failure).toBe('failed');
-  });
 
-  it('after a failed load, a join spends no pass while the engine still cannot load', async () => {
-    // Runs after the test above in this file, so a load has already failed on this "page".
-    const requestPass = vi.fn().mockResolvedValue(PASS);
-    const acquireMic = vi.fn();
-    const { result } = renderHook(() => useCall({ signedIn: true, requestPass, acquireMic }));
+    // The first failure on this page is now known: the next join asks for no (metered) pass until the engine loads.
+    requestPass.mockClear();
     await act(async () => {
       await result.current.join('conv-1');
     });
