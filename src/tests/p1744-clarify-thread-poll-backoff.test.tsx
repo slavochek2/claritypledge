@@ -525,16 +525,16 @@ describe('P1744 review round 3: cancelled and stale answers, one read per show, 
     const hook = await mountQueued(() => Promise.resolve([draft('queued')]));
     const stale = deferred<ClarifyDraft[]>();
     svc.getClarifyThread.mockImplementationOnce(() => stale.promise);
-    const pending = act(async () => { await hook.result.current.reload(); }); // a visible reload, still unanswered
+    let pending!: Promise<void>;
+    await act(async () => { pending = hook.result.current.reload(); }); // a visible reload, still unanswered
     await act(async () => { setVisible('hidden'); });
     await advance(3_000); // the poll's tick falls hidden: no request, a read is owed to the show
     expect(calls()).toBe(2);
     await act(async () => { touchClarifyThread('root-1'); }); // the thread changes while hidden: no request
     expect(calls()).toBe(2);
     svc.getClarifyThread.mockResolvedValue([draft('queued')]);
-    await act(async () => { setVisible('visible'); }); // the poll arms its catch-up read
-    stale.resolve([draft('queued')]); // the old snapshot answers now, and works
-    await pending;
+    await act(async () => { setVisible('visible'); }); // the catch-up read
+    await act(async () => { stale.resolve([draft('queued')]); await pending; }); // the old snapshot answers now, and works
     await advance(0);
     expect(calls()).toBe(3); // the catch-up still reads, so the touch is seen
     await advance(0);
@@ -637,5 +637,50 @@ describe('P1744: getClarifyThread sends the cancel signal with the request', () 
   it('a cancelled request (the client answers with an error, it does not throw) rejects, so the read counts it', async () => {
     sb.rpc.mockReturnValueOnce(builder({ data: null, error: { message: 'AbortError: signal is aborted' } }));
     await expect(realGetClarifyThread('r1', new AbortController().signal)).rejects.toThrow('get_clarify_thread failed');
+  });
+});
+
+describe('P1744 review round 7: the catch-up for a touch made while hidden is the thread\'s own read, and a stop is kept', () => {
+  it('a read sent before a hide that answers after the show with every draft finished does not lose the catch-up for a touch made while hidden', async () => {
+    const hook = await mountQueued(() => Promise.resolve([draft('queued')]));
+    const stale = deferred<ClarifyDraft[]>();
+    svc.getClarifyThread.mockImplementationOnce(() => stale.promise);
+    let pending!: Promise<void>;
+    await act(async () => { pending = hook.result.current.reload(); }); // a visible reload, still unanswered
+    await act(async () => { setVisible('hidden'); });
+    await advance(3_000); // the poll's tick falls hidden: a read is owed to the show
+    await act(async () => { touchClarifyThread('root-1'); }); // the thread changes while hidden: no request
+    expect(calls()).toBe(2);
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]); // the touch: a new run is queued
+    await act(async () => { setVisible('visible'); });
+    await act(async () => { stale.resolve([draft('done')]); await pending; }); // the old snapshot: every draft finished, which ends the poll
+    await advance(0);
+    expect(calls()).toBe(3); // the catch-up was still read
+    expect(hook.result.current.drafts[0]?.state).toBe('queued');
+    await advance(3_000);
+    expect(calls()).toBe(4); // and the poll runs for the new run
+  });
+
+  it('a poll stopped by failed reads stays stopped when its options change', async () => {
+    const read = vi.fn(async (): Promise<PollResult> => 'failed');
+    const { rerender } = renderHook(({ ms }: { ms: number }) => useBackoffPoll(true, read, { ...POLL_OPTS, intervalMs: ms }), { initialProps: { ms: 3_000 } });
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5); // stopped
+    rerender({ ms: 4_000 });
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it('after a stop, each tab show reads once and no more: 10 shows, 10 reads', async () => {
+    await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(10 * MIN);
+    expect(calls()).toBe(6); // stopped
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => { setVisible('hidden'); });
+      await advance(1_000);
+      await act(async () => { setVisible('visible'); });
+      await advance(MIN);
+    }
+    expect(calls()).toBe(16);
   });
 });

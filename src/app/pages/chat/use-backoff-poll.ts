@@ -27,14 +27,14 @@ export function backoffDelay(failures: number, { intervalMs, capMs }: Pick<Backo
 /**
  * `read` never rejects, bounds its own wait, and sends its request with `signal`. The poll aborts that signal once the read is over (cancelling
  * a request that hung past its deadline) and when the poll stops or restarts, so no poll request outlives its turn.
- * `onShown(pollReads)` runs on every tab show from the poll's one visibility listener: `pollReads` says the poll is reading at once, so a
- * caller with its own catch-up read on show skips it (one read per show).
+ * `onShown()` runs on every tab show from the poll's one visibility listener, before the poll reads. It returns true when the caller made its
+ * own catch-up read for this show; the poll then drops its own show read and keeps its rhythm (one read per show).
  */
 export function useBackoffPoll(
   enabled: boolean,
   read: (signal: AbortSignal) => Promise<PollResult>,
   opts: BackoffPollOptions,
-  onShown?: (pollReads: boolean) => void,
+  onShown?: () => boolean,
 ): { recovered: () => void } {
   const { intervalMs, capMs, maxFailures } = opts;
   const failures = useRef(0);
@@ -43,7 +43,7 @@ export function useBackoffPoll(
   const now = useRef(false); // a show armed a read at once; true until that read starts
   // the running chain's own scheduling, so a show or a recovery reschedules it directly instead of through a React restart (whose cleanup
   // could land after its timer had already fired). null while the poll is off.
-  const chain = useRef<{ show: () => void; recovered: () => void } | null>(null);
+  const chain = useRef<{ show: () => void; resume: () => void; recovered: () => void } | null>(null);
 
   // another source (a new thread) starts with no failures behind it and owes no show read (it does its own first read); declared first, so
   // it runs before the chain below starts
@@ -105,9 +105,21 @@ export function useBackoffPoll(
         waiting.current = null;
         schedule(intervalMs);
       },
+      // the caller read for this show itself, a read sent after the show: the poll drops the show read it owed or armed and goes back to its
+      // rhythm. A stopped poll stays stopped; that read restarts it if it works (recovered)
+      resume: () => {
+        if (waiting.current === 'failed' || (!now.current && waiting.current !== 'hidden')) return;
+        now.current = false;
+        waiting.current = null;
+        schedule(failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs);
+      },
     };
     chain.current = control;
-    schedule(now.current ? 0 : failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs);
+    // a show's read still owed is made at once; a poll stopped by failed reads stays stopped across a restart (new options); otherwise the
+    // next read falls due as the failures say
+    if (now.current) schedule(0);
+    else if (failures.current >= maxFailures) waiting.current = 'failed';
+    else schedule(failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs);
     return () => {
       stopped = true;
       if (chain.current === control) chain.current = null;
@@ -119,11 +131,10 @@ export function useBackoffPoll(
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'hidden') return;
-      // the poll reads at once when it owes the show a read, or when an earlier show already armed that read and it has not started yet
-      const owed = waiting.current !== null;
-      const pollReads = owed || now.current;
-      if (owed) chain.current?.show();
-      onShown?.(pollReads);
+      // The caller reads first when it owes a catch-up (an event missed while hidden). Its read is sent now, after the show, so it stands in
+      // for the poll's; a poll read could be cancelled before it starts (a stale answer ends the poll), so the catch-up is never left to it.
+      if (onShown?.()) chain.current?.resume();
+      else if (waiting.current !== null) chain.current?.show();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);

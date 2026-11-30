@@ -90,11 +90,12 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     }
     await reload();
   }, [reload]);
-  // the catch-up read on show; skipped when the poll is reading at once anyway (one read per show)
-  const onShown = useCallback((pollReads: boolean) => {
-    if (!missed.current) return;
+  // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own
+  const onShown = useCallback(() => {
+    if (!missed.current) return false;
     missed.current = false;
-    if (!pollReads) void reload();
+    void reload();
+    return true;
   }, [reload]);
   useEffect(() => onClarifyRunEnded(() => void reloadIfVisible()), [reloadIfVisible]);
   useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) void reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
