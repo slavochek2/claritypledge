@@ -55,9 +55,11 @@ export function HikeStatsStrip({ details }: { details: unknown }) {
   }
   // Difficulty sits on the line under the title (like AllTrails' "Hard · place"), not here.
   if (items.length === 0) return null;
+  const hasPair = Boolean(options) || /\S\s+or\s+\S/i.test(stats.walkTimeText ?? '');
 
   return (
-    <dl data-testid="hike-stats" className="grid grid-cols-4 gap-x-3 mb-5 sm:flex sm:gap-x-10">
+    // A "9 or 14" pair is too wide for a quarter of a phone row: wrap to 2 × 2 below sm.
+    <dl data-testid="hike-stats" className={`grid ${hasPair ? 'grid-cols-2 gap-y-4' : 'grid-cols-4'} gap-x-3 mb-5 sm:flex sm:gap-x-10`}>
       {items.map(({ key, label, value }) => (
         <div key={key} className="min-w-0 flex flex-col-reverse" data-stat={key}>
           <dt className="text-xs text-muted-foreground whitespace-nowrap">{label}</dt>
