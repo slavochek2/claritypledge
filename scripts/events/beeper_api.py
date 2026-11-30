@@ -51,7 +51,8 @@ def _child_env():
 
 def call(path, method="GET", body=None, file=None):
     """Return (http_status, parsed_json_or_None). Status 0 means no usable response."""
-    args = ["curl", "-s", "--fail-with-body", "--max-time", "60", "-K", "-", "-w", "\n%{http_code}", "-X", method]
+    args = ["curl", "-q", "-s", "--fail-with-body",  # -q: ignore ~/.curlrc, whose `retry` would resend a POST that already landed
+            "--retry", "0", "--max-time", "60", "-K", "-", "-w", "\n%{http_code}", "-X", method]
     tmp = None
     if body is not None:
         tmp = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)

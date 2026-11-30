@@ -66,7 +66,7 @@ def squash(s):
 
 
 def stamp_ok(ts, since):
-    """True only for a parseable timestamp at or after `since` minus 15 seconds of clock skew.
+    """True only for a parseable timestamp at or after `since` minus 5 seconds of clock skew.
     An old message that reappears after a reconnect must never confirm a new send."""
     try:
         t = datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
@@ -74,7 +74,7 @@ def stamp_ok(ts, since):
         return False
     if t.tzinfo is None:
         t = t.replace(tzinfo=datetime.timezone.utc)  # a naive stamp must not crash the comparison
-    return t >= since - datetime.timedelta(seconds=15)
+    return t >= since - datetime.timedelta(seconds=5)
 
 
 KNOWN_STATUS = {"sent", "unconfirmed", "failed", "verify_needed"}
@@ -346,7 +346,7 @@ def main():
                             skip[norm(key)] = status
                 print(f"{g['name']}: {status}" + ("  (read the chat before any retry)" if status == "unconfirmed" else ""))
             failures += row["status"] != "sent"
-            held = [r for r in state["groups"] if norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest
+            held = [r for r in state["groups"] if r is not row and norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest
                     and r["status"] in ("sent", "unconfirmed")]
             if held and row["status"] not in ("sent", "unconfirmed"):
                 pass  # a refusal must never erase the record of a post that may have landed
