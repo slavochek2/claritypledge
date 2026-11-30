@@ -112,11 +112,14 @@ Replace the `setInterval` with a chain of `setTimeout` calls, where each one sta
 - On success, the next read comes after the interval (3 s).
 - On failure, the wait is `interval × 2^(failures−1)`, capped, then stretched by up to half again. That is the same factor as `use-canvas-thread.ts:158`, which was checked by command.
 - After 5 consecutive failures the poll stops. `recovered()` (called by a read made elsewhere that worked, and by `markQueued`) or the tab shown again restarts it. A tab-shown restart reads at once.
-- A poll read gets a 10 s `withDeadline` **and** an `AbortController` that cancels the request when the read fails, so a hung request never stays open beside the next one. `getClarifyThread` takes an optional `signal`. An answer that arrives after cancellation is dropped, and the next read brings the state (Gemini #2 / GLM #3).
+- A poll read gets a 10 s `withDeadline`, and the poll owns its request's `AbortSignal` (`getClarifyThread` takes an optional `signal`). The poll aborts it once the read is over, which cancels a request that hung past its deadline, and in the effect's cleanup. So a restart (`recovered()`, Try again), a stop, a thread change or an unmount never leaves a poll request open beside the next one. An answer that arrives after cancellation is dropped, and the next read brings the state (Gemini #2 / GLM #3).
+- A read returns `'ok' | 'failed' | 'ignored'`. `'ignored'` covers an answer that is not news: an older read than one already applied, a thread the pane has left, an unmounted hook, or a request the poll cancelled. It counts neither way, and only an `'ok'` read made elsewhere calls `recovered()` (code review round 2).
+- The poll has the only `visibilitychange` listener. On a tab show it tells the thread hook whether it is reading at once (`onShown(pollReads)`), and the hook's catch-up read for an event missed while hidden runs only when it is not. That keeps it to one read per show.
+- Turning the poll off (no draft queued or running) forgets its failures and any read it owed a tab show, so the next poll starts fresh.
 - The effect's cleanup sets a per-run `stopped` flag that is checked after the await, so a read settling after unmount, a thread change or a StrictMode re-run never schedules a second chain.
 - Changing the thread (a new `read`) resets the failure count.
 - **Not in scope:** the first read and event-driven reads keep no deadline. Each is one request per event, never repeated, so they cannot stack. A hung first read leaves the skeleton up, as it does today (Gemini #10).
-- Fake-timer unit tests pin the read counts for failing and hanging reads, jitter, the cap, StrictMode, a thread change, Try again, and a tab hidden mid-backoff.
+- Fake-timer unit tests pin the read counts for failing and hanging reads, jitter, the cap, StrictMode, a thread change, Try again, and a tab hidden mid-backoff. Round 2 adds: a restart cancels the open request, an unmount cancels it, a late answer for a left thread does not reset the new thread's backoff, a late answer after a deadline is dropped, Retry through `reload()`, one read per tab show, the poll starting fresh after it is turned off, and `getClarifyThread` sending the signal.
 
 ## Acceptance Criteria
 

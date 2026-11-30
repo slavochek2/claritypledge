@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getClarifyThread, type ClarifyDraft } from '@/app/data/clarify-service';
 import { withDeadline } from '@/lib/with-deadline';
 import { onClarifyRunEnded, onClarifyThreadTouched } from './clarify-run';
-import { useBackoffPoll } from './use-backoff-poll';
+import { useBackoffPoll, type PollResult } from './use-backoff-poll';
 
 // 3 s while it works; after failures 3, 6, 12, 24 s (plus jitter), then stopped until a read works or the tab is shown again
 const POLL = { intervalMs: 3_000, capMs: 30_000, maxFailures: 5 };
@@ -39,27 +39,25 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const issued = useRef(0);
   const applied = useRef(0);
 
-  // true when the read answered, or failed after a newer read had already answered (its failure is not news). A poll read (`deadline`) that has
-  // not answered in POLL_READ_DEADLINE_MS counts as failed and its request is cancelled, so a hung read never stays open beside the next one;
-  // its late answer, if any, is dropped (the next read brings the state)
-  const read = useCallback(async (deadline: boolean): Promise<boolean> => {
-    if (!threadRootId) return false;
+  // 'ok' when the read answered and was applied. 'ignored' when its answer is not news: an older read than one already applied, a thread the
+  // pane has left, an unmounted hook, or a poll read the poll cancelled (it stopped or restarted). A poll read (it carries the poll's `signal`)
+  // that has not answered in POLL_READ_DEADLINE_MS is 'failed', and the poll then cancels its request; a late answer is dropped.
+  const read = useCallback(async (signal?: AbortSignal): Promise<PollResult> => {
+    if (!threadRootId) return 'ignored';
     const seq = ++issued.current;
-    const cancel = deadline ? new AbortController() : null;
+    const dropped = () => !alive.current || currentRoot.current !== threadRootId || seq < applied.current;
     try {
-      const asked = cancel ? getClarifyThread(threadRootId, cancel.signal) : getClarifyThread(threadRootId);
-      const next = await (cancel ? withDeadline(asked, POLL_READ_DEADLINE_MS, 'get_clarify_thread') : asked);
-      if (!alive.current || currentRoot.current !== threadRootId || seq < applied.current) return true;
+      const asked = signal ? getClarifyThread(threadRootId, signal) : getClarifyThread(threadRootId);
+      const next = await (signal ? withDeadline(asked, POLL_READ_DEADLINE_MS, 'get_clarify_thread') : asked);
+      if (dropped()) return 'ignored';
       applied.current = seq;
       setDrafts(next);
       setFailed(false);
-      return true;
+      return 'ok';
     } catch {
-      cancel?.abort();
-      // an older read failing after a newer one succeeded is not news
-      const stale = seq < applied.current;
-      if (!stale && alive.current && currentRoot.current === threadRootId) setFailed(true);
-      return stale;
+      if (signal?.aborted || dropped()) return 'ignored';
+      setFailed(true);
+      return 'failed';
     } finally {
       if (alive.current && currentRoot.current === threadRootId) setLoaded(true);
     }
@@ -67,9 +65,8 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // a read made outside the poll (an event, the tab shown, Retry) that worked brings a backed-off or stopped poll back to every 3 s
   const recoveredRef = useRef<() => void>(() => undefined);
   const reload = useCallback(async () => {
-    if (await read(false)) recoveredRef.current();
+    if ((await read()) === 'ok') recoveredRef.current();
   }, [read]);
-  const pollRead = useCallback(() => read(true), [read]);
 
   useEffect(() => {
     setDrafts([]);
@@ -88,21 +85,18 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     }
     void reload();
   }, [reload]);
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'hidden' || !missed.current) return;
-      missed.current = false;
-      void reload();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+  // the catch-up read on show; skipped when the poll is reading at once anyway (one read per show)
+  const onShown = useCallback((pollReads: boolean) => {
+    if (!missed.current) return;
+    missed.current = false;
+    if (!pollReads) void reload();
   }, [reload]);
   useEffect(() => onClarifyRunEnded(() => reloadIfVisible()), [reloadIfVisible]);
   useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
 
   const working = drafts.some((d) => d.state === 'queued' || d.state === 'running');
-  const { recovered } = useBackoffPoll(working, pollRead, POLL);
-  recoveredRef.current = recovered;
+  const { recovered } = useBackoffPoll(working, read, POLL, onShown);
+  recoveredRef.current = recovered; // stable (useCallback with no deps), so a discarded render cannot leave a wrong one
 
   const markQueued = useCallback((draftId: string) => {
     // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
