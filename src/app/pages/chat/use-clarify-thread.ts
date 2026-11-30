@@ -63,7 +63,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // that has not answered in POLL_READ_DEADLINE_MS is 'failed', and the poll then cancels its request; a late answer is dropped.
   const read = useCallback(async (signal?: AbortSignal): Promise<PollResult> => {
     if (!threadRootId) return 'ignored';
-    const seq = ++issued.current; // must stay before the first await: onShown reads this number right after calling read()
+    const seq = ++issued.current; // exactly one number per read, taken before the first await: onShown reads it right after calling read()
     const dropped = () => !alive.current || currentRoot.current !== threadRootId || seq < applied.current;
     try {
       const asked = signal ? getClarifyThread(threadRootId, signal) : getClarifyThread(threadRootId);
@@ -131,9 +131,9 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     catchUp.current = request;
     const before = issued.current;
     const reading = read(request.signal);
-    // the number read() took (an async function runs up to its first await before returning, and read() takes exactly one there); 0 on any
-    // other count (no thread: none), which no landed read is below, so such a catch-up owes nothing: it fails closed
-    const mine = issued.current === before + 1 ? issued.current : 0;
+    // the number read() took (an async function runs up to its first await before returning); 0 when it took none (no thread), which no
+    // landed read is below, so such a catch-up owes nothing; were read() ever to take more than one, this is the last, which errs toward owing
+    const mine = issued.current > before ? issued.current : 0;
     catchUpSeq.current = mine;
     void reading.then((result) => {
       request.abort();

@@ -1172,7 +1172,7 @@ describe('P1744 review rounds 10 to 15: an invalidated catch-up is cancelled and
       expect(calls()).toBe(5); // counted before any microtask or timer runs: the show issues the catch-up synchronously
     });
     await advance(0);
-    expect(calls()).toBe(5);
+    expect(calls()).toBe(5); // and no further read is scheduled once microtasks and the 0 ms timers run
   });
 });
 
