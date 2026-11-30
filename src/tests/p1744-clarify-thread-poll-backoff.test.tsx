@@ -935,3 +935,88 @@ describe('P1744 review round 9: a stop holds through its owed show read; one cat
   });
 });
 
+describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop with its show read re-owed while hidden holds across a raised threshold', () => {
+  it('an event missed while hidden cancels a catch-up still open, and Try again (markQueued) does too', async () => {
+    svc.getClarifyThread.mockResolvedValue([draft('done')]);
+    const hook = renderHook(() => useClarifyThread('root-1'));
+    await advance(0);
+    let signal: AbortSignal | undefined;
+    svc.getClarifyThread.mockImplementation((_root: string, s?: AbortSignal) => { signal = s; return new Promise(() => undefined); });
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    const first = signal;
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); });
+    expect(first?.aborted).toBe(true);
+    await act(async () => { setVisible('visible'); });
+    const second = signal;
+    expect(second).not.toBe(first);
+    expect(second?.aborted).toBe(false);
+    act(() => { hook.result.current.markQueued('d1'); });
+    expect(second?.aborted).toBe(true);
+  });
+
+  it('a stopped poll whose show read fell hidden, restarted with a raised threshold, reads once on the next show and stops again', async () => {
+    const read = vi.fn(async (): Promise<PollResult> => 'failed');
+    const { rerender } = renderHook(({ max }: { max: number }) => useBackoffPoll(true, read, { ...POLL_OPTS, maxFailures: max }), { initialProps: { max: 5 } });
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); setVisible('hidden'); }); // the armed show read falls hidden
+    await advance(0);
+    expect(read).toHaveBeenCalledTimes(5);
+    rerender({ max: 6 });
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5); // hidden: nothing
+    await act(async () => { setVisible('visible'); });
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(6); // its one owed read, which fails: 6 of 6, stopped
+  });
+
+  it('a stopped poll whose show read fell hidden is stopped again when a catch-up replaces that read', async () => {
+    const read = vi.fn(async (): Promise<PollResult> => 'failed');
+    let owes = false;
+    const onShown = () => { const o = owes; owes = false; return o; };
+    renderHook(() => useBackoffPoll(true, read, POLL_OPTS, onShown));
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); setVisible('hidden'); });
+    await advance(0); // the armed read's tick finds the tab hidden: owed again
+    await act(async () => { owes = true; setVisible('visible'); });
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it('a read that works elsewhere while a stopped poll\'s show read is owed lets the poll run again when a catch-up replaces it', async () => {
+    const read = vi.fn(async (): Promise<PollResult> => 'failed');
+    let owes = false;
+    const onShown = () => { const o = owes; owes = false; return o; };
+    const hook = renderHook(() => useBackoffPoll(true, read, POLL_OPTS, onShown));
+    await advance(10 * MIN);
+    expect(read).toHaveBeenCalledTimes(5);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); setVisible('hidden'); });
+    await advance(0);
+    act(() => { hook.result.current.recovered(); }); // an event read worked while hidden
+    read.mockImplementation(async () => 'ok');
+    await act(async () => { owes = true; setVisible('visible'); });
+    await advance(3_000);
+    expect(read).toHaveBeenCalledTimes(6);
+  });
+
+  it('a superseded catch-up that fails after its replacement worked changes nothing: no error, nothing owed', async () => {
+    svc.getClarifyThread.mockResolvedValue([draft('done')]);
+    const hook = renderHook(() => useClarifyThread('root-1'));
+    await advance(0);
+    let rejectOld!: (e: Error) => void;
+    const old = new Promise<ClarifyDraft[]>((_, reject) => { rejectOld = reject; });
+    svc.getClarifyThread.mockImplementationOnce(() => old);
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    svc.getClarifyThread.mockResolvedValueOnce([draft('done')]);
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(3);
+    await act(async () => { rejectOld(new Error('down')); });
+    expect(hook.result.current.failed).toBe(false);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); });
+    await advance(MIN);
+    expect(calls()).toBe(3);
+  });
+});
+

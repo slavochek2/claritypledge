@@ -97,6 +97,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       // every read already in flight was sent before what this event reports, so its answer is dropped (as in markQueued): an older snapshot
       // can no longer land after the show's catch-up, whether that read works, fails or is still open
       applied.current = issued.current + 1;
+      catchUp.current?.abort(); // a catch-up still open is now older than what this event reports: its answer would be dropped
       return;
     }
     await reload();
@@ -130,6 +131,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
     // one past the newest request issued so far: every read already in flight is older, and is dropped
     applied.current = issued.current + 1;
+    catchUp.current?.abort(); // a catch-up still open was sent before this; its answer would be dropped
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
   }, []);
