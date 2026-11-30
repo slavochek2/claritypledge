@@ -1252,6 +1252,15 @@ else
   if [ "$OPS_N" -eq 0 ]; then echo "CHECK cp.ops ok no open alert issues on GitHub" | tee -a "${DAY_CHECK_FILE:-/dev/null}"
   else echo "CHECK cp.ops problem $OPS_N open alert issues on GitHub" | tee -a "${DAY_CHECK_FILE:-/dev/null}"; fi
 fi
+echo "=== OPS INBOX ==="
+# Unread mail at ops@ (service signups, Google Play, vendors): headers only, never marked read here, so a
+# card stays until someone reads the mail. Reading the password raises one keychain dialog per run.
+MAIL_OUT="$(node scripts/read-ops-email.mjs --unread 2>&1)"; MAIL_RC=$?
+printf '%s\n' "$MAIL_OUT" | grep -E '^(Date|From|Subject):'
+MAIL_N="$(printf '%s\n' "$MAIL_OUT" | grep -cE '^\* [0-9]+ FETCH')"
+if [ "$MAIL_RC" -ne 0 ]; then echo "CHECK cp.opsmail not-run the ops inbox could not be read (exit $MAIL_RC)" | tee -a "${DAY_CHECK_FILE:-/dev/null}"
+elif [ "$MAIL_N" -eq 0 ]; then echo "CHECK cp.opsmail ok no unread mail at ops@" | tee -a "${DAY_CHECK_FILE:-/dev/null}"
+else echo "CHECK cp.opsmail problem $MAIL_N unread emails at ops@" | tee -a "${DAY_CHECK_FILE:-/dev/null}"; fi
 echo "=== RLS DRIFT ==="
 # Pin to the MAIN checkout, same reason as the funnel CSV below: the baseline lives
 # under .private/ (gitignored, so absent in worktrees), and a worktree on an older
@@ -1333,7 +1342,7 @@ else echo "CHECK cp.floor ok no banned privilege on prod" | tee -a "${DAY_CHECK_
 exit 0
 STEP
 ```
-Each check above has printed its status (`cp.baseline`, `cp.ops`, `cp.rls`, `cp.grants`, `cp.tablegrants`, `cp.floor`).
+Each check above has printed its status (`cp.baseline`, `cp.ops`, `cp.opsmail`, `cp.rls`, `cp.grants`, `cp.tablegrants`, `cp.floor`).
 Since P1399 the reading rules below decide **findings**, not printed lines — where one says *report*,
 *surface* or *flag*, record:
 
@@ -1341,6 +1350,7 @@ Since P1399 the reading rules below decide **findings**, not printed lines — w
 |---|---|---|
 | lint errors / failing tests | cp.baseline | `baseline:lint-errors`, `baseline:tests-failing` — "fix before starting new work" is its Point B |
 | an open ops alert issue | cp.ops | Only the issues `day-ops-reverify.sh` printed as `FILE` (P1647; a `CLEAN` issue gets no card, a `PASSTHROUGH` one follows the `p1155*` row). When `cp.ops` reads `unproven` (the re-check failed), or the script is absent, every open issue, as before. `ops:issue-<number>` — the issue's title, the `FILE` reason, and its fix command; `--first-seen` = the issue's creation date — a question: its fixes (a prod migrate or deploy, a restore) are ALWAYS-ASK |
+| unread mail at ops@ | cp.opsmail | `opsmail:unread` — one card for all unread mail; the body lists each email's sender and subject (never its text), and says which need the founder (a verification result, a code, a payment or legal notice); `--store private`, `--severity low`, no options |
 | an open ops alert issue labelled `p1155*` (stranded sign-ups) | cp.signups | NOT its own card: it is the same person as the unconfirmed-sign-ups count. Record it as `--check cp.signups --fault-key signups:unconfirmed` (same key as the row above) and put the issue number in the body, so one person is one card. When the count is 0 the issue is stale: say so in the body of a `cp.ops` note, do not file a card |
 | NEW RLS drift | cp.rls | `rls:new-policies` (severity high; the named table and policy in the body) — a question (prod change) |
 | table or column grant drift | cp.tablegrants | `tablegrants:<the table, lowercased with dashes>` (severity high; what prod, test and the migrations each grant in the body) — a question (prod change) |

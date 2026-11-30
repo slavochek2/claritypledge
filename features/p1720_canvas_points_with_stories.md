@@ -41,7 +41,11 @@ Blast radius: medium-high. Every new canvas draft and round update changes: the 
 - **A drafted story is the owner's own.** It is never written in another person's name. In a round update, where other people's words count as material for points, a story is written only from the owner's own words. A partner's reason belongs to P1574's link, and a written story in a partner's name needs that partner's confirmation (decisions.md 2026-10-30 [product], item 3; 2026-10-12 [product], "did a person approve it as their own belief?").
 - **A draft story never reaches published readers before the owner publishes.** `get_canvas` returns the owner's stories on a version's points with no version condition. So a story linked from the draft to a point kept from a published version is read at once by that version's readers, and Discard does not take it back (P1536 security review, `src/app/components/canvas/canvas-page-data.ts`, `addStoryBlocked`). Drafted stories stay readable by the owner alone until the version that carries them is published.
 - **Any write to `stories` or `story_points` clears the list-return cache after the write** (decisions.md, P1364 entry: "Any new write to … `stories`, `story_points` … must clear the cache"; the `p1364-cache-invalidation-drift-guard` enforces it).
-- **The P1658 point rules hold.** A point still never says why. Moving reasoning into the story never moves it back into the point, and the P1658 point checks (revision 4, built in the same session) must not get worse.
+- **The P1658 point rules hold.** A point still never says why. Moving reasoning into the story never moves it back into the point, and the P1658 point checks (as adopted) must not get worse.
+
+## Sequencing (founder, 2026-11-24)
+
+Built separately, after P1658 revision 4, not in the same session. Founder: "maybe we do only 1658 … if we put stories, maybe it starts leaking private information that we don't want. But I still want to do it, but maybe it's a separate one." Recommended, not yet decided: build after P1657 (review before publishing, extended to stories), so a story drafted from private material is never published unread.
 
 ## Solution
 
@@ -83,7 +87,7 @@ Blast radius: medium-high. Every new canvas draft and round update changes: the 
    - each story's quote checked
    - stories that only recount (no "because", "so", "to" or "when" reasoning: a lexical flag for a human to read)
    - stories in anyone else's name (must be 0)
-   - the P1658 revision-4 point violations, which must not rise above the same session's points-only run (stories off)
+   - the P1658 point violations, which must not rise above P1658's final points-only run
    - output tokens per run, against `MAX_OUT_TOKENS` (thinking included)
 
 ## Risks / Non-Goals
@@ -100,7 +104,7 @@ Blast radius: medium-high. Every new canvas draft and round update changes: the 
 | A drafted story is published without the owner reading it | ACCEPT | Founder, 2026-11-24: publishing is approval, as for points. P1657 (review before publishing, extended to stories) follows this spec |
 
 **Non-Goals**
-- Do NOT change the point rules or the Copy prompt's point text beyond P1658 revision 4, which is built in the same session (founder, 2026-11-24: "they're connected … do both").
+- Do NOT change the point rules or the Copy prompt's point text. P1658 owns them and is built first, alone.
 - Do NOT write a story in a partner's or any other person's name (P1574, P1458).
 - Do NOT show story-ness or point-ness scores (P1656).
 - Do NOT rewrite published canvases. Stories arrive at a canvas's next version.
@@ -135,7 +139,7 @@ The canvas draft calls the Gemini API (`DRAFT_MODEL` = the mirror model, registr
   - at least one kept story in every run of the claritypledge-stories pack, whose material holds stories
   - every kept story's quote verbatim from an owner item
   - 0 stories in another person's name
-  - a P1658 revision-4 point-violation rate no higher than the same session's points-only run (stories off); for reference, v9's final run was 2 in 123 kept points (1.6%)
+  - a point-violation rate no higher than P1658's final points-only run (v9's was 2 in 123 kept points, 1.6%)
   - no run's output plus thinking above 80% of `MAX_OUT_TOKENS`
 - [ ] A round-update test, with a transcript holding another person's reasons, keeps 0 stories whose quote comes from that person's words.
 - [ ] The founder marks each drafted story on his own canvas "this is how I came to this point" or not, from a list where each story stands next to its point. At least 80% are marked "is" (founder, 2026-11-24: defaults accepted).

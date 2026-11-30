@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 385
+**Next ID:** 433
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -1944,31 +1944,9 @@ Reviewed 2026-11-04 (weekly): keep, not checked against its artifact this run, s
 
 <!-- cleared by /day 2026-10-15: "A browser abort error was logged on a hike event page [day:3571e5ad]", check cp.sentry ran and reported ok -->
 
-## The deferred-work inbox holds a large backlog with no exit [day:299d2a5b]
+<!-- cleared by /day 2026-11-24: "The deferred-work inbox holds a large backlog with no exit [day:299d2a5b]", check cp.weekly ran and reported ok -->
 
-**ID:** INBOX-138
-**Date:** 2026-10-07
-**Status:** proposed
-**due:** month
-
-Found by /day on 2026-10-07 (check: cp.weekly, severity: low).
-
-Counts from scripts/inbox.sh: public open 123 (next-id 137), private open 73. Zero unparseable. Entries tagged [day:...] were skipped by the loop guard (already on the board). The skill asks for one finding per entry; with this many that would flood the board, so this is one aggregate finding. Deviation reported to the dispatcher.
-
----
-
-## Transcript efficiency counts are far above last week's baseline [day:658fd703]
-
-**ID:** INBOX-139
-**Date:** 2026-10-07
-**Status:** proposed
-**due:** month
-
-Found by /day on 2026-10-07 (check: cp.weekly, severity: low).
-
-Report at .private/reports/efficiency/2026-10-07.md. Skill threshold: P3 above 2x baseline and more than 50 percent genuine on spot-check means investigate the top 3 sessions.
-
----
+<!-- cleared by /day 2026-11-24: "Transcript efficiency counts are far above last week's baseline [day:658fd703]", check cp.weekly ran and reported ok -->
 
 <!-- Resolved 2026-10-16: "CLAUDE.md is at its 350-line budget" — see decisions.md 2026-10-16 [process] -->
 
@@ -2348,6 +2326,8 @@ out of P1480 because both need a deploy/infra step:
 
 A drift test asserting both lists cover every port `worktree-port.mjs` yields would stop it recurring.
 
+Reviewed 2026-11-24 (weekly): keep — cors.ts now uses a generated exact origin set with drift tests and gcs-cors.json lists ports to 9900; still unchecked: bucket CORS applied live and functions redeployed (unverified)
+
 ---
 
 ## No check runs on migrations after /ship cherry-picks them together (P1102 grant-order gate scope)
@@ -2368,6 +2348,8 @@ supabase/migrations, which narrows the window but does not close it. Close it by
 `scripts/check-migration-grant-order.py --tree --index` (or the invariant mode) after the cherry-pick
 in `git-ops.sh ship`, and in CI on main. Not done in P1102 because P1198 was rewriting `ship` the
 same night.
+
+Reviewed 2026-11-24 (weekly): keep — no check-migration-grant-order call in git-ops.sh or any workflow; still missing
 
 ---
 
@@ -2408,6 +2390,8 @@ Fix: pin the clock (`vi.useFakeTimers({ toFake: ['Date'] })` + `vi.setSystemTime
 or build the fixture at a fixed offset inside the same UTC day; add a case at 23:30 UTC that would
 have failed. Test-only; no product change. Same family as INBOX-142 (midnight refetch).
 
+Reviewed 2026-11-24 (weekly): resolve — p1434 test pins Date with fake timers (commit 47ed3cf91)
+
 ---
 
 <!-- cleared by /day 2026-10-15: "New Sentry issue: SecurityError request denied on /cm [day:e433904b]", check cp.sentry ran and reported ok -->
@@ -2429,6 +2413,8 @@ have failed. Test-only; no product change. Same family as INBOX-142 (midnight re
 
 Diagnosed 2026-10-15 and confirmed by replaying real transcripts: inside a subagent the PreToolUse hook receives the parent session's transcript, so a founder complaint in the parent arms the block and the subagent's own screenshots (its own subagents transcript) can never clear it. Proposed fix, awaiting the founder's yes: arm only from the parent, also accept screenshot evidence from the subagent's own transcript after the complaint (fall back to today's behaviour if that file is absent), and stop teammate messages from arming it; open founder call: should a complaint inside pasted text still arm it? Droppable if the hook is retired or Claude Code starts passing the subagent transcript itself.
 
+Reviewed 2026-11-24 (weekly): resolve — the hook returns early when agent_id is set, subagents exempt (P1634, commits 972344a2c and 6e4e51a1e)
+
 ---
 
 ## inbox.sh run in a worktree writes to the main checkout's inbox store
@@ -2439,6 +2425,8 @@ Diagnosed 2026-10-15 and confirmed by replaying real transcripts: inside a subag
 **due:** week
 
 During the first rotating inbox review (2026-10-16), inbox.sh annotate and delete run inside an agent worktree edited the main checkout's docs/process-learnings.md, not the worktree copy; the edits had to be reverted by hand. Suspect tools/kanban/inbox-cli.ts resolves the store via the git common dir despite INBOX_PROJECT_ROOT. Done when a worktree run edits only the worktree copy (with a test); droppable if inbox writes are moved to main-only by design.
+
+Reviewed 2026-11-24 (weekly): keep — inbox-cli.ts still reads INBOX_PROJECT_ROOT or cwd; not re-tested from a worktree (unverified)
 
 ---
 
@@ -2451,6 +2439,8 @@ During the first rotating inbox review (2026-10-16), inbox.sh annotate and delet
 
 Founder asked (P1506 redesign round) whether the other landings need updating once /hospitals ships. Decide, via /create-spec: (1) the norm wording, /hospitals says "make it normal to ask how well we understand each other" while /builders says "make it normal to admit I don't understand"; (2) whether the five-step "how revealing gaps becomes a team norm" path should replace or sit beside HowPlatformWorks on /builders and /hiring; (3) extracting the Reveal / CountUpPercent / RefSup helpers now duplicated in three landing files. Done when a spec exists or the founder drops it.
 
+Reviewed 2026-11-24 (weekly): keep — the norm wording 'make it normal to admit' still sits in builders-fable.tsx; no spec found
+
 ---
 
 ## requires-frontend must be repointed by hand after every cherry-pick
@@ -2461,6 +2451,8 @@ Founder asked (P1506 redesign round) whether the other landings need updating on
 **due:** week
 
 A migration's `-- requires-frontend: <sha>` names the client commit on the feature branch; `/ship` cherry-picks, so main carries a different SHA and the annotation points at a commit main does not contain. It was repointed by hand four times in the 2026-10-14 batch (e.g. `1a0f489fa p1493: repoint requires-frontend ... (P1106)`). Proposed fix: have `git-ops.sh ship` rewrite the annotation to the landed SHA from its own journal (source_sha : landed_sha), in the same close commit, and fail loudly when a named SHA is not in the journal.
+
+Reviewed 2026-11-24 (weekly): keep — git-ops.sh still says to fix the requires-frontend sha by hand, nothing applies it
 
 ---
 
@@ -2473,6 +2465,8 @@ A migration's `-- requires-frontend: <sha>` names the client commit on the featu
 
 vite's `cacheDir` is `node_modules/.vite-<port>` (tools/kanban/vite.config.ts). Started from a worktree whose `tools/kanban/node_modules` is absent, it creates a real directory there; a later `ln -s` then lands inside it, and pre-commit's "Kanban typecheck" blocks with "node_modules is missing" (P1507, 2026-10-16). Proposed fix: `setup-worktree.sh` creates the tools/kanban/node_modules symlink the pre-commit check already tells agents to make, or move cacheDir outside node_modules.
 
+Reviewed 2026-11-24 (weekly): keep — setup-worktree.sh symlinks only the root node_modules and tools/kanban vite cacheDir is unchanged
+
 ---
 
 ## Events with a linked transcription room cannot be deleted
@@ -2484,6 +2478,8 @@ vite's `cacheDir` is `node_modules/.vite-<port>` (tools/kanban/vite.config.ts). 
 
 Found in the P1509 v16 seed review, outside its scope. transcribe_rooms.event_id is REFERENCES events ON DELETE SET NULL (migration 20260823190000_p1149_transcribe_room_tables.sql, line 35), but the BEFORE UPDATE trigger transcribe_rooms_guard_immutable_columns (20260824000000_p1149_room_end_policy_column_guard.sql) raises on any event_id change, so the FK's SET NULL action errors and the event delete fails, on every delete path including prod. Fix options: let the trigger accept NEW.event_id IS NULL when pg_trigger_depth() > 1 (a cascade), or choose CASCADE or RESTRICT deliberately. Route: /create-bug then /fix. Droppable if events are never deleted by design (then make the FK RESTRICT and say so).
 
+Reviewed 2026-11-24 (weekly): keep — only the P1149 migration defines the immutable-columns trigger; no later redefinition found
+
 ---
 
 ## read-ops-email.mjs marks mail read even without --mark-read
@@ -2494,6 +2490,8 @@ Found in the P1509 v16 seed review, outside its scope. transcribe_rooms.event_id
 **due:** week
 
 2026-10-19 (/day follow-up). Every FETCH in `scripts/read-ops-email.mjs` uses `BODY[...]`, not `BODY.PEEK[...]` (lines 86, 90, 108-110). Under IMAP that sets the Seen flag, so a plain `--unread` listing clears the unread state it reports, and `--mark-read` is a no-op distinction. Likely why the 2026-10-19 weekly saw 5 unread and an hour later there were 0. Fix: switch the three fetches to BODY.PEEK and let only `--mark-read` set the flag; add a test that `--unread` twice returns the same count. Done when listing twice in a row shows the same unread set.
+
+Reviewed 2026-11-24 (weekly): keep — read-ops-email.mjs has no BODY.PEEK, still marks mail read on listing
 
 ---
 
@@ -2517,6 +2515,8 @@ Found in the P1509 v16 seed review, outside its scope. transcribe_rooms.event_id
 
 2026-10-19 (/day follow-up). `audit-secrets-history.sh` reports 1 leak: hardcoded-password-assignment in `src/app/prototypes/clarity-chat-v16/personas.ts` (commit 4c708057, branch feature/p1509-clarity-chat-v12, not pushed). Classified: deliberate test-only password for `.invalid` persona accounts on the TEST project, same model as the e2e test password; no rotation needed. Fix belongs on that branch before it ships: path-scoped `.gitleaks.toml` allowlist for the personas file (or commit-scoped, as for e8f3e391), so the weekly scan reads clean. Done when the history scan exits 0 or this commit is allowlisted.
 
+Reviewed 2026-11-24 (weekly): resolve — today's history secret scan reports no leaks found
+
 ---
 
 ## verify-prod-p886-auth test A: no navigation landmark on prod
@@ -2527,6 +2527,8 @@ Found in the P1509 v16 seed review, outside its scope. transcribe_rooms.event_id
 **due:** week
 
 e2e/verify-prod-p886-auth.spec.ts test A fails against prod: getByRole('navigation') is not found for a signed-in user, though the page renders the story feed. Reproduced 2026-10-19 with main's unmodified spec, so it is UI drift, not an auth failure. Done when the header exposes a navigation landmark again or the test's positive gate targets what the header renders now; droppable if that spec is retired.
+
+Reviewed 2026-11-24 (weekly): keep — spec still asserts getByRole navigation; not re-run against prod (unverified)
 
 ---
 
@@ -2539,6 +2541,8 @@ e2e/verify-prod-p886-auth.spec.ts test A fails against prod: getByRole('navigati
 
 Found by the P1512 screenshot review; not caused by P1512 (its diff touches none of these pages, and its spec forbids changing live pages). (1) /letters at 320px: the New Draft button is cut off at the right edge (the page lays out about 362px wide from a no-wrap button), flush at 375. (2) /story/:id at 320: the footer action row overflows the card (share icon over the border, external-link action missing, "0 points" wraps); author name centered against left-aligned meta. (3) /feed at 320: an orphaned middle dot in the story header, "Points (1)" touching "Newest", search placeholder cut; the Next event widget takes about 300px above the feed on phones. (4) Phone touch targets under 40px: Add a story / Add a point pills, edit/trash/share icons, Back link, topic stars, Details buttons. (5) /agreements/new/create: low-contrast placeholder and blue headings that are not actions. (6) Desktop page titles shift position and width between Events, Groups, Letters and Partners; Partners shows a Back link on a top-level page. (7) /live at 320: End Session overflows by about 5px (p1323 AC-9 fails the same before P1512). Each is its own small proposal per P1512 founder decision 1. Droppable per item once a 320/375 screenshot shows it fixed or the page is redesigned.
 
+Reviewed 2026-11-24 (weekly): keep — visual defects not re-screenshotted this week (unverified)
+
 ---
 
 ## deploy-functions.sh --env prod cannot find .env.prod from a worktree
@@ -2550,6 +2554,8 @@ Found by the P1512 screenshot review; not caused by P1512 (its diff touches none
 
 The script's fallback for a missing .env.prod is dirname of its own scripts directory, but scripts/ is a native checkout in every worktree, so the fallback resolves to the worktree and fails. Seen 2026-10-20 deploying a new function to prod; worked around with a temporary symlink. Done when the fallback resolves the main checkout from git's common dir; droppable if prod deploys move off this script.
 
+Reviewed 2026-11-24 (weekly): resolve — deploy-functions.sh falls back to the main checkout's .env.prod via git's common dir
+
 ---
 
 ## Live pages: more pre-existing visual defects found by P1512 round-2 visual QA
@@ -2560,6 +2566,8 @@ The script's fallback for a missing .env.prod is dirname of its own scripts dire
 **due:** week
 
 Found by a screenshot-only visual QA pass on P1512 round 2; each predates P1512 (round 2 changed only the title row of these pages) and adds to INBOX-194: (1) /groups at 375 and 320: the "You're a member" pill overlaps the group card title, which breaks one word per line with an orphaned dot at 320; (2) /letters on phone: the letter title, the only unique text in a row, is truncated, and the date reads "Oct 6 ago"; "0 of 1 steps" is not singular; three filled blue buttons per view; (3) /events/list: cancelled events are listed under Upcoming, dimmed to about 3:1 contrast; (4) the "You're Hosting" badge is green but is a status, not a success state; (5) three different tab styles across Feed, Events and Letters; (6) feed card overflow button about 20px, under the 40px target; (7) overlapping avatar stacks clip their initials, and white initials on light-blue avatars are about 3:1. Each fix is a separate small proposal; droppable once each is fixed or rejected.
+
+Reviewed 2026-11-24 (weekly): keep — visual defects not re-screenshotted this week (unverified)
 
 ---
 
@@ -2595,6 +2603,10 @@ P1508 round 5 (D11) kept the seven-bar neutral spread and the "Contested" mark t
 Found by /day on 2026-10-20 (check: cp.reflect, severity: low).
 
 79d82b41f (feat login account check via check-login-email) touched docs/technical, scripts/ and supabase/functions. git log --since SINCE -- docs/decisions.md is empty.
+
+Still open on 2026-11-25 (/day cp.reflect).
+
+Still open on 2026-11-30 (/day cp.reflect).
 
 ---
 
@@ -3844,18 +3856,7 @@ Once P1666 is pushed, count consecutive green unit-test runs (CI workflow, test 
 
 ---
 
-## A public inbox entry cannot be read by the inbox tool [day:f46d7542]
-
-**ID:** INBOX-323
-**Date:** 2026-11-12
-**Status:** proposed
-**due:** month
-
-Found by /day on 2026-11-12 (check: cp.weekly, severity: low).
-
-inbox.sh check: docs/process-learnings.md line 3310 status-not-proposed
-
----
+<!-- cleared by /day 2026-11-24: "A public inbox entry cannot be read by the inbox tool [day:f46d7542]", check cp.weekly ran and reported ok -->
 
 ## CM Events: retry a third-party source outage later in the day instead of handing it to an agent
 
@@ -4519,5 +4520,506 @@ On the next /day with the monthly review overdue and chosen: the dispatcher asks
 **due:** week
 
 e2e/p1508-clarity-canvas.spec.ts (around line 740) signs a page out through the app's supabase client. supabase-js signOut, even with scope local, posts /logout and ends that session on the server, while e2e/helpers/test-user.ts keeps reusing the cached tokens for that email in the same worker, so a later case for the same user gets 401s. P1688 hit exactly this (case 15 after case 14, 2026-11-20) and fixed it with forgetTestSession(email) from test-user.ts, once that lands on main. Done when p1508 calls forgetTestSession after its sign-out; droppable if that user is never reused after the sign-out in the same worker.
+
+---
+
+## Add jitter to the shared e2e sign-in retry ladders (metered rule 4)
+
+**ID:** INBOX-385
+**Date:** 2026-11-23
+**Status:** proposed
+**due:** week
+
+The e2e sign-in helper (signIn in e2e/helpers/test-chat.ts, fixed delays 3, 8, 20, 45 s) and the profile check in setTestSession (e2e/helpers/test-user.ts, 500 ms x attempt) retry with fixed delays and no jitter, which docs/technical/metered-services.md rule 4 grades HIGH. Codex raised it three times in the P1688 two-network review as inherited by the new lane; it predates P1688 and affects every e2e file that signs in. Done when both ladders multiply each delay by a random factor (for example 0.75 to 1.25) with the attempt count unchanged. Drop if the founder rules rule 4 out of scope for test helpers.
+
+---
+
+## Lone .mjs/.sql/.json/.sh commits skip the pre-commit Tests step
+
+**ID:** INBOX-386
+**Date:** 2026-11-23
+**Status:** proposed
+**due:** week
+
+BUILD_AFFECTING_RE matches only ts/tsx/js/jsx (plus config and lock shapes), so a commit staging only scripts/lib/*.mjs, a migration, a JSON file or a shell script never reaches the Tests step, including a lone edit to a module the vitest config loads (P1719 measured one such commit). Decide whether those extensions should open the Tests step without also starting typecheck and build. Droppable if the staging-hop full suite is judged enough for these.
+
+---
+
+## A unit test spawns npx tsx scripts/p1536-real-model-eval.ts
+
+**ID:** INBOX-387
+**Date:** 2026-11-23
+**Status:** proposed
+**due:** week
+
+During the P1719 end-to-end run a PATH shim recorded a unit test spawning npx tsx scripts/p1536-real-model-eval.ts --packs cafe. Find the test and confirm it cannot reach a real model or spend money when it runs in the pre-commit suite. Droppable once the test is shown to stub the call.
+
+---
+
+## Four UI test files time out under heavy load
+
+**ID:** INBOX-388
+**Date:** 2026-11-23
+**Status:** proposed
+**due:** week
+
+p1512-chat-ui, p1512-shell, p1536-canvas-workspace and p1586-loading-states-guard failed 21 tests (waitFor misses, one 60 s timeout) in a single-worker run at load about 150, and passed 403 of 403 when re-run at load about 10 (P1719, 2026-11-23). Raise their timeouts or make the waits load-independent if a hook fails on them again. Droppable if no hook run fails on them within a month.
+
+---
+
+## Other name-only readers in pre-commit-checks.sh C-quote non-ASCII paths
+
+**ID:** INBOX-389
+**Date:** 2026-11-23
+**Status:** proposed
+**due:** month
+
+P1719 made the BUILD_AFFECTING gate read NUL-separated names. Other readers in the same hook (the index guard, PCT_RAW, the kanban and browser-evidence lists) still use git diff --cached --name-only, which C-quotes a non-ASCII or newline path. Check whether any of them can skip a check that way. Droppable if each one only adds work for a quoted name.
+
+---
+
+## A deploy from main removes a branch's own functions from the test server
+
+**ID:** INBOX-390
+**Date:** 2026-11-23
+**Status:** proposed
+**due:** week
+
+During the P1688 two-network check (2026-11-23), a functions deploy from main replaced the test server's edge functions with main's, which removed the call functions that exist only on the P1688 branch; phone runs then failed until the branch's functions were redeployed by hand. The P1312 run-start check reports the mismatch but cannot stop another session's deploy. Propose a lane: either a deploy from main refuses (or warns) while a live e2e run holds the slot lock with branch functions, or branch-only functions are named so main's deploy leaves them in place. Droppable once P1688's call functions are on main, since then no branch-only function remains.
+
+---
+
+## P1711: TEST server lost the calls build (call-pass pruned) on 2026-11-24; redeploy from w11 before testing
+
+**ID:** INBOX-391
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+On 2026-11-24 a /day fix session ran scripts/deploy-functions.sh --help, which has no help flag and deployed main to the self-hosted TEST server. That replaced the P1711 branch build (deployed from w11 at 05:46Z, uncommitted) and pruned call-pass, so calls fail on TEST. Founder decision: leave it; the P1711 session redeploys its own work from w11 when it resumes. Also: deploy-functions.sh should print usage for --help/-h instead of deploying. Done when P1711 is redeployed to TEST and the script refuses unknown flags.
+
+---
+
+## P1529 mastermind e2e WALK2 fails on main (seating fixture owner undefined)
+
+**ID:** INBOX-392
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+e2e/p1529-mastermind.spec.ts, run on main 2026-11-24 during P1718: WALK2 fails with "TypeError: Cannot read properties of undefined (reading 'owner')" where the walk reads ownerA/ownerB/ownerC, and the 7 serial tests after it are skipped. Reproduces on main, so it is not P1718's. Likely stale against P1685's seating change. Fix the fixture or the walk; until then P1529's mastermind walk proves nothing past round 1.
+
+---
+
+## p1114-event-room e2e: 4 failures reproduce on main
+
+**ID:** INBOX-393
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+e2e/p1114-event-room.spec.ts on main (control run 2026-11-24, P1718): (1) "Details" static label not found; (2) a returning attendee's "Join now" lands on /meet, not /ready; (3) a signed-out "Join now" times out at 30s; (4) back navigation /meet -> /ready lands on the event page. Same four on the P1718 branch. Probably the spec has drifted from shipped room changes; decide per test whether the code or the expectation is current.
+
+---
+
+## P1631 UAT test flaked once under full-suite load
+
+**ID:** INBOX-394
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** month
+
+src/tests/p1631-uat-publish-reveal.test.tsx > "CONTROL: a search jump to an older message still pages back and lands on it" failed once in a full vitest run (1 of 15963) on 2026-11-23 and passed alone. Check for a timing-dependent wait before it masks a real failure.
+
+---
+
+## Clarity Night /meet showed 'Something went wrong' on main's dev server
+
+**ID:** INBOX-395
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+During P1718 visual probing (2026-11-23/24), main's dev server (port 5001) rendered the error boundary on a Clarity Night /meet and the room-meet locator timed out. Not investigated (unrelated to P1718, whose e2e Clarity Night /meet passes on its own server). Reproduce on main and read the console error.
+
+---
+
+## Ready slider end labels collide at 320px
+
+**ID:** INBOX-396
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** month
+
+On the room's Ready screen at 320px, "Stay on the surface" and "Neutral" sit about 5-7px apart and read as one phrase (mastermind and Clarity Night alike; pre-existing, seen in P1718 visual QA). A layout fix (stack or shrink the end labels below 375px) or shorter copy; copy is a founder decision.
+
+---
+
+## Chat transcribing line: first read runs even when the tab is hidden
+
+**ID:** INBOX-397
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+src/app/pages/chat/ChatTranscribe.tsx reads the live-transcription row once on mount without checking tab visibility, so a chat opened in a background tab makes one database request (metered-services rule 3: a hidden tab makes no requests). Its poll already waits for visibility. Fix: wrap the mount read in whenVisible from src/lib/visible-poll.ts, with a test. Found in P1711 review round 11 (Codex 4); pre-existing, not P1711 code. Droppable if the chat page stops reading that row on mount.
+
+---
+
+## Recorder: two pre-existing start races found in P1711 review round 12
+
+**ID:** INBOX-398
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+Gemini (P1711 review round 12, findings 2 and 6) flagged two issues that P1711 did not introduce. First, explain-back: switching to text while the browser's microphone prompt is open can leave the recording start running after the switch. Second, use-audio-recorder: two startRecording calls that overlap can each open a microphone stream and one is never released. Reproduce each with a unit test before fixing. Drop if a reproduction shows the current guards already prevent both.
+
+---
+
+## Event create/edit forms store the time in the browser's timezone, not the event's
+
+**ID:** INBOX-399
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+CreateEvent.tsx and EditEvent.tsx build `datetime` as `new Date(`${date}T${time}:00`).toISOString()`, which reads date+time in the BROWSER's timezone and ignores the Timezone select. Repro 2026-11-24 on localhost (TEST), browser in Asia/Bangkok: create an event at 15:00 with timezone Europe/Paris; the event page shows 9:00 AM - 10:30 AM (UTC+1 Paris). The edit form then shows 15:00 again (same browser-local conversion), so the error round-trips invisibly. Any host creating an event for another timezone than their own gets it shifted by the offset difference. Workaround used: entered 21:00 so it stored 15:00 Paris. Fix: interpret date+time in the selected timezone on create and edit (and display it in that timezone in the edit form); file via /create-bug. Done when an event created at 15:00 Europe/Paris from a Bangkok browser shows 3:00 PM Paris on its page and 15:00 in its edit form.
+
+---
+
+## Ship refuses a stacked branch while its base feature is still in progress
+
+**ID:** INBOX-400
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+The commit check now lets a branch stacked on another in-progress feature update that feature's tests (decisions.md 2026-11-25, P1711), and its safety rests on the base shipping first. git-ops.sh ship does not check that: it would cherry-pick the base's commits with the stacked branch. Add a refusal in cmd_ship when an in-progress feature's branch is an ancestor of the branch being shipped, naming the base to ship first, with a canary. Droppable once no stacked branch exists and the exception is removed.
+
+---
+
+## Canary guard reads the branch's feature number case-sensitively and from anywhere in the name
+
+**ID:** INBOX-401
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+scripts/pre-commit-checks.sh (canary guard, around line 302) takes the first lowercase p-number anywhere in the branch name, so a branch like feature/P1711-x or fix/p12-for-p1711 reads the wrong number or none. Fix: anchor it on the feature/fix prefix and accept either case, with a canary test covering both shapes. Droppable if no branch outside the lowercase feature/pN- shape is ever created (git-ops.sh claim only makes that shape).
+
+---
+
+## Transcribe room: three visual problems on main found during P1711 visual QA
+
+**ID:** INBOX-402
+**Date:** 2026-11-24
+**Status:** proposed
+**due:** week
+
+Seen in the P1711 screenshots, all in code P1711 does not change (transcribe-room-frame.tsx gets only the call bar slot): at 320 px the ended view's back arrow touches "Session ended" with no gap; "See your transcript", the ended view's only action, is a grey button rather than blue (founder rule, visual-qa no white buttons); the join view shows a disabled full-width "Join room" before the consent row is ticked (p955 dead control), and that consent row reads as disabled. Done when each is fixed or ruled acceptable by the founder.
+
+---
+
+## Point page person graph: verification labels overlap when two stories verify the same person inside one interval
+
+**ID:** INBOX-403
+**Date:** 2026-11-25
+**Status:** proposed
+**due:** week
+
+In LogChart each verification is drawn at entryIndexAt(entries, at) + 0.5, so two verifications inside the same interval paint their author names on one spot. Exists since P1061 and becomes more frequent after P1728, since one-position people have a single interval. Do: check whether any production point has a person verified by two or more stories inside one interval, and if so offset or stack the labels. Droppable if no such person exists on production by the next monthly review.
+
+---
+
+## Tailored product demo film per use-case page (P1704 follow-up)
+
+**ID:** INBOX-404
+**Date:** 2026-11-25
+**Status:** proposed
+**due:** month
+
+Make a product demo film per use-case page, same five steps as the shared demo (v4.8), each with its own people and meeting: /change-managers a rollout meeting (first, closest to the current film), /hiring founder and new key hire, /founder co-founders, /coach coach and client, /hospitals a shift handover. Swap each in via DEMO_BY_PAGE in src/app/content/how-it-works-demo.ts (/hospitals currently shows no film). Use per-page demo_video_seen / demo_video_play to decide which page needs its film most.
+
+---
+
+## TEST lanes: route removal should always reload Caddy and confirm the route is gone
+
+**ID:** INBOX-405
+**Date:** 2026-11-25
+**Status:** proposed
+**due:** month
+
+From P1724's final review (Known limitations in features/done/2026-06-10/p1724_lane_config_parity_check.md). If Caddy's reload fails, a quarantined lane's route can stay live in memory, and a later removal skips the reload because the file is already gone. Fix in caddy_route_remove: reload every time, then verify. Founder accepted the other two limitations by default (2026-11-25).
+
+---
+
+## Lint src/app/prototypes/** for rules-of-hooks, or move prod-served components out of it
+
+**ID:** INBOX-406
+**Date:** 2026-11-25
+**Status:** proposed
+**due:** week
+
+eslint.config.js ignores src/app/prototypes/**, so react-hooks/rules-of-hooks never runs on components the app serves in production (EventRoomMeet.tsx at /events/:slug/meet, EventDetail, the RSVP and prepare pages). P1730 (React #310 crashing every event room on prod) got through this way. A one-off rules-of-hooks run over all 162 files in that tree found 1 violation (P1730's) before the fix and 0 after, so turning the rule on for that tree costs no cleanup today. Decide: enable rules-of-hooks (only) for src/app/prototypes/**, or move prod-served components out of prototypes/. Done when a conditional hook in EventRoomMeet.tsx fails lint at commit; droppable if prototypes/ stops serving prod routes.
+
+---
+
+## deleteTestEvent warns and resolves on a delete error, so e2e cleanup can orphan events on TEST
+
+**ID:** INBOX-407
+**Date:** 2026-11-25
+**Status:** proposed
+**due:** week
+
+e2e/helpers/test-event.ts deleteTestEvent logs a warning and resolves when the PostgREST delete returns an error ("event might already be deleted"), so a caller's .catch never fires and a failed cleanup reads as success. Once the run deletes the host user, the leftover event keeps host_id NULL with nothing to sweep it. Found in P1730 review (round 13). Done when a real delete error (not 0 rows) rejects or is counted, and the callers that rely on the silent resolve are checked; droppable if the run ledger starts sweeping orphaned events.
+
+---
+
+## review_receipt.py refuses a valid review whose output does not start with the ASK-MODEL header
+
+**ID:** INBOX-408
+**Date:** 2026-11-25
+**Status:** proposed
+**due:** month
+
+The receipt parser reads only line 1. On 2026-11-25 a valid delegate-gemini fallback run put its "ask-model: FALLBACK" notice on line 1 (header on line 3) and the receipt was refused. On 2026-11-24 a codex-review output started with a process-setup warning (header on line 2). Current workaround: re-run naming the fallback model with --model. Fix: let the parser accept the header within the first few lines, or have the wrappers print notices to stderr. Droppable if no further refusal of this shape occurs by the next monthly review.
+
+---
+
+## Decide: handoff line opens with the founder's next step and its order
+
+**ID:** INBOX-409
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+A /kdd proposal from the P1658 session, awaiting the founder's yes or skip. Reword the Handoff line rule in CLAUDE.md (Commit Discipline) so the line opens with the founder's next action and its order relative to the agent's next step, for example "You: test the dev server, then say ship. Then I merge; prod waits for your push." Keep "Handoff: nothing open" as the no-action case and add no lines; run /slava:maintain:claude-md first. Evidence: two "what now, do I test or you deploy first?" asks after handoffs that already named the founder's step; three critics agreed the step was present but unordered and last. Droppable if the founder skips it, or if "what now" asks after a Handoff line do not recur within two weeks.
+
+---
+
+## p1631 UAT test fails on main: CONTROL search jump to an older message
+
+**ID:** INBOX-410
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+src/tests/p1631-uat-publish-reveal.test.tsx "CONTROL: a search jump to an older message still pages back and lands on it" fails on main (seen 2026-11-26 at d1455d224, alone and in the full suite; the paging mock is never called with the older id). It blocks any commit whose pre-commit related set includes it, which is nearly every src commit. Done when it passes on main, or is shown to fail only under heavy machine load (it failed at load average about 90); droppable if a later main commit already fixed it.
+
+---
+
+## Chat search: exact @handle match, and anyone can find the admin
+
+**ID:** INBOX-411
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+Founder decision 2026-11-26 (calls test): typing a person's full handle in chat search (list box and new message) finds that one person; partial handles do not browse. Every user can find the admin there, as search_profiles already allows (decisions.md 2026-06-06, whose "no handle syntax" line this reverses). Block stays the backstop. Promote with /create-spec; done when both searches find an exact handle and the admin, and a partial handle finds nobody new.
+
+---
+
+## A new Clarity Partner takes 5-10 s to appear in Chats
+
+**ID:** INBOX-412
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+Seen 2026-11-26 on localhost: after a partner agreement was made, the new direct chat showed in the chat list only after 5 to 10 seconds, not at once. Find what refreshes the list (timer or event) and make a new partnership appear immediately. Droppable if the list already updates live and the delay was the dev server under load.
+
+---
+
+## e2e p1236 'two arrivals with no code join the SAME room' is stale since P1604
+
+**ID:** INBOX-413
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+P1604 (de9569e75, on main) made a no-code /transcribe start create a NEW plain room, reversing P1236 (f). e2e/p1236-one-shared-room.spec.ts still asserts both arrivals share one room and fails on TEST (found 2026-11-26 during P1722 round 5). Decide: rewrite the criterion to the P1604 rule or retire the test.
+
+---
+
+## p1536-review-fixes canvas-clone test fails under machine load
+
+**ID:** INBOX-414
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+src/tests/p1536-review-fixes.test.tsx failed once in a pre-commit run at load average about 33 (findByTestId canvas-clone at line 295 timed out) and passed 23 of 23 alone right after. Same family as the p1631 load failure. Done when the test waits on the app's own signal instead of the default findBy timeout, or droppable if it does not recur in two weeks of commits.
+
+---
+
+<!-- cleared by /day 2026-11-30: "Event room meet crashes with Rendered more hooks than during the previous render [day:6a9558c9]", check cp.sentry ran and reported ok -->
+
+<!-- cleared by /day 2026-11-30: "Service worker registration timed out on the calendar page [day:b6e8af7b]", check cp.sentry ran and reported ok -->
+
+## Calls: give the call service a random per-call identity instead of the account id
+
+**ID:** INBOX-417
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** month
+
+The call pass sends the account id as the participant identity, so the call service's own usage records (which it keeps as a controller) hold our account ids. A random identity per call, mapped back on our side, would keep them out (privacy by design). Done when the pass carries a random identity and the call screen still names people correctly; droppable if the call service stops keeping per-participant records.
+
+---
+
+## Make scripts/deploy-prod-functions.sh executable and make /push step 7 fail loudly when it is not
+
+**ID:** INBOX-418
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** week
+
+scripts/deploy-prod-functions.sh is committed as mode 100644, so the /push step 7 guard `[ -x scripts/deploy-prod-functions.sh ]` printed "step 7 not installed yet (P1732 not shipped)" and exited 0 without deploying anything. Found 2026-11-26 on the first /push after P1732 shipped: it read as a clean run while 24 prod functions were stale. That session worked around it once by calling the script through bash (24 deployed, 0 not). Fix: set the executable bit with `git update-index --chmod=+x` (also check the modes of scripts/lib/prod-functions.sh and scripts/stamp-deploy-manifest.sh), and change the skill's else-branch to exit non-zero when the file exists but is not executable. Droppable once the bit is set and the else-branch distinguishes "missing" from "not executable".
+
+---
+
+## Offline cold load with a near-expiry token reads as anonymous (P1297 follow-up)
+
+**ID:** INBOX-419
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** month
+
+Pre-existing, not fixed by P1297: when a cold load is offline and the stored access token is near expiry, auth-js returns no session, so offline readers that key the offline read cache on the session (feed, stake, point-detail, story-detail) read as the anonymous reader until the network returns, and a signed-in person's cached private reads are not shown in that window. Check by opening such a page offline with an expired stored access token; possible remedy is keying offline reads on storedSessionUserId() in src/lib/offline-read-cache.ts when getSession() reports a retryable error. Droppable if the check shows the signed-in cached copy does appear, or if no offline reader is ever used with a token older than an hour.
+
+---
+
+## P1711: read the first month of calls on prod against the Supabase egress budget
+
+**ID:** INBOX-420
+**Date:** 2026-11-26
+**Status:** proposed
+**due:** month
+
+After P1711 has run a month on prod, read the organisation's egress and the visible hours of chats and calls, and check them against the 10x threshold in P1711's Cost Budget (private reading p1711-cost-budget.md). Done when the 10x verdict there says fits or does not fit; droppable if P1711 never ships.
+
+---
+
+<!-- Resolved 2026-11-27: "P1734: confirm the first real spec-review round records a tally" — P1735 spec review rounds 3dd1ca6d04df63f4 and 7fbcbce43a8a0981 tallied, P1735 stamped from round 2 (c06ee3567) -->
+
+## P1734: confirm a fresh session's /finish and founder waiver tally on real transcripts
+
+**ID:** INBOX-422
+**Date:** 2026-11-27
+**Status:** proposed
+**due:** week
+
+P1734's fresh-session behaviour (a new session id, the Stop hook's founder waiver over a long real transcript, the 14 s waiver-tail deadline) was proved by test proxies and one read-only timing probe, not by a live new session. In the next session that runs /finish or says "skip review", check that review_receipt.py tally --show lists that session's rounds and that the hook did not time out (no lost waiver note). Drop it once one such session is seen working.
+
+---
+
+## Stop hook passes silently when the receipt store cannot be read and no waiver was given
+
+**ID:** INBOX-423
+**Date:** 2026-11-27
+**Status:** proposed
+**due:** week
+
+Pre-existing on main (found by the P1734 round-7 GLM review): in verify-before-stop.py unreviewed_edits, when there is no founder waiver and rr.unreviewed raises (receipt store unreadable or corrupt), the outer except returns an empty list, so a turn with unreviewed edits passes the P1505 gate with no message. Fix by failing closed with a note naming the read error, plus a canary next to test-p1664-receipt-unreadable.sh. Drop if P1664's canary already covers this exact path.
+
+---
+
+## Later review rounds send only what changed, not the whole batch
+
+**ID:** INBOX-424
+**Date:** 2026-11-27
+**Status:** proposed
+**due:** week
+
+The external review step in /finish resends the entire uncommitted batch every round. On 2026-11-26 the P1711 review rounds sent it 96 times at about 490 KB each, about 55 EUR in one day (24 Nov about 30, 25 Nov about 19). Founder approved 2026-11-27: write a spec so that a re-review after fixes sends the changes since the previous reviewed snapshot plus the context a reviewer needs, not the full batch. Done when that spec exists; droppable if a review-model price change makes full resends cost a few euros a day.
+
+---
+
+## test-p1734-tally [40] waiver-note check fails under heavy load
+
+**ID:** INBOX-425
+**Date:** 2026-11-27
+**Status:** proposed
+**due:** week
+
+Seen 2026-11-27 on main at 014fd4516, load average 86-160: "...and its reviewed round gets the waiver note" fails because past the waiver-tail deadline the Stop hook gives the waived tally a fixed 0.5 s floor (.claude/hooks/verify-before-stop.py, the max(0.5, ...) deadline), which a loaded machine cannot meet, so no waiver note is written. Control: the same suite with the floor raised to 5 s passed that check at the same load; only the check pinning the 0.5 s floor failed, as intended. Decide: make the test load-independent (inject the clock), or accept that a waived round past the deadline on a loaded machine loses its note. The production cost is a missing note in the yield report, never a missed review block. Done when the suite passes at load 100+ or the trade-off is recorded.
+
+---
+
+## Check whether the P1631 publish-reveal test is flaky under full-suite load
+
+**ID:** INBOX-426
+**Date:** 2026-11-27
+**Status:** proposed
+**due:** week
+
+src/tests/p1631-uat-publish-reveal.test.tsx line 176 (the waitFor on scrolled being called with old-1) failed once in the full pre-commit suite at 3 workers on 2026-11-27, on a commit with no src/ changes, then passed 3 of 3 when run alone. Check its waitFor timeout against the suite default and whether it relies on real timers. Drop this if it has not failed again in a month of pre-commit runs.
+
+---
+
+## P1297 leftovers: tighten four tests, one-line device-check pointer in /fix, review-script help text
+
+**ID:** INBOX-427
+**Date:** 2026-11-28
+**Status:** proposed
+**due:** week
+
+After P1297 shipped: (1) tighten four regression tests a post-merge review flagged (the fallback sign-out test should assert the loader ends; the e2e outage should count requests instead of using the clock; a test title overclaims another-tab coverage; an unmount test waits 1.5 s against a 2 s retry). (2) Add one line to the /fix QA gate: before handing a device check to the founder, run adb devices and see docs/technical/browser-tools.md "A real Android phone" (skill edit, needs founder OK). (3) The review receipt script's help text cites a one-extra-round cap that the 2026-10-14 stopping rule does not contain; correct the wording. (4) The session-expired notice copy is still a placeholder awaiting founder wording. Droppable item by item if the founder declines.
+
+---
+
+## Give the Clarify draft card's Retry a request deadline (P1733 follow-up)
+
+**ID:** INBOX-428
+**Date:** 2026-11-28
+**Status:** proposed
+**due:** month
+
+The draft card's own Retry has no request deadline, so an unanswered retry call holds the card's action guard for the rest of the visit; give it the topic row's 15 s deadline and its rule that a late started answer still starts the run. Also ask the founder whether a topic row shows a pending state while its pick or retry call is in flight. Droppable if request deadlines become a shared default in the data layer, or if no hang is ever seen in Sentry.
+
+---
+
+## Fix-round reviews could send only what changed (deferred from P1743)
+
+**ID:** INBOX-429
+**Date:** 2026-11-28
+**Status:** proposed
+**due:** month
+
+P1743 shipped a round counter (STOP every round from 10) instead of delta prompts. The delta half was approved by the founder 2026-11-28 but deferred after the P1743 spec review (Opus + Codex, round 1): a delta changes what a review receipt means. To do it safely: bind `delta` to two snapshots' stored content (reuse `.review-tally-content`, keyed by the snapshot's own sha256, not git blobs); take the file list from the new snapshot, never the caller; fix the base to the last round with a valid Gemini or Codex run (a round where every reviewer failed is not a base); send the full prompt to any reviewer that did not read that base (Codex often joins on round 2+); define deleted, renamed, symlinked and cross-repo transitions; record the base in the tally and refuse a mismatch. Data: tallied /dev chains already send 21-49 KB fix rounds, so measure against the previous round's recorded prompt bytes, not a hypothetical full prompt. Revisit only if the counter does not stop the large loops.
+
+---
+
+## P1733 follow-up: measure one real Clarify thread's draft-read response size
+
+**ID:** INBOX-430
+**Date:** 2026-11-28
+**Status:** proposed
+**due:** month
+
+P1733's budget estimates the get_clarify_thread response at about 4 KB a draft (ceiling about 160 KB), UNTESTED, because TEST holds too few real drafts. Measure one real thread's draft-read response size in the browser network panel after a few picks; if it is above about 10 KB a draft, redo the P1733 thread-read row and the 10x egress check. Droppable once one real measurement is recorded in the spec or the metered-services registry.
+
+---
+
+## P1631 follow-up: the Clarify thread's 3 s draft poll has no backoff while reads fail
+
+**ID:** INBOX-431
+**Date:** 2026-11-28
+**Status:** proposed
+**due:** month
+
+use-clarify-thread.ts polls get_clarify_thread every 3 s while the last applied read showed a draft queued or running. If reads then keep failing (or hang), a visible tab keeps starting a new read every 3 s with no backoff or bound until one succeeds, and hung reads can pile up. Found by the P1733 round 40 review (a lost pick answer can now reveal a queued draft and start that poll). Add a bound and jittered backoff on consecutive failed reads, per metered-services rule 4. Droppable if the poll is replaced by a push channel.
+
+---
+
+## P1631 search-jump control test is flaky on main
+
+**ID:** INBOX-432
+**Date:** 2026-11-28
+**Status:** proposed
+**due:** week
+
+src/tests/p1631-uat-publish-reveal.test.tsx, "CONTROL: a search jump to an older message still pages back and lands on it", failed 2 of 6 runs on a clean export of main (and 2 of 6 on the P1733 branch with no load), expecting the jump callback with 'old-1'. Likely a real-timer or paging race in the test. Done when it passes 20 of 20 runs; droppable if P1631's jump is replaced.
 
 ---

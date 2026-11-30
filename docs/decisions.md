@@ -8,6 +8,24 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-11-30 [process]: The daily run reads the ops@ inbox headers and files one card for unread mail (0df5847)
+
+**Context:** ops@ receives Google Play verification results and vendor mail, but only `/weekly` read it, so a time-bound message could wait up to a week.
+**Decision:** `/day` Wave 3 runs `scripts/read-ops-email.mjs --unread` and records `cp.opsmail`: ok at 0 unread, problem with a count otherwise, not-run when the read exits non-zero. Headers only (sender, subject, date); mail is never marked read, so the card stays until a person reads it.
+**Alternatives rejected:** Leaving it to `/weekly` (a week's delay on codes and verification results). Marking mail read after reporting (the card would vanish before anyone opened the mail).
+**Consequences:** One keychain dialog per run for the mailbox password. A run that started before this check existed reports it as "did not report" once; that is a timing artefact, not a broken check (2026-11-30).
+**Falsifier:** A run where the inbox holds unread mail and `cp.opsmail` reads ok.
+
+## 2026-11-27 [technical]: The pre-commit word scan skips the two Android proof files only after a clean gitleaks run (P1738)
+
+**Context:** The Android proof's sender and page (`android/proof/send-ring.mjs`, `android/proof/web/proof-push.js`) pass keys held in variables (`apikey: serviceKey`). The layer-2 word scan cannot tell a variable name from a value, so it blocked every commit to them.
+**Decision:** Those two files leave layer 2 only when layer 1 (gitleaks) ran on this commit, exited 0 and printed "no leaks found". The gitleaks result variables are cleared before layer 1, so a value inherited from the caller's environment never counts as clean. Founder decision 2026-11-27.
+**Alternatives rejected:** A blanket path exclusion (files left unscanned whenever gitleaks is missing or errors). Excluding the whole `android/proof/` folder (its gradle and properties files hold signing passwords).
+**Consequences:** With gitleaks absent or failing, both files are word-scanned as before. A line marked `gitleaks:allow` is unread by layer 1, so it is the one way a value in these files passes both layers.
+**Falsifier:** A commit where gitleaks is missing or errors and either file escapes the word scan.
+**References:** `scripts/pre-commit-checks.sh` (secret scan, layer 2), f86755c9a, [P1738](features/p1738_android_app_with_ringing_calls.md)
+
+
 ## 2026-11-30 [process]: Review rounds on the same files stop and ask the founder every 10 rounds (P1743)
 
 **Context:** Review loops on one file set ran to 11-16 rounds (P1734, P1718) with nothing asking whether more rounds were worth it. P1743 makes `review_receipt.py snapshot` count the snapshots in the last 7 days that share a file with the new one, plus this session's chain of snapshots linked by shared files, and print `STOP:` from round 10.
