@@ -33,7 +33,7 @@ def token():
     if tok:
         return tok
     env_file = config()["beeper_env_file"]
-    m = re.search(r"BEEPER_TOKEN=(\S+)", open(os.path.expanduser(env_file)).read())
+    m = re.search(r"^BEEPER_TOKEN=(\S+)", open(os.path.expanduser(env_file)).read(), re.M)
     if not m:
         print(TOKEN_HELP + " (no BEEPER_TOKEN line found)")
         sys.exit(5)

@@ -50,11 +50,60 @@ def distinctive(text):
     sys.exit("text has no 25-character plain line to verify against; refusing to send")
 
 
-def plain(s):
-    """Beeper returns landed text as HTML (<p>, <br>, <a>, &amp;). Reduce both sides to plain,
-    whitespace-collapsed text before comparing, or no real message would ever match."""
-    s = re.sub(r"<[^>]+>", " ", s or "")
-    return re.sub(r"\s+", " ", html.unescape(s)).strip()
+def landed_text(s):
+    """Beeper returns landed text as HTML (<p>, <br>, <a>, &amp;). Block tags become a space, inline
+    tags vanish (so <b>ning</b> cannot split a word), entities are decoded."""
+    s = re.sub(r"</?(?:p|br|div|li|ul|ol|blockquote)\b[^>]*>", " ", s or "", flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    return squash(html.unescape(s))
+
+
+def squash(s):
+    """The text we SENT is plain text: collapse whitespace only, never strip anything from it."""
+    return re.sub(r"\s+", " ", s or "").strip()
+
+
+def stamp_ok(ts, since):
+    """True only for a parseable timestamp at or after `since` minus 2 minutes of clock skew.
+    An old message that reappears after a reconnect must never confirm a new send."""
+    try:
+        t = datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return t >= since - datetime.timedelta(seconds=120)
+
+
+def blocks(row, digest):
+    """A prior row that must stop another send: unconfirmed always, sent when the text is identical."""
+    return row.get("status") == "unconfirmed" or (row.get("status") == "sent" and row.get("blurb_hash") == digest)
+
+
+def load_history(state_path, type_name, digest):
+    """(this slug's rows, {group name: status} to skip, chat ids to skip).
+
+    Raises on ANY unreadable or malformed state file: corrupt history must stop a send, never read
+    as 'nothing was sent'. Names are collected across slugs too, because chat IDs are renumbered."""
+    rows = []
+    if os.path.exists(state_path):
+        rows = json.load(open(state_path))["groups"]
+        if not isinstance(rows, list):
+            raise ValueError("groups is not a list")
+    skip, ids = {}, set()
+    state_dir = os.path.dirname(state_path)
+    for fname in os.listdir(state_dir):
+        if not fname.endswith(".groups.json"):
+            continue
+        other = json.load(open(os.path.join(state_dir, fname)))
+        if not isinstance(other, dict):
+            raise ValueError(f"{fname} is not an object")
+        if other.get("type") != type_name:
+            continue
+        for r in other.get("groups", []):
+            if blocks(r, digest):
+                skip[norm(r.get("name"))] = r["status"]
+                if r.get("chatID"):
+                    ids.add(r["chatID"])
+    return rows, skip, ids
 
 
 def write_state(path, state):
@@ -84,10 +133,12 @@ def take_lock(lock):
         return False
 
 
-def send_one(chat, text, poster, probe):
+def send_one(chat, text, poster, probe, again=None):
     """Snapshot, upload, send, confirm by a NEW message. Returns (status, message_id).
 
     status is 'sent', 'failed' (nothing was sent, safe to retry) or 'unconfirmed' (may have landed).
+    `again` is (name, platform, kind): the chat is looked up once more right before the POST, and a
+    different id (Beeper renumbered between lookup and send) means nothing is sent.
     """
     before = messages(chat["id"])
     if before is None:
@@ -97,19 +148,31 @@ def send_one(chat, text, poster, probe):
     upload_id = (up or {}).get("uploadID")
     if st != 200 or not upload_id:
         return "failed", None
+    if again:
+        same, _ = find_chat(*again)
+        if not same or same["id"] != chat["id"]:
+            return "failed", None
+    started = datetime.datetime.now(datetime.timezone.utc)
     st, _ = call(f"/v1/chats/{quote(chat['id'], safe='')}/messages", "POST",
                  body={"text": text, "attachment": {"uploadID": upload_id, "mimeType": "image/jpeg", "type": "image"}})
     if st != 200:
         print(f"  send POST answered HTTP {st}", file=sys.stderr)
-    # Up to 90 seconds: a freshly restarted Beeper delivered a send about a minute late (2026-11-30).
+    if 400 <= st < 500:
+        return "failed", None  # the request was refused: nothing was accepted, safe to retry
+    want = [squash(p) for p in probe]
+    # Up to 90 seconds by the clock: a freshly restarted Beeper delivered a send about a minute late.
+    deadline = time.monotonic() + 90
     for _ in range(15):
+        if time.monotonic() > deadline:
+            break
         time.sleep(6)
         after = messages(chat["id"]) or []
-        new = [m for m in after if m.get("id") not in seen and m.get("isSender")
-               and all(plain(p) in plain(m.get("text")) for p in probe)]
+        new = [m for m in after if m.get("id") and m.get("id") not in seen and m.get("isSender")
+               and stamp_ok(m.get("timestamp"), started)
+               and all(w in landed_text(m.get("text")) for w in want)]
         if new and st == 200:  # the POST must have succeeded AND a new message of ours must be visible
             new.sort(key=lambda m: m.get("timestamp", ""))
-            return "sent", new[-1].get("id")
+            return "sent", new[-1]["id"]
     return "unconfirmed", None
 
 
@@ -137,7 +200,7 @@ def main():
         if not chat:
             print(f"self-chat {sc['name']!r} not found ({note}); not sending")
             return 1
-        status, _ = send_one(chat, text, poster, probe)
+        status, _ = send_one(chat, text, poster, probe, (sc["name"], sc["platform"], "single"))
         print(f"PROBE to {sc['name']}: {status}")
         return 0 if status == "sent" else 1
 
@@ -147,7 +210,8 @@ def main():
     blocked_ids = set()
     for d in entry.get("do_not_post", []):
         blocked_names.add(norm(d.get("name")))
-        blocked_ids.add(d.get("chatID"))
+        if d.get("chatID"):  # a missing id must never put None in the set: None would match every group
+            blocked_ids.add(d["chatID"])
     # Fail closed: a group with any status other than "active" (declined, excluded, anything new) is skipped.
     eligible = [g for g in entry["groups"]
                 if g.get("status", "active") == "active" and g.get("lang", "en") == a.lang]
@@ -173,39 +237,21 @@ def main():
         print(f"LOCK held ({lock}); another run may be in progress. Delete it only if that run has ended.")
         return 2
     state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
-    if os.path.exists(state_path):
-        try:
-            state["groups"] = json.load(open(state_path))["groups"]  # history kept; a re-post replaces one row
-        except (ValueError, KeyError):
-            os.remove(lock)
-            print(f"State file {state_path} is unreadable; not sending. Restore or inspect it first.")
-            return 2
-    # An `unconfirmed` row blocks the group whatever the text now says (editing a typo must not
-    # bypass it); a `sent` row blocks only the identical text.
-    skip_names = {norm(r["name"]) for r in state["groups"]
-                  if r["status"] == "unconfirmed" or (r["status"] == "sent" and r.get("blurb_hash") == digest)}
     failures = 0
-    # Chats already posted to with this exact text, in earlier runs too: two config rows that
-    # resolve to one chat must never post twice, even across a rerun.
-    # Also across slugs: a rescheduled event (new slug) with identical text must not post again.
-    sent_chat_ids = set()
-    state_dir = os.path.dirname(state_path)
-    for fname in os.listdir(state_dir):
-        if fname.endswith(".groups.json"):
-            try:
-                other = json.load(open(os.path.join(state_dir, fname)))
-            except ValueError:
-                continue
-            if other.get("type") == a.type:
-                sent_chat_ids |= {r["chatID"] for r in other.get("groups", [])
-                                  if r.get("chatID") and (r.get("status") == "unconfirmed" or (
-                                      r.get("status") == "sent" and r.get("blurb_hash") == digest))}
-    try:
+    try:  # everything after the lock is taken is inside this try, so no failure can strand the lock
+        try:
+            # skip: groups with an `unconfirmed` row (whatever the text now says, so a typo edit cannot
+            # bypass it) or a `sent` row with this exact text, across ALL slugs of this type, by NAME
+            # (chat ids are renumbered) and by chat id. Two config rows resolving to one chat never post twice.
+            state["groups"], skip, sent_chat_ids = load_history(state_path, a.type, digest)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
+            print(f"A state file in {os.path.dirname(state_path)} is unreadable or malformed ({e!r}); "
+                  "not sending. Restore or inspect it first.")
+            return 2
         for g in eligible:
-            if norm(g["name"]) in skip_names:
-                prior = next(r for r in state["groups"] if norm(r["name"]) == norm(g["name"]))
-                print(f"{g['name']}: already {prior['status']} with this exact text; not repeating")
-                failures += prior["status"] == "unconfirmed"  # still needs the founder to read that chat
+            if norm(g["name"]) in skip:
+                print(f"{g['name']}: already {skip[norm(g['name'])]} with this exact text (this or another event); not repeating")
+                failures += skip[norm(g["name"])] == "unconfirmed"  # still needs the founder to read that chat
                 continue
             row = {"chatID": None, "name": g["name"], "verified_name": g["verified_name"],
                    "platform": g["platform"], "lang": a.lang, "status": None, "posted_at": None,
@@ -229,7 +275,7 @@ def main():
                 row.update(status="unconfirmed", posted_at=now())
                 state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
                 write_state(state_path, state)
-                status, mid = send_one(chat, text, poster, probe)
+                status, mid = send_one(chat, text, poster, probe, (g["verified_name"], g["platform"], "group"))
                 row.update(status=status, sent_message_id=mid, posted_at=now() if status != "failed" else None)
                 if status in ("sent", "unconfirmed"):
                     sent_chat_ids.add(chat["id"])

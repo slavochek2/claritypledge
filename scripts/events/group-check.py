@@ -75,6 +75,7 @@ def recheck(slug):
         hit = [m for m in items if m.get("id") == g.get("sent_message_id")]
         if not hit:
             print(f"{g['name']}: not in the messages read, unknown (scrolled out, not proof it survived)")
+            flagged = 1  # no evidence either way is not "clean"
         elif hit[0].get("isDeleted"):
             print(f"{g['name']}: DELETED")
             flagged = 1

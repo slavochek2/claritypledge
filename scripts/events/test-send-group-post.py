@@ -9,6 +9,12 @@ blocked alias, a second language, a duplicate chat). Read-only except for a temp
 """
 import importlib.util, json, os, sys, tempfile, threading, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import datetime
+
+
+def NOW():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -53,24 +59,28 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"uploadID": "u1"})
         cid = urllib.parse.unquote(self.path.split("/")[3])
         STATE["posts"].append(cid)
-        if STATE["mode"] == "deliver":
+        if STATE["mode"] in ("deliver", "deliver_old", "deliver_split"):
             import html as _h, re as _re
             raw = json.loads(body)["text"]
             # Real Beeper returns HTML: paragraphs, <br>, escaped ampersands, links wrapped in <a>
             text = "<p>" + _re.sub(r"(https?://\S+|\b[\w.-]+\.test/\S+)", lambda m: f'<a href="x">{m.group(0)}</a>',
                                    _h.escape(raw, quote=False)).replace("\n\n", "</p>\n<p>").replace("\n", "<br>") + "</p>"
+            if STATE["mode"] == "deliver_split":  # an inline tag inside a word must not break the match
+                text = text.replace("morning", "mor<b>ning</b>")
+            # deliver_old: the post "succeeds" but only a message from long ago is visible (backfill)
+            ts = "2026-11-01T00:00:00Z" if STATE["mode"] == "deliver_old" else NOW()
             STATE["msgs"].setdefault(cid, []).append({"id": f"m{len(STATE['posts'])}", "isSender": True,
-                                                      "text": text, "timestamp": "2026-11-29T00:00:00Z"})
+                                                      "text": text, "timestamp": ts})
             return self.send(200, {})
         if STATE["mode"] == "prefix_only":  # POST 200, but what lands shares only the first line
             first = json.loads(body)["text"].splitlines()[0]
             STATE["msgs"].setdefault(cid, []).append({"id": "pfx", "isSender": True,
                                                       "text": first + "\nsomething else entirely",
-                                                      "timestamp": "2026-11-29T00:00:02Z"})
+                                                      "timestamp": NOW()})
             return self.send(200, {})
         if STATE["mode"] == "drop_other_lands":  # POST fails, but someone else posts the same text meanwhile
             STATE["msgs"].setdefault(cid, []).append({"id": "other", "isSender": True, "text": TEXT,
-                                                      "timestamp": "2026-11-29T00:00:01Z"})
+                                                      "timestamp": NOW()})
         self.send(500, {})  # mode "drop": the send fails and nothing lands
 
 
@@ -186,6 +196,43 @@ def main():
     run("s2d", "--only", "Shared A") if False else run("s2d")
     check("excluded group receives nothing", "!en:b" not in STATE["posts"])
     cfg["types"][0]["groups"][0].pop("status"); json.dump(cfg, open(cfgfile, "w"))
+
+    # 2d2 an OLD message that appears after a 200 POST must not confirm (backfill after a reconnect)
+    STATE["msgs"] = {}; STATE["mode"] = "deliver_old"
+    run("s2h", "--only", "En Group")
+    st = json.load(open(os.path.join(tmp, ".private/event-state/s2h.groups.json")))
+    check("a 200 POST plus only an old message is unconfirmed, not sent", st["groups"][0]["status"] == "unconfirmed")
+
+    # 2d3 an inline tag inside a word must not make a real delivery read as unconfirmed
+    STATE["msgs"] = {}; STATE["mode"] = "deliver_split"
+    run("s2i", "--only", "En Group")
+    st = json.load(open(os.path.join(tmp, ".private/event-state/s2i.groups.json")))
+    check("inline tag splitting a word still confirms", st["groups"][0]["status"] == "sent")
+    STATE["mode"] = "deliver"
+
+    # 2d4 a do_not_post entry WITHOUT a chatID must not block every group (None poisoning)
+    cfg["types"][0]["do_not_post"].append({"name": "Someone Else"}); json.dump(cfg, open(cfgfile, "w"))
+    STATE["msgs"] = {}
+    run("s2j", "--only", "En Group")
+    check("do_not_post without chatID does not block unrelated groups", STATE["posts"] == ["!en:b"])
+    cfg["types"][0]["do_not_post"].pop(); json.dump(cfg, open(cfgfile, "w"))
+
+    # 2d5 a corrupt state file of the same type stops the run and leaves NO stranded lock
+    sd = os.path.join(tmp, ".private/event-state")
+    for bad in ("null", "[]", '{"type": "hike", "groups": null}', "{truncated"):
+        open(os.path.join(sd, "corrupt.groups.json"), "w").write(bad)
+        rc = run("s2k", "--only", "En Group", keep_state=True)
+        check(f"corrupt history {bad!r} stops the run (exit 2), no post, no stranded lock",
+              rc == 2 and STATE["posts"] == [] and not os.path.exists(os.path.join(sd, ".send-hike.lock")))
+    os.remove(os.path.join(sd, "corrupt.groups.json"))
+
+    # 2d6 cross-slug dedupe by NAME when the chat id changed after a renumbering
+    STATE["msgs"] = {}
+    run("s2l1", "--only", "En Group", same_text=TEXT + "\nrenumbered")
+    CHATS["En Group"] = ("!en:new", "whatsapp.1", "group")
+    run("s2l2", "--only", "En Group", keep_state=True, same_text=TEXT + "\nrenumbered")
+    CHATS["En Group"] = ("!en:b", "whatsapp.1", "group")
+    check("renumbered chat under a new slug is still not posted twice", STATE["posts"] == [])
 
     # 2e a STALE lock also stops the run (no check-then-unlink takeover)
     stale = os.path.join(tmp, ".private/event-state/.send-hike.lock")
