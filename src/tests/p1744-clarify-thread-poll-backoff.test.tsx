@@ -1135,6 +1135,7 @@ describe('P1744 review rounds 10 to 15: an invalidated catch-up is cancelled and
     });
     await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
     expect(calls()).toBe(2);
+    expect(catchUpSignal).toBeDefined(); // the show's read is the catch-up, so its signal tells whether its callback has run
     let callbackHadRun = true;
     await act(async () => {
       finish([draft('queued'), { ...draft('done'), id: 'd2' }]);

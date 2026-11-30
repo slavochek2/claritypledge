@@ -44,7 +44,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const landed = useRef(0);
   // what a catch-up read for is still owed unless a read numbered `seq` or later landed (that read settled it). Never decided by `applied`:
   // a hidden event raises it to exactly the number the next catch-up takes, whether or not that catch-up ever lands
-  const stillOwed = (seq: number) => landed.current < seq;
+  const stillOwed = useCallback((seq: number) => landed.current < seq, []);
   // an event missed while the tab was hidden, read once on show (see onShown); and that catch-up's own request, cancelled when a newer
   // catch-up replaces it, the thread changes or the hook unmounts
   const missed = useRef(false);
@@ -56,7 +56,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     if (owed && catchUp.current && stillOwed(catchUpSeq.current)) missed.current = true;
     catchUp.current?.abort();
     catchUp.current = null;
-  }, []);
+  }, [stillOwed]);
 
   // 'ok' when the read answered and was applied. 'ignored' when its answer is not news (it changes nothing on screen, `loaded` included): an older read than one already applied, a thread the
   // pane has left, an unmounted hook, or a poll read the poll cancelled (it stopped or restarted). A poll read (it carries the poll's `signal`)
@@ -119,7 +119,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   }, [reload, cancelCatchUp]);
   // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own. It
   // stands in for the poll's show read (one read per show, never counted among the poll's timed failures), so it keeps that read's deadline: a hung catch-up fails at POLL_READ_DEADLINE_MS and shows the thread's
-  // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed (unless a newer read was applied meanwhile), so the next show reads once more even
+  // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed (unless a newer read landed meanwhile), so the next show reads once more even
   // when no poll is running (every draft looked finished): one read per show, never a retry loop
   const onShown = useCallback(() => {
     if (!missed.current) return false;
@@ -139,7 +139,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       else if (result === 'failed' && stillOwed(mine)) missed.current = true;
     });
     return true;
-  }, [read, cancelCatchUp]);
+  }, [read, cancelCatchUp, stillOwed]);
   useEffect(() => onClarifyRunEnded(() => void reloadIfVisible()), [reloadIfVisible]);
   useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) void reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
 
@@ -148,11 +148,11 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   recoveredRef.current = recovered; // stable (useCallback with no deps), so a discarded render cannot leave a wrong one
 
   const markQueued = useCallback((draftId: string) => {
-    // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
-    // one past the newest request issued so far: every read already in flight is older, and is dropped
-    // first, while the catch-up ref is still set: a catch-up still open was sent before this, and what it read for stays owed unless a read
-    // already landed for it (the retry's own read may fail too)
+    // First, while the catch-up ref is still set: a catch-up still open was sent before this, and what it read for stays owed unless a read
+    // already landed for it (the retry's own read may fail too).
     cancelCatchUp(true);
+    // Then never older than a read already applied: `applied` goes one past the newest request issued so far, so every read already in
+    // flight is older and is dropped, and none can put the failure back.
     applied.current = issued.current + 1;
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
