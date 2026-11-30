@@ -84,7 +84,7 @@ def check_rows(rows, where):
     """Every row must be an object with a known status: a damaged row must stop a send, not vanish."""
     for r in rows:
         if not isinstance(r, dict) or r.get("status") not in KNOWN_STATUS or not r.get("name") \
-                or (r["status"] == "sent" and not r.get("blurb_hash")):
+                or (r["status"] == "sent" and not isinstance(r.get("blurb_hash"), str)):
             raise ValueError(f"{where} holds a malformed row")
 
 
@@ -243,8 +243,11 @@ def main():
     blocked_names = set()
     blocked_ids = set()
     for d in entry.get("do_not_post", []):
-        if d.get("name"):
-            blocked_names.add(norm(d["name"]))
+        if not d.get("name"):
+            print("a do_not_post entry has no name: an id alone does not survive a Beeper renumbering. "
+                  "Add the group's name to it before sending.")
+            return 2
+        blocked_names.add(norm(d["name"]))
         if d.get("chatID"):  # a missing id must never put None in the set: None would match every group
             blocked_ids.add(d["chatID"])
     # Fail closed: a group with any status other than "active" (declined, excluded, anything new) is skipped.
@@ -276,11 +279,16 @@ def main():
     stops = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
     signal.pthread_sigmask(signal.SIG_BLOCK, stops)  # no signal between taking a lock and the try
     taken = []
-    for candidate in locks:
-        if not take_lock(candidate):
-            lock = candidate
-            break
-        taken.append(candidate)
+    try:
+        for candidate in locks:
+            if not take_lock(candidate):
+                lock = candidate
+                break
+            taken.append(candidate)
+    except BaseException:
+        for t in taken:  # a failure on the second lock must not strand the first
+            os.remove(t)
+        raise
     if len(taken) < len(locks):
         for t in taken:
             os.remove(t)
@@ -343,8 +351,12 @@ def main():
             write_state(state_path, state)
             time.sleep(15)
     finally:
+        signal.pthread_sigmask(signal.SIG_BLOCK, stops)  # a second signal must not abort the cleanup loop
         for t in taken:
-            os.remove(t)
+            try:
+                os.remove(t)
+            except FileNotFoundError:
+                pass
     sent = sum(1 for r in state["groups"] if r["status"] == "sent")
     print(f"DONE: {sent} sent in state, {failures} need the founder")
     return 1 if failures else 0
