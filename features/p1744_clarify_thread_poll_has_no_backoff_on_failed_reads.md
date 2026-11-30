@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 365
 severity: medium
@@ -11,8 +11,15 @@ exec_model: opus
 exec_effort: high
 tags: [clarify, polling, metered-services, retry]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: src/tests/p1744-clarify-thread-poll-backoff.test.tsx
+  root_cause: "setInterval poll at use-clarify-thread.ts:84-90 keyed on `working` from the last applied answer; failed reads never change it, and nothing counts failures, guards an open read, or bounds a hung one"
+  confidence: high
+  surfaces_in_scope: [use-clarify-thread]
+  surfaces_deferred: [P1745]
+  reproduced_at: 2026-11-30
 ---
 
 # P1744: The Clarify thread poll has no backoff or bound when reads fail
@@ -56,12 +63,21 @@ useEffect(() => {
 3. Keep the tab visible and advance time by 60 s.
 4. Observe: `getClarifyThread` is called about 20 more times (one per 3 s), with no growing gap and no stop. With a mock that never resolves, all 20 calls stay in flight together.
 
-**Reproduction rate:** 100% (deterministic timer behaviour; read from the code. `/reproduce` writes the failing canary.)
+**Reproduction rate:** 100%. The canary `src/tests/p1744-clarify-thread-poll-backoff.test.tsx` was run before any fix, at main `72253b12f`: 4 failed, 2 passed (the 2 controls).
+- Failing reads: `expected [ 3000, 6000, 9000, 12000, …(196) ] to deeply equal [ 3000, 6000, 12000, 24000, 48000 ]`, which is 200 reads in 10 minutes instead of 5.
+- Hung reads: `expected [ 3000, 6000, 9000, 12000, …(16) ]` against `[ 3000, 16000, 32000, 54000 ]`, which is a new read every 3 s while the earlier ones are still open.
+- Recovery tests: `expected 201 to be 6`, because the poll never stops.
 
 ## Expected Behavior
 
 - After a failed poll read, the next poll read waits longer. The wait grows with each consecutive failure and is spread by jitter, so tabs do not ask in the same second.
-- After a bounded number of consecutive failed poll reads, the poll stops. It starts again on the next event-driven read, a tab shown, or a draft change. The exact numbers are an engineering choice made in `/fix` and written into this spec.
+- After a bounded number of consecutive failed poll reads, the poll stops. It starts again on the next event-driven read, a tab shown, or a draft change.
+- Numbers pinned by the canary (an engineering choice, not a founder one):
+  - a working poll reads every 3 s;
+  - after the f-th failed poll read in a row, the next one waits 3 s · 2^(f−1) · (1 + jitter·0.5), capped at 30 s before jitter;
+  - the 5th failed poll read in a row stops the poll;
+  - a poll read with no answer after 10 s counts as failed.
+- That comes to 5 failed reads in 10 minutes, then none, against about 200 today.
 - No new poll read starts while the previous one is unanswered. A read that never answers is given up after a deadline and counts as a failure.
 - A request-volume assertion in the test pins the number of reads made in a fixed window while reads keep failing (rule 4).
 
@@ -73,7 +89,11 @@ The visible tab makes one `get_clarify_thread` call every 3 s for as long as rea
 
 - `src/app/pages/chat/use-clarify-thread.ts:83-90`: the poll interval. Lines 37-52 hold `reload`, with no deadline and no failure count.
 - `src/app/data/clarify-service.ts:185`: `getClarifyThread`, with no timeout of its own.
-- Suspected sibling, UNVERIFIED for this bug class: `src/app/pages/chat/use-run-poll.ts` (`setInterval` with no backoff), used by `use-canvas-thread.ts` with `RUN_POLL_MS = 3_000`. `/reproduce` Phase 2b decides whether it fails the same way and whether it is in scope or filed separately.
+- Surface audit (`/reproduce` Phase 2b, every `setInterval` under `src/app/pages/chat/` and `src/app/data/`):
+  - `use-canvas-thread.ts` + `use-run-poll.ts` (3 s): **same bug**. `load` swallows failures, so the poll keeps going. Deferred to **P1745**.
+  - `chat-provider.tsx` safety poll (60 s) and list poll (120 s), `use-chat-home.ts` `useKeepFresh` (60 s, with an in-flight guard): fixed-cadence safety reads with no retry, 20 times slower. Not this bug.
+  - `event-room-service.ts` (30 s) and `transcribe-service.ts` (15 s) reconcilers: an open read takes a new tick as "dirty" and runs it after it finishes, so reads never overlap. Not this bug.
+  - `DictationControls.tsx`: a UI timer with no reads.
 
 ## Severity
 
