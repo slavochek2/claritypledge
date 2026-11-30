@@ -5,6 +5,7 @@
  * unread badge, selection and the one primary action per view.
  */
 import { Skeleton } from '@/components/ui/skeleton';
+import { MessageRowsSkeleton } from '@/app/components/shared/presentational/message-rows-skeleton';
 import { useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { CalendarDays, Lock, User } from 'lucide-react';
 import { REACTION_EMOJI } from '@/app/data/chat-reactions-service';
@@ -316,15 +317,7 @@ export function ListSkeleton() {
 export function MessagesSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading messages" className="space-y-4 px-4 py-4">
-      {Array.from({ length: 4 }, (_, i) => (
-        <div key={i} className="flex gap-3">
-          <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-3.5 w-1/4" />
-            <Skeleton className="h-4 w-4/5" />
-          </div>
-        </div>
-      ))}
+      <MessageRowsSkeleton />
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { HomeLegacyRedirect, HomeRedirect, HomeRoute } from "@/app/routes/home-r
 import { AuthCallbackPage, AuthVerifyPage, EventLinkPage, AuthProvider, useAuth } from "@/auth";
 import { AgentAccountsProvider } from "@/app/contexts/agent-accounts-context";
 import { RoomCaptureProvider } from "@/app/contexts/room-capture-context";
-import { ChatProvider } from "@/app/pages/chat/chat-provider";
+import { ChatLayer } from "@/app/contexts/chat-layer";
 import { treeRoutes, publicTreeRoutes } from "@/app/tree/tree-routes";
 import { codeRoutes } from "@/app/routes/code-routes";
 import { templateRoutes } from "@/app/routes/template-routes";
@@ -361,8 +361,8 @@ export default function ClarityPledgeApp() {
       {/* P1416: a resumed PWA never navigates; offer the new build when one is live. */}
       <AppUpdatePrompt />
       <AgentAccountsProvider>
-      {/* P1512: one chat subscription for the signed-in user, so the Home badge works on every page. */}
-      <ChatProvider>
+      {/* P1512: one chat subscription for the signed-in user, so the Home badge works on every page; P1711: the call on it. */}
+      <ChatLayer>
       <TermsAcceptanceGate>
       <Routes>
         {/* P1392: signed out → /feed (Stories). Landing lives at /builders.
@@ -1128,7 +1128,7 @@ export default function ClarityPledgeApp() {
         <Route path="*" element={<ClarityLandingLayout surface="public"><LazyRoute><NotFoundPage /></LazyRoute></ClarityLandingLayout>} />
       </Routes>
       </TermsAcceptanceGate>
-      </ChatProvider>
+      </ChatLayer>
       </AgentAccountsProvider>
       </RoomCaptureProvider>
       </AuthProvider>

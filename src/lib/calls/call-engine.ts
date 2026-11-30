@@ -4,6 +4,7 @@
  * The state machine itself lives in use-call.ts; every name here is re-exported from there.
  */
 import {
+  AudioPresets,
   ConnectionError,
   ConnectionErrorReason,
   RoomEvent,
@@ -16,12 +17,21 @@ import {
   type RoomOptions,
   type VideoTrack,
 } from 'livekit-client';
-import type { CallPassResult } from './call-pass';
+import type { CallPassResult, PassRefusal } from './call-pass';
 
 /** Leave after this long in a call (spec part 6). */
 export const CALL_MAX_MS = 30 * 60 * 1000;
 /** Leave after this long with the page hidden (spec part 6). */
 export const HIDDEN_MAX_MS = 2 * 60 * 1000;
+/** P1711 D7: a room call's own browser limit, behind the server's 60-minute end. */
+export const ROOM_CALL_MAX_MS = 65 * 60 * 1000;
+
+/** P1711 D5: the camera is captured at most 640x360 and sent at most 500 kbit/s, one layer. */
+export const CALL_CAMERA_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 640, max: 640 },
+  height: { ideal: 360, max: 360 },
+};
+export const CALL_VIDEO_MAX_BITRATE = 500_000;
 /** A teardown step that has not answered by now is given up on; the tracks are already stopped. */
 export const RELEASE_TIMEOUT_MS = 3000;
 
@@ -56,14 +66,21 @@ export const callReconnectPolicy: ReconnectPolicy = {
 
 /**
  * Engine options. `stopLocalTrackOnUnpublish: false` because the default (true) would stop a track on
- * unpublish; this call stops only its own tracks, by hand. No audioCaptureDefaults / publishDefaults:
- * nothing here changes audio processing.
+ * unpublish; this call stops only its own tracks, by hand. No audioCaptureDefaults: nothing here changes
+ * audio processing (echo cancelling stays at the browser default). publishDefaults set only how sound and
+ * video are ENCODED (P1711 D5): speech quality with redundancy kept, video at most 500 kbit/s, no simulcast.
  */
 export const CALL_ROOM_OPTIONS: RoomOptions = {
   adaptiveStream: true,
   dynacast: true,
   stopLocalTrackOnUnpublish: false,
   reconnectPolicy: callReconnectPolicy,
+  publishDefaults: {
+    audioPreset: AudioPresets.speech,
+    red: true,
+    simulcast: false,
+    videoEncoding: { maxBitrate: CALL_VIDEO_MAX_BITRATE, maxFramerate: 30 },
+  },
 };
 
 /** Connect options; `forceRelay` makes the engine use only its relay path (a restrictive network's route). */
@@ -71,15 +88,33 @@ export function callConnectOptions(forceRelay: boolean): RoomConnectOptions {
   return forceRelay ? { rtcConfig: { iceTransportPolicy: 'relay' } } : {};
 }
 
+/** How a join starts. `callId` (P1711 review round 1, Codex 8): the direct call this join is for; a pass for any other
+ *  call in the chat (the expected one ended and a new one began while the pass was on its way) is not used. */
+export interface JoinOptions {
+  muted?: boolean;
+  callId?: string;
+}
+
 export type CallFailure =
   | 'signed_out'
-  | 'refused'
+  | PassRefusal
   | 'unavailable'
   | 'failed'
   | 'mic_refused'
   | 'connection_lost'
   | 'time_limit'
-  | 'hidden_limit';
+  | 'hidden_limit'
+  /** P1711 D8: the engine dropped this connection because the same person joined from another device or tab. */
+  | 'taken_over'
+  /** P1711 D8: the server removed this person from the call (access, a block, signed out, the switch). */
+  | 'removed'
+  /** P1711 D8: the server ended the call; the call row says why. */
+  | 'ended';
+
+/** P1711 D8: every end except a lost connection is final on that device: it never rejoins by itself. */
+export function isFinalEnd(f: CallFailure | null): boolean {
+  return f !== null && f !== 'connection_lost';
+}
 
 export type CallStatus = 'idle' | 'joining' | 'in-call' | 'reconnecting' | 'leaving' | 'failed';
 
@@ -117,7 +152,8 @@ export interface UseCallOptions extends Partial<UseCallDeps> {
   /** Signing out leaves the call. */
   signedIn: boolean;
   maxCallMs?: number;
-  hiddenMaxMs?: number;
+  /** null: the call stays connected while the page is hidden (P1711 D7, room calls only). */
+  hiddenMaxMs?: number | null;
   forceRelay?: boolean;
 }
 
@@ -135,6 +171,8 @@ export const ROOM_EVENTS = [
   RoomEvent.ActiveSpeakersChanged,
 ] as const;
 
+const UNNAMED_CALLER = 'Someone'; // [copy]
+
 /** `localMuted` is the person's own choice (the hook's state), so their own tile can never disagree with it. */
 export function tilesOf(room: CallRoom, localMuted: boolean): CallTile[] {
   const people = [room.localParticipant, ...room.remoteParticipants.values()];
@@ -144,7 +182,8 @@ export function tilesOf(room: CallRoom, localMuted: boolean): CallTile[] {
     const mic = p.getTrackPublication(Track.Source.Microphone);
     const video = cam && !cam.isMuted && cam.track ? (cam.track as VideoTrack) : null;
     return {
-      identity: p.identity, name: p.name || p.identity, isLocal,
+      // A person with no display name shows as "Someone", never as their account identifier (review round 9, Codex 3).
+      identity: p.identity, name: p.name?.trim() || UNNAMED_CALLER, isLocal,
       isSpeaking: p.isSpeaking, micMuted: isLocal ? localMuted : !!mic && mic.isMuted, video,
     };
   });
@@ -164,8 +203,11 @@ export interface UseCall {
   /** The browser refused to play remote audio; show a control that calls `startAudio`. */
   audioBlocked: boolean;
   tiles: CallTile[];
-  join: (conversationId: string) => Promise<void>;
+  /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
+  join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
   leave: () => Promise<void>;
+  /** The server ended the call (its hour or the month's minutes ran out): leaves and reports why. */
+  endedByServer: () => Promise<void>;
   toggleMute: () => Promise<void>;
   toggleCamera: () => Promise<void>;
   /** After "microphone lost": opens the microphone again. Runs only when called, never by itself. */

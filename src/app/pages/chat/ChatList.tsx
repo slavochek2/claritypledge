@@ -6,6 +6,8 @@
  * Search looks in three places at once: your own chats by title (here, no request), people you
  * share a group, event or partnership with (searchPeople), and message text (searchMessages).
  */
+import { ChatListCallMark } from './call/ChatListCallMark';
+import { CallNotifyBanner } from './call/CallNotifyBanner';
 import { listPreview, searchHitHeading } from './chat-preview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -93,6 +95,7 @@ function ChatRow({ chat, active, viewerId, onOpen, onClarify }: { chat: ChatSumm
               {/* A renamed mirror's own name gets the whole line; its role moves to the second line. */}
               {chat.kind === 'mirror' ? chat.title ?? mirrorRole(chat) : title}
             </span>
+            <ChatListCallMark conversationId={chat.conversationId} />
             <span className={cn('shrink-0 text-xs', active ? 'text-gray-700' : 'text-muted-foreground')}>{when}</span>
             {/* The row menu button sits over this slot, so the time never moves when it appears. */}
             <span className="w-8 shrink-0" aria-hidden="true" />
@@ -312,6 +315,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   return (
     <section aria-label="Chats" className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-list">
       <h1 className="sr-only">Home</h1>
+      <CallNotifyBanner />
       <div className="shrink-0 bg-background">
         <div className="flex items-center gap-2 px-3 pb-2 pt-3">
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">

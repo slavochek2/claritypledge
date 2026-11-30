@@ -98,7 +98,8 @@ describe('P1307: RoomCaptureBar — content and actions', () => {
     render(<RoomCaptureBar />);
     fireEvent.click(screen.getByRole('button', { name: /stop transcribing/i }));
     expect(endMyCapture).toHaveBeenCalledTimes(1);
-    expect(endMyCapture).toHaveBeenCalledWith('r1');
+    // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
+    expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
   });
 
   it('Open triggers the provider\'s own open action, not a page navigation string the test can misread as a room-end', () => {

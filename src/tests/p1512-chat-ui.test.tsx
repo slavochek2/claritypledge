@@ -6,6 +6,7 @@
  * quote-reply, forward, clarify, attachments the reader cannot see, the blocked composer, the
  * mirror's name and rename, Realtime merge + dedupe, and "no Coming soon / placeholder / mock".
  */
+import { setCallPresent } from '@/app/contexts/call-presence';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
@@ -82,7 +83,9 @@ vi.mock('@/app/data/chat-ui-helpers', () => ({
 vi.mock('@/app/components/feed/feed-point-card', () => ({ FeedPointCard: ({ point }: { point: { statement: string } }) => <div data-testid="point-card">{point.statement}</div> }));
 vi.mock('@/app/components/feed/feed-story-card', () => ({ FeedStoryCard: ({ story }: { story: { content: string } }) => <div data-testid="story-card">{story.content}</div> }));
 
-import { ChatProvider, LIST_POLL_MS, LIST_READ_TIMEOUT_MS, SAFETY_POLL_MS } from '@/app/pages/chat/chat-provider';
+// P1711 review round 4 (quality ratchet): the timing constants moved to chat-timing.ts; only the import path changed.
+import { ChatProvider } from '@/app/pages/chat/chat-provider';
+import { LIST_POLL_MS, LIST_READ_TIMEOUT_MS, SAFETY_POLL_MS } from '@/app/pages/chat/chat-timing';
 import { SYNC_LIMITS } from '@/app/pages/chat/use-conversation';
 import { PICKER_TIMEOUT_MS } from '@/app/pages/chat/NewMessageDialog';
 import { MirrorMark } from '@/app/pages/chat/chat-kit';
@@ -1824,6 +1827,25 @@ describe('review round 2 (continued)', () => {
       await screen.findByText('live page');
       expect(svc.subscribeToChat).not.toHaveBeenCalled();
       expect(svc.getMyChats).not.toHaveBeenCalled();
+    });
+
+    // P1711 founder UAT: a call opened over /transcribe had no chat (no name, Transcribe, Join or Clarify), because the
+    // list was off there. During a call it stays on; an embed still never loads it.
+    it('loads the list on /transcribe while this tab is in a call', async () => {
+      setCallPresent(true);
+      try {
+        render(
+          <MemoryRouter initialEntries={['/transcribe/R7P2HD']}>
+            <ChatProvider>
+              <div>room page</div>
+            </ChatProvider>
+          </MemoryRouter>,
+        );
+        await screen.findByText('room page');
+        await waitFor(() => expect(svc.getMyChats).toHaveBeenCalled());
+      } finally {
+        setCallPresent(false);
+      }
     });
   });
 });

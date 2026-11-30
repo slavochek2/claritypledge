@@ -6,7 +6,8 @@
  * every CP call site is unchanged. The Day board (tools/kanban) renders this file directly.
  * Never import product state here: the kanban boundary test follows imports transitively.
  */
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useContext, useId, type ReactNode } from 'react';
+import { NarrowColumn, atSm } from './narrow-column';
 import { createPortal } from 'react-dom';
 import { clampMenuCenter } from '../menu-clamp';
 import type { PositionType, PositionButtonGroup } from '@/app/types';
@@ -182,6 +183,7 @@ export function PositionButtons({ userPosition, counts, onPositionClick, compact
     hintShownEvent: INTENSITY_HINT_SHOWN_EVENT,
   } = intensity;
   const isLg = size === 'lg';
+  const inColumn = useContext(NarrowColumn);
   const isControlled = controlledOpenGroup !== undefined;
   const [internalOpen, setInternalOpen] = useState<PositionButtonGroup | null>(null);
   const openDropdown = isControlled ? controlledOpenGroup : internalOpen;
@@ -377,10 +379,10 @@ export function PositionButtons({ userPosition, counts, onPositionClick, compact
   }, [userPosition, onPositionClick, setOpenDropdown, isControlled, readIntensityLearned, writeIntensityLearned, onEvent]);
 
   return (
-    <div className={`relative w-full ${isLg ? '' : 'sm:w-auto'}${disabled ? ' opacity-50 pointer-events-none' : ''}`} ref={containerRef}>
+    <div className={`relative w-full ${isLg ? '' : atSm(inColumn, 'sm:w-auto')}${disabled ? ' opacity-50 pointer-events-none' : ''}`} ref={containerRef}>
       <div
         ref={dropdownRef}
-        className={`relative inline-flex w-full max-w-full rounded-lg border border-border bg-white ${isLg ? '' : 'sm:w-auto'}`}
+        className={`relative inline-flex w-full max-w-full rounded-lg border border-border bg-white ${isLg ? '' : atSm(inColumn, 'sm:w-auto')}`}
       >
         {BUTTON_ORDER.map((group, index) => {
           const config = BUTTON_GROUPS[group];
@@ -395,14 +397,15 @@ export function PositionButtons({ userPosition, counts, onPositionClick, compact
             'relative min-w-0',
             // lg: each segment stays flex-1 at all breakpoints so the row spans the
             // full container width (no sm:flex-initial shrink/left-align on desktop).
-            isLg ? 'flex-1' : 'flex-1 sm:flex-initial',
-            isLg || narrow ? '' : 'sm:min-w-[90px]',
+            // In a narrow column (the call's chat panel) the phone layout holds on a wide window (P1711, founder 2026-11-26).
+            isLg ? 'flex-1' : `flex-1 ${atSm(inColumn, 'sm:flex-initial')}`,
+            isLg || narrow ? '' : atSm(inColumn, 'sm:min-w-[90px]'),
           ].filter(Boolean).join(' ');
 
           const buttonClass = [
             isLg
-              ? 'w-full h-full flex items-center justify-center gap-1.5 px-3 py-2 min-h-14 text-sm sm:text-base font-medium transition-colors leading-none whitespace-nowrap'
-              : 'w-full h-full flex items-center justify-center gap-1 px-1.5 sm:px-3 py-2 min-h-10 sm:min-h-11 text-[11px] sm:text-xs font-medium transition-colors leading-none whitespace-nowrap',
+              ? `w-full h-full flex items-center justify-center gap-1.5 px-3 py-2 min-h-14 text-sm ${atSm(inColumn, 'sm:text-base')} font-medium transition-colors leading-none whitespace-nowrap`
+              : `w-full h-full flex items-center justify-center gap-1 px-1.5 ${atSm(inColumn, 'sm:px-3')} py-2 min-h-10 ${atSm(inColumn, 'sm:min-h-11')} text-[11px] ${atSm(inColumn, 'sm:text-xs')} font-medium transition-colors leading-none whitespace-nowrap`,
             index === 0 ? 'rounded-l-lg' : '',
             index === BUTTON_ORDER.length - 1 ? 'rounded-r-lg' : '',
             index > 0 ? 'border-l border-border' : '',

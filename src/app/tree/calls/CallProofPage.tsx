@@ -9,51 +9,15 @@
  * No call surface exists anywhere else (spec Non-Goals).
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { VideoTrack } from 'livekit-client';
 import { useAuth } from '@/auth';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { PersonAvatar } from '@/components/ui/person-avatar';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { RoomCaptureBarSlot } from '@/app/components/session/room-capture-bar';
-import { useCall, type CallTile, type UseCall } from '@/lib/calls/use-call';
+import { CallTileView } from '@/app/components/calls/call-tile';
+import { useCall, type UseCall } from '@/lib/calls/use-call';
 import { CALL_COPY } from './call-copy';
-
-/** Readable on top of any video: a dark backing behind the tile's own text. */
-const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white';
-
-function Tile({ tile }: { tile: CallTile }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    const track: VideoTrack | null = tile.video;
-    if (!el || !track) return;
-    track.attach(el);
-    return () => {
-      track.detach(el);
-    };
-  }, [tile.video]);
-  return (
-    <div
-      data-testid="call-tile"
-      data-local={tile.isLocal ? 'true' : 'false'}
-      data-speaking={tile.isSpeaking ? 'true' : 'false'}
-      data-muted={tile.micMuted ? 'true' : 'false'}
-      className={`relative flex aspect-video min-h-[8rem] flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border bg-muted ${tile.isSpeaking ? 'ring-2 ring-blue-500' : ''}`}
-    >
-      {tile.video ? (
-        // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
-        <video ref={ref} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className="h-full w-full object-cover" />
-      ) : (
-        <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="lg" />
-      )}
-      <span className={`absolute bottom-1 left-2 ${TILE_TEXT}`}>{tile.name}</span>
-      {tile.isSpeaking && <span className={`absolute right-2 top-1 ${TILE_TEXT}`}>{CALL_COPY.speaking}</span>}
-      {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-2 top-1 ${TILE_TEXT}`}>{CALL_COPY.mutedMark}</span>}
-    </div>
-  );
-}
 
 type Capture = ReturnType<typeof useRoomCapture>;
 type PageUser = ReturnType<typeof useAuth>['user'];
@@ -171,7 +135,7 @@ function ActiveCall({ call }: { call: UseCall }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {call.tiles.map((t) => <Tile key={t.identity} tile={t} />)}
+        {call.tiles.map((t) => <CallTileView key={t.identity} tile={t} speakingLabel={CALL_COPY.speaking} mutedLabel={CALL_COPY.mutedMark} />)}
       </div>
       <div className="flex flex-wrap gap-2">
         {call.micLost ? (

@@ -14,9 +14,11 @@ import type { PersonRef } from '@/app/types';
 import { createClaritySession } from './api';
 // Shared with slice-recorder.ts: the same defect appeared at three layers of this feature,
 // so the deadline lives in one place rather than three copies that drift.
-import { withDeadline, RequestTimeoutError } from '@/lib/with-deadline';
+import { withDeadline } from '@/lib/with-deadline';
+import { rethrowAsUnreachable } from './transcribe-unreachable';
 import { ROOM_ENTRY_TIMEOUT_MS } from './transcribe-capture-status';
 import { parseSliceDestination, settleSliceResponse, type SliceDestination } from './transcribe-slice-destination';
+import { trackMyStop } from '@/app/contexts/my-stops';
 
 export interface TranscribeRoom {
   id: string;
@@ -170,33 +172,7 @@ function generateTranscribeRoomCode(): string {
  * produces an honest "the server did not respond" instead of an indefinite spinner.
  */
 
-/** What a participant sees when a request got no answer at all. Deliberately names the
- *  connection: the cause is upstream of this app every time it has been observed (a VPN
- *  tunnel that completed the TCP connect and then swallowed the request, 2026-09-11), and
- *  "try again" alone sends people to retry a thing that cannot succeed.
- *  [FOUNDER DECISION: copy] — placeholder wording, not yet chosen by the founder. */
-export const SERVER_UNREACHABLE_MESSAGE =
-  'The server did not respond. Check your connection and try again.';
-
-/**
- * Turns a fired deadline into the one sentence a participant can act on, and leaves every
- * other rejection exactly as it was. Returns `never`, so it type-checks as a `.catch()` on a
- * promise of any shape.
- *
- * Only a RequestTimeoutError is rewritten. A real server error already carries a message
- * worth reading, and flattening the two together is how "Could not start a room. Please try
- * again." came to be shown for a stalled VPN tunnel — advice that could not work, for a cause
- * it did not name.
- */
-function rethrowAsUnreachable(logLabel: string): (err: unknown) => never {
-  return (err: unknown): never => {
-    if (err instanceof RequestTimeoutError) {
-      console.error(`${logLabel} got no response:`, err.message);
-      throw new Error(SERVER_UNREACHABLE_MESSAGE);
-    }
-    throw err;
-  };
-}
+export { SERVER_UNREACHABLE_MESSAGE } from './transcribe-unreachable';
 
 /**
  * What a start asks for (P1604). A chat: its event room while the event may be transcribed, else the chat's own room (the
@@ -625,14 +601,19 @@ export function subscribeToRoomMessages(roomId: string, onUpdate: (messages: Tra
  * transaction that ends the room. So a second call is a normal outcome and needs no
  * client-side "already ended" branch that could drift from the server's.
  */
-export async function endMyCapture(roomId: string): Promise<void> {
+export async function endMyCapture(roomId: string, opts?: { stop?: boolean }): Promise<void> {
+  // P1711 review round 122: `stop` when the person pressed Stop; a call in their chat stops the others only for that. Every
+  // other end (End call, the automatic stop, a failed microphone, a switch of room) omits it. It is sent only when true, so
+  // a plain end matches the function before and after the migration that added it.
+  const args = opts?.stop ? { p_room_id: roomId, p_stop: true } : { p_room_id: roomId };
   // Promise.resolve: the Postgrest builder is a thenable, and withDeadline takes a Promise.
-  const { error } = await withDeadline(
-    Promise.resolve(supabase.rpc('end_transcribe_room_capture', { p_room_id: roomId })),
+  const ended = withDeadline(
+    Promise.resolve(supabase.rpc('end_transcribe_room_capture', args)),
     ROOM_ENTRY_TIMEOUT_MS,
     'ending your capture',
-  ).catch(rethrowAsUnreachable('[transcribe] ending your capture'));
-  if (error) throw new Error(error.message);
+  ).catch(rethrowAsUnreachable('[transcribe] ending your capture')).then(({ error }) => { if (error) throw new Error(error.message); });
+  // A Stop: this tab offers no Join for that transcript, unless the Stop failed (my-stops.ts).
+  return opts?.stop ? trackMyStop(roomId, ended) : ended;
 }
 
 /**

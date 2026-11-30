@@ -18,6 +18,8 @@
  */
 
 import type { ArtistBannerResult, BannerCredit } from '../_shared/artist-banner-run.ts';
+import { secretMatches } from '../_shared/secret-matches.ts';
+export { secretMatches };   // the equal-time check lives in _shared; kept here for this function's callers and tests
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,14 +40,6 @@ export interface AgentBannerDeps {
   removeByUrl: (profileId: string, url: string) => Promise<void>;
 }
 
-export function secretMatches(given: string | null, expected: string): boolean {
-  if (!given || !expected) return false;
-  const a = new TextEncoder().encode(given);
-  const b = new TextEncoder().encode(expected);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return diff === 0;
-}
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

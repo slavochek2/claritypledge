@@ -88,6 +88,8 @@ import { ReconnectingCountdown } from '@/app/components/session/reconnecting-cou
 import { RejoinPrompt } from '@/app/components/session/rejoin-prompt';
 import { SessionEndedScreen } from '@/app/components/session/session-ended-screen';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
+import { startRecordingWithCollector, useLiveRecording } from './live/live-recording';
+import { LiveCallStrip } from '@/app/components/calls/call-mic-notice';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { MicrophonePermissionDialog } from '@/app/components/live-meeting/microphone-permission-dialog';
 import { SessionEventsCollector } from '@/lib/session-events-collector';
@@ -676,17 +678,6 @@ export function ClarityLivePage() {
     chunkIntervalMs: 5000, // P566: 5 seconds for faster persistence
   });
 
-  // P566: Flush on visibility change (tab switch / phone lock)
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden && isRecording) {
-        requestImmediateFlush();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [isRecording, requestImmediateFlush]);
-
   // P40: Microphone permission handling
   const {
     status: micStatus,
@@ -913,32 +904,26 @@ export function ClarityLivePage() {
 
   // P28.1: Start audio recording when session goes live AND mic permission granted
   // P28.2: Only record in production to avoid polluting training data with dev sessions
-  useEffect(() => {
-    // Gate C (P160): skip recording entirely for private sessions
-    if (view === 'live' && session && !isRecording && micStatus === 'granted' && !session.isPrivate) {
-      // P28.2: Only record in prod by default. P809: non-prod can opt-in via
-      // `?dev-recording=1` URL flag for local reproduction of upload bugs.
-      // Prod path is untouched — the flag is no-op there.
-      if (!import.meta.env.PROD && !isDevRecordingActive()) {
-        return;
-      }
+  // Gate C (P160): never for private sessions; P1711 D2: not while a call holds the microphone (live-recording.ts)
+  // P566: flush on tab hide. P1711: callHolds is true while a call holds the microphone (live-recording.ts).
+  const callHolds = useLiveRecording(view, session, isRecording, micStatus, requestImmediateFlush, () => {
+    // P28.2: Only record in prod by default. P809: non-prod can opt-in via
+    // `?dev-recording=1` URL flag for local reproduction of upload bugs.
+    // Prod path is untouched — the flag is no-op there.
+    if (!session || (!import.meta.env.PROD && !isDevRecordingActive())) return;
 
-      // Permission granted - start recording
-      // Set refs for chunk upload callback (avoids stale closures)
-      sessionCodeForChunks.current = session.code;
-      userNameForChunks.current = name;
-      sessionForChunks.current = session; // P28.2: Store session for events snapshot
-      userForChunks.current = user ? { id: user.id, email: user.email } : null; // For Mixpanel correlation
-      eventsCollectorRef.current.start();
-      // P28.2: Register collector so ALL analytics.track() calls are captured for ML
-      analytics.registerMLCollector(eventsCollectorRef.current);
-      recordingStartTimeRef.current = Date.now();
-      startRecording().catch((err) => {
-        console.error('[P28.1] Failed to start recording:', err);
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- name is immutable once view='live'; startRecording/analytics are stable module refs
-  }, [view, session?.id, session?.isPrivate, session?.code, micStatus, isRecording]);
+    // Permission granted - start recording
+    // Set refs for chunk upload callback (avoids stale closures)
+    sessionCodeForChunks.current = session.code;
+    userNameForChunks.current = name;
+    sessionForChunks.current = session; // P28.2: Store session for events snapshot
+    userForChunks.current = user ? { id: user.id, email: user.email } : null; // For Mixpanel correlation
+    eventsCollectorRef.current.start();
+    // P28.2: Register collector so ALL analytics.track() calls are captured for ML
+    analytics.registerMLCollector(eventsCollectorRef.current);
+    recordingStartTimeRef.current = Date.now();
+    return startRecordingWithCollector(startRecording, analytics.unregisterMLCollector);
+  });
 
   // P28.2: Keep sessionForChunks and userForChunks in sync with updates
   // This is important when joiner joins after recording has started
@@ -4567,6 +4552,7 @@ export function ClarityLivePage() {
 
     return (
       <div className="flex flex-col h-screen overflow-hidden">
+        <LiveCallStrip show={callHolds && !session.isPrivate} />
         <LiveModeView
           liveState={liveState}
           currentUserName={name}

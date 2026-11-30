@@ -3,7 +3,7 @@
  * @description P1688: everything one call attempt has opened (`Session`) and the teardown of it.
  * Every attempt owns exactly one teardown, so a late finisher can only ever touch its own attempt.
  */
-import { Track } from 'livekit-client';
+import { Track, type LocalAudioTrack } from 'livekit-client';
 import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, type CallFailure, type CallRoom, type RemoteAudio } from './call-engine';
 
 /** Everything one attempt has opened, so one function can release it all, safely more than once. */
@@ -27,8 +27,12 @@ export interface Session {
   micBusy: boolean;
   /** What the person last chose for their microphone; applied to any replacement clone. */
   muted: boolean;
-  /** A replacement microphone acquired by "ask again" and not yet promoted: teardown releases it. */
-  spare: { stream: MediaStream; clone: MediaStreamTrack } | null;
+  /**
+   * A replacement microphone acquired by "ask again" and not yet promoted: teardown releases it. `engineTrack` is the
+   * engine's own wrapper around the clone (P1711 D6), set before the publish starts, so a Mute pressed while the
+   * publish is pending reaches the track the engine holds.
+   */
+  spare: { stream: MediaStream; clone: MediaStreamTrack; engineTrack?: LocalAudioTrack } | null;
 }
 
 export function emptySession(): Session {

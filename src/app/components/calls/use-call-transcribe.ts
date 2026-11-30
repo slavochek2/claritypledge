@@ -1,0 +1,60 @@
+/**
+ * @file use-call-transcribe.ts
+ * @description P1711 (founder, 2026-11-26): the call screen's Transcribe control and its "{name} is transcribing · Join"
+ * line. Starting (or joining) goes through the chat's own transcribe action, which ChatTranscribeAction hands up once its
+ * code has loaded, so the first-time explanation and the seen check are the chat's. Stopping is the recording line's Stop.
+ */
+import { useCallback, useState } from 'react';
+import type { CallContextValue } from '@/app/contexts/call-context';
+import { useRoomCapture } from '@/app/contexts/room-capture-context';
+import { capturingInChat, startingInChat } from '@/app/contexts/capture-in-chat';
+import type { TranscribeAction } from './CallControls';
+import type { ScreenModel } from './call-screen-model';
+import { useStoppedHere } from '@/app/contexts/my-stops';
+
+export interface CallTranscribe {
+  /** The control, once the chat's action has arrived; absent before then. */
+  transcribe: TranscribeAction | undefined;
+  /** Who is transcribing the call's chat, when it is someone else and this person is not recording it yet. */
+  otherName: string | null;
+  /** Where ChatTranscribeAction hands the chat's action up. */
+  onAction: (ask: (() => void) | undefined) => void;
+}
+
+export function useCallTranscribe(ctx: CallContextValue, model: ScreenModel, inCall: boolean): CallTranscribe {
+  const capture = useRoomCapture();
+  const [ask, setAsk] = useState<(() => void) | undefined>(undefined);
+  const onAction = useCallback((next: (() => void) | undefined) => setAsk(() => next), []);
+  const on = capturingInChat(capture, model.conversationId, model.chat?.event?.id ?? null);
+  const starting = startingInChat(capture, model.conversationId, model.chat?.event?.id ?? null);
+  const { roomId, endMyCapture } = capture;
+  const stop = useCallback(() => {
+    if (!roomId) return;
+    // A press of Stop (P1711 review round 122): the others in the call stop too.
+    endMyCapture(roomId, { stop: true }).catch((err) => console.error('[calls] stopping the transcript failed:', err));
+  }, [roomId, endMyCapture]);
+  // The chat's action notes the press itself, once it takes it, so a start that only begins after the call ended is still
+  // stopped as it begins (use-call-end-notices). Noting it here too let a second tap during the seen check, which the
+  // action ignores, replace the first press, and then nothing started (review round 20, Codex 1).
+  const start = useCallback(() => ask?.(), [ask]);
+  // Stopping needs only the capture, so someone already recording this chat keeps Stop while the chat's start action is
+  // still downloading or failed to (review round 23, Codex 3); Start waits for that action.
+  const transcribe = inCall && (ask || on || starting) ? { on, starting, stopping: capture.stopping, start, stop } : undefined;
+  const live = ctx.live;
+  const stoppedHere = useStoppedHere(live?.roomId);   // no Join for a transcript this person just stopped (my-stops.ts)
+  const otherName = inCall && live && !live.iAmRecording && !on && !stoppedHere ? live.starterName : null;
+  return { transcribe, otherName, onAction };
+}
+
+/** Counts the calls this screen has seen: any move into joining is a new call, since the engine joins only from idle or
+ *  failed, even when no leaving or idle render came between (review round 31, Gemini 1). Kept from the previous render, as
+ *  React allows, so the new call's first render already carries the new count. */
+export function useCallCount(status: CallContextValue['call']['status']): number {
+  const [seen, setSeen] = useState({ status, count: 0 });
+  if (seen.status !== status) {
+    const count = status === 'joining' ? seen.count + 1 : seen.count;
+    setSeen({ status, count });
+    return count;
+  }
+  return seen.count;
+}

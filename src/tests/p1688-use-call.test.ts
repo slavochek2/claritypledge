@@ -3,10 +3,10 @@
  * openCamera and the pass request are stand-ins: no network, no real engine, no real devices. One test
  * group uses the REAL mic-owner with a faked getUserMedia.
  */
-import { StrictMode, createElement, type ReactNode } from 'react';
+import { StrictMode, createElement, useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
-import { ConnectionError, RoomEvent } from 'livekit-client';
+import { act, render, renderHook } from '@testing-library/react';
+import { AudioPresets, ConnectionError, DisconnectReason, RoomEvent } from 'livekit-client';
 import {
   CALL_ROOM_OPTIONS,
   CAMERA_PUBLISH_ATTEMPTS,
@@ -18,6 +18,14 @@ import {
   type CallRoom,
 } from '@/lib/calls/use-call';
 import { resetMicOwnerForTests } from '@/lib/audio/mic-owner';
+import {
+  CALL_CAMERA_CONSTRAINTS,
+  CALL_VIDEO_MAX_BITRATE,
+  ROOM_CALL_MAX_MS,
+  isFinalEnd,
+  tilesOf,
+} from '@/lib/calls/call-engine';
+import { endFromDisconnect } from '@/lib/calls/call-join';
 
 class FakeTrack {
   enabled = true;
@@ -294,6 +302,53 @@ describe('P1688 call hook: join and the engine contract', () => {
     expect(rig.fake.room.connect).toHaveBeenCalledWith('wss://engine.example', 'tkn', {});
   });
 
+  // P1711 review round 1 (Codex 3): a mute chosen while a direct call rang must hold from the first publish. A raw
+  // track would be switched back on by the engine, so the muted start publishes the engine's wrapper, already muted.
+  it('a join asked to start muted publishes the microphone already muted, and Unmute turns it on', async () => {
+    const rig = makeRig();
+    const hook = mount(rig);
+    await act(async () => {
+      await hook.result.current.join('chat-1', { muted: true });
+    });
+    expect(hook.result.current.status).toBe('in-call');
+    expect(rig.fake.atPublish).toEqual([{ wrapped: true, engineMuted: true, enabled: false }]);
+    expect(hook.result.current.muted).toBe(true);
+    await act(async () => {
+      await hook.result.current.toggleMute();
+    });
+    expect(hook.result.current.muted).toBe(false);
+    // The published object is the engine's wrapper here; the track it carries is the clone.
+    const sent = rig.fake.local.publishTrack.mock.calls[0][0] as unknown as { mediaStreamTrack: FakeTrack; isMuted: boolean };
+    expect(sent.mediaStreamTrack.enabled).toBe(true);
+    expect(sent.isMuted).toBe(false);
+  });
+
+  it('control: a join with no mute publishes the raw clone, live', async () => {
+    const rig = makeRig();
+    await joined(rig);
+    expect(rig.fake.atPublish).toEqual([{ wrapped: false, engineMuted: false, enabled: true }]);
+  });
+
+  // P1711 review round 1 (Codex 8): a direct join names its call; a pass for another call in the chat (the expected one
+  // ended and a new one began while the pass was on its way) is not used.
+  it('a join for one call refuses a pass for another call: no microphone, no room, the call is over', async () => {
+    const rig = makeRig();
+    rig.requestPass.mockResolvedValueOnce({ ok: true, pass: { ...PASS.pass, callId: 'call-y' } });
+    const hook = mount(rig);
+    await act(async () => { await hook.result.current.join('chat-1', { callId: 'call-x' }); });
+    expect(rig.acquireMic).not.toHaveBeenCalled();
+    expect(rig.createRoom).not.toHaveBeenCalled();
+    expect(hook.result.current.failure).toBe('call_over');
+  });
+
+  it('control: a join whose pass names the same call connects', async () => {
+    const rig = makeRig();
+    rig.requestPass.mockResolvedValueOnce({ ok: true, pass: { ...PASS.pass, callId: 'call-x' } });
+    const hook = mount(rig);
+    await act(async () => { await hook.result.current.join('chat-1', { callId: 'call-x' }); });
+    expect(hook.result.current.status).toBe('in-call');
+  });
+
   it('publishes a CLONE of the microphone track, never the original', async () => {
     const rig = makeRig();
     await joined(rig);
@@ -313,7 +368,10 @@ describe('P1688 call hook: join and the engine contract', () => {
     expect(opts.adaptiveStream).toBe(true);
     expect(opts.dynacast).toBe(true);
     expect(opts).not.toHaveProperty('audioCaptureDefaults');
-    expect(opts).not.toHaveProperty('publishDefaults');
+    // P1711 D5 (spec lines 223-225) changed this line from "no publishDefaults": speech quality with redundancy and a
+    // capped single-layer video are now set; the exact values are asserted in the P1711 block below. Audio
+    // processing stays untouched (the line above).
+    expect(opts).toHaveProperty('publishDefaults');
   });
 
   it('passes the bounded reconnect policy to the engine and the policy exhausts', async () => {
@@ -360,6 +418,171 @@ describe('P1688 call hook: join and the engine contract', () => {
     expect(rig.requestPass).toHaveBeenCalledTimes(1);
     expect(rig.createRoom).toHaveBeenCalledTimes(1);
     expect(rig.mic.clones).toHaveLength(1);
+  });
+});
+
+// P1711 review round 2 (Codex 12): Mute is on the call screen while the call connects. A press then must hold: before
+// the microphone is open, while the pass is out, and while the microphone is being published.
+describe('P1711 call hook: Mute pressed while the call connects', () => {
+  it('a Mute before the microphone opens publishes it already muted', async () => {
+    const rig = makeRig();
+    const g = gate<typeof PASS>();
+    rig.requestPass.mockReturnValueOnce(g.promise);
+    const hook = mount(rig);
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.join('chat-1'); });
+    await act(async () => { await hook.result.current.toggleMute(); });
+    expect(hook.result.current.muted).toBe(true);
+    await act(async () => { g.resolve(PASS); await p; });
+    expect(hook.result.current.status).toBe('in-call');
+    expect(rig.fake.atPublish).toEqual([{ wrapped: true, engineMuted: true, enabled: false }]);
+    expect(hook.result.current.muted).toBe(true);
+    expect(hook.result.current.tiles[0].micMuted).toBe(true);
+  });
+
+  it('a Mute while the microphone is being published leaves it muted once published', async () => {
+    const rig = makeRig();
+    const g = gate<undefined>();
+    const publish = rig.fake.local.publishTrack.getMockImplementation()!;
+    rig.fake.local.publishTrack.mockImplementationOnce(async (given, opts) => {
+      await g.promise;
+      return publish(given, opts);
+    });
+    const hook = mount(rig);
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.join('chat-1'); });
+    await tick(12);
+    expect(rig.fake.local.publishTrack).toHaveBeenCalledTimes(1);
+    await act(async () => { await hook.result.current.toggleMute(); });
+    await act(async () => { g.resolve(undefined); await p; });
+    expect(hook.result.current.status).toBe('in-call');
+    const pub = rig.fake.local.getTrackPublication('microphone') as unknown as { isMuted: boolean };
+    expect(pub.isMuted).toBe(true);
+    expect(clone0(rig).enabled).toBe(false);
+    expect(hook.result.current.muted).toBe(true);
+  });
+
+  // Review round 3 (Gemini 9): presses keep coming while the published track is brought in line. Three of them during
+  // three engine steps need a fourth step; the published track ends on the last choice, as the screen does.
+  it('four presses around the publish leave the published track on the last choice', async () => {
+    const rig = makeRig();
+    const g = gate<undefined>();
+    const steps: ReturnType<typeof gate<undefined>>[] = [];
+    const publish = rig.fake.local.publishTrack.getMockImplementation()!;
+    rig.fake.local.publishTrack.mockImplementationOnce(async (given, opts) => {
+      await g.promise;
+      const r = (await publish(given, opts)) as { track: { mute: () => Promise<void>; unmute: () => Promise<void> } };
+      const { mute, unmute } = r.track;
+      const held = (fn: () => Promise<void>) => async () => {
+        const s = gate<undefined>();
+        steps.push(s);
+        await s.promise;
+        await fn();
+      };
+      r.track.mute = held(mute);
+      r.track.unmute = held(unmute);
+      return r;
+    });
+    const hook = mount(rig);
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.join('chat-1'); });
+    await tick(12);
+    await act(async () => { await hook.result.current.toggleMute(); }); // muted, during the publish
+    await act(async () => { g.resolve(undefined); await Promise.resolve(); });
+    for (let i = 0; i < 3; i++) {
+      await tick(6);
+      expect(steps).toHaveLength(i + 1);
+      await act(async () => { await hook.result.current.toggleMute(); }); // a press while the engine step is out
+      await act(async () => { steps[i].resolve(undefined); await Promise.resolve(); });
+    }
+    await tick(6);
+    steps[3]?.resolve(undefined);
+    await act(async () => { await p; });
+    expect(hook.result.current.status).toBe('in-call');
+    const pub = rig.fake.local.getTrackPublication('microphone') as unknown as { isMuted: boolean };
+    expect(hook.result.current.muted).toBe(false);
+    expect(pub.isMuted).toBe(false);
+  });
+
+  it('a muted start unmuted while the pass is out publishes the microphone live', async () => {
+    const rig = makeRig();
+    const g = gate<typeof PASS>();
+    rig.requestPass.mockReturnValueOnce(g.promise);
+    const hook = mount(rig);
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.join('chat-1', { muted: true }); });
+    expect(hook.result.current.muted).toBe(true);
+    await act(async () => { await hook.result.current.toggleMute(); });
+    await act(async () => { g.resolve(PASS); await p; });
+    expect(rig.fake.atPublish).toEqual([{ wrapped: false, engineMuted: false, enabled: true }]);
+    expect(hook.result.current.muted).toBe(false);
+  });
+
+  it('control: Mute then Unmute while connecting publishes the microphone live', async () => {
+    const rig = makeRig();
+    const g = gate<typeof PASS>();
+    rig.requestPass.mockReturnValueOnce(g.promise);
+    const hook = mount(rig);
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.join('chat-1'); });
+    await act(async () => { await hook.result.current.toggleMute(); });
+    await act(async () => { await hook.result.current.toggleMute(); });
+    await act(async () => { g.resolve(PASS); await p; });
+    expect(rig.fake.atPublish).toEqual([{ wrapped: false, engineMuted: false, enabled: true }]);
+    expect(hook.result.current.muted).toBe(false);
+  });
+});
+
+// P1711 review round 2 (Codex 5): a direct call the server ended at the hour or the month's limit leaves as ended, so
+// the screen shows the end message. Control: with nothing open, nothing happens.
+describe('P1711 call hook: ended by the server', () => {
+  it('in a call: lands on failed, ended, with the microphone released', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    await act(async () => { await hook.result.current.endedByServer(); });
+    expect(hook.result.current.status).toBe('failed');
+    expect(hook.result.current.failure).toBe('ended');
+    expect(rig.mic.readyState).toBe('ended');
+  });
+
+  it('control: idle stays idle with no failure', async () => {
+    const rig = makeRig();
+    const hook = mount(rig);
+    await act(async () => { await hook.result.current.endedByServer(); });
+    expect(hook.result.current.status).toBe('idle');
+    expect(hook.result.current.failure).toBeNull();
+  });
+
+  // P1711 review round 73 (Codex 1): the server removes the call's people before it deletes the room, so the engine may
+  // already be leaving as "removed" (or a lost connection) when the page learns the server ended the call: it lands as
+  // ended, so the hour's or the month's message shows. Control: a person's own Leave during that release still wins (idle).
+  it.each([
+    [DisconnectReason.PARTICIPANT_REMOVED],
+    [DisconnectReason.SIGNAL_CLOSE],
+  ] as const)('a release already under way after %s lands as ended', async (reason) => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    const g = gate<undefined>();
+    rig.fake.local.unpublishTrack.mockImplementation(() => g.promise);
+    await act(async () => rig.fake.emit(RoomEvent.Disconnected, reason));
+    expect(hook.result.current.status).toBe('leaving');
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.endedByServer(); });
+    await act(async () => { g.resolve(undefined); await p; });
+    expect(hook.result.current.status).toBe('failed');
+    expect(hook.result.current.failure).toBe('ended');
+  });
+  it('control: a Leave during that release still lands on idle', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    const g = gate<undefined>();
+    rig.fake.local.unpublishTrack.mockImplementation(() => g.promise);
+    await act(async () => rig.fake.emit(RoomEvent.Disconnected, DisconnectReason.PARTICIPANT_REMOVED));
+    let p!: Promise<void>;
+    act(() => { p = hook.result.current.leave(); });
+    act(() => { void hook.result.current.endedByServer(); });
+    await act(async () => { g.resolve(undefined); await p; });
+    expect(hook.result.current.status).toBe('idle');
   });
 });
 
@@ -874,6 +1097,60 @@ describe('P1688 call hook: leaving releases everything', () => {
 });
 
 describe('P1688 call hook: teardown cannot hang or reach a newer call', () => {
+  // P1711 review round 15 (Opus H1): the call provider is remounted on sign-out or another account; a switch that was
+  // waiting on the old call's leave then called join on the unmounted hook, which opened the microphone and connected
+  // with nothing on screen to end it. An unmounted hook joins nothing. Control: the same join on a mounted hook runs.
+  it('a join on an unmounted hook does nothing (no pass, no microphone, no connection)', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    const disc = gate<undefined>();
+    rig.fake.room.disconnect.mockImplementationOnce(() => disc.promise);
+    const { join, leave } = hook.result.current;
+    let left: Promise<void> | undefined;
+    act(() => { left = leave(); });
+    hook.unmount();
+    await act(async () => { disc.resolve(undefined); await left; });
+    rig.requestPass.mockClear();
+    rig.acquireMic.mockClear();
+    rig.fake.room.connect.mockClear();
+    await act(async () => { await join('chat-2'); });
+    expect(rig.requestPass).not.toHaveBeenCalled();
+    expect(rig.acquireMic).not.toHaveBeenCalled();
+    expect(rig.fake.room.connect).not.toHaveBeenCalled();
+  });
+  it('control: a join on the mounted hook after a leave runs', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    await act(async () => { await hook.result.current.leave(); });
+    rig.acquireMic.mockClear();
+    await act(async () => { await hook.result.current.join('chat-2'); });
+    expect(rig.acquireMic).toHaveBeenCalledTimes(1);
+  });
+  // P1711 review round 16 (Opus L1): StrictMode re-runs a child's mount effect before its parent's, so a guard that turned
+  // back on in the parent's passive effect refused that join. Control: the same tree without StrictMode joins.
+  const joinFromChildMount = async (strict: boolean) => {
+    const rig = makeRig();
+    let status = '';
+    function Child({ join }: { join: (id: string) => Promise<void> }) {
+      useEffect(() => { void join('chat-1'); }, [join]);
+      return null;
+    }
+    function Parent() {
+      const c = useCall({ signedIn: true, requestPass: rig.requestPass, acquireMic: rig.acquireMic, openCamera: rig.openCamera, createRoom: rig.createRoom, wrapMicTrack: rig.fake.wrap as never });
+      status = c.status;
+      return createElement(Child, { join: c.join });
+    }
+    const tree = createElement(Parent);
+    await act(async () => { render(strict ? createElement(StrictMode, null, tree) : tree); });
+    await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    return status;
+  };
+  it('under StrictMode, a join from a child\'s mount effect connects', async () => {
+    expect(await joinFromChildMount(true)).toBe('in-call');
+  });
+  it('control: without StrictMode it connects', async () => {
+    expect(await joinFromChildMount(false)).toBe('in-call');
+  });
   it('a stalled unpublish does not stop the connection from closing', async () => {
     vi.useFakeTimers();
     const rig = makeRig();
@@ -1109,7 +1386,10 @@ describe('P1688 call hook: microphone lost', () => {
     expect(rig.acquireMic).toHaveBeenCalledTimes(2);
     expect(hook.result.current.micLost).toBe(false);
     expect(rig.fake.local.unpublishTrack).toHaveBeenCalledWith(dead, false);
-    const fresh = rig.fake.local.publishTrack.mock.calls[1][0] as FakeTrack;
+    // P1711 D6 changed these lines: every replacement is handed to the engine already wrapped, so the publish
+    // receives the wrapper and the new clone is the track inside it (it used to receive the raw clone).
+    const given = rig.fake.local.publishTrack.mock.calls[1][0] as unknown as { mediaStreamTrack: FakeTrack };
+    const fresh = given.mediaStreamTrack;
     expect(fresh.isClone).toBe(true);
     expect(mic2.clones).toContain(fresh);
   });
@@ -1298,16 +1578,22 @@ describe('P1688 call hook: a muted person is never published live', () => {
     expect(fresh.enabled).toBe(true);
   });
 
-  it('ask-again with Mute not chosen publishes the plain clone, not wrapped', async () => {
+  // P1711 D6 changed this test: it said "publishes the plain clone, not wrapped". Every replacement is now wrapped, so
+  // a Mute pressed during the publish reaches the engine's own track; the person's choice (live, unmuted) is unchanged.
+  it('ask-again with Mute not chosen publishes a wrapped, unmuted, live track (P1711 D6)', async () => {
     const rig = makeRig();
     const hook = await joined(rig);
     await act(async () => clone0(rig).emit('ended'));
     rig.acquireMic.mockResolvedValueOnce(streamOf(new FakeTrack('audio')));
     await act(async () => hook.result.current.reacquireMic());
-    expect(rig.fake.atPublish[1]).toEqual({ wrapped: false, engineMuted: false, enabled: true });
+    expect(rig.fake.atPublish[1]).toEqual({ wrapped: true, engineMuted: false, enabled: true });
   });
 
-  it('a mute asked for during joining is ignored (a raw track would be switched back on at the first publish)', async () => {
+  // Test changed, P1711 review round 2 (Codex 12): P1688's page offered no Mute while joining, so a press then was
+  // ignored to keep a raw track from going out live after showing "muted". The P1711 call screen offers Mute while the
+  // call connects, so the press now holds; the invariant this test guarded (never live audio after a mute) is asserted
+  // instead: the microphone goes out as the engine's wrapper, already muted, and the state says muted.
+  it('a mute asked for during joining never goes out as live audio: published already muted, and the state says so', async () => {
     const rig = makeRig();
     const g = gate<typeof PASS>();
     rig.requestPass.mockReturnValueOnce(g.promise);
@@ -1321,8 +1607,8 @@ describe('P1688 call hook: a muted person is never published live', () => {
       g.resolve(PASS);
       await p;
     });
-    expect(hook.result.current.muted).toBe(false);
-    expect(rig.fake.atPublish[0]).toEqual({ wrapped: false, engineMuted: false, enabled: true });
+    expect(hook.result.current.muted).toBe(true);
+    expect(rig.fake.atPublish[0]).toEqual({ wrapped: true, engineMuted: true, enabled: false });
   });
 });
 
@@ -1540,6 +1826,27 @@ describe('P1688 call hook: remote tiles', () => {
     });
     expect(hook.result.current.tiles.find((t) => t.identity === 'b')?.video).toBeNull();
   });
+
+  // New (P1711 review round 9, Codex 3): a caller's identity is their account identifier, which the privacy policy says
+  // is shown to nobody; a person with no display name shows as "Someone".
+  it.each(['', '   ', undefined])('a remote person with no display name (%j) shows as "Someone", never their identity', (name) => {
+    const nobody = { getTrackPublication: () => undefined, isSpeaking: false };
+    const room = {
+      localParticipant: { ...nobody, identity: 'me', name: 'Me' },
+      remoteParticipants: new Map([['acct-1234', { ...nobody, identity: 'acct-1234', name }]]),
+    } as unknown as Parameters<typeof tilesOf>[0];
+    const remote = tilesOf(room, false).find((t) => !t.isLocal);
+    expect(remote?.name).toBe('Someone');
+    expect(remote?.identity).toBe('acct-1234');
+  });
+  it('control: a remote person with a display name shows it', () => {
+    const nobody = { getTrackPublication: () => undefined, isSpeaking: false };
+    const room = {
+      localParticipant: { ...nobody, identity: 'me', name: 'Me' },
+      remoteParticipants: new Map([['acct-1234', { ...nobody, identity: 'acct-1234', name: 'Alex' }]]),
+    } as unknown as Parameters<typeof tilesOf>[0];
+    expect(tilesOf(room, false).find((t) => !t.isLocal)?.name).toBe('Alex');
+  });
 });
 
 describe('P1688 call hook: remote audio', () => {
@@ -1701,5 +2008,118 @@ describe('P1688 call hook with the REAL microphone owner', () => {
     recorder.stop();
     expect(published.readyState).toBe('live');
     expect(published.enabled).toBe(true);
+  });
+});
+
+describe('P1711 room calls: the call library', () => {
+  it('D5: encodes speech with redundancy, video at most 500 kbit/s in one layer, and changes no audio processing', () => {
+    expect(CALL_ROOM_OPTIONS.publishDefaults).toEqual({
+      audioPreset: AudioPresets.speech,
+      red: true,
+      simulcast: false,
+      videoEncoding: { maxBitrate: 500_000, maxFramerate: 30 },
+    });
+    expect(CALL_VIDEO_MAX_BITRATE).toBe(500_000);
+    expect(CALL_ROOM_OPTIONS.audioCaptureDefaults).toBeUndefined();
+    expect(CALL_ROOM_OPTIONS.stopLocalTrackOnUnpublish).toBe(false);
+  });
+
+  it('D5: the camera asks for at most 640x360', async () => {
+    expect(CALL_CAMERA_CONSTRAINTS).toEqual({ width: { ideal: 640, max: 640 }, height: { ideal: 360, max: 360 } });
+  });
+
+  it('D7: a room call stays connected 65 minutes on the browser side', () => {
+    expect(ROOM_CALL_MAX_MS).toBe(65 * 60 * 1000);
+  });
+
+  it.each([
+    [DisconnectReason.DUPLICATE_IDENTITY, 'taken_over'],
+    [DisconnectReason.PARTICIPANT_REMOVED, 'removed'],
+    [DisconnectReason.ROOM_DELETED, 'ended'],
+    [DisconnectReason.SIGNAL_CLOSE, 'connection_lost'],
+    [undefined, 'connection_lost'],
+  ] as const)('D8: the engine reason %s ends the call as %s', (reason, end) => {
+    expect(endFromDisconnect(reason)).toBe(end);
+  });
+
+  it('D8: only a lost connection is not final', () => {
+    expect(isFinalEnd('connection_lost')).toBe(false);
+    expect(isFinalEnd(null)).toBe(false);
+    for (const f of ['taken_over', 'removed', 'ended', 'call_full', 'time_limit'] as const) expect(isFinalEnd(f)).toBe(true);
+  });
+
+  it('D8: the same person joining elsewhere ends this call as taken_over and releases the microphone', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    await act(async () => rig.fake.emit(RoomEvent.Disconnected, DisconnectReason.DUPLICATE_IDENTITY));
+    expect(hook.result.current.status).toBe('failed');
+    expect(hook.result.current.failure).toBe('taken_over');
+    expect(rig.mic.readyState).toBe('ended');
+  });
+
+  it('D8: a call the server ended reads as ended, not as a lost connection', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    await act(async () => rig.fake.emit(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED));
+    expect(hook.result.current.failure).toBe('ended');
+  });
+
+  it('D7: with no hidden limit, a page hidden for ten minutes keeps the call', async () => {
+    vi.useFakeTimers();
+    const rig = makeRig();
+    const hook = await joined(rig, { maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    });
+    expect(hook.result.current.status).toBe('in-call');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  });
+
+  it('D6: Mute pressed while a replacement publish is pending mutes the track the engine holds, at once', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig); // unmuted
+    await act(async () => clone0(rig).emit('ended')); // microphone lost
+    const mic2 = new FakeTrack('audio');
+    rig.acquireMic.mockResolvedValueOnce(streamOf(mic2));
+    const g = gate<object>();
+    rig.fake.local.publishTrack.mockImplementationOnce(() => g.promise); // the engine holds the publish
+    let ask!: Promise<void>;
+    act(() => {
+      ask = hook.result.current.reacquireMic();
+    });
+    await tick(12);
+    expect(rig.fake.wrapped).toHaveLength(1); // the replacement was handed to the engine wrapped
+    const engineTrack = rig.fake.wrapped[0];
+    expect(engineTrack.isMuted).toBe(false);
+    await act(async () => hook.result.current.toggleMute()); // Mute while the publish is pending
+    expect(engineTrack.mute).toHaveBeenCalled();
+    expect(engineTrack.isMuted).toBe(true);
+    expect(engineTrack.mediaStreamTrack.enabled).toBe(false);
+    await act(async () => {
+      g.resolve({});
+      await ask;
+    });
+    expect(hook.result.current.muted).toBe(true);
+    expect(engineTrack.mediaStreamTrack.enabled).toBe(false);
+  });
+
+  it('D6: a Mute switches the published copy off before the engine answers', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    const g = gate<undefined>();
+    rig.fake.hold.mute = g.promise; // the engine's mute stays pending
+    let p!: Promise<void>;
+    act(() => {
+      p = hook.result.current.toggleMute();
+    });
+    expect(clone0(rig).enabled).toBe(false); // silent now, not when the engine answers
+    await act(async () => {
+      g.resolve(undefined);
+      await p;
+    });
+    expect(clone0(rig).enabled).toBe(false);
+    expect(hook.result.current.muted).toBe(true);
   });
 });

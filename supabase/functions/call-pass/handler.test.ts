@@ -1,32 +1,67 @@
 // Deno test: run from the repo root with
 //   deno test --config supabase/functions/deno.json -A supabase/functions/call-pass/
 //
-// P1688. Every gate of handleCallPass, exercised with fakes. Each refusal sits next to the same call succeeding for the
+// P1688, P1711. Every gate of handleCallPass, exercised with fakes. Each refusal sits next to the same call succeeding for the
 // caller entitled to it (the control), so a handler that refuses everything cannot pass.
 import { assert, assertEquals, assertFalse, assertNotEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { callRoomName, handleCallPass, joinCheckFromError, type CallConfig, type HandlerDeps } from './handler.ts';
+import {
+  callRoomName,
+  callRoomPrefix,
+  handleCallPass,
+  named,
+  refusalFromError,
+  secretMatches,
+  sessionIdFromJwt,
+  type CallConfig,
+  type HandlerDeps,
+  type IssuedPass,
+  type PassRefusal,
+} from './handler.ts';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const CONV = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTHER_CONV = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const CALL = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const SESSION = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const NOW = 1_800_000_000;
+const ENDS_AT = NOW + 3600;
 const SECRET = 'test-livekit-secret-value';
-const CONFIG: CallConfig = { apiKey: 'APIkeyForTests', apiSecret: SECRET, url: 'wss://example.livekit.test', callEnv: 'test' };
+const CRON = 'cron-secret-value-for-tests';
+const CONFIG: CallConfig = {
+  apiKey: 'APIkeyForTests',
+  apiSecret: SECRET,
+  url: 'wss://example.livekit.test',
+  callEnv: 'test',
+  cronSecret: CRON,
+};
+
+const enc = new TextEncoder();
+const b64urlOf = (v: unknown) =>
+  btoa(String.fromCharCode(...enc.encode(JSON.stringify(v)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** A real-shaped JWT; the signature is junk because getUserId is faked. */
+function fakeJwt(payload: Record<string, unknown>): string {
+  return `${b64urlOf({ alg: 'HS256', typ: 'JWT' })}.${b64urlOf(payload)}.c2ln`;
+}
+const JWT = fakeJwt({ sub: ALICE, session_id: SESSION });
+const JWT_NO_SESSION = fakeJwt({ sub: ALICE });
 
 function deps(over: Partial<HandlerDeps> = {}): HandlerDeps {
   return {
     corsHeaders: { 'Access-Control-Allow-Origin': 'https://claritypledge.com' },
     config: CONFIG,
-    getUserId: (t) => Promise.resolve(t === 'alice-jwt' ? ALICE : null),
-    checkJoin: () => Promise.resolve('ok'),
+    getUserId: (t) => Promise.resolve(t === 'not-a-session' ? null : ALICE),
+    issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }),
+    ensureRoom: () => Promise.resolve(),
+    refundPass: () => Promise.resolve(),
     getDisplayName: () => Promise.resolve('Alice Test'),
     now: () => NOW,
     ...over,
   };
 }
 
-function post(body: unknown, token: string | null = 'alice-jwt'): Request {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+function post(body: unknown, token: string | null = JWT, extra: Record<string, string> = {}): Request {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extra };
   if (token) headers.Authorization = `Bearer ${token}`;
   return new Request('https://x.test/functions/v1/call-pass', { method: 'POST', headers, body: JSON.stringify(body) });
 }
@@ -36,20 +71,27 @@ const decode = (part: string) => JSON.parse(new TextDecoder().decode(b64(part)))
 
 async function verifies(token: string, secret: string): Promise<boolean> {
   const [h, p, s] = token.split('.');
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  return crypto.subtle.verify('HMAC', key, b64(s), new TextEncoder().encode(`${h}.${p}`));
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  return crypto.subtle.verify('HMAC', key, b64(s), enc.encode(`${h}.${p}`));
 }
 
 async function success(over: Partial<HandlerDeps> = {}, body: unknown = { conversationId: CONV }) {
   const res = await handleCallPass(post(body), deps(over));
   assertEquals(res.status, 200);
-  return await res.json() as { token: string; url: string };
+  return await res.json() as { token: string; url: string; callId: string; endsAt: number };
 }
 
-Deno.test('success: returns token and url; every claim is as specified', async () => {
-  const { token, url } = await success();
-  assertEquals(url, CONFIG.url);
-  const [h, p] = token.split('.');
+function counter() {
+  let n = 0;
+  return { hit: () => { n++; }, get n() { return n; } };
+}
+
+Deno.test('success: returns token, url, callId, endsAt; every claim is as specified', async () => {
+  const out = await success();
+  assertEquals(out.url, CONFIG.url);
+  assertEquals(out.callId, CALL);
+  assertEquals(out.endsAt, ENDS_AT);
+  const [h, p] = out.token.split('.');
   assertEquals(decode(h), { alg: 'HS256', typ: 'JWT' });
   const claims = decode(p);
   assertEquals(claims.iss, CONFIG.apiKey);
@@ -59,7 +101,7 @@ Deno.test('success: returns token and url; every claim is as specified', async (
   assertEquals(claims.exp, NOW + 300);
   assert(claims.exp - claims.nbf <= 300);
   const v = claims.video;
-  assertEquals(v.room, `test-chat-${CONV}`);
+  assertEquals(v.room, `test-call-${CALL}`);
   assertEquals(v.roomJoin, true);
   assertEquals(v.canSubscribe, true);
   assertEquals(v.canPublish, true);
@@ -76,62 +118,91 @@ Deno.test('signature verifies with the secret and fails with a different secret'
   const { token } = await success();
   assert(await verifies(token, SECRET));
   assertFalse(await verifies(token, SECRET + 'x'));
-  // a tampered payload fails too
   const [h, , s] = token.split('.');
   const forged = `${h}.${btoa(JSON.stringify({ sub: 'someone-else' })).replace(/=+$/, '')}.${s}`;
   assertFalse(await verifies(forged, SECRET));
 });
 
-Deno.test('room name comes from CALL_ENV and the chat id; live differs from test', async () => {
+Deno.test('room name comes from CALL_ENV and the call id; live differs from test', async () => {
   const live = await success({ config: { ...CONFIG, callEnv: 'live' } });
-  assertEquals(decode(live.token.split('.')[1]).video.room, `live-chat-${CONV}`);
-  assertEquals(callRoomName('test', CONV.toUpperCase()), `test-chat-${CONV}`);
-  assertNotEquals(callRoomName('test', CONV), callRoomName('live', CONV));
+  assertEquals(decode(live.token.split('.')[1]).video.room, `live-call-${CALL}`);
+  assertEquals(callRoomName('test', CALL.toUpperCase()), `test-call-${CALL}`);
+  assertNotEquals(callRoomName('test', CALL), callRoomName('live', CALL));
+  assertEquals(callRoomPrefix('test'), 'test-call-');
+  assertEquals(callRoomPrefix('live'), 'live-call-');
+});
+
+Deno.test('success: room is callRoomName(env, callId) and ensureRoom ran with it before the token was returned', async () => {
+  const events: string[] = [];
+  const rooms: string[] = [];
+  const res = await handleCallPass(post({ conversationId: CONV }), deps({
+    ensureRoom: (r) => { events.push('ensure'); rooms.push(r); return Promise.resolve(); },
+    getDisplayName: () => { events.push('name'); return Promise.resolve('A'); },
+  }));
+  assertEquals(res.status, 200);
+  assertEquals(rooms, [callRoomName('test', CALL)]);
+  assertEquals(events[0], 'ensure');
+});
+
+Deno.test('ensureRoom throws -> 503 engine, no token (control: same call succeeds)', async () => {
+  // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
+  // retry, instead of 500: each retry would spend another of the person's 6 passes.
+  await success();
+  const res = await quietly(() => handleCallPass(post({ conversationId: CONV }), deps({ ensureRoom: () => Promise.reject(new Error('engine down')) })));
+  assertEquals(res.status, 503);
+  assertEquals(await res.json(), { error: 'engine' });
 });
 
 Deno.test('a room name, display name, identity or env in the request is ignored', async () => {
   const { token } = await success({}, {
     conversationId: CONV,
-    room: 'live-chat-' + OTHER_CONV,
-    roomName: 'live-chat-' + OTHER_CONV,
+    room: 'live-call-' + OTHER_CONV,
+    roomName: 'live-call-' + OTHER_CONV,
     name: 'Mallory',
     displayName: 'Mallory',
     identity: 'mallory',
     userId: 'mallory',
     env: 'live',
     callEnv: 'live',
+    callId: OTHER_CONV,
+    session: 'x',
   });
   const claims = decode(token.split('.')[1]);
-  assertEquals(claims.video.room, `test-chat-${CONV}`);
+  assertEquals(claims.video.room, `test-call-${CALL}`);
   assertEquals(claims.name, 'Alice Test');
   assertEquals(claims.sub, ALICE);
+  assertEquals(claims.attributes, { session: SESSION });
 });
 
-Deno.test('the database is asked with the caller id from the session and the chat id from the body', async () => {
-  const seen: Array<[string, string]> = [];
-  await success({ checkJoin: (u, c) => { seen.push([u, c]); return Promise.resolve('ok'); } });
-  assertEquals(seen, [[ALICE, CONV]]);
+Deno.test('issuePass receives the caller id, the lowercased conversation id and the session id', async () => {
+  const seen: Array<[string, string, string]> = [];
+  const issue = (u: string, c: string, s: string): Promise<IssuedPass> => {
+    seen.push([u, c, s]);
+    return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT });
+  };
+  await success({ issuePass: issue });
+  await success({ issuePass: issue }, { conversationId: CONV.toUpperCase() });
+  assertEquals(seen, [[ALICE, CONV, SESSION], [ALICE, CONV, SESSION]]);
+});
+
+Deno.test('attributes.session equals the JWT session_id (lowercased)', async () => {
+  const { token } = await success();
+  assertEquals(decode(token.split('.')[1]).attributes, { session: SESSION });
+  const upper = fakeJwt({ sub: ALICE, session_id: SESSION.toUpperCase() });
+  const res = await handleCallPass(post({ conversationId: CONV }, upper), deps());
+  assertEquals(decode((await res.json()).token.split('.')[1]).attributes, { session: SESSION });
+});
+
+Deno.test('exp = min(now + 300, endsAt) for both orderings', async () => {
+  const far = await success({ issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: NOW + 10_000 }) });
+  assertEquals(decode(far.token.split('.')[1]).exp, NOW + 300);
+  const near = await success({ issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: NOW + 90 }) });
+  assertEquals(decode(near.token.split('.')[1]).exp, NOW + 90);
 });
 
 Deno.test('a person with no display name gets a token with no name claim', async () => {
   const { token } = await success({ getDisplayName: () => Promise.resolve(null) });
   assertEquals('name' in decode(token.split('.')[1]), false);
-});
-
-Deno.test('the database error mapping: only no error is a yes, only the two known codes refuse, all else throws', () => {
-  assertEquals(joinCheckFromError(null), 'ok');
-  assertEquals(joinCheckFromError(undefined), 'ok');
-  assertEquals(joinCheckFromError({ code: '42501' }), 'refused');
-  assertEquals(joinCheckFromError({ code: '55000' }), 'refused');
-  for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }]) {
-    let threw = false;
-    try {
-      joinCheckFromError(err);
-    } catch {
-      threw = true;
-    }
-    assertEquals(threw, true);
-  }
 });
 
 Deno.test('a display name that is only spaces gives no name claim; a padded one is trimmed', async () => {
@@ -141,12 +212,77 @@ Deno.test('a display name that is only spaces gives no name claim; a padded one 
   assertEquals(decode(padded.token.split('.')[1]).name, 'Alice Test');
 });
 
-Deno.test('a body declared larger than 1024 bytes -> 400, database not asked', async () => {
-  let asked = 0;
-  const d = deps({ checkJoin: () => { asked++; return Promise.resolve('ok'); } });
+Deno.test('refusalFromError: known codes map; unknown code and no code throw', () => {
+  assertEquals(refusalFromError({ code: '42501' }), 'refused');
+  assertEquals(refusalFromError({ code: '55000' }), 'refused');
+  const table: Array<[string, PassRefusal]> = [
+    ['CC001', 'not_open'],
+    ['CC002', 'month_used'],
+    ['CC003', 'sweep_down'],
+    ['CC004', 'call_full'],
+    ['CC005', 'busy'],
+    ['CC006', 'share_used'],
+    ['CC007', 'too_many'],
+    ['CC008', 'call_over'],
+    // P1711 D18: the two direct-call refusals the ringing migration added.
+    ['CC012', 'not_answered'],
+    ['CC013', 'answered_elsewhere'],
+  ];
+  for (const [code, reason] of table) assertEquals(refusalFromError({ code }), reason);
+  for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }, { code: 'CC009' }, { code: 'cc001' }]) {
+    let threw = false;
+    try {
+      refusalFromError(err);
+    } catch {
+      threw = true;
+    }
+    assertEquals(threw, true, JSON.stringify(err));
+  }
+});
+
+Deno.test('every PassRefusal -> 403 {error:refused, reason}, nothing minted (control: ok succeeds)', async () => {
+  await success();
+  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere'];
+  const ensure = counter();
+  for (const reason of reasons) {
+    const res = await handleCallPass(post({ conversationId: CONV }), deps({
+      issuePass: () => Promise.resolve({ kind: 'refused', reason }),
+      ensureRoom: () => { ensure.hit(); return Promise.resolve(); },
+    }));
+    assertEquals(res.status, 403);
+    assertEquals(await res.json(), { error: 'refused', reason });
+  }
+  assertEquals(ensure.n, 0);
+});
+
+Deno.test('the pass function throws -> 500 with no detail, no token (fail closed)', async () => {
+  await success();
+  for (const err of [new Error('connection reset'), new TypeError('fetch failed')]) {
+    const res = await handleCallPass(post({ conversationId: CONV }), deps({ issuePass: () => Promise.reject(err) }));
+    assertEquals(res.status, 500);
+    const text = await res.text();
+    assertEquals(JSON.parse(text), { error: 'failed' });
+    assertFalse(text.includes('token'));
+    assertFalse(text.includes(err.message));
+  }
+});
+
+// Review round 6 (Opus L2): the database counted the pass, but the answer had no usable shape, so nothing can be refunded.
+// A 500 would be retried by the client and spend more passes; this answers 503 `engine`, which is final.
+Deno.test('a malformed pass answer (PassShapeError) -> 503 engine, no token; control: another error stays 500', async () => {
+  const bad = await handleCallPass(post({ conversationId: CONV }), deps({ issuePass: () => Promise.reject(named('PassShapeError')) }));
+  assertEquals(bad.status, 503);
+  assertEquals(await bad.json(), { error: 'engine' });
+  const other = await handleCallPass(post({ conversationId: CONV }), deps({ issuePass: () => Promise.reject(named('RpcTransportError')) }));
+  assertEquals(other.status, 500);
+});
+
+Deno.test('a body declared larger than 1024 bytes -> 400, issuePass not asked', async () => {
+  const asked = counter();
+  const d = deps({ issuePass: () => { asked.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); } });
   const big = new Request('https://x.test/functions/v1/call-pass', {
     method: 'POST',
-    headers: { Authorization: 'Bearer alice-jwt', 'Content-Length': '1025' },
+    headers: { Authorization: `Bearer ${JWT}`, 'Content-Length': '1025' },
     body: JSON.stringify({ conversationId: CONV }),
   });
   assertEquals((await handleCallPass(big, d)).status, 400);
@@ -159,70 +295,94 @@ Deno.test('a body declared larger than 1024 bytes -> 400, database not asked', a
   });
   const streamed = new Request('https://x.test/functions/v1/call-pass', {
     method: 'POST',
-    headers: { Authorization: 'Bearer alice-jwt' },
+    headers: { Authorization: `Bearer ${JWT}` },
     body: stream,
     // deno-lint-ignore no-explicit-any
     duplex: 'half' as any,
   } as RequestInit);
   assertEquals(streamed.headers.get('content-length'), null);
   assertEquals((await handleCallPass(streamed, d)).status, 400);
-  assertEquals(asked, 0);
+  assertEquals(asked.n, 0);
+  // control: a normal body reaches the database
+  assertEquals((await handleCallPass(post({ conversationId: CONV }), d)).status, 200);
+  assertEquals(asked.n, 1);
 });
 
-Deno.test('signed out: no header, bad token -> 401, no pass, and the database is never asked', async () => {
-  let asked = 0;
-  const d = deps({ checkJoin: () => { asked++; return Promise.resolve('ok'); } });
+Deno.test('signed out: no header, bad token -> 401, no pass, and issuePass is never asked', async () => {
+  const asked = counter();
+  const d = deps({ issuePass: () => { asked.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); } });
   for (const token of [null, 'not-a-session']) {
     const res = await handleCallPass(post({ conversationId: CONV }, token), d);
     assertEquals(res.status, 401);
     const text = await res.text();
     assertFalse(text.includes('token'));
   }
-  assertEquals(asked, 0);
+  assertEquals(asked.n, 0);
+  assertEquals((await handleCallPass(post({ conversationId: CONV }), d)).status, 200);
 });
 
-Deno.test('refused (not a member, blocked, calls off all reach the handler as a refusal) -> 403 with no pass and no detail', async () => {
-  const res = await handleCallPass(post({ conversationId: CONV }), deps({ checkJoin: () => Promise.resolve('refused') }));
-  assertEquals(res.status, 403);
+Deno.test('a verified JWT with no session_id (or a malformed one) -> 401, issuePass never asked', async () => {
+  const asked = counter();
+  const d = deps({ issuePass: () => { asked.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); } });
+  const bad = [
+    JWT_NO_SESSION,
+    fakeJwt({ sub: ALICE, session_id: 'not-a-uuid' }),
+    fakeJwt({ sub: ALICE, session_id: 42 }),
+    'abc',
+  ];
+  for (const token of bad) {
+    const res = await handleCallPass(post({ conversationId: CONV }, token), d);
+    assertEquals(res.status, 401);
+  }
+  assertEquals(asked.n, 0);
+  assertEquals((await handleCallPass(post({ conversationId: CONV }, JWT), d)).status, 200);
+});
+
+Deno.test('sessionIdFromJwt: reads session_id, null when absent or unparseable', () => {
+  assertEquals(sessionIdFromJwt(JWT), SESSION);
+  assertEquals(sessionIdFromJwt(JWT_NO_SESSION), null);
+  assertEquals(sessionIdFromJwt('nodots'), null);
+  assertEquals(sessionIdFromJwt('a.@@@.c'), null);
+});
+
+Deno.test('the pass function refuses for a chat that does not exist: same answer as any refusal', async () => {
+  const refuse = () => Promise.resolve<IssuedPass>({ kind: 'refused', reason: 'refused' });
+  const res = await handleCallPass(post({ conversationId: CONV }), deps({ issuePass: refuse }));
   const body = await res.json();
-  assertEquals(body, { error: 'refused' });
-  // the same answer for a chat that does not exist: nothing distinguishes them
-  const res2 = await handleCallPass(post({ conversationId: OTHER_CONV }), deps({ checkJoin: () => Promise.resolve('refused') }));
+  const res2 = await handleCallPass(post({ conversationId: OTHER_CONV }), deps({ issuePass: refuse }));
   assertEquals(await res2.json(), body);
 });
 
-Deno.test('the database check raises or fails in transport -> 500, no pass (fail closed)', async () => {
-  for (const err of [new Error('connection reset'), new TypeError('fetch failed')]) {
-    const res = await handleCallPass(post({ conversationId: CONV }), deps({ checkJoin: () => Promise.reject(err) }));
-    assertEquals(res.status, 500);
-    const text = await res.text();
-    assertFalse(text.includes('token'));
-    assertFalse(text.includes(err.message));
-  }
-});
-
-Deno.test('a profile read that errors -> 500, no pass', async () => {
-  const res = await handleCallPass(post({ conversationId: CONV }), deps({ getDisplayName: () => Promise.reject(new Error('boom')) }));
-  assertEquals(res.status, 500);
+Deno.test('a profile read that errors -> 503 engine, no pass', async () => {
+  // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
+  // retry, instead of 500: each retry would spend another of the person's 6 passes.
+  const res = await quietly(() => handleCallPass(post({ conversationId: CONV }), deps({ getDisplayName: () => Promise.reject(new Error('boom')) })));
+  assertEquals(res.status, 503);
+  assertFalse((await res.text()).includes('token'));
 });
 
 Deno.test('missing secret (config null) -> 503 and never a token, even for a valid caller', async () => {
-  let asked = 0;
-  const res = await handleCallPass(post({ conversationId: CONV }), deps({ config: null, checkJoin: () => { asked++; return Promise.resolve('ok'); } }));
+  const asked = counter();
+  const res = await handleCallPass(post({ conversationId: CONV }), deps({
+    config: null,
+    issuePass: () => { asked.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); },
+  }));
   assertEquals(res.status, 503);
   assertEquals(await res.json(), { error: 'unavailable' });
-  assertEquals(asked, 0);
+  assertEquals(asked.n, 0);
+  assertEquals((await handleCallPass(post({ conversationId: CONV }), deps())).status, 200);
 });
 
-Deno.test('a body that is not a chat id -> 400, database not asked', async () => {
-  let asked = 0;
-  const d = deps({ checkJoin: () => { asked++; return Promise.resolve('ok'); } });
+Deno.test('a body that is not a chat id -> 400, issuePass not asked', async () => {
+  const asked = counter();
+  const d = deps({ issuePass: () => { asked.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); } });
   for (const body of [{}, { conversationId: 5 }, { conversationId: 'not-a-uuid' }, { conversationId: `${CONV}/../x` }, null]) {
     assertEquals((await handleCallPass(post(body), d)).status, 400);
   }
-  const bad = new Request('https://x.test', { method: 'POST', headers: { Authorization: 'Bearer alice-jwt' }, body: '{nope' });
+  const bad = new Request('https://x.test', { method: 'POST', headers: { Authorization: `Bearer ${JWT}` }, body: '{nope' });
   assertEquals((await handleCallPass(bad, d)).status, 400);
-  assertEquals(asked, 0);
+  assertEquals(asked.n, 0);
+  assertEquals((await handleCallPass(post({ conversationId: CONV }), d)).status, 200);
 });
 
 Deno.test('OPTIONS answers 200 with CORS; other methods 405', async () => {
@@ -230,6 +390,118 @@ Deno.test('OPTIONS answers 200 with CORS; other methods 405', async () => {
   assertEquals(opt.status, 200);
   assertEquals(opt.headers.get('Access-Control-Allow-Origin'), 'https://claritypledge.com');
   assertEquals((await handleCallPass(new Request('https://x.test', { method: 'GET' }), deps())).status, 405);
+  assertEquals((await handleCallPass(new Request('https://x.test', { method: 'PUT' }), deps())).status, 405);
+});
+
+// ---- sweep mode ----
+
+function cronPost(secret: string | null, body: unknown, token: string | null = null): Request {
+  const extra: Record<string, string> = {};
+  if (secret !== null) extra['x-cron-secret'] = secret;
+  return post(body, token, extra);
+}
+
+function sweepDeps(calls: { n: number }) {
+  return {
+    engine: {
+      createRoom: () => Promise.resolve(),
+      listRooms: () => Promise.resolve([]),
+      deleteRoom: () => Promise.resolve(),
+      listParticipants: () => Promise.resolve(null),
+      removeParticipant: () => Promise.resolve(),
+    },
+    begin: () => { calls.n++; return Promise.resolve({ lease: null, engine: false, calls: [] }); },
+    running: () => Promise.resolve([]),
+    sweepCalls: () => Promise.resolve({}),
+    finish: () => Promise.resolve(true),
+  };
+}
+
+Deno.test('sweep: wrong or empty secret -> 401 and deps.sweep never touched (control: right secret runs)', async () => {
+  const calls = { n: 0 };
+  const d = deps({ sweep: sweepDeps(calls) });
+  for (const s of ['wrong', '', CRON + 'x', CRON.slice(0, -1)]) {
+    const res = await handleCallPass(cronPost(s, { mode: 'sweep' }), d);
+    assertEquals(res.status, 401);
+  }
+  assertEquals(calls.n, 0);
+  const ok = await handleCallPass(cronPost(CRON, { mode: 'sweep' }), d);
+  assertEquals(ok.status, 200);
+  assertEquals(calls.n, 1);
+});
+
+Deno.test('sweep: right secret but body mode not sweep -> 400, sweep untouched', async () => {
+  const calls = { n: 0 };
+  const d = deps({ sweep: sweepDeps(calls) });
+  for (const body of [{}, { mode: 'other' }, { conversationId: CONV }, null]) {
+    assertEquals((await handleCallPass(cronPost(CRON, body), d)).status, 400);
+  }
+  const garbage = new Request('https://x.test', { method: 'POST', headers: { 'x-cron-secret': CRON }, body: '{nope' });
+  assertEquals((await handleCallPass(garbage, d)).status, 400);
+  assertEquals(calls.n, 0);
+});
+
+Deno.test('sweep: right secret and deps.sweep absent -> 503', async () => {
+  const res = await handleCallPass(cronPost(CRON, { mode: 'sweep' }), deps());
+  assertEquals(res.status, 503);
+  assertEquals(await res.json(), { error: 'unavailable' });
+});
+
+Deno.test('sweep: right secret -> 200 and the runSweep result', async () => {
+  const calls = { n: 0 };
+  const res = await handleCallPass(cronPost(CRON, { mode: 'sweep' }), deps({ sweep: sweepDeps(calls) }));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { skipped: true });
+  // a full run with a lease reports its counts
+  const d = deps({
+    sweep: { ...sweepDeps(calls), begin: () => Promise.resolve({ lease: 'L', engine: false, calls: [{ id: CALL }] }) },
+  });
+  const full = await handleCallPass(cronPost(CRON, { mode: 'sweep' }), d);
+  // P1711 r3 (Opus L1) changed this expectation from ok: true: this run skipped the engine (engine: false), and a run
+  // that never reached the engine no longer reports or records a success.
+  assertEquals(await full.json(), { ok: false, calls: 1, removed: 0, ended: 0, orphans: 0 });
+});
+
+Deno.test('sweep: the room prefix passed to the sweep comes from CALL_ENV', async () => {
+  const seen: string[] = [];
+  const calls = { n: 0 };
+  const base = sweepDeps(calls);
+  const d = deps({
+    config: { ...CONFIG, callEnv: 'live' },
+    sweep: {
+      ...base,
+      begin: () => Promise.resolve({ lease: 'L', engine: true, calls: [] }),
+      engine: { ...base.engine, listRooms: (p: string) => { seen.push(p); return Promise.resolve([]); } },
+    },
+  });
+  assertEquals((await handleCallPass(cronPost(CRON, { mode: 'sweep' }), d)).status, 200);
+  assertEquals(seen, ['live-call-']);
+});
+
+Deno.test('a request with x-cron-secret is never treated as a pass, even with a valid bearer', async () => {
+  const asked = counter();
+  const d = deps({ issuePass: () => { asked.hit(); return Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT }); } });
+  // wrong secret + valid bearer + pass body
+  const wrong = await handleCallPass(cronPost('wrong', { conversationId: CONV }, JWT), d);
+  assertEquals(wrong.status, 401);
+  // right secret + valid bearer + pass body: a sweep request without mode, not a pass
+  const right = await handleCallPass(cronPost(CRON, { conversationId: CONV }, JWT), d);
+  assertEquals(right.status, 400);
+  assertEquals(asked.n, 0);
+  assertFalse((await right.text()).includes('token'));
+  // control: without the header the same call is a pass
+  assertEquals((await handleCallPass(post({ conversationId: CONV }), d)).status, 200);
+  assertEquals(asked.n, 1);
+});
+
+Deno.test('secretMatches: equal true; same length differing false; prefix false; empty expected false', () => {
+  assertEquals(secretMatches('abcdef', 'abcdef'), true);
+  assertEquals(secretMatches('abcdeg', 'abcdef'), false);
+  assertEquals(secretMatches('abc', 'abcdef'), false);
+  assertEquals(secretMatches('abcdefg', 'abcdef'), false);
+  assertEquals(secretMatches('', ''), false);
+  assertEquals(secretMatches('abc', ''), false);
+  assertEquals(secretMatches(null, 'abc'), false);
 });
 
 Deno.test('the pass and the secret are never logged', async () => {
@@ -239,19 +511,83 @@ Deno.test('the pass and the secret are never logged', async () => {
   console.log = grab; console.error = grab; console.warn = grab; console.info = grab; console.debug = grab;
   try {
     const { token } = await success();
-    await handleCallPass(post({ conversationId: CONV }), deps({ checkJoin: () => Promise.reject(new Error(`secret ${SECRET}`)) }));
+    await handleCallPass(post({ conversationId: CONV }), deps({ issuePass: () => Promise.reject(new Error(`secret ${SECRET}`)) }));
     const all = lines.join('\n');
     assertFalse(all.includes(token));
     assertFalse(all.includes(SECRET));
-    // A failure must leave a trace that says which step failed, and nothing from the error's message.
+    assertFalse(all.includes(CRON));
     const before = lines.length;
     const boom = Object.assign(new Error(`secret-bearing ${SECRET}`), { name: 'ProfileReadError' });
     const res = await handleCallPass(post({ conversationId: CONV }), deps({ getDisplayName: () => Promise.reject(boom) }));
-    assertEquals(res.status, 500);
+    assertEquals(res.status, 503); // review round 5: an engine-step failure answers 503 `engine`
     const added = lines.slice(before).join('\n');
-    assert(added.includes('[call-pass] failed: ProfileReadError'));
+    assert(added.includes('[call-pass] engine step failed: ProfileReadError'));
     assertFalse(added.includes(SECRET));
   } finally {
     Object.assign(console, saved);
   }
+});
+
+Deno.test('P1711 r3: ensureRoom throws -> the pass is reported with its id and the caller, then 503 engine', async () => {
+  // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
+  // retry, instead of 500: each retry would spend another of the person's 6 passes.
+  const refunds: Array<[number, string]> = [];
+  const res = await quietly(() => handleCallPass(
+    post({ conversationId: CONV }),
+    deps({
+      ensureRoom: () => Promise.reject(new Error('engine down')),
+      refundPass: (id, uid) => { refunds.push([id, uid]); return Promise.resolve(); },
+    }),
+  ));
+  assertEquals(res.status, 503);
+  assertEquals(refunds, [[7, ALICE]]);
+});
+
+Deno.test('P1711 r3: a refund that also fails still answers 503 engine with no detail (control: no refund on success)', async () => {
+  // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
+  // retry, instead of 500: each retry would spend another of the person's 6 passes.
+
+  const refunds: number[] = [];
+  await success({ refundPass: (id) => { refunds.push(id); return Promise.resolve(); } });
+  assertEquals(refunds, []);
+  const res = await quietly(() =>
+    handleCallPass(
+      post({ conversationId: CONV }),
+      deps({
+        ensureRoom: () => Promise.reject(new Error('engine down')),
+        refundPass: () => Promise.reject(new Error('db down')),
+      }),
+    )
+  );
+  assertEquals(res.status, 503);
+  assertEquals(await res.json(), { error: 'engine' });
+});
+
+async function quietly<T>(f: () => Promise<T>): Promise<T> {
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    return await f();
+  } finally {
+    console.error = orig;
+  }
+}
+
+Deno.test('P1711 r4: getDisplayName throws after the room was made -> the pass is still reported, then 503 engine', async () => {
+  // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
+  // retry, instead of 500: each retry would spend another of the person's 6 passes.
+
+  // Gemini F-02 / GLM 1 (round 3): the refund covered only the room step; a later failure stranded the pass.
+  const refunds: Array<[number, string]> = [];
+  const res = await quietly(() =>
+    handleCallPass(
+      post({ conversationId: CONV }),
+      deps({
+        getDisplayName: () => Promise.reject(new Error('db down')),
+        refundPass: (id, uid) => { refunds.push([id, uid]); return Promise.resolve(); },
+      }),
+    )
+  );
+  assertEquals(res.status, 503);
+  assertEquals(refunds, [[7, ALICE]]);
 });

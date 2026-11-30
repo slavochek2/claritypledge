@@ -11,11 +11,13 @@ import type { ChatSummary } from '@/app/data/chat-service';
 import { useChatNavigate } from './chat-hooks';
 import { chatPath } from './chat-view-model';
 import { ChatTranscribe } from './ChatTranscribe';
+import { CallControl } from './call/CallControl';
+import { CallPanel } from './call/CallPanel';
 import { useMyRoundThreads } from './use-my-round-threads';
 import { useChatPoints } from './use-chat-points';
 import { pointsPanelPushed, pointsPushState, withPointsPanel } from './points-panel';
 
-export function ConversationTop({ summary, blocked, actions, cameFromElsewhere }: { summary: ChatSummary; blocked: boolean; actions: HeaderActions; cameFromElsewhere?: boolean }) {
+export function ConversationTop({ summary, blocked, actions, cameFromElsewhere, paneVisible = true }: { summary: ChatSummary; blocked: boolean; actions: HeaderActions; cameFromElsewhere?: boolean; paneVisible?: boolean }) {
   const threads = useMyRoundThreads(summary.conversationId, summary.kind === 'event');
   const points = useChatPoints(summary.conversationId, summary.kind !== 'mirror');
   const go = useChatNavigate();
@@ -26,7 +28,8 @@ export function ConversationTop({ summary, blocked, actions, cameFromElsewhere }
     navigate({ pathname: here.pathname, search: withPointsPanel(here.search) }, already ? { replace: true, state: here.state } : { state: pointsPushState(here.state) });
   };
   return (
-    <ChatTranscribe chat={summary}>
+    <>
+    <ChatTranscribe chat={summary} paused={!paneVisible}>
       {(onTranscribe, transcribeBusy) => (
         <ConversationHeader
           chat={summary}
@@ -39,8 +42,11 @@ export function ConversationTop({ summary, blocked, actions, cameFromElsewhere }
           transcribeBusy={transcribeBusy}
           pointsCount={points.status === 'ready' ? points.rows.length : null}
           onOpenPoints={openPoints}
+          callControl={<CallControl chat={summary} paused={!paneVisible} />}
         />
       )}
     </ChatTranscribe>
+    <CallPanel chat={summary} visible={paneVisible} />
+    </>
   );
 }

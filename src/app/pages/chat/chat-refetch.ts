@@ -8,6 +8,7 @@
  * must not cost a list read. Every other UPDATE (a typed message, a delete) keeps refetching.
  */
 import { listBody, type ChatMessageEvent, type ChatSummary } from '@/app/data/chat-service';
+import { countsAsUnread } from '@/app/data/chat-unread';
 import { compareMessages } from './chat-view-model';
 
 export function isTranscriptionAppend(event: ChatMessageEvent): boolean {
@@ -43,7 +44,7 @@ export function patchRow(
           isTranscription: m.isTranscription === true,
           systemKind: m.systemKind ?? null,
         },
-        unreadCount: m.authorId !== me && viewing !== m.conversationId ? chat.unreadCount + 1 : chat.unreadCount,
+        unreadCount: countsAsUnread(m, me) && viewing !== m.conversationId ? chat.unreadCount + 1 : chat.unreadCount,
       };
     }
   } else if (chat.lastMessage?.id === m.id) {

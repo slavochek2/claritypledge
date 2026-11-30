@@ -40,16 +40,23 @@ export interface ChatProcessing {
   endedAt: string;
 }
 
-/** The caller's own recent sessions in this chat whose transcript is still processing, or could not be prepared. */
-export async function getChatTranscriptionProcessing(conversationId: string): Promise<ChatProcessing[]> {
+/** The caller's own recent sessions in this chat whose transcript is still processing, or could not be prepared. `signal`
+ *  cancels the request itself, so a read given up does not stay open (P1711 review round 34, Codex 2). `throwOnError`: a
+ *  failed read rejects instead of answering "none", so a polling caller can keep what it showed (round 36, Codex 1). */
+export async function getChatTranscriptionProcessing(
+  conversationId: string, opts: { signal?: AbortSignal; throwOnError?: boolean } = {},
+): Promise<ChatProcessing[]> {
   try {
-    const { data, error } = await supabase.rpc('get_chat_transcription_processing', { p_conversation_id: conversationId });
+    const call = supabase.rpc('get_chat_transcription_processing', { p_conversation_id: conversationId });
+    const { data, error } = await (opts.signal ? call.abortSignal(opts.signal) : call);
     if (error) throw new Error(error.message);
     return ((data ?? []) as Array<{ room_id: string; state: string; ended_at: string }>)
       .filter((r) => r.state === 'processing' || r.state === 'failed')
       .map((r) => ({ roomId: r.room_id, state: r.state as 'processing' | 'failed', endedAt: r.ended_at }));
   } catch (err) {
-    console.warn('[chat] transcription state could not be read:', err);
+    // A read this tab cancelled is not a failure worth a warning.
+    if (!opts.signal?.aborted) console.warn('[chat] transcription state could not be read:', err);
+    if (opts.throwOnError) throw err;
     return [];
   }
 }

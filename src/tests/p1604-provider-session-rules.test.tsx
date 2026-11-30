@@ -213,3 +213,44 @@ describe('rule 5: a paused phone learns that its room ended', () => {
     expect(toastFn).not.toHaveBeenCalled();
   });
 });
+
+// Added (P1711 review round 123, Gemini 3 and Opus 3): the provider is the link between every Stop button and the server.
+// Dropping the flag here turned every Stop pressed by hand into a plain end and no test failed (mutant checked).
+describe('P1711: the provider passes a Stop on, and a plain end stays one argument', () => {
+  it('a Stop reaches the server as a Stop', async () => {
+    createRoom.mockResolvedValueOnce(roomFor(1, 'chat-1'));
+    render(tree());
+    await act(async () => { await ctx.startCapture({ eventId: null, conversationId: 'chat-1', displayName: 'A' }); });
+    await act(async () => { await ctx.endMyCapture('r1', { stop: true }); });
+    expect(endRpc.mock.calls).toEqual([['r1', { stop: true }]]);
+  });
+
+  it('a plain end sends the room alone, as before the Stop flag existed', async () => {
+    createRoom.mockResolvedValueOnce(roomFor(1, 'chat-1'));
+    render(tree());
+    await act(async () => { await ctx.startCapture({ eventId: null, conversationId: 'chat-1', displayName: 'A' }); });
+    await act(async () => { await ctx.endMyCapture('r1'); });
+    expect(endRpc.mock.calls).toEqual([['r1']]);
+  });
+
+  // Added (P1711 review round 126, Gemini 4): the provider's own end when the microphone will not open had no assertion
+  // on the flag; a Stop sent there would end every automatic join in the call. (The switch of chat is pinned above, by
+  // toHaveBeenCalledWith('r1').)
+  it('a join whose microphone will not open ends the seat with a plain end', async () => {
+    // The microphone fails after the provider has rendered the joined state, as in a browser where the permission answer
+    // takes real time (with every mock settling inside one act, the end saw the idle phase and returned early).
+    createRoom.mockResolvedValueOnce(roomFor(1, 'chat-1'));
+    let deny: (err: Error) => void = () => {};
+    (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockImplementation(
+      () => new Promise((_resolve, reject) => { deny = reject; }),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(tree());
+    let pending: ReturnType<typeof ctx.startCapture> | undefined;
+    await act(async () => { pending = ctx.startCapture({ eventId: null, conversationId: 'chat-1', displayName: 'A' }); });
+    let result: Awaited<ReturnType<typeof ctx.startCapture>> | undefined;
+    await act(async () => { deny(new Error('NotAllowedError')); result = await pending; });
+    expect(result).toMatchObject({ started: false, reason: 'microphone' });
+    expect(endRpc.mock.calls).toEqual([['r1']]);
+  });
+});

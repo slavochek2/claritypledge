@@ -6,6 +6,7 @@ import {
   CALL_PASS_BACKOFF_BASE_MS,
   CALL_PASS_BACKOFF_JITTER_MS,
   CALL_PASS_MAX_ATTEMPTS,
+  PASS_REFUSALS,
   requestCallPass,
   type CallPassDeps,
   type InvokeOutcome,
@@ -205,5 +206,31 @@ describe('P1688 requestCallPass', () => {
     const r = rig([{ data: { token: '', url: 'x' }, error: null }]);
     expect(await requestCallPass('c1', r.deps)).toEqual({ ok: false, reason: 'failed' });
     expect(r.invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('P1711 requestCallPass: the server says why it refused', () => {
+  const refusedWith = (body: string): InvokeOutcome => ({ data: null, error: { context: new Response(body, { status: 403 }) } });
+
+  it.each(PASS_REFUSALS.map((r) => [r]))('a 403 naming %s is that refusal, after 1 attempt', async (reason) => {
+    const r = rig([refusedWith(JSON.stringify({ error: 'refused', reason }))]);
+    expect(await requestCallPass('c1', r.deps)).toEqual({ ok: false, reason });
+    expect(r.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['{}'], ['not json'], [JSON.stringify({ reason: 'something_new' })], [JSON.stringify({ reason: 7 })]])(
+    'a 403 whose body is %s is a plain refusal',
+    async (body) => {
+      const r = rig([refusedWith(body)]);
+      expect(await requestCallPass('c1', r.deps)).toEqual({ ok: false, reason: 'refused' });
+    },
+  );
+
+  it('carries the call id and its end on a pass', async () => {
+    const r = rig([{ data: { token: 't', url: 'wss://x.example', callId: 'call-1', endsAt: 1_900_000_000 }, error: null }]);
+    expect(await requestCallPass('c1', r.deps)).toEqual({
+      ok: true,
+      pass: { token: 't', url: 'wss://x.example', callId: 'call-1', endsAt: 1_900_000_000 },
+    });
   });
 });

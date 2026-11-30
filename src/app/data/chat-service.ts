@@ -12,6 +12,7 @@
  */
 
 import { sessionThreadTitle } from './session-thread-title';
+import { emitChatCall, emitChatResync, type ChatCallRow } from './chat-calls';
 import { supabase } from '@/lib/supabase';
 import {
   mapConversationRow,
@@ -383,6 +384,9 @@ export function subscribeToChat(
   onState: (state: ChatMemberState) => void,
   onSubscribed?: () => void,
 ): () => void {
+  // Review round 2 (Gemini 6): the group calls whose end already re-read the chat, so a later UPDATE of the same ended
+  // row (or the end delivered again) does not re-read it a second time.
+  const endedReread = new Set<string>();
   const channel = supabase
     .channel(`chat:${Math.random().toString(36).slice(2)}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
@@ -391,12 +395,31 @@ export function subscribeToChat(
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (payload) => {
       onMessage({ type: 'UPDATE', message: mapMessageRow(payload.new as ChatMessageRow) });
     })
+    // P1711: a chat's call rows ride the same channel; the call provider listens through onChatCall (chat-calls.ts).
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_calls' }, (payload) => {
+      if (payload.eventType === 'DELETE') return;
+      const row = payload.new as ChatCallRow;
+      emitChatCall(row);
+      // P1711 review round 1 (Codex 16): a group or event call (no ring deadline) that ended with nobody connected takes
+      // its start line back with a DELETE, which this channel does not deliver. The call's end reaches only the chat's
+      // members, once per call, after the line is gone: re-read the list and the open chat then. A hidden tab re-reads
+      // when shown.
+      if (payload.eventType === 'UPDATE' && row.ended_at && !row.ring_until && document.visibilityState === 'visible'
+        && !endedReread.has(row.id)) {
+        endedReread.add(row.id);
+        onSubscribed?.();
+      }
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_member_state' }, (payload) => {
       if (payload.eventType === 'DELETE') return;
       onState(mapMemberStateRow(payload.new as ChatMemberStateRow));
     })
     .subscribe((status) => {
-      if (status === 'SUBSCRIBED') onSubscribed?.();
+      if (status === 'SUBSCRIBED') {
+        onSubscribed?.();
+        // P1711 D20: the call provider re-reads the person's calls on every (re)subscribe.
+        emitChatResync();
+      }
     });
 
   return () => {

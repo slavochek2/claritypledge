@@ -238,7 +238,8 @@ describe('defect 6: offline transcription bar keeps a local "Stop microphone"', 
     const buttons = screen.getAllByRole('button');
     expect(buttons.map((b) => b.textContent)).toEqual(['Stop microphone']);
     fireEvent.click(buttons[0]!);
-    expect(endMyCapture).toHaveBeenCalledWith('r1');
+    // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
+    expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
     // The End RPC is still in flight (offline): the button says so instead of inviting a second tap.
     expect(screen.getByRole('button').textContent).toBe('Stopping…');
     expect((screen.getByRole('button') as HTMLButtonElement).disabled).toBe(true);

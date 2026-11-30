@@ -14,7 +14,7 @@ export type ChatKind = 'dm' | 'group' | 'event' | 'mirror';
 export const DELETED_USER_NAME = 'Deleted user';
 
 /** P1592: the title-only root of a thread the server opens: a round table's thread, or the event's "Outside rounds" thread. */
-export type ChatSystemKind = 'round_thread' | 'outside_rounds';
+export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread';
 
 export interface ForwardThreadEntry {
   authorName: string;
@@ -49,7 +49,7 @@ function asString(v: unknown): string | null {
 }
 
 function asSystemKind(v: unknown): ChatSystemKind | null {
-  return v === 'round_thread' || v === 'outside_rounds' ? v : null;
+  return v === 'round_thread' || v === 'outside_rounds' || v === 'call' || v === 'call_unread' ? v : null;
 }
 
 function mapThread(raw: unknown): ForwardThreadEntry[] {

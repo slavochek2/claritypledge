@@ -1,0 +1,72 @@
+/**
+ * @file before-sign-out.ts
+ * @description P1711 review round 5h (Opus F3): work that must reach the server while the login session still exists.
+ * A sign-out deletes the session on the server first, and only then tells the app; the calls server refuses a request
+ * from a session that has gone (CC009). So whatever ends this person's calls registers here, and `signOut` runs it,
+ * bounded, before the network sign-out. Another tab's sign-out is not covered: there the server's own deadlines end
+ * the call (the ring deadline, D23).
+ */
+
+/** A step may return its request's promise, to be waited for; anything else is not waited on. */
+type Step = () => unknown;
+
+const steps = new Set<Step>();
+
+/** Registers a step; the returned function removes it. */
+export function onBeforeSignOut(step: Step): () => void {
+  steps.add(step);
+  return () => {
+    steps.delete(step);
+  };
+}
+
+let underWay = 0;
+let started = 0;
+
+/** Review round 5n (Opus 2): how long a sign-out counts as under way at most. The network sign-out has no timeout of its
+ *  own (it waits on the auth lock, then on a request with no deadline), so a hung one must not leave Call and Accept
+ *  doing nothing until a reload: after this the login is treated as still in use, which it is. */
+export const SIGN_OUT_MARK_MS = 10_000;
+
+/** A sign-out from this tab is under way (review round 5m coverage, Gemini 5): a call started or accepted now would reach
+ *  the server after the steps above ended this person's calls, in a login about to be deleted, so nothing would end it. */
+export function signOutUnderWay(): boolean {
+  return underWay > 0;
+}
+
+/** How many sign-outs this tab has begun (review round 5n, Codex 3, Gemini 2): a request waiting to retry compares it
+ *  with the count when it began, so a sign-out that began and settled while it waited still stops it. */
+export function signOutsStarted(): number {
+  return started;
+}
+
+/** Runs a sign-out, marked under way until it settles, whether it succeeds or fails (a failed one leaves calls usable),
+ *  and at most `markMs`. */
+export async function whileSigningOut<T>(run: () => Promise<T>, markMs = SIGN_OUT_MARK_MS): Promise<T> {
+  started++;
+  underWay++;
+  let marked = true;
+  const unmark = () => {
+    if (!marked) return;
+    marked = false;
+    underWay--;
+  };
+  const timer = setTimeout(unmark, markMs);
+  try {
+    return await run();
+  } finally {
+    clearTimeout(timer);
+    unmark();
+  }
+}
+
+/** Runs every step and waits for them, at most `boundMs`: a request that hangs must not hold the sign-out. */
+export async function runBeforeSignOut(boundMs: number): Promise<void> {
+  const all = Promise.allSettled([...steps].map(async (step) => step()));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, boundMs);
+  });
+  await Promise.race([all, bound]);
+  clearTimeout(timer);
+}

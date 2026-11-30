@@ -25,7 +25,9 @@ vi.mock('@/app/data/chat-service', () => ({
 vi.mock('@/app/data/chat-ui-helpers', () => ({ getChatAuthors: vi.fn().mockResolvedValue([]) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
-import { ChatProvider, REFRESH_DEBOUNCE_MS } from '@/app/pages/chat/chat-provider';
+// P1711 review round 4 (quality ratchet): the timing constants moved to chat-timing.ts; only the import path changed.
+import { ChatProvider } from '@/app/pages/chat/chat-provider';
+import { REFRESH_DEBOUNCE_MS } from '@/app/pages/chat/chat-timing';
 
 const summary = {
   conversationId: 'c1', kind: 'event', title: null, other: null, org: null, event: { id: 'e', slug: 's', title: 'T', datetime: '2026-10-29T10:00:00Z' }, ownerFirstName: null,

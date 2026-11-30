@@ -112,6 +112,44 @@ export async function getCaptureRoomState(roomId: string, profileId: string): Pr
   return { ended: !!room?.ended_at, movedTo };
 }
 
+/** What one read says about each room: ended (it has a row with an end), gone (no row the person can see). Live rooms are in neither. */
+export interface RoomEnds {
+  ended: Set<string>;
+  gone: Set<string>;
+}
+
+/**
+ * Which of these rooms have ended, and which are gone? One read for all of them, for the transcript-ready watcher, which
+ * needs only that: `getCaptureRoomState` also looks for a next room and a seat in it, reads that would follow one another
+ * from a tab hidden meanwhile (P1711 review round 20, Codex 2), and one read per room grew with the rooms watched (round
+ * 21, Codex 1). null when the read fails, as unknown: the watcher keeps waiting. A room the person can no longer see
+ * (deleted, or their seat removed, which RLS ties the room to) is gone, so its watch can be let go (round 21, Gemini 1;
+ * round 22, Codex 1).
+ */
+export async function readRoomEnds(roomIds: string[]): Promise<RoomEnds | null> {
+  if (roomIds.length === 0) return { ended: new Set(), gone: new Set() };
+  // A read past its deadline, or a request that throws, is unknown too, never a rejection (review round 45, Gemini 1). The
+  // query is built inside an async function, so a throw while building it is caught as well (round 46, Codex 2). The request
+  // itself is cancelled when the deadline passes, by the same timer, so a stalled one does not stay open (round 48, Gemini 2;
+  // one timer, round 49, Gemini 2).
+  const cancel = new AbortController();
+  const read = await withDeadline(
+    (async () => supabase.from('transcribe_rooms').select('id, ended_at').in('id', roomIds).abortSignal(cancel.signal))(),
+    ROOM_ENTRY_TIMEOUT_MS,
+    'reading the rooms',
+  ).catch(() => {
+    cancel.abort();
+    return null;
+  });
+  if (!read || read.error) return null;
+  const rooms = read.data;
+  const seen = new Set((rooms ?? []).map((r) => r.id as string));
+  return {
+    ended: new Set((rooms ?? []).filter((r) => r.ended_at).map((r) => r.id as string)),
+    gone: new Set(roomIds.filter((id) => !seen.has(id))),
+  };
+}
+
 /**
  * P1604: this seat's last archive chunk is done. The server starts the room's clean pass as soon as every seat has said so (the
  * 2-minute wait stays as the upper bound). Best effort: a failure only means the pass waits its full bound.

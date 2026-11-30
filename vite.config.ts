@@ -321,6 +321,8 @@ export default defineConfig({
         // Runtime caching rules — and the rule that none of them may touch Supabase — live in
         // src/pwa/workbox-config.ts, where src/tests/p1369-sw-config.test.ts checks them.
         runtimeCaching,
+        // P1711 D21: a click on an incoming-call notification focuses an open tab of the site, or opens the chat.
+        importScripts: ['/call-notify-sw.js'],
       },
       devOptions: {
         enabled: false, // Don't run SW in dev

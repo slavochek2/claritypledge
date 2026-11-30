@@ -19,7 +19,7 @@
  */
 import { isTranscriptionAppend, patchRow } from './chat-refetch';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useChatLayerPlace } from '@/app/contexts/call-presence';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
 import { useHomeReadiness } from '@/app/routes/home-readiness';
@@ -35,30 +35,13 @@ import {
   type ChatSummary,
 } from '@/app/data/chat-service';
 import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { emitChatResync } from '@/app/data/chat-calls';
 import { useChatNavigate } from './chat-hooks';
 import { useUserScopedReset } from './use-user-scoped-reset';
 import { ChatContext, type ChatContextValue, type ChatEvent, type LocalMessage, type SendInput } from './chat-state';
 import { chatErrorText, compareTimestamps, HOME, unreadChatCount } from './chat-view-model';
 import { MirrorProvider } from './mirror-provider';
-
-/** After a Realtime event: a full list read waits for this much quiet. */
-export const REFRESH_DEBOUNCE_MS = 2000;
-/**
- * Safety net, not the delivery path: while a conversation is open and the tab is in front, refetch
- * this often even if Realtime said nothing. A socket that died without telling anyone (a VPN or Wi-Fi
- * change) is only noticed by the library's heartbeat after up to a minute; this bounds how long a
- * message can stay invisible.
- */
-export const SAFETY_POLL_MS = 60_000;
-/** The list on screen with no conversation open: a quiet re-read this often while the tab is in front. */
-export const LIST_POLL_MS = 120_000;
-/** A list read that has not answered by now is called failed: an error with Retry, never an endless skeleton. */
-export const LIST_READ_TIMEOUT_MS = 25_000;
-/** A failed author read is retried this many times, waiting a little longer each time. */
-const AUTHOR_RETRIES = 4;
-const AUTHOR_RETRY_MS = 2000;
-/** A name that has not loaded by now is shown from what the list already knows, else as "Unknown member". */
-export const AUTHOR_SOFT_MS = 3000;
+import { AUTHOR_RETRIES, AUTHOR_RETRY_MS, AUTHOR_SOFT_MS, LIST_POLL_MS, LIST_READ_TIMEOUT_MS, REFRESH_DEBOUNCE_MS, SAFETY_POLL_MS } from './chat-timing';
 
 interface Override {
   archived?: boolean;
@@ -69,7 +52,7 @@ interface Override {
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { user, session } = useAuth();
   const { state } = useHomeReadiness();
-  const { pathname, search } = useLocation();
+  const { pathname, embedded } = useChatLayerPlace();
   // P1560: the key below remounts the WHOLE app under this provider. A session/profile re-read flips
   // the readiness to `pending` for a moment while the same person is still signed in (slow network:
   // every few seconds), and dropping to `none` there remounted the page the reader was using.
@@ -97,7 +80,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setIdentity(current);
   }
   const userId = current.userId;
-  const embedded = new URLSearchParams(search).get('embed') === 'true' || /^\/(live|transcribe)(\/|$)/.test(pathname);
 
   useUserScopedReset(userId);
 
@@ -234,7 +216,11 @@ function ChatProviderInner({ userId, enabled, listShown, children }: { userId: s
       emit({ type: 'resync' });
     };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') resync();
+      if (document.visibilityState !== 'visible') return;
+      resync();
+      // P1711 D20: a return to the tab re-reads the person's calls too (an answer or hang-up missed while hidden).
+      // The call list coalesces this with a subscribe in flight to one read.
+      emitChatResync();
     };
     const unsubscribe = subscribeToChat(
       (event) => {

@@ -1,16 +1,20 @@
 /**
- * P1688: request handler for call-pass, separated from the Deno.serve wiring so every gate can be exercised with fakes
- * (handler.test.ts). index.ts owns env, clients and the database calls.
+ * P1688, P1711: request handler for call-pass, separated from the Deno.serve wiring so every gate can be exercised with
+ * fakes (handler.test.ts, sweep.test.ts). index.ts owns env, clients and the database calls.
  *
- * Body: { conversationId }. Nothing else is read: a room name or display name in the body is ignored.
- * Order of gates, every one failing closed:
- *   method → env (503) → Bearer JWT resolves to a user (401) → body is a conversation id (400) →
- *   the DATABASE says this user may join that chat's call (403) → profile name read (500 on error) → token.
+ * Two modes, told apart by the body:
+ *   { conversationId }  a pass. Gates, every one failing closed:
+ *     method → env (503) → Bearer JWT resolves to a user and carries a login session (401) → body is a conversation id
+ *     (400) → the DATABASE issues the pass or refuses with its own reason (403) → the engine room exists (500 on error)
+ *     → profile name read (500 on error) → token for THIS call's room, valid 5 minutes or until the call's end.
+ *   { mode: 'sweep' }   the scheduled sweep (sweep.ts). Only with the x-cron-secret header; anything else is a 401.
  * Any thrown error from a dependency is a 500 with no detail; a refusal never says whether the chat exists.
  * The pass is never logged.
  */
-import { bearerUserId } from '../_shared/bearer.ts';
 import { mintCallToken } from './token.ts';
+import { runSweep, type SweepDeps } from './sweep.ts';
+import { secretMatches } from '../_shared/secret-matches.ts';
+export { secretMatches };   // the equal-time check lives in _shared; kept here for this function's callers and tests
 
 export type CallEnv = 'test' | 'live';
 
@@ -19,32 +23,72 @@ export interface CallConfig {
   apiSecret: string;
   url: string;
   callEnv: CallEnv;
+  /** The shared secret the scheduler sends; the sweep is refused without it. */
+  cronSecret: string;
 }
 
-export type JoinCheck = 'ok' | 'refused';
+/** Why the database refused a pass. `refused` covers access, blocks and the chat's switch (one answer for all). */
+export type PassRefusal =
+  | 'refused'
+  | 'not_open'
+  | 'month_used'
+  | 'sweep_down'
+  | 'call_full'
+  | 'busy'
+  | 'share_used'
+  | 'too_many'
+  | 'call_over'
+  // P1711 D18: a direct call's pass needs the call answered (CC012), and the first one from the answering session (CC013).
+  | 'not_answered'
+  | 'answered_elsewhere';
+
+export type IssuedPass =
+  | { kind: 'ok'; passId: number; callId: string; endsAt: number }
+  | { kind: 'refused'; reason: PassRefusal };
 
 export interface HandlerDeps {
   corsHeaders: Record<string, string>;
   /** null when any secret is missing or CALL_ENV is not `test` or `live`. */
   config: CallConfig | null;
   getUserId: (token: string) => Promise<string | null>;
-  /** Database: may this user join this chat's call. 'refused' for any refusal; THROW for anything else (fail closed). */
-  checkJoin: (userId: string, conversationId: string) => Promise<JoinCheck>;
+  /** Database: issue a pass (starting the call if none runs) or refuse with a reason. THROW for anything else. */
+  issuePass: (userId: string, conversationId: string, sessionId: string) => Promise<IssuedPass>;
+  /** Database: report a pass whose room, name or token failed; ends a call made only for it. The pass stays counted
+   *  by the rate rule (P1711 r4). */
+  refundPass: (passId: number, userId: string) => Promise<void>;
+  /** Engine: make sure the call's room exists, with the call's cap. Throws on error. */
+  ensureRoom: (room: string) => Promise<void>;
   /** The display name held in the database for this user; null when there is none. Throws on error. */
   getDisplayName: (userId: string) => Promise<string | null>;
   /** Unix seconds. */
   now: () => number;
+  /** The sweep's database and engine calls. Absent: the sweep mode answers 503. */
+  sweep?: Omit<SweepDeps, 'roomPrefix'>;
 }
 
+const REFUSALS: Record<string, PassRefusal> = {
+  '42501': 'refused',
+  '55000': 'refused',
+  CC001: 'not_open',
+  CC002: 'month_used',
+  CC003: 'sweep_down',
+  CC004: 'call_full',
+  CC005: 'busy',
+  CC006: 'share_used',
+  CC007: 'too_many',
+  CC008: 'call_over',
+  CC012: 'not_answered',
+  CC013: 'answered_elsewhere',
+};
+
 /**
- * Turns the database check's error into the handler's answer. Only an absent error is a yes, and only the two
- * known refusal codes are a refusal (42501: not a member, blocked or no such chat; 55000: the chat's switch is
- * off). Everything else, an error with no code included, throws, so the handler fails closed with a 500.
+ * Turns the pass function's error into a refusal. Only the known codes are refusals; everything else, an error with no
+ * code included, throws, so the handler fails closed with a 500.
  */
-export function joinCheckFromError(error: { code?: string } | null | undefined): JoinCheck {
-  if (error === null || error === undefined) return 'ok';
-  if (error.code === '42501' || error.code === '55000') return 'refused';
-  throw named('JoinCheckError');
+export function refusalFromError(error: { code?: string }): PassRefusal {
+  const reason = error.code ? REFUSALS[error.code] : undefined;
+  if (!reason) throw named('PassIssueError');
+  return reason;
 }
 
 /** An error whose NAME says which step failed. The name is the only part the handler logs. */
@@ -81,15 +125,121 @@ export async function readCapped(req: Request, limit: number): Promise<string | 
 }
 
 const MAX_BODY_BYTES = 1024;
-const UUID_RE =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function callRoomName(env: CallEnv, conversationId: string): string {
-  return `${env}-chat-${conversationId.toLowerCase()}`;
+/** One engine room per call (P1711): ending the room ends that call's passes, and the chat's id never reaches the vendor. */
+export function callRoomName(env: CallEnv, callId: string): string {
+  return `${env}-call-${callId.toLowerCase()}`;
+}
+
+export function callRoomPrefix(env: CallEnv): string {
+  return `${env}-call-`;
+}
+
+/** The login session id in a Supabase access token, read only after the token has been verified. null when absent. */
+export function sessionIdFromJwt(token: string): string | null {
+  const part = token.split('.')[1];
+  if (!part) return null;
+  try {
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+    const sid = json?.session_id;
+    return typeof sid === 'string' && UUID_RE.test(sid) ? sid.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+
+type Reply = (status: number, body: Record<string, unknown>) => Response;
+
+/** The sweep request: the caller already proved the scheduler's secret. Only `{ mode: 'sweep' }` runs it. */
+async function handleSweep(req: Request, deps: HandlerDeps, config: CallConfig, reply: Reply): Promise<Response> {
+  const raw = await readCapped(req, MAX_BODY_BYTES);
+  let mode: unknown;
+  try {
+    mode = (JSON.parse(raw ?? '') as { mode?: unknown } | null)?.mode;
+  } catch {
+    mode = undefined;
+  }
+  if (mode !== 'sweep') return reply(400, { error: 'bad_request' });
+  if (!deps.sweep) return reply(503, { error: 'unavailable' });
+  const result = await runSweep({ ...deps.sweep, roomPrefix: callRoomPrefix(config.callEnv) });
+  return reply(200, result as unknown as Record<string, unknown>);
+}
+
+/** The conversation id from a pass body, lowercased; null for any body that is not exactly that shape. */
+async function readConversationId(req: Request): Promise<string | null> {
+  const raw = await readCapped(req, MAX_BODY_BYTES);
+  if (raw === null) return null;
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const conversationId = (body as { conversationId?: unknown } | null)?.conversationId;
+  return typeof conversationId === 'string' && UUID_RE.test(conversationId) ? conversationId.toLowerCase() : null;
+}
+
+/** A pass request: signed in with a login session, a conversation id, then the database decides. */
+async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, reply: Reply): Promise<Response> {
+  const auth = req.headers.get('Authorization');
+  const jwt = auth?.startsWith('Bearer ') ? auth.slice('Bearer '.length) : null;
+  const userId = jwt ? await deps.getUserId(jwt) : null;
+  if (!userId || !jwt) return reply(401, { error: 'signed_out' });
+  // Checked after the token is verified; the sweep removes a connection whose login session is gone (D4).
+  const sessionId = sessionIdFromJwt(jwt);
+  if (!sessionId) return reply(401, { error: 'signed_out' });
+
+  const conversationId = await readConversationId(req);
+  if (!conversationId) return reply(400, { error: 'bad_request' });
+
+  let pass: IssuedPass;
+  try {
+    pass = await deps.issuePass(userId, conversationId, sessionId);
+  } catch (err) {
+    // A malformed answer means the database already counted the pass but no pass id came back to refund it. Answering 500
+    // would make the client retry and spend more of the person's 6 passes (review round 6, Opus L2), so it is final.
+    // Any other error may have failed before the pass was recorded, and stays 500 (retried).
+    if (err instanceof Error && err.name === 'PassShapeError') {
+      console.error('[call-pass] pass answer malformed');
+      return reply(503, { error: 'engine' });
+    }
+    throw err;
+  }
+  if (pass.kind === 'refused') return reply(403, { error: 'refused', reason: pass.reason });
+
+  const room = callRoomName(config.callEnv, pass.callId);
+  let token: string;
+  try {
+    await deps.ensureRoom(room);
+    const name = await deps.getDisplayName(userId);
+    token = await mintCallToken({
+      apiKey: config.apiKey,
+      apiSecret: config.apiSecret,
+      identity: userId,
+      name,
+      room,
+      now: deps.now(),
+      notAfter: pass.endsAt,
+      attributes: { session: sessionId },
+    });
+  } catch (err) {
+    // The pass was recorded but the person gets no engine pass (no room, no name, no token): a call made only for it
+    // ends at once (P1711 r3/r4). The pass stays counted, so this answers 503 `engine`, which the client does not
+    // retry: an automatic retry would spend another of the person's 6 passes (review round 5). Logged by type only.
+    console.error('[call-pass] engine step failed:', err instanceof Error ? err.name : typeof err);
+    await deps.refundPass(pass.passId, userId).catch((e) =>
+      console.error('[call-pass] refund failed:', e instanceof Error ? e.name : typeof e)
+    );
+    return reply(503, { error: 'engine' });
+  }
+  return reply(200, { token, url: config.url, callId: pass.callId, endsAt: pass.endsAt });
 }
 
 export async function handleCallPass(req: Request, deps: HandlerDeps): Promise<Response> {
   const headers = { ...deps.corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-  const reply = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers });
+  const reply: Reply = (status, body) => new Response(JSON.stringify(body), { status, headers });
 
   if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: deps.corsHeaders });
   if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
@@ -98,35 +248,15 @@ export async function handleCallPass(req: Request, deps: HandlerDeps): Promise<R
   if (!config) return reply(503, { error: 'unavailable' });
 
   try {
-    const userId = await bearerUserId(req, deps.getUserId);
-    if (!userId) return reply(401, { error: 'signed_out' });
-
     // A valid body is about 60 bytes. A declared large one is refused unread; an undeclared
     // (streamed) one is read only up to the cap.
     if (Number(req.headers.get('content-length') ?? '0') > MAX_BODY_BYTES) return reply(400, { error: 'bad_request' });
-    const raw = await readCapped(req, MAX_BODY_BYTES);
-    if (raw === null) return reply(400, { error: 'bad_request' });
-    let body: unknown;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      return reply(400, { error: 'bad_request' });
-    }
-    const conversationId = (body as { conversationId?: unknown } | null)?.conversationId;
-    if (typeof conversationId !== 'string' || !UUID_RE.test(conversationId)) return reply(400, { error: 'bad_request' });
 
-    if ((await deps.checkJoin(userId, conversationId)) !== 'ok') return reply(403, { error: 'refused' });
-
-    const name = await deps.getDisplayName(userId);
-    const token = await mintCallToken({
-      apiKey: config.apiKey,
-      apiSecret: config.apiSecret,
-      identity: userId,
-      name,
-      room: callRoomName(config.callEnv, conversationId),
-      now: deps.now(),
-    });
-    return reply(200, { token, url: config.url });
+    // The sweep is decided by the header alone, before the body is read, so an unauthenticated caller learns nothing.
+    const cronHeader = req.headers.get('x-cron-secret');
+    if (cronHeader === null) return await handlePass(req, deps, config, reply);
+    if (!secretMatches(cronHeader, config.cronSecret)) return reply(401, { error: 'signed_out' });
+    return await handleSweep(req, deps, config, reply);
   } catch (err) {
     // Only the error's type is logged, so an outage can be told from a code bug. Its message is
     // never logged or returned: it can carry a chat id or a secret-bearing string.

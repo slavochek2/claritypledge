@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback, createContext, useContext, useRef, type ReactNode } from 'react';
 import { analytics } from '@/lib/mixpanel';
 import { IosInstallDrawer } from '@/app/components/pwa/ios-install-drawer';
+import { isIOSDevice } from '@/lib/device/is-ios';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -47,13 +48,7 @@ const ACTIVITY_THROTTLE_MS = 60 * 1000;
 
 const PwaInstallContext = createContext<PwaInstallContextValue | null>(null);
 
-function getIsIOS(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const iOSLegacy = /iPhone|iPad|iPod/.test(navigator.userAgent) && !(window as unknown as Record<string, unknown>).MSStream;
-  // iPadOS 13+ presents as desktop Safari but has touch
-  const isiPadOS = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  return iOSLegacy || isiPadOS;
-}
+const getIsIOS = isIOSDevice;
 
 function getIsDesktop(): boolean {
   if (typeof navigator === 'undefined') return false;

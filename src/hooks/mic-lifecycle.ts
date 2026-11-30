@@ -4,6 +4,7 @@
  * (use-voice-note) share, so the two cannot drift apart.
  */
 import { useEffect, type MutableRefObject } from 'react';
+import { onCallStarting } from '@/lib/audio/mic-owner';
 
 interface MicRecorder {
   startRecording(): Promise<boolean>;
@@ -50,11 +51,19 @@ export async function openMic(
 /** The tab going to the background (an incoming call, another app) ends a recording in progress. */
 export function useCancelWhenHidden(phaseRef: { readonly current: string }, cancel: () => unknown): void {
   useEffect(() => {
+    const active = () => phaseRef.current === 'starting' || phaseRef.current === 'recording';
     const onVisibility = () => {
       if (document.visibilityState !== 'hidden') return;
-      if (phaseRef.current === 'starting' || phaseRef.current === 'recording') void cancel();
+      if (active()) void cancel();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    // P1711 D2: pressing Call while recording stops the recording first, the same way hiding the tab does.
+    const stopForCall = onCallStarting(() => {
+      if (active()) void cancel();
+    });
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      stopForCall();
+    };
   }, [phaseRef, cancel]);
 }

@@ -21,6 +21,9 @@ import { Mic } from 'lucide-react';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
+import { useCallHoldsMic } from '@/hooks/use-call-holds-mic';
+import { onCallStarting } from '@/lib/audio/mic-owner';
+import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 
 const MAX_DURATION_MS = 3 * 60 * 1000; // Confirmed 2026-06-10: 3-minute cap.
 
@@ -50,8 +53,34 @@ function formatElapsed(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** The first step: record (unless a call holds the microphone, P1711 D2) or write instead. */
+function IdleStep({ callHoldsMic, onRecord, onText }: { callHoldsMic: boolean; onRecord: () => void; onText: () => void }) {
+  return (
+    <>
+      <p className="text-base font-medium text-foreground">Explain back what you understood</p>
+      {callHoldsMic ? (
+        <p data-testid="explain-back-mic-in-use" className="text-sm text-muted-foreground">{ROOM_CALL_COPY.micInUse}</p>
+      ) : (
+        <Button variant="default" className="w-full max-w-sm min-h-11 gap-2" onClick={onRecord}>
+          <Mic className="w-4 h-4" aria-hidden="true" />
+          Record voice message
+        </Button>
+      )}
+      <button
+        type="button"
+        className="block text-sm text-muted-foreground hover:text-foreground min-h-11 underline underline-offset-4"
+        onClick={onText}
+      >
+        Explain in text instead
+      </button>
+    </>
+  );
+}
+
 export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel }: ExplainBackCaptureProps) {
   const [state, setState] = useState<CaptureState>('idle');
+  // A call holds the microphone: nothing here may start a recording (P1711 D2).
+  const callHoldsMic = useCallHoldsMic();
   const [elapsedMs, setElapsedMs] = useState(0);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
@@ -88,7 +117,9 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
     setLocalError(null);
     const granted = await requestPermission();
     if (!granted) return; // permissionError surfaces the reason
-    await startRecording();
+    // Review round 11 (Codex 6): a refused start (a call took the microphone during the prompt) stays on the start step,
+    // with the write-instead path, rather than showing a timer over a recorder that never ran.
+    if (!(await startRecording())) return;
     setState('recording');
   }, [requestPermission, startRecording]);
 
@@ -115,6 +146,13 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
   useEffect(() => {
     stopRef.current = handleStop;
   }, [handleStop]);
+
+  // P1711 D2 (review round 8, Gemini 4): a call starting while this records stops it first, into the preview, so what
+  // was said is kept and the call gets the microphone.
+  useEffect(() => {
+    if (state !== 'recording') return;
+    return onCallStarting(() => stopRef.current());
+  }, [state]);
 
   // Drive the elapsed timer; auto-stop at the cap so the blob is captured by handleStop.
   useEffect(() => {
@@ -182,24 +220,7 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
         <p className="text-sm text-muted-foreground mb-1 truncate">{storyTitle}</p>
 
         {state === 'idle' && (
-          <>
-            <p className="text-base font-medium text-foreground">Explain back what you understood</p>
-            <Button
-              variant="default"
-              className="w-full max-w-sm min-h-11 gap-2"
-              onClick={handleStartRecording}
-            >
-              <Mic className="w-4 h-4" aria-hidden="true" />
-              Record voice message
-            </Button>
-            <button
-              type="button"
-              className="block text-sm text-muted-foreground hover:text-foreground min-h-11 underline underline-offset-4"
-              onClick={() => setState('text')}
-            >
-              Explain in text instead
-            </button>
-          </>
+          <IdleStep callHoldsMic={callHoldsMic} onRecord={handleStartRecording} onText={() => setState('text')} />
         )}
 
         {state === 'recording' && (
@@ -245,14 +266,18 @@ export function ExplainBackCapture({ storyTitle, authorName, onSubmit, onCancel 
               {submitting ? 'Sending…' : 'Send'}
             </Button>
             <p className="-mt-1 text-xs text-muted-foreground">By sending, your voice is shared with {authorName}.</p>
-            <Button
-              variant="ghost"
-              className="text-sm text-muted-foreground min-h-11 underline underline-offset-4"
-              disabled={submitting}
-              onClick={handleReRecord}
-            >
-              Re-record
-            </Button>
+            {callHoldsMic ? (
+              <p data-testid="explain-back-mic-in-use" className="text-sm text-muted-foreground">{ROOM_CALL_COPY.micInUse}</p>
+            ) : (
+              <Button
+                variant="ghost"
+                className="text-sm text-muted-foreground min-h-11 underline underline-offset-4"
+                disabled={submitting}
+                onClick={handleReRecord}
+              >
+                Re-record
+              </Button>
+            )}
           </>
         )}
 

@@ -44,16 +44,17 @@ export interface Slots {
  * @param sendable there is text, a staged attachment or a sendable quote
  * @param hasAttach the caller passed an attach handler
  * @param privateTo a private @mirror ask is open
+ * @param callHoldsMic a call holds the microphone (P1711 D2): the dictation mic and the voice-note button are not shown
  */
-export function composerSlots(sendable: boolean, hasAttach: boolean, privateTo: boolean, dictation: DictationState, voice: VoiceState): Slots {
+export function composerSlots(sendable: boolean, hasAttach: boolean, privateTo: boolean, dictation: DictationState, voice: VoiceState, callHoldsMic = false): Slots {
   const idle = !dictation.recording && !voice.showBar;
   return {
     attach: hasAttach && !privateTo && idle,
     field: idle,
     bar: dictation.recording,
     voiceBar: voice.showBar,
-    mic: dictation.supported && idle,
-    voice: voice.enabled && !sendable && !privateTo && idle,
+    mic: dictation.supported && idle && !callHoldsMic,
+    voice: voice.enabled && !sendable && !privateTo && idle && !callHoldsMic,
     send: sendable && idle,
   };
 }

@@ -109,6 +109,14 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* P1711: while the call screen is up the page behind it does not scroll, and the gutter reserved above is released too, or
+ * a strip of page background stays beside the call where scrollbars always show (review round 5, Codex 6). A class, not
+ * an inline style, so a dialog's own scroll lock opened and closed in another order cannot leave it set (Gemini 6). */
+html.call-screen-open {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
 /* P852 Round-H rev4.6: cancel Radix Dialog / react-remove-scroll's
  * compensating body padding-right when modal opens. `scrollbar-gutter: stable`
  * on html already reserves the scrollbar space at all times, so the library's

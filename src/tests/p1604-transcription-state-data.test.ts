@@ -79,6 +79,54 @@ describe('getChatTranscriptionProcessing', () => {
   });
 });
 
+// New (P1711 review round 35, Gemini 2): both reads of a chat's transcribing line hand the cancel signal to the request
+// itself, and a read this tab cancelled logs no warning while a real failure still does.
+describe('the chat transcribing-line reads pass their cancel signal on', () => {
+  const builder = (result: unknown) => {
+    const abortSignal = vi.fn(() => Promise.resolve(result));
+    return { abortSignal, then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(result).then(ok, bad) };
+  };
+  it('getChatTranscriptionProcessing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { getChatTranscriptionProcessing } = await import('@/app/data/room-transcription-state');
+    const ok = builder({ data: [{ room_id: 'r1', state: 'failed', ended_at: 'x' }], error: null });
+    rpc.mockReturnValue(ok);
+    const ac = new AbortController();
+    expect(await getChatTranscriptionProcessing('chat-1', { signal: ac.signal })).toEqual([{ roomId: 'r1', state: 'failed', endedAt: 'x' }]);
+    expect(ok.abortSignal).toHaveBeenCalledWith(ac.signal);
+    const failed = { data: null, error: { message: 'boom' } };
+    rpc.mockReturnValue(builder(failed));
+    ac.abort();
+    expect(await getChatTranscriptionProcessing('chat-1', { signal: ac.signal })).toEqual([]);
+    expect(warn, 'a cancelled read is not a warning').not.toHaveBeenCalled();
+    rpc.mockReturnValue(builder(failed));
+    await getChatTranscriptionProcessing('chat-1', { signal: new AbortController().signal });
+    expect(warn, 'a real failure still warns').toHaveBeenCalledTimes(1);
+    // New (round 36, Codex 1): asked to, a failed read rejects rather than answering "none".
+    rpc.mockReturnValue(builder(failed));
+    await expect(getChatTranscriptionProcessing('chat-1', { throwOnError: true })).rejects.toThrow('boom');
+    warn.mockRestore();
+  });
+  it('getChatLiveTranscription', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { getChatLiveTranscription } = await import('@/app/data/chat-live-transcription');
+    const ok = builder({ data: [{ room_id: 'r1', room_code: 'ABC123', starter_name: 'Bo', recording_count: 1, i_am_recording: false }], error: null });
+    rpc.mockReturnValue(ok);
+    const ac = new AbortController();
+    expect((await getChatLiveTranscription('chat-1', { signal: ac.signal }))?.roomId).toBe('r1');
+    expect(ok.abortSignal).toHaveBeenCalledWith(ac.signal);
+    const failed = { data: null, error: { message: 'boom' } };
+    rpc.mockReturnValue(builder(failed));
+    ac.abort();
+    expect(await getChatLiveTranscription('chat-1', { signal: ac.signal })).toBeNull();
+    expect(warn, 'a cancelled read is not a warning').not.toHaveBeenCalled();
+    rpc.mockReturnValue(builder(failed));
+    await expect(getChatLiveTranscription('chat-1', { signal: new AbortController().signal, throwOnError: true })).rejects.toThrow('boom');
+    expect(warn, 'a real failure still warns').toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
 describe('getUserSessions carries the state of a room session', () => {
   it('a room session gets its state and chat name; a plain session is "none"', async () => {
     rows.sessions = [

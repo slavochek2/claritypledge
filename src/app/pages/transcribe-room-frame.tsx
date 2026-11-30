@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { CallBarPageSlot } from '@/app/components/calls/call-bar-slot';
 
 /** The same box in every view: clears the old nav (or not, in the shell) the same way, 44px under the Back. */
 export function RoomFrame({ children, testId, claim }: { children: ReactNode; testId: string; claim?: ReactNode }) {
@@ -17,6 +18,11 @@ export function RoomFrame({ children, testId, claim }: { children: ReactNode; te
         data-clears-nav="1"
         className="max-w-2xl mx-auto px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4 pt-[calc(4rem+env(safe-area-inset-top)+1rem)] lg:pt-[calc(5rem+env(safe-area-inset-top)+1rem)] flex flex-col flex-1 min-h-0 w-full"
       >
+        {/* P1711: the call bar draws in this column, below the nav, so the room keeps its bottom on screen. The gap shows only
+            while the bar does, so with no call the room does not move (review round 11, visual QA). */}
+        <div className="-mx-4 shrink-0 has-[[data-testid=call-bar]]:mb-2">
+          <CallBarPageSlot />
+        </div>
         {children}
       </div>
     </div>

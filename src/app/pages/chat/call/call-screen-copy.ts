@@ -1,0 +1,91 @@
+/**
+ * @file call-screen-copy.ts
+ * @description P1711 D21-D25, UI Contract: the strings of the incoming card, the call screen, the strip and the ringing
+ * signals. Every line marked `// [copy]` is a draft until the founder approves it on the wording page (D28); the build does
+ * not wait for that, the release does.
+ */
+
+const who = (name: string | null) => name?.trim() || 'Someone'; // [copy]
+
+export const CALL_SIGNAL_COPY = {
+  tabTitle: (name: string | null) => `📞 ${who(name)} is calling…`, // [copy]
+  noticeTitle: (name: string | null) => `${who(name)} is calling you`, // [copy]
+  noticeBody: 'Open Clarity to answer', // [copy]
+} as const;
+
+export const INCOMING_COPY = {
+  who,
+  audio: 'is calling you…', // [copy]
+  video: 'Video call…', // [copy]
+  accept: 'Accept', // [copy]
+  decline: 'Decline', // [copy]
+  endAndAccept: 'End and accept', // [copy]
+  ended: 'The call has ended.', // [copy]
+  elsewhere: 'Answered on another device.', // [copy]
+  micBlocked: 'Microphone blocked. Allow it to answer.', // [copy]
+  iosNotice: (name: string | null) => `${who(name)} is calling. Calls don't work on iPhone or iPad yet.`, // [copy]
+  dismiss: 'Dismiss', // [copy]
+  label: (name: string | null) => `Incoming call from ${who(name)}`, // [copy] screen readers
+} as const;
+
+export const CALL_SCREEN_COPY = {
+  calling: 'Calling…', // [copy]
+  ringing: 'Ringing…', // [copy]
+  connecting: 'Connecting…', // [copy]
+  declined: 'Call declined', // [copy]
+  busy: 'Busy', // [copy]
+  noAnswer: 'No answer', // [copy]
+  callAgain: 'Call again', // [copy]
+  close: 'Close', // [copy]
+  cancel: 'Cancel', // [copy]
+  minimise: 'Minimise', // [copy]
+  chat: 'Chat', // [copy]
+  closeChat: 'Close chat', // [copy]
+  // The browser keeps a failed download for the page, so reopening the panel cannot fix it; a reload would end the call
+  // (review round 22, Codex 3 and Gemini 4).
+  // [copy] Close and reopen first: reopening tries again, and a reload would end the call (review round 24, Codex 5).
+  chatNotLoaded: 'The chat could not load. Close it and open it again. If it still does not load, reload the page after the call.',
+  chatSlow: 'The chat is taking longer than usual to load.', // [copy] the panel's wait passed its 10 s deadline (P1586)
+  chatLoading: 'Loading the chat', // [copy] the screen-reader name of the panel's wait (review round 23, Gemini 3)
+  endCall: 'End call', // [copy]
+  leave: 'Leave', // [copy]
+  reconnecting: 'Reconnecting…', // [copy]
+  cameraRefused: 'The camera was refused, so your camera is off.', // [copy]
+  tapToReturn: 'Tap to return', // [copy]
+  newMessage: 'New message', // [copy] screen readers, the Chat button's dot
+  notifyOffer: 'Ring me when this tab is in the background', // [copy]
+  notifyTurnOn: 'Turn on', // [copy]
+  onlyWhileOpen: 'Calls ring only while Clarity is open in a browser tab.', // [copy]
+  notifyNotNow: 'Not now', // [copy] screen readers, the offer's close
+  notifyClose: 'Close', // [copy] screen readers, the note's close
+  stopTranscribing: 'Stop transcribing', // [copy] the call screen's Transcribe while it is on
+  /** Founder, 2026-11-26 ("Stop with the call"): shown to both people when the call ends with a transcript running. */
+  transcriptStopped: 'Transcript stopped with the call. It will appear in the chat.', // [copy]
+} as const;
+
+export const CALL_HEADER_COPY = {
+  call: 'Call', // [copy] icon button label
+  videoCall: 'Video call', // [copy] icon button label
+  returnToCall: 'Return to call', // [copy]
+  switchToThis: 'Switch to this call', // [copy]
+} as const;
+
+export const CALL_LIST_COPY = {
+  running: 'Call in progress', // [copy] screen readers, the chat list's phone mark
+} as const;
+
+export const GROUP_BAR_COPY = {
+  inProgress: (n: number | null) => (n && n > 0 ? `Call in progress · ${n} in call` : 'Call in progress'), // [copy]
+  join: 'Join', // [copy]
+} as const;
+
+/** mm:ss (or h:mm:ss past an hour) for the timer. */
+export function formatCallTimer(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}

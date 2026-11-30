@@ -16,11 +16,12 @@
  * join during any wait ends that attempt and releases what it opened. Every attempt owns exactly one
  * teardown, so a late finisher can only ever touch its own attempt.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LogLevel, Room, LocalAudioTrack, Track, setLogLevel } from 'livekit-client';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LogLevel, Room, LocalAudioTrack, setLogLevel } from 'livekit-client';
 import { acquireMic } from '@/lib/audio/mic-owner';
 import { requestCallPass } from './call-pass';
 import {
+  CALL_CAMERA_CONSTRAINTS,
   CALL_MAX_MS,
   CALL_ROOM_OPTIONS,
   HIDDEN_MAX_MS,
@@ -29,15 +30,20 @@ import {
   type CallFailure,
   type CallStatus,
   type CallTile,
+  type JoinOptions,
   type UseCall,
   type UseCallDeps,
   type UseCallOptions,
 } from './call-engine';
 import { startCallLimits, wireRoomEvents } from './call-join';
-import { reacquireMicSteps } from './call-mic';
+import { muteSteps, publishMic, reacquireMicSteps } from './call-mic';
 import { emptySession, publishCamera, releaseCamera, releaseLate, releaseSession, type Session } from './call-session';
 
 export {
+  CALL_CAMERA_CONSTRAINTS,
+  CALL_VIDEO_MAX_BITRATE,
+  ROOM_CALL_MAX_MS,
+  isFinalEnd,
   CALL_MAX_MS,
   CAMERA_PUBLISH_ATTEMPTS,
   HIDDEN_MAX_MS,
@@ -48,7 +54,7 @@ export {
   CALL_ROOM_OPTIONS,
   callConnectOptions,
 } from './call-engine';
-export type { CallFailure, CallStatus, CallTile, CallRoom, UseCallDeps, UseCallOptions, UseCall } from './call-engine';
+export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, UseCallDeps, UseCallOptions, UseCall } from './call-engine';
 
 // The engine's debug lines can carry connection details; keep it to warnings and errors.
 setLogLevel(LogLevel.warn);
@@ -56,7 +62,7 @@ setLogLevel(LogLevel.warn);
 const defaultDeps: UseCallDeps = {
   requestPass: (id, signal) => requestCallPass(id, { signal }),
   acquireMic,
-  openCamera: () => navigator.mediaDevices.getUserMedia({ video: true }),
+  openCamera: () => navigator.mediaDevices.getUserMedia({ video: CALL_CAMERA_CONSTRAINTS }),
   createRoom: (options) => new Room(options),
   wrapMicTrack: (track) => new LocalAudioTrack(track, undefined, true),
 };
@@ -76,6 +82,16 @@ export function useCall(options: UseCallOptions): UseCall {
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [tiles, setTiles] = useState<CallTile[]>([]);
   const gen = useRef(0);
+  /** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
+   *  the commit that unmounts, before a pending join can resume, and under StrictMode it is true again before any child's
+   *  mount effect re-runs. A join already under way checks it at each step (round 17, Codex 1). Also runs when a Suspense
+   *  boundary above hides this tree (round 17, Opus L3), and a join then in flight is left in 'joining' (round 18, Opus L4):
+   *  keep useCall callers outside any boundary that can re-suspend (none above ChatLayer today). */
+  const alive = useRef(true);
+  useLayoutEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const session = useRef<Session>(emptySession());
   const statusRef = useRef<CallStatus>('idle');
   const micLostRef = useRef(false);
@@ -143,16 +159,26 @@ export function useCall(options: UseCallOptions): UseCall {
     await s.ending;
   }, [move, resetFlags]);
 
-  const join = useCallback(async (conversationId: string) => {
+  const join = useCallback(async (conversationId: string, opts?: JoinOptions) => {
+    // P1711 review round 15 (Opus H1): an unmounted hook never joins. A caller still holding `join` (a switch that was
+    // waiting on the old call's leave when its provider was remounted) would otherwise open the microphone and connect
+    // with nothing on screen to end the call.
+    if (!alive.current) return;
     if (statusRef.current !== 'idle' && statusRef.current !== 'failed') return;
     const myGen = ++gen.current;
-    const stale = () => gen.current !== myGen;
+    // Round 17 (Codex 1, GLM 5): a join already past its start stops at its next step once the hook is gone, also in the
+    // commit that unmounts it, before the passive cleanup moves `gen` on.
+    const stale = () => gen.current !== myGen || !alive.current;
     const mine = emptySession();
     session.current = mine;
     const endMine = (to: 'idle' | CallFailure) => {
       if (session.current === mine) void end(to);
     };
     resetFlags();
+    // A mute chosen while a direct call rang, or pressed while this call connects (review round 2, Codex 12), lives on
+    // the session from the start; the publish below reads it then.
+    mine.muted = !!opts?.muted;
+    if (mine.muted) setMuted(true);
     setFailure(null);
     move('joining');
     const deps = depsRef.current;
@@ -161,6 +187,8 @@ export function useCall(options: UseCallOptions): UseCall {
       const result = await deps.requestPass(conversationId, mine.abort.signal);
       if (stale()) return;
       if (!result.ok) return await end(result.reason);
+      // Review round 1 (Codex 8): the pass names its call; a direct join connects only to the call it was asked for.
+      if (opts?.callId && result.pass.callId !== opts.callId) return await end('call_over');
 
       let stream: MediaStream;
       try {
@@ -186,8 +214,9 @@ export function useCall(options: UseCallOptions): UseCall {
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
       if (stale()) return await releaseLate(mine);
-      await room.localParticipant.publishTrack(clone, { source: Track.Source.Microphone });
-      if (stale()) return await releaseLate(mine);
+      // Review round 4 (quality ratchet): the publish and its mute steps live in call-mic.ts (publishMic).
+      if (!(await publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await releaseLate(mine);
+      setMuted(mine.muted);
 
       startCallLimits(mine, endMine, limits);
 
@@ -207,30 +236,34 @@ export function useCall(options: UseCallOptions): UseCall {
     await end('idle');
   }, [end]);
 
+  /** P1711 review round 2 (Codex 5): the server ended this call (the hour, the month's limit), and the page learned it
+   *  first: leave as ended, so the end message shows with OK. Nothing open: nothing to end. */
+  const endedByServer = useCallback(async () => {
+    const s = session.current;
+    if (statusRef.current === 'idle' && !s.room && !s.micStream) return;
+    // Review round 73 (Codex 1): the server ends a call by removing its people before it deletes the room, so a release
+    // already under way may be heading for "removed" or a lost connection. That end was this one, so it lands as ended;
+    // a person's own Leave (idle) and any other failure keep where they were going.
+    if (s.ending && (s.target === 'removed' || s.target === 'connection_lost')) s.target = 'ended';
+    await end('ended');
+  }, [end]);
+
   const toggleMute = useCallback(async () => {
     const s = session.current;
     const clone = s.clone;
-    // Not before the first publish: the engine would switch a raw track back on when it wraps it, so a mute chosen
-    // during joining would go out as live audio. The page only offers the control once the call is up.
+    // Review round 2 (Codex 12): the call screen offers Mute while the call connects. Then the press is recorded on the
+    // session and the copy it already has; the join publishes by it and brings the published track in line after the
+    // publish (the engine would switch a raw track back on when it wraps it, so nothing is muted through it here).
+    if (statusRef.current === 'joining' && !s.ending) {
+      s.muted = !s.muted;
+      if (clone) clone.enabled = !s.muted;
+      setMuted(s.muted);
+      return;
+    }
     if (!clone || s.ending || (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting')) return;
     const myGen = gen.current;
-    const track = s.room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
-    const target = !s.muted;
-    s.muted = target;
-    try {
-      if (track) await (target ? track.mute() : track.unmute());
-    } catch {
-      // The engine could not say so; the person's choice still holds on the track itself (set below).
-    }
-    // Whatever the engine did, and however many presses landed meanwhile, the clone, the hook state and the
-    // tile all follow the person's LATEST choice (read now, not the one this press started with).
-    if (gen.current !== myGen || session.current !== s || s.ending) return;
-    const latest = s.muted;
-    if (s.clone === clone) clone.enabled = !latest;
-    // A replacement being published follows the person's choice at once, not only when it is promoted.
-    if (s.spare) s.spare.clone.enabled = !latest;
-    setMuted(latest);
-    if (s.room) setTiles(tilesOf(s.room, latest));
+    // Review round 4 (quality ratchet): the steps live in call-mic.ts (muteSteps).
+    await muteSteps(s, clone, () => gen.current === myGen && session.current === s && !s.ending, setMuted, setTiles);
   }, []);
 
   const toggleCamera = useCallback(async () => {
@@ -346,7 +379,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
   return {
     status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, tiles,
-    join, leave, toggleMute, toggleCamera, reacquireMic, startAudio,
+    join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio,
   };
 }
 

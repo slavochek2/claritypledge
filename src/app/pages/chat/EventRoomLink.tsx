@@ -9,16 +9,20 @@ import type { ChatSummary } from '@/app/data/chat-service';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER } from './chat-kit';
 
-export function EventRoomLink({ chat }: { chat: ChatSummary }) {
+/** `iconOnPhone`: the label hides below 640 px (the channel header, which also holds Call and Transcribe). The thread header keeps it. */
+export function EventRoomLink({ chat, iconOnPhone = false }: { chat: ChatSummary; iconOnPhone?: boolean }) {
   if (chat.kind !== 'event' || !chat.event) return null;
   return (
     <Link
       to={`/events/${chat.event.slug}/room`}
       data-testid="event-room-link"
-      className={cn('flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-blue-700', HOVER, FOCUS_RING)}
+      aria-label="Event room"
+      title="Event room"
+      className={cn('flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium text-blue-700', HOVER, FOCUS_RING)}
     >
       <DoorOpen className="h-4 w-4" aria-hidden="true" />
-      Event room
+      {/* P1711: named for screen readers either way. */}
+      <span className={iconOnPhone ? 'hidden sm:inline' : undefined}>Event room</span>
     </Link>
   );
 }

@@ -34,6 +34,9 @@ export const EVENT_IDLE_INFO = "Your table's words appear in your round's chat t
 
 // ─── P1604: transcription belongs to a chat ──────────────────────────────────
 
+/** [FOUNDER DECISION: copy, proposed] Transcribe or Join while the start is in flight (the chat's Join, the call screen's Transcribe and Join). */
+export const TRANSCRIBE_STARTING = 'Starting…';   // [copy]
+
 /** [FOUNDER DECISION: copy, proposed] What the bar and the room page say while a recording started from a chat is running (the name links to the chat). */
 export const TRANSCRIBING_INTO = 'Transcribing into ';
 export const transcribingInto = (chatName: string) => `${TRANSCRIBING_INTO}${chatName}`;
@@ -46,9 +49,11 @@ export const LISTENING_LINE = 'Listening. Your words appear here in a few second
 /** [FOUNDER DECISION: copy, proposed] The three-dot menu item. */
 export const TRANSCRIBE_MENU_LABEL = 'Transcribe';
 
-/** [FOUNDER DECISION: copy, proposed] The live-session line in a chat. */
+/** [FOUNDER DECISION: copy, proposed] The live-session line in a chat. Its second half is kept whole when a long name is
+ *  cut short (LiveSessionText). */
+export const LIVE_SESSION_STATUS = ' is transcribing';
 export function liveSessionLine(name: string): string {
-  return `${name} is transcribing`;
+  return `${name}${LIVE_SESSION_STATUS}`;
 }
 export const LIVE_SESSION_JOIN = 'Join';
 

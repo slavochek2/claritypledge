@@ -136,7 +136,8 @@ Transcription keeps running while you move to other pages of the app, and a bar 
 the page shows that it is running. It pauses while you are in a live session, record an
 explain-back or read a letter, and resumes afterwards. You can also pause it yourself from the
 bar or the room page; while paused nothing is recorded. It stops when you press Stop
-transcribing (in the bar or on the room page) or switch it off on the ready screen, when you sign out, three
+transcribing (in the bar, on the room page or on the call screen) or switch it off on the ready screen, when you sign out, when
+your call ends if you started transcribing in that call's chat during it (see Calls in Clarity Chat), three
 hours after you first switched it on, and when the room ends. Moving to another page does not
 stop it. A page left open — for example on a phone whose screen has turned off — keeps
 recording until one of those happens.
@@ -251,6 +252,7 @@ refused. Blocking does not hide either of you in a group or event chat you both 
 
 **Read status.** Read markers are visible only to you, across your own devices. Other people never
 see whether you have read their messages. We do not send email or notifications about messages.
+Incoming calls can notify you (see Calls in Clarity Chat).
 
 **Editing and deleting.** When you edit a message, the new text replaces the old one; we do not
 keep earlier versions. When you delete a message, its text, attachment and any copy it carried
@@ -277,7 +279,8 @@ Chat content is sent to an AI provider only when a mirror agent is asked, as des
 Your mirror agent in AI features, or when you dictate or send a voice note (above). For each request to a mirror agent we keep which message
 triggered it, whether it finished, and whose words it drew on, so that answers can be cleared when
 an account is deleted (below). Mixpanel session recording (see Analytics) is switched
-off on the chat pages, before any chat is shown. If an error happens on a chat page, Sentry's error
+off on the chat pages, and whenever an incoming call, a call screen or the call bar is shown,
+before any chat or call is shown. If an error happens on a chat page, Sentry's error
 replay is still attached, with all text masked, so the words of a chat are not in it.
 
 **Do we read your messages?** We do not monitor or read chats. Because they are not end-to-end
@@ -296,6 +299,71 @@ Direct messages stay for the other person, without your words. A direct message 
 both people have deleted their accounts. The portrait of your mirror agent (see AI features) is
 the one thing that stays: its file remains stored at a public link that does not carry your
 identifier.
+
+### Calls in Clarity Chat
+
+Signed-in people can make audio and video calls in direct, group and event chats. Where calls are
+available to you in a chat you can read (see Clarity Chat), you can start or join its call. A direct call rings the
+other person, if calls are available to them too. A group or event call rings nobody: the chat shows that a call is
+running and, once it knows, how many people are in it.
+
+**What passes through the call service.** Calls run on LiveKit Cloud (see Who Processes Your Data).
+While you are in a call, your voice, and your camera picture when the camera is on, go through
+LiveKit's servers to the other people in the call. To let you in, we give LiveKit your account
+identifier, your display name, an identifier of your current sign-in and a random identifier for
+the call. Your account identifier and that sign-in identifier are attached to your connection, so
+the apps of the other people in the call receive them too; they are not shown to anyone. The
+chat's own identifier and its messages are never sent to LiveKit. LiveKit also
+receives your IP address and connection details. LiveKit passes the audio and video on live and
+keeps them only as long as it takes to deliver them. We do not record calls: the passes we issue
+cannot start a recording, and we never start one.
+
+**What we store.** For each call: which chat it was in, who started it, whether it was a video
+call, when it rang, was answered and ended, why it ended, and how many people were in it. For each
+connection: who it was, when they joined and were last seen, whether their camera was on, and the
+minutes and data used. We count those to enforce the monthly limits on calls. Each time we let you
+into a call we also record which sign-in it was for. A direct call, and a group or event call that
+someone joined, also posts a line in the chat that its members can see, and that line is kept like
+a message after the call records are deleted. In a direct chat it shows whether the call was
+answered and for how long, or that it was missed, cancelled or declined. The caller sees "Busy"
+when the person called was already being rung, or ringing someone, in another direct chat. In a
+group or event chat it names who started the call and later shows how long it lasted.
+
+**Ringing and notifications.** When someone calls you, an open Clarity tab plays a ringtone where
+the browser lets it. If you allow it, we also ask your browser to show a notification about the call while
+the Clarity tab is in the background, naming the caller if their name has arrived by then. Where the device allows, it
+also vibrates while the tab is in view, and a background tab's title switches to a calling message that can name the
+caller. On an iPhone
+or iPad the open page shows a notice instead, with no ringtone, vibration, title change or notification. We ask for that
+permission only when you press Turn on, never when a page loads. We use no push service, so a call
+can only reach you while a Clarity page is open.
+
+**Transcribing during a call.** A call itself is not transcribed. Anyone in the chat can start
+transcribing from the chat or from the call screen, in any chat that can be transcribed. When someone in the call starts
+it, everyone else in that call joins the same transcript automatically, with no tap: each person's own device records
+their own microphone (a tab that is out of view joins when it is shown again), and each person's recording bar says who started it.
+Anyone in the call can press Stop, and that stops it for everyone in the call; leaving the call stops only your own
+recording. After you press Stop your device does not join that same transcript again; a new start is a new transcript. The recordings are kept, and the transcript
+is posted in the chat as a thread that everyone in the chat can read, including people who were not in the call. While your call is up and the tab is in view, on any page, the app checks about every 15 seconds whether
+someone else is transcribing in that chat; when a check finds someone and you are not transcribing
+too, the call screen says so and names one person whose transcript is still open (it may be
+paused). The minimised call bar shows that name whenever a check finds an open transcript, yours included. Each device records only its own person's microphone. If someone listens on speakers, their microphone can also pick up your voice
+from the call. Your words are then kept in their recording and can appear in the posted transcript
+under their name. Ask them to use headphones, press Stop, or leave the call, if you do not want this. A
+transcript started during a call stops when that person's call ends, and they are told. In rare cases, such as when it
+waits for another transcript to finish saving, a start that only begins more than 30 seconds after the call ended is not
+stopped by the hang-up; it ends as any other transcript does. In a
+direct call the other person is told too, if their screen showed the transcript starting during the call.
+
+**How long we keep it.** Call and connection records are deleted by a regular automatic clean-up
+once 35 days have passed since the call ended. The records we use to let you into a call are
+deleted the same way after 2 days, except the note of which signed-in session accepted a direct call, which is kept
+with the call's record. A call line that stays in the chat
+after the call (a group or event call nobody joined leaves none) is kept like a message until the
+chat itself is deleted; it cannot be edited or deleted on its own (see Clarity Chat). When you delete your account, call
+records stop naming you as the person who started a call, your call lines are treated like your
+other messages, and connection records that still hold your account identifier are deleted on the
+same 35-day schedule.
 
 ### AI features
 
@@ -418,8 +486,9 @@ requested. These records are deleted automatically within about 75 minutes.
 |---|---|
 | What you send to your own mirror agent | Contract — Art. 6(1)(b) |
 | Other members' messages sent to your mirror agent when you ask it about a chat | Legitimate interest — Art. 6(1)(f): understanding a conversation you are part of. It is limited to what you can already read, the other members are told when they accept the terms, and they can object (see Your Rights) |
-| Account, profile, pledge, stories, letters, agreements, events, groups, Clarity Chat, live sessions, transcribe rooms, donations acknowledgement | Contract — Art. 6(1)(b) |
-| Voice recording in live sessions and transcribe rooms; explain-back recordings | Consent — Art. 6(1)(a), given by the host's recording switch, tapping Join on a transcribe room after its disclosure line, switching "Transcribe for AI insights" on at an event's ready screen, or pressing record A joiner of a recorded live session is not asked separately — see Live sessions |
+| Account, profile, pledge, stories, letters, agreements, events, groups, Clarity Chat and its calls, live sessions, transcribe rooms, donations acknowledgement | Contract — Art. 6(1)(b) |
+| Voice recording in live sessions and transcribe rooms; explain-back recordings | Consent — Art. 6(1)(a), given by the host's recording switch, tapping Join on a transcribe room after its disclosure line, pressing Transcribe in a chat or on a call screen, switching "Transcribe for AI insights" on at an event's ready screen, or pressing record. A joiner of a recorded live session is not asked separately — see Live sessions |
+| Another person's voice picked up by the microphone of someone who is transcribing, in a call, a chat or a room | Legitimate interest, Art. 6(1)(f): keeping the transcript the person transcribing asked for. The people present are shown that someone is transcribing (in a call, when the app's check about every 15 seconds finds them, while you are not transcribing too), and you can object (see Your Rights) |
 | Voice profiles (speaker embeddings) | Explicit consent — Art. 9(2)(a) this is biometric data under Art. 9, which normally requires explicit consent; today it is covered by the recording consent above |
 | Using recordings, transcripts and session events to improve our AI/ML services (anonymized) | Consent — Art. 6(1)(a), given with the recording |
 | Storing a letter recipient's or agreement partner's email address, and sending it to our email provider | Legitimate interest — Art. 6(1)(f): delivering what a user asked us to send to you; you can have it removed at any time |
@@ -460,6 +529,7 @@ by the person's name, never the bare name on its own.
 | Provider | What for | Data | Where |
 |---|---|---|---|
 | Supabase | Database, authentication, real-time sync, server functions | All account and content data | United States (AWS us-east-1) |
+| LiveKit (LiveKit Cloud) | Audio and video calls in chats | Live audio and video; account identifier, display name and a sign-in identifier; a random call identifier; IP address and connection data | Audio and video: LiveKit's nearest servers, not stored. Connection records: United States (see International Transfers) |
 | Brevo | Delivers sign-in emails | Email address, sign-in link | European Union |
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
 | Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, images, transcription service we run | Recordings, transcripts, voice profiles, images | United States |
@@ -480,10 +550,12 @@ by the person's name, never the bare name on its own.
 
 We do not sell personal data. Providers that process data on our behalf do so under their
 data processing terms; Stripe, Google (for Sign-In, YouTube and Calendar), WhatsApp and
-Unsplash act as independent controllers for what you give them directly.
+Unsplash act as independent controllers for what you give them directly. LiveKit acts as a
+controller for the technical and usage records its service keeps about each call connection (see
+[LiveKit's privacy policy](https://livekit.com/legal/privacy-policy)).
 
-**Who else sees your data.** Other participants in a session or room (display name, voice,
-live text); the sender and recipient of a letter (letter content, explain-back); attendees of
+**Who else sees your data.** Other participants in a session, room or call (display name, voice,
+live text, and your camera picture in a call); the sender and recipient of a letter (letter content, explain-back); attendees of
 an event you RSVP to (that you are attending); members of a group you join; the people in a
 Clarity Chat you write in, and anyone they forward your message to (see Clarity Chat); and, for
 anything you publish, the public.
@@ -499,6 +571,10 @@ Contractual Clauses and, where the provider is certified, the EU-U.S. Data Priva
 Our own transcription service runs in Google Cloud's US region, so session audio is
 transferred there under Google Cloud's data processing terms and transfer safeguards.
 
+Calls run on LiveKit Cloud (LiveKit Incorporated, United States). Call audio and video take the
+shortest route between LiveKit's servers and can pass through servers outside the EU, but are not
+stored there. LiveKit keeps its connection and usage records in the United States.
+
 ## Cookies and Local Storage
 
 We do not use advertising cookies or cross-site tracking. We use:
@@ -507,7 +583,11 @@ We do not use advertising cookies or cross-site tracking. We use:
   you stay signed in.
 - **Our own local storage keys** — the active live session and your display name, an
   in-progress letter reply draft, preview predictions for docs, and flags such as "first time
-  pledge", all so that a refresh does not lose your place.
+  pledge", all so that a refresh does not lose your place. While a transcript you stopped (by hand, or when your call
+  ended) is being prepared, the room it belongs to and your account identifier are noted, and used for up to four
+  hours, so the app can tell you when it is ready. Two more flags record whether this browser has been
+  in a call and whether you closed the offer to turn on call notifications, so the offer shows only after a call
+  and not again once closed; they are kept for this browser, whichever account signs in.
 - **Mixpanel** — a device identifier and session state, to connect events and session
   recordings from the same browser.
 - **Sentry** — a session identifier while an error replay is being captured.
@@ -537,7 +617,11 @@ Under the GDPR you can:
   nothing else, so that we can show an erasure was carried out. Two things this deletion does
   not reach and that we delete on request instead: the audio files themselves, which live in
   file storage rather than in the database, and the profiles our analytics and error-tracking
-  providers hold about you.
+  providers hold about you. Call records stop naming you as the person who started a call, call
+  connection records that hold your account identifier are deleted on their own schedule, by the
+  regular clean-up once 35 days have passed since the call ended (see Calls in Clarity Chat), and
+  what LiveKit keeps
+  about your call connections it keeps under its own terms.
 - **Portability** (Art. 20) — ask for an export of your data in a machine-readable format
   (JSON). There is no self-serve export yet; email us.
 - **Objection** (Art. 21) — object to analytics, session recording, error tracking or the
@@ -574,6 +658,12 @@ any of it whenever you want, and all of it by deleting your account.
   or event they belong to is deleted. Leaving a group or cancelling an RSVP ends your access but
   does not delete what you wrote. A deleted message leaves a "Message deleted" record with its
   author and time. See Clarity Chat for copies and account deletion.
+- **Calls**: call and connection records are deleted by a regular automatic clean-up once 35 days
+  have passed since the call ended, and the records used to let you into a call after 2 days (the note of which signed-in
+  session accepted a direct call is kept with the call's record). A call line in the chat is kept like a
+  message. LiveKit does not keep call audio or video. It keeps its own technical records about each
+  connection for up to 60 days by default, and usage, billing and security records for as long as
+  it reasonably needs them for those purposes.
 - **Partner and recipient email addresses** for unaccepted invitations — kept after the
   invitation expires (expiry only changes its status) and deleted on request.
 - **Consent and terms-acceptance records** — kept while your account exists and deleted with

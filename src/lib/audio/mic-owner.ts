@@ -74,8 +74,45 @@ export async function acquireMic(): Promise<MediaStream> {
   }
 }
 
+/**
+ * P1711 D2: a call holds this tab's microphone. While set, the composer's dictation and voice-note buttons and the record
+ * controls of the live session and the explain-back are hidden. Only the call provider writes it.
+ */
+let callHolds = false;
+const holdListeners = new Set<() => void>();
+const startingListeners = new Set<() => void>();
+
+export function setCallHoldsMic(on: boolean): void {
+  if (callHolds === on) return;
+  callHolds = on;
+  holdListeners.forEach((l) => l());
+}
+
+export function callHoldsMic(): boolean {
+  return callHolds;
+}
+
+/** For useSyncExternalStore: called whenever the flag changes. */
+export function subscribeCallHoldsMic(listener: () => void): () => void {
+  holdListeners.add(listener);
+  return () => holdListeners.delete(listener);
+}
+
+/** A call is about to open the microphone: every in-tab recorder (dictation, a voice note) stops first. */
+export function announceCallStarting(): void {
+  startingListeners.forEach((l) => l());
+}
+
+export function onCallStarting(listener: () => void): () => void {
+  startingListeners.add(listener);
+  return () => startingListeners.delete(listener);
+}
+
 /** Test seam: forget every track. Never called by product code. */
 export function resetMicOwnerForTests(): void {
   handedOut.clear();
   opening = null;
+  callHolds = false;
+  holdListeners.clear();
+  startingListeners.clear();
 }

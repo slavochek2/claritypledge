@@ -6,6 +6,9 @@
  * claim, so a failing assertion cannot echo a pass or a key.
  *
  * Run: npx playwright test --project=integration e2e/integration/p1688-call-pass.spec.ts
+ *
+ * P1711 changed two things this file asserts: the engine room is per call (`test-call-<call id>`, not per chat), and
+ * a refusal carries its reason. The founder-only period also applies, so A and B are put on the allow list.
  */
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from '../helpers/supabase-admin';
@@ -67,7 +70,8 @@ async function setSwitch(on: boolean) {
 function expectRefused(r: { status: number; json: Record<string, unknown> }) {
   expect(r.status).toBe(403);
   expect(r.json.error).toBe('refused');
-  expect(Object.keys(r.json).length).toBe(1);
+  expect(r.json.reason).toBe('refused');
+  expect(Object.keys(r.json).sort()).toEqual(['error', 'reason']);
   expect('token' in r.json).toBe(false);
 }
 
@@ -82,6 +86,10 @@ test.beforeAll(async () => {
   org = await createTestOrganization({ name: `Call pass org ${RUN}` });
   await createTestMembership(org.id, A.user.id);
   await createTestMembership(org.id, B.user.id);
+  {
+    const { error } = await supabaseAdmin.from('chat_call_allow').insert([{ user_id: A.user.id }, { user_id: B.user.id }]);
+    if (error) throw new Error(`chat_call_allow: ${error.message}`);
+  }
   sa = await signIn(A);
   sb = await signIn(B);
   sc = await signIn(C);
@@ -106,11 +114,14 @@ test.afterAll(async () => {
   const ids = [A, B, C].filter(Boolean).map((u) => u.user.id);
 
   // Every step runs even if an earlier one failed. Supabase deletes return { error } instead of throwing, so each is checked.
+  if (ids.length) await step('allow list', () => supabaseAdmin.from('chat_call_allow').delete().in('user_id', ids));
   if (conv) await step('switch off', async () => setSwitch(false).then(() => ({ error: null })));
   if (ids.length) {
     const list = ids.join(',');
     await step('chat blocks', () => supabaseAdmin.from('chat_blocks').delete().or(`blocker_id.in.(${list}),blocked_id.in.(${list})`));
   }
+  // P1711 r3 unlinks a deleted chat's calls instead of deleting them, so this run's calls go first (Opus L-d).
+  if (conv) await step('calls', () => supabaseAdmin.from('chat_calls').delete().eq('conversation_id', conv));
   if (conv) await step('dm chat', () => supabaseAdmin.from('chat_conversations').delete().eq('id', conv));
   if (org) {
     await step('org chat', () => supabaseAdmin.from('chat_conversations').delete().eq('org_id', org.id));
@@ -180,7 +191,8 @@ test('4. switch ON by the service role: member gets a correctly scoped pass', as
   const nowSec = Math.floor(Date.now() / 1000);
   baseline = { sub: c.sub, name: c.name, video: c.video };
   expect(c.sub === A.user.id).toBe(true);
-  expect(c.video.room === `test-chat-${conv.toLowerCase()}`).toBe(true);
+  expect(typeof r.json.callId).toBe('string');
+  expect(c.video.room === `test-call-${(r.json.callId as string).toLowerCase()}`).toBe(true);
   expect(c.exp - c.nbf).toBe(300);
   expect(Math.abs(c.nbf - nowSec) <= 60).toBe(true);
   expect(typeof c.iss === 'string' && c.iss.length > 0).toBe(true);

@@ -1,0 +1,88 @@
+/**
+ * P1711 D16-D24: shared fakes for tests that need a CallContextValue. `fakeDirect` is the ringing flow's surface
+ * (every action a vi.fn), `fakeCtx` is the whole context with the D24 fields (`direct`, `ring`, `screenOpen`,
+ * `setScreenOpen`). Both take overrides; nothing here mounts a provider.
+ */
+import { vi } from 'vitest';
+import type { CallContextValue } from '@/app/contexts/call-context';
+import type { DirectFlow } from '@/app/contexts/use-direct-call-flow';
+import type { ChatCall } from '@/app/data/chat-calls';
+import type { UseCall } from '@/lib/calls/use-call';
+
+export function fakeDirect(over: Partial<DirectFlow> = {}): DirectFlow {
+  return {
+    calls: new Map(),
+    outgoing: null,
+    incoming: null,
+    incomingClosed: null,
+    directCallId: null,
+    preview: null,
+    cameraRefused: false,
+    ring: vi.fn(),
+    closeOutgoing: vi.fn(),
+    accept: vi.fn(),
+    decline: vi.fn(),
+    dismissIncoming: vi.fn(),
+    clearIncomingClosed: vi.fn(),
+    hangUpDirect: vi.fn(),
+    preMuted: false,
+    togglePreMute: vi.fn(),
+    preCameraOn: false,
+    togglePreCamera: vi.fn(),
+    ...over,
+  };
+}
+
+export function fakeCall(over: Partial<UseCall> = {}): UseCall {
+  return {
+    status: 'idle', failure: null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
+    cameraSendFailed: false, micLost: false, audioBlocked: false, tiles: [],
+    toggleMute: vi.fn(), toggleCamera: vi.fn(), reacquireMic: vi.fn(), startAudio: vi.fn(),
+    ...over,
+  } as unknown as UseCall;
+}
+
+export function fakeCtx(over: Partial<CallContextValue> = {}): CallContextValue {
+  return {
+    call: fakeCall(),
+    account: 'u1',
+    conversationId: null,
+    lastConversationId: null,
+    endReason: null,
+    running: new Map(),
+    readChat: vi.fn(),
+    start: vi.fn().mockResolvedValue(undefined),
+    leave: vi.fn().mockResolvedValue(undefined),
+    panelShown: null,
+    showPanel: vi.fn(),
+    barSlots: { layout: 0, page: 0 },
+    registerBarSlot: vi.fn(() => () => {}),
+    dismissed: false,
+    dismiss: vi.fn(),
+    live: null,
+    direct: fakeDirect(),
+    ring: vi.fn(),
+    screenOpen: false,
+    setScreenOpen: vi.fn(),
+    ...over,
+  };
+}
+
+/** A ChatCall row with the ringing fields at rest; override what the test cares about. */
+export function chatCallRow(over: Partial<ChatCall> = {}): ChatCall {
+  return {
+    id: 'call1',
+    conversationId: 'c1',
+    startedAt: '2026-11-25T10:00:00.000Z',
+    endsAt: '2026-11-25T11:05:00.000Z',
+    endedAt: null,
+    endReason: null,
+    startedBy: 'u1',
+    video: false,
+    ringUntil: '2026-11-25T10:00:30.000Z',
+    rangAt: null,
+    answeredAt: null,
+    people: null,
+    ...over,
+  };
+}

@@ -102,6 +102,7 @@ export {
   hasActiveLiveSession,
   shouldPauseForLocation,
 } from './room-capture-core';
+import { ROOM_CAPTURE_IDLE } from './room-capture-idle';
 export type { CaptureAction, CaptureLock, CapturePhase, CaptureState } from './room-capture-core';
 /* eslint-enable react-refresh/only-export-components */
 
@@ -160,7 +161,8 @@ export interface RoomCaptureContextValue {
   /** Joins (switch on + Continue) and starts capture. See CaptureStartResult. */
   startCapture: (options: StartCaptureOptions) => Promise<CaptureStartResult>;
   /** Ends THIS person's capture. Never the room. */
-  endMyCapture: (roomId: string) => Promise<void>;
+  /** `stop`: the person pressed Stop (P1711 round 122); only that stops the others in a call. */
+  endMyCapture: (roomId: string, opts?: { stop?: boolean }) => Promise<void>;
   open: () => void;
   /** Explain-back and any future microphone user: pause room capture while held. */
   holdPause: (reason: string) => () => void;
@@ -198,37 +200,7 @@ export interface RoomCaptureContextValue {
 
 const noop = () => {};
 
-const RoomCaptureContext = createContext<RoomCaptureContextValue>({
-  phase: 'idle',
-  roomId: null,
-  roomCode: null,
-  eventId: null,
-  conversationId: null,
-  memberId: null,
-  destination: null,
-  barVisible: false,
-  startCapture: () => Promise.resolve({ started: false, reason: 'join' }),
-  endMyCapture: () => Promise.resolve(),
-  open: noop,
-  holdPause: () => noop,
-  manualPaused: false,
-  pauseMine: noop,
-  resumeMine: noop,
-  subscribeLevel: () => noop,
-  inputSilent: false,
-  micLost: false,
-  micSwitched: false,
-  stopping: false,
-  reconnectMic: () => Promise.resolve(),
-  tapDown: false,
-  audioLost: false,
-  audioStuck: false,
-  pausedByLiveRecord: false,
-  isCapturingForEvent: () => false,
-  speakingMemberIds: new Set(),
-  registerBarSlot: () => noop,
-  barSlotCount: 0,
-});
+const RoomCaptureContext = createContext<RoomCaptureContextValue>(ROOM_CAPTURE_IDLE);
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useRoomCapture(): RoomCaptureContextValue {
@@ -581,7 +553,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
 
   // Rule 9: a start during a Stop waits for that Stop, so the old seat is closed before the new one opens.
   const stopRef = useRef<Promise<void> | null>(null);
-  const endMyCapture = useCallback((roomId: string): Promise<void> => {
+  const endMyCapture = useCallback((roomId: string, opts?: { stop?: boolean }): Promise<void> => {
     if (stateRef.current.phase === 'idle') return Promise.resolve();
     if (stopRef.current) return stopRef.current;
     // P1388: the tap is answered at once. The mic stops on the next line; what takes up to the grace (endGraceMs: the
@@ -594,7 +566,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     watchTranscript(roomId, user?.id);   // the "Transcript ready" toast comes when the text is ready
     // P1604 rule 4: the End goes to the server AT ONCE; the last Stop closes the room in that call. The final chunk still
     // uploads, bounded by the grace: the server admits audio recorded before the Stop for 2 minutes after it.
-    const told = endMyCaptureRpc(roomId).catch((err) => {
+    // A plain end sends exactly what it did before the Stop flag existed (P1711 round 122).
+    const told = (opts?.stop ? endMyCaptureRpc(roomId, { stop: true }) : endMyCaptureRpc(roomId)).catch((err) => {
       // If the server did not hear the End, the sweep ends this seat after 10 minutes without a signal.
       console.error('[room-capture] end capture failed:', err);
     });

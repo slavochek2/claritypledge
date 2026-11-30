@@ -4,7 +4,8 @@
  *
  * POST { conversationId } with the signed-in user's session token. Retries only what can heal on its
  * own: a network error or a 5xx, at most CALL_PASS_MAX_ATTEMPTS attempts in all, with exponential
- * backoff plus jitter. 401, 403, 400 and every other 4xx are final on the first answer.
+ * backoff plus jitter. 401, 403, 400 and every other 4xx are final on the first answer, and so is a 503 `engine`
+ * (P1711: the server recorded a pass and the engine failed; a retry would spend another pass).
  *
  * Hidden page (metered-services rule 3): nothing is sent while the page is hidden. The rule is checked
  * again at the moment of dispatch (after the session token has been read), and a request in flight is
@@ -24,10 +25,36 @@ export const CALL_PASS_BACKOFF_JITTER_MS = 250;
 export interface CallPass {
   token: string;
   url: string;
+  /** P1711: the call this pass joins, and when it ends (unix seconds). Absent from a step-one pass. */
+  callId?: string;
+  endsAt?: number;
 }
 
-/** signed_out: 401 or no session. refused: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */
-export type CallPassFailure = 'signed_out' | 'refused' | 'unavailable' | 'failed';
+/**
+ * Why a 403 refused the pass (P1711 D3): the server's own reason. `refused` covers access, blocks and the chat's
+ * switch, and any reason this client does not know.
+ */
+export type PassRefusal =
+  | 'refused'
+  | 'not_open'
+  | 'month_used'
+  | 'sweep_down'
+  | 'call_full'
+  | 'busy'
+  | 'share_used'
+  | 'too_many'
+  | 'call_over'
+  // P1711 D18 (CC012, CC013): a direct call not answered yet, or answered on another device of this person.
+  | 'not_answered'
+  | 'answered_elsewhere';
+
+export const PASS_REFUSALS: readonly PassRefusal[] = [
+  'refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over',
+  'not_answered', 'answered_elsewhere',
+];
+
+/** signed_out: 401 or no session. A PassRefusal: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */
+export type CallPassFailure = 'signed_out' | PassRefusal | 'unavailable' | 'failed';
 
 export type CallPassResult = { ok: true; pass: CallPass } | { ok: false; reason: CallPassFailure };
 
@@ -120,16 +147,40 @@ function linkAbort(deps: CallPassDeps): { ctl: AbortController; unlink: () => vo
   };
 }
 
+/** The `error` field of a failed answer's body, or null when there is none or it cannot be read. */
+async function bodyError(error: { context?: unknown }): Promise<unknown> {
+  const ctx = error.context;
+  if (!(ctx instanceof Response)) return null;
+  try {
+    return ((await ctx.clone().json()) as { error?: unknown } | null)?.error ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The server's reason on a 403 body; `refused` when the body is unreadable or names a reason this client does not know. */
+export async function refusalOf(error: { context?: unknown }): Promise<PassRefusal> {
+  const ctx = error.context;
+  if (!(ctx instanceof Response)) return 'refused';
+  try {
+    const reason = ((await ctx.clone().json()) as { reason?: unknown } | null)?.reason;
+    return PASS_REFUSALS.includes(reason as PassRefusal) ? (reason as PassRefusal) : 'refused';
+  } catch {
+    return 'refused';
+  }
+}
+
 /** What one answered attempt means: a final result, or null `done` when the attempt may be retried (with its status). */
-function classify(outcome: InvokeOutcome): { done: CallPassResult | null; status: number | null } {
+async function classify(outcome: InvokeOutcome): Promise<{ done: CallPassResult | null; status: number | null }> {
   if (!outcome.error) {
     return { done: isPass(outcome.data) ? { ok: true, pass: outcome.data } : { ok: false, reason: 'failed' }, status: null };
   }
   const status = statusOf(outcome.error);
   if (status === 401) return { done: { ok: false, reason: 'signed_out' }, status };
-  if (status === 403) return { done: { ok: false, reason: 'refused' }, status };
+  if (status === 403) return { done: { ok: false, reason: await refusalOf(outcome.error) }, status };
   // Final: a 4xx other than the two above cannot change on a second try.
   if (status !== null && status < 500) return { done: { ok: false, reason: 'failed' }, status };
+  if (status === 503 && (await bodyError(outcome.error)) === 'engine') return { done: UNAVAILABLE, status };
   return { done: null, status };
 }
 
@@ -174,7 +225,7 @@ export async function requestCallPass(conversationId: string, overrides: Partial
     }
     if (ctl.signal.aborted) return UNAVAILABLE;
 
-    const verdict = classify(outcome);
+    const verdict = await classify(outcome);
     if (verdict.done) return verdict.done;
     lastStatus = verdict.status;
     if (attempt < CALL_PASS_MAX_ATTEMPTS) {

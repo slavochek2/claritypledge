@@ -5,6 +5,7 @@
  * the organisation + General (link to the live group page); an event names itself with its date
  * (link to the live event page); the mirror always says whose mirror it is, also on a phone.
  */
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Ban, CircleDot, ExternalLink, MoreHorizontal, Pin, UserRound } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -18,7 +19,7 @@ import { MyRoundsMenuSection } from './MyRoundsMenu';
 import { EventRoomLink } from './EventRoomLink';
 import { MirrorMenuItems } from './MirrorMenuItems';
 import { viewerTime } from '@/lib/viewer-time';
-import { TranscribeMenuItem } from './ChatTranscribe';
+import { TranscribeHeaderButton } from './ChatTranscribe';
 import { profilePath } from '@/lib/profile-path';
 
 export interface HeaderActions {
@@ -138,9 +139,11 @@ interface HeaderProps {
   /** P1631: how many live point cards this chat holds (null: not known yet), and the opener of their panel. The item shows only for a count above 0. */
   pointsCount?: number | null;
   onOpenPoints?: () => void;
+  /** P1711: the call button, drawn just before the event room link. */
+  callControl?: ReactNode;
 }
 
-export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere = false, rounds, onOpenRound, onTranscribe, transcribeBusy, pointsCount, onOpenPoints }: HeaderProps) {
+export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere = false, rounds, onOpenRound, onTranscribe, transcribeBusy, pointsCount, onOpenPoints, callControl }: HeaderProps) {
   const other = chat.other;
   const canBlock = chat.kind === 'dm' && !!other?.id;
   return (
@@ -155,7 +158,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
       </button>
       <div className="min-w-0 flex-1">
         <Title chat={chat} onMirrorInfo={actions.onMirrorInfo} />
-      </div><EventRoomLink chat={chat} />
+      </div>{callControl}<TranscribeHeaderButton onTranscribe={onTranscribe} busy={transcribeBusy} /><EventRoomLink chat={chat} iconOnPhone />
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label="More" className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground', HOVER, FOCUS_RING)}>
@@ -170,7 +173,6 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
               Points in this chat ({pointsCount})
             </DropdownMenuItem>
           )}
-          <TranscribeMenuItem chat={chat} onTranscribe={onTranscribe} busy={transcribeBusy} />
           {chat.kind === 'dm' && other?.slug && (
             <DropdownMenuItem asChild className="min-h-10">
               <Link to={profilePath(other.slug)}>

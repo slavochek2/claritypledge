@@ -10,6 +10,7 @@
  * 2. Chunked mode: Produces 5-second chunks for IndexedDB persistence + queued upload
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { callHoldsMic } from '@/lib/audio/mic-owner';
 
 /** Callback type for chunk uploads (legacy — kept for backward compat) */
 export type ChunkUploadCallback = (
@@ -127,9 +128,13 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
     }
   }, [flushAndUploadChunk]);
 
+  const mountedRef = useRef(true);
   const startRecording = useCallback(async (): Promise<boolean> => {
-    // Reset state
+    // P1711 D2: while a room call holds the tab's microphone, no recorder here starts. Their buttons are hidden then;
+    // this also covers the live session page, whose recording starts by itself and has no button to hide.
+    // Reset state (the error first, so a refusal below never leaves an earlier error on screen; review round 6, Opus L3)
     setError(null);
+    if (callHoldsMic()) return false;
     audioChunksRef.current = [];
     currentChunkRef.current = 0;
     setChunkNumber(0);
@@ -143,6 +148,12 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
           autoGainControl: true,
         },
       });
+      // Review round 10 (Codex 6): a call that took the microphone while the prompt was open wins; this stream is released.
+      // Review round 11 (Codex 7): so is a stream granted after the page that asked has gone (its cleanup already ran).
+      if (callHoldsMic() || !mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
 
       streamRef.current = stream;
       setStream(stream);
@@ -286,7 +297,9 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}): UseAudi
 
   // Cleanup on unmount (handles tab close / navigation)
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (chunkIntervalRef.current) {
         clearInterval(chunkIntervalRef.current);
       }

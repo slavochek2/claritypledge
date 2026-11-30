@@ -52,7 +52,8 @@ describe('Stop from the bar elsewhere never navigates (founder)', () => {
   it('ends the capture and leaves the person on the page they are on', () => {
     show({ conversationId: 'chat-1', eventId: null });
     fireEvent.click(screen.getByTestId('room-capture-bar-end'));
-    expect(base.endMyCapture).toHaveBeenCalledWith('r1');
+    // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
+    expect(base.endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
     expect(where).toBe('/feed');
   });
 });

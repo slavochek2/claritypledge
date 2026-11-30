@@ -24,6 +24,8 @@ export interface ClarifyPress {
   openOn: string;
   /** False for New point: no run starts. */
   run: boolean;
+  /** Called once the Mirror's thread is in the address (a started press only): the call screen counts it as a new ask. */
+  onOpened?: () => void;
 }
 
 export function pressClarify(p: ClarifyPress): void {
@@ -49,6 +51,7 @@ export function pressClarify(p: ClarifyPress): void {
           { pathname: p.openOn, search: withClarifyPanel(p.openOn === here.pathname ? here.search : '', r.threadRootId) },
           already ? { replace: true, state: here.state } : { state: clarifyPushState(here.state) },
         );
+        p.onOpened?.();
       }
       touchClarifyThread(r.threadRootId);
       if (p.run && r.draftId) void runClarifyDraft(r.draftId);

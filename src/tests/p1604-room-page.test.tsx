@@ -120,6 +120,15 @@ describe('Stop never navigates: the ended view is the room, in place (founder)',
     expect(where).toBe('/transcribe/ABC234');
   });
 
+  // Added (P1711 review round 123, Gemini 3 and Opus 3): the room page's Stop is a Stop, which a call in this room's chat
+  // reads as a Stop for everyone. The click was tested; what it sends was not (mutant checked).
+  it('tells the server it was a Stop', async () => {
+    const endMyCapture = vi.fn();
+    show({ endMyCapture });
+    await stop();
+    expect(endMyCapture.mock.calls).toEqual([['r1', { stop: true }]]);
+  });
+
   it('keeps the transcript visible', async () => {
     rows.value = [msg];
     show();

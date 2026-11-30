@@ -4,7 +4,7 @@
  * remote audio elements, and the call's time and hidden-page limits. Plain functions that take what
  * they need; the hook in use-call.ts owns every state write.
  */
-import { RoomEvent, Track } from 'livekit-client';
+import { DisconnectReason, RoomEvent, Track } from 'livekit-client';
 import {
   ROOM_EVENTS,
   tilesOf,
@@ -15,6 +15,9 @@ import {
   type RemoteAudio,
 } from './call-engine';
 import type { Session } from './call-session';
+
+/** Never used: the hidden limit is not armed when it is null. Present only so the timer's type is a number. */
+const HIDDEN_FALLBACK_MS = 2 * 60 * 1000;
 
 /** What the hook hands to the join steps: the attempt, its staleness check and the state writers. */
 export interface JoinHooks {
@@ -28,7 +31,21 @@ export interface JoinHooks {
 
 /** The limits the hook last rendered with. Read at the moment each is needed, never captured earlier. */
 export interface LimitsRef {
-  readonly current: { maxCallMs: number; hiddenMaxMs: number; forceRelay: boolean };
+  readonly current: { maxCallMs: number; hiddenMaxMs: number | null; forceRelay: boolean };
+}
+
+/** P1711 D8: what the engine's own disconnect reason means for this person. Anything else is a lost connection. */
+export function endFromDisconnect(reason: DisconnectReason | undefined): CallFailure {
+  switch (reason) {
+    case DisconnectReason.DUPLICATE_IDENTITY:
+      return 'taken_over';
+    case DisconnectReason.PARTICIPANT_REMOVED:
+      return 'removed';
+    case DisconnectReason.ROOM_DELETED:
+      return 'ended';
+    default:
+      return 'connection_lost';
+  }
 }
 
 /**
@@ -71,8 +88,8 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   const onReconnected = () => {
     if (!stale()) move('in-call');
   };
-  const onDisconnected = () => {
-    if (!stale()) endMine('connection_lost');
+  const onDisconnected = (reason?: DisconnectReason) => {
+    if (!stale()) endMine(endFromDisconnect(reason));
   };
   const handlers: [string, (...args: never[]) => void][] = [
     [RoomEvent.TrackSubscribed, onAudioIn as never],
@@ -80,7 +97,7 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
     [RoomEvent.AudioPlaybackStatusChanged, onPlayback],
     [RoomEvent.Reconnecting, onReconnecting],
     [RoomEvent.Reconnected, onReconnected],
-    [RoomEvent.Disconnected, onDisconnected],
+    [RoomEvent.Disconnected, onDisconnected as never],
   ];
   for (const [ev, fn] of handlers) {
     room.on(ev as never, fn as never);
@@ -89,13 +106,17 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   return onPlayback;
 }
 
-/** Starts the call's time limit, then the hidden-page limit. Both are ended by the attempt's teardown. */
+/**
+ * Starts the call's time limit, then the hidden-page limit unless it is off (null: a room call, P1711 D7).
+ * Both are ended by the attempt's teardown.
+ */
 export function startCallLimits(mine: Session, endMine: JoinHooks['endMine'], limits: LimitsRef): void {
   mine.timers.push(setTimeout(() => endMine('time_limit'), limits.current.maxCallMs));
+  if (limits.current.hiddenMaxMs === null) return;
   let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') {
-      hiddenTimer ??= setTimeout(() => endMine('hidden_limit'), limits.current.hiddenMaxMs);
+      hiddenTimer ??= setTimeout(() => endMine('hidden_limit'), limits.current.hiddenMaxMs ?? HIDDEN_FALLBACK_MS);
     } else if (hiddenTimer) {
       clearTimeout(hiddenTimer);
       hiddenTimer = null;

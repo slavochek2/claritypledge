@@ -67,6 +67,9 @@ test.describe('P1604: transcription belongs to a chat', () => {
   const room = async (id: string) => (await supabaseAdmin.from('transcribe_rooms').select('*').eq('id', id).single()).data!;
   const member = async (id: string) => (await supabaseAdmin.from('transcribe_room_members').select('*').eq('id', id).single()).data!;
   const stop = (who: 'a' | 'b' | 'c' | 'd', roomId: string) => ok(as[who].client.rpc('end_transcribe_room_capture', { p_room_id: roomId }), `stop ${who}`);
+  // P1711 review round 122: the end a press of Stop sends; `stop` above is a plain end (End call, a closed tab, a switch).
+  const pressStop = (who: 'a' | 'b' | 'c' | 'd', roomId: string) =>
+    ok(as[who].client.rpc('end_transcribe_room_capture', { p_room_id: roomId, p_stop: true }), `press Stop ${who}`);
   const sweep = () => ok(supabaseAdmin.rpc('transcribe_room_sweep_tick'), 'sweep');
   const jobsOf = async (roomId: string) => (await supabaseAdmin.from('transcribe_round_clean_jobs').select('*').eq('room_id', roomId)).data ?? [];
 
@@ -141,16 +144,57 @@ test.describe('P1604: transcription belongs to a chat', () => {
     const dup = await supabaseAdmin.from('transcribe_rooms').insert({ code: newCode(), conversation_id: chatAB });
     expect(dup.error?.code, 'a second open room for the chat is refused by the partial unique index').toBe('23505');
 
-    const live = await ok<{ room_id: string; starter_name: string; recording_count: number; i_am_recording: boolean }[]>(
-      as.b.client.rpc('get_chat_live_transcription', { p_conversation_id: chatAB }), 'live line');
+    type Live = { room_id: string; starter_name: string; recording_count: number; i_am_recording: boolean;
+      recording_ids: string[]; stopped_ids: string[]; room_created_at: string | null };
+    const live = await ok<Live[]>(as.b.client.rpc('get_chat_live_transcription', { p_conversation_id: chatAB }), 'live line');
     expect(live[0].room_id).toBe(a.room_id);
     expect(live[0].recording_count).toBe(2);
     expect(live[0].i_am_recording).toBe(true);
+    // Added (P1711 review round 117, Opus 10): the read names who records (earliest-joined first) and who stopped, and when
+    // the room began; a call joins and stops together from these.
+    expect(live[0].recording_ids).toEqual([users.a.user.id, users.b.user.id]);
+    expect(live[0].stopped_ids).toEqual([]);
+    expect(Number.isNaN(Date.parse(live[0].room_created_at ?? ''))).toBe(false);
+    // Test change (P1711 review round 122): the round 121 recording_seen_at column is dropped again; the read no longer
+    // carries it (the call no longer guesses whether an end was a Stop).
+    expect(live[0]).not.toHaveProperty('recording_seen_at');
     const stranger = await ok<unknown[]>(as.d.client.rpc('get_chat_live_transcription', { p_conversation_id: chatAB }), 'stranger');
     expect(stranger, 'a stranger sees no live line').toHaveLength(0);
 
+    // Test change (P1711 review round 122): stopped_ids lists only a press of Stop. A plain end (End call, a closed tab, a
+    // failed microphone) names nobody, so a call in the chat keeps recording; it used to list every ended seat.
+    const read = async (label: string) => (await ok<Live[]>(as.b.client.rpc('get_chat_live_transcription', { p_conversation_id: chatAB }), label))[0];
     await stop('a', a.room_id);
+    const plain = await read('after a plain end');
+    expect(plain.recording_ids, 'P1711: only b still records').toEqual([users.b.user.id]);
+    expect(plain.stopped_ids, 'P1711 round 122: a plain end is no Stop').toEqual([]);
+    expect(await enter('a', chatAB), 'a joins the same session again').toMatchObject({ room_id: a.room_id });
+    expect((await read('a back')).stopped_ids, 'a rejoined').toEqual([]);
+    await pressStop('a', a.room_id);
+    const pressed = await read('after a pressed Stop');
+    expect(pressed.recording_ids).toEqual([users.b.user.id]);
+    expect(pressed.stopped_ids, 'P1711 round 122: a pressed Stop').toEqual([users.a.user.id]);
+    await enter('a', chatAB);
+    expect((await read('a back after the Stop')).stopped_ids, 'P1711 round 122: a rejoin takes the old Stop back').toEqual([]);
+    await stop('a', a.room_id);
+    await pressStop('a', a.room_id);   // a second end changes nothing: the first (plain) end wins
+    expect((await read('a Stop after a plain end')).stopped_ids, 'P1711 round 122: first end wins').toEqual([]);
     await stop('b', a.room_id);
+  });
+
+  // Added (P1711 review round 122): the server's sweep ending a silent seat is no Stop, so a call does not stop for it.
+  test('P1711 round 122: a seat the sweep ends while the session goes on is not listed as stopped', async () => {
+    const a = await enter('a', chatAB);
+    const b = await enter('b', chatAB);
+    await supabaseAdmin.from('transcribe_room_members').update({ last_seen_at: minutesAgo(11) }).eq('id', b.member_id);
+    await sweep();
+    expect((await member(b.member_id)).capture_ended_at, 'b silent 11 minutes: the sweep ended b').not.toBeNull();
+    expect((await room(a.room_id)).ended_at, 'a still records: the session goes on').toBeNull();
+    const live = await ok<{ stopped_ids: string[]; recording_ids: string[] }[]>(
+      as.a.client.rpc('get_chat_live_transcription', { p_conversation_id: chatAB }), 'after the sweep');
+    expect(live[0].recording_ids).toEqual([users.a.user.id]);
+    expect(live[0].stopped_ids, 'the sweep is no Stop').toEqual([]);
+    await stop('a', a.room_id);
   });
 
   // ── Rules 2 and 3 + the worked example ─────────────────────────────────────

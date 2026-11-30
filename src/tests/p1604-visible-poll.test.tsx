@@ -21,7 +21,14 @@ vi.mock('@/app/data/room-transcription-state', () => ({
   }),
 }));
 vi.mock('@/app/data/transcript-thread', () => ({ getMyTranscriptThread: thread }));
-vi.mock('@/app/data/transcribe-capture-status', () => ({ getCaptureRoomState: roomState }));
+// Changed (P1711 review round 20, Codex 2; round 21, Codex 1): the watcher asks only which rooms ended, in one read.
+// `roomState` still answers per room (true = ended); the stand-in turns those answers into the sets. Changed (round 22,
+// Codex 1): the read is `readRoomEnds` and also names gone rooms; none are gone here.
+const endedSet = vi.hoisted(() => async (ids: string[]) => {
+  const answers = await Promise.all(ids.map((id) => roomState(id)));
+  return answers.some((a) => a === null) ? null : { ended: new Set(ids.filter((_, i) => answers[i])), gone: new Set<string>() };
+});
+vi.mock('@/app/data/transcribe-capture-status', () => ({ readRoomEnds: endedSet }));
 
 import { startVisiblePoll } from '@/lib/visible-poll';
 import { useRoomTranscriptionState, STATE_POLL_MS } from '@/app/pages/use-room-transcription-state';
@@ -41,7 +48,7 @@ beforeEach(() => {
   states.next.clear(); states.calls = 0; states.fail = false;
   who.id = 'u1';
   thread.mockReset().mockResolvedValue({ conversationId: 'c1', rootMessageId: 'r1' });
-  roomState.mockReset().mockResolvedValue({ ended: true, movedTo: null });
+  roomState.mockReset().mockResolvedValue(true);
   toastFn.mockReset();
 });
 afterEach(() => { setVisibility('visible'); vi.useRealTimers(); });
@@ -115,12 +122,12 @@ describe('the Transcript-ready watcher', () => {
   it('a live room (A stopped, B continues) is kept even though its state is none', async () => {
     watchTranscript('r1', 'u1');
     states.next.set('r1', { state: 'none', chatName: null });
-    roomState.mockResolvedValue({ ended: false, movedTo: null });
+    roomState.mockResolvedValue(false);
     mount();
     await tick(15_100);
     expect(readWatched('u1').map((w) => w.roomId)).toEqual(['r1']);
     // the room ends and the text becomes ready: A is told
-    roomState.mockResolvedValue({ ended: true, movedTo: null });
+    roomState.mockResolvedValue(true);
     states.next.set('r1', { state: 'ready', chatName: null });
     await tick(15_100);
     expect(toastFn).toHaveBeenCalledTimes(1);
@@ -131,6 +138,10 @@ describe('the Transcript-ready watcher', () => {
     watchTranscript('r1', 'u1');
     states.next.set('r1', { state: 'none', chatName: null });
     mount();
+    await tick(15_100);
+    // Changed (P1711 review round 23, Codex 2): let go at the check after the one that first found it ended, since it may
+    // have ended (and queued its transcript) between that check's two reads.
+    expect(readWatched('u1').map((w) => w.roomId)).toEqual(['r1']);
     await tick(15_100);
     expect(readWatched('u1')).toEqual([]);
     expect(toastFn).not.toHaveBeenCalled();

@@ -8,9 +8,8 @@
  */
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
-import { clearLinkTokens } from '@/lib/canvas-link-token';
 import { holdRoomCode, heldSeatSecrets } from '@/lib/room-capability';
-import { clearOfflineReadCacheWithin, roomCodeDigest } from '@/lib/offline-read-cache';
+import { roomCodeDigest } from '@/lib/offline-read-cache';
 import { parseBannerCredit } from '@/lib/banner-credit';
 import { boundedInList } from './query-limits';
 import { archiveDurationMs, uploadTimeoutMs } from '@/lib/audio-upload-budget';
@@ -535,24 +534,8 @@ export async function getCurrentUser(): Promise<Profile | null> {
   return getProfile(user.id);
 }
 
-/** P1369: longest a sign-out waits for the offline read cache to clear. */
-const SIGN_OUT_CACHE_CLEAR_BOUND_MS = 2_000;
-
-/**
- * Signs the current user out of the application.
- * @returns {Promise<void>}
- */
-export async function signOut(options: { scope?: 'global' | 'local' } = {}) {
-  // P1515: a canvas link token held in this tab must not outlive the person; first, like the offline cache below, so no
-  // path out of here (nav menu, account erasure with scope 'local') leaves it for the next person on this device.
-  clearLinkTokens();
-  // P1369: the offline read cache goes FIRST — before the network sign-out, which can hang or
-  // fail offline — so no path out of here leaves the previous person's rows readable. Bounded:
-  // a wedged IndexedDB must not hold the sign-out (the clear keeps running, and the next person's
-  // reads are keyed by their own owner either way).
-  await clearOfflineReadCacheWithin(SIGN_OUT_CACHE_CLEAR_BOUND_MS);
-  await supabase.auth.signOut(options.scope ? { scope: options.scope } : undefined);
-}
+// P1711 (review round 5h): signOut lives in its own module now; importers of api.ts are unchanged.
+export { signOut } from './sign-out';
 
 /**
  * P520: erase the calling user's account — own content deleted, community data

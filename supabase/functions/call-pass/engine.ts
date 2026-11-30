@@ -1,0 +1,140 @@
+/**
+ * P1711: the call engine's room API (LiveKit RoomService over Twirp JSON), called only by the server.
+ * Every call signs a 60-second admin token holding only the grants that call needs.
+ *
+ * Twirp JSON field names arrive as the proto names (snake_case) from the server; camelCase is also read, so a server
+ * that emits either works. Enum values arrive as names ("CAMERA") or numbers (1); both are read.
+ */
+import { mintAdminToken, type AdminGrants } from './token.ts';
+
+export interface EngineConfig {
+  apiKey: string;
+  apiSecret: string;
+  /** The client URL (wss://...). The room API is the same host over https. */
+  url: string;
+}
+
+export interface EngineParticipant {
+  sid: string;
+  identity: string;
+  /** Unix seconds. */
+  joinedAt: number | null;
+  /** A camera track is published and not muted. */
+  camera: boolean;
+  /** The login session attribute from the pass, or null. */
+  session: string | null;
+}
+
+export interface Engine {
+  createRoom(name: string, maxParticipants: number, emptyTimeoutSeconds: number): Promise<void>;
+  /** Room names, only those starting with `prefix`. */
+  listRooms(prefix: string): Promise<string[]>;
+  deleteRoom(name: string): Promise<void>;
+  /** null when the room does not exist. */
+  listParticipants(room: string): Promise<EngineParticipant[] | null>;
+  removeParticipant(room: string, identity: string): Promise<void>;
+}
+
+export class EngineError extends Error {
+  constructor(public readonly status: number, public readonly code: string) {
+    super(`EngineError ${status} ${code}`);
+    this.name = 'EngineError';
+  }
+}
+
+export function httpBase(url: string): string {
+  return url.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://').replace(/\/+$/, '');
+}
+
+const CAMERA_SOURCE = new Set(['CAMERA', 1]);
+const DISCONNECTED_STATE = new Set(['DISCONNECTED', 3]);
+
+// The engine's JSON is read field by field, each checked before use.
+// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
+function pick(o: Json, snake: string, camel: string): Json {
+  return o?.[snake] ?? o?.[camel];
+}
+
+export function parseParticipant(p: Json): EngineParticipant | null {
+  const sid = typeof p?.sid === 'string' ? p.sid : null;
+  const identity = typeof p?.identity === 'string' ? p.identity : null;
+  if (!sid || identity === null) return null;
+  if (DISCONNECTED_STATE.has(p?.state)) return null;
+  const joinedRaw = pick(p, 'joined_at', 'joinedAt');
+  const joined = joinedRaw === undefined || joinedRaw === null ? null : Number(joinedRaw);
+  const tracks: Json[] = Array.isArray(p?.tracks) ? p.tracks : [];
+  const camera = tracks.some((t) => CAMERA_SOURCE.has(t?.source) && t?.muted !== true);
+  const session = p?.attributes && typeof p.attributes.session === 'string' && p.attributes.session ? p.attributes.session : null;
+  return { sid, identity, joinedAt: Number.isFinite(joined) && (joined as number) > 0 ? joined : null, camera, session };
+}
+
+/** Each engine request gives up after this long; the sweep's time limits count on it (review round 25, Opus 3). */
+export const ENGINE_REQUEST_MS = 10_000;
+
+export function makeEngine(cfg: EngineConfig, now: () => number, fetchFn: typeof fetch = fetch): Engine {
+  const base = httpBase(cfg.url);
+
+  async function call(method: string, grants: AdminGrants, body: Record<string, unknown>): Promise<Json> {
+    const token = await mintAdminToken(cfg.apiKey, cfg.apiSecret, grants, now());
+    const res = await fetchFn(`${base}/twirp/livekit.RoomService/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(ENGINE_REQUEST_MS),
+    });
+    const text = await res.text();
+    let parsed: Json = null;
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = null;
+    }
+    if (!res.ok) throw new EngineError(res.status, typeof parsed?.code === 'string' ? parsed.code : 'unknown');
+    return parsed ?? {};
+  }
+
+  const isNotFound = (e: unknown) => e instanceof EngineError && (e.status === 404 || e.code === 'not_found');
+
+  return {
+    async createRoom(name, maxParticipants, emptyTimeoutSeconds) {
+      await call('CreateRoom', { roomCreate: true }, {
+        name,
+        max_participants: maxParticipants,
+        empty_timeout: emptyTimeoutSeconds,
+        departure_timeout: 20,
+      });
+    },
+    async listRooms(prefix) {
+      const r = await call('ListRooms', { roomList: true }, {});
+      const rooms: Json[] = Array.isArray(r?.rooms) ? r.rooms : [];
+      return rooms.map((x) => x?.name).filter((n): n is string => typeof n === 'string' && n.startsWith(prefix));
+    },
+    async deleteRoom(name) {
+      try {
+        await call('DeleteRoom', { roomCreate: true }, { room: name });
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
+      }
+    },
+    async listParticipants(room) {
+      try {
+        const r = await call('ListParticipants', { roomAdmin: true, room }, { room });
+        const list: Json[] = Array.isArray(r?.participants) ? r.participants : [];
+        return list.map(parseParticipant).filter((p): p is EngineParticipant => p !== null);
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    },
+    async removeParticipant(room, identity) {
+      try {
+        await call('RemoveParticipant', { roomAdmin: true, room }, { room, identity });
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
+      }
+    },
+  };
+}

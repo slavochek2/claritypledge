@@ -18,6 +18,8 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { CountBadge, Divider, InlineError, MessagesSkeleton } from './chat-kit';
 import { leadPlacement } from './lead-placement';
 import { MessageRow, type MessageActions } from './MessageRow';
+import { CallLineRow } from './call/CallLineRow';
+import { isCallSystemKind } from './call/call-line';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
@@ -60,9 +62,29 @@ interface Props {
   after?: Record<string, ReactNode>;
   /** Classes the owner adds to the scrolling list (merged; P1631: the Clarify thread's tint below 1280px replaces the page background). */
   scrollerClassName?: string;
+  /** P1711: a direct chat, where pressing a call line calls back. */
+  direct?: boolean;
 }
 
-export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName }: Props) {
+/** P1711: a call line (not a local send, not deleted) draws as one; any other message draws as its row (the children).
+ *  Review round 4 (quality ratchet): kept out of MessageList. */
+function CallLineOrMessage({ m, authors, viewerId, direct, children }: { m: ChatMessage; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; children: ReactNode }) {
+  if (isLocal(m) || !isCallSystemKind(m.systemKind) || m.isDeleted) return <>{children}</>;
+  return (
+    <CallLineRow
+      id={m.id}
+      conversationId={m.conversationId}
+      body={m.body}
+      authorId={m.authorId}
+      authorName={m.authorId ? authors[m.authorId]?.name : null}
+      createdAt={m.createdAt}
+      viewerId={viewerId}
+      direct={direct === true}
+    />
+  );
+}
+
+export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -267,6 +289,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
                       <Divider>{dayLabel(m.createdAt)}</Divider>
                     </li>
                   )}
+                  <CallLineOrMessage m={m} authors={authors} viewerId={viewerId} direct={direct}>
                   <MessageRow
                     msg={m}
                     mine={m.authorId === viewerId}
@@ -282,6 +305,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
                     inThread={inThread}
                     privateHere={privateIds.has(m.id)}
                   />
+                  </CallLineOrMessage>
                   {trailing && m.id === trailing.afterId && (
                     <li role="presentation" data-testid="message-trailing">
                       {trailing.node}

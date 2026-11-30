@@ -5,8 +5,9 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { analytics } from '@/lib/mixpanel';
+import { callScreenUp } from '@/app/components/calls/call-screen-layer';
 import { useBack, useFinishLeave } from './chat-hooks';
-import { SAFETY_POLL_MS } from './chat-provider';
+import { SAFETY_POLL_MS } from './chat-timing';
 import { chatPath } from './chat-view-model';
 import { useClarifyPanel } from './use-clarify-panel';
 import { pointsPanelShown, useClosePointsPanel } from './points-panel';
@@ -18,14 +19,17 @@ let sessionRecordingStopped = false;
 
 type ChatSummary = NonNullable<React.ContextType<typeof ChatContext>>['chats'][number];
 
-/** Chats show people's messages: never record them (privacy policy). True once the recorder is stopped; no chat content mounts before. */
-export function useRecordingOff() {
+/** Chats show people's messages: never record them (privacy policy). True once the recorder is stopped; no chat content mounts before.
+ *  `active` (P1711): the call screen and the incoming card stop it only once they have something to show, since they are
+ *  mounted on every page (review of the privacy text, 2026-11-26: the call screen's chat panel showed messages off the chat page). */
+export function useRecordingOff(active = true) {
   const [recordingOff, setRecordingOff] = useState(sessionRecordingStopped);
   useEffect(() => {
+    if (!active) return;
     analytics.stopSessionRecording();
     sessionRecordingStopped = true;
     setRecordingOff(true);
-  }, []);
+  }, [active]);
   return recordingOff;
 }
 
@@ -53,7 +57,8 @@ export function useSidePanels(chats: ChatSummary[], summary: ChatSummary | undef
   useEffect(() => {
     if (!threadOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) closeThread();
+      // P1711: never under the call screen, whose Escape it is (call-screen-layer.ts).
+      if (e.key === 'Escape' && !e.defaultPrevented && !callScreenUp()) closeThread();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

@@ -16,6 +16,7 @@ import { matchMentions, mentionQuery, type MentionEntry } from './mention-picker
 import { DictationSlot, FieldMic } from './DictationControls';
 import { ComposerStatus } from './VoiceControls';
 import { SendSlot } from './ComposerSendSlot';
+import { useCallHoldsMic } from '@/hooks/use-call-holds-mic';
 import { useVoiceNote, type VoiceSender } from '@/hooks/use-voice-note';
 import { composerSlots, type Slots } from './composer-slots';
 import { MentionPicker } from './MentionPicker';
@@ -144,7 +145,8 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, staged = nul
     }
   };
 
-  const slots = composerSlots(sendable, !!onAttach, !!privateTo, dict, voice);
+  // P1711 D2: a call holds the microphone, so the dictation mic and the voice-note button are not offered.
+  const slots = composerSlots(sendable, !!onAttach, !!privateTo, dict, voice, useCallHoldsMic());
   const hint = privateTo ? `Ask ${privateTo.label} privately` : placeholder;
 
   return (

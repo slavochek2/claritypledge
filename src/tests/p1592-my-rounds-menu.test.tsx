@@ -77,7 +77,17 @@ describe('P1592 My rounds in the three-dot menu', () => {
     const menu = openMenu(eventChat);
     expect(within(menu).queryByTestId('my-rounds-heading')).not.toBeInTheDocument();
     expect(within(menu).queryByTestId('my-rounds-item')).not.toBeInTheDocument();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Transcribe', 'Event page', 'Archive', 'Mark as unread']);   // P1604 adds Transcribe, first after My rounds
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Event page', 'Archive', 'Mark as unread']);   // P1711 founder decision 2026-11-26: Transcribe left this menu for a header icon
+  });
+
+  // P1711 founder decision 2026-11-26: Transcribe is a header icon beside Call and Video, outside the three-dot menu.
+  it('Transcribe is a named button in the header itself, not inside the menu', () => {
+    const menu = openMenu(eventChat);
+    const header = screen.getByRole('banner');
+    const transcribe = within(header).getByRole('button', { name: 'Transcribe' });
+    expect(menu.contains(transcribe)).toBe(false);
+    // the event room link keeps its accessible name although its label hides below 640 px
+    expect(within(header).getByRole('link', { name: 'Event room' })).toBeInTheDocument();
   });
 
   it('a chat that is not an event channel never shows it, and never asks for round threads', () => {

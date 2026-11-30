@@ -11,9 +11,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "./button";
-
-/** Shorter than the page loader's 15s: the page around the section is already drawn and usable. */
-const SECTION_WAIT_DEADLINE_MS = 10_000;
+import { SECTION_WAIT_DEADLINE_MS } from "./section-wait-deadline";
 
 interface SectionWaitProps {
   /** The section's skeleton, shown until the deadline. */

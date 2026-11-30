@@ -5,6 +5,7 @@
  * The URL owns which conversation (and thread) is open, so Back works. Opening a conversation marks
  * it read (while the tab is visible) and keeps marking it read as messages arrive.
  */
+import { useRoomCall } from '@/app/contexts/call-context';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -43,6 +44,8 @@ interface Props {
   paneVisible: boolean;
   /** A thread is open beside (or over) this chat: this pane offers no filled primary, so a canvas thread's action is the only one (P955). */
   threadOpen?: boolean;
+  /** P1711 D24: inside the call screen's chat panel: no header (the screen has its own), and it is the copy that reads. */
+  embedded?: boolean;
 }
 
 /** 3c X3: the + of the composer: the mirror's canvas menu, or New point elsewhere. A private @mirror ask hides the paperclip, so it hides this too. */
@@ -123,7 +126,7 @@ function Unavailable() {
   );
 }
 
-export function ConversationPane({ conversationId, highlightId, paneVisible, threadOpen = false }: Props) {
+export function ConversationPane({ conversationId, highlightId, paneVisible, threadOpen = false, embedded = false }: Props) {
   const chat = useChat();
   const summary = chat.chats.find((c) => c.conversationId === conversationId);
   if (!summary) {
@@ -139,14 +142,51 @@ export function ConversationPane({ conversationId, highlightId, paneVisible, thr
   }
   return (
     <ClarifyCountsScope key={conversationId} conversationId={conversationId} enabled={summary.kind === 'mirror'}>
-      <ConversationBody key={conversationId} summary={summary} highlightId={highlightId} paneVisible={paneVisible} threadOpen={threadOpen} />
+      <ConversationBody key={conversationId} summary={summary} highlightId={highlightId} paneVisible={paneVisible} threadOpen={threadOpen} embedded={embedded} />
     </ClarifyCountsScope>
   );
 }
 
-interface BodyProps { summary: ChatSummary; highlightId: string | null; paneVisible: boolean; threadOpen: boolean }
+/** P1711 D24: the call screen covers this page (and this is not the call screen's own embedded copy). */
+function useCoveredByCall(embedded: boolean): boolean {
+  return useRoomCall()?.screenOpen === true && !embedded;
+}
 
-function ConversationBody({ summary, highlightId, paneVisible, threadOpen }: BodyProps) {
+/** The mirror's greeting above its messages; other chats have none. */
+function mirrorLead(summary: ChatSummary, secondary: boolean, onName: () => void) {
+  return summary.kind === 'mirror' ? <MirrorGreeting title={summary.title} onName={onName} secondary={secondary} /> : undefined;
+}
+
+/** The chat header's menu actions. Review round 4 (quality ratchet): kept out of ConversationBody. */
+function useHeaderActions(summary: ChatSummary, onBack: () => void, onMarkUnread: () => void, d: ReturnType<typeof useConversationDialogs>) {
+  const chat = useChat();
+  const leave = useLeaveChat();
+  const conversationId = summary.conversationId;
+  return {
+    onBack,
+    onArchive: () => {
+      const next = !summary.archived;
+      // The chat leaves the list: step back to the list (or replace with it), so Back never returns to it.
+      if (next) leave();
+      void chat.setArchived(conversationId, next);
+    },
+    onMarkUnread,
+    onBlock: () => d.setBlocking(true),
+    onUnblock: () => unblockPerson(chat.unblock, summary.other),
+    onRename: () => d.setRenaming(true),
+    onMirrorInfo: summary.kind === 'mirror' ? () => d.setInfoOpen(true) : undefined,
+  };
+}
+
+/** P1711: a direct chat's call lines call back, except in the call screen's own chat panel, where the call is already on
+ *  (review round 5, Gemini 9). */
+function callsBack(summary: ChatSummary, embedded: boolean): boolean {
+  return summary.kind === 'dm' && !embedded;
+}
+
+interface BodyProps { summary: ChatSummary; highlightId: string | null; paneVisible: boolean; threadOpen: boolean; embedded: boolean }
+
+function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embedded }: BodyProps) {
   const chat = useChat();
   const go = useChatNavigate();
   const conversationId = summary.conversationId;
@@ -188,7 +228,10 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen }: Bod
   const onThread = useCallback((m: ChatMessage) => go(chatPath(conversationId, { rootId: m.id })), [go, conversationId]);
   const { actions, dialogs } = useMessageActions({ summary, conv, onReply, onThread });
 
-  useConversationRead(summary, conv, paneVisible);
+  // P1711 D24: while the call screen covers this page, the page counts as not visible, so messages that arrive during the
+  // call stay unread until the call's chat panel (the embedded copy) or the chat itself is shown.
+  const covered = useCoveredByCall(embedded);
+  useConversationRead(summary, conv, paneVisible && !covered);
 
   const { placeholder, empty } = conversationCopy(summary);
 
@@ -196,34 +239,21 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen }: Bod
   const sendVoice = useVoiceSender(conversationId, true, undefined, replyTo?.id, () => setReplyTo(null));
   const back = useBack();
   const cameFromElsewhere = hasWayBackElsewhere(useLocation().state);
-  const leave = useLeaveChat();
-  const headerActions = {
-    onBack: back,
-    onArchive: () => {
-      const next = !summary.archived;
-      // The chat leaves the list: step back to the list (or replace with it), so Back never returns to it.
-      if (next) leave();
-      void chat.setArchived(conversationId, next);
-    },
-    onMarkUnread: actions.onMarkUnread,
-    onBlock: () => d.setBlocking(true),
-    onUnblock: () => unblockPerson(chat.unblock, other),
-    onRename: () => d.setRenaming(true),
-    onMirrorInfo: summary.kind === 'mirror' ? () => d.setInfoOpen(true) : undefined,
-  };
+  const headerActions = useHeaderActions(summary, back, actions.onMarkUnread, d);
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="conversation" data-chat-open={conversationId}>
-      <ConversationTop summary={summary} blocked={blocked} actions={headerActions} cameFromElsewhere={cameFromElsewhere} />
+      {!embedded && <ConversationTop summary={summary} blocked={blocked} actions={headerActions} cameFromElsewhere={cameFromElsewhere} paneVisible={paneVisible && !covered} />}
       <MessageList
         conv={conv}
         actions={actions}
         viewerId={chat.userId}
         authors={chat.authors}
         label="Messages"
+        direct={callsBack(summary, embedded)}
         targetId={target}
         empty={empty}
-        lead={summary.kind === 'mirror' ? <MirrorGreeting title={summary.title} onName={() => d.setRenaming(true)} secondary={threadOpen} /> : undefined}
+        lead={mirrorLead(summary, threadOpen, () => d.setRenaming(true))}
         privateRows={channel && mirrorOn ? privateRows : undefined}
       />
       {blocked || unavailable || cannotSend ? (

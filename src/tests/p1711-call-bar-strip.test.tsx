@@ -1,0 +1,100 @@
+/**
+ * P1711 D24: the green strip (CallBar). Hidden while the call screen is open, shown when a call is minimised, tapping its
+ * name reopens the screen, and while ringing out the end button is Cancel and cancels the outgoing call.
+ */
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatSummary } from '@/app/data/chat-service';
+import type { CallContextValue } from '@/app/contexts/call-context';
+
+const h = vi.hoisted(() => ({ ctx: { value: null as unknown } }));
+vi.mock('@/app/contexts/call-context', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/contexts/call-context')>()),
+  useRoomCall: () => h.ctx.value as CallContextValue | null,
+}));
+
+import { CallBar } from '@/app/components/calls/CallBar';
+import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
+
+const dm = { conversationId: 'c1', kind: 'dm', other: { name: 'Alex' } } as unknown as ChatSummary;
+const remote = { identity: 'o', name: 'Alex', isLocal: false, isSpeaking: false, micMuted: false, video: null };
+const show = (ctx: CallContextValue) => {
+  h.ctx.value = ctx;
+  return render(
+    <ChatContext.Provider value={{ chats: [dm], goToChat: vi.fn() } as unknown as ChatContextValue}>
+      <MemoryRouter><CallBar /></MemoryRouter>
+    </ChatContext.Provider>,
+  );
+};
+const inCall = (over: Partial<CallContextValue> = {}) =>
+  fakeCtx({ conversationId: 'c1', call: fakeCall({ status: 'in-call', tiles: [remote] as never }), ...over });
+
+beforeEach(() => {
+  h.ctx.value = null;
+});
+
+describe('P1711 CallBar strip', () => {
+  it('hidden while the call screen is open', () => {
+    show(inCall({ screenOpen: true }));
+    expect(screen.queryByTestId('call-bar')).toBeNull();
+  });
+  it('shown when in a call and minimised, with the chat name and the way back', () => {
+    show(inCall({ screenOpen: false }));
+    expect(screen.getByTestId('call-bar-label').textContent).toContain('Alex');
+    expect(screen.getByTestId('call-bar-return').getAttribute('aria-label')).toContain(CALL_SCREEN_COPY.tapToReturn);
+  });
+  it('tapping call-bar-return opens the call screen', () => {
+    const ctx = inCall();
+    show(ctx);
+    fireEvent.click(screen.getByTestId('call-bar-return'));
+    expect(ctx.setScreenOpen).toHaveBeenCalledWith(true);
+  });
+  it('in a direct call the end button is End call and leaves; Mute toggles the call mic', () => {
+    const ctx = inCall();
+    show(ctx);
+    expect(screen.getByTestId('call-bar-end').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
+    fireEvent.click(screen.getByTestId('call-bar-end'));
+    expect(ctx.leave).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('call-bar-mute'));
+    expect(ctx.call.toggleMute).toHaveBeenCalled();
+  });
+  it('a group call says Leave', () => {
+    const group = { conversationId: 'g1', kind: 'group', org: { name: 'Book club' } } as unknown as ChatSummary;
+    h.ctx.value = fakeCtx({ conversationId: 'g1', call: fakeCall({ status: 'in-call', tiles: [] as never }) });
+    render(
+      <ChatContext.Provider value={{ chats: [group], goToChat: vi.fn() } as unknown as ChatContextValue}>
+        <MemoryRouter><CallBar /></MemoryRouter>
+      </ChatContext.Provider>,
+    );
+    expect(screen.getByTestId('call-bar-end').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
+  });
+  it('ringing out: the end button is Cancel and calls direct.closeOutgoing; Mute is the pre-call mute', () => {
+    const direct = fakeDirect({ outgoing: { conversationId: 'c1', video: false, callId: 'call1', phase: 'ringing', refusal: null } });
+    const ctx = fakeCtx({ direct });
+    show(ctx);
+    expect(screen.getByTestId('call-bar-label').textContent).toContain(CALL_SCREEN_COPY.ringing);
+    const end = screen.getByTestId('call-bar-end');
+    expect(end.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.cancel);
+    fireEvent.click(end);
+    expect(direct.closeOutgoing).toHaveBeenCalledTimes(1);
+    expect(ctx.leave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('call-bar-mute'));
+    expect(direct.togglePreMute).toHaveBeenCalled();
+    expect(ctx.call.toggleMute).not.toHaveBeenCalled();
+    expect(screen.getByTestId('call-bar-mute').getAttribute('aria-label')).toBe(ROOM_CALL_COPY.mute);
+  });
+  it('an outcome (declined) still shows the strip, with Cancel but no Mute', () => {
+    const direct = fakeDirect({ outgoing: { conversationId: 'c1', video: false, callId: 'call1', phase: 'declined', refusal: null } });
+    show(fakeCtx({ direct }));
+    expect(screen.getByTestId('call-bar-label').textContent).toContain(CALL_SCREEN_COPY.declined);
+    expect(screen.queryByTestId('call-bar-mute')).toBeNull();
+  });
+  it('nothing when idle', () => {
+    show(fakeCtx());
+    expect(screen.queryByTestId('call-bar')).toBeNull();
+  });
+});

@@ -7,22 +7,28 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { startClarifyChat } from '@/app/data/clarify-service';
 import { pressClarify } from './clarify-press';
 import { chatPath } from './chat-view-model';
+import { askCallMirror, useClarifyKeepsCall } from '@/app/components/calls/use-call-mirror';
 
 export function useClarifyChat(): (conversationId: string, opts?: { draft?: boolean }) => void {
   const navigate = useNavigate();
   const location = useLocation();
   const locationRef = useRef(location);
   locationRef.current = location;
+  const inCallScreen = useClarifyKeepsCall();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
   return useCallback((conversationId, { draft = true } = {}) => {
+    const keep = inCallScreen.current;
     pressClarify({
       start: () => startClarifyChat(conversationId, { draft }),
       navigate, here: () => locationRef.current, alive: () => mounted.current,
-      startedAt: locationRef.current.pathname, openOn: chatPath(conversationId), run: draft,
+      startedAt: locationRef.current.pathname,
+      // P1711: New point in the call screen's panel keeps the page, so the call stays up (useClarifyKeepsCall).
+      openOn: keep ? locationRef.current.pathname : chatPath(conversationId), run: draft,
+      onOpened: keep ? askCallMirror : undefined,
     });
-  }, [navigate]);
+  }, [navigate, inCallScreen]);
 }

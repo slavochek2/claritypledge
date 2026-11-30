@@ -14,7 +14,7 @@ vi.mock('@/app/data/chat-round-threads', () => ({
 }));
 vi.mock('@/app/pages/chat/ChatTranscribe', () => ({
   ChatTranscribe: ({ children }: { children: (t: undefined) => ReactNode }) => <>{children(undefined)}</>,
-  TranscribeMenuItem: () => null,
+  TranscribeHeaderButton: () => null, // P1711: the menu item became a header icon (renamed export)
 }));
 vi.mock('@/app/pages/chat/EventRoomLink', () => ({ EventRoomLink: () => null }));
 vi.mock('@/app/pages/chat/AttachmentCard', () => ({

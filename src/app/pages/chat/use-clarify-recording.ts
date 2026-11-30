@@ -12,10 +12,12 @@ import { CLARIFY_FAILED_TOAST } from './clarify-copy';
 import { pressClarify } from './clarify-press';
 import { trackClarifyStart } from './clarify-run';
 import { chatPath } from './chat-view-model';
+import { askCallMirror, useClarifyKeepsCall } from '@/app/components/calls/use-call-mirror';
 
 export function useClarifyRecording(roomId: string | null, conversationId: string | null): { press: () => void; pending: boolean } {
   const navigate = useNavigate();
   const location = useLocation();
+  const inCallScreen = useClarifyKeepsCall();
   const locationRef = useRef(location);
   locationRef.current = location;
   const mounted = useRef(true);
@@ -30,6 +32,7 @@ export function useClarifyRecording(roomId: string | null, conversationId: strin
     inFlight.current = true;
     setPending(true);
     const startedAt = locationRef.current.pathname;
+    const keep = inCallScreen.current;
     void (async () => {
       try {
         const answer: StartClarifyChatResult = await trackClarifyStart(async (threadKnown) => {
@@ -44,7 +47,8 @@ export function useClarifyRecording(roomId: string | null, conversationId: strin
         pressClarify({
           start: () => Promise.resolve(answer),
           navigate, here: () => locationRef.current, alive: () => mounted.current,
-          startedAt, openOn: chatPath(conversationId), run: true,
+          startedAt, openOn: keep ? startedAt : chatPath(conversationId), run: true,
+          onOpened: keep ? askCallMirror : undefined,
         });
       } catch {
         toast.error(CLARIFY_FAILED_TOAST);
@@ -53,6 +57,6 @@ export function useClarifyRecording(roomId: string | null, conversationId: strin
         if (mounted.current) setPending(false);
       }
     })();
-  }, [roomId, conversationId, navigate]);
+  }, [roomId, conversationId, navigate, inCallScreen]);
   return { press, pending };
 }

@@ -209,7 +209,8 @@ export function TranscribeRoomPage() {
 
   const handleEndSession = useCallback(async () => {
     // A read-only room has no capture to end; the server already recorded the end.
-    if (showRunningRoom && roomId) await capture.endMyCapture(roomId);
+    // A press of End (P1711 review round 122): a call in this room's chat stops the others too.
+    if (showRunningRoom && roomId) await capture.endMyCapture(roomId, { stop: true });
     wasInRoomRef.current = false;
     setEndedRoom(lastRoom.current ?? (roomId ? { roomId, conversationId: null } : null));
     setReadOnlyRoomId(null);

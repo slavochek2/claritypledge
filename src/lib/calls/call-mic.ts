@@ -65,31 +65,31 @@ async function acquireAndRetire(c: MicCtx): Promise<{ spare: Spare; retiring: Pr
 }
 
 /**
- * The engine switches a raw track it publishes back ON (it sets `enabled = !isMuted` when it wraps one),
- * so a person who chose Mute must never have a raw track published: wrap it as the engine's own
- * user-provided track and mute THAT before it is published, so it goes out already muted.
+ * The engine switches a raw track it publishes back ON (it sets `enabled = !isMuted` when it wraps one), so a
+ * replacement is never published raw (P1711 D6): it is wrapped as the engine's own user-provided track first, and
+ * the wrapper is recorded on the spare BEFORE anything waits, so a Mute pressed during the publish reaches it.
+ * A person who chose Mute has the wrapper muted before the publish, so it goes out already muted.
  */
-async function muteBeforePublish(c: MicCtx, fresh: MediaStreamTrack): Promise<LocalAudioTrack> {
+async function wrapBeforePublish(c: MicCtx, fresh: MediaStreamTrack): Promise<LocalAudioTrack> {
   const engineTrack = c.depsRef.current.wrapMicTrack(fresh);
+  if (c.s.spare?.clone === fresh) c.s.spare.engineTrack = engineTrack;
+  if (!c.s.muted) return engineTrack;
+  fresh.enabled = false; // silent at once, before the engine answers
   try {
     await engineTrack.mute();
   } catch {
-    fresh.enabled = false; // the clone itself is still silent
+    // the clone itself is still silent
   }
   return engineTrack;
 }
 
-/** Publishes the replacement. Null when the publish failed; otherwise the engine's track when it is known (the wrapped one is kept). */
-async function publishReplacement(
-  room: CallRoom,
-  toPublish: MediaStreamTrack | LocalAudioTrack,
-  engineTrack: LocalAudioTrack | undefined,
-): Promise<{ engineTrack: LocalAudioTrack | undefined } | null> {
+/** Publishes the wrapped replacement. False when the publish failed. */
+async function publishReplacement(room: CallRoom, engineTrack: LocalAudioTrack): Promise<boolean> {
   try {
-    const published = await room.localParticipant.publishTrack(toPublish, { source: Track.Source.Microphone });
-    return { engineTrack: engineTrack ?? (published?.track as LocalAudioTrack | undefined) };
+    await room.localParticipant.publishTrack(engineTrack, { source: Track.Source.Microphone });
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -124,20 +124,85 @@ export async function reacquireMicSteps(c: MicCtx): Promise<void> {
   const { spare, retiring } = got;
   if (retiring) await retiring;
   if (!live()) return dropSpare(s, spare); // never publish after the attempt ended
-  const mutedAtPublish = s.muted;
-  let engineTrack: LocalAudioTrack | undefined;
-  let toPublish: MediaStreamTrack | LocalAudioTrack = spare.fresh;
-  if (mutedAtPublish) {
-    engineTrack = await muteBeforePublish(c, spare.fresh);
-    toPublish = engineTrack;
-    if (!live()) return dropSpare(s, spare);
-  }
-  const published = await publishReplacement(room, toPublish, engineTrack);
-  if (!published) return dropSpare(s, spare);
+  const engineTrack = await wrapBeforePublish(c, spare.fresh);
+  if (!live()) return dropSpare(s, spare);
+  // What the engine holds at the moment of publish; a press during the publish is brought in line on promotion.
+  const mutedAtPublish = engineTrack.isMuted;
+  if (!(await publishReplacement(room, engineTrack))) return dropSpare(s, spare);
   if (!live()) {
     dropSpare(s, spare);
     void attempt(() => room.localParticipant.unpublishTrack(spare.fresh, false));
     return;
   }
-  await promoteReplacement(c, spare, published.engineTrack, mutedAtPublish);
+  await promoteReplacement(c, spare, engineTrack, mutedAtPublish);
+}
+
+/**
+ * Publishes this call's microphone copy (P1711). A mute chosen before the call (while it rang, or pressed while it
+ * connects) holds from the first publish: the engine switches a raw track it wraps back on, so a muted start publishes
+ * the engine's own wrapper, muted before the publish (the replacement path below does the same). Then the published
+ * track follows the latest choice: each pass reads the choice again, and the loop ends once a pass finds nothing new
+ * (review round 2, Codex 12; review round 3, Gemini 9: no fixed cap). False when the attempt went stale meanwhile.
+ */
+export async function publishMic(room: CallRoom, clone: MediaStreamTrack, mine: Session, wrap: UseCallDeps['wrapMicTrack'], stale: () => boolean): Promise<boolean> {
+  const publishedMuted = mine.muted;
+  if (publishedMuted) {
+    clone.enabled = false;
+    const engineTrack = wrap(clone);
+    try {
+      await engineTrack.mute();
+    } catch {
+      // the clone itself is still silent
+    }
+    if (stale()) return false;
+    await room.localParticipant.publishTrack(engineTrack, { source: Track.Source.Microphone });
+  } else {
+    await room.localParticipant.publishTrack(clone, { source: Track.Source.Microphone });
+  }
+  if (stale()) return false;
+  const published = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+  let applied = publishedMuted;
+  while (published && mine.muted !== applied) {
+    const want = mine.muted;
+    try {
+      await (want ? published.mute() : published.unmute());
+    } catch {
+      // the clone below still carries the choice
+    }
+    applied = want;
+    if (stale()) return false;
+  }
+  clone.enabled = !mine.muted;
+  return true;
+}
+
+/**
+ * A Mute or Unmute in the call. P1711 D6: a Mute switches the call's copies off NOW, before anything waits on the
+ * engine, and goes to a pending replacement's wrapper too (the engine holds that one, not the raw clone). Whatever the
+ * engine did, and however many presses landed meanwhile, the clone, the hook state and the tile all follow the
+ * person's LATEST choice (read after the wait, not the one this press started with). `live` is false once the attempt
+ * moved on or is ending.
+ */
+export async function muteSteps(s: Session, clone: MediaStreamTrack, live: () => boolean, setMuted: (m: boolean) => void, setTiles: (t: CallTile[]) => void): Promise<void> {
+  const track = s.room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+  const target = !s.muted;
+  s.muted = target;
+  if (target) {
+    clone.enabled = false;
+    if (s.spare) s.spare.clone.enabled = false;
+  }
+  const spareTrack = s.spare?.engineTrack;
+  try {
+    const steps = [track, spareTrack !== track ? spareTrack : undefined].filter((t): t is LocalAudioTrack => !!t);
+    await Promise.all(steps.map((t) => (target ? t.mute() : t.unmute())));
+  } catch {
+    // The engine could not say so; the person's choice still holds on the track itself (set below).
+  }
+  if (!live()) return;
+  const latest = s.muted;
+  if (s.clone === clone) clone.enabled = !latest;
+  // A replacement being published follows the person's choice at once, not only when it is promoted.
+  if (s.spare) s.spare.clone.enabled = !latest;
+  setMuted(latest);
+  if (s.room) setTiles(tilesOf(s.room, latest));
 }

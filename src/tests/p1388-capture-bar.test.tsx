@@ -84,7 +84,8 @@ describe('P1388: stop control and info affordance', () => {
     mockUseRoomCapture.mockReturnValue(state({ endMyCapture }));
     render(<RoomCaptureBar />);
     fireEvent.click(screen.getByRole('button', { name: /stop transcribing/i }));
-    expect(endMyCapture).toHaveBeenCalledWith('r1');
+    // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
+    expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
   });
 
   it('the bar carries no responsibility sentence until ⓘ is opened', () => {
@@ -117,7 +118,8 @@ describe('P1388: the short bar (the only form on ordinary pages)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
     expect(pauseMine).toHaveBeenCalled();
-    expect(endMyCapture).toHaveBeenCalledWith('r1');
+    // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
+    expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
   });
 
   it('a manual pause shows "Paused" and Resume in the short bar', () => {

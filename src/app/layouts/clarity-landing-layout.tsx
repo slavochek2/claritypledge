@@ -18,6 +18,8 @@ import { OfflineStrip } from "@/app/components/offline/offline-strip";
 import { useOfflineStripShown } from "@/app/contexts/offline-status-context";
 import { ActiveSessionBanner } from "@/app/components/session/active-session-banner";
 import { RoomCaptureBarSlot } from "@/app/components/session/room-capture-bar";
+import { CallBarSlot } from "@/app/components/calls/call-bar-slot";
+import { barStickyTop } from "@/app/components/session/bar-sticky-top";
 import { Toaster } from "@/components/ui/sonner";
 import { useNavAuthState } from "@/hooks/use-nav-auth-state";
 import { useActiveSession } from "@/hooks/use-active-session";
@@ -217,6 +219,8 @@ function ClarityLandingLayoutInner({ children, surface, compact, logoOnly, roomS
   // no page sits under a fixed nav: sticky/fixed offsets that hard-code the old nav height (see index.css) drop to
   // the safe-area edge, and <main> only clears the status-bar inset.
   const shellTopNav = "none";
+  // The bars in the column (room capture, P1711 call) sit under the same top chrome, so they share one offset.
+  const barTopNav = signedInShell ? shellTopNav : "all";
   const shellTopPadding = offlineStripShown ? "" : "pt-[env(safe-area-inset-top)]";
   const topPadding = shellFrame
     ? shellTopPadding
@@ -290,7 +294,13 @@ function ClarityLandingLayoutInner({ children, surface, compact, logoOnly, roomS
           on Android/desktop where the inset is 0. */}
       <main className={`flex-1 min-h-0 ${isLivePage ? "overflow-hidden" : ""} ${isChatHome ? "flex flex-col overflow-hidden" : ""} ${topPadding} ${bottomPadding}`}>
         {/* UAT 2026-11-12: the running recording banner is the very top of the page content, above the shell's Back and the page header. */}
-        {!isLivePage && !isImmersiveLetterRoute && <RoomCaptureBarSlot topNav={signedInShell ? shellTopNav : "all"} />}
+        {/* P1711: the call bar, in the column like the room bar (on /live too: the session screen claims it for its own column).
+            Review round 19 (Codex 6): both stick at the same top, so as siblings the second drew over the first once the page
+            scrolled; one sticky stack holds them (each slot's own sticky then has no room to move inside it). */}
+        <div data-testid="top-bars" className={`sticky z-30 shrink-0 ${barStickyTop(barTopNav, offlineStripShown)}`}>
+          {!isLivePage && !isImmersiveLetterRoute && <RoomCaptureBarSlot topNav={barTopNav} />}
+          <CallBarSlot topNav={barTopNav} />
+        </div>
         {showShellTopBar && <ShellTopBar />}
         {hasActiveSession && !isLivePage && !isImmersiveLetterRoute && <ActiveSessionBanner />}
         {/* P1307: mounted wherever this layout has room for a bar. On /live and /transcribe
