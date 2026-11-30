@@ -173,20 +173,29 @@ records exactly what the reviewers saw, and nothing written later.
 
 **Round STOP (P1743).** `snapshot` prints `review round N on these files (7 days)` to stderr. From round 10 it also
 prints `STOP: review round N on these files — ask the founder before running reviewers`, on every round, whoever runs
-the loop: a skill, a fix round, or a hand-run loop. On a `STOP:` line:
-1. Launch no reviewer for this snapshot.
+the loop: a skill, a fix round, or a hand-run loop. On a `STOP:` line (with the colon; `STOP held until ...` is not
+a stop):
+1. Launch none of this step's reviewers (Gemini, GLM, Codex, Opus) for this snapshot. A criteria subagent already
+   running may finish; it does not stand in for them.
 2. Close it: `python3 scripts/review_receipt.py tally --abandoned <snapshot> --reason "STOP: awaiting founder"`,
    so it cannot block a later receipt.
-3. Ask the founder, giving the round count and the open findings, with three choices:
-   - **continue:** take a new snapshot with `snapshot --continued-to M -- <files>`, where M is N + 10 rounded up to
-     a multiple of 10 (N = 10 → 20, N = 19 → 30); stderr then says `STOP held until round M (founder continued)`;
-   - **ship the last reviewed state** with known limitations: its receipt stands, and edits made after it stay
-     unreviewed, so `write` still refuses them;
+3. Ask the founder, giving the round count and the open findings, with three choices, before any findings question.
+   Only the founder's answer in this session picks one; never choose it yourself. Until the answer, the calling skill
+   pauses: no fix, stamp, receipt or status change runs, and a Stop-hook block is answered by saying the founder's
+   answer is pending, not by another snapshot.
+   - **continue:** take a new snapshot with `snapshot --continued-to M -- <files>`, where M is the smallest multiple
+     of 10 that is at least N + 10 (N = 10 → 20, N = 19 → 30, N = 20 → 30); stderr then says
+     `STOP held until round M (founder continued)`. Pass the same `--continued-to M` on **every** later snapshot of
+     this loop, or the next one stops again. A freshness tally's `--after` names the last snapshot that was
+     reviewed, never the abandoned one (`tally` refuses it); with no reviewed round yet, leave `--after` out;
+   - **ship as is** with known limitations: the edits since the last reviewed round stay unreviewed. Record the
+     founder's word with `review_receipt.py waive --reason "founder: ship at review round N" -- <files>`, and take
+     the `.finish-reviewed` stamp's REVIEWED_SHA from the last reviewed snapshot, never from the STOP snapshot
+     (for a spec review, the spec keeps its last stamp);
    - **stop** the work.
 
-An unattended batch stops this item and moves to the next one. The rule governs the outside reviewers launched after
-a snapshot; criteria subagents are not counted. A `review round count unavailable (...)` line means counting failed:
-go on, and report the line.
+An unattended batch stops this item and moves to the next one. Criteria subagents are not counted. A
+`review round count unavailable (...)` line means counting failed: go on, and report the line.
 
 | Reviewer | Runs when | How |
 |---|---|---|
@@ -303,7 +312,7 @@ independent review of this content ran, not that the code is clean.
   `GLM failed (exit 3)`, a missing one `Codex missing (out of quota)`, a skip `GLM skipped (embargo)`. Whoever ran
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
 - **Freshness:** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
-  - Re-snapshot and re-review the changed files, and tally the new snapshot with `--after` the previous one.
+  - Re-snapshot and re-review the changed files, and tally the new snapshot with `--after` the previous reviewed one.
     A `STOP:` line on the new snapshot follows the Round STOP rule in step 0, not this one.
     Every new snapshot needs **at least one fresh Gemini or Codex
     run**, or no receipt can be written: `write` refuses a re-review by GLM alone. The reviewer that found the fixed
