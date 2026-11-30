@@ -11,6 +11,7 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc, functions: { invoke: vi.fn() } } }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
+import { toast } from 'sonner';
 import { ClarifyDraftsView } from '@/app/pages/chat/ClarifyDrafts';
 import { getClarifyTopics } from '@/app/data/clarify-topics-service';
 import { TopicList } from '@/app/pages/chat/ClarifyTopics';
@@ -30,7 +31,7 @@ const set = (topics: ClarifyTopic[], over: Partial<ClarifyTopicSet> = {}): Clari
   moreRuns: 0, moreState: 'idle', topics, ...over,
 });
 const control = (s: ClarifyTopicSet | null, over: Partial<ClarifyTopicsControl> = {}): ClarifyTopicsControl => ({
-  set: s, loaded: true, pick: vi.fn(), retry: vi.fn(), showMore: vi.fn(), more: 'idle', moreResult: null, ...over,
+  set: s, loaded: true, readState: 'ready', readNow: vi.fn(() => true), pending: null, pick: vi.fn(), retry: vi.fn(), showMore: vi.fn(), more: 'idle', moreResult: null, ...over,
 });
 const actions = { onPick: vi.fn(), onRetry: vi.fn(), onAnother: vi.fn(), onChanged: vi.fn() };
 
@@ -362,6 +363,40 @@ describe('refused press', () => {
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
   });
 
+  it('with exactly 1 topic and a newer press: "Another point" waits while a read is still to come, and acts once the read is current (r68 Codex #2)', () => {
+    actions.onAnother.mockClear();
+    const later = draft({ id: 'later', createdAt: '2026-11-10T11:00:00Z' });
+    const drafts = [refused, later];
+    const at = (c: ClarifyTopicsControl) => (
+      <ClarifyDraftsView drafts={drafts} all={drafts} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={c} />
+    );
+    const { rerender } = render(at(control(set([topic('t1')]), { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(actions.onAnother, 'no guess while the newer press\'s read is out').not.toHaveBeenCalled();
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Loading…');
+    rerender(at(control(set([topic('t1')]))));
+    expect(actions.onAnother, 'the read is current and offers no list: the tap does what it did before the list').toHaveBeenCalledTimes(1);
+  });
+
+  it('with exactly 1 topic and a newer press: a failed refresh never opens the refused press\'s one topic; the wait ends in the toast (r69 Codex #1)', () => {
+    actions.onAnother.mockClear();
+    vi.mocked(toast.error).mockClear();
+    const later = draft({ id: 'later', createdAt: '2026-11-10T11:00:00Z' });
+    const drafts = [refused, later];
+    const at = (c: ClarifyTopicsControl) => (
+      <ClarifyDraftsView drafts={drafts} all={drafts} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={c} />
+    );
+    const { rerender } = render(at(control(set([topic('t1')]), { readState: 'loading' })));
+    expect(screen.getByTestId('clarify-another').getAttribute('aria-expanded'), 'the slot only waits: no list to expand').toBeNull();
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    rerender(at(control(set([topic('t1')]), { readState: 'failed' })));
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
   it('is open with no toggle while it is the newest draft', () => {
     view(control(set([topic('t1'), topic('t2')])), [refused]);
     expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
@@ -433,6 +468,356 @@ describe('refused press: forced list until a later draft is done', () => {
     view(topics(), [refused, later('done')]);
     expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
     expect(toggle()).toBeInTheDocument();
+  });
+});
+
+describe('Another point waits for the topics (never guesses)', () => {
+  const drafts = [draft()];
+  const ui = (topics: ClarifyTopicsControl) => (
+    <ClarifyDraftsView
+      drafts={drafts} all={drafts} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+      actions={actions} onReload={() => undefined} first last topics={topics}
+    />
+  );
+  const withTopics = set([drafted, topic('t1'), topic('t2')]);
+
+  it('while loading: a tap makes no Mirror call and shows Loading…; ready with topics left opens the list', () => {
+    actions.onAnother.mockClear();
+    const { rerender } = render(ui(control(null, { readState: 'loading', loaded: false })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    const b = screen.getByTestId('clarify-another');
+    expect(actions.onAnother).not.toHaveBeenCalled();
+    expect(b).toHaveTextContent('Loading…');
+    expect(b.getAttribute('aria-busy')).toBe('true');
+    expect(b).not.toBeDisabled();
+    rerender(ui(control(withTopics)));
+    expect(screen.getByTestId('clarify-another').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('while loading: ready with nothing to offer calls onAnother once', () => {
+    actions.onAnother.mockClear();
+    const { rerender } = render(ui(control(null, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    rerender(ui(control(null)));
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Another point');
+  });
+
+  it('loading then failed: toasts, the button is back, no Mirror call', () => {
+    actions.onAnother.mockClear();
+    vi.mocked(toast.error).mockClear();
+    const { rerender } = render(ui(control(null, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    rerender(ui(control(null, { readState: 'failed' })));
+    expect(toast.error).toHaveBeenCalledWith('Could not load the topics. Try again.');
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Another point');
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('a tap while already failed asks for one read, with no toast yet and no Mirror call', () => {
+    actions.onAnother.mockClear();
+    vi.mocked(toast.error).mockClear();
+    const c = control(null, { readState: 'failed' });
+    render(ui(c));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(c.readNow).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('a pending pick marks only its row as starting', () => {
+    const c = control(set([drafted, topic('t1'), topic('t2')]), { pending: { topicId: 't1' } });
+    render(ui(c));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topic-t1')).toHaveTextContent('Starting…');
+    expect(screen.getByTestId('clarify-topic-t1').getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByTestId('clarify-topic-t2')).not.toHaveTextContent('Starting…');
+    expect(screen.getByTestId('clarify-topic-t2').getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('a pending retry shows Starting… inside the same Retry button, and the failure line stays (r62: Codex #4, Gemini #6)', () => {
+    const c = control(set([drafted, topic('f', { draftId: 'df', draftState: 'failed' }), topic('t2')]), { pending: { draftId: 'df' } });
+    render(ui(c));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    const retry = screen.getByTestId('clarify-topic-retry');
+    expect(retry).toHaveTextContent('Starting…');
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByTestId('clarify-topic-f')).toHaveTextContent(FAILED_TEXT);
+    expect(screen.getByTestId('clarify-topic-f').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('control: with no pending retry, the Retry button reads Try again and is not busy', () => {
+    render(ui(control(set([drafted, topic('f', { draftId: 'df', draftState: 'failed' }), topic('t2')]))));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    const retry = screen.getByTestId('clarify-topic-retry');
+    expect(retry).not.toHaveTextContent('Starting…');
+    expect(retry.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('a second tap while waiting asks for nothing more (r62 GLM #7)', () => {
+    const c = control(null, { readState: 'failed' });
+    render(ui(c));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(c.readNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tap while failed whose read cannot be made (hidden tab) is answered at once with the toast, not left waiting', () => {
+    vi.mocked(toast.error).mockClear();
+    render(ui(control(null, { readState: 'failed', readNow: vi.fn(() => false) })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(toast.error).toHaveBeenCalledWith('Could not load the topics. Try again.');
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Another point');
+  });
+
+  it('a tab hidden since the tap: a ready read with nothing to offer starts no Mirror call, and the button is back (r62 Codex #1)', () => {
+    actions.onAnother.mockClear();
+    const { rerender } = render(ui(control(null, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      rerender(ui(control(null)));
+      expect(actions.onAnother).not.toHaveBeenCalled();
+      expect(screen.getByTestId('clarify-another')).toHaveTextContent('Another point');
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    }
+  });
+
+  it('a read that fails while the tab is hidden is told once, when the tab is shown again (r63 Gemini #1)', () => {
+    vi.mocked(toast.error).mockClear();
+    let vis: 'visible' | 'hidden' = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+    try {
+      const { rerender } = render(ui(control(null, { readState: 'loading' })));
+      fireEvent.click(screen.getByTestId('clarify-another'));
+      vis = 'hidden';
+      rerender(ui(control(null, { readState: 'failed' })));
+      expect(toast.error, 'not while hidden').not.toHaveBeenCalled();
+      expect(screen.getByTestId('clarify-another')).toHaveTextContent('Another point');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(toast.error, 'still hidden').not.toHaveBeenCalled();
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('Could not load the topics. Try again.');
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    }
+  });
+
+  it('a held toast is dropped when the topics load before the tab is shown, or when the button unmounts (r64 Gemini #1 and #3)', () => {
+    vi.mocked(toast.error).mockClear();
+    let vis: 'visible' | 'hidden' = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+    try {
+      const first = render(ui(control(null, { readState: 'loading' })));
+      fireEvent.click(screen.getByTestId('clarify-another'));
+      vis = 'hidden';
+      first.rerender(ui(control(null, { readState: 'failed' })));
+      first.rerender(ui(control(null, { readState: 'ready' }))); // a later read answered while hidden
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(toast.error, 'loaded: no stale failure').not.toHaveBeenCalled();
+      first.unmount();
+      vis = 'visible';
+      const second = render(ui(control(null, { readState: 'loading' })));
+      fireEvent.click(screen.getByTestId('clarify-another'));
+      vis = 'hidden';
+      second.rerender(ui(control(null, { readState: 'failed' })));
+      second.unmount();
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(toast.error, 'unmounted: its held toast went with it').not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    }
+  });
+
+  it('a tab hidden since the tap: a ready read with a list to open opens it, with no Mirror call (r64 GLM #4)', () => {
+    actions.onAnother.mockClear();
+    const rows = [drafted, topic('t2'), topic('t3')];
+    const { rerender } = render(ui(control(null, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      expect(screen.queryByTestId('clarify-topic-list'), 'control: no list before the read answers').toBeNull();
+      rerender(ui(control(set(rows))));
+      expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+      expect(actions.onAnother).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    }
+  });
+
+  it('a pending pick whose row already shows its draft done: the row shows Drafted, not Starting… (r66 Gemini #3)', () => {
+    const rows = [drafted, topic('t2', { draftId: 'd2', draftState: 'done' }), topic('t3')];
+    render(ui(control(set(rows), { pending: { topicId: 't2' } })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topic-t2')).not.toHaveTextContent('Starting…');
+    expect(screen.getByTestId('clarify-topic-t2').getAttribute('data-status')).toBe('drafted');
+    expect(screen.getByTestId('clarify-topic-t2').getAttribute('aria-busy')).toBeNull();
+    expect(screen.getByTestId('clarify-topics-status')).toHaveTextContent(/^$/);
+  });
+
+  it('a pending pick whose row already shows its draft drafting: the row shows that, and the status line says nothing (r65 Codex #2)', () => {
+    const rows = [drafted, topic('t2', { draftId: 'd2', draftState: 'running' }), topic('t3')];
+    render(ui(control(set(rows), { pending: { topicId: 't2' } })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topic-t2')).not.toHaveTextContent('Starting…');
+    expect(screen.getByTestId('clarify-topics-status')).toHaveTextContent(/^$/);
+  });
+
+  it('the list\'s status line stays empty for a pick that names a row this list does not draw (r64 Codex #2)', () => {
+    const rows = [drafted, topic('t2'), topic('t3')];
+    render(ui(control(set(rows), { pending: { topicId: 'from-another-set' } })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topics-status')).toHaveTextContent(/^$/);
+  });
+
+  it('an open list closes at once on a tap even while a later read is out, and keeps its expanded state meanwhile (r66 Codex #1)', () => {
+    const { rerender } = render(ui(control(withTopics)));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    rerender(ui(control(withTopics, { readState: 'loading' })));
+    expect(screen.getByTestId('clarify-another')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    expect(screen.getByTestId('clarify-another')).not.toHaveTextContent('Loading…');
+  });
+
+  it('failed with a list shown: a tap asks for one read and waits; if it fails, the list the shown answer offers opens, with no Mirror call (r68 Codex #3, r69 Gemini #2)', () => {
+    actions.onAnother.mockClear();
+    vi.mocked(toast.error).mockClear();
+    const c = control(withTopics, { readState: 'failed' });
+    const { rerender } = render(ui(c));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(c.readNow, 'the shown answer may predate the newest press: one more read first').toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('clarify-topic-list')).toBeNull();
+    rerender(ui(control(withTopics, { readState: 'loading', readNow: c.readNow })));
+    rerender(ui(control(withTopics, { readState: 'failed', readNow: c.readNow })));
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('failed with a list shown and no read possible (hidden tab): a tap opens the list at once, with no toast (r69 Gemini #2)', () => {
+    actions.onAnother.mockClear();
+    vi.mocked(toast.error).mockClear();
+    render(ui(control(withTopics, { readState: 'failed', readNow: vi.fn(() => false) })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('the standalone Another point waits while a read is out too, then opens the list (r69 Codex #4)', () => {
+    actions.onAnother.mockClear();
+    const at = (c: ClarifyTopicsControl) => (
+      <ClarifyDraftsView drafts={[]} all={[draft()]} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={c} />
+    );
+    const { rerender } = render(at(control(set([drafted, topic('t1')]), { readState: 'loading' })));
+    expect(screen.queryByTestId('clarify-publish-press'), 'control: the standalone row').toBeNull();
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Loading…');
+    expect(actions.onAnother).not.toHaveBeenCalled();
+    rerender(at(control(set([drafted, topic('t1')]))));
+    expect(screen.getByTestId('clarify-topic-t1')).toBeInTheDocument();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('a waiting tap whose read fails opens the list the shown answer offers, with no toast (r68 Codex #3)', () => {
+    actions.onAnother.mockClear();
+    vi.mocked(toast.error).mockClear();
+    const { rerender } = render(ui(control(withTopics, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    rerender(ui(control(withTopics, { readState: 'failed' })));
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(actions.onAnother).not.toHaveBeenCalled();
+  });
+
+  it('a closed list keeps aria-expanded="false" while a tap waits for a refresh, with aria-busy marking the wait (r67 Gemini #2)', () => {
+    const { rerender } = render(ui(control(withTopics)));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    fireEvent.click(screen.getByTestId('clarify-another')); // closed again
+    rerender(ui(control(withTopics, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    const b = screen.getByTestId('clarify-another');
+    expect(b).toHaveTextContent('Loading…');
+    expect(b).toHaveAttribute('aria-expanded', 'false');
+    expect(b).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('a tap while a later read is out waits for it, and opens the list that read brings rather than starting a Mirror run (r66 Codex #1)', () => {
+    actions.onAnother.mockClear();
+    const { rerender } = render(ui(control(null, { readState: 'loading' }))); // an empty answer is out of date: a refresh is out
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(actions.onAnother).not.toHaveBeenCalled();
+    rerender(ui(control(withTopics)));
+    expect(actions.onAnother).not.toHaveBeenCalled();
+    expect(screen.getByTestId('clarify-topic-list')).toBeInTheDocument();
+  });
+
+  it('a new tap drops a held toast: the failure it would report is no longer the latest word (r65 Gemini #3)', () => {
+    vi.mocked(toast.error).mockClear();
+    let vis: 'visible' | 'hidden' = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+    try {
+      const { rerender } = render(ui(control(null, { readState: 'loading' })));
+      fireEvent.click(screen.getByTestId('clarify-another'));
+      vis = 'hidden';
+      rerender(ui(control(null, { readState: 'failed' })));
+      vis = 'visible';
+      fireEvent.click(screen.getByTestId('clarify-another')); // a tap while failed: readNow, then waits
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(toast.error).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    }
+  });
+
+  it('the wait is announced to screen readers, and nothing is announced before the tap (r63 GLM #2)', () => {
+    render(ui(control(null, { readState: 'loading' })));
+    const status = screen.getByTestId('clarify-another-status');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status).toHaveTextContent(/^$/);
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(status).toHaveTextContent('Loading…');
+  });
+
+  it('a starting row is announced by the list\'s status line; with nothing pending it is empty (r63 GLM #2)', () => {
+    const rows = [drafted, topic('t2'), topic('t3')];
+    const { rerender } = render(ui(control(set(rows))));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-topics-status')).toHaveTextContent(/^$/);
+    rerender(ui(control(set(rows), { pending: { topicId: 't2' } })));
+    expect(screen.getByTestId('clarify-topics-status')).toHaveTextContent('Starting…');
+  });
+
+  it('the list\'s slot going away while waiting does not leave the button waiting (r62: GLM #1, Gemini #5)', () => {
+    actions.onAnother.mockClear();
+    // the newest draft is done, but the set belongs to an earlier refused press with one topic: such a set draws no list, so no slot is passed
+    const refused = draft({ id: 'r', state: 'refused', point: null, createdAt: '2026-11-10T09:00:00Z' });
+    const later = draft({ id: 'press2' });
+    const all = [refused, later];
+    const at = (topics: ClarifyTopicsControl) => (
+      <ClarifyDraftsView
+        drafts={all} all={all} loaded failed={false} name="Mirror" userId="user-id-1234" mentionedId={null} onMention={() => undefined}
+        actions={actions} onReload={() => undefined} first last topics={topics}
+      />
+    );
+    const { rerender } = render(at(control(null, { readState: 'loading' })));
+    fireEvent.click(screen.getByTestId('clarify-another'));
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Loading…');
+    rerender(at(control(set([topic('only')], { pressDraftId: 'r' }))));
+    expect(screen.getByTestId('clarify-another')).toHaveTextContent('Another point');
+    expect(screen.getByTestId('clarify-another').getAttribute('aria-busy')).toBeNull();
+    expect(actions.onAnother).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -40,6 +40,9 @@ export const LOAD_FAILED_TEXT = 'Could not load your drafts.';
 export const DELETE_FAILED_TEXT = 'Could not delete this draft. Try again.';
 export const CLARIFY_COMPOSER_HINT = 'Tell the Mirror what to change';
 export const CLARIFY_WAITING_TEXT = 'Drafting…';
+export const TOPICS_LOADING_LABEL = 'Loading…';
+export const TOPICS_LOAD_FAILED_TOAST = 'Could not load the topics. Try again.';
+export const TOPIC_STARTING_TEXT = 'Starting…';
 export const CLARIFY_TOO_LONG_TOAST = 'Keep it under 500 characters.';
 /** A voice instruction with no words in it (the chat's silent voice message says the same). */
 export const CLARIFY_NO_SPEECH_TOAST = 'No speech in this recording';

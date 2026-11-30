@@ -5,7 +5,10 @@
  * (the ones that follow one owner message), so the thread reads in time order; the first place also carries the loading and load-failure lines, the last carries the
  * row under the latest card: "Another point" and "Publish to chat".
  */
-import { Fragment, useId, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
@@ -13,7 +16,7 @@ import { ClarifyDraftCard } from './ClarifyDraftCard';
 import { ClarifyPublishButton } from './ClarifyPublishButton';
 import { MirrorThinking } from './MirrorReplyState';
 import { MirrorMark } from './chat-kit';
-import { ANOTHER_POINT_LABEL, CAPPED_TEXT, CITED_LEAD, ERASED_TEXT, FAILED_TEXT, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, UPDATED_LEAD, warningSourceName } from './clarify-copy';
+import { ANOTHER_POINT_LABEL, CAPPED_TEXT, CITED_LEAD, ERASED_TEXT, FAILED_TEXT, LOAD_FAILED_TEXT, MAKE_ANYWAY_INSTRUCTION, MAKE_ANYWAY_LABEL, NO_SPLIT_TEXT, RETRY_LABEL, TOPICS_LOADING_LABEL, TOPICS_LOAD_FAILED_TOAST, UPDATED_LEAD, warningSourceName } from './clarify-copy';
 import { earlierDraftIds, mayAddAnother } from './clarify-timeline';
 import type { ClarifyActions } from './use-clarify-actions';
 import type { ClarifyTopicsControl } from './use-clarify-topics';
@@ -22,7 +25,8 @@ import { TopicList } from './ClarifyTopics';
 import { listForcedOpen, listHasMore, listId, showsList } from './clarify-topics-model';
 
 /** What the latest row needs to open "Another point"'s topic list and draw it (P1733). */
-interface TopicsSlot { control: ClarifyTopicsControl; name: string; open: boolean; onToggle: () => void }
+// waitOnly: the slot is there only so "Another point" waits for a read; the set it holds offers no list (r69 Codex #1)
+interface TopicsSlot { control: ClarifyTopicsControl; name: string; open: boolean; onToggle: () => void; waitOnly?: boolean }
 
 /**
  * One Mirror message: its face and name on one line, then what it says UNDER them across the whole width. Beside the face the card would lose 46px, and the
@@ -112,15 +116,75 @@ function publishable(all: ClarifyDraft[]): ClarifyDraft | null {
  */
 function AnotherButton({ onAnother, topics }: { onAnother: () => void; topics?: TopicsSlot }) {
   const set = topics?.control.set;
-  const toggles = topics && set && showsList(set) && (topics.open || listHasMore(set));
+  const toggles = topics && set && !topics.waitOnly && showsList(set) && (topics.open || listHasMore(set));
+  const readState = topics?.control.readState;
+  // "Another point" never guesses: until the topic read has answered, a tap waits for it (no Mirror call), then does what a tap on a ready list does
+  const [waiting, setWaiting] = useState(false);
+  // the state seen on the previous run: only a change INTO 'failed' while waiting is a failure that settled after the tap. A tap made while already
+  // 'failed' calls readNow, which shows 'loading' until its read settles, so its own failure is such a change too; a tap alone never toasts.
+  const prev = useRef(readState);
+  // a read that fails while the tab is hidden is told when the tab is next shown, or the toast would come and go unseen (r63 Gemini #1)
+  // A held toast is dropped once the topics load or the user taps again: it would then report a failure that no longer holds (r64 Gemini #1)
+  const heldToast = useRef<(() => void) | null>(null);
+  const dropHeld = () => {
+    if (heldToast.current) document.removeEventListener('visibilitychange', heldToast.current);
+    heldToast.current = null;
+  };
+  useEffect(() => dropHeld, []); // unmount only; dropHeld reads the ref
+  const failToast = () => {
+    if (document.visibilityState !== 'hidden') { toast.error(TOPICS_LOAD_FAILED_TOAST); return; }
+    if (heldToast.current) return;
+    const onShown = () => {
+      if (document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', onShown);
+      heldToast.current = null;
+      toast.error(TOPICS_LOAD_FAILED_TOAST);
+    };
+    heldToast.current = onShown;
+    document.addEventListener('visibilitychange', onShown);
+  };
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = readState;
+    if (readState === 'ready') dropHeld();
+    if (!waiting) return;
+    // the read answered, or the list's slot went away meanwhile (a read whose set draws no list here): the tap does what a tap does now. A slot that
+    // went away must not leave the button waiting for good (r62: GLM #1, Gemini #5)
+    if (!topics || readState === 'ready') {
+      setWaiting(false);
+      if (toggles) topics.onToggle();
+      // metered-services rule 3: a tab hidden since the tap starts no Mirror run; the tap is dropped and the button is back to normal (r62 Codex #1)
+      else if (document.visibilityState !== 'hidden') onAnother();
+    } else if (readState === 'failed' && before !== 'failed') {
+      setWaiting(false);
+      // the answer shown could not be brought up to date: a list it offers is still opened (no Mirror call, so no guess); with none, the toast
+      if (toggles) topics.onToggle(); else failToast();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- acts on a change of the read state, of waiting or of the slot; the rest is read as of that render
+  }, [readState, waiting, !!topics]);
+  const notReady = !!topics && readState !== 'ready';
+  const onTap = () => {
+    // closing an open list needs no answer: it is done at once, even while a read is out (r66 Codex #1)
+    if (!notReady || (toggles && topics.open)) { if (toggles) topics.onToggle(); else onAnother(); return; }
+    if (waiting) return;
+    dropHeld();
+    // a tap after failed reads asks for one read (the answer shown may predate the newest press, r69 Gemini #2). If none could be made, it is
+    // answered at once as a failed wait is: the list the shown answer offers, else the toast; never a Mirror call (r68 Codex #3)
+    if (readState === 'failed' && !topics.control.readNow()) { if (toggles) topics.onToggle(); else failToast(); return; }
+    setWaiting(true);
+  };
   return (
+    <>
+    {/* aria-busy is not announced; the wait is (r63 GLM #2). Outside the row, which holds only its buttons (P1631's order) */}
+    {createPortal(<span className="sr-only" role="status" data-testid="clarify-another-status">{waiting ? TOPICS_LOADING_LABEL : ''}</span>, document.body)}
     <Button
       type="button" variant="outline" className="h-11 min-h-11 border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
-      onClick={toggles ? topics.onToggle : onAnother} data-testid="clarify-another"
+      onClick={onTap} data-testid="clarify-another" aria-busy={waiting || undefined}
       aria-expanded={toggles ? topics.open : undefined} aria-controls={toggles && topics.open ? listId(set.id) : undefined}
     >
-      {ANOTHER_POINT_LABEL}
+      {waiting ? <><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{TOPICS_LOADING_LABEL}</> : ANOTHER_POINT_LABEL}
     </Button>
+    </>
   );
 }
 
@@ -141,7 +205,7 @@ function LatestRow({ latest, onAnother, onPublished, onReload, sourceName, topic
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2 px-3 pt-1" data-testid="clarify-latest-row">{buttons}</div>
-      {topics?.open && set && showsList(set) && <TopicList set={set} control={topics.control} name={topics.name} />}
+      {topics?.open && !topics.waitOnly && set && showsList(set) && <TopicList set={set} control={topics.control} name={topics.name} />}
     </>
   );
 }
@@ -195,10 +259,13 @@ function DraftTurn({ draft, props, earlier }: { draft: ClarifyDraft; props: Clar
 function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () => void): { forced: { set: ClarifyTopicSet; control: ClarifyTopicsControl } | null; slot: TopicsSlot | undefined } {
   const { topics, all, last, name } = props;
   const set = topics?.set ?? null;
-  if (!topics || !set) return { forced: null, slot: undefined };
+  if (!topics) return { forced: null, slot: undefined };
+  // no set yet and the read not answered: "Another point" still needs the control, to wait for the read instead of guessing
+  if (!set) return { forced: null, slot: last ? { control: topics, name, open, onToggle } : undefined };
   const pressState = all.find((d) => d.id === set.pressDraftId)?.state;
   // a refused press with fewer than two topics is today's refusal: nothing was drafted, so its one topic is not "other"
-  if (pressState === 'refused' && set.topics.length < 2) return { forced: null, slot: undefined };
+  // ...unless a read that may bring a newer press's list is still to come: "Another point" then keeps the control, to wait rather than guess (r68 Codex #2)
+  if (pressState === 'refused' && set.topics.length < 2) return { forced: null, slot: last && topics.readState !== 'ready' ? { control: topics, name, open, onToggle, waitOnly: true } : undefined };
   // forced open until a later draft is done: only then is there a row (Publish, Another point) to carry the toggle. While a pick's draft is thinking,
   // refused or failed there is none, and the list (with that row's Retry) would be unreachable
   const pressAt = all.findIndex((d) => d.id === set.pressDraftId);

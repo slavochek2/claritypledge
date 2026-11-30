@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import type { ClarifyTopicSet } from '@/app/data/clarify-topics-service';
+import type { ClarifyTopicSet, MoreTopicsResult } from '@/app/data/clarify-topics-service';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
 
 const svc = vi.hoisted(() => ({ getClarifyTopics: vi.fn(), invokeClarifyTopicsMore: vi.fn(), pickClarifyTopic: vi.fn() }));
@@ -1508,6 +1508,523 @@ describe('useClarifyTopics: round 14 races', () => {
   });
 });
 
+describe('useClarifyTopics: readState and pending (fake timers)', () => {
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const mount = async () => {
+    const hook = renderHook(() => useClarifyTopics('root-1', drafts));
+    await advance(0);
+    return hook;
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('readState goes loading to ready on a successful first read', async () => {
+    const read = testPromise<ClarifyTopicSet[]>(() => undefined);
+    svc.getClarifyTopics.mockReturnValueOnce(read);
+    const { result } = renderHook(() => useClarifyTopics('root-1', drafts));
+    expect(result.current.readState).toBe('loading');
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    await advance(TOPICS_READ_DEADLINE_MS);
+    // the unanswered read counts as failed at its deadline, but its automatic retry is due: not reported as failed while the app retries (r64 GLM #1)
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+    expect(result.current.readState).toBe('loading');
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('readState is ready right after a first read that answers', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    const { result } = await mount();
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('loading to failed when the read and its retry fail; failed to ready when readNow succeeds', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const { result } = await mount();
+    expect(result.current.readState, 'the first failure: its retry is due (r64 GLM #1)').toBe('loading');
+    await advance(READ_RETRY_MAX_MS);
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    expect(result.current.readState).toBe('failed');
+    // readNow whose read fails again: loading, then failed once more
+    await act(async () => { result.current.readNow(); });
+    expect(result.current.readState).toBe('failed');
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(3);
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    await act(async () => { result.current.readNow(); });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set?.id).toBe('A');
+  });
+
+  it('pending names the pick while its call runs, and clears on the answer', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    const call = testPromise<{ status: 'busy' }>(() => undefined);
+    svc.pickClarifyTopic.mockReturnValue(call);
+    const { result } = await mount();
+    expect(result.current.pending).toBeNull();
+    await act(async () => { result.current.pick('t1'); });
+    expect(result.current.pending).toEqual({ topicId: 't1' });
+    svc.pickClarifyTopic.mockResolvedValue({ status: 'busy' });
+    await act(async () => { result.current.pick('t2'); }); // refused by the guard: pending still names t1
+    expect(result.current.pending).toEqual({ topicId: 't1' });
+  });
+
+  it('pending clears when a pick answers', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    svc.pickClarifyTopic.mockResolvedValue({ status: 'busy' });
+    const { result } = await mount();
+    await act(async () => { result.current.pick('t1'); });
+    await advance(0);
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('pending clears at the 15 s deadline of a pick that never answers', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    svc.pickClarifyTopic.mockReturnValue(testPromise(() => undefined));
+    const { result } = await mount();
+    await act(async () => { result.current.pick('t1'); });
+    await advance(TOPIC_ACTION_DEADLINE_MS - 1);
+    expect(result.current.pending).toEqual({ topicId: 't1' });
+    await advance(1);
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('retry: pending names the draft, clears on the answer and on the deadline', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    let answer: (v: { status: 'busy' }) => void = () => undefined;
+    h.retryClarify.mockReturnValueOnce(testPromise<{ status: 'busy' }>((ok) => { answer = ok; }));
+    const { result } = await mount();
+    await act(async () => { result.current.retry('d1'); });
+    expect(result.current.pending, 'set while the call is open').toEqual({ draftId: 'd1' });
+    await act(async () => { answer({ status: 'busy' }); });
+    await advance(0);
+    expect(result.current.pending).toBeNull();
+    h.retryClarify.mockReturnValue(testPromise(() => undefined));
+    await act(async () => { result.current.retry('d2'); });
+    expect(result.current.pending).toEqual({ draftId: 'd2' });
+    await advance(TOPIC_ACTION_DEADLINE_MS);
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('pending clears when a pick or a retry rejects (the third way the guard is released) (r62 GLM #6)', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    svc.pickClarifyTopic.mockRejectedValue(new Error('network'));
+    h.retryClarify.mockRejectedValue(new Error('network'));
+    const { result } = await mount();
+    await act(async () => { result.current.pick('t1'); });
+    await advance(0);
+    expect(result.current.pending).toBeNull();
+    await act(async () => { result.current.retry('d1'); });
+    await advance(0);
+    expect(result.current.pending).toBeNull();
+    expect(h.toastError).toHaveBeenCalledTimes(2);
+  });
+
+  it('readNow shows loading while its read is out, and a failed readNow read schedules no retry of its own (r62: Codex #3, Gemini #3, GLM #5)', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const { result } = await mount();
+    await advance(READ_RETRY_MAX_MS); // the first failure's one retry
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    let fail: (e: Error) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((_ok, no) => { fail = no; }));
+    let made = false;
+    await act(async () => { made = result.current.readNow(); });
+    expect(made).toBe(true);
+    expect(result.current.readState).toBe('loading');
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(3);
+    await act(async () => { fail(new Error('network')); });
+    expect(result.current.readState).toBe('failed');
+    await advance(READ_RETRY_MAX_MS * 2);
+    expect(svc.getClarifyTopics, 'one read per tap: no automatic retry after a failed readNow read').toHaveBeenCalledTimes(3);
+  });
+
+  it('an earlier automatic retry that fails while the tap\'s read is out does not report the tap failed (r62: Codex #2, Gemini #2, GLM #2)', async () => {
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network'));
+    let failRetry: (e: Error) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((_ok, no) => { failRetry = no; }));
+    const { result } = await mount();
+    expect(result.current.readState, 'its retry is due (r64 GLM #1)').toBe('loading');
+    await advance(READ_RETRY_MAX_MS); // the automatic retry is now out, unanswered
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    let answer: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answer = ok; }));
+    await act(async () => { result.current.readNow(); });
+    expect(result.current.readState).toBe('loading');
+    await act(async () => { failRetry(new Error('network')); });
+    expect(result.current.readState, 'the older read\'s failure is not the tap\'s').toBe('loading');
+    await act(async () => { answer([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('control: without a tap, the automatic retry\'s failure is reported as failed', async () => {
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network'));
+    let failRetry: (e: Error) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((_ok, no) => { failRetry = no; }));
+    const { result } = await mount();
+    await advance(READ_RETRY_MAX_MS);
+    await act(async () => { failRetry(new Error('network')); });
+    expect(result.current.readState).toBe('failed');
+  });
+
+  it('a newer read failing while the tap\'s own read is out does not report the tap failed; the tap\'s answer does (r63 Gemini #4)', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('failed');
+    let answer: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answer = ok; }));
+    await act(async () => { result.current.readNow(); });
+    const calls = svc.getClarifyTopics.mock.calls.length;
+    rerender({ d: changed }); // the drafts change: a newer read, which fails at once
+    await advance(0);
+    expect(svc.getClarifyTopics.mock.calls.length, 'control: the newer read was made').toBe(calls + 1);
+    expect(result.current.readState).toBe('loading');
+    await act(async () => { answer([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    // rule since r68: the tap's read was issued before the drafts changed, so its answer is shown but is not current; the newer read's retry decides
+    expect(result.current.set?.id).toBe('A');
+    expect(result.current.readState).toBe('loading');
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('B', '2026-11-10T11:00:00Z')]);
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('during the first load, a newer read failing while the first read is out leaves readState loading; the first read\'s answer makes it ready (r64 Gemini #2)', async () => {
+    let answer: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answer = ok; }));
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network'));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    rerender({ d: changed });
+    await advance(0);
+    expect(svc.getClarifyTopics, 'control: the newer read was made and failed').toHaveBeenCalledTimes(2);
+    expect(result.current.readState).toBe('loading');
+    await act(async () => { answer([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    // rule since r68: the first read was issued before the drafts changed, so its answer is shown but is not current; the newer read's retry decides
+    expect(result.current.set?.id).toBe('A');
+    expect(result.current.readState).toBe('loading');
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('B', '2026-11-10T11:00:00Z')]);
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('control: once every read of the visit has failed, readState is failed', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((_ok, no) => { fail = no; }));
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network'));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    rerender({ d: changed });
+    await advance(0);
+    expect(result.current.readState).toBe('loading');
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    await act(async () => { fail(new Error('network')); });
+    expect(result.current.readState, 'both reads failed, and each one\'s retry is due').toBe('loading');
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('failed');
+  });
+
+  it('a read for a change of the drafts made while failed shows loading, so a tap waits for it instead of asking for another (r65 Gemini #2)', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('failed');
+    let answer: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answer = ok; }));
+    rerender({ d: changed });
+    expect(result.current.readState).toBe('loading');
+    await act(async () => { answer([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('a retry due when the tab is hidden is made when the tab is shown, and settles the state (r65 Gemini #1)', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const { result } = await mount();
+    expect(result.current.readState).toBe('loading');
+    visibility = 'hidden';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(READ_RETRY_MAX_MS); // the retry's timer fires while hidden: no read
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(1);
+    expect(result.current.readState).toBe('loading');
+    visibility = 'visible';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(0);
+    expect(svc.getClarifyTopics, 'the read when shown').toHaveBeenCalledTimes(2);
+    await advance(READ_RETRY_MAX_MS);
+    expect(svc.getClarifyTopics, 'and its one retry').toHaveBeenCalledTimes(3);
+    expect(result.current.readState).toBe('failed');
+  });
+
+  it('an empty answer is not the last word while a later read is out: the state is loading until that read answers (r66 Codex #1)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([]); // read while the first draft is still running
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set).toBeNull();
+    let answer: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answer = ok; }));
+    rerender({ d: changed }); // the draft finished: its refresh is out
+    expect(result.current.readState, 'a tap now waits').toBe('loading');
+    await act(async () => { answer([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set?.id).toBe('A');
+  });
+
+  it('an older read answering while a newer one is out keeps the state loading; the newer answer then makes it ready (r67 Codex #1)', async () => {
+    let first: (v: ClarifyTopicSet[]) => void = () => undefined;
+    let second: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { first = ok; }));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { second = ok; }));
+    rerender({ d: changed });
+    await act(async () => { first([]); }); // the older read: empty, from before the press finished
+    expect(result.current.readState, 'a waiting tap is not released by the older answer').toBe('loading');
+    await act(async () => { second([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set?.id).toBe('A');
+  });
+
+  it('a newer read answering empty, then an older one settling after it, is ready, not failed (r67 Codex #1, control)', async () => {
+    let first: (v: ClarifyTopicSet[]) => void = () => undefined;
+    let second: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { first = ok; }));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { second = ok; }));
+    rerender({ d: changed });
+    await act(async () => { second([]); });
+    expect(result.current.readState, 'the newest read answered: current, whatever older read is still out (rule since r68)').toBe('ready');
+    await act(async () => { first([mkSet('OLD', '2026-11-10T09:00:00Z')]); });
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set).toBeNull();
+  });
+
+  it('a retry dropped because a newer read answered leaves the state ready, never stuck loading (r68 Codex #1)', async () => {
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network')); // read A: fails, its retry is due
+    let answerB: (v: ClarifyTopicSet[]) => void = () => undefined;
+    const d1 = [{ id: 'x', state: 'running' }] as unknown as ClarifyDraft[];
+    const d2 = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answerB = ok; }));
+    rerender({ d: d1 }); // read B: out
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('C', '2026-11-10T11:00:00Z')]);
+    rerender({ d: d2 }); // read C: answers
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    await act(async () => { answerB([]); }); // B settles after C: refused as older
+    await advance(READ_RETRY_MAX_MS); // A's retry comes due and is dropped
+    expect(svc.getClarifyTopics, 'control: A\'s retry was not made').toHaveBeenCalledTimes(3);
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set?.id).toBe('C');
+  });
+
+  it('a read issued before the latest change does not hold the state loading once every newer read has failed (r69 Codex #2)', async () => {
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>(() => undefined)); // read A: never answers
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    rerender({ d: changed }); // read B: fails, and its retry fails
+    await advance(0);
+    await advance(READ_RETRY_MAX_MS);
+    expect(svc.getClarifyTopics, 'control: B and its retry were made; A is still out').toHaveBeenCalledTimes(3);
+    expect(result.current.readState).toBe('failed');
+  });
+
+  it('a failed read\'s retry, once the drafts changed, is not made and does not hold the state loading: one retry per change (r70 Gemini #1)', async () => {
+    const rnd = vi.spyOn(Math, 'random').mockReturnValueOnce(0.99).mockReturnValueOnce(0); // read A's retry late, read B's early
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0); // read A fails: its retry is due
+    rerender({ d: changed });
+    await advance(0); // read B fails: its retry is due
+    await advance(READ_RETRY_MS + 100); // B's retry is made and fails; A's is still due
+    expect(svc.getClarifyTopics, 'control: A, B and B\'s retry were made').toHaveBeenCalledTimes(3);
+    expect(result.current.readState, 'A\'s retry cannot make the answer current').toBe('failed');
+    await advance(READ_RETRY_MAX_MS);
+    expect(svc.getClarifyTopics, 'A\'s retry was dropped').toHaveBeenCalledTimes(3);
+    rnd.mockRestore();
+  });
+
+  it('a "Show 5 more" that added topics makes the shown answer out of date: its read failing is failed, not ready (r70 Codex #1)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('A', '2026-11-10T10:00:00Z')]);
+    const { result } = renderHook(() => useClarifyTopics('root-1', drafts));
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    svc.invokeClarifyTopicsMore.mockResolvedValueOnce('done');
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    await act(async () => { result.current.showMore(); });
+    await advance(0);
+    expect(svc.invokeClarifyTopicsMore, 'control: the call was made').toHaveBeenCalledTimes(1);
+    expect(result.current.readState).toBe('failed');
+    expect(result.current.set?.id).toBe('A');
+  });
+
+  it('a change owed while hidden is not undone when a pending "Show 5 more" read answers with a newer set (r73 owe clears the Show 5 more record)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('A', '2026-11-10T10:00:00Z')]);
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    let answerMore: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answerMore = ok; }));
+    svc.invokeClarifyTopicsMore.mockResolvedValueOnce('done');
+    await act(async () => { result.current.showMore(); });
+    await advance(0); // the read after the answer is out, for set A
+    visibility = 'hidden';
+    rerender({ d: [{ id: 'd2', state: 'done' }] as unknown as ClarifyDraft[] }); // a change while hidden: owed
+    await act(async () => { answerMore([mkSet('A', '2026-11-10T10:00:00Z'), mkSet('B', '2026-11-10T12:00:00Z')]); });
+    await advance(0);
+    expect(result.current.set?.id, 'control: the newer set is shown').toBe('B');
+    expect(result.current.readState, 'that read predates the change owed while hidden').toBe('loading');
+  });
+
+  it('a render with newer drafts says loading before the effect issues their read, so a waiting tap never acts on the older answer (r70 Codex #2)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([]);
+    const seen: string[] = [];
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => { const r = useClarifyTopics('root-1', d); seen.push(r.readState); return r; }, { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>(() => undefined));
+    seen.length = 0;
+    rerender({ d: changed });
+    expect(seen[0], 'the first render with the newer drafts').toBe('loading');
+  });
+
+  it('a drafts change while the tab is hidden keeps the state loading, even when an older read answers meanwhile; the read made when shown decides (r71 Codex #2, Gemini #2)', async () => {
+    let older: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { older = ok; }));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    visibility = 'hidden';
+    rerender({ d: changed });
+    await act(async () => { older([mkSet('OLD', '2026-11-10T09:00:00Z')]); });
+    expect(svc.getClarifyTopics, 'control: no read while hidden').toHaveBeenCalledTimes(1);
+    expect(result.current.set?.id).toBe('OLD');
+    expect(result.current.readState, 'the older answer predates the change missed while hidden').toBe('loading');
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('NEW', '2026-11-10T11:00:00Z')]);
+    visibility = 'visible';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(0);
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+    expect(result.current.readState).toBe('ready');
+    expect(result.current.set?.id).toBe('NEW');
+  });
+
+  it('a later read that fails after an EMPTY answer is failed, so a tap gets the toast and starts no Mirror run (r67 Gemini #1)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([]); // read while the first draft is still running
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    rerender({ d: changed });
+    expect(result.current.readState).toBe('loading');
+    await advance(0);
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('failed');
+  });
+
+  it('a later read that fails after a non-empty answer is failed too, with that answer still shown (r66 Codex #1; rule changed in r68)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('A', '2026-11-10T10:00:00Z')]);
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    rerender({ d: changed });
+    expect(result.current.readState).toBe('loading');
+    await advance(0);
+    await advance(READ_RETRY_MAX_MS);
+    expect(result.current.readState).toBe('failed');
+    expect(result.current.set?.id).toBe('A');
+  });
+
+  it('a later read for a change that fails after an answer is failed: the answer stays shown but is not acted on (r64 GLM #4; rule changed in r68)', async () => {
+    svc.getClarifyTopics.mockResolvedValueOnce([mkSet('A', '2026-11-10T10:00:00Z')]);
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const changed = [{ id: 'x', state: 'done' }] as unknown as ClarifyDraft[];
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    rerender({ d: changed });
+    await advance(READ_RETRY_MAX_MS);
+    expect(svc.getClarifyTopics, 'control: the later read and its retry were made').toHaveBeenCalledTimes(3);
+    expect(result.current.readState).toBe('failed');
+    expect(result.current.set?.id).toBe('A');
+  });
+
+  it('a tap\'s read that fails after another read answered while it was out asks for no read when the tab is next shown (r64 Codex #1)', async () => {
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('network'));
+    let answerRetry: (v: ClarifyTopicSet[]) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((ok) => { answerRetry = ok; }));
+    const { result } = await mount();
+    await advance(READ_RETRY_MAX_MS); // the automatic retry is out
+    let failTap: (e: Error) => void = () => undefined;
+    svc.getClarifyTopics.mockReturnValueOnce(testPromise<ClarifyTopicSet[]>((_ok, no) => { failTap = no; }));
+    await act(async () => { result.current.readNow(); });
+    await act(async () => { answerRetry([mkSet('A', '2026-11-10T10:00:00Z')]); });
+    await act(async () => { failTap(new Error('network')); });
+    expect(result.current.readState).toBe('ready');
+    const calls = svc.getClarifyTopics.mock.calls.length;
+    visibility = 'hidden';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    visibility = 'visible';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(READ_RETRY_MAX_MS * 2);
+    expect(svc.getClarifyTopics, 'no read for the tab being shown').toHaveBeenCalledTimes(calls);
+  });
+
+  it('control: a tap\'s read that fails with nothing answered meanwhile still asks for one read when the tab is next shown', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const { result } = await mount();
+    await advance(READ_RETRY_MAX_MS);
+    await act(async () => { result.current.readNow(); });
+    await advance(0);
+    const calls = svc.getClarifyTopics.mock.calls.length;
+    visibility = 'hidden';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    visibility = 'visible';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(calls + 1);
+  });
+
+  it('a thread switch resets readState to loading and clears pending (r63 Gemini #3)', async () => {
+    svc.getClarifyTopics.mockResolvedValue([mkSet('A', '2026-11-10T10:00:00Z')]);
+    svc.pickClarifyTopic.mockReturnValue(testPromise(() => undefined));
+    const { result, rerender } = renderHook(({ r }) => useClarifyTopics(r, drafts), { initialProps: { r: 'root-1' } });
+    await advance(0);
+    await act(async () => { result.current.pick('t1'); });
+    expect(result.current.pending).toEqual({ topicId: 't1' });
+    svc.getClarifyTopics.mockReturnValue(testPromise(() => undefined));
+    rerender({ r: 'root-2' });
+    expect(result.current.readState).toBe('loading');
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('readNow in a hidden tab makes no read and returns false, and readState stays failed', async () => {
+    svc.getClarifyTopics.mockRejectedValue(new Error('network'));
+    const { result } = await mount();
+    await advance(READ_RETRY_MAX_MS);
+    visibility = 'hidden';
+    let made = true;
+    await act(async () => { made = result.current.readNow(); });
+    expect(made).toBe(false);
+    expect(result.current.readState).toBe('failed');
+    expect(svc.getClarifyTopics).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('useClarifyTopics: no action hangs (fake timers)', () => {
   const idle = (): ClarifyTopicSet => mkSet('A', '2026-11-10T10:00:00Z');
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -1567,6 +2084,206 @@ describe('useClarifyTopics: no action hangs (fake timers)', () => {
     await act(async () => { hook.result.current.showMore(); });
     await advance(0);
     expect(h.toastError, 'control: the same failure in the same visit toasts').toHaveBeenCalledTimes(1);
+  });
+
+  it('a late "Show 5 more" answer makes the shown answer out of date: its read failing is failed, not ready (r71 Codex #1, Gemini #3)', async () => {
+    const more = deferred<MoreTopicsResult>();
+    svc.invokeClarifyTopicsMore.mockReturnValue(more);
+    const { result } = await hookFor();
+    await act(async () => { result.current.showMore(); });
+    await advance(SHOW_MORE_DEADLINE_MS); // the call times out; the tap's own read answers the old set
+    expect(result.current.readState, 'control: the old set is current until the late answer').toBe('ready');
+    const before = svc.getClarifyTopics.mock.calls.length;
+    svc.getClarifyTopics.mockRejectedValue(new Error('offline'));
+    await act(async () => { more.resolve('done'); });
+    await advance(0);
+    expect(svc.getClarifyTopics, 'control: the late answer read once').toHaveBeenCalledTimes(before + 1);
+    expect(result.current.readState).toBe('failed');
+  });
+
+  it('a late "Show 5 more" answer for an older set leaves a newer press\'s set current when its read fails (r72 Codex #1)', async () => {
+    const more = deferred<MoreTopicsResult>();
+    svc.invokeClarifyTopicsMore.mockReturnValue(more);
+    svc.getClarifyTopics.mockResolvedValue([idle()]);
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    await act(async () => { result.current.showMore(); });
+    await advance(SHOW_MORE_DEADLINE_MS); // the call on set A times out
+    svc.getClarifyTopics.mockResolvedValue([idle(), mkSet('B', '2026-11-10T12:00:00Z')]);
+    rerender({ d: [{ id: 'd2', state: 'done' }] as unknown as ClarifyDraft[] }); // a newer press: set B
+    await advance(0);
+    expect(result.current.set?.id).toBe('B');
+    expect(result.current.readState).toBe('ready');
+    const before = svc.getClarifyTopics.mock.calls.length;
+    svc.getClarifyTopics.mockRejectedValue(new Error('offline'));
+    await act(async () => { more.resolve('done'); }); // A's late answer cannot change B
+    await advance(0);
+    expect(svc.getClarifyTopics, 'control: the late answer read once').toHaveBeenCalledTimes(before + 1);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('a late "Show 5 more" answer for an older set, read while a newer press\'s read is still out, does not leave that newer set stale (r73 Codex #1)', async () => {
+    const more = deferred<MoreTopicsResult>();
+    svc.invokeClarifyTopicsMore.mockReturnValue(more);
+    svc.getClarifyTopics.mockResolvedValue([idle()]);
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    await act(async () => { result.current.showMore(); });
+    await advance(SHOW_MORE_DEADLINE_MS); // the call on set A times out
+    const pressRead = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(pressRead);
+    rerender({ d: [{ id: 'd2', state: 'done' }] as unknown as ClarifyDraft[] }); // a newer press: its read is out
+    await advance(0);
+    const lateRead = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(lateRead);
+    await act(async () => { more.resolve('done'); }); // A's late answer reads while A is still shown
+    await advance(0);
+    expect(result.current.readState, 'control: waiting for a read').toBe('loading');
+    await act(async () => { pressRead.resolve([idle(), mkSet('B', '2026-11-10T12:00:00Z')]); });
+    await advance(0);
+    expect(result.current.set?.id).toBe('B');
+    svc.getClarifyTopics.mockRejectedValue(new Error('offline'));
+    await act(async () => { lateRead.reject(new Error('offline')); });
+    await advance(READ_RETRY_MAX_MS + TOPICS_READ_DEADLINE_MS);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  const pressed = [{ id: 'd2', state: 'done' }] as unknown as ClarifyDraft[];
+  const setB = () => mkSet('B', '2026-11-10T12:00:00Z');
+  const withDrafts = async () => {
+    svc.getClarifyTopics.mockResolvedValue([idle()]);
+    const hook = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    return hook;
+  };
+  const timeOutMore = async (r: { current: ReturnType<typeof useClarifyTopics> }) => {
+    const more = deferred<MoreTopicsResult>();
+    svc.invokeClarifyTopicsMore.mockReturnValueOnce(more);
+    await act(async () => { r.current.showMore(); });
+    await advance(SHOW_MORE_DEADLINE_MS);
+    return { more }; // wrapped: an async function returning a promise would wait for it
+  };
+
+  it('a late "Show 5 more" answer for an older set, missed while hidden, does not leave a newer press\'s set stale (r74 Codex #1, Gemini #2)', async () => {
+    const { result, rerender } = await withDrafts();
+    const { more } = await timeOutMore(result);
+    const pressRead = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(pressRead);
+    rerender({ d: pressed });
+    await advance(0);
+    visibility = 'hidden';
+    const before = svc.getClarifyTopics.mock.calls.length;
+    await act(async () => { more.resolve('done'); }); // missed while hidden
+    await advance(0);
+    expect(svc.getClarifyTopics, 'control: no read while hidden').toHaveBeenCalledTimes(before);
+    await act(async () => { pressRead.resolve([idle(), setB()]); });
+    await advance(0);
+    expect(result.current.set?.id).toBe('B');
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('the read made when the tab is shown keeps a hidden "Show 5 more" miss scoped to its set: a newer press\'s set answering after it is current (r74)', async () => {
+    const { result, rerender } = await withDrafts();
+    const { more } = await timeOutMore(result);
+    const pressRead = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(pressRead);
+    rerender({ d: pressed });
+    await advance(0);
+    visibility = 'hidden';
+    await act(async () => { more.resolve('done'); }); // missed while hidden
+    await advance(0);
+    const shownRead = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(shownRead);
+    visibility = 'visible';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(0);
+    await act(async () => { pressRead.resolve([idle(), setB()]); });
+    await advance(0);
+    expect(result.current.set?.id).toBe('B');
+    svc.getClarifyTopics.mockRejectedValue(new Error('offline'));
+    await act(async () => { shownRead.reject(new Error('offline')); });
+    await advance(READ_RETRY_MAX_MS + TOPICS_READ_DEADLINE_MS);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('two "Show 5 more" changes for the same set keep the change they first replaced, so a newer press\'s set is current once shown (r74 Gemini #1)', async () => {
+    const { result, rerender } = await withDrafts();
+    const { more: first } = await timeOutMore(result);
+    const second = deferred<MoreTopicsResult>();
+    svc.invokeClarifyTopicsMore.mockReturnValueOnce(second);
+    await act(async () => { result.current.showMore(); });
+    await advance(0);
+    const pressRead = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(pressRead);
+    rerender({ d: pressed });
+    await advance(0);
+    const r3 = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(r3);
+    await act(async () => { second.resolve('done'); });
+    await advance(0);
+    const r4 = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(r4);
+    await act(async () => { first.resolve('done'); }); // late
+    await advance(0);
+    await act(async () => { pressRead.resolve([idle(), setB()]); });
+    await advance(0);
+    expect(result.current.set?.id).toBe('B');
+    svc.getClarifyTopics.mockRejectedValue(new Error('offline'));
+    await act(async () => { r3.reject(new Error('offline')); r4.reject(new Error('offline')); });
+    await advance(READ_RETRY_MAX_MS + TOPICS_READ_DEADLINE_MS);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('a retry due while the tab is hidden is still to come: an older empty answer arriving meanwhile leaves the state loading (r74 Codex #2)', async () => {
+    const older = deferred<ClarifyTopicSet[]>();
+    svc.getClarifyTopics.mockReturnValueOnce(older);
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    svc.getClarifyTopics.mockRejectedValueOnce(new Error('offline')); // the change's read fails: its retry is scheduled
+    rerender({ d: pressed });
+    await advance(0);
+    visibility = 'hidden';
+    await advance(READ_RETRY_MAX_MS); // the retry comes due while hidden and is not made
+    const before = svc.getClarifyTopics.mock.calls.length;
+    await act(async () => { older.resolve([]); });
+    await advance(0);
+    expect(svc.getClarifyTopics, 'control: no read while hidden').toHaveBeenCalledTimes(before);
+    expect(result.current.readState, 'the read made when the tab is shown is still to come').toBe('loading');
+  });
+
+  it('a missed retry of a read that changed nothing is read when the tab is shown without making the shown set stale (r73 Gemini #2, Codex #2)', async () => {
+    const more = deferred<MoreTopicsResult>();
+    svc.invokeClarifyTopicsMore.mockReturnValue(more);
+    svc.getClarifyTopics.mockResolvedValue([idle()]);
+    const { result, rerender } = renderHook(({ d }) => useClarifyTopics('root-1', d), { initialProps: { d: drafts as ClarifyDraft[] } });
+    await advance(0);
+    await act(async () => { result.current.showMore(); });
+    await advance(SHOW_MORE_DEADLINE_MS);
+    svc.getClarifyTopics.mockResolvedValue([idle(), mkSet('B', '2026-11-10T12:00:00Z')]);
+    rerender({ d: [{ id: 'd2', state: 'done' }] as unknown as ClarifyDraft[] });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    visibility = 'hidden';
+    await act(async () => { more.resolve('done'); }); // A's late answer: its read is missed while hidden
+    await advance(0);
+    const before = svc.getClarifyTopics.mock.calls.length;
+    svc.getClarifyTopics.mockRejectedValue(new Error('offline'));
+    visibility = 'visible';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await advance(READ_RETRY_MAX_MS + TOPICS_READ_DEADLINE_MS);
+    expect(svc.getClarifyTopics, 'control: the missed read is made when shown').toHaveBeenCalledTimes(before + 2);
+    expect(result.current.readState).toBe('ready');
+  });
+
+  it('a change of thread says loading in its first render, before the reset effect runs, even with the same drafts (r72 Gemini #3)', async () => {
+    svc.getClarifyTopics.mockResolvedValue([idle()]);
+    const seen: string[] = [];
+    const { result, rerender } = renderHook(({ r }) => { const c = useClarifyTopics(r, drafts); seen.push(c.readState); return c; }, { initialProps: { r: 'root-1' } });
+    await advance(0);
+    expect(result.current.readState).toBe('ready');
+    seen.length = 0;
+    rerender({ r: 'root-2' });
+    expect(seen[0], 'the first render of the new thread').toBe('loading');
   });
 
   it('a timed-out "Show 5 more" whose read fails runs the guessed pair: exactly 2 more reads, then none', async () => {

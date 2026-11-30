@@ -3,7 +3,7 @@
  * Obviously fake data only. Renders the real ClarifyDraftsView (no network).
  * ?phase=loading | thinking | draft | draft-cited | refused | failed | capped | load-failed | two-drafts | refined
  *   | topics | topics-long | topics-drafted | topics-partial | topics-working | topics-no-more | topics-capped | topics-cap-reached | topics-rows
- *   | topics-refused-press | topics-refused-pick
+ *   | topics-refused-press | topics-refused-pick | topics-loading | topics-starting
  * The topics-* phases are a finished press whose "Another point" opens the topic list; the list starts closed, tap Another point to open it.
  * topics-refused-press is the exception: a refused press with 2+ topics shows its list open, with no toggle.
  * topics-refused-pick is that refused press after a pick: a later draft is queued, so the list stays open with no toggle.
@@ -27,8 +27,8 @@ const topicSet = (over: Partial<ClarifyTopicSet> = {}): ClarifyTopicSet => ({
   id: 'set-id-1', pressDraftId: 'draft-id-1', scope: 'chat', createdAt: '2026-01-01T00:00:00Z', partialMinutes: null, partialMessages: null, moreRuns: 0, moreState: 'idle',
   topics: [topic(1), topic(2), topic(3)], ...over,
 });
-const control = (set: ClarifyTopicSet, over: Partial<ClarifyTopicsControl> = {}): ClarifyTopicsControl => ({
-  set, loaded: true, pick: noop, retry: noop, showMore: noop, more: 'idle', moreResult: null, ...over,
+const control = (set: ClarifyTopicSet | null, over: Partial<ClarifyTopicsControl> = {}): ClarifyTopicsControl => ({
+  set, loaded: true, readState: 'ready', readNow: () => true, pending: null, pick: noop, retry: noop, showMore: noop, more: 'idle', moreResult: null, ...over,
 });
 const LONG_LABEL = `${'Example long topic label (fake data) '.concat('word '.repeat(20)).slice(0, 79)}.`; // exactly 80 characters
 const LONG_QUOTE = `Example quote (fake data) ${'lorem ipsum '.repeat(30)}`.slice(0, 299).concat('.'); // 300 characters
@@ -67,6 +67,10 @@ const PHASES: Record<string, { drafts: ClarifyDraft[]; loaded?: boolean; failed?
     drafts: [DONE],
     topics: control(topicSet({ scope: 'recording', partialMinutes: 45, topics: [topic(1, { anchorMinute: 12 }), topic(2, { anchorMinute: 31 }), topic(3, { anchorMinute: 44 })] })),
   },
+  // the topic read has not answered: tapping Another point shows "Loading…"
+  'topics-loading': { drafts: [DONE], topics: control(null, { loaded: false, readState: 'loading' }) },
+  // a tapped row says it is starting (the list starts closed; tap Another point to open it)
+  'topics-starting': { drafts: [DONE], topics: control(topicSet(), { pending: { topicId: 'topic-id-1' } }) },
   'topics-working': { drafts: [DONE], topics: control(topicSet(), { more: 'loading' }) },
   'topics-no-more': { drafts: [DONE], topics: control(topicSet({ moreState: 'exhausted' })) },
   'topics-capped': { drafts: [DONE], topics: control(topicSet(), { moreResult: 'capped' }) },

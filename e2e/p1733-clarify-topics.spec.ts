@@ -249,4 +249,44 @@ test.describe('P1733: the topic list on a recording Clarify', () => {
     await expect(page.getByTestId('clarify-topics-no-more')).toContainText('No more topics found.', { timeout: 30_000 });
     await expect(page.getByTestId('clarify-topics-more')).toHaveCount(0);
   });
+
+  test('a tap before the topics have loaded shows "Loading…" on one line with Publish at 320 and 375 px, then opens the list (r66 Codex #3)', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => { release = r; });
+    const hold = async (route: Route) => { await held; await route.continue(); };
+    await page.route('**/rest/v1/rpc/get_clarify_topics', hold);
+    try {
+      await page.setViewportSize({ width: 320, height: 900 }); // tapped at the narrowest width, so the phone's own entry point is exercised (r73 Codex #3)
+      await page.goto(url());
+      const toggle = anotherPoint(page);
+      await expect(toggle).toBeVisible({ timeout: 30_000 });
+      // the wait lasts while the read is held. A bounded click fails with its call log instead of running out the test's 3 minutes (the first try
+      // of this test did)
+      await toggle.click({ timeout: 15_000 });
+      await expect(toggle).toContainText('Loading…');
+      // the Publish beside it: the pick test made a newer draft, so the row's Publish is that draft's, not the press draft's (r67 Codex #3)
+      const publish = toggle.locator('xpath=..').locator('[data-testid^="clarify-publish-"]');
+      await expect(publish).toHaveCount(1);
+      for (const width of [320, 375]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect.soft(await page.evaluate(() => window.innerWidth), 'control: the resize took effect').toBe(width);
+        await expect(toggle, `still waiting at ${width}px`).toContainText('Loading…');
+        const a = await toggle.boundingBox();
+        const p = await publish.boundingBox();
+        expect.soft(a && p, `both buttons drawn at ${width}px`).toBeTruthy();
+        if (!a || !p) continue;
+        expect.soft(Math.abs((a.y + a.height / 2) - (p.y + p.height / 2)), `one line at ${width}px`).toBeLessThan(2);
+        expect.soft(p.x, `Publish right of Loading… at ${width}px`).toBeGreaterThanOrEqual(a.x + a.width);
+        expect.soft(p.x + p.width, `Publish inside the viewport at ${width}px`).toBeLessThanOrEqual(width);
+        expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at ${width}px`).toBeLessThanOrEqual(width);
+      }
+      release();
+      await expect(page.getByTestId('clarify-topic-list'), 'the held tap opens the list once the topics come').toBeVisible({ timeout: 30_000 });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      release();
+      await page.unroute('**/rest/v1/rpc/get_clarify_topics', hold);
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
+  });
 });

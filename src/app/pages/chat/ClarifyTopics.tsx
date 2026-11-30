@@ -4,12 +4,12 @@
  * text: drawn as plain React text only.
  */
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { ClarifyTopic, ClarifyTopicSet } from '@/app/data/clarify-topics-service';
 import { MirrorThinking } from './MirrorReplyState';
 import {
-  CAPPED_TEXT, CLARIFY_WAITING_TEXT, FAILED_TEXT, NO_MORE_TOPICS_TEXT, RETRY_LABEL, SHOW_MORE_LABEL, TOPICS_HEADING, TOPIC_DRAFTED_TEXT, TOPIC_OPEN_LABEL, TOPIC_REFUSED_TEXT,
+  CAPPED_TEXT, CLARIFY_WAITING_TEXT, FAILED_TEXT, NO_MORE_TOPICS_TEXT, RETRY_LABEL, SHOW_MORE_LABEL, TOPICS_HEADING, TOPIC_DRAFTED_TEXT, TOPIC_OPEN_LABEL, TOPIC_REFUSED_TEXT, TOPIC_STARTING_TEXT,
   partialMessagesText, partialMinutesText,
 } from './clarify-copy';
 import { anchorLine, listId, otherTopics, rowStatus } from './clarify-topics-model';
@@ -30,27 +30,47 @@ function RowText({ topic, scope, muted }: { topic: ClarifyTopic; scope: ClarifyT
   );
 }
 
-function FailLine({ capped, onRetry }: { capped: boolean; onRetry?: () => void }) {
+/** `starting`: the retry's call is out. Retry stays the same button (focus and the row's height hold) and shows a small spinner and "Starting…" inside
+ * it; further taps are ignored by the one-action guard (r62: Codex #4, Gemini #6) */
+function FailLine({ capped, onRetry, starting = false }: { capped: boolean; onRetry?: () => void; starting?: boolean }) {
   return (
     <span role={capped ? 'status' : 'alert'} className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
       <span>{capped ? CAPPED_TEXT : FAILED_TEXT}</span>
       {!capped && onRetry && (
-        <Button type="button" variant="ghost" className="h-11 min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={onRetry} data-testid="clarify-topic-retry">{RETRY_LABEL}</Button>
+        <Button type="button" variant="ghost" className="h-11 min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={onRetry} data-testid="clarify-topic-retry" aria-busy={starting || undefined}>
+          {starting ? <><Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />{TOPIC_STARTING_TEXT}</> : RETRY_LABEL}
+        </Button>
       )}
     </span>
   );
+}
+
+/** The row a pick or a retry is starting for, and that draws "Starting…": an idle or failed row. A row whose draft is drafting, done, refused or
+ * capped shows that instead. The list's status line uses the same match, so it never announces what no row shows (r64 Codex #2, r65 Codex #2,
+ * r66 Gemini #3). */
+function isStarting(p: ClarifyTopicsControl['pending'], topic: ClarifyTopic): boolean {
+  const status = rowStatus(topic);
+  if (status !== 'idle' && status !== 'failed') return false;
+  return !!p && (('topicId' in p && p.topicId === topic.id) || ('draftId' in p && !!topic.draftId && p.draftId === topic.draftId));
 }
 
 function TopicRow({ topic, scope, control }: { topic: ClarifyTopic; scope: ClarifyTopicSet['scope']; control: ClarifyTopicsControl }) {
   const status = rowStatus(topic);
   const testId = `clarify-topic-${topic.id}`;
   const draftId = topic.draftId;
+  const starting = isStarting(control.pending, topic);
   if (status === 'idle' || status === 'drafted') {
     const onTap = () => (status === 'idle' || !draftId ? control.pick(topic.id) : scrollToDraftCard(draftId));
     return (
-      <button type="button" className={`${ROW_BASE} hover:bg-muted`} data-testid={testId} data-status={status} onClick={onTap}>
+      <button type="button" className={`${ROW_BASE} hover:bg-muted`} data-testid={testId} data-status={status} onClick={onTap} aria-busy={starting || undefined}>
         <RowText topic={topic} scope={scope} muted={false} />
-        {status === 'drafted' ? (
+        {/* the spinner is written inside the row's own button, so the loading-states guard (P1586) sees it inside a control */}
+        {starting ? (
+          <span className="flex shrink-0 items-center gap-1 pt-0.5 text-xs text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+            <span>{TOPIC_STARTING_TEXT}</span>
+          </span>
+        ) : status === 'drafted' ? (
           <span className="flex shrink-0 items-center gap-1 pt-0.5 text-xs text-blue-700">
             <Check className="h-3.5 w-3.5" aria-hidden />
             <span>{TOPIC_DRAFTED_TEXT}</span>
@@ -64,9 +84,9 @@ function TopicRow({ topic, scope, control }: { topic: ClarifyTopic; scope: Clari
   if (status === 'drafting') line = <span className="shrink-0 pt-0.5 text-xs text-muted-foreground">{CLARIFY_WAITING_TEXT}</span>;
   else if (status === 'refused') line = <span className="text-xs text-muted-foreground">{TOPIC_REFUSED_TEXT}</span>;
   else if (status === 'capped') line = <FailLine capped />;
-  else line = <FailLine capped={false} onRetry={draftId ? () => control.retry(draftId) : undefined} />;
+  else line = <FailLine capped={false} onRetry={draftId ? () => control.retry(draftId) : undefined} starting={starting} />;
   return (
-    <div className={`${ROW_BASE} flex-col items-stretch gap-0.5`} data-testid={testId} data-status={status} aria-busy={status === 'drafting' || undefined}>
+    <div className={`${ROW_BASE} flex-col items-stretch gap-0.5`} data-testid={testId} data-status={status} aria-busy={status === 'drafting' || starting || undefined}>
       <RowText topic={topic} scope={scope} muted={status === 'refused'} />
       <div className="min-w-0">{line}</div>
     </div>
@@ -110,6 +130,8 @@ export function TopicList({ set, control, name, forced = false }: { set: Clarify
           {otherTopics(set).map((t) => <TopicRow key={t.id} topic={t} scope={set.scope} control={control} />)}
         </div>
         <div className="border-t border-border"><Footer set={set} control={control} name={name} forced={forced} /></div>
+        {/* a tapped row's "Starting…" is announced; aria-busy on the row is not (r63 GLM #2) */}
+        <span className="sr-only" role="status" data-testid="clarify-topics-status">{otherTopics(set).some((t) => isStarting(control.pending, t)) ? TOPIC_STARTING_TEXT : ''}</span>
       </div>
     </div>
   );
