@@ -41,6 +41,9 @@ export function useBackoffPoll(
   // why the chain is not running while enabled: the tab was hidden when a read was due, or too many reads failed. Either way a show reads once.
   const waiting = useRef<'hidden' | 'failed' | null>(null);
   const now = useRef(false); // a show armed a read at once; true until that read starts
+  // the read a show owes was owed by a stopped poll: until a read actually starts (or one works elsewhere), dropping it stops the poll
+  // again, whatever the threshold now says
+  const afterStop = useRef(false);
   // the running chain's own scheduling, so a show or a recovery reschedules it directly instead of through a React restart (whose cleanup
   // could land after its timer had already fired). null while the poll is off.
   const chain = useRef<{ show: () => void; resume: () => void; recovered: () => void } | null>(null);
@@ -51,6 +54,7 @@ export function useBackoffPoll(
     failures.current = 0;
     waiting.current = null;
     now.current = false;
+    afterStop.current = false;
   }, [read]);
 
   useEffect(() => {
@@ -59,9 +63,11 @@ export function useBackoffPoll(
       failures.current = 0;
       waiting.current = null;
       now.current = false;
+      afterStop.current = false;
       return;
     }
-    const wasStopped = waiting.current === 'failed'; // a restart (new options) keeps a stop, whatever the new threshold
+    // a restart (new options) keeps a stop, whatever the new threshold, including a stop whose show read is still owed
+    const wasStopped = waiting.current === 'failed' || (afterStop.current && !now.current);
     waiting.current = null;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -71,6 +77,7 @@ export function useBackoffPoll(
       timer = null;
       now.current = false;
       if (document.visibilityState === 'hidden') { waiting.current = 'hidden'; return; }
+      afterStop.current = false; // the owed read is made now: its own result decides whether the poll stops again
       const request = new AbortController();
       open = request;
       const result = await read(request.signal);
@@ -95,6 +102,7 @@ export function useBackoffPoll(
     };
     const control = {
       show: () => {
+        if (waiting.current === 'failed') afterStop.current = true;
         waiting.current = null;
         now.current = true;
         schedule(0);
@@ -111,7 +119,8 @@ export function useBackoffPoll(
       resume: () => {
         if (waiting.current === 'failed' || (!now.current && waiting.current !== 'hidden')) return;
         now.current = false;
-        if (failures.current >= maxFailures) {
+        if (afterStop.current || failures.current >= maxFailures) {
+          afterStop.current = false;
           // the show read it drops was a stopped poll's: it is stopped again (the caller's read restarts it if it works)
           if (timer) clearTimeout(timer);
           timer = null;
@@ -153,6 +162,7 @@ export function useBackoffPoll(
   const recovered = useCallback(() => {
     if (failures.current === 0 && waiting.current !== 'failed') return; // a healthy poll keeps its rhythm
     failures.current = 0;
+    afterStop.current = false;
     chain.current?.recovered();
   }, []);
 

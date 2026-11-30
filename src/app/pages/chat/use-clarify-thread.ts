@@ -38,6 +38,10 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // Requests are numbered; an answer older than one already applied is dropped, so a slow poll never overwrites a newer read.
   const issued = useRef(0);
   const applied = useRef(0);
+  // an event missed while the tab was hidden, read once on show (see onShown); and that catch-up's own request, cancelled when a newer
+  // catch-up replaces it, the thread changes or the hook unmounts
+  const missed = useRef(false);
+  const catchUp = useRef<AbortController | null>(null);
 
   // 'ok' when the read answered and was applied. 'ignored' when its answer is not news (it changes nothing on screen, `loaded` included): an older read than one already applied, a thread the
   // pane has left, an unmounted hook, or a poll read the poll cancelled (it stopped or restarted). A poll read (it carries the poll's `signal`)
@@ -51,6 +55,9 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       const next = await (signal ? withDeadline(asked, POLL_READ_DEADLINE_MS, 'get_clarify_thread') : asked);
       if (signal?.aborted || dropped()) return 'ignored'; // a request the poll cancelled is never applied, even if it answered anyway
       applied.current = seq;
+      // an applied read was sent after any event missed while hidden (older reads are dropped when one is missed), so it settles a catch-up
+      // still owed
+      missed.current = false;
       setDrafts(next);
       setFailed(false);
       setLoaded(true);
@@ -69,9 +76,10 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   }, [read]);
 
   // Event-driven reads wait while the tab is hidden and catch up once when it is shown again.
-  const missed = useRef(false);
-
+  useEffect(() => () => catchUp.current?.abort(), []);
   useEffect(() => {
+    catchUp.current?.abort();
+    catchUp.current = null;
     setDrafts([]);
     setFailed(false);
     // no root: nothing to read, which is an empty thread, never a skeleton that never resolves
@@ -94,15 +102,18 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     await reload();
   }, [reload]);
   // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own. It
-  // stands in for the poll's read, so it keeps that read's deadline: a hung catch-up fails at POLL_READ_DEADLINE_MS and shows the thread's
+  // stands in for the poll's show read (one read per show, never counted among the poll's timed failures), so it keeps that read's deadline: a hung catch-up fails at POLL_READ_DEADLINE_MS and shows the thread's
   // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed, so the next show reads once more even
   // when no poll is running (every draft looked finished): one read per show, never a retry loop
   const onShown = useCallback(() => {
     if (!missed.current) return false;
     missed.current = false;
+    catchUp.current?.abort(); // a catch-up still open was superseded by the event this one reads for: its answer would be dropped anyway
     const request = new AbortController();
+    catchUp.current = request;
     void read(request.signal).then((result) => {
       request.abort();
+      if (catchUp.current === request) catchUp.current = null;
       if (result === 'ok') recoveredRef.current();
       else if (result === 'failed') missed.current = true;
     });
