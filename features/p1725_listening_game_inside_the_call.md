@@ -69,6 +69,27 @@ calls open.
 
 Rulings already made that this spec carries, newest first:
 
+- **How a round runs, in the meeting room** (founder, 2026-11-30, in conversation). These replace
+  the open parts of items 2, 3 and 7:
+  - **Start:** you tap your own card. It opens as Speaker, and a second tap turns it to Listener
+    if that is the role you want. Then you tap the person you want to play with (only people with a
+    card can be chosen). Founder's words for the request: it asks the partner *"to step into the
+    role of"* the opposite role. Not "to listen": *"There are roles, and then they have
+    instructions on the other person's card."*
+  - **One speaker, one listener.** Several listeners was considered and deferred.
+  - **Where it happens:** the round is a **thread in the meeting's chat panel** (P1746), not a
+    panel stuck beside the tiles and not chat messages. The main chat shows "{speaker} started a
+    listening round with {partner}"; opening it shows the request (Accept / Decline), the hidden 0
+    to 10 answers, the reveal and the journey. Everyone can open it and watch; only the pair has
+    buttons. The founder's framing: *"if I go inside this round, then actions can live there"*.
+  - **Reuse Clarity Live's rating and journey** (the hidden simultaneous 0 to 10 rating and the
+    round history in `live-mode-view.tsx`), not a new design: *"this is the sliders coming into
+    Clarity meeting"*.
+  - **Ending:** either person in the pair ends the round, no confirmation and no veto, with a
+    notice to the other ("{name} ended the round"). Nobody can be held in a role, as with the
+    lanyard; the speaker can start a new round and ask again. The host can still end any round.
+  - **No overrun reminders** in the first release.
+
 - **The call does what the demo film shows** (founder, 2026-11-24, on this spec: *"does it take
   into account what we learned from V4.6 ... where the card is and so on ... the bell ... take into
   account all of that"*). The film's rulings live in the private film briefs (versions 4.3 to 4.7,
@@ -146,7 +167,8 @@ Rulings already made that this spec carries, newest first:
 Built on P1711's call in an **event chat** (first release), on its tiles. The **host** is the
 event's host. Calls in direct and group chats get no game in this spec. **Dependency:** P1711's room
 tiles (`CallPanel`, `call-tile`) are not yet committed on its branch, so `/dev` on this spec starts
-after P1711 is on main. This spec may change the order and size of P1711's tiles for the pair.
+after P1711 is on main. It also builds on P1746 (meeting rooms: the meeting's chat panel that
+holds the round thread, the pinned-pair slot, and more than 8 people). This spec may change the order and size of P1711's tiles for the pair.
 
 1. **A card on your own tile, if you opted in.** Everyone who opted in to the Clarity Meeting
    Principle for this event (preparation's Opt in answer, already stored per person and event)
@@ -158,11 +180,13 @@ after P1711 is on main. This spec may change the order and size of P1711's tiles
    answer carries nothing: no card, no label, no mark. The tile's blue "speaking" ring must stay
    distinguishable from a blue listener card. Opting in from inside the call is possible (the
    event room's Opt in step), so nobody is stuck without a card for having skipped preparation.
-2. **The speaker starts a listening round; the listener accepts.** A person with a card starts a
-   listening round as the speaker by choosing a partner who also has a card; their card goes up,
-   orange. The partner sees the request on their own screen and accepts (their card goes up, blue)
-   or declines with a reason (the round rule of 2026-09-17 and the film's "decline with a reason").
-   Starting is the request: there is no separate invite step. One round runs at a time in a call.
+2. **Starting a round (2026-11-30 ruling).** A person with a card taps their own card: it opens as
+   Speaker (orange), and a second tap turns it to Listener (blue) if that is the role they want.
+   They then tap a partner who also has a card; the partner sees "{name} requests you to step into
+   the role of {other role}" on their own screen and accepts (their own card goes up in that role,
+   by their own action, so only the wearer ever changes a card) or declines with a reason (the round
+   rule of 2026-09-17). While the request is pending, the starter can cancel it; a decline or cancel
+   puts the starter's card back down and tells them. One speaker and one listener. One round runs at a time in a call.
    When a round starts, both pair tiles become the largest tiles on every screen, visible without
    scrolling; when it ends, the grid returns. In the fishbowl the host says aloud who goes next;
    the host has no control to set a pair, and can end any round (item 7).
@@ -188,7 +212,9 @@ after P1711 is on main. This spec may change the order and size of P1711's tiles
    sound reuses the projector's synthesized bell (`host-screen-parts.tsx`) unless it sounds clipped
    in a call; the 2026-10-02 "no sound anywhere" ruling (P1337) was for phones in a loud room. Ring
    buttons exist only during a round. (S2)
-7. **The round ends.** The speaker presses "End round" (the host can too). Both cards go down, the
+7. **The round ends.** Either person in the pair presses "End round", with no veto and no
+   confirmation; the other sees "{name} ended the round". The host can end it too. If either pair
+   member leaves the call, the round ends the same way. Both cards go down, the
    roles and their rules end, the grid returns, and a pause ends with it. The round's history is
    kept.
 8. **Pause.** During a round anyone in the call can pause and anyone can resume (the lanyard rule:
@@ -212,7 +238,7 @@ pause, rings and each round's answers are stored on the server, readable by ever
 and read on joining, so a person who joins late or reloads sees the current cards and history.
 Writes are checked on the server: only a person who opted in can start, be asked into, or accept a
 round; only the wearer sets their own side; a person's own number is hidden from everyone,
-including the host, until both have answered; only the speaker or the host ends a round; and only
+including the host, until both have answered; only a pair member or the host ends a round; and only
 people in the call pause, resume or ring. Card side, pause and bell must reach everyone within 2
 seconds, so they cannot ride on event rounds, which poll every 4 seconds; and not on the call
 engine's data messages, which P1711's token closes (`canPublishData: false`). The chat's realtime
@@ -234,12 +260,16 @@ Recommended: (b), because it is built, consented per person and names speakers; 
 fallback that keeps "a guest records nothing" literally. Clarify's passages stay without names
 either way, as P1631 decided.]`
 
-`[FOUNDER DECISION 3: the call's duration. P1711 ends every call at 60 minutes; the change-lead
+**Decision 3 answered** (founder, 2026-11-30): option (b), recorded and built in P1746 (an event
+meeting runs to the event's scheduled end plus 15 minutes, at most 150 minutes). The original
+question, kept for the record:
+
+`[ANSWERED — FOUNDER DECISION 3: the call's duration. P1711 ends every call at 60 minutes; the change-lead
 session is planned at 90 minutes (founder brief, 2026-11-24). Options: (a) the session is 60
 minutes; (b) a call in an event chat may run to the event's scheduled end, up to 120 minutes, a
 P1711 change that spends more of the monthly allowance; (c) a second call at minute 60.
 Recommended: (b), because (c) drops everyone mid-session in a demo of friction and (a) leaves about
-two short rounds. If (b), the change is made in P1711, not here.]`
+two short rounds. If (b), the change is made in P1711, not here.]` (Superseded: the owner is now P1746, and the value is the event's scheduled end plus 15 minutes, at most 150, per the answer above.)
 
 **Settled by the agent (S1 to S7), overturnable at the wording review:**
 - **S1** (revised 2026-11-24 to match the film) The speaker starts the round and the listener
@@ -294,11 +324,11 @@ two short rounds. If (b), the change is made in P1711, not here.]`
 | A guest skipped preparation, so has no card and cannot be in a round | MITIGATE | The event room's Opt in step works from inside the call (item 1) |
 | Nobody presses "Ask again", so the history shows only the first numbers | ACCEPT | The film's rule is that the app never prompts; the host can remind aloud |
 | Orange on a tile the wearer taps goes beyond the "pictures the card" exceptions (RoleBadge 2026-10-04, P1706) | ACCEPT | It is still the card's face and colour; flagged on the wording page for the founder to overturn |
-| The session runs past the call's 60-minute limit | MITIGATE | Decision 3 |
+| The session runs past the meeting's limit | MITIGATE | Decision 3 answered: P1746 runs event meetings to the scheduled end plus 15 minutes |
 
 **Non-Goals**
 - Do NOT change the call engine, its limits, its consent or its headers in this spec. Where
-  decisions 1 or 3 need such a change, it is made in P1711.
+  decision 1 needs such a change, it is made in P1711; decision 3's is made in P1746.
 - Do NOT add the game to direct or group chat calls.
 - Do NOT add breakout rooms or tables (2026-09-28, 2026-11-17).
 - Do NOT add a timer that swaps roles.
@@ -334,8 +364,11 @@ two short rounds. If (b), the change is made in P1711, not here.]`
 - [ ] During a round, the opted-out person presses the ring on their tile: everyone sees the ring
       on that tile, both pair members hear the full bell, and nothing names or marks the presser
       as opted out. Outside a round there is no ring button.
-- [ ] The speaker presses "End round": both cards go down, the grid returns, the history stays.
-      The host can end a round the same way.
+- [ ] The listener presses "End round" with no confirmation: both cards go down, the speaker sees
+      "{listener} ended the round", the grid returns, the history stays. The speaker and the host
+      can end a round the same way.
+- [ ] A round shows in the main chat as one line that opens its thread; the request, answers,
+      reveal and journey happen inside the thread, a watcher can open it and sees no buttons.
 - [ ] A round started from a point in the event chat leaves its history and last verified number
       on that point card after the call.
 - [ ] With 6 people in the call, at 375 and 320 pixel viewports on Android Chrome, both pair tiles
@@ -354,9 +387,9 @@ two short rounds. If (b), the change is made in P1711, not here.]`
 - [ ] A rehearsal with the founder and two of the founder's test accounts on other networks and
       devices passes this bar (agent-proposed in the 2026-11-16 journey note, unconfirmed): a
       watcher can say at any moment who is speaking, who is listening and whether the pair is
-      paused; a flip takes under 5 seconds; nobody asks "which one am I?". `[post-deploy]` the
+      paused; a flip reaches everyone within 2 seconds; nobody asks "which one am I?". `[post-deploy]` the
       same bar with real guests once P1711 requirement 9 is done.
-- [ ] Decision 3's choice is in P1711 (this spec does not change call limits).
+- [ ] Decision 3's choice is in P1746 (this spec does not change call limits).
 - [ ] The Cost Budget table is filled with arithmetic.
 
 ## UI Contract
