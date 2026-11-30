@@ -106,6 +106,7 @@ export function useBackoffPoll(
     if (failures.current === 0 && waiting.current !== 'failed') return; // a healthy poll keeps its rhythm
     failures.current = 0;
     waiting.current = null;
+    now.current = false; // the read that just worked is the one a tab show had armed: the poll waits its interval instead
     setRestart((n) => n + 1);
   }, []);
 

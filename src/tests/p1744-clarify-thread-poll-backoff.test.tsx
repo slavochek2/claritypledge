@@ -459,6 +459,50 @@ describe('P1744 review round 3: cancelled and stale answers, one read per show, 
     expect(svc.getClarifyThread.mock.calls.map((c) => c[0])).toEqual(['root-1', 'root-2']);
   });
 
+  it('a read that works after a show armed the poll\'s read, before that read starts, replaces it: the poll waits 3 s', async () => {
+    const hook = await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(10 * MIN);
+    expect(calls()).toBe(6); // stopped
+    await act(async () => { setVisible('hidden'); });
+    await act(async () => { setVisible('visible'); }); // arms the poll's read at once
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { await hook.result.current.reload(); }); // Retry answers before the armed read has started
+    expect(calls()).toBe(7);
+    await advance(0);
+    expect(calls()).toBe(7);
+    await advance(3_000);
+    expect(calls()).toBe(8);
+  });
+
+  it('a reload asked for while the tab is hidden (a publish that answered after the hide) makes no request until the show, then one', async () => {
+    svc.getClarifyThread.mockResolvedValue([]);
+    const hook = renderHook(() => useClarifyThread('root-1'));
+    await advance(0);
+    expect(calls()).toBe(1);
+    await act(async () => { setVisible('hidden'); });
+    await act(async () => { await hook.result.current.reload(); });
+    expect(calls()).toBe(1);
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(2);
+  });
+
+  it('a hide before the read a show armed has started does not lose it: the next show reads once', async () => {
+    await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(10 * MIN);
+    expect(calls()).toBe(6); // stopped
+    await act(async () => { setVisible('hidden'); });
+    await act(async () => { setVisible('visible'); }); // arms the poll's read at once
+    await act(async () => { setVisible('hidden'); }); // hidden again before it starts
+    await advance(0); // the armed read finds the tab hidden and waits
+    expect(calls()).toBe(6);
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(7);
+    await advance(0);
+    expect(calls()).toBe(7);
+  });
+
   it('the poll helper: a read owed to a show is dropped when the source changes in the same moment; the new source waits its interval', async () => {
     const readA = vi.fn(async (): Promise<PollResult> => 'ok');
     const readB = vi.fn(async (): Promise<PollResult> => 'ok');

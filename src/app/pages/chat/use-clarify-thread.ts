@@ -78,15 +78,16 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     setLoaded(!currentRoot.current);
     // a hidden tab makes no request (metered-services rule 3): a thread opened while hidden is read on show. Either way an event missed for
     // the previous thread is forgotten, since this thread gets its own first read.
-    missed.current = document.visibilityState === 'hidden';
+    missed.current = !!currentRoot.current && document.visibilityState === 'hidden'; // no root: nothing to read on show either
     if (!missed.current) void reload();
   }, [reload]);
-  const reloadIfVisible = useCallback(() => {
+  // also what the thread hands out as `reload`: a Retry or a publish that answers after the tab was hidden waits for the show (rule 3)
+  const reloadIfVisible = useCallback(async () => {
     if (document.visibilityState === 'hidden') {
       missed.current = true;
       return;
     }
-    void reload();
+    await reload();
   }, [reload]);
   // the catch-up read on show; skipped when the poll is reading at once anyway (one read per show)
   const onShown = useCallback((pollReads: boolean) => {
@@ -94,8 +95,8 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     missed.current = false;
     if (!pollReads) void reload();
   }, [reload]);
-  useEffect(() => onClarifyRunEnded(() => reloadIfVisible()), [reloadIfVisible]);
-  useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
+  useEffect(() => onClarifyRunEnded(() => void reloadIfVisible()), [reloadIfVisible]);
+  useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) void reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
 
   const working = drafts.some((d) => d.state === 'queued' || d.state === 'running');
   const { recovered } = useBackoffPoll(working, read, POLL, onShown);
@@ -109,5 +110,5 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
   }, []);
 
-  return { drafts, loaded, failed, reload, markQueued };
+  return { drafts, loaded, failed, reload: reloadIfVisible, markQueued };
 }
