@@ -291,7 +291,7 @@ Wait for explicit confirmation. Do not proceed on any other reply.
 **Concurrency lock (mandatory before the send loop below).** This step sends live messages with no per-message human click — the earlier approval and blast-radius gates are the only human checkpoint, so two concurrent invocations for the same slug (a hung session plus a retry, or two operators) could both read "pending" before either has written a status update, and both send — a duplicate post to a live group. Before starting the loop:
 
 1. Check for `~/.private/event-state/{slug}.groups.json.lock`. If it exists and is less than 10 minutes old, **STOP**: "Another `promote-groups` run for this event may be in progress (lock file from {timestamp}). If that run has actually ended, delete the lock file and re-run." Do not proceed.
-2. If no lock exists (or it's stale — 10+ minutes old, treat as an abandoned prior run and proceed, but note it), create the lock file (`mkdir` or a simple file write, whichever is atomic in the available tools) before sending to the first group.
+2. `send-group-post.py` takes the lock itself, atomically. **Any existing lock stops it, even an old one** (replacing a stale lock is a race): if the founder confirms the earlier run ended, delete the lock file and re-run.
 3. Delete the lock file when the loop completes (success, or explicit `abort`) — in a `finally`-equivalent: if the run is interrupted, the next invocation's staleness check (step 1 above) is the recovery path, not a guaranteed cleanup.
 
 State file: `~/.private/event-state/{slug}.groups.json` (separate from `{slug}.json` owned by `promote-all` — never clobber).
@@ -308,7 +308,7 @@ Schema:
       "name": "<config name>",
       "platform": "<whatsapp|telegram>",
       "lang": "<group's lang, resolved in Step 3>",
-      "status": "sent|skipped_declined|verify_unavailable|verify_needed|failed",
+      "status": "sent|unconfirmed|skipped_declined|verify_needed|failed",
       "posted_at": "<ISO timestamp or null>",
       "blurb_hash": "<first 8 chars of blurb sha256 — detects same group, different text>",
       "verify_method": "content_confirmed",
@@ -326,8 +326,12 @@ Schema:
 **The sender script does steps a to d. Do not send any other way.** Not the Beeper MCP `send_message`, not `focus_app` drafts, not a hand-written curl. Write the approved text of one language to a file in the scratchpad, then run:
 
 ```bash
-python3 scripts/events/send-group-post.py <slug> <type> --text-file <file> [--poster <jpg>]
+python3 scripts/events/send-group-post.py <slug> <type> --text-file <file> --lang <en|es|ru|de> [--poster <jpg>]
 ```
+
+**One run per language.** A text file is one language and `--lang` sends only to groups of that language, so the English text can never reach a Russian group. Run it once per distinct language approved in Step 5.
+
+**`unconfirmed` is not `failed`.** `failed` means nothing was sent. `unconfirmed` means the send may have landed and the read-back did not see it: read that chat yourself, tell the founder, and never re-run for it blind (the script will not repeat it either).
 
 The script holds the checks that used to be prose here, in this order: lid open, Beeper API up, token valid, poster is a real JPEG, lock free. Then per group: find the chat BY NAME (stored chat IDs are never trusted, Beeper renumbers them), require `type=group`, the platform prefix, the exact `verified_name` and not in `do_not_post`; skip a group already sent with the same text; upload the poster; send; read the chat back for the text; write that group's state row immediately. A group that fails any check is skipped and marked, never sent to. It never resends blind: an unconfirmed send says to read the chat first.
 

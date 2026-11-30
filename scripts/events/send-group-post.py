@@ -1,24 +1,34 @@
 #!/usr/bin/env python3
 """The only way an event post reaches a group chat. Never send by hand or through the MCP tool.
 
-  send-group-post.py <slug> <type> --text-file F [--poster P] [--only NAME ...] [--probe-only]
+  send-group-post.py <slug> <type> --text-file F [--lang en] [--poster P] [--only NAME ...] [--probe-only]
 
-Runs the founder's typed approval, it never asks for it: the approval gate (copy shown, group
-count typed) belongs to the promote-groups skill and happens BEFORE this is called.
+It never asks for approval: the approval gate (copy shown, group count typed) belongs to the
+promote-groups skill and happens BEFORE this is called.
 
-Order of checks, each a hard stop: lid open, Beeper API up, token valid, poster is a real JPEG,
-no other run holds the lock. Then per group: find the chat BY NAME (stored chat IDs are never
-trusted), assert group + platform + exact title + not in do_not_post, skip if this exact text was
-already sent, upload the poster, send, read the chat back for the text, write the state row.
+One text file is ONE language. Only groups whose `lang` equals --lang (default en) are sent to,
+so a Russian group can never receive the English text. Run once per language.
+
+Checks, each a hard stop: lid open, Beeper API up, token valid, poster is a real JPEG, lock free
+(taken atomically). Per group: find the chat BY NAME (stored chat IDs are never trusted), require
+type group + platform + exact verified_name, refuse anything matching do_not_post by config name,
+verified name, resolved title or resolved id, refuse a chat already sent to in this run, skip a
+group already sent (or left unconfirmed) with this exact text, take a snapshot of the chat's
+message ids, send, then confirm ONLY by a NEW message of ours containing the text. A send that
+cannot be confirmed is recorded as `unconfirmed` and is never retried automatically: read the
+chat, then decide.
 
   --probe-only   send to the self-chat only (the founder's copy review), touch no group, no state
-  --only NAME    restrict to these group names (exact config name), for retrying a failed group
+  --only NAME    restrict to these exact config group names (unknown names are an error)
 
-Exit: 0 all done, 1 a group failed or needs the founder, 2 bad input or a lock is held,
-3 Beeper unreachable, 4 lid closed, 5 token invalid.
+Exit: 0 all done, 1 a group failed, was skipped or is unconfirmed, 2 bad input or a lock is held,
+3 Beeper unreachable, 4 lid closed or unreadable, 5 token invalid.
 """
 import argparse, datetime, hashlib, json, os, sys, time
+from urllib.parse import quote
 from beeper_api import call, config, ensure_environment, find_chat, messages, norm
+
+LOCK_STALE_SECONDS = 600
 
 
 def now():
@@ -41,29 +51,50 @@ def check_poster(path):
         sys.exit(f"poster is not a JPEG: {path}")
 
 
+def take_lock(lock):
+    """Atomic create. An existing lock, fresh or stale, always stops the run: replacing a stale one
+    is a check-then-unlink race, so a human decides (the message says how old it is)."""
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, now().encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        return False
+
+
 def send_one(chat, text, poster, probe):
-    """Upload + send + read back. Returns (status, message_id)."""
+    """Snapshot, upload, send, confirm by a NEW message. Returns (status, message_id).
+
+    status is 'sent', 'failed' (nothing was sent, safe to retry) or 'unconfirmed' (may have landed).
+    """
+    before = messages(chat["id"])
+    if before is None:
+        return "failed", None  # cannot snapshot, so we could not confirm: do not send
+    seen = {m.get("id") for m in before}
     st, up = call("/v1/assets/upload", "POST", file=poster)
     upload_id = (up or {}).get("uploadID")
     if st != 200 or not upload_id:
-        return "failed: upload", None
-    st, res = call(f"/v1/chats/{chat['id']}/messages", "POST",
-                   body={"text": text, "attachment": {"uploadID": upload_id, "mimeType": "image/jpeg", "type": "image"}})
-    time.sleep(8)
-    hit = [m for m in messages(chat["id"]) if m.get("isSender") and probe in (m.get("text") or "")]
-    if not hit:
-        # Never resend blind: the send may have landed despite the error.
-        return f"NOT CONFIRMED (send HTTP {st}); read the chat before any retry", None
-    hit.sort(key=lambda m: m.get("timestamp", ""))
-    return "sent", hit[-1].get("id")
+        return "failed", None
+    st, _ = call(f"/v1/chats/{quote(chat['id'], safe='')}/messages", "POST",
+                 body={"text": text, "attachment": {"uploadID": upload_id, "mimeType": "image/jpeg", "type": "image"}})
+    for _ in range(4):
+        time.sleep(6)
+        after = messages(chat["id"]) or []
+        new = [m for m in after if m.get("id") not in seen and m.get("isSender") and probe in (m.get("text") or "")]
+        if new and st == 200:  # the POST must have succeeded AND a new message of ours must be visible
+            new.sort(key=lambda m: m.get("timestamp", ""))
+            return "sent", new[-1].get("id")
+    return "unconfirmed", None
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("slug"); ap.add_argument("type")
     ap.add_argument("--text-file", required=True)
+    ap.add_argument("--lang", default="en")
     ap.add_argument("--poster")
-    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--only", nargs="+")
     ap.add_argument("--probe-only", action="store_true")
     a = ap.parse_args()
 
@@ -79,51 +110,102 @@ def main():
         sc = cfg["self_chat"]
         chat, note = find_chat(sc["name"], sc["platform"], "single")
         if not chat:
-            sys.exit(f"self-chat {sc['name']!r} not found ({note})")
-        status, mid = send_one(chat, text, poster, probe)
+            print(f"self-chat {sc['name']!r} not found ({note}); not sending")
+            return 1
+        status, _ = send_one(chat, text, poster, probe)
         print(f"PROBE to {sc['name']}: {status}")
         return 0 if status == "sent" else 1
 
     types = cfg["types"]
     entry = next(t for t in types if t["type"] == a.type)
-    blocked = {norm(d["name"]) for d in entry.get("do_not_post", [])}
+    blocked_names = set()
+    blocked_ids = set()
+    for d in entry.get("do_not_post", []):
+        blocked_names.add(norm(d.get("name")))
+        blocked_ids.add(d.get("chatID"))
+    # Fail closed: a group with any status other than "active" (declined, excluded, anything new) is skipped.
+    eligible = [g for g in entry["groups"]
+                if g.get("status", "active") == "active" and g.get("lang", "en") == a.lang]
+    if a.only:
+        unknown = [n for n in a.only if n not in {g["name"] for g in eligible}]
+        if unknown:
+            print(f"--only names not among the eligible {a.lang} groups: {unknown}")
+            return 2
+        eligible = [g for g in eligible if g["name"] in a.only]
+    if not eligible:
+        print(f"no eligible {a.lang} groups for type {a.type}")
+        return 2
+    for g in eligible:
+        if not g.get("verified_name"):
+            print(f"{g['name']}: no verified_name in the config; fix it before sending")
+            return 2
+
     state_path = os.path.expanduser(f"~/.private/event-state/{a.slug}.groups.json")
     lock = state_path + ".lock"
-    if os.path.exists(lock) and time.time() - os.path.getmtime(lock) < 600:
-        print(f"LOCK held ({lock}); another run may be in progress. Delete it if that run has ended.")
-        return 2
     os.makedirs(os.path.dirname(lock), exist_ok=True)
-    open(lock, "w").write(now())
+    if not take_lock(lock):
+        print(f"LOCK held ({lock}); another run may be in progress. Delete it only if that run has ended.")
+        return 2
     state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
     if os.path.exists(state_path):
-        prev = json.load(open(state_path))
-        state["groups"] = prev["groups"]  # history is kept; a re-post replaces only that group's row
-    done = {norm(r["name"]) for r in state["groups"] if r["status"] == "sent" and r.get("blurb_hash") == digest}
+        state["groups"] = json.load(open(state_path))["groups"]  # history kept; a re-post replaces one row
+    skip_names = {norm(r["name"]) for r in state["groups"]
+                  if r["status"] in ("sent", "unconfirmed") and r.get("blurb_hash") == digest}
     failures = 0
+    # Chats already posted to with this exact text, in earlier runs too: two config rows that
+    # resolve to one chat must never post twice, even across a rerun.
+    # Also across slugs: a rescheduled event (new slug) with identical text must not post again.
+    sent_chat_ids = set()
+    state_dir = os.path.dirname(state_path)
+    for fname in os.listdir(state_dir):
+        if fname.endswith(".groups.json"):
+            try:
+                other = json.load(open(os.path.join(state_dir, fname)))
+            except ValueError:
+                continue
+            if other.get("type") == a.type:
+                sent_chat_ids |= {r["chatID"] for r in other.get("groups", [])
+                                  if r.get("status") in ("sent", "unconfirmed")
+                                  and r.get("blurb_hash") == digest and r.get("chatID")}
     try:
-        for g in entry["groups"]:
-            if g.get("status") == "declined" or norm(g["name"]) in blocked or norm(g["name"]) in done:
+        for g in eligible:
+            if norm(g["name"]) in skip_names:
+                prior = next(r for r in state["groups"] if norm(r["name"]) == norm(g["name"]))
+                print(f"{g['name']}: already {prior['status']} with this exact text; not repeating")
+                failures += prior["status"] == "unconfirmed"  # still needs the founder to read that chat
                 continue
-            if a.only and g["name"] not in a.only:
-                continue
-            row = {"chatID": None, "name": g["name"], "platform": g["platform"], "lang": g.get("lang", "en"),
-                   "status": None, "posted_at": None, "blurb_hash": digest,
-                   "verify_method": "content_confirmed", "sent_message_id": None}
-            chat, note = find_chat(g.get("verified_name") or g["name"], g["platform"], "group")
-            if not chat or chat.get("type") != "group":
+            row = {"chatID": None, "name": g["name"], "verified_name": g["verified_name"],
+                   "platform": g["platform"], "lang": a.lang, "status": None, "posted_at": None,
+                   "blurb_hash": digest, "verify_method": "content_confirmed", "sent_message_id": None}
+            chat, note = find_chat(g["verified_name"], g["platform"], "group")
+            reason = None
+            if not chat:
+                reason = f"identity not confirmed ({note})"
+            elif {norm(g["name"]), norm(g["verified_name"]), norm(chat.get("title"))} & blocked_names \
+                    or chat["id"] in blocked_ids or g.get("chatID") in blocked_ids:
+                reason = "matches do_not_post"
+            elif chat["id"] in sent_chat_ids:
+                reason = "same chat already sent to in this run"
+            if reason:
                 row["status"] = "verify_needed"
-                print(f"{g['name']}: SKIPPED, identity not confirmed ({note})")
+                print(f"{g['name']}: SKIPPED, {reason}")
             else:
                 row["chatID"] = chat["id"]
+                # Record the attempt BEFORE sending: an interrupt after delivery then leaves an
+                # `unconfirmed` row (never auto-retried) instead of nothing.
+                row.update(status="unconfirmed", posted_at=now())
+                state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
+                json.dump(state, open(state_path, "w"), ensure_ascii=False, indent=2)
                 status, mid = send_one(chat, text, poster, probe)
-                row.update(status="sent" if status == "sent" else "failed", sent_message_id=mid,
-                           posted_at=now() if mid else None)
-                print(f"{g['name']}: {status}")
-            if row["status"] != "sent":
-                failures += 1
+                row.update(status=status, sent_message_id=mid, posted_at=now() if status != "failed" else None)
+                if status in ("sent", "unconfirmed"):
+                    sent_chat_ids.add(chat["id"])
+                print(f"{g['name']}: {status}" + ("  (read the chat before any retry)" if status == "unconfirmed" else ""))
+            failures += row["status"] != "sent"
             state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
             state["updated_at"] = now()
             json.dump(state, open(state_path, "w"), ensure_ascii=False, indent=2)
+            os.utime(lock)  # a live run keeps its lock fresh
             time.sleep(15)
     finally:
         os.remove(lock)

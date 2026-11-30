@@ -6,12 +6,13 @@
 
 Chats are found BY NAME (beeper_api.find_chat): stored chat IDs are never trusted, because Beeper
 renumbers them across updates. A final CONTROL line proves the lookup path works, so a run where
-every group fails cannot be mistaken for a real verdict about the groups.
+every group fails cannot be mistaken for a real verdict about the groups. A failed read of a
+chat's messages is a flag, never "0 messages, fine".
 
-Exit: 0 clean, 1 something needs the founder, 3 Beeper unreachable, 4 lid closed, 5 token invalid.
-Sends nothing.
+Exit: 0 clean, 1 something needs the founder, 3 Beeper unreachable, 4 lid closed or unreadable,
+5 token invalid. Sends nothing.
 """
-import re, sys
+import json, os, re, sys
 from beeper_api import config, ensure_environment, find_chat, messages, norm
 
 
@@ -19,19 +20,30 @@ def preflight(type_name):
     cfg = config()
     types = cfg["types"]
     entry = next(t for t in types if t["type"] == type_name) if isinstance(types, list) else types[type_name]
-    blocked = {norm(d["name"]) for d in entry.get("do_not_post", [])}
+    blocked_names = {norm(d["name"]) for d in entry.get("do_not_post", [])}
     flagged = 0
     for g in entry["groups"]:
         if g.get("status") == "declined":
             continue
-        name = g.get("verified_name") or g["name"]
+        name = g.get("verified_name")
+        if not name:
+            print(f"{g['name']}: IDENTITY FAILED (no verified_name in the config)")
+            flagged = 1
+            continue
         chat, note = find_chat(name, g["platform"], "group")
-        ok = chat is not None and chat.get("type") == "group" and norm(name) not in blocked
-        if not ok:
-            print(f"{g['name']}: IDENTITY FAILED ({note if chat is None else 'blocked or not a group'})")
+        if chat is None:
+            print(f"{g['name']}: IDENTITY FAILED ({note})")
+            flagged = 1
+            continue
+        if {norm(g["name"]), norm(name), norm(chat.get("title"))} & blocked_names:
+            print(f"{g['name']}: BLOCKED (matches do_not_post)")
             flagged = 1
             continue
         items = messages(chat["id"])
+        if items is None:
+            print(f"{g['name']}: OK identity but MESSAGES UNREADABLE, treat as unverified")
+            flagged = 1
+            continue
         deleted = [m for m in items if m.get("isDeleted")]
         bot = [m for m in items if re.search(r"\b(banned|anti.?spam|no (ads|promo))\b", m.get("text") or "", re.I)]
         by = sorted({m.get("senderName") or "?" for m in deleted})
@@ -44,19 +56,25 @@ def preflight(type_name):
 
 
 def recheck(slug):
-    import json, os
     path = os.path.expanduser(f"~/.private/event-state/{slug}.groups.json")
     flagged = 0
     for g in json.load(open(path))["groups"]:
         if g["status"] != "sent":
             continue
-        chat, note = find_chat(g["name"], g["platform"], "group")
+        name = g.get("verified_name") or g["name"]
+        chat, note = find_chat(name, g["platform"], "group")
         if chat is None:
-            print(f"{g['name']}: chat not found ({note}), unknown")
+            print(f"{g['name']}: chat not found ({note}), UNKNOWN")
+            flagged = 1
             continue
-        hit = [m for m in messages(chat["id"]) if m.get("id") == g.get("sent_message_id")]
+        items = messages(chat["id"])
+        if items is None:
+            print(f"{g['name']}: messages unreadable, UNKNOWN")
+            flagged = 1
+            continue
+        hit = [m for m in items if m.get("id") == g.get("sent_message_id")]
         if not hit:
-            print(f"{g['name']}: not in the messages read, unknown")
+            print(f"{g['name']}: not in the messages read, unknown (scrolled out, not proof it survived)")
         elif hit[0].get("isDeleted"):
             print(f"{g['name']}: DELETED")
             flagged = 1
