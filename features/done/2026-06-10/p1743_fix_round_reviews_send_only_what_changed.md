@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 365
 workstream: infrastructure
 created_date: '2026-11-28'
 tags: [finish, review, tokens, reviewers]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 5a6d77b6604adb74cbae5d2415d674f712aa5c5328d5682feda8c544c8792e50
 spec_review_vendors: [codex, gemini]
+completed_at: 2026-11-30
 ---
 
 # P1743: A review loop on the same files stops and asks the founder every 10 rounds
