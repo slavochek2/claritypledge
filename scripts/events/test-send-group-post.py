@@ -234,6 +234,15 @@ def main():
     CHATS["En Group"] = ("!en:b", "whatsapp.1", "group")
     check("renumbered chat under a new slug is still not posted twice", STATE["posts"] == [])
 
+    # 2d7 renaming the config alias (verified_name unchanged) must not bypass the history
+    STATE["msgs"] = {}
+    run("s2m1", "--only", "En Group", same_text=TEXT + "\nalias")
+    grp = next(g for g in cfg["types"][0]["groups"] if g["name"] == "En Group")
+    grp["name"] = "En Renamed"; json.dump(cfg, open(cfgfile, "w"))
+    run("s2m2", "--only", "En Renamed", keep_state=True, same_text=TEXT + "\nalias")
+    grp["name"] = "En Group"; json.dump(cfg, open(cfgfile, "w"))
+    check("alias rename plus new slug is still not posted twice", STATE["posts"] == [])
+
     # 2e a STALE lock also stops the run (no check-then-unlink takeover)
     stale = os.path.join(tmp, ".private/event-state/.send-hike.lock")
     os.makedirs(os.path.dirname(stale), exist_ok=True); open(stale, "w").write("x")

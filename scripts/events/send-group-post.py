@@ -64,7 +64,7 @@ def squash(s):
 
 
 def stamp_ok(ts, since):
-    """True only for a parseable timestamp at or after `since` minus 2 minutes of clock skew.
+    """True only for a parseable timestamp at or after `since` minus 15 seconds of clock skew.
     An old message that reappears after a reconnect must never confirm a new send."""
     try:
         t = datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
@@ -72,7 +72,7 @@ def stamp_ok(ts, since):
         return False
     if t.tzinfo is None:
         t = t.replace(tzinfo=datetime.timezone.utc)  # a naive stamp must not crash the comparison
-    return t >= since - datetime.timedelta(seconds=120)
+    return t >= since - datetime.timedelta(seconds=15)
 
 
 def blocks(row, digest):
@@ -87,9 +87,12 @@ def load_history(state_path, type_name, digest):
     as 'nothing was sent'. Names are collected across slugs too, because chat IDs are renumbered."""
     rows = []
     if os.path.exists(state_path):
-        rows = json.load(open(state_path))["groups"]
+        own = json.load(open(state_path))
+        rows = own["groups"]
         if not isinstance(rows, list):
             raise ValueError("groups is not a list")
+        if own.get("type") != type_name:
+            raise ValueError(f"this slug's state file belongs to type {own.get('type')!r}, not {type_name!r}")
     skip, ids = {}, set()
     state_dir = os.path.dirname(state_path)
     for fname in os.listdir(state_dir):
@@ -98,7 +101,7 @@ def load_history(state_path, type_name, digest):
         other = json.load(open(os.path.join(state_dir, fname)))
         if not isinstance(other, dict):
             raise ValueError(f"{fname} is not an object")
-        if "type" not in other or not isinstance(other.get("groups"), list):
+        if not isinstance(other.get("type"), str) or not isinstance(other.get("groups"), list):
             raise ValueError(f"{fname} has no type or no groups list")
         if other["type"] != type_name:
             continue
@@ -195,6 +198,9 @@ def main():
     ap.add_argument("--only", nargs="+")
     ap.add_argument("--probe-only", action="store_true")
     a = ap.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", a.slug) or not re.fullmatch(r"[A-Za-z0-9._-]+", a.type):
+        print("slug and type may only contain letters, digits, dot, dash and underscore")
+        return 2
 
     text = open(a.text_file).read().rstrip("\n")
     probe = distinctive(text)
@@ -251,9 +257,9 @@ def main():
     if not take_lock(lock):
         print(f"LOCK held ({lock}); another run may be in progress. Delete it only if that run has ended.")
         return 2
-    state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
-    failures = 0
     try:  # everything after the lock is taken is inside this try, so no failure can strand the lock
+        state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
+        failures = 0
         try:
             # skip: groups with an `unconfirmed` row (whatever the text now says, so a typo edit cannot
             # bypass it) or a `sent` row with this exact text, across ALL slugs of this type, by NAME
@@ -264,9 +270,11 @@ def main():
                   "not sending. Restore or inspect it first.")
             return 2
         for g in eligible:
-            if norm(g["name"]) in skip:
-                print(f"{g['name']}: already {skip[norm(g['name'])]} with this exact text (this or another event); not repeating")
-                failures += skip[norm(g["name"])] == "unconfirmed"  # still needs the founder to read that chat
+            hits = [skip[k] for k in (norm(g["name"]), norm(g["verified_name"])) if k in skip]
+            if hits:
+                prior = "unconfirmed" if "unconfirmed" in hits else hits[0]
+                print(f"{g['name']}: already {prior} with this exact text (this or another event); not repeating")
+                failures += prior == "unconfirmed"  # still needs the founder to read that chat
                 continue
             row = {"chatID": None, "name": g["name"], "verified_name": g["verified_name"],
                    "platform": g["platform"], "lang": a.lang, "status": None, "posted_at": None,
