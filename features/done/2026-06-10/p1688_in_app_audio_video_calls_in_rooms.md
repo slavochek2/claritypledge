@@ -826,10 +826,12 @@ until the proof has passed; a failed proof ships nothing to the live project.
 
 These can only be checked once the push has deployed, so they sit outside the pre-deploy checklist (moved
 there 2026-11-30, at ship, per the repo's rule that a post-deploy check is never its own pre-deploy box).
-- [ ] On the live project, a signed-in member's direct request for a pass is refused (no chat has
+- [x] On the live project, a signed-in member's direct request for a pass is refused (no chat has
       the switch on). A pass being returned is a failure: turn the function off and report.
-- [ ] Sentry shows no new error type from the pass function or room capture in the first 10
+- [x] Sentry shows no new error type from the pass function or room capture in the first 10
       minutes. Any new one is reported before anything else is done.
+
+Checked 2026-11-30 after the push: the live function answers 401 `signed_out` to a request with no member session (a missing function answers 404); 0 of 269 chats have calls switched on, so no member can get a pass; Sentry shows no issue first seen in the 2 hours after the push (control: the 7-day search returns older issues).
 
 ## Proof results so far
 
