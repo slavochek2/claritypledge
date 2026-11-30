@@ -42,6 +42,12 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // catch-up replaces it, the thread changes or the hook unmounts
   const missed = useRef(false);
   const catchUp = useRef<AbortController | null>(null);
+  // cancel the catch-up still open (its answer would be dropped); `owed` keeps what it was reading for owed until a newer read is applied
+  const cancelCatchUp = useCallback((owed: boolean) => {
+    if (owed && catchUp.current) missed.current = true;
+    catchUp.current?.abort();
+    catchUp.current = null;
+  }, []);
 
   // 'ok' when the read answered and was applied. 'ignored' when its answer is not news (it changes nothing on screen, `loaded` included): an older read than one already applied, a thread the
   // pane has left, an unmounted hook, or a poll read the poll cancelled (it stopped or restarted). A poll read (it carries the poll's `signal`)
@@ -76,10 +82,9 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   }, [read]);
 
   // Event-driven reads wait while the tab is hidden and catch up once when it is shown again.
-  useEffect(() => () => catchUp.current?.abort(), []);
+  useEffect(() => () => cancelCatchUp(false), [cancelCatchUp]);
   useEffect(() => {
-    catchUp.current?.abort();
-    catchUp.current = null;
+    cancelCatchUp(false);
     setDrafts([]);
     setFailed(false);
     // no root: nothing to read, which is an empty thread, never a skeleton that never resolves
@@ -88,7 +93,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     // the previous thread is forgotten, since this thread gets its own first read.
     missed.current = !!currentRoot.current && document.visibilityState === 'hidden'; // no root: nothing to read on show either
     if (!missed.current) void reload();
-  }, [reload]);
+  }, [reload, cancelCatchUp]);
   // also what the thread hands out as `reload`: a Retry or a publish that answers after the tab was hidden waits for the show (rule 3)
   const reloadIfVisible = useCallback(async () => {
     if (!currentRoot.current) return; // no thread: nothing to read now or on show
@@ -97,12 +102,11 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       // every read already in flight was sent before what this event reports, so its answer is dropped (as in markQueued): an older snapshot
       // can no longer land after the show's catch-up, whether that read works, fails or is still open
       applied.current = issued.current + 1;
-      catchUp.current?.abort(); // a catch-up still open is now older than what this event reports: its answer would be dropped
-      catchUp.current = null;
+      cancelCatchUp(false); // a catch-up still open is now older than what this event reports (and the event is owed anyway)
       return;
     }
     await reload();
-  }, [reload]);
+  }, [reload, cancelCatchUp]);
   // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own. It
   // stands in for the poll's show read (one read per show, never counted among the poll's timed failures), so it keeps that read's deadline: a hung catch-up fails at POLL_READ_DEADLINE_MS and shows the thread's
   // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed, so the next show reads once more even
@@ -110,17 +114,19 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const onShown = useCallback(() => {
     if (!missed.current) return false;
     missed.current = false;
-    catchUp.current?.abort(); // a catch-up still open was superseded by the event this one reads for: its answer would be dropped anyway
+    cancelCatchUp(false); // a catch-up still open was superseded by the event this one reads for: its answer would be dropped anyway
     const request = new AbortController();
     catchUp.current = request;
+    const mine = issued.current + 1; // the sequence number read() is about to take, synchronously
     void read(request.signal).then((result) => {
       request.abort();
       if (catchUp.current === request) catchUp.current = null;
       if (result === 'ok') recoveredRef.current();
-      else if (result === 'failed') missed.current = true;
+      // owed again only if no newer read was applied between this failure and here: one that was already settled what this read was for
+      else if (result === 'failed' && applied.current <= mine) missed.current = true;
     });
     return true;
-  }, [read]);
+  }, [read, cancelCatchUp]);
   useEffect(() => onClarifyRunEnded(() => void reloadIfVisible()), [reloadIfVisible]);
   useEffect(() => onClarifyThreadTouched((root) => { if (root === threadRootId) void reloadIfVisible(); }), [reloadIfVisible, threadRootId]);
 
@@ -132,14 +138,10 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
     // one past the newest request issued so far: every read already in flight is older, and is dropped
     applied.current = issued.current + 1;
-    // a catch-up still open was sent before this; its answer would be dropped. What it was owed stays owed until a newer read is applied
-    // (the read the retry's touch makes may fail too)
-    if (catchUp.current) missed.current = true;
-    catchUp.current?.abort();
-    catchUp.current = null;
+    cancelCatchUp(true); // a catch-up still open was sent before this; what it read for stays owed (the retry's own read may fail too)
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
-  }, []);
+  }, [cancelCatchUp]);
 
   return { drafts, loaded, failed, reload: reloadIfVisible, markQueued };
 }

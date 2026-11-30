@@ -102,8 +102,7 @@ export function useBackoffPoll(
     };
     const control = {
       show: () => {
-        // set only from a stop, then kept through every state the owed read can pass through (armed, or re-owed because its tick found the
-        // tab hidden) until that read starts, recovered() runs on a stopped or failing poll (it returns early on a healthy one, where the armed read's own tick clears the flag) or the poll turns off
+        // set only from a stop; cleared when the owed read starts, by recovered() on a stopped or failing poll, or when the poll turns off
         if (waiting.current === 'failed') afterStop.current = true;
         waiting.current = null;
         now.current = true;
@@ -111,6 +110,7 @@ export function useBackoffPoll(
       },
       // the failures were just forgotten: a stopped or backed-off chain waits `intervalMs` again. A read in flight schedules the next one itself
       // (now with no failures behind it), a read a show armed stays armed, and a read owed to a hidden tab stays owed
+      // (on a healthy poll the hook-level recovered() returns before this, and afterStop is left to the armed read's own tick)
       recovered: () => {
         if (open || now.current || waiting.current === 'hidden') return;
         waiting.current = null;

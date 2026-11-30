@@ -16,13 +16,13 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClarifyDraft } from '@/app/data/clarify-service';
 
-const svc = vi.hoisted(() => ({ getClarifyThread: vi.fn() }));
+const svc = vi.hoisted(() => ({ getClarifyThread: vi.fn(), invokeClarifyDraft: vi.fn() }));
 const sb = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabase', () => ({ supabase: sb }));
 vi.mock('@/app/data/clarify-service', async () => ({ ...(await vi.importActual<object>('@/app/data/clarify-service')), ...svc }));
 
 import { useClarifyThread } from '@/app/pages/chat/use-clarify-thread';
-import { touchClarifyThread } from '@/app/pages/chat/clarify-run';
+import { runClarifyDraft, touchClarifyThread } from '@/app/pages/chat/clarify-run';
 import { backoffDelay, useBackoffPoll, type PollResult } from '@/app/pages/chat/use-backoff-poll';
 import { getClarifyThread as realGetClarifyThread } from '@/app/data/clarify-thread-read';
 
@@ -1056,6 +1056,47 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     await act(async () => { setVisible('hidden'); setVisible('visible'); }); // before the poll's next timed read
     await advance(0);
     expect(calls()).toBe(4);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); }); // that read worked: nothing is owed any more
+    await advance(0);
+    expect(calls()).toBe(4);
+  });
+
+  it('a catch-up that fails in the same turn a newer poll read is applied leaves nothing owed', async () => {
+    let rejectOld!: (e: Error) => void;
+    let resolveNew!: (v: ClarifyDraft[]) => void;
+    let n = 0;
+    const hook = await mountQueued(() => {
+      n += 1;
+      if (n === 1) return new Promise<ClarifyDraft[]>((_, reject) => { rejectOld = reject; }); // the show's catch-up
+      if (n === 2) return new Promise<ClarifyDraft[]>((resolve) => { resolveNew = resolve; }); // the poll's next read, newer
+      return Promise.resolve([draft('queued')]);
+    });
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    await advance(3_000);
+    expect(calls()).toBe(3);
+    await act(async () => { rejectOld(new Error('down')); resolveNew([draft('queued')]); });
+    expect(hook.result.current.drafts[0]?.state).toBe('queued');
+    const before = calls();
+    await act(async () => { setVisible('hidden'); setVisible('visible'); }); // nothing owed: no read before the poll's next timed one
+    await advance(0);
+    expect(calls()).toBe(before);
+  });
+
+  it('a run that ends while the tab is hidden cancels an open catch-up, like a hidden touch (the run-ended entry)', async () => {
+    svc.getClarifyThread.mockResolvedValue([draft('done')]);
+    renderHook(() => useClarifyThread('root-1'));
+    await advance(0);
+    let signal: AbortSignal | undefined;
+    svc.getClarifyThread.mockImplementation((_root: string, s?: AbortSignal) => { signal = s; return new Promise(() => undefined); });
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    const open = signal;
+    expect(open?.aborted).toBe(false);
+    let finish!: (v: { ok: true }) => void;
+    svc.invokeClarifyDraft.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    let run!: Promise<unknown>;
+    await act(async () => { run = runClarifyDraft('p1744-run-ended'); }); // visible: the call goes out
+    await act(async () => { setVisible('hidden'); finish({ ok: true }); await run; }); // and ends while hidden
+    expect(open?.aborted).toBe(true);
   });
 });
 
