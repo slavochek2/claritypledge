@@ -400,7 +400,8 @@ fi
 
 **After a Round STOP answer (P1743):** on "ship as is", write the stamp the Round STOP paragraph gives (the STOP
 snapshot's REVIEWED_SHA, `clean` false, `waived` as the last field) and skip Step 6b, since the waiver stands in for
-it; on "stop", skip this step and Step 6b.
+it (for a spec review, write no stamp: the spec keeps its last one); on "stop", skip this step and Step 6b and
+end the work. "continue" changes nothing here.
 
 **Subagent mode — skip this step and Step 6b.** When `/finish` is dispatched as a subagent by `/dev` (step 9.5) or `/fix` (QA gate step 1), the caller writes the stamp and the receipt itself in step 9.5a / 1a. Subagents cannot reliably run this step — only standalone `/finish` invocations reach Step 6.
 
