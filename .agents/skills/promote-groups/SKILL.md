@@ -290,9 +290,9 @@ Wait for explicit confirmation. Do not proceed on any other reply.
 
 **Concurrency lock (mandatory before the send loop below).** This step sends live messages with no per-message human click — the earlier approval and blast-radius gates are the only human checkpoint, so two concurrent invocations for the same slug (a hung session plus a retry, or two operators) could both read "pending" before either has written a status update, and both send — a duplicate post to a live group. Before starting the loop:
 
-1. Check for `~/.private/event-state/{slug}.groups.json.lock`. If it exists and is less than 10 minutes old, **STOP**: "Another `promote-groups` run for this event may be in progress (lock file from {timestamp}). If that run has actually ended, delete the lock file and re-run." Do not proceed.
-2. `send-group-post.py` takes the lock itself, atomically. **Any existing lock stops it, even an old one** (replacing a stale lock is a race): if the founder confirms the earlier run ended, delete the lock file and re-run.
-3. Delete the lock file when the loop completes (success, or explicit `abort`) — in a `finally`-equivalent: if the run is interrupted, the next invocation's staleness check (step 1 above) is the recovery path, not a guaranteed cleanup.
+1. Do not take or check a lock by hand. `send-group-post.py` takes `~/.private/event-state/.send-<type>.lock` itself, atomically, one per event type (two slugs share the same groups).
+2. **Any existing lock stops it, even an old one** (replacing a stale lock is a race). Exit 2 with the lock path: ask the founder whether the earlier run ended; only then delete that file and re-run.
+3. The script removes its lock when the loop ends. If a run was killed, the leftover lock is the signal to read the state file and the chats before re-running.
 
 State file: `~/.private/event-state/{slug}.groups.json` (separate from `{slug}.json` owned by `promote-all` — never clobber).
 
