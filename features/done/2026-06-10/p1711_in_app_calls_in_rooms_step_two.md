@@ -1,11 +1,10 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 352
 created_date: '2026-11-19'
 tags: [calls, rooms, capture, p1688]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -13,6 +12,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 98abfb2f1b959de96d80e8958bee6b6ff0a0dae065202b3b116919325207fc8c
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-11-30
 ---
 
 # P1711: In-app calls in the room (step two of P1688)
