@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 369
 workstream: infrastructure
 created_date: '2026-11-30'
 tags: [pwa, bundle, calls, build]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: d3b66bb9aeb1ce8305c6ff98cea6585688f1f9a94f506d44568dd3509368a66b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-11-30
 ---
 
 # P1749: Lazy-load livekit-client out of the app shell (prod build is red)
