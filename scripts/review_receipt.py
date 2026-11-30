@@ -304,8 +304,9 @@ def _snapshot_identities(body, dircache):
 
 
 def _count_rounds(groups, new_name, now, session=None):
-    """The round number of the new snapshot: max(direct, chain), over snapshots from the last 7 days
-    (by recorded ts), the new one included.
+    """The round number of the new snapshot: 1 + the number of distinct earlier snapshots in
+    direct or chain (their union, by snapshot name), over snapshots from the last 7 days (by
+    recorded ts).
     direct: snapshots that share a file with the new one (store of every repo in `groups`).
     chain: with a session, the connected component of the new snapshot among that session's
     snapshots, two being connected when they share a file; it also reads the session index files,
@@ -369,9 +370,11 @@ def _count_rounds(groups, new_name, now, session=None):
             name = os.path.basename(line)
             if not line or name in seen:
                 continue
-            seen.add(name)
             r = load(line)
-            if r is not None and r[0] == session:
+            if r is None:  # a corrupt line must not claim a name a valid line elsewhere carries
+                continue
+            seen.add(name)
+            if r[0] == session:
                 pending.append((name, r[1]))
                 queue.extend(r[2])
     chain, comp, changed = set(), set(mine), True
@@ -718,7 +721,7 @@ def _session_snapshots(common, session, keys):
         return []
     idx = os.path.join(common, SNAPSHOT_DIR, SESSIONS_SUBDIR, _safe_id(session) + ".txt")
     try:
-        with open(idx) as f:
+        with open(idx, errors="surrogateescape") as f:  # a bad byte spoils one line, not the index
             paths = list(dict.fromkeys(l.strip() for l in f if l.strip()))
     except FileNotFoundError:
         return []

@@ -328,6 +328,16 @@ CLAUDE_CODE_SESSION_ID=sess-cx snap -- rcxb/src/a.ts
 check "corrupt other-repo index: round 10 still counted" err_has "$(round_line 10)"
 check "corrupt other-repo index: STOP still printed" err_has "$(stop_line 10)"
 
+# 12f4. A line whose directory is corrupt does not hide the same snapshot's valid line in another index.
+newrepo rpa; newrepo rpb; cd "$work"
+for i in 1 2 3 4 5 6 7 8 9; do CLAUDE_CODE_SESSION_ID=sess-p snap -- rpa/src/a.ts rpb/src/a.ts; done
+python3 -I -c 'import sys
+p = sys.argv[1]; lines = open(p, "rb").read().splitlines()
+first = lines[0]; cut = first.rindex(b"/")
+open(p, "wb").write(b"\n".join([b"/no\xffsuch" + first[cut:]] + lines[1:]) + b"\n")' "$work/rpb/.git/.review-snapshots/sessions/sess-p.txt"
+CLAUDE_CODE_SESSION_ID=sess-p snap -- rpb/src/a.ts
+check "corrupt directory in one index: round 10 still counted" err_has "$(round_line 10)"
+
 # 12f3. No-session rounds in this repo and same-session rounds stored in another repo add up.
 newrepo rua; newrepo rub; cd "$work"
 for i in 1 2 3 4 5; do CLAUDE_CODE_SESSION_ID=sess-u snap -- rua/src/a.ts rub/src/a.ts; done
@@ -358,17 +368,17 @@ check "future-dated: 30 minutes ahead (skew) counts" err_has "$(round_line 3)"
 # 12i. Usage errors write no snapshot.
 newrepo ru; cd "$work/ru"
 nsnaps() { find "$work/ru/.git/.review-snapshots" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
-err_starts() { grep -qF -- "$1" "$ERR"; }
+err_contains() { grep -qF -- "$1" "$ERR"; }
 for bad in "--continued-too 20 -- src/a.ts" "--continued-to=20 -- src/a.ts" "src/b.ts -- src/a.ts" "--continued-to 10 -- src/a.ts" "--continued-to 3 -- src/a.ts" "--continued-to 10 src/a.ts" "--continued-to 20 --continued-to 30 -- src/a.ts" "--continued-too 20 src/a.ts" "--continued-to=20 src/a.ts"; do
   # shellcheck disable=SC2086
   snap $bad
   check "usage error ($bad): exit 2" rc_is 2
-  check "usage error ($bad): usage line" err_starts "$usage_line"
+  check "usage error ($bad): usage line" err_contains "$usage_line"
 done
 snap --continued-to 10 -- src/a.ts
-check "M of 10 names the floor" err_starts "(M must be greater than 10)"
+check "M of 10 names the floor" err_contains "(M must be greater than 10)"
 snap --continued-to 20 --continued-to 30 -- src/a.ts
-check "a repeated --continued-to is named" err_starts "(--continued-to given twice)"
+check "a repeated --continued-to is named" err_contains "(--continued-to given twice)"
 check "usage errors: no snapshot written" [ "$(nsnaps)" = "0" ]
 snap --continued-to 11 -- src/a.ts
 check "continued-to 11 is accepted" rc_is 0
