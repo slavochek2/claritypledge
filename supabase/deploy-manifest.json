@@ -14,7 +14,7 @@
       "event-email-link": "513aa2e88a39bd518105c052f42af57c2b4ec0d08a5223b4ae0d3c13b592aed5",
       "explain-back-signed-url": "f385e815177dcaab84f7dd3d12009cd6c577bce989e31d52349ca99b8193c379",
       "gcs-signed-url": "260c7099d82f25685d787c3fd621e7786bf1ff1c352a5815bc510c798edbf433",
-      "generate-agent-banner": "543e8adbee12bd4dbffdfa1d328991b34add5b6583ebb49bd9a383987e1bb36f",
+      "generate-agent-banner": "64f4e6879e4ba380b493f8b345363494aef5196e2f90db7fc8acd0b0453dd56d",
       "generate-banner": "e54e003e1133cf57d785ed75198d58d703d8780073c50062d16345974dfac255",
       "generate-story-image-url": "ec314465022a8924470613a2575080e7931df67cff6c311b8bec541c700745e7",
       "mirror-portrait": "2ee930c922832a7d3ac0d9df1318263de0c5067dc9d64df3a394594af037bfcb",
@@ -25,9 +25,9 @@
       "send-letter-emails": "20b52dcdc43bdff64b79b3e8c3834dbf38b2680307816cbb314ef61eadcecd91",
       "transcribe-clip": "66e9c95c441d67160a0d540f9f7af9e36946c7c2498fad0955a561ca1de9b0b7",
       "transcribe-slice": "b1a130ac723d6ec188fac5de3b64a6edeb4534a810cc8607ba702f246c283faf",
-      "clarify-draft": "151372f91144e3f5853255f9681aedc1db64299d1fe8116c7dea5006d0f69c73"
+      "clarify-draft": "51c19c3d6fcab8003e6d5d3d3b59c47eb79683831e7335127aa21ea0146f1a9a"
     },
-    "functions_deployed_at": "2026-11-26T10:58:33Z",
+    "functions_deployed_at": "2026-11-30T14:37:45Z",
     "migrations": [
       "20250101",
       "20250117",
