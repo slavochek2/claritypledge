@@ -852,7 +852,7 @@ describe('P1744 review round 9: a stop holds through its owed show read; one cat
     expect(read).toHaveBeenCalledTimes(5);
   });
 
-  it('a catch-up replaced by a newer one is cancelled: three hide-touch-show cycles leave one request open', async () => {
+  it('a catch-up overtaken by a newer missed event is cancelled: three hide-touch-show cycles leave one request open', async () => {
     svc.getClarifyThread.mockResolvedValue([draft('done')]);
     renderHook(() => useClarifyThread('root-1'));
     await advance(0);
@@ -1000,7 +1000,7 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     expect(read).toHaveBeenCalledTimes(6);
   });
 
-  it('a catch-up replaced by a newer one is cancelled, so its late failure changes nothing: no error, nothing owed (touch path; run-ended shares the same line)', async () => {
+  it('a catch-up overtaken by a newer missed event is cancelled, so its late failure changes nothing: no error, nothing owed', async () => {
     svc.getClarifyThread.mockResolvedValue([draft('done')]);
     const hook = renderHook(() => useClarifyThread('root-1'));
     await advance(0);
@@ -1097,6 +1097,28 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     await act(async () => { run = runClarifyDraft('p1744-run-ended'); }); // visible: the call goes out
     await act(async () => { setVisible('hidden'); finish({ ok: true }); await run; }); // and ends while hidden
     expect(open?.aborted).toBe(true);
+    const before = calls();
+    await act(async () => { setVisible('visible'); }); // the run end is owed: the show reads once
+    await advance(0);
+    expect(calls()).toBe(before + 1);
+  });
+
+  it('Try again after a newer poll read already settled an open catch-up owes nothing: a failing retry read adds no show read', async () => {
+    let n = 0;
+    const hook = await mountQueued(() => {
+      n += 1;
+      if (n === 1) return new Promise<ClarifyDraft[]>(() => undefined); // the show's catch-up: open
+      if (n === 3) return Promise.reject(new Error('down')); // the read the retry's touch makes
+      return Promise.resolve([draft('queued')]); // the poll's reads work
+    });
+    await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
+    await advance(3_000); // a newer poll read works while the catch-up is still open
+    expect(calls()).toBe(3);
+    await act(async () => { hook.result.current.markQueued('d1'); touchClarifyThread('root-1'); });
+    expect(calls()).toBe(4);
+    await act(async () => { setVisible('hidden'); setVisible('visible'); }); // before the poll's next timed read
+    await advance(0);
+    expect(calls()).toBe(4);
   });
 });
 

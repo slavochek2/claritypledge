@@ -102,7 +102,8 @@ export function useBackoffPoll(
     };
     const control = {
       show: () => {
-        // set only from a stop; cleared when the owed read starts, by recovered() on a stopped or failing poll, or when the poll turns off
+        // set only from a stop; cleared when the owed read starts, by recovered() on a stopped or failing poll, when the poll turns off, or
+        // when the read source changes (a thread change)
         if (waiting.current === 'failed') afterStop.current = true;
         waiting.current = null;
         now.current = true;

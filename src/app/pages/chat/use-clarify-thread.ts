@@ -42,9 +42,11 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // catch-up replaces it, the thread changes or the hook unmounts
   const missed = useRef(false);
   const catchUp = useRef<AbortController | null>(null);
-  // cancel the catch-up still open (its answer would be dropped); `owed` keeps what it was reading for owed until a newer read is applied
+  const catchUpSeq = useRef(0); // the sequence number of that catch-up's read
+  // cancel the catch-up still open (its answer would be dropped); `owed` keeps what it was reading for owed, unless a newer read was
+  // already applied (that read settled it)
   const cancelCatchUp = useCallback((owed: boolean) => {
-    if (owed && catchUp.current) missed.current = true;
+    if (owed && catchUp.current && applied.current <= catchUpSeq.current) missed.current = true;
     catchUp.current?.abort();
     catchUp.current = null;
   }, []);
@@ -109,15 +111,16 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   }, [reload, cancelCatchUp]);
   // the catch-up read on show for an event missed while hidden, sent now (after the show); the poll then makes no show read of its own. It
   // stands in for the poll's show read (one read per show, never counted among the poll's timed failures), so it keeps that read's deadline: a hung catch-up fails at POLL_READ_DEADLINE_MS and shows the thread's
-  // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed, so the next show reads once more even
+  // error and Retry, and its request is then cancelled. A failed catch-up leaves the event owed (unless a newer read was applied meanwhile), so the next show reads once more even
   // when no poll is running (every draft looked finished): one read per show, never a retry loop
   const onShown = useCallback(() => {
     if (!missed.current) return false;
     missed.current = false;
-    cancelCatchUp(false); // a catch-up still open was superseded by the event this one reads for: its answer would be dropped anyway
+    cancelCatchUp(false); // defensive: every path that sets `missed` has already cancelled an open catch-up, so none is open here
     const request = new AbortController();
     catchUp.current = request;
     const mine = issued.current + 1; // the sequence number read() is about to take, synchronously
+    catchUpSeq.current = mine;
     void read(request.signal).then((result) => {
       request.abort();
       if (catchUp.current === request) catchUp.current = null;
@@ -137,8 +140,10 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const markQueued = useCallback((draftId: string) => {
     // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
     // one past the newest request issued so far: every read already in flight is older, and is dropped
+    // first, while `applied` still tells whether a newer read already settled it: a catch-up still open was sent before this, and what it
+    // read for stays owed (the retry's own read may fail too)
+    cancelCatchUp(true);
     applied.current = issued.current + 1;
-    cancelCatchUp(true); // a catch-up still open was sent before this; what it read for stays owed (the retry's own read may fail too)
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
     recoveredRef.current(); // the server just answered (it queued the draft): a poll stopped by failed reads starts again
   }, [cancelCatchUp]);
