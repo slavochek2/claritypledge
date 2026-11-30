@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-11-30 [process]: Review rounds on the same files stop and ask the founder every 10 rounds (P1743)
+
+**Context:** Review loops on one file set ran to 11-16 rounds (P1734, P1718) with nothing asking whether more rounds were worth it. P1743 makes `review_receipt.py snapshot` count the snapshots in the last 7 days that share a file with the new one, plus this session's chain of snapshots linked by shared files, and print `STOP:` from round 10.
+**Decision:** Counting never changes the exit code or stdout, and it never refuses anything. The skills obey the line: no outside reviewer runs, the snapshot is closed with `tally --abandoned`, and only the founder picks continue (re-asks at the next multiple of 10, via `--continued-to M`), ship as is (`waive` for every reviewed file, plus a stamp marked `waived` with `clean` false), or stop (no stamp, receipt or status change).
+**Alternatives rejected:** A delta-only review (send just the diff), filed as INBOX-429. Enforcing the stop in a gate: the founder's call is the point, and a gate would need its own waiver path.
+**Consequences:** The session index reader inside `_count_rounds` tolerates bad bytes. The reader that enforces waivers (`_session_snapshots`) stays strict on purpose: making it tolerant in review round 4 let a corrupt line slip past the waive refusal (Codex, round 5), and it was reverted. Of the HIGH findings, two were false and caught only by checking the files (create-spec step 0 already blocked reviewers; a test claimed blind had failed on the old code). Known limits: M has no upper bound (a founder decision if it matters), and snapshots up to 1 hour in the future count (clock skew).
+**References:** [p1743](../features/p1743_fix_round_reviews_send_only_what_changed.md), `scripts/test-p1743-round-counter.sh`
+
 ## 2026-11-27 [technical]: A failed profile read on a cold load keeps the stored session; only a definite refusal ends it
 
 **Context:** P1297. A signed-in person opening a page cold was sent to `/login` whenever the profile read failed (network, 5xx, timeout) or auth-js's near-expiry refresh failed on the network: the provider settled `user = null`, which is exactly the state every auth gate redirects on. The 2026-03-13 retry (3 attempts, 1 s apart) only delayed that by about 2 s.
