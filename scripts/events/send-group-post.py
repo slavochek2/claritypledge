@@ -84,7 +84,7 @@ def check_rows(rows, where):
     """Every row must be an object with a known status: a damaged row must stop a send, not vanish."""
     for r in rows:
         if not isinstance(r, dict) or r.get("status") not in KNOWN_STATUS or not r.get("name") \
-                or (r["status"] == "sent" and not isinstance(r.get("blurb_hash"), str)):
+                or (r["status"] == "sent" and not (isinstance(r.get("blurb_hash"), str) and r["blurb_hash"])):
             raise ValueError(f"{where} holds a malformed row")
 
 
@@ -195,7 +195,7 @@ def send_one(chat, text, poster, probe, again=None):
             break
         time.sleep(6)
         after = messages(chat["id"]) or []
-        new = [m for m in after if m.get("id") and m.get("id") not in seen and m.get("isSender") and not m.get("isDeleted")
+        new = [m for m in after if m.get("id") and m.get("id") not in seen and m.get("isSender") is True and not m.get("isDeleted")
                and stamp_ok(m.get("timestamp"), started)
                and all(w in landed_text(m.get("text")) for w in want)]
         if new and 200 <= st < 300:  # the POST must have succeeded (any 2xx) AND a new message of ours must be visible
@@ -267,7 +267,7 @@ def main():
             print(f"{g['name']}: no verified_name in the config; fix it before sending")
             return 2
 
-    for sig in (signal.SIGTERM, signal.SIGHUP):  # a plain kill or a closed terminal must still release the locks
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):  # a plain kill or a closed terminal must still release the locks
         signal.signal(sig, lambda *_: sys.exit(143))
     state_path = os.path.expanduser(f"~/.private/event-state/{a.slug}.groups.json")
     # One lock per TYPE, not per slug: two runs for different slugs share the same groups.
@@ -276,7 +276,7 @@ def main():
              os.path.join(os.path.dirname(state_path), f".slug-{a.slug}.lock")]  # distinct prefix: no type name can collide with it
     lock = locks[0]
     os.makedirs(os.path.dirname(lock), exist_ok=True)
-    stops = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
+    stops = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT}
     signal.pthread_sigmask(signal.SIG_BLOCK, stops)  # no signal between taking a lock and the try
     taken = []
     try:
