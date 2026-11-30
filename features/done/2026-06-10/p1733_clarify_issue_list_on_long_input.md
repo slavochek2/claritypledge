@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 359
 workstream: clarify
 created_date: '2026-11-26'
 tags: [clarify, mirror, transcription, ux]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 0362f4ddf3582c3bd79426a1d9ee0bc5d1c592b099b42759d2a885675a7e6123
 spec_review_vendors: [gemini]
+completed_at: 2026-11-30
 ---
 
 # P1733: Clarify drafts the best point, and "Other topics" lists the rest
