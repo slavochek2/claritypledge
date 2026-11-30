@@ -243,7 +243,7 @@ def main():
     blocked_names = set()
     blocked_ids = set()
     for d in entry.get("do_not_post", []):
-        if not d.get("name"):
+        if not norm(d.get("name")):  # a blank name normalizes to "" and would match nothing
             print("a do_not_post entry has no name: an id alone does not survive a Beeper renumbering. "
                   "Add the group's name to it before sending.")
             return 2
@@ -273,7 +273,7 @@ def main():
     # One lock per TYPE, not per slug: two runs for different slugs share the same groups.
     # A second lock per SLUG: two types sharing a slug would otherwise write one state file unguarded.
     locks = [os.path.join(os.path.dirname(state_path), f".send-{a.type}.lock"),
-             os.path.join(os.path.dirname(state_path), f".send-slug-{a.slug}.lock")]
+             os.path.join(os.path.dirname(state_path), f".slug-{a.slug}.lock")]  # distinct prefix: no type name can collide with it
     lock = locks[0]
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     stops = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
@@ -346,7 +346,12 @@ def main():
                             skip[norm(key)] = status
                 print(f"{g['name']}: {status}" + ("  (read the chat before any retry)" if status == "unconfirmed" else ""))
             failures += row["status"] != "sent"
-            state["groups"] = [r for r in state["groups"] if not (norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest)] + [row]
+            held = [r for r in state["groups"] if norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest
+                    and r["status"] in ("sent", "unconfirmed")]
+            if held and row["status"] not in ("sent", "unconfirmed"):
+                pass  # a refusal must never erase the record of a post that may have landed
+            else:
+                state["groups"] = [r for r in state["groups"] if not (norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest)] + [row]
             state["updated_at"] = now()
             write_state(state_path, state)
             time.sleep(15)
