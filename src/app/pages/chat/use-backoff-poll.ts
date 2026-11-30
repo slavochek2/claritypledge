@@ -34,7 +34,7 @@ export function useBackoffPoll(
   read: (signal: AbortSignal) => Promise<PollResult>,
   opts: BackoffPollOptions,
   onShown?: (pollReads: boolean) => void,
-): { recovered: () => void } {
+): { recovered: (readWorked: boolean) => void } {
   const { intervalMs, capMs, maxFailures } = opts;
   const failures = useRef(0);
   // why the chain is not running while enabled: the tab was hidden at a tick, or too many reads failed. Either way the tab being shown reads once.
@@ -102,11 +102,16 @@ export function useBackoffPoll(
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [onShown]);
 
-  const recovered = useCallback(() => {
-    if (failures.current === 0 && waiting.current !== 'failed') return; // a healthy poll keeps its rhythm
+  // readWorked: a read of the source itself worked (an event, Retry). false: the server accepted something else (Try again) and nothing was read
+  const recovered = useCallback((readWorked: boolean) => {
+    const healthy = failures.current === 0 && waiting.current !== 'failed';
+    if (healthy && !(readWorked && now.current)) return; // a healthy poll keeps its rhythm
+    if (readWorked) now.current = false; // the read that just worked stands in for the one a tab show had armed: the poll waits its interval
+    // nothing was read: a read a show armed stays armed, and a tick that fell hidden is owed again (the restarted chain starts at once, so a
+    // hidden tab records it again without a request, and a tab already shown reads)
+    else if (waiting.current === 'hidden') now.current = true;
     failures.current = 0;
     waiting.current = null;
-    now.current = false; // the read that just worked is the one a tab show had armed: the poll waits its interval instead
     setRestart((n) => n + 1);
   }, []);
 

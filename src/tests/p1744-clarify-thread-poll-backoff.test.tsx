@@ -503,6 +503,52 @@ describe('P1744 review round 3: cancelled and stale answers, one read per show, 
     expect(calls()).toBe(7);
   });
 
+  it('Try again after a show armed the poll\'s read, before that read starts, keeps it: the poll still reads at once', async () => {
+    const hook = await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(10 * MIN);
+    expect(calls()).toBe(6); // stopped
+    await act(async () => { setVisible('hidden'); });
+    await act(async () => { setVisible('visible'); }); // arms the poll's read at once
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { hook.result.current.markQueued('d1'); }); // queues a draft; reads nothing
+    await advance(0);
+    expect(calls()).toBe(7); // the show's read was not lost
+    await advance(3_000);
+    expect(calls()).toBe(8);
+  });
+
+  it('on a healthy poll, a read that works after a show armed the poll\'s read replaces it: the poll waits 3 s', async () => {
+    const hook = await mountQueued(() => Promise.resolve([draft('queued')]));
+    await act(async () => { setVisible('hidden'); });
+    await advance(3_000); // the tick falls hidden: no request, a read is owed to the show
+    expect(calls()).toBe(1);
+    await act(async () => { setVisible('visible'); }); // arms the poll's read at once
+    await act(async () => { await hook.result.current.reload(); }); // a read that works before the armed read starts
+    expect(calls()).toBe(2);
+    await advance(0);
+    expect(calls()).toBe(2);
+    await advance(3_000);
+    expect(calls()).toBe(3);
+  });
+
+  it('Try again while hidden, after a poll tick fell hidden mid-backoff, still owes the show a read', async () => {
+    const hook = await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(3_000); // failure 1; the next read is due 3 s later
+    expect(calls()).toBe(2);
+    await act(async () => { setVisible('hidden'); });
+    await advance(3_000); // that tick falls hidden: no request
+    expect(calls()).toBe(2);
+    svc.getClarifyThread.mockResolvedValue([draft('queued')]);
+    await act(async () => { hook.result.current.markQueued('d1'); }); // an answer from a Try again sent before the hide
+    await advance(0);
+    expect(calls()).toBe(2); // still hidden: no request
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(3); // the show reads at once, not 3 s later
+    await advance(0);
+    expect(calls()).toBe(3);
+  });
+
   it('the poll helper: a read owed to a show is dropped when the source changes in the same moment; the new source waits its interval', async () => {
     const readA = vi.fn(async (): Promise<PollResult> => 'ok');
     const readB = vi.fn(async (): Promise<PollResult> => 'ok');
