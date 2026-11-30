@@ -3,44 +3,12 @@
  * @description P1688: everything one call attempt has opened (`Session`) and the teardown of it.
  * Every attempt owns exactly one teardown, so a late finisher can only ever touch its own attempt.
  */
-import { Track, type LocalAudioTrack } from 'livekit-client';
-import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, type CallFailure, type CallRoom, type RemoteAudio } from './call-engine';
+import { Track } from 'livekit-client';
+import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, type CallRoom } from './call-engine';
+import type { Session } from './call-config';
 
-/** Everything one attempt has opened, so one function can release it all, safely more than once. */
-export interface Session {
-  room: CallRoom | null;
-  micStream: MediaStream | null;
-  clone: MediaStreamTrack | null;
-  videoTracks: MediaStreamTrack[];
-  timers: ReturnType<typeof setTimeout>[];
-  detach: (() => void)[];
-  audio: Map<RemoteAudio, HTMLMediaElement>;
-  /** Cancels this attempt's pass request and its retries. */
-  abort: AbortController;
-  /** The one teardown of this attempt. */
-  release: Promise<void> | null;
-  /** The one end of this attempt, state writes included. */
-  ending: Promise<void> | null;
-  /** Where the end lands. A person's Leave wins over any other reason that arrives during the release. */
-  target: 'idle' | CallFailure;
-  cameraBusy: boolean;
-  micBusy: boolean;
-  /** What the person last chose for their microphone; applied to any replacement clone. */
-  muted: boolean;
-  /**
-   * A replacement microphone acquired by "ask again" and not yet promoted: teardown releases it. `engineTrack` is the
-   * engine's own wrapper around the clone (P1711 D6), set before the publish starts, so a Mute pressed while the
-   * publish is pending reaches the track the engine holds.
-   */
-  spare: { stream: MediaStream; clone: MediaStreamTrack; engineTrack?: LocalAudioTrack } | null;
-}
-
-export function emptySession(): Session {
-  return {
-    room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
-    abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
-  };
-}
+// P1749: the session's shape and its empty value live in call-config.ts, which the app shell can load without the engine.
+export { emptySession, type Session } from './call-config';
 
 /** Runs `fn`, turning a throw into a rejection, so a step that throws cannot stop the steps after it. */
 export function attempt(fn: () => unknown): Promise<unknown> {

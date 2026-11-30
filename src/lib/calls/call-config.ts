@@ -1,0 +1,214 @@
+/**
+ * @file call-config.ts
+ * @description P1688: the constants, options and types of one call that do not need the engine library at runtime.
+ * P1749: this module takes ONLY types from 'livekit-client', so the app shell can import it (through use-call.ts)
+ * without pulling the engine into the entry chunk. Anything that needs an engine VALUE (an enum, a class, a preset)
+ * belongs in call-engine.ts, which loads with the engine at join time. call-engine.ts re-exports everything here.
+ */
+import type {
+  AudioPreset,
+  LocalAudioTrack,
+  ReconnectContext,
+  ReconnectPolicy,
+  Room,
+  RoomConnectOptions,
+  RoomOptions,
+  VideoTrack,
+} from 'livekit-client';
+import type { CallPassResult, PassRefusal } from './call-pass';
+
+/** Leave after this long in a call (spec part 6). */
+export const CALL_MAX_MS = 30 * 60 * 1000;
+/** Leave after this long with the page hidden (spec part 6). */
+export const HIDDEN_MAX_MS = 2 * 60 * 1000;
+/** P1711 D7: a room call's own browser limit, behind the server's 60-minute end. */
+export const ROOM_CALL_MAX_MS = 65 * 60 * 1000;
+
+/** P1711 D5: the camera is captured at most 640x360 and sent at most 500 kbit/s, one layer. */
+export const CALL_CAMERA_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 640, max: 640 },
+  height: { ideal: 360, max: 360 },
+};
+export const CALL_VIDEO_MAX_BITRATE = 500_000;
+/** A teardown step that has not answered by now is given up on; the tracks are already stopped. */
+export const RELEASE_TIMEOUT_MS = 3000;
+
+/**
+ * How many times one camera turn-on asks the server to take the camera. The engine waits a fixed 10 s for the
+ * server's answer and then drops that copy of the track; on a congested mobile uplink the answer was measured
+ * arriving after 16 s (P1688 two-network runs). A second request with a fresh copy gets through. Bounded, because
+ * camera taps are ignored while a request is waiting.
+ */
+export const CAMERA_PUBLISH_ATTEMPTS = 2;
+
+/** Engine reconnect is bounded: stop after this many failed attempts or this long since the drop, whichever first. */
+export const RECONNECT_MAX_ATTEMPTS = 5;
+export const RECONNECT_MAX_TOTAL_MS = 30_000;
+const RECONNECT_BASE_DELAY_MS = 500;
+const RECONNECT_MAX_DELAY_MS = 5_000;
+
+export const callReconnectPolicy: ReconnectPolicy = {
+  nextRetryDelayInMs(context: ReconnectContext): number | null {
+    if (context.retryCount >= RECONNECT_MAX_ATTEMPTS || context.elapsedMs >= RECONNECT_MAX_TOTAL_MS) return null;
+    return Math.min(RECONNECT_BASE_DELAY_MS * 2 ** context.retryCount, RECONNECT_MAX_DELAY_MS);
+  },
+};
+
+/** The engine's `AudioPresets.speech`, written out so this module needs no engine value at runtime (P1749).
+ *  src/tests/p1688-use-call.test.ts pins CALL_ROOM_OPTIONS.publishDefaults to the engine's own preset. */
+const SPEECH_AUDIO_PRESET: AudioPreset = { maxBitrate: 24_000 };
+
+/**
+ * Engine options. `stopLocalTrackOnUnpublish: false` because the default (true) would stop a track on
+ * unpublish; this call stops only its own tracks, by hand. No audioCaptureDefaults: nothing here changes
+ * audio processing (echo cancelling stays at the browser default). publishDefaults set only how sound and
+ * video are ENCODED (P1711 D5): speech quality with redundancy kept, video at most 500 kbit/s, no simulcast.
+ */
+export const CALL_ROOM_OPTIONS: RoomOptions = {
+  adaptiveStream: true,
+  dynacast: true,
+  stopLocalTrackOnUnpublish: false,
+  reconnectPolicy: callReconnectPolicy,
+  publishDefaults: {
+    audioPreset: SPEECH_AUDIO_PRESET,
+    red: true,
+    simulcast: false,
+    videoEncoding: { maxBitrate: CALL_VIDEO_MAX_BITRATE, maxFramerate: 30 },
+  },
+};
+
+/** Connect options; `forceRelay` makes the engine use only its relay path (a restrictive network's route). */
+export function callConnectOptions(forceRelay: boolean): RoomConnectOptions {
+  return forceRelay ? { rtcConfig: { iceTransportPolicy: 'relay' } } : {};
+}
+
+/** How a join starts. `callId` (P1711 review round 1, Codex 8): the direct call this join is for; a pass for any other
+ *  call in the chat (the expected one ended and a new one began while the pass was on its way) is not used. */
+export interface JoinOptions {
+  muted?: boolean;
+  callId?: string;
+}
+
+export type CallFailure =
+  | 'signed_out'
+  | PassRefusal
+  | 'unavailable'
+  | 'failed'
+  | 'mic_refused'
+  | 'connection_lost'
+  | 'time_limit'
+  | 'hidden_limit'
+  /** P1711 D8: the engine dropped this connection because the same person joined from another device or tab. */
+  | 'taken_over'
+  /** P1711 D8: the server removed this person from the call (access, a block, signed out, the switch). */
+  | 'removed'
+  /** P1711 D8: the server ended the call; the call row says why. */
+  | 'ended';
+
+/** P1711 D8: every end except a lost connection is final on that device: it never rejoins by itself. */
+export function isFinalEnd(f: CallFailure | null): boolean {
+  return f !== null && f !== 'connection_lost';
+}
+
+export type CallStatus = 'idle' | 'joining' | 'in-call' | 'reconnecting' | 'leaving' | 'failed';
+
+export interface CallTile {
+  identity: string;
+  name: string;
+  isLocal: boolean;
+  isSpeaking: boolean;
+  /** The person's microphone is muted (the engine's published mute state). */
+  micMuted: boolean;
+  /** Present only while that person's camera is publishing. Call `attach(el)` / `detach(el)` on it. */
+  video: VideoTrack | null;
+}
+
+/** The slice of the engine's Room this hook uses; a test stands in for it. */
+export type CallRoom = Pick<Room, 'connect' | 'disconnect' | 'on' | 'off' | 'localParticipant' | 'remoteParticipants' | 'startAudio' | 'canPlaybackAudio'>;
+
+/** A remote audio track as this hook uses it. */
+export interface RemoteAudio {
+  kind: string;
+  attach: () => HTMLMediaElement;
+  detach: (el?: HTMLMediaElement) => unknown;
+}
+
+export interface UseCallDeps {
+  requestPass: (conversationId: string, signal: AbortSignal) => Promise<CallPassResult>;
+  acquireMic: () => Promise<MediaStream>;
+  openCamera: () => Promise<MediaStream>;
+  createRoom: (options: RoomOptions) => CallRoom;
+  /** Wraps a microphone copy as the engine's own user-provided audio track (never stopped or re-acquired by the engine). */
+  wrapMicTrack: (track: MediaStreamTrack) => LocalAudioTrack;
+}
+
+export interface UseCallOptions extends Partial<UseCallDeps> {
+  /** Signing out leaves the call. */
+  signedIn: boolean;
+  maxCallMs?: number;
+  /** null: the call stays connected while the page is hidden (P1711 D7, room calls only). */
+  hiddenMaxMs?: number | null;
+  forceRelay?: boolean;
+}
+
+export interface UseCall {
+  status: CallStatus;
+  failure: CallFailure | null;
+  muted: boolean;
+  cameraOn: boolean;
+  /** A camera turn-on or turn-off is in progress; further taps are ignored. */
+  cameraPending: boolean;
+  cameraError: boolean;
+  /** With `cameraError`: the camera opened, but it could not be sent into the call (a slow connection, or the server refused it). */
+  cameraSendFailed: boolean;
+  micLost: boolean;
+  /** The browser refused to play remote audio; show a control that calls `startAudio`. */
+  audioBlocked: boolean;
+  tiles: CallTile[];
+  /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
+  join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
+  leave: () => Promise<void>;
+  /** The server ended the call (its hour or the month's minutes ran out): leaves and reports why. */
+  endedByServer: () => Promise<void>;
+  toggleMute: () => Promise<void>;
+  toggleCamera: () => Promise<void>;
+  /** After "microphone lost": opens the microphone again. Runs only when called, never by itself. */
+  reacquireMic: () => Promise<void>;
+  startAudio: () => Promise<void>;
+}
+
+/** Everything one attempt has opened, so one function can release it all, safely more than once. */
+export interface Session {
+  room: CallRoom | null;
+  micStream: MediaStream | null;
+  clone: MediaStreamTrack | null;
+  videoTracks: MediaStreamTrack[];
+  timers: ReturnType<typeof setTimeout>[];
+  detach: (() => void)[];
+  audio: Map<RemoteAudio, HTMLMediaElement>;
+  /** Cancels this attempt's pass request and its retries. */
+  abort: AbortController;
+  /** The one teardown of this attempt. */
+  release: Promise<void> | null;
+  /** The one end of this attempt, state writes included. */
+  ending: Promise<void> | null;
+  /** Where the end lands. A person's Leave wins over any other reason that arrives during the release. */
+  target: 'idle' | CallFailure;
+  cameraBusy: boolean;
+  micBusy: boolean;
+  /** What the person last chose for their microphone; applied to any replacement clone. */
+  muted: boolean;
+  /**
+   * A replacement microphone acquired by "ask again" and not yet promoted: teardown releases it. `engineTrack` is the
+   * engine's own wrapper around the clone (P1711 D6), set before the publish starts, so a Mute pressed while the
+   * publish is pending reaches the track the engine holds.
+   */
+  spare: { stream: MediaStream; clone: MediaStreamTrack; engineTrack?: LocalAudioTrack } | null;
+}
+
+export function emptySession(): Session {
+  return {
+    room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
+    abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
+  };
+}

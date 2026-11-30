@@ -17,27 +17,28 @@
  * teardown, so a late finisher can only ever touch its own attempt.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { LogLevel, Room, LocalAudioTrack, setLogLevel } from 'livekit-client';
 import { acquireMic } from '@/lib/audio/mic-owner';
 import { requestCallPass } from './call-pass';
+// P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
+// engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
 import {
   CALL_CAMERA_CONSTRAINTS,
   CALL_MAX_MS,
   CALL_ROOM_OPTIONS,
   HIDDEN_MAX_MS,
   callConnectOptions,
-  tilesOf,
+  emptySession,
   type CallFailure,
   type CallStatus,
   type CallTile,
   type JoinOptions,
+  type Session,
   type UseCall,
   type UseCallDeps,
   type UseCallOptions,
-} from './call-engine';
-import { startCallLimits, wireRoomEvents } from './call-join';
-import { muteSteps, publishMic, reacquireMicSteps } from './call-mic';
-import { emptySession, publishCamera, releaseCamera, releaseLate, releaseSession, type Session } from './call-session';
+} from './call-config';
+
+import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime } from './call-loader';
 
 export {
   CALL_CAMERA_CONSTRAINTS,
@@ -53,18 +54,17 @@ export {
   callReconnectPolicy,
   CALL_ROOM_OPTIONS,
   callConnectOptions,
-} from './call-engine';
-export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, UseCallDeps, UseCallOptions, UseCall } from './call-engine';
+} from './call-config';
+export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, UseCallDeps, UseCallOptions, UseCall } from './call-config';
 
-// The engine's debug lines can carry connection details; keep it to warnings and errors.
-setLogLevel(LogLevel.warn);
+// The engine's log level is set in call-runtime.ts, when the engine loads.
 
 const defaultDeps: UseCallDeps = {
   requestPass: (id, signal) => requestCallPass(id, { signal }),
   acquireMic,
   openCamera: () => navigator.mediaDevices.getUserMedia({ video: CALL_CAMERA_CONSTRAINTS }),
-  createRoom: (options) => new Room(options),
-  wrapMicTrack: (track) => new LocalAudioTrack(track, undefined, true),
+  createRoom: (options) => new (runtime().Room)(options),
+  wrapMicTrack: (track) => new (runtime().LocalAudioTrack)(track, undefined, true),
 };
 
 export function useCall(options: UseCallOptions): UseCall {
@@ -144,7 +144,7 @@ export function useCall(options: UseCallOptions): UseCall {
     const myGen = ++gen.current;
     move('leaving');
     s.ending = (async () => {
-      await releaseSession(s);
+      await releaseAny(s);
       if (gen.current !== myGen) return;
       if (session.current === s) session.current = emptySession();
       resetFlags();
@@ -182,13 +182,20 @@ export function useCall(options: UseCallOptions): UseCall {
     setFailure(null);
     move('joining');
     const deps = depsRef.current;
+    // P1749: the engine chunk downloads alongside the pass request. Caught here so a failure is never an unhandled
+    // rejection; it is read (and acted on) below.
+    const engineLoad = loadCallRuntime();
+    engineLoad.catch(() => undefined);
 
     try {
-      const result = await deps.requestPass(conversationId, mine.abort.signal);
+      const result = await passWithEngine(deps.requestPass(conversationId, mine.abort.signal), engineLoad);
       if (stale()) return;
       if (!result.ok) return await end(result.reason);
       // Review round 1 (Codex 8): the pass names its call; a direct join connects only to the call it was asked for.
       if (opts?.callId && result.pass.callId !== opts.callId) return await end('call_over');
+
+      // P1749: passWithEngine waited for the engine too, so it is loaded here, before anything is opened.
+      const rt = runtime();
 
       let stream: MediaStream;
       try {
@@ -198,7 +205,7 @@ export function useCall(options: UseCallOptions): UseCall {
         return await end('mic_refused');
       }
       mine.micStream = stream;
-      if (stale()) return await releaseLate(mine);
+      if (stale()) return await rt.releaseLate(mine);
       const original = stream.getAudioTracks()[0];
       if (!original) return await end('mic_refused');
       const clone = original.clone();
@@ -210,22 +217,23 @@ export function useCall(options: UseCallOptions): UseCall {
       if (document.visibilityState === 'hidden') return await end('unavailable');
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
-      const onPlayback = wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked });
+      const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked });
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
-      if (stale()) return await releaseLate(mine);
+      if (stale()) return await rt.releaseLate(mine);
       // Review round 4 (quality ratchet): the publish and its mute steps live in call-mic.ts (publishMic).
-      if (!(await publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await releaseLate(mine);
+      if (!(await rt.publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await rt.releaseLate(mine);
       setMuted(mine.muted);
 
-      startCallLimits(mine, endMine, limits);
+      rt.startCallLimits(mine, endMine, limits);
 
-      setTiles(tilesOf(room, mine.muted));
+      setTiles(rt.tilesOf(room, mine.muted));
       onPlayback();
       move('in-call');
     } catch {
       // Any throw after the pass (a refused connect, a failed publish, an engine that cannot be created) releases the whole attempt.
-      if (stale()) return await releaseLate(mine);
+      // P1749: a throw before the engine loaded has opened nothing, and releaseLate is only reachable through the engine.
+      if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
   }, [end, move, resetFlags, watchMic]);
@@ -263,13 +271,15 @@ export function useCall(options: UseCallOptions): UseCall {
     if (!clone || s.ending || (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting')) return;
     const myGen = gen.current;
     // Review round 4 (quality ratchet): the steps live in call-mic.ts (muteSteps).
-    await muteSteps(s, clone, () => gen.current === myGen && session.current === s && !s.ending, setMuted, setTiles);
+    await runtime().muteSteps(s, clone, () => gen.current === myGen && session.current === s && !s.ending, setMuted, setTiles);
   }, []);
 
   const toggleCamera = useCallback(async () => {
     const s = session.current;
     const room = s.room;
     if (!room || s.cameraBusy) return;
+    // A session with a room joined through the engine, so it is loaded (P1749).
+    const { publishCamera, releaseCamera, tilesOf } = runtime();
     const myGen = gen.current;
     const live = () => gen.current === myGen && session.current === s;
     if (s.videoTracks.length > 0) {
@@ -339,7 +349,7 @@ export function useCall(options: UseCallOptions): UseCall {
     const live = () => gen.current === myGen && session.current === s;
     s.micBusy = true;
     try {
-      await reacquireMicSteps({ s, room, live, depsRef, watchMic, setLost, setMuted, setTiles });
+      await runtime().reacquireMicSteps({ s, room, live, depsRef, watchMic, setLost, setMuted, setTiles });
     } finally {
       s.micBusy = false;
     }
@@ -369,7 +379,7 @@ export function useCall(options: UseCallOptions): UseCall {
       gen.current += 1;
       const s = session.current;
       session.current = emptySession();
-      void releaseSession(s);
+      void releaseAny(s);
       statusRef.current = 'idle';
       setStatus('idle');
       setFailure(null);
