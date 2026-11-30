@@ -1125,7 +1125,7 @@ describe('P1744 review rounds 10 to 15: an invalidated catch-up is cancelled and
 
   // the catch-up's answer lands two microtasks after it resolves, and its callback (which aborts its request and clears the ref) one later.
   // Each test asserts where its Try again actually landed, so a change in that depth fails loudly instead of testing nothing.
-  async function tryAgainAfterCatchUpAnswers(thens: number) {
+  async function tryAgainWhileCatchUpSettles(thens: number) {
     let finish: (v: ClarifyDraft[]) => void = () => undefined;
     let catchUpSignal: AbortSignal | undefined;
     const hook = await mountQueued(() => Promise.reject(new Error('down'))); // the retry's touch read, and any after it, fail
@@ -1156,15 +1156,19 @@ describe('P1744 review rounds 10 to 15: an invalidated catch-up is cancelled and
   }
 
   it('Try again in the moment after a catch-up applied its own answer, before its callback ran, owes nothing', async () => {
-    const { answerLanded, total } = await tryAgainAfterCatchUpAnswers(2);
+    const { answerLanded, total } = await tryAgainWhileCatchUpSettles(2);
     expect(answerLanded).toBe(true);
     expect(total).toBe(3);
   });
 
   it('Try again a moment before a catch-up\'s answer lands drops that answer, so the refresh stays owed and the next show reads once', async () => {
-    const { answerLanded, total } = await tryAgainAfterCatchUpAnswers(1);
+    const { answerLanded, total } = await tryAgainWhileCatchUpSettles(1);
     expect(answerLanded).toBe(false);
     expect(total).toBe(4);
+    // that show's read was the catch-up, and it failed with nothing newer landed, so the refresh is owed once more
+    await act(async () => { setVisible('hidden'); setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(5);
   });
 });
 

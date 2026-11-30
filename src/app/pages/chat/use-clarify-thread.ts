@@ -129,9 +129,10 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     cancelCatchUp(false);
     const request = new AbortController();
     catchUp.current = request;
-    const mine = issued.current + 1; // the sequence number read() is about to take, synchronously
+    const reading = read(request.signal);
+    const mine = issued.current; // the number read() took: an async function runs up to its first await before returning
     catchUpSeq.current = mine;
-    void read(request.signal).then((result) => {
+    void reading.then((result) => {
       request.abort();
       if (catchUp.current === request) catchUp.current = null;
       if (result === 'ok') recoveredRef.current();
@@ -149,7 +150,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
 
   const markQueued = useCallback((draftId: string) => {
     // First, while the catch-up ref is still set: a catch-up still open was sent before this, and what it read for stays owed unless a read
-    // already landed for it (the retry's own read may fail too).
+    // already landed for it (the read that follows Try again may fail too).
     cancelCatchUp(true);
     // Then never older than a read already applied: `applied` goes one past the newest request issued so far, so every read already in
     // flight is older and is dropped, and none can put the failure back.
