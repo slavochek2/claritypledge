@@ -39,13 +39,15 @@ export function useBackoffPoll(
   const failures = useRef(0);
   // why the chain is not running while enabled: the tab was hidden at a tick, or too many reads failed. Either way the tab being shown reads once.
   const waiting = useRef<'hidden' | 'failed' | null>(null);
-  const now = useRef(false); // the next (re)start reads at once instead of after a wait
+  const now = useRef(false); // the next read is at once instead of after a wait; true until that read starts
   const [restart, setRestart] = useState(0);
 
-  // another source (a new thread) starts with no failures behind it; declared first, so it runs before the chain below starts
+  // another source (a new thread) starts with no failures behind it and owes no show read (it does its own first read); declared first, so
+  // it runs before the chain below starts
   useEffect(() => {
     failures.current = 0;
     waiting.current = null;
+    now.current = false;
   }, [read]);
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export function useBackoffPoll(
     let open: AbortController | null = null;
     const tick = async () => {
       timer = null;
+      now.current = false;
       if (document.visibilityState === 'hidden') { waiting.current = 'hidden'; return; }
       const request = new AbortController();
       open = request;
@@ -74,7 +77,6 @@ export function useBackoffPoll(
       timer = setTimeout(tick, failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs);
     };
     const first = now.current ? 0 : failures.current ? backoffDelay(failures.current, { intervalMs, capMs }) : intervalMs;
-    now.current = false;
     timer = setTimeout(tick, first);
     return () => {
       stopped = true;
@@ -86,8 +88,10 @@ export function useBackoffPoll(
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'hidden') return;
-      const pollReads = waiting.current !== null;
-      if (pollReads) {
+      // the poll reads at once when it owes the show a read, or when an earlier show already armed that read and it has not started yet
+      const owed = waiting.current !== null;
+      const pollReads = owed || now.current;
+      if (owed) {
         waiting.current = null;
         now.current = true;
         setRestart((n) => n + 1);

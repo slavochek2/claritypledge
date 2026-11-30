@@ -381,6 +381,102 @@ describe('P1744 review round 2: the poll helper starts fresh each time it is tur
   });
 });
 
+describe('P1744 review round 3: cancelled and stale answers, one read per show, hidden threads', () => {
+  it('a second show before the read armed by the first has started makes ONE read, not a catch-up beside it', async () => {
+    await mountQueued(() => Promise.reject(new Error('down')));
+    await advance(10 * MIN);
+    expect(calls()).toBe(6); // stopped after 5 failed poll reads
+    await act(async () => { setVisible('hidden'); });
+    await act(async () => { setVisible('visible'); }); // arms the poll's read at once (its timer has not fired yet)
+    await act(async () => {
+      setVisible('hidden');
+      touchClarifyThread('root-1'); // an event while hidden is held for the show
+      setVisible('visible');
+    });
+    await advance(0);
+    expect(calls()).toBe(7);
+  });
+
+  it("a poll read cancelled by a thread change is never applied, even when the pane is back on its thread and the request answered anyway", async () => {
+    const hook = await mountQueued(() => new Promise(() => undefined));
+    const old = deferred<ClarifyDraft[]>();
+    svc.getClarifyThread.mockImplementationOnce(() => old.promise); // root-1's 3 s poll read; this double ignores the signal
+    await advance(3_000);
+    expect(calls()).toBe(2);
+    hook.rerender({ root: 'root-2' });
+    await advance(0);
+    hook.rerender({ root: 'root-1' }); // back before root-1's new first read has answered
+    await advance(0);
+    expect(calls()).toBe(4);
+    expect((svc.getClarifyThread.mock.calls[1][1] as AbortSignal).aborted).toBe(true);
+    await act(async () => { old.resolve([draft('done')]); });
+    await advance(0);
+    expect(hook.result.current.drafts).toEqual([]);
+    expect(hook.result.current.loaded).toBe(false);
+  });
+
+  it('a late failure of a read older than one that worked does not reset the backoff of the poll reads that failed since', async () => {
+    const hook = await mountQueued(() => Promise.reject(new Error('down')));
+    let failOld!: (e: Error) => void;
+    svc.getClarifyThread.mockImplementationOnce(() => new Promise((_, reject) => { failOld = reject; })); // an older Retry that hangs
+    await act(async () => { void hook.result.current.reload(); });
+    svc.getClarifyThread.mockResolvedValueOnce([draft('queued')]); // a newer read that works
+    await act(async () => { await hook.result.current.reload(); });
+    const at: number[] = [];
+    svc.getClarifyThread.mockImplementation(() => { at.push(Date.now()); return Promise.reject(new Error('down')); });
+    const t0 = Date.now();
+    await advance(7_000); // poll reads failed at 3 and 6 s; the next is due at 12 s
+    await act(async () => { failOld(new Error('late')); });
+    await advance(6_000);
+    expect(at.map((t) => t - t0)).toEqual([3_000, 6_000, 12_000]); // not brought back to 3 s (a read at 10 s)
+  });
+
+  it('a thread opened in a hidden tab makes no request until the tab is shown, then reads once', async () => {
+    svc.getClarifyThread.mockResolvedValue([]);
+    vis = 'hidden';
+    const hook = renderHook(() => useClarifyThread('root-1'));
+    await advance(10_000);
+    expect(calls()).toBe(0);
+    expect(hook.result.current.loaded).toBe(false);
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(calls()).toBe(1);
+    expect(hook.result.current.loaded).toBe(true);
+  });
+
+  it('an event missed for the old thread does not add a read when the pane changes thread while hidden: one read on show, for the new one', async () => {
+    svc.getClarifyThread.mockResolvedValue([]);
+    const hook = renderHook(({ root }: { root: string }) => useClarifyThread(root), { initialProps: { root: 'root-1' } });
+    await advance(0);
+    expect(calls()).toBe(1);
+    await act(async () => { setVisible('hidden'); });
+    await act(async () => { touchClarifyThread('root-1'); });
+    hook.rerender({ root: 'root-2' });
+    await advance(0);
+    expect(calls()).toBe(1);
+    await act(async () => { setVisible('visible'); });
+    await advance(0);
+    expect(svc.getClarifyThread.mock.calls.map((c) => c[0])).toEqual(['root-1', 'root-2']);
+  });
+
+  it('the poll helper: a read owed to a show is dropped when the source changes in the same moment; the new source waits its interval', async () => {
+    const readA = vi.fn(async (): Promise<PollResult> => 'ok');
+    const readB = vi.fn(async (): Promise<PollResult> => 'ok');
+    const hook = renderHook(({ read }: { read: (s: AbortSignal) => Promise<PollResult> }) => useBackoffPoll(true, read, POLL_OPTS), { initialProps: { read: readA } });
+    await act(async () => { setVisible('hidden'); });
+    await advance(3_000); // the tick found the tab hidden: a read is owed to the show
+    expect(readA).not.toHaveBeenCalled();
+    await act(async () => {
+      setVisible('visible');
+      hook.rerender({ read: readB });
+    });
+    await advance(0);
+    expect(readB).not.toHaveBeenCalled();
+    await advance(3_000);
+    expect(readB).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('P1744: getClarifyThread sends the cancel signal with the request', () => {
   const builder = (result: { data: unknown; error: { message: string } | null }) => {
     const settled = Promise.resolve(result);

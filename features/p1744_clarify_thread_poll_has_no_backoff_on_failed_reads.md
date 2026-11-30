@@ -116,10 +116,29 @@ Replace the `setInterval` with a chain of `setTimeout` calls, where each one sta
 - A read returns `'ok' | 'failed' | 'ignored'`. `'ignored'` covers an answer that is not news: an older read than one already applied, a thread the pane has left, an unmounted hook, or a request the poll cancelled. It counts neither way, and only an `'ok'` read made elsewhere calls `recovered()` (code review round 2).
 - The poll has the only `visibilitychange` listener. On a tab show it tells the thread hook whether it is reading at once (`onShown(pollReads)`), and the hook's catch-up read for an event missed while hidden runs only when it is not. That keeps it to one read per show.
 - Turning the poll off (no draft queued or running) forgets its failures and any read it owed a tab show, so the next poll starts fresh.
+- A request the poll cancelled is never applied, even if it answered anyway (the pane can be back on the same thread by then), and an `'ignored'` answer changes nothing on screen, the end of the skeleton included (code review round 3).
+- A read the poll has armed for a tab show counts as reading until it starts, so a second show before it starts adds no catch-up read. A new thread drops any read the poll owed a show, since the thread does its own first read (code review round 3).
+- A thread opened while the tab is hidden makes no request until the tab is shown (metered-services rule 3; this was already true of every later read, not of the first). Opening a thread also forgets an event missed for the previous one (code review round 3).
 - The effect's cleanup sets a per-run `stopped` flag that is checked after the await, so a read settling after unmount, a thread change or a StrictMode re-run never schedules a second chain.
 - Changing the thread (a new `read`) resets the failure count.
 - **Not in scope:** the first read and event-driven reads keep no deadline. Each is one request per event, never repeated, so they cannot stack. A hung first read leaves the skeleton up, as it does today (Gemini #10).
 - Fake-timer unit tests pin the read counts for failing and hanging reads, jitter, the cap, StrictMode, a thread change, Try again, and a tab hidden mid-backoff. Round 2 adds: a restart cancels the open request, an unmount cancels it, a late answer for a left thread does not reset the new thread's backoff, a late answer after a deadline is dropped, Retry through `reload()`, one read per tab show, the poll starting fresh after it is turned off, and `getClarifyThread` sending the signal.
+
+## Cost Budget
+
+The change touches a timed Supabase RPC (`get_clarify_thread`, metered-services "When this applies", first bullet). It keeps the healthy poll rate and bounds the failing one, so it only removes traffic. Sizes are an estimate, not a measurement: a read returns the thread's drafts with their instruction, suggestions and cited lines, taken here as up to 20 KB per read (a few drafts at a few KB each).
+
+| Measure | Per draft | Per hour (one visible tab) | Per test run |
+|---|---|---|---|
+| Requests, reads working | a draft runs about 7 s (P1631's measured run time), so 7 s / 3 s = about 3 poll reads; at most 5 min / 3 s = 100, because the server reports a draft queued or running for over 5 minutes as failed, which stops the poll | unchanged by this fix: at most 3,600 s / 3 s = 1,200 while drafts are queued back to back | 0: the unit tests use fake timers and a mocked client; no e2e test changes |
+| Requests, reads failing | before: 1 every 3 s with no bound, so 1,200 per hour. After: 1 first read + 5 poll reads = 6, then none until a read works or the tab is shown; each show adds at most 1 + 5 = 6 more | 6 plus 6 per tab show, against 1,200 before | 0 |
+| Egress (bytes) | 3 x 20 KB = 60 KB typical; 100 x 20 KB = 2 MB at most | at most 1,200 x 20 KB = 24 MB while drafts are queued back to back, the same as before; a failed read carries next to no body | 0 |
+| Log lines | client: none (a failed read sets the thread's error, it logs nothing). Server: one API log line per request, so a failing draft writes 6 lines instead of 1,200 per hour | as requests | 0 |
+| Service unit x registry price | Supabase egress only; no Gemini call, no edge function | see egress | 0 |
+
+1. **Fits the plan limit today?** Yes. Registry row "Supabase, Free plan": egress 5 GB a month. Monthly egress = drafts per month x per-draft egress, which this fix leaves unchanged for working reads and cuts for failing ones from 1,200 reads an hour to 6. A design that reduces net traffic is not over the limit (metered-services, "The cost budget", line 1).
+2. **Fits at 10x?** Yes, by the same argument: at 10x the number of drafts, this fix still adds no request and removes the unbounded retries.
+3. **If either answer is no:** not applicable (Supabase Pro, from $25 a month, per the registry).
 
 ## Acceptance Criteria
 

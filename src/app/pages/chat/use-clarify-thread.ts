@@ -1,6 +1,6 @@
 /**
  * P1631: the drafts of one Clarify thread, read from the database. Read again when a run this tab started ends and every few
- * seconds while a draft is queued or running (another device may be the one running it); never while the tab is hidden.
+ * seconds while a draft is queued or running (another device may be the one running it); never while the tab is hidden, its first read included.
  * P1744: that poll backs off after failed reads, stops after five in a row, and gives up on a read that has not answered in 10 s.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,7 +39,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const issued = useRef(0);
   const applied = useRef(0);
 
-  // 'ok' when the read answered and was applied. 'ignored' when its answer is not news: an older read than one already applied, a thread the
+  // 'ok' when the read answered and was applied. 'ignored' when its answer is not news (it changes nothing on screen, `loaded` included): an older read than one already applied, a thread the
   // pane has left, an unmounted hook, or a poll read the poll cancelled (it stopped or restarted). A poll read (it carries the poll's `signal`)
   // that has not answered in POLL_READ_DEADLINE_MS is 'failed', and the poll then cancels its request; a late answer is dropped.
   const read = useCallback(async (signal?: AbortSignal): Promise<PollResult> => {
@@ -49,17 +49,17 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     try {
       const asked = signal ? getClarifyThread(threadRootId, signal) : getClarifyThread(threadRootId);
       const next = await (signal ? withDeadline(asked, POLL_READ_DEADLINE_MS, 'get_clarify_thread') : asked);
-      if (dropped()) return 'ignored';
+      if (signal?.aborted || dropped()) return 'ignored'; // a request the poll cancelled is never applied, even if it answered anyway
       applied.current = seq;
       setDrafts(next);
       setFailed(false);
+      setLoaded(true);
       return 'ok';
     } catch {
       if (signal?.aborted || dropped()) return 'ignored';
       setFailed(true);
+      setLoaded(true); // a failure ends the skeleton too: the thread shows its error and Retry
       return 'failed';
-    } finally {
-      if (alive.current && currentRoot.current === threadRootId) setLoaded(true);
     }
   }, [threadRootId]);
   // a read made outside the poll (an event, the tab shown, Retry) that worked brings a backed-off or stopped poll back to every 3 s
@@ -68,16 +68,19 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
     if ((await read()) === 'ok') recoveredRef.current();
   }, [read]);
 
+  // Event-driven reads wait while the tab is hidden and catch up once when it is shown again.
+  const missed = useRef(false);
+
   useEffect(() => {
     setDrafts([]);
     setFailed(false);
     // no root: nothing to read, which is an empty thread, never a skeleton that never resolves
     setLoaded(!currentRoot.current);
-    void reload();
+    // a hidden tab makes no request (metered-services rule 3): a thread opened while hidden is read on show. Either way an event missed for
+    // the previous thread is forgotten, since this thread gets its own first read.
+    missed.current = document.visibilityState === 'hidden';
+    if (!missed.current) void reload();
   }, [reload]);
-
-  // Event-driven reads wait while the tab is hidden and catch up once when it is shown again.
-  const missed = useRef(false);
   const reloadIfVisible = useCallback(() => {
     if (document.visibilityState === 'hidden') {
       missed.current = true;
