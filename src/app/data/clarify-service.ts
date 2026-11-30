@@ -5,7 +5,7 @@
  */
 import { supabase } from '@/lib/supabase';
 import { clearListReturnCache } from '@/lib/list-return-cache';
-import { mapDraft, str, type Row } from './clarify-draft-map';
+import { str, type Row } from './clarify-draft-map';
 
 export type ClarifyDraftState = 'queued' | 'running' | 'done' | 'refused' | 'failed' | 'capped';
 export type OwnerPosition = import('@/app/types').PositionType | null;
@@ -181,15 +181,8 @@ export async function isPointChatShared(pointId: string): Promise<boolean> {
   return data === true;
 }
 
-/** The drafts of one Clarify thread, oldest first. Owner only: anyone else gets none. */
-export async function getClarifyThread(threadRoot: string): Promise<ClarifyDraft[]> {
-  const { data, error } = await supabase.rpc('get_clarify_thread', { p_thread_root: threadRoot });
-  if (error) {
-    throw new Error(`get_clarify_thread failed: ${error.message}`);
-  }
-  const list = Array.isArray(data) ? data : Array.isArray((data as Row | null)?.drafts) ? ((data as Row).drafts as unknown[]) : [];
-  return list.map(mapDraft).filter((d): d is ClarifyDraft => d !== null);
-}
+// P1744: the thread read lives in its own module (it takes a cancel signal); re-exported so callers and mocks keep this path
+export { getClarifyThread } from './clarify-thread-read';
 
 /** One read for a whole Mirror conversation: Clarify root id -> how many of the caller's drafts it holds. Only the caller's own; anyone else gets {}. */
 export async function getClarifyDraftCounts(conversationId: string): Promise<Record<string, number>> {

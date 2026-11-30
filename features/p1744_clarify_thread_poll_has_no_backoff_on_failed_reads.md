@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [clarify, polling, metered-services, retry]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1744-clarify-thread-poll-backoff.test.tsx
   root_cause: "setInterval poll at use-clarify-thread.ts:84-90 keyed on `working` from the last applied answer; failed reads never change it, and nothing counts failures, guards an open read, or bounds a hung one"
@@ -20,6 +20,8 @@ reproduce_artifact:
   surfaces_in_scope: [use-clarify-thread]
   surfaces_deferred: [P1745]
   reproduced_at: 2026-11-30
+spec_review_hash: 28c52ab2131976349d9b250ed567e6a3906e7a4ec3af0207e232400eb45e8efa
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1744: The Clarify thread poll has no backoff or bound when reads fail
@@ -46,6 +48,7 @@ useEffect(() => {
 - `working` comes from the last applied answer. A failed read never changes `drafts`, so a backend that keeps failing leaves `working` true, and the interval runs until the thread changes or the pane unmounts.
 - `reload()` (lines 37-52) has no deadline, and the interval never checks whether the previous read has finished. A read that hangs does not slow the next one, so hung requests stack up at one per 3 s.
 - Nothing counts consecutive failures, so there is no backoff and no limit.
+- Wrapping the read in `withDeadline` alone would not stop the stacking on the wire: it bounds how long the caller waits, never the request itself (`with-deadline.ts`: "This does NOT cancel the underlying work"). The request has to be cancelled too (`abortSignal`, which postgrest builders support and `event-list-reads.ts` already uses). Spec review, GLM #2.
 
 `getClarifyThread` (`src/app/data/clarify-service.ts:185`) is a plain `supabase.rpc` with no timeout of its own. `src/lib/with-deadline.ts` exists, and P1733's topic reads already use it.
 
@@ -55,6 +58,8 @@ useEffect(() => {
 - Event-driven reads still happen: a run this tab started ending (`onClarifyRunEnded`), the thread being touched (`onClarifyThreadTouched`), and the catch-up read when the tab is shown again. The fix is not allowed to make the drafts go stale after a successful action.
 - A successful read resets the backoff, and the 3 s cadence comes back while a draft is still queued or running. A draft running on another device must still show up as done within about one poll interval once reads work again.
 - An answer older than one already applied is never applied (the existing `issued`/`applied` numbering).
+- Only poll reads count toward the failure run. An event-driven read that fails does not advance it; one that works clears it. A poll read that fails after a newer read has already answered is not news and is not counted (spec review, Gemini #8 / GLM #9).
+- Another thread starts with no failures behind it, and only one poll chain ever runs, including under React StrictMode's double effects (Gemini #4, #9 / GLM #6, #8).
 
 ## Reproduction Steps
 
@@ -70,15 +75,17 @@ useEffect(() => {
 
 ## Expected Behavior
 
-- After a failed poll read, the next poll read waits longer. The wait grows with each consecutive failure and is spread by jitter, so tabs do not ask in the same second.
-- After a bounded number of consecutive failed poll reads, the poll stops. It starts again on the next event-driven read, a tab shown, or a draft change.
+- The first retry after a failed poll read keeps the 3 s rhythm; from the second failure in a row on, each wait doubles. Every wait is stretched by jitter, so tabs do not ask in the same second. (The draft said "waits longer" after the first failure; the pinned numbers never did. Gemini #7.)
+- After a bounded number of consecutive failed poll reads, the poll stops. It starts again when a read made elsewhere works (an event, Retry), when Try again queues a draft (`markQueued`), or when the tab is shown again.
 - Numbers pinned by the canary (an engineering choice, not a founder one):
   - a working poll reads every 3 s;
-  - after the f-th failed poll read in a row, the next one waits 3 s · 2^(f−1) · (1 + jitter·0.5), capped at 30 s before jitter;
+  - after the f-th failed poll read in a row, the next one waits 3 s · 2^(f−1) · (1 + jitter·0.5): 3, 6, 12, 24 s before jitter;
   - the 5th failed poll read in a row stops the poll;
-  - a poll read with no answer after 10 s counts as failed.
-- That comes to 5 failed reads in 10 minutes, then none, against about 200 today.
-- No new poll read starts while the previous one is unanswered. A read that never answers is given up after a deadline and counts as a failure.
+  - a poll read with no answer after 10 s counts as failed, and its request is cancelled.
+- The 30 s cap cannot bind with a stop at 5 (the waits top out at 24 s). It stays in the shared helper as a guard for other callers (P1745) and is pinned on the helper itself (Gemini #5 / GLM #1).
+- That comes to 6 calls in 10 minutes (the first read plus 5 failed poll reads), then none, against 201 today.
+- No new poll read starts while the previous one is unanswered. Hung reads in a row come at 3, 16, 32, 54 and 88 s, and the poll stops after the 5th times out at 98 s.
+- **Tab shown again (a behavior change, flagged by GLM #5):** when a poll tick fell while the tab was hidden, or the poll had stopped after failures, showing the tab makes one read at once and the poll resumes from there. That is at most one read per show, and only while a draft is queued or running. Before, the poll simply resumed on its next 3 s tick; the event catch-up (`missed`) is unchanged. A tab hidden mid-backoff keeps its failure count (GLM #4).
 - A request-volume assertion in the test pins the number of reads made in a fixed window while reads keep failing (rule 4).
 
 ## Actual Behavior
@@ -101,13 +108,15 @@ The visible tab makes one `get_clarify_thread` call every 3 s for as long as rea
 
 ## Fix Approach
 
-Replace the `setInterval` with a chain of `setTimeout` calls, where each one starts only after the previous poll read has settled:
-- On success, the next read comes after `POLL_MS`.
-- On failure, the wait is `POLL_MS × 2^(failures−1)`, capped, then stretched by jitter.
-- After N consecutive failures the poll stops until an event-driven read, a tab shown, or a `working` change re-arms it.
-- Wrap the poll read in `withDeadline`, so a read that hangs counts as a failure.
-- Follow the jitter style of `use-canvas-thread.ts:151-159`.
-- Add a unit test with fake timers that asserts the read count over a fixed window when reads keep failing, and when they hang.
+Replace the `setInterval` with a chain of `setTimeout` calls, where each one starts only after the previous poll read has settled. Built as a small hook, `src/app/pages/chat/use-backoff-poll.ts`, so P1745 can reuse it:
+- On success, the next read comes after the interval (3 s).
+- On failure, the wait is `interval × 2^(failures−1)`, capped, then stretched by up to half again. That is the same factor as `use-canvas-thread.ts:158`, which was checked by command.
+- After 5 consecutive failures the poll stops. `recovered()` (called by a read made elsewhere that worked, and by `markQueued`) or the tab shown again restarts it. A tab-shown restart reads at once.
+- A poll read gets a 10 s `withDeadline` **and** an `AbortController` that cancels the request when the read fails, so a hung request never stays open beside the next one. `getClarifyThread` takes an optional `signal`. An answer that arrives after cancellation is dropped, and the next read brings the state (Gemini #2 / GLM #3).
+- The effect's cleanup sets a per-run `stopped` flag that is checked after the await, so a read settling after unmount, a thread change or a StrictMode re-run never schedules a second chain.
+- Changing the thread (a new `read`) resets the failure count.
+- **Not in scope:** the first read and event-driven reads keep no deadline. Each is one request per event, never repeated, so they cannot stack. A hung first read leaves the skeleton up, as it does today (Gemini #10).
+- Fake-timer unit tests pin the read counts for failing and hanging reads, jitter, the cap, StrictMode, a thread change, Try again, and a tab hidden mid-backoff.
 
 ## Acceptance Criteria
 
@@ -115,5 +124,7 @@ Replace the `setInterval` with a chain of `setTimeout` calls, where each one sta
 - [ ] With reads hanging, at most one poll read is in flight at a time, and a hung read is given up after its deadline.
 - [ ] After failures, the next successful read (event-driven or re-armed) restores the 3 s poll while a draft is queued or running, and a finished draft shows as done.
 - [ ] A hidden tab still makes no poll read, and the catch-up read on show still happens.
+- [ ] Try again after the poll stopped brings back the 3 s poll; another thread starts with no failures behind it; StrictMode still runs one poll.
+- [ ] A hung poll read's request is cancelled at its deadline (its abort signal fires).
 - [ ] Regression test passes: `src/tests/p1744-clarify-thread-poll-backoff.test.tsx`.
 - [ ] Existing Clarify thread tests still pass (P1631, P1733 suites).
