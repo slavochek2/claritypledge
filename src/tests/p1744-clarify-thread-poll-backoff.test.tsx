@@ -935,7 +935,7 @@ describe('P1744 review round 9: a stop holds through its owed show read; one cat
   });
 });
 
-describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop with its show read re-owed while hidden holds across a raised threshold', () => {
+describe('P1744 review rounds 10 to 15: an invalidated catch-up is cancelled and owes what it read for until a read lands; a stop with its show read re-owed while hidden holds across a raised threshold', () => {
   it('an event missed while hidden cancels a catch-up still open, and Try again (markQueued) does too', async () => {
     svc.getClarifyThread.mockResolvedValue([draft('done')]);
     const hook = renderHook(() => useClarifyThread('root-1'));
@@ -1123,29 +1123,47 @@ describe('P1744 review round 10: an invalidated catch-up is cancelled; a stop wi
     expect(calls()).toBe(4);
   });
 
-  it('Try again in the moment after a catch-up applied its own answer, before its callback ran, owes nothing', async () => {
-    let n = 0;
+  // the catch-up's answer lands two microtasks after it resolves, and its callback (which aborts its request and clears the ref) one later.
+  // Each test asserts where its Try again actually landed, so a change in that depth fails loudly instead of testing nothing.
+  async function tryAgainAfterCatchUpAnswers(thens: number) {
     let finish: (v: ClarifyDraft[]) => void = () => undefined;
-    const hook = await mountQueued(() => {
-      n += 1;
-      if (n === 1) return new Promise<ClarifyDraft[]>((resolve) => { finish = resolve; }); // the show's catch-up
-      return Promise.reject(new Error('down')); // the read the retry's touch makes, and any after it
+    let catchUpSignal: AbortSignal | undefined;
+    const hook = await mountQueued(() => Promise.reject(new Error('down'))); // the retry's touch read, and any after it, fail
+    svc.getClarifyThread.mockImplementationOnce((_root: string, signal?: AbortSignal) => {
+      catchUpSignal = signal;
+      return new Promise<ClarifyDraft[]>((resolve) => { finish = resolve; });
     });
     await act(async () => { setVisible('hidden'); touchClarifyThread('root-1'); setVisible('visible'); });
     expect(calls()).toBe(2);
+    let callbackHadRun = true;
     await act(async () => {
-      finish([draft('queued')]);
-      // the catch-up's answer lands two microtasks after it resolves and its callback clears the ref one later; Try again lands between them
-      // (one microtask earlier the answer has not landed and is dropped, so the refresh stays owed, as the round-11 test pins)
-      await Promise.resolve().then(() => undefined).then(() => undefined).then(() => {
+      finish([draft('queued'), { ...draft('done'), id: 'd2' }]);
+      let chain: Promise<void> = Promise.resolve();
+      for (let i = 0; i < thens; i += 1) chain = chain.then(() => undefined);
+      await chain.then(() => {
+        callbackHadRun = catchUpSignal?.aborted ?? true;
         hook.result.current.markQueued('d1');
         touchClarifyThread('root-1');
       });
     });
+    expect(callbackHadRun).toBe(false); // Try again landed while the catch-up was still open
     expect(calls()).toBe(3);
+    const answerLanded = hook.result.current.drafts.some((d) => d.id === 'd2');
     await act(async () => { setVisible('hidden'); setVisible('visible'); });
     await advance(0);
-    expect(calls()).toBe(3);
+    return { answerLanded, total: calls() };
+  }
+
+  it('Try again in the moment after a catch-up applied its own answer, before its callback ran, owes nothing', async () => {
+    const { answerLanded, total } = await tryAgainAfterCatchUpAnswers(2);
+    expect(answerLanded).toBe(true);
+    expect(total).toBe(3);
+  });
+
+  it('Try again a moment before a catch-up\'s answer lands drops that answer, so the refresh stays owed and the next show reads once', async () => {
+    const { answerLanded, total } = await tryAgainAfterCatchUpAnswers(1);
+    expect(answerLanded).toBe(false);
+    expect(total).toBe(4);
   });
 });
 

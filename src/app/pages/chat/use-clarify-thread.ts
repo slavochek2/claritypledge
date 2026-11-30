@@ -36,11 +36,15 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   }, []);
 
   // Requests are numbered; an answer older than one already applied is dropped, so a slow poll never overwrites a newer read.
+  // All three numbers rise for the hook's whole life and a thread change never resets them, so comparisons across a change stay valid.
   const issued = useRef(0);
   const applied = useRef(0);
   // the sequence number of the last read actually applied; `applied` is also raised past reads it drops (a hidden event, Try again), so
   // only this one tells whether a given read's answer landed
   const landed = useRef(0);
+  // what a catch-up read for is still owed unless a read numbered `seq` or later landed (that read settled it). Never decided by `applied`:
+  // a hidden event raises it to exactly the number the next catch-up takes, whether or not that catch-up ever lands
+  const stillOwed = (seq: number) => landed.current < seq;
   // an event missed while the tab was hidden, read once on show (see onShown); and that catch-up's own request, cancelled when a newer
   // catch-up replaces it, the thread changes or the hook unmounts
   const missed = useRef(false);
@@ -49,7 +53,7 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   // cancel the catch-up still open (its answer would be dropped); `owed` keeps what it was reading for owed, unless that read or a newer
   // one already landed (it settled it; the catch-up's own answer can land a moment before its callback clears the ref)
   const cancelCatchUp = useCallback((owed: boolean) => {
-    if (owed && catchUp.current && landed.current < catchUpSeq.current) missed.current = true;
+    if (owed && catchUp.current && stillOwed(catchUpSeq.current)) missed.current = true;
     catchUp.current?.abort();
     catchUp.current = null;
   }, []);
@@ -131,8 +135,8 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
       request.abort();
       if (catchUp.current === request) catchUp.current = null;
       if (result === 'ok') recoveredRef.current();
-      // owed again only if no newer read was applied between this failure and here: one that was already settled what this read was for
-      else if (result === 'failed' && applied.current <= mine) missed.current = true;
+      // owed again unless a newer read landed between this failure and here (it settled what this read was for)
+      else if (result === 'failed' && stillOwed(mine)) missed.current = true;
     });
     return true;
   }, [read, cancelCatchUp]);
@@ -146,8 +150,8 @@ export function useClarifyThread(threadRootId: string | null): ClarifyThreadStat
   const markQueued = useCallback((draftId: string) => {
     // Never older than a read already applied: bump `applied` so a read that was issued before this moment cannot put the failure back.
     // one past the newest request issued so far: every read already in flight is older, and is dropped
-    // first, while `applied` still tells whether a newer read already settled it: a catch-up still open was sent before this, and what it
-    // read for stays owed (the retry's own read may fail too)
+    // first, while the catch-up ref is still set: a catch-up still open was sent before this, and what it read for stays owed unless a read
+    // already landed for it (the retry's own read may fail too)
     cancelCatchUp(true);
     applied.current = issued.current + 1;
     setDrafts((all) => all.map((d) => (d.id === draftId ? { ...d, state: 'queued', errorCode: null } : d)));
