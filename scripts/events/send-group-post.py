@@ -83,7 +83,8 @@ KNOWN_STATUS = {"sent", "unconfirmed", "failed", "verify_needed"}
 def check_rows(rows, where):
     """Every row must be an object with a known status: a damaged row must stop a send, not vanish."""
     for r in rows:
-        if not isinstance(r, dict) or r.get("status") not in KNOWN_STATUS or not r.get("name"):
+        if not isinstance(r, dict) or r.get("status") not in KNOWN_STATUS or not r.get("name") \
+                or (r["status"] == "sent" and not r.get("blurb_hash")):
             raise ValueError(f"{where} holds a malformed row")
 
 
@@ -263,18 +264,31 @@ def main():
             print(f"{g['name']}: no verified_name in the config; fix it before sending")
             return 2
 
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # a plain kill must still release the lock
+    for sig in (signal.SIGTERM, signal.SIGHUP):  # a plain kill or a closed terminal must still release the locks
+        signal.signal(sig, lambda *_: sys.exit(143))
     state_path = os.path.expanduser(f"~/.private/event-state/{a.slug}.groups.json")
     # One lock per TYPE, not per slug: two runs for different slugs share the same groups.
-    lock = os.path.join(os.path.dirname(state_path), f".send-{a.type}.lock")
+    # A second lock per SLUG: two types sharing a slug would otherwise write one state file unguarded.
+    locks = [os.path.join(os.path.dirname(state_path), f".send-{a.type}.lock"),
+             os.path.join(os.path.dirname(state_path), f".send-slug-{a.slug}.lock")]
+    lock = locks[0]
     os.makedirs(os.path.dirname(lock), exist_ok=True)
-    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})  # no SIGTERM between taking the lock and the try
-    if not take_lock(lock):
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+    stops = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
+    signal.pthread_sigmask(signal.SIG_BLOCK, stops)  # no signal between taking a lock and the try
+    taken = []
+    for candidate in locks:
+        if not take_lock(candidate):
+            lock = candidate
+            break
+        taken.append(candidate)
+    if len(taken) < len(locks):
+        for t in taken:
+            os.remove(t)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
         print(f"LOCK held ({lock}); another run may be in progress. Delete it only if that run has ended.")
         return 2
     try:  # everything after the lock is taken is inside this try, so no failure can strand the lock
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
         state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
         failures = 0
         try:
@@ -329,7 +343,8 @@ def main():
             write_state(state_path, state)
             time.sleep(15)
     finally:
-        os.remove(lock)
+        for t in taken:
+            os.remove(t)
     sent = sum(1 for r in state["groups"] if r["status"] == "sent")
     print(f"DONE: {sent} sent in state, {failures} need the founder")
     return 1 if failures else 0
