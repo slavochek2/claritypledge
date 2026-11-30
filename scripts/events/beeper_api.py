@@ -37,7 +37,11 @@ def token():
     if not m:
         print(TOKEN_HELP + " (no BEEPER_TOKEN line found)")
         sys.exit(5)
-    return m.group(1).strip("\"'")
+    value = m.group(1).strip("\"'")
+    if not value:
+        print(TOKEN_HELP + " (BEEPER_TOKEN is empty)")
+        sys.exit(5)
+    return value
 
 
 def _child_env():

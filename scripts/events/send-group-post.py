@@ -24,7 +24,7 @@ chat, then decide.
 Exit: 0 all done, 1 a group failed, was skipped or is unconfirmed, 2 bad input or a lock is held,
 3 Beeper unreachable, 4 lid closed or unreadable, 5 token invalid.
 """
-import argparse, datetime, hashlib, html, json, os, re, sys, time
+import argparse, datetime, hashlib, html, json, os, re, signal, sys, time
 from urllib.parse import quote
 from beeper_api import call, config, ensure_environment, find_chat, messages, norm
 
@@ -70,6 +70,8 @@ def stamp_ok(ts, since):
         t = datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
     except ValueError:
         return False
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=datetime.timezone.utc)  # a naive stamp must not crash the comparison
     return t >= since - datetime.timedelta(seconds=120)
 
 
@@ -96,11 +98,15 @@ def load_history(state_path, type_name, digest):
         other = json.load(open(os.path.join(state_dir, fname)))
         if not isinstance(other, dict):
             raise ValueError(f"{fname} is not an object")
-        if other.get("type") != type_name:
+        if "type" not in other or not isinstance(other.get("groups"), list):
+            raise ValueError(f"{fname} has no type or no groups list")
+        if other["type"] != type_name:
             continue
-        for r in other.get("groups", []):
+        for r in other["groups"]:
             if blocks(r, digest):
-                skip[norm(r.get("name"))] = r["status"]
+                for key in (r.get("name"), r.get("verified_name")):  # names change, so index both
+                    if key and skip.get(norm(key)) != "unconfirmed":  # unconfirmed is never masked
+                        skip[norm(key)] = r["status"]
                 if r.get("chatID"):
                     ids.add(r["chatID"])
     return rows, skip, ids
@@ -126,11 +132,15 @@ def take_lock(lock):
     is a check-then-unlink race, so a human decides (the message says how old it is)."""
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        os.write(fd, now().encode())
-        os.close(fd)
-        return True
     except FileExistsError:
         return False
+    try:
+        os.write(fd, now().encode())
+        os.close(fd)
+    except BaseException:
+        os.remove(lock)  # created but unusable: never leave it behind
+        raise
+    return True
 
 
 def send_one(chat, text, poster, probe, again=None):
@@ -157,8 +167,8 @@ def send_one(chat, text, poster, probe, again=None):
                  body={"text": text, "attachment": {"uploadID": upload_id, "mimeType": "image/jpeg", "type": "image"}})
     if st != 200:
         print(f"  send POST answered HTTP {st}", file=sys.stderr)
-    if 400 <= st < 500:
-        return "failed", None  # the request was refused: nothing was accepted, safe to retry
+    if st in (400, 401, 403, 404, 422):
+        return "failed", None  # clearly refused before acceptance; 408/409/429 and the rest stay ambiguous
     want = [squash(p) for p in probe]
     # Up to 90 seconds by the clock: a freshly restarted Beeper delivered a send about a minute late.
     deadline = time.monotonic() + 90
@@ -167,7 +177,7 @@ def send_one(chat, text, poster, probe, again=None):
             break
         time.sleep(6)
         after = messages(chat["id"]) or []
-        new = [m for m in after if m.get("id") and m.get("id") not in seen and m.get("isSender")
+        new = [m for m in after if m.get("id") and m.get("id") not in seen and m.get("isSender") and not m.get("isDeleted")
                and stamp_ok(m.get("timestamp"), started)
                and all(w in landed_text(m.get("text")) for w in want)]
         if new and st == 200:  # the POST must have succeeded AND a new message of ours must be visible
@@ -205,11 +215,15 @@ def main():
         return 0 if status == "sent" else 1
 
     types = cfg["types"]
-    entry = next(t for t in types if t["type"] == a.type)
+    entry = next((t for t in types if t["type"] == a.type), None)
+    if entry is None:
+        print(f"unknown event type {a.type!r} in the config")
+        return 2
     blocked_names = set()
     blocked_ids = set()
     for d in entry.get("do_not_post", []):
-        blocked_names.add(norm(d.get("name")))
+        if d.get("name"):
+            blocked_names.add(norm(d["name"]))
         if d.get("chatID"):  # a missing id must never put None in the set: None would match every group
             blocked_ids.add(d["chatID"])
     # Fail closed: a group with any status other than "active" (declined, excluded, anything new) is skipped.
@@ -229,6 +243,7 @@ def main():
             print(f"{g['name']}: no verified_name in the config; fix it before sending")
             return 2
 
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # a plain kill must still release the lock
     state_path = os.path.expanduser(f"~/.private/event-state/{a.slug}.groups.json")
     # One lock per TYPE, not per slug: two runs for different slugs share the same groups.
     lock = os.path.join(os.path.dirname(state_path), f".send-{a.type}.lock")
@@ -273,7 +288,7 @@ def main():
                 # Record the attempt BEFORE sending: an interrupt after delivery then leaves an
                 # `unconfirmed` row (never auto-retried) instead of nothing.
                 row.update(status="unconfirmed", posted_at=now())
-                state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
+                state["groups"] = [r for r in state["groups"] if not (norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest)] + [row]
                 write_state(state_path, state)
                 status, mid = send_one(chat, text, poster, probe, (g["verified_name"], g["platform"], "group"))
                 row.update(status=status, sent_message_id=mid, posted_at=now() if status != "failed" else None)
@@ -281,7 +296,7 @@ def main():
                     sent_chat_ids.add(chat["id"])
                 print(f"{g['name']}: {status}" + ("  (read the chat before any retry)" if status == "unconfirmed" else ""))
             failures += row["status"] != "sent"
-            state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
+            state["groups"] = [r for r in state["groups"] if not (norm(r["name"]) == norm(g["name"]) and r.get("blurb_hash") == digest)] + [row]
             state["updated_at"] = now()
             write_state(state_path, state)
             time.sleep(15)

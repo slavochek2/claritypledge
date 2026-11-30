@@ -19,8 +19,12 @@ from beeper_api import config, ensure_environment, find_chat, messages, norm
 def preflight(type_name):
     cfg = config()
     types = cfg["types"]
-    entry = next(t for t in types if t["type"] == type_name) if isinstance(types, list) else types[type_name]
-    blocked_names = {norm(d["name"]) for d in entry.get("do_not_post", [])}
+    entry = next((t for t in types if t["type"] == type_name), None) if isinstance(types, list) else types.get(type_name)
+    if entry is None:
+        print(f"unknown event type {type_name!r} in the config")
+        return 2
+    blocked_names = {norm(d["name"]) for d in entry.get("do_not_post", []) if d.get("name")}
+    blocked_ids = {d["chatID"] for d in entry.get("do_not_post", []) if d.get("chatID")}
     flagged = 0
     for g in entry["groups"]:
         if g.get("status") == "declined":
@@ -35,7 +39,7 @@ def preflight(type_name):
             print(f"{g['name']}: IDENTITY FAILED ({note})")
             flagged = 1
             continue
-        if {norm(g["name"]), norm(name), norm(chat.get("title"))} & blocked_names:
+        if {norm(g["name"]), norm(name), norm(chat.get("title"))} & blocked_names or chat["id"] in blocked_ids:
             print(f"{g['name']}: BLOCKED (matches do_not_post)")
             flagged = 1
             continue
@@ -72,7 +76,11 @@ def recheck(slug):
             print(f"{g['name']}: messages unreadable, UNKNOWN")
             flagged = 1
             continue
-        hit = [m for m in items if m.get("id") == g.get("sent_message_id")]
+        if not g.get("sent_message_id"):
+            print(f"{g['name']}: no message id recorded, UNKNOWN")
+            flagged = 1
+            continue
+        hit = [m for m in items if m.get("id") == g["sent_message_id"]]
         if not hit:
             print(f"{g['name']}: not in the messages read, unknown (scrolled out, not proof it survived)")
             flagged = 1  # no evidence either way is not "clean"
