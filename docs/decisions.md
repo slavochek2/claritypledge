@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-11-30 [technical]: The call engine loads at join, never in the app shell, and the shell has a size gate (P1749)
+
+**Context:** The prod build failed: the Workbox precache guard refused a 2,189 kB entry chunk (limit 2 MiB). livekit-client reached the shell statically through the app-wide call provider. Local builds stayed under the limit because the Sentry DSN, which keeps tracing and replay in the entry, is set only for Vercel Production.
+**Decision:** livekit-client and the call runtime load through one dynamic `import()` in `src/lib/calls/call-loader.ts`, started when the person presses call. Types and constants live in an engine-free `call-config.ts`. No idle warm-up: it would download about 585 kB for every signed-in visitor who never calls. Once an engine load has failed on a page, later joins ask for the metered pass only after the engine is in hand. A test scans all of `src` and fails on any shell value-import of the engine. Result: entry 1,602 kB, engine chunk 585 kB, not precached.
+**Alternatives rejected:** Raising `maximumFileSizeToCacheInBytes` (hides the growth and precaches the engine for everyone). `React.lazy` (useCall sits outside Suspense). Loading the engine before asking for the pass (existing tests require the pass request to start at once on join).
+**Consequences:** On a tab older than a deploy, the first failed join can still spend one pass (accepted). Measure the bundle with a dummy `VITE_SENTRY_DSN` set and `SENTRY_AUTH_TOKEN` unset, or local numbers come out under the prod size. Follow-ups, not filed because the inbox file had uncommitted edits from another session: a size budget check for the DSN build, a reload prompt when the engine chunk is gone, and two test gaps (a retry reaching the loader; no warm-up before the click).
+**References:** [P1749](../features/done/) · `src/lib/calls/call-loader.ts` · `src/tests/p1749-call-engine-lazy.test.ts`
+
 ## 2026-11-30 [process]: P1711 calls in chats ship founder-only on the founder's hands-on testing, not per-criterion evidence (P1711)
 
 **Context:** The ship gate needs every completion box ticked; P1711 had 52, about 4 with written evidence. The founder had tested calls hands-on all day: "we tested it, it works ... just ship it."

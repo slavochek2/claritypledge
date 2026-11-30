@@ -1,11 +1,12 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-11-27
+Last updated: 2026-11-30
 
 ---
 
 ## Live Session / Real-time
+- **P1749** (Nov 26) Lazy-load livekit-client out of the app shell — prod-only Sentry DSN hid shell bloat locally; engine loads via import() at join
 - **P1339** (Sep 28) Every after-event room transcript was empty while its job said completed — the uploader stores `rooms/{code}/…` as `sessions/rooms{code}…`; a job that cannot tell "no audio" from "wrong path" must never report success
 - **P1304** (Sep 14) The /live and /transcribe room code reached Mixpanel and Sentry — correlate on `session_id`, redact code URLs at the SDK hooks (Sentry `beforeBreadcrumb` and `beforeSendTransaction` too, since page loads bypass `beforeSend`), and turn replay off on code routes because Mixpanel's recorder sends the raw URL outside every hook; a redaction hook must never throw (a cyclic breadcrumb crashed the first version)
 - **P1202** (Sep 26) Story craft rules, writer/checker isolation, five pipeline defects — grep a shared rule's siblings before reporting it fixed; run a command before writing it into a skill
