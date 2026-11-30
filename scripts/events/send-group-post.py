@@ -24,7 +24,7 @@ chat, then decide.
 Exit: 0 all done, 1 a group failed, was skipped or is unconfirmed, 2 bad input or a lock is held,
 3 Beeper unreachable, 4 lid closed or unreadable, 5 token invalid.
 """
-import argparse, datetime, hashlib, json, os, sys, time
+import argparse, datetime, hashlib, html, json, os, re, sys, time
 from urllib.parse import quote
 from beeper_api import call, config, ensure_environment, find_chat, messages, norm
 
@@ -36,12 +36,33 @@ def now():
 
 
 def distinctive(text):
-    """A plain-ASCII chunk of the text with no markup characters, to find the post again."""
+    """Two markers that must BOTH appear in the landed message: the first 40 characters of the
+    first plain line (letters of any script, digits, spaces, basic punctuation; no emoji) and the
+    whole last line (the RSVP link). Two markers make an unrelated message that merely shares a
+    prefix unable to confirm the send."""
     for line in text.splitlines():
-        ascii_line = "".join(ch for ch in line if ord(ch) < 128).strip()
-        if len(ascii_line) >= 25 and not any(c in ascii_line for c in "&<>'\""):
-            return ascii_line[:40].strip()
+        # A contiguous run of the ORIGINAL line (so it is a real substring of what lands), made of
+        # letters of any script, digits, spaces and basic punctuation: no emoji, quotes or links.
+        m = re.search(r"[\w .,!?-]{25,}", line)
+        if m:
+            lines = [l.strip() for l in text.splitlines() if l.strip()]
+            return (m.group(0).strip()[:40].strip(), lines[-1])
     sys.exit("text has no 25-character plain line to verify against; refusing to send")
+
+
+def plain(s):
+    """Beeper returns landed text as HTML (<p>, <br>, <a>, &amp;). Reduce both sides to plain,
+    whitespace-collapsed text before comparing, or no real message would ever match."""
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    return re.sub(r"\s+", " ", html.unescape(s)).strip()
+
+
+def write_state(path, state):
+    """Write to a temp file and rename, so a failed write can never leave a truncated record."""
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
 
 
 def check_poster(path):
@@ -78,10 +99,14 @@ def send_one(chat, text, poster, probe):
         return "failed", None
     st, _ = call(f"/v1/chats/{quote(chat['id'], safe='')}/messages", "POST",
                  body={"text": text, "attachment": {"uploadID": upload_id, "mimeType": "image/jpeg", "type": "image"}})
-    for _ in range(4):
+    if st != 200:
+        print(f"  send POST answered HTTP {st}", file=sys.stderr)
+    # Up to 90 seconds: a freshly restarted Beeper delivered a send about a minute late (2026-11-30).
+    for _ in range(15):
         time.sleep(6)
         after = messages(chat["id"]) or []
-        new = [m for m in after if m.get("id") not in seen and m.get("isSender") and probe in (m.get("text") or "")]
+        new = [m for m in after if m.get("id") not in seen and m.get("isSender")
+               and all(plain(p) in plain(m.get("text")) for p in probe)]
         if new and st == 200:  # the POST must have succeeded AND a new message of ours must be visible
             new.sort(key=lambda m: m.get("timestamp", ""))
             return "sent", new[-1].get("id")
@@ -141,16 +166,24 @@ def main():
             return 2
 
     state_path = os.path.expanduser(f"~/.private/event-state/{a.slug}.groups.json")
-    lock = state_path + ".lock"
+    # One lock per TYPE, not per slug: two runs for different slugs share the same groups.
+    lock = os.path.join(os.path.dirname(state_path), f".send-{a.type}.lock")
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     if not take_lock(lock):
         print(f"LOCK held ({lock}); another run may be in progress. Delete it only if that run has ended.")
         return 2
     state = {"slug": a.slug, "type": a.type, "groups": [], "updated_at": now()}
     if os.path.exists(state_path):
-        state["groups"] = json.load(open(state_path))["groups"]  # history kept; a re-post replaces one row
+        try:
+            state["groups"] = json.load(open(state_path))["groups"]  # history kept; a re-post replaces one row
+        except (ValueError, KeyError):
+            os.remove(lock)
+            print(f"State file {state_path} is unreadable; not sending. Restore or inspect it first.")
+            return 2
+    # An `unconfirmed` row blocks the group whatever the text now says (editing a typo must not
+    # bypass it); a `sent` row blocks only the identical text.
     skip_names = {norm(r["name"]) for r in state["groups"]
-                  if r["status"] in ("sent", "unconfirmed") and r.get("blurb_hash") == digest}
+                  if r["status"] == "unconfirmed" or (r["status"] == "sent" and r.get("blurb_hash") == digest)}
     failures = 0
     # Chats already posted to with this exact text, in earlier runs too: two config rows that
     # resolve to one chat must never post twice, even across a rerun.
@@ -165,8 +198,8 @@ def main():
                 continue
             if other.get("type") == a.type:
                 sent_chat_ids |= {r["chatID"] for r in other.get("groups", [])
-                                  if r.get("status") in ("sent", "unconfirmed")
-                                  and r.get("blurb_hash") == digest and r.get("chatID")}
+                                  if r.get("chatID") and (r.get("status") == "unconfirmed" or (
+                                      r.get("status") == "sent" and r.get("blurb_hash") == digest))}
     try:
         for g in eligible:
             if norm(g["name"]) in skip_names:
@@ -195,7 +228,7 @@ def main():
                 # `unconfirmed` row (never auto-retried) instead of nothing.
                 row.update(status="unconfirmed", posted_at=now())
                 state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
-                json.dump(state, open(state_path, "w"), ensure_ascii=False, indent=2)
+                write_state(state_path, state)
                 status, mid = send_one(chat, text, poster, probe)
                 row.update(status=status, sent_message_id=mid, posted_at=now() if status != "failed" else None)
                 if status in ("sent", "unconfirmed"):
@@ -204,8 +237,7 @@ def main():
             failures += row["status"] != "sent"
             state["groups"] = [r for r in state["groups"] if norm(r["name"]) != norm(g["name"])] + [row]
             state["updated_at"] = now()
-            json.dump(state, open(state_path, "w"), ensure_ascii=False, indent=2)
-            os.utime(lock)  # a live run keeps its lock fresh
+            write_state(state_path, state)
             time.sleep(15)
     finally:
         os.remove(lock)

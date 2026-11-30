@@ -54,9 +54,19 @@ class H(BaseHTTPRequestHandler):
         cid = urllib.parse.unquote(self.path.split("/")[3])
         STATE["posts"].append(cid)
         if STATE["mode"] == "deliver":
-            text = json.loads(body)["text"]
+            import html as _h, re as _re
+            raw = json.loads(body)["text"]
+            # Real Beeper returns HTML: paragraphs, <br>, escaped ampersands, links wrapped in <a>
+            text = "<p>" + _re.sub(r"(https?://\S+|\b[\w.-]+\.test/\S+)", lambda m: f'<a href="x">{m.group(0)}</a>',
+                                   _h.escape(raw, quote=False)).replace("\n\n", "</p>\n<p>").replace("\n", "<br>") + "</p>"
             STATE["msgs"].setdefault(cid, []).append({"id": f"m{len(STATE['posts'])}", "isSender": True,
                                                       "text": text, "timestamp": "2026-11-29T00:00:00Z"})
+            return self.send(200, {})
+        if STATE["mode"] == "prefix_only":  # POST 200, but what lands shares only the first line
+            first = json.loads(body)["text"].splitlines()[0]
+            STATE["msgs"].setdefault(cid, []).append({"id": "pfx", "isSender": True,
+                                                      "text": first + "\nsomething else entirely",
+                                                      "timestamp": "2026-11-29T00:00:02Z"})
             return self.send(200, {})
         if STATE["mode"] == "drop_other_lands":  # POST fails, but someone else posts the same text meanwhile
             STATE["msgs"].setdefault(cid, []).append({"id": "other", "isSender": True, "text": TEXT,
@@ -102,8 +112,13 @@ def main():
         print(("PASS " if cond else "FAIL ") + label)
         if not cond: fails.append(label)
 
-    def run(slug, *extra, same_text=None):
+    def run(slug, *extra, same_text=None, keep_state=False):
         STATE["posts"].clear()
+        sd = os.path.join(tmp, ".private/event-state")
+        if not keep_state and os.path.isdir(sd):  # cases are isolated unless they test persistence
+            for f in os.listdir(sd):
+                if f.endswith(".groups.json"):
+                    os.remove(os.path.join(sd, f))
         # a distinct text (hash) per case keeps the cross-slug duplicate guard from linking cases
         open(textfile, "w").write(same_text or TEXT + "\n" + slug)
         sys.argv = ["x", slug, "hike", "--text-file", textfile, "--poster", poster, *extra]
@@ -119,7 +134,7 @@ def main():
     st = json.load(open(os.path.join(tmp, ".private/event-state/s1.groups.json")))
     check("state rows: two sent", sorted(r["name"] for r in st["groups"] if r["status"] == "sent") == ["En Group", "Shared A"])
     # rerun is idempotent
-    run("s1")
+    run("s1", keep_state=True)
     check("rerun with same text posts nothing", STATE["posts"] == [])
 
     # 2 known-bad: an OLD message with the same text must not confirm a send that fails
@@ -129,7 +144,7 @@ def main():
     st = json.load(open(os.path.join(tmp, ".private/event-state/s2.groups.json")))
     check("failed send with an old identical message is NOT marked sent", st["groups"][0]["status"] == "unconfirmed" and rc == 1)
     STATE["mode"] = "deliver"
-    rc = run("s2", "--only", "En Group")
+    rc = run("s2", "--only", "En Group", keep_state=True)
     check("an unconfirmed group is never retried automatically", STATE["posts"] == [])
     check("rerunning an unconfirmed group still exits 1 (needs the founder)", rc == 1)
 
@@ -140,11 +155,29 @@ def main():
     check("failed POST + unrelated identical message is NOT 'sent'", st["groups"][0]["status"] == "unconfirmed" and rc == 1)
     STATE["mode"] = "deliver"
 
+    # 2a2 editing the copy after an unconfirmed send must not bypass the block
+    STATE["msgs"] = {}; STATE["mode"] = "drop"
+    run("s2f", "--only", "En Group")
+    STATE["mode"] = "deliver"
+    run("s2f", "--only", "En Group", keep_state=True, same_text=TEXT + "\nfixed a typo")
+    check("edited text after an unconfirmed send is still blocked", STATE["posts"] == [])
+
+    # 2a3 POST 200 but only an unrelated message sharing the first line lands: not a confirmation
+    STATE["msgs"] = {}; STATE["mode"] = "prefix_only"
+    rc = run("s2g", "--only", "En Group")
+    st = json.load(open(os.path.join(tmp, ".private/event-state/s2g.groups.json")))
+    check("message sharing only the first line does not confirm", st["groups"][0]["status"] == "unconfirmed")
+    STATE["mode"] = "deliver"
+
+    # 2a4 Cyrillic copy with a channel-tagged link is accepted by the verification marker
+    ru = "Привет! Приглашаем вас на утреннюю прогулку в это воскресенье.\n\nRSVP: example.test/hike?d=261206&utm_source=whatsapp"
+    check("Cyrillic text yields a verification marker", sender.distinctive(ru)[0].startswith("Привет"))
+
     # 2c cross-slug: same type, chat and text under a new slug posts nothing
     STATE["msgs"] = {}
     run("s2c1", "--only", "En Group", same_text=TEXT + "\nresched")
     first = list(STATE["posts"])
-    run("s2c2", "--only", "En Group", same_text=TEXT + "\nresched")
+    run("s2c2", "--only", "En Group", keep_state=True, same_text=TEXT + "\nresched")
     check("same text, new slug: no second post to the same chat", first == ["!en:b"] and STATE["posts"] == [])
 
     # 2d a group with status excluded is never sent to
@@ -155,10 +188,11 @@ def main():
     cfg["types"][0]["groups"][0].pop("status"); json.dump(cfg, open(cfgfile, "w"))
 
     # 2e a STALE lock also stops the run (no check-then-unlink takeover)
-    stale = os.path.join(tmp, ".private/event-state/s2e.groups.json.lock")
+    stale = os.path.join(tmp, ".private/event-state/.send-hike.lock")
     os.makedirs(os.path.dirname(stale), exist_ok=True); open(stale, "w").write("x")
     os.utime(stale, (1, 1))
     check("a stale lock stops the run too", run("s2e") == 2 and STATE["posts"] == [])
+    os.remove(stale)  # the test planted it; the sender rightly never removes a lock it does not own
 
     # 3 unreadable chat before sending: nothing is sent
     STATE["msgs"] = {}; STATE["read_fail"] = True
@@ -169,7 +203,7 @@ def main():
     # 4 input errors
     check("--only with an unknown name exits 2", run("s4", "--only", "Typo") == 2)
     check("--lang with no groups exits 2", run("s4", "--lang", "de") == 2)
-    lock = os.path.join(tmp, ".private/event-state/s5.groups.json.lock")
+    lock = os.path.join(tmp, ".private/event-state/.send-hike.lock")
     os.makedirs(os.path.dirname(lock), exist_ok=True); open(lock, "w").write("x")
     check("a fresh lock blocks the run (exit 2, nothing posted)", run("s5") == 2 and STATE["posts"] == [])
 
