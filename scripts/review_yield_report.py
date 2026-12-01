@@ -174,11 +174,12 @@ def analyze(records):
             S[s]["counts"][words[s]] += 1
             if words[s] == "ok":
                 S[s]["ok_rounds"] += 1
+                S[s]["builder"].setdefault(bldr, {"runs": 0, "unique": 0, "ok_rounds": 0})["ok_rounds"] += 1
                 if len(ok) > 1:
                     S[s]["runs"] += 1
                     S[s]["kind"][kind]["runs"] += 1
                     S[s]["bucket"][bucket]["runs"] += 1
-                    S[s]["builder"].setdefault(bldr, {"runs": 0, "unique": 0})["runs"] += 1
+                    S[s]["builder"][bldr]["runs"] += 1
                     m = ans.setdefault(answering_model(r, s), {"runs": 0, "unique": 0})
                     m["runs"] += 1
         rtok = {}
@@ -231,7 +232,7 @@ def analyze(records):
                         S[s]["unique"] += 1
                         S[s]["kind"][kind]["unique"] += 1
                         S[s]["bucket"][bucket]["unique"] += 1
-                        S[s]["builder"].setdefault(bldr, {"runs": 0, "unique": 0})["unique"] += 1
+                        S[s]["builder"].setdefault(bldr, {"runs": 0, "unique": 0, "ok_rounds": 0})["unique"] += 1
                         if d.get("severity") == "HIGH":
                             S[s]["unique_high"] += 1
                         ans[answering_model(r, s)]["unique"] += 1
@@ -448,12 +449,13 @@ def main():
     rows, models = build(A, P)
     tables = stats_tables(A)
     builder_order = sorted(A["builders"], key=_builder_sort_key)
+    _empty_b = lambda: {"runs": 0, "unique": 0, "ok_rounds": 0}
     splits = {s: {"kind": A["slots"][s]["kind"], "bucket": A["slots"][s]["bucket"],
-                  "builder": {b: A["slots"][s]["builder"].get(b, {"runs": 0, "unique": 0})
+                  "builder": {b: A["slots"][s]["builder"].get(b, _empty_b())
                               for b in builder_order}}
               for s in SLOTS}
     splits["by_builder"] = {
-        b: {s: A["slots"][s]["builder"].get(b, {"runs": 0, "unique": 0}) for s in SLOTS}
+        b: {s: A["slots"][s]["builder"].get(b, _empty_b()) for s in SLOTS}
         for b in builder_order
     }
     splits["gemini_fallback_rounds"] = A["gemini_fallback_rounds"]

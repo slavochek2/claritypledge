@@ -469,6 +469,23 @@ PYEOF
 )"
 check "concurrent round-4 contenders: one exits 0 and one exits 3, one stdout" [ "$r15_res" = "0,3,1" ]
 check "concurrent round-4 contenders: exactly 4 snapshots on disk" [ "$(find "$work/r15/.git/.review-snapshots" -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')" = "4" ]
+# 15b. P1753: concurrent same-session contenders on disjoint repos in a shared cross-repo chain
+# also serialize (one exits 0, one exits 3).
+newrepo r15a; newrepo r15b; cd "$work"
+for i in 1 2 3; do CLAUDE_CODE_SESSION_ID=sess-15x snap -- r15a/src/a.ts r15b/src/a.ts; done
+r15x_res="$(CLAUDE_CODE_SESSION_ID=sess-15x python3 -I - "$PY" "$work/r15a/src/a.ts" "$work/r15b/src/a.ts" <<'PYEOF'
+import subprocess, sys
+py, ta, tb = sys.argv[1], sys.argv[2], sys.argv[3]
+p1 = subprocess.Popen([sys.executable, py, "snapshot", "--", ta], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+p2 = subprocess.Popen([sys.executable, py, "snapshot", "--", tb], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+o1, _ = p1.communicate()
+o2, _ = p2.communicate()
+rcs = sorted([p1.returncode, p2.returncode])
+nonempty = sum(1 for o in (o1, o2) if o.strip())
+print(f"{rcs[0]},{rcs[1]},{nonempty}")
+PYEOF
+)"
+check "concurrent cross-repo round-4 contenders: one exits 0 and one exits 3, one stdout" [ "$r15x_res" = "0,3,1" ]
 
 # 16. P1753: waive after exit 3 succeeds on clean history, refuses when an earlier untallied snapshot exists.
 newrepo r16; cd "$work/r16"

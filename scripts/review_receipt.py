@@ -53,6 +53,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 RECEIPTS_NAME = ".review-receipts"
@@ -414,14 +415,23 @@ def _count_rounds(groups, new_name, now, session=None):
 
 
 @contextlib.contextmanager
-def _snapshot_locks(groups):
-    """Acquire exclusive flocks on every repo's snapshot lock in deterministic sorted order."""
+def _snapshot_locks(groups, chain_session=None):
+    """Acquire exclusive flocks in fixed global order (per-session lock if chain_session is set,
+    then every repo's snapshot lock in deterministic sorted order) so concurrent contenders —
+    including same-session cross-repo callers on disjoint stores — serialize cleanly."""
     by_real = {}
     for rf in groups:
         c = os.path.dirname(rf)
         by_real.setdefault(os.path.realpath(c), c)
     handles = []
     try:
+        if chain_session:
+            uid = os.getuid() if hasattr(os, "getuid") else 0
+            sess_lock = os.path.join(
+                tempfile.gettempdir(), f"cp-review-session-{uid}-{_safe_id(chain_session)}.lock")
+            sf = open(sess_lock, "a+")
+            handles.append(sf)
+            fcntl.flock(sf, fcntl.LOCK_EX)
         for real in sorted(by_real):
             f = open(os.path.join(by_real[real], SNAPSHOT_LOCK), "a+")
             handles.append(f)
@@ -433,7 +443,6 @@ def _snapshot_locks(groups):
                 fcntl.flock(f, fcntl.LOCK_UN)
             finally:
                 f.close()
-
 
 def _check_round_limit(groups, snap_name, continued_to, chain_session=None):
     """Count rounds under the caller's snapshot lock and emit stderr notices.
@@ -511,7 +520,7 @@ def cmd_snapshot(argv):
     blob = json.dumps(body, sort_keys=True)
     snap_name = hashlib.sha256(blob.encode()).hexdigest()[:16] + ".json"
     path = os.path.join(snap_dir, snap_name)
-    with _snapshot_locks(groups):
+    with _snapshot_locks(groups, chain_session):
         if _check_round_limit(groups, snap_name, continued_to, chain_session):
             return 3
         if not session:
@@ -586,9 +595,7 @@ def _dsh_model_from_patch(path):
                 block_indent = indent
                 continue
         else:
-            if indent <= block_indent and stripped.startswith("-"):
-                in_block = False
-            elif indent <= block_indent and not stripped.startswith(("config:", "model:", "provider:")):
+            if indent <= block_indent:
                 in_block = False
             else:
                 m = re.match(r"^model\s*:\s*(.*?)\s*$", stripped)
@@ -749,6 +756,8 @@ def _amend_refusal(prior, rec, builder_explicit=False):
         prior_builder = prior.get("builder") or "unknown"
         if rec.get("builder") != prior_builder:
             return why + f" (--builder {rec.get('builder')!r} disagrees with recorded builder {prior_builder!r})"
+    if rec.get("tier") is not None and prior.get("tier") is not None and rec.get("tier") != prior.get("tier"):
+        return why + f" (--tier {rec.get('tier')!r} disagrees with recorded tier {prior.get('tier')!r})"
     was, now = prior.get("reviewers") or {}, rec.get("reviewers") or {}
     added = (rec.get("attempts") or [])[len(prior.get("attempts") or []):]  # rows this amend adds
     kind = lambda v: (v or "").split(" ", 1)[0]
@@ -867,6 +876,8 @@ def _append_tally(common, rec, builder_explicit=False):
                             rec["builder"] = prior["builder"]
                         else:
                             rec.pop("builder", None)
+                    if rec.get("tier") is None and "tier" in prior:
+                        rec["tier"] = prior["tier"]
                 why = _transition_refusal(prior, rec.get("status"), rec, builder_explicit=builder_explicit)
                 if why:
                     return why
@@ -1341,7 +1352,7 @@ def _attempt_rows(path, ok):
 def _parse_tally_args(argv):
     multi = {"--reviewer", "--evidence", "--failed-run"}
     single = {"--snapshot", "--kind", "--after", "--prompt-file", "--defects", "--abandoned",
-              "--reason", "--last", "--builder"}
+              "--reason", "--last", "--builder", "--tier"}
     flags = {"--no-defects", "--show"}
     known = multi | single | flags
     opts, i = {k: [] for k in multi}, 0
@@ -1369,6 +1380,9 @@ def _parse_tally_args(argv):
     builder = opts.get("--builder")
     if builder is not None and not BUILDER_RE.match(builder):
         raise ValueError(f"invalid --builder {builder!r} (must match ^[a-z0-9][a-z0-9_-]{{0,31}}$)")
+    tier = opts.get("--tier")
+    if tier is not None and tier not in ("1", "2", "3"):
+        raise ValueError(f"invalid --tier {tier!r} (must be 1, 2 or 3)")
     return opts
 
 
@@ -1687,12 +1701,15 @@ def cmd_tally(argv):
     # The commit the reviewers read, recorded at snapshot time; a pre-P1734 snapshot has none.
     head = body.get("head") or (_git(tops[0], "rev-parse", "HEAD") if tops else None)
     explicit_builder = opts.get("--builder")
+    explicit_tier = int(opts["--tier"]) if opts.get("--tier") is not None else None
     rec = {"v": 1, "ts": _now(), "snapshot": os.path.basename(snap), "session": body.get("session") or session,
            "builder": explicit_builder if explicit_builder is not None else detect_builder(),
            "head": head, "worktree": tops[0] if len(tops) == 1 else tops, "kind": kind, "round": round_kind,
            "after": os.path.basename(after) if after else None,
            "prompt": {"path": os.path.abspath(prompt), "bytes": prompt_bytes},
            "status": "reviewed", "reason": None, "reviewers": reviewers, "attempts": attempts, "defects": defects}
+    if explicit_tier is not None:
+        rec["tier"] = explicit_tier
     why = _append_tally(common, rec, builder_explicit=(explicit_builder is not None))
     if why:
         return _refuse(f"{rec['snapshot']} {why}")
@@ -1725,6 +1742,15 @@ def _norm_rel(rel):
     return rel
 
 
+RLS_TOKEN_RE = re.compile(r"(?:^|[^a-z0-9])rls(?:[^a-z0-9]|$)", re.IGNORECASE)
+RLS_CAMEL_RE = re.compile(r"(?<![a-z])RLS(?=[A-Z0-9._-]|$)")
+TIER3_BARE_BASENAME_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:"
+    + "|".join(re.escape(os.path.basename(p)) for p in sorted(TIER3_EXACT_SCRIPTS))
+    + r"|settings\.json)(?![A-Za-z0-9_.-])"
+)
+
+
 def _is_tier3_path(rel):
     rel = _norm_rel(rel)
     if (rel.startswith("supabase/migrations/")
@@ -1736,9 +1762,14 @@ def _is_tier3_path(rel):
     if rel.startswith("scripts/") and rel.count("/") == 1 and rel.endswith(".sh"):
         if "gate" in os.path.basename(rel).lower():
             return True
+    # Documentation files under docs/ are prose, not runtime auth/session/RLS code.
+    if rel.startswith("docs/"):
+        return False
     for seg in rel.split("/"):
         low = seg.lower()
-        if low.startswith("auth") or "session" in low or "rls" in low:
+        if (low.startswith("auth") and not low.startswith("author")) or "session" in low:
+            return True
+        if RLS_TOKEN_RE.search(seg) or RLS_CAMEL_RE.search(seg):
             return True
     return False
 
@@ -1767,17 +1798,45 @@ def _classify_finish_tier(rels):
     return 2
 
 
+def _spec_target_text(text):
+    """Extract frontmatter + target-bearing sections of a spec (excluding Problem/Related/Risks
+    historical citations). Falls back to full body if the document has no ## headings."""
+    chunks = []
+    lines = text.splitlines(keepends=True)
+    body_start = 0
+    if lines and lines[0].rstrip("\r\n") == "---":
+        for i in range(1, len(lines)):
+            if lines[i].rstrip("\r\n") == "---":
+                chunks.append("".join(lines[1:i]))
+                body_start = i + 1
+                break
+    body = "".join(lines[body_start:])
+    headings = list(re.finditer(r"(?m)^##\s+(.+)$", body))
+    if not headings:
+        chunks.append(body)
+        return "\n".join(chunks)
+    target_heads = ("solution", "done-when", "acceptance criteria", "migration plan", "pre-deploy checklist")
+    for idx, m in enumerate(headings):
+        title = m.group(1).strip().lower()
+        if any(title.startswith(h) for h in target_heads):
+            end = headings[idx + 1].start() if idx + 1 < len(headings) else len(body)
+            chunks.append(body[m.start():end])
+    return "\n".join(chunks)
+
+
 def _spec_has_tier3_target(text):
-    cleaned = re.sub(r"https?://\S+", "", text)
+    scoped = _spec_target_text(text)
+    cleaned = re.sub(r"https?://\S+", "", scoped)
+    if TIER3_BARE_BASENAME_RE.search(cleaned):
+        return True
     for m in SPEC_PATH_RE.finditer(cleaned):
         tok = m.group(1).rstrip(".,:;`'\"])")
         tok = _norm_rel(tok)
-        if not tok or tok.startswith(("features/", "done/")):
+        if not tok or tok.startswith(("features/", "done/", "docs/")):
             continue
         if _is_tier3_path(tok):
             return True
     return False
-
 
 def _spec_appetite_blast(text):
     m_sec = re.search(r"(?im)^##\s+Appetite\b.*?(?=^##\s+|\Z)", text, re.DOTALL)
@@ -1806,87 +1865,20 @@ def _classify_spec_tier(infos, appetite_blast, reverses_ruling, privacy_seals):
 
 
 def _is_private_path(abs_path, rel, file_common):
-    """True when the file sits under .private/ or outside the public repo (P1630)."""
+    """True when the file sits under .private/ or outside this public repo (P1630).
+    Fails closed: any repo whose common git dir does not match this public repo (or the
+    test-only REVIEW_RECEIPT_PUBLIC_COMMON_DIR override) is treated as private."""
     norm = _norm_rel(rel)
     if ".private" in norm.split("/"):
         return True
-    pub_override = (os.environ.get("REVIEW_RECEIPT_PUBLIC_COMMON_DIR") or "").strip()
     real_fc = os.path.realpath(file_common)
+    pub_override = (os.environ.get("REVIEW_RECEIPT_PUBLIC_COMMON_DIR") or "").strip()
     if pub_override:
         return real_fc != os.path.realpath(pub_override)
-    cwd_repo = _repo_of_dir(os.path.realpath(os.getcwd()))
     self_repo = _repo_of_dir(os.path.dirname(os.path.realpath(__file__)))
-    if cwd_repo is not None:
-        if real_fc != os.path.realpath(cwd_repo[1]):
-            return True
-        if self_repo is not None and real_fc != os.path.realpath(self_repo[1]):
-            # Running from inside another repo: treat as private if its origin differs from this
-            # public repo's origin, or if its path lives under a user /private/ directory
-            # (excluding macOS system /private/var and /private/tmp symlinks).
-            real_abs = os.path.realpath(abs_path)
-            if "/private/" in real_abs and not real_abs.startswith(("/private/var/", "/private/tmp/")):
-                return True
-            self_origin = _git(self_repo[0], "remote", "get-url", "origin")
-            file_origin = _git(cwd_repo[0], "remote", "get-url", "origin")
-            if self_origin and file_origin and self_origin != file_origin:
-                return True
-        return False
-    if self_repo is not None and real_fc != os.path.realpath(self_repo[1]):
+    if self_repo is None:
         return True
-    return False
-
-
-def _fm_disclosure(text):
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return None
-    end = None
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            end = i
-            break
-    if end is None:
-        return None
-    for ln in lines[1:end]:
-        m = re.match(r"^disclosure:\s*(.*?)\s*$", ln)
-        if m:
-            return re.sub(r"\s+#.*$", "", m.group(1)).strip().strip("'\"")
-    return None
-
-
-def _check_spec_pair_disclosure(top, spec_rel, allow_uncommitted_on_main=False):
-    """Check working copy and HEAD copy of a spec file. Returns allowed|skipped-embargo|skipped-unknown."""
-    work_path = os.path.join(top, spec_rel)
-    try:
-        with open(work_path, "rb") as f:
-            work_text = f.read().decode("utf-8")
-    except Exception:
-        return "skipped-unknown"
-    work_disc = _fm_disclosure(work_text)
-    if work_disc == "embargo":
-        return "skipped-embargo"
-    if work_disc != "public":
-        return "skipped-unknown"
-    ls = _git(top, "ls-tree", "--name-only", "HEAD", "--", spec_rel)
-    if ls is None:
-        return "skipped-unknown"
-    if ls.strip():
-        comm_text = _git(top, "show", f"HEAD:{spec_rel}")
-        if comm_text is None:
-            return "skipped-unknown"
-        comm_disc = _fm_disclosure(comm_text)
-        if comm_disc == "embargo":
-            return "skipped-embargo"
-        if comm_disc != "public":
-            return "skipped-unknown"
-        return "allowed"
-    if allow_uncommitted_on_main:
-        br = _git(top, "symbolic-ref", "--short", "-q", "HEAD")
-        if br == "main":
-            return "allowed"
-    return "skipped-unknown"
-
-
+    return real_fc != os.path.realpath(self_repo[1])
 def _merge_glm_state(cur, new):
     rank = {"allowed": 0, "skipped-unknown": 1, "skipped-embargo": 2, "skipped-private": 3}
     return new if rank[new] > rank[cur] else cur
@@ -1918,11 +1910,11 @@ def _resolve_glm_state(kind, file_records):
     for abs_path, _top, common, rel in file_records:
         if _is_private_path(abs_path, rel, common):
             return "skipped-private"
+    stamp = _load_spec_stamp()
     if kind == "spec":
-        stamp = _load_spec_stamp()
         state = "allowed"
         for abs_path, _top, _common, _rel in file_records:
-            st, _msg = stamp.glm_allowed_detail(abs_path)
+            st, _msg = stamp.glm_allowed_detail(abs_path, allow_uncommitted_on_main=True)
             state = _merge_glm_state(state, st)
         return state
     # kind == "finish"
@@ -1932,7 +1924,7 @@ def _resolve_glm_state(kind, file_records):
     for _abs_path, top, _common, rel in file_records:
         norm = _norm_rel(rel)
         if spec_file_re.match(norm):
-            st = _check_spec_pair_disclosure(top, norm, allow_uncommitted_on_main=True)
+            st, _msg = stamp.glm_allowed_detail(os.path.join(top, norm), allow_uncommitted_on_main=False)
             state = _merge_glm_state(state, st)
         if top in checked_tops:
             continue
@@ -1942,14 +1934,19 @@ def _resolve_glm_state(kind, file_records):
             continue
         # Non-main branch or detached HEAD: collect all P-numbers from branch name,
         # git log main..HEAD, and features/p*.md in git diff main...HEAD.
+        # Any failed git discovery fails closed to skipped-unknown.
         pnums = set()
         if br:
             pnums.update(PNUM_RE.findall(br))
         log_txt = _git(top, "log", "main..HEAD", "--format=%B")
-        if log_txt:
+        if log_txt is None:
+            state = _merge_glm_state(state, "skipped-unknown")
+        elif log_txt:
             pnums.update(PNUM_RE.findall(log_txt))
         diff_txt = _git(top, "diff", "main...HEAD", "--name-only")
-        if diff_txt:
+        if diff_txt is None:
+            state = _merge_glm_state(state, "skipped-unknown")
+        elif diff_txt:
             for dpath in diff_txt.splitlines():
                 dnorm = _norm_rel(dpath.strip())
                 if spec_file_re.match(dnorm):
@@ -1963,10 +1960,9 @@ def _resolve_glm_state(kind, file_records):
                 state = _merge_glm_state(state, "skipped-unknown")
                 continue
             for srel in specs:
-                st = _check_spec_pair_disclosure(top, srel, allow_uncommitted_on_main=False)
+                st, _msg = stamp.glm_allowed_detail(os.path.join(top, srel), allow_uncommitted_on_main=False)
                 state = _merge_glm_state(state, st)
     return state
-
 
 def _compute_roster(kind, tier, round_kind, builder, glm_state, high_finders):
     """Compute (run_list, non_run_outcomes) from Tier x Round x Builder x GLM-state."""
@@ -2115,8 +2111,12 @@ def cmd_plan(argv):
 
     # Validate --after if provided (exit 2 on invalid/non-reviewed snapshot).
     prev_body = None
+    prior = None
     after = opts.get("--after")
     if after is not None:
+        if round_kind != "freshness":
+            _warn("review_receipt: plan: --after requires --round freshness")
+            return 2
         try:
             prev_body = _load_snapshot(after)
         except Exception:
@@ -2155,7 +2155,9 @@ def cmd_plan(argv):
         tier = _classify_spec_tier(spec_infos, appetite_blast, reverses_ruling, privacy_seals)
 
     if round_kind == "freshness" and prev_body is not None:
-        if kind == "finish":
+        if isinstance((prior or {}).get("tier"), int) and prior["tier"] in (1, 2, 3):
+            prev_tier = prior["tier"]
+        elif kind == "finish":
             prev_rels = [_norm_rel(k.split("::", 1)[1])
                          for m in (prev_body.get("groups") or {}).values() for k in m]
             prev_tier = _classify_finish_tier(prev_rels)
@@ -2173,8 +2175,8 @@ def cmd_plan(argv):
                             ptxt = ""
                     prev_infos.append((prel, ptxt))
             prev_tier = _classify_spec_tier(prev_infos, None, False, False)
-        tier = max(tier, prev_tier)
-
+        # A freshness round following a reviewed --after round never drops to skip (0).
+        tier = max(tier, prev_tier, 1)
     builder = builder_override if builder_override is not None else detect_builder()
     glm_state = glm_override if glm_override is not None else _resolve_glm_state(kind, file_records)
     run_list, non_run = _compute_roster(kind, tier, round_kind, builder, glm_state, high_finders)

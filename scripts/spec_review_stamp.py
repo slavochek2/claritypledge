@@ -89,10 +89,11 @@ def cmd_check(a):
 
 
 def _git(cwd, *args):
-    return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True)
+    env = {k: v for k, v in os.environ.items() if k not in _rr._GIT_ENV_DROP}
+    return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, env=env)
 
 
-def glm_allowed_detail(spec_path):
+def glm_allowed_detail(spec_path, allow_uncommitted_on_main=True):
     """Return (state, message) for GLM disclosure on one spec file (P1630/P1753).
     state is one of: 'allowed', 'skipped-embargo', 'skipped-unknown'.
     Fail closed: any unreadable file, missing frontmatter, or git error returns 'skipped-unknown'."""
@@ -127,6 +128,8 @@ def glm_allowed_detail(spec_path):
         except SpecError:
             return "skipped-unknown", "committed copy has no readable frontmatter"
     else:
+        if not allow_uncommitted_on_main:
+            return "skipped-unknown", "no committed copy"
         br = _git(root, "symbolic-ref", "--short", "-q", "HEAD")
         if br.returncode != 0 or br.stdout.strip() != "main":
             return "skipped-unknown", "no committed copy and not on branch main"

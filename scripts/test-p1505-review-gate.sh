@@ -266,8 +266,10 @@ check "valid header with no vendor field: refused, never assumed" 1 "$(rcr pytho
 
 echo "[snapshot] a path list passed as one argument is refused"
 check "snapshot refuses a non-existent path" 1 "$(rc python3 "$RR" snapshot -- "$REPO/src/a.ts $REPO/src/b.ts")"
+# Dedicated existing file so earlier snapshots of src/a.ts do not hit P1753's round-5 stop.
+echo "export const delKeep = 1" > "$REPO/src/del-keep.ts"
 rm "$REPO/docs/x.md"
-check "snapshot accepts a deliberately deleted tracked file" 0 "$(rc python3 "$RR" snapshot -- "$REPO/src/b.ts" "$REPO/docs/x.md")"
+check "snapshot accepts a deliberately deleted tracked file" 0 "$(rc python3 "$RR" snapshot -- "$REPO/src/del-keep.ts" "$REPO/docs/x.md")"
 git -C "$REPO" checkout -q -- docs/x.md
 
 echo "[gate] latency with many edited files"

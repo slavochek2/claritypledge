@@ -281,8 +281,32 @@ check "builder: nested CODEX_THREAD_ID + DSH + CLAUDE -> codex" "codex" "$(jget 
 
 HOME="$FAKEHOME" CODEX_SANDBOX=seatbelt CLAUDE_CODE_SESSION_ID=c1 run_plan --kind finish --glm-state allowed --json -- docs/guide.md
 check "builder: CODEX_SANDBOX -> codex" "codex" "$(jget 'd["builder"]')"
+HOME="$FAKEHOME" DSH_SESSION_ID=d1 DSH_PROFILE="../evil" run_plan --kind finish --glm-state allowed --json -- docs/guide.md
+check "builder: DSH_PROFILE traversal rejected -> dsh" "dsh" "$(jget 'd["builder"]')"
+
+echo "=== 4b. Tier false-positive guards & spec target scoping ==="
+mkdir -p "$TMP/r1/src/lib" "$TMP/r1/docs/technical"
+echo "export const u = 1;" > "$TMP/r1/src/lib/urls.ts"
+echo "export const ab = 1;" > "$TMP/r1/src/app/AuthorBio.tsx"
+echo "# Auth docs" > "$TMP/r1/docs/technical/auth.md"
+echo "# Session notes" > "$TMP/r1/docs/session-notes.md"
+printf -- '---\ndisclosure: public\n---\n\n# Related-only cite\n\n## Appetite\n\nBlast radius: low.\n\n## Solution\n\nUpdate copy in docs/guide.md.\n\n## Related\n\n- Sees `scripts/review_receipt.py` and `supabase/migrations/001.sql`.\n' > "$TMP/r1/features/p106_related_only.md"
+printf -- '---\ndisclosure: public\n---\n\n# Bare basename target\n\n## Appetite\n\nBlast radius: normal.\n\n## Solution\n\nUpdate `review_receipt.py` directly.\n' > "$TMP/r1/features/p107_bare_target.md"
+git -C "$TMP/r1" add -A && git -C "$TMP/r1" commit -q -m "add tier boundary fixtures"
+
+run_plan --kind finish --glm-state allowed --builder claude --json -- src/lib/urls.ts
+check "finish: urls.ts is Tier 2 (not Tier 3 rls false-positive)" "0:2" "$RC:$(jget 'd["tier"]')"
+run_plan --kind finish --glm-state allowed --builder claude --json -- src/app/AuthorBio.tsx
+check "finish: AuthorBio.tsx is Tier 2 (not Tier 3 auth false-positive)" "0:2" "$RC:$(jget 'd["tier"]')"
+run_plan --kind finish --glm-state allowed --builder claude --json -- docs/technical/auth.md docs/session-notes.md
+check "finish: docs/ auth & session prose stay Tier 1" "0:1" "$RC:$(jget 'd["tier"]')"
+run_plan --kind spec --glm-state allowed --builder claude --json -- features/p106_related_only.md
+check "spec: Tier 3 path cited only in ## Related does not escalate low blast" "0:skip" "$RC:$(jget 'd["tier"]')"
+run_plan --kind spec --glm-state allowed --builder claude --json -- features/p107_bare_target.md
+check "spec: bare review_receipt.py basename in ## Solution escalates to Tier 3" "0:3" "$RC:$(jget 'd["tier"]')"
 
 echo "=== 5. Auto GLM disclosure resolution (spec & finish, including .private precedence) ==="
+export REVIEW_RECEIPT_PUBLIC_COMMON_DIR="$TMP/r1/.git"
 run_plan --kind spec --builder claude --json -- features/p100_normal.md
 check "auto glm (spec public on main)" "allowed" "$(jget 'd["glm_state"]')"
 
@@ -293,16 +317,36 @@ check "auto glm (spec embargo promotes codex)" "['gemini', 'codex']" "$(jget 'd[
 run_plan --kind spec --builder claude --json -- features/p105_unknown.md
 check "auto glm (spec unknown disclosure)" "skipped-unknown" "$(jget 'd["glm_state"]')"
 
+# Uncommitted public spec on main: allowed for --kind spec, skipped-unknown for --kind finish (P1630)
+printf -- '---\ndisclosure: public\n---\n\n# Uncommitted\n' > "$TMP/r1/features/p108_uncommitted.md"
+run_plan --kind spec --builder claude --json -- features/p108_uncommitted.md
+check "auto glm (uncommitted public spec on main: spec -> allowed)" "allowed" "$(jget 'd["glm_state"]')"
+run_plan --kind finish --builder claude --json -- features/p108_uncommitted.md
+check "auto glm (uncommitted public spec on main: finish -> skipped-unknown)" "skipped-unknown" "$(jget 'd["glm_state"]')"
+rm -f "$TMP/r1/features/p108_uncommitted.md"
+
 run_plan --kind finish --builder claude --json -- src/app/Page.tsx
 check "auto glm (finish on main)" "allowed" "$(jget 'd["glm_state"]')"
 
 run_plan --kind finish --builder claude --json -- .private/note.md
 check "auto glm (finish .private/)" "skipped-private" "$(jget 'd["glm_state"]')"
 
+# HEAD embargo vs working-copy public mismatch -> skipped-embargo (fail closed)
+cp "$TMP/r1/features/p104_embargo.md" "$TMP/p104.bak"
+sed 's/disclosure: embargo/disclosure: public/' "$TMP/p104.bak" > "$TMP/r1/features/p104_embargo.md"
+run_plan --kind finish --builder claude --json -- features/p104_embargo.md
+check "auto glm (HEAD embargo vs working public -> skipped-embargo)" "skipped-embargo" "$(jget 'd["glm_state"]')"
+mv "$TMP/p104.bak" "$TMP/r1/features/p104_embargo.md"
+
 # Feature branch with public spec -> allowed
 git checkout -q -b feature/p100-public
 run_plan --kind finish --builder claude --json -- src/app/Page.tsx
 check "auto glm (finish public branch)" "allowed" "$(jget 'd["glm_state"]')"
+
+# Detached HEAD -> skipped-unknown
+git checkout -q --detach HEAD
+run_plan --kind finish --builder claude --json -- docs/guide.md
+check "auto glm (finish detached HEAD -> skipped-unknown)" "skipped-unknown" "$(jget 'd["glm_state"]')"
 
 # Feature branch with embargo spec -> skipped-embargo
 git checkout -q -b feature/p104-secret main
@@ -325,13 +369,25 @@ run_plan --kind finish --builder codex --json -- docs/guide.md .private/note.md
 check "auto glm (.private + codex builder does NOT promote codex)" "['gemini']" "$(jget 'd["run"]')"
 git checkout -q main
 
-# Outside-repo / second repo -> skipped-private
+# Missing main ref (git log main..HEAD fails) -> fail closed to skipped-unknown even if branch has public P-number
+newrepo r_nomain
+cd "$TMP/r_nomain"
+git checkout -q -b feature/p100-public
+git branch -D main >/dev/null 2>&1
+REVIEW_RECEIPT_PUBLIC_COMMON_DIR="$TMP/r_nomain/.git" run_plan --kind finish --builder claude --json -- docs/guide.md
+check "auto glm (failed git log/diff discovery -> skipped-unknown)" "skipped-unknown" "$(jget 'd["glm_state"]')"
+
+# Outside-repo / second repo (no origin, no /private/) -> fails closed to skipped-private even when cwd is inside it!
 newrepo r_other
 cd "$TMP/r1"
 run_plan --kind finish --builder codex --json -- "$TMP/r_other/docs/guide.md"
 check "auto glm (other repo from r1 cwd -> skipped-private)" "skipped-private" "$(jget 'd["glm_state"]')"
 check "auto glm (other repo does not promote codex)" "['gemini']" "$(jget 'd["run"]')"
-
+cd "$TMP/r_other"
+unset REVIEW_RECEIPT_PUBLIC_COMMON_DIR
+run_plan --kind finish --builder codex --json -- docs/guide.md
+check "auto glm (unrelated local repo without origin from own cwd -> skipped-private)" "skipped-private" "$(jget 'd["glm_state"]')"
+cd "$TMP/r1"
 echo "=== 6. --after max-tier preservation and validation ==="
 cd "$TMP/r1"
 SNAP_T3="$(CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" snapshot -- scripts/review_receipt.py 2>/dev/null)"
@@ -354,6 +410,20 @@ CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" tally \
 run_plan --kind finish --round freshness --after "$SNAP_T3" --glm-state allowed --builder claude --json -- src/tests/widget.test.ts
 check "--after preserves Tier 3 on Tier 1 fix file" "0:3" "$RC:$(jget 'd["tier"]')"
 check "--after freshness opus outcome is freshness diet (not not triggered)" "skipped (freshness diet)" "$(jget 'd["non_run_outcomes"]["opus"]')"
+# --after with --round first must exit 2
+run_plan --kind finish --round first --after "$SNAP_T3" --glm-state allowed --builder claude --json -- src/tests/widget.test.ts
+check "--after with --round first exits 2" "2" "$RC"
+
+# Spec freshness --after preserves Tier 3 recorded by tally --tier 3 (even on a low-blast spec without repeating flags)
+SNAP_SPEC_T3="$(CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" snapshot -- features/p101_low.md 2>/dev/null)"
+sleep 1
+printf 'ASK-MODEL: vendor=gemini requested=carbon served=carbon verified=served exit=0\nok\n' > "$EV_G"
+CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" tally \
+  --snapshot "$SNAP_SPEC_T3" --kind spec --tier 3 --prompt-file "$PROMPT" \
+  --reviewer gemini=ok --reviewer "glm=skipped (test)" --reviewer "codex=not triggered" --reviewer "opus=not triggered" \
+  --evidence "$EV_G" --no-defects >/dev/null
+run_plan --kind spec --round freshness --after "$SNAP_SPEC_T3" --glm-state allowed --builder claude --json -- features/p101_low.md
+check "--after spec freshness preserves Tier 3 without repeating --privacy-seals" "0:3" "$RC:$(jget 'd["tier"]')"
 
 # Wrong kind --after exits 2
 run_plan --kind spec --round freshness --after "$SNAP_T3" --glm-state allowed --builder claude --json -- features/p100_normal.md
@@ -478,6 +548,7 @@ def df(summary, raised):
 
 rows = [
     mk("c1.json", "claude", {"gemini": "ok", "codex": "ok"}, [df("c-d1", {"codex": "HIGH"})]),
+    mk("c2.json", "claude", {"gemini": "ok"}, []),  # solo freshness round
     mk("x1.json", "codex", {"gemini": "ok", "glm": "ok"}, [df("x-d1", {"gemini": "HIGH"})]),
     mk("d1.json", "dsh-gemini", {"gemini": "ok", "glm": "ok", "codex": "ok"}, [df("d-d1", {"glm": "HIGH"})]),
     mk("u1.json", None, {"gemini": "ok", "codex": "ok"}, [df("u-d1", {"gemini": "HIGH"})]),  # pre-P1753
@@ -498,6 +569,8 @@ check "yield text has pre-P1753 unknown row" "1" "$(grep -c '^  unknown: gemini 
 check "yield json by_builder keys" "claude,codex,dsh-gemini,unknown" "$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(",".join(d["splits"]["by_builder"].keys()))' "$YR_JSON")"
 check "yield json claude codex unique=1" "1" "$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["splits"]["by_builder"]["claude"]["codex"]["unique"])' "$YR_JSON")"
 check "yield json pre-P1753 unknown gemini unique=1" "1" "$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["splits"]["by_builder"]["unknown"]["gemini"]["unique"])' "$YR_JSON")"
+check "yield json claude gemini ok_rounds includes solo freshness (2)" "2" "$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["splits"]["by_builder"]["claude"]["gemini"]["ok_rounds"])' "$YR_JSON")"
+check "yield json claude gemini runs excludes solo (1)" "1" "$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["splits"]["by_builder"]["claude"]["gemini"]["runs"])' "$YR_JSON")"
 
 echo "=== Results: ${PASS} passed, ${FAIL} failed ==="
 [[ "$FAIL" -eq 0 ]]
