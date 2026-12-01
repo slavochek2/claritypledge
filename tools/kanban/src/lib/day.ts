@@ -1835,7 +1835,12 @@ function toView(issue: DayIssue, report: DayReport, checks: Map<string, DayCheck
   const deadlineSoon = !!issue.deadline && Date.parse(issue.deadline) - Date.parse(report.started_at) <= 72 * HOUR
   const notProven = !!check && (check.status === 'not-run' || check.status === 'unproven')
   const loop = report.loops?.cards[issue.fp]
-  const options = loopOptions(issue.options, loop)
+  const looped = loopOptions(issue.options, loop)
+  // P1755: an already-written Park-only issue still gets canonical Give to the agent ahead of Park
+  // so Park is never preselected and every active card has an actionable option.
+  const options = looped.some((o) => o.id !== PARK)
+    ? looped
+    : [{ id: 'agent', label: 'Give to the agent', agent: true, recommended: true }, ...looped]
   let recommended = options.findIndex((o) => o.recommended && o.id !== PARK)
   if (recommended < 0) recommended = options.findIndex((o) => o.id !== PARK)
   return {

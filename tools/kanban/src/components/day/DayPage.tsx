@@ -137,6 +137,7 @@ export function DayPage() {
   const [storyDrafts, setStoryDrafts] = useState<Record<string, StoryDraft>>(readDrafts)
   useEffect(() => writeDrafts(storyDrafts), [storyDrafts])
   const [ownFocus, setOwnFocus] = useState(0)
+  const [cardFocus, setCardFocus] = useState(0)
   const [choice, setChoice] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
@@ -148,6 +149,8 @@ export function DayPage() {
   const [newerId, setNewerId] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const chain = useRef<Promise<unknown>>(Promise.resolve())
+  /** Tracks the latest in-flight write so Start fixing aborts if a pending decision (e.g. Park) failed to save. */
+  const inFlightWrite = useRef<Promise<WriteResult> | null>(null)
   const stories = useRef<Record<string, string>>({})
   /** P1435: positions just written, until the reload after them lands (see setPosition) */
   const pending = useRef(new Map<string, number | null>())
@@ -281,6 +284,10 @@ export function DayPage() {
         },
       )
       chain.current = next
+      inFlightWrite.current = next
+      void next.finally(() => {
+        if (inFlightWrite.current === next) inFlightWrite.current = null
+      })
       return next
     },
     [runId, reload, say, checkNewer],
@@ -455,31 +462,39 @@ export function DayPage() {
 
   // ---- what Start fixing sends (decision 1B) --------------------------------------------
 
-  const ensureCardVisible = useCallback(() => {
-    const sc = rootRef.current?.parentElement
-    const pane = rootRef.current?.querySelector('.d-mdmain')
-    if (!sc || !pane) return
-    const sr = sc.getBoundingClientRect()
-    const pr = pane.getBoundingClientRect()
-    if (pr.top < sr.top + 80 || pr.top > sr.bottom - 120) sc.scrollTop = 0
+  const scrollToCards = useCallback(() => {
+    const root = rootRef.current
+    const top = root?.querySelector('.d-main')
+    if (!root || !top) return
+    // Walk up to the actual scrolling container (board shell uses overflow-y: auto; fallback to document).
+    let sc: Element | null = root.parentElement
+    while (sc && sc !== document.documentElement) {
+      const oy = window.getComputedStyle(sc).overflowY
+      if ((oy === 'auto' || oy === 'scroll') && sc.scrollHeight > sc.clientHeight) break
+      sc = sc.parentElement
+    }
+    const container = sc && sc !== document.documentElement ? sc : document.scrollingElement
+    if (!container) return
+    const cr = container === document.scrollingElement ? { top: 0 } : container.getBoundingClientRect()
+    if (top.getBoundingClientRect().top < cr.top) container.scrollTop = 0
   }, [])
 
   /**
-   * Open the card for a fingerprint in the main deck and bring the card viewer back into view
-   * when scrolled away (e.g. when jumping from the bottom checklist), without yanking the
-   * sidebar scroll when the sticky card pane is already on screen.
+   * Open the card for a fingerprint in the main deck, bring the card viewer into view,
+   * and move keyboard focus onto the card when requested (e.g. checklist jump).
    */
   const jumpTo = useCallback(
-    (fp: string) => {
+    (fp: string, focusCard = false) => {
       const y = issues.findIndex((x) => x.fp === fp)
       if (y >= 0) {
         setIdx({ yours: y })
         setHalf('cards')
-        ensureCardVisible()
+        scrollToCards()
+        if (focusCard) setCardFocus((n) => n + 1)
       }
       setTab('report')
     },
-    [issues, ensureCardVisible],
+    [issues, scrollToCards],
   )
 
   /** The founder's answer is on the page but not in the file yet: typed text, or a pick still being written (P1707: insight cards too). */
@@ -504,7 +519,9 @@ export function DayPage() {
       }
       setBusy(true)
       try {
+        const pendingWrite = inFlightWrite.current
         await chain.current
+        if (pendingWrite && !(await pendingWrite).ok) return
         const fresh = await getRun(runId)
         if (fresh.kind !== 'ok' || !fresh.isLatest) {
           void checkNewer()
@@ -602,9 +619,9 @@ export function DayPage() {
           setReflIdx(to - issues.length)
         }
       }
-      ensureCardVisible()
+      scrollToCards()
     },
-    [queue, sec, issues.length, setIssueIdx, ensureCardVisible],
+    [queue, sec, issues.length, setIssueIdx, scrollToCards],
   )
 
   /**
@@ -629,18 +646,18 @@ export function DayPage() {
       if (r.ok && runIdRef.current === runId && secRef.current === 'cards' && idxRef.current.yours === at) {
         if (at + 1 < issues.length) {
           setIdx((s) => ({ ...s, yours: at + 1 }))
-          ensureCardVisible()
+          scrollToCards()
         } else if (statements.length) {
           // P1463: the last card's Accept & next goes on to the statements, as Next does
           setHalf('statements')
           setReflIdx(0)
-          ensureCardVisible()
+          scrollToCards()
         }
       }
     } finally {
       acceptingNow.current = false
     }
-  }, [accepting, nav, issues, write, runId, statements.length, ensureCardVisible])
+  }, [accepting, nav, issues, write, runId, statements.length, scrollToCards])
 
   /**
    * Reflection "Accept & next" / "Accept": writes the founder's own position and the story as it is
@@ -672,13 +689,13 @@ export function DayPage() {
         setStoryDrafts((d) => (d[k]?.text !== typed ? d : Object.fromEntries(Object.entries(d).filter(([key]) => key !== k))))
         if (runIdRef.current === runId && reflIdxRef.current === at && at + 1 < statements.length) {
           setReflIdx(at + 1)
-          ensureCardVisible()
+          scrollToCards()
         }
       } finally {
         acceptingNow.current = false
       }
     },
-    [reflCur, reflAccepting, nav, storyDraftOf, draftKey, storyNow, posOf, write, runId, statements.length, ensureCardVisible],
+    [reflCur, reflAccepting, nav, storyDraftOf, draftKey, storyNow, posOf, write, runId, statements.length, scrollToCards],
   )
 
   // ---- keyboard: ← → page, 1–9 choose, 1 2 3 rate ---------------------------------------
@@ -868,6 +885,7 @@ export function DayPage() {
                   onDraft={(i, text) => setDrafts((d) => ({ ...d, [i.fp]: text }))}
                   onDraftBlur={draftBlur}
                   ownFocus={ownFocus}
+                  cardFocus={cardFocus}
                   onFix={fix}
                   onUndoFix={undoFix}
                   onBringBack={bringBack}
@@ -879,7 +897,7 @@ export function DayPage() {
                     onPick: (k) => {
                       setHalf('statements')
                       setReflIdx(k)
-                      ensureCardVisible()
+                      scrollToCards()
                     },
                   }}
                   onCards={() => setHalf('cards')}

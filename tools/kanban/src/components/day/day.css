@@ -149,6 +149,8 @@ button.d-chip:hover { border-color: var(--amber); }
 /* daily report: issue card */
 .d-issues { min-width: 0; display: grid; gap: 12px; align-content: start; }
 .d-focus { padding: 20px; }
+.d-focus:focus { outline: none; }
+.d-focus:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .d-ihead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .d-topic { font-size: 12px; font-weight: 600; color: var(--fg3); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* P1432: the card's state line, and the card list above the card */
@@ -192,8 +194,8 @@ button.d-chip:hover { border-color: var(--amber); }
   .d-probs { display: block; }
   .d-clist:not(.open) .d-clrows { display: block; }
   .d-clrow { font-size: 13px; padding: 6px 12px; }
-  /* the decision fits the first screen and follows the sidebar list without an inner scroll box */
-  .d-mdmain { gap: 8px; position: sticky; top: 128px; }
+  /* the decision fits the first screen: less air above and inside the card, never smaller text */
+  .d-mdmain { gap: 8px; }
   .d-mdmain .d-focus { padding: 18px 22px; }
   .d-mdmain .d-focus h2 { margin: 4px 0 10px; }
   .d-mdmain .d-state { margin-top: 6px; }

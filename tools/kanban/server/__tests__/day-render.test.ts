@@ -1385,4 +1385,45 @@ describe('day-render: P1755 canonical options for check findings without actiona
       expect(issue.options[1]).toMatchObject({ id: 'park', label: 'Park: stop asking until I bring it back' })
     }
   })
+
+  it('keeps PROD_OPTIONS (wait recommended) when a needs_yes finding sidecar only offers Park', () => {
+    const h = hexOf('cp.rls', 'rls:park-only')
+    const cpChecksWithYes = [
+      ['cp.sentry', 'cp.w1', 'Error tracker', 'Errors', 'normal', 'sentry', ''].join(T),
+      ['cp.rls', 'cp.w3', 'Database access rules', 'Security', 'high', '', 'yes'].join(T),
+      ['cp.grants', 'cp.w3', 'Function grants', 'Security', 'normal', '', ''].join(T),
+      ['cp.lint', 'cp.w3', 'Lint', 'Code', 'normal', '', ''].join(T),
+    ].join('\n')
+    writeFileSync(join(w.root, 'cp', 'day-cp-checks.tsv'), cpChecksWithYes)
+    writeLedger(w, [
+      ...cleanBody(w).filter((l) => !l.startsWith('CHECK\tcp.rls')),
+      check('cp.rls', 'problem', 'cp.w3', 'live drift'),
+      find('cp.rls', 'high', h, 'RLS drift', true),
+    ])
+    writeFinding(w, h, 'live drift', {
+      check: 'cp.rls',
+      fault_key: 'rls:park-only',
+      title: 'RLS drift',
+      options: [{ id: 'park', label: 'Park: stop asking until I bring it back' }],
+    })
+    const { report } = render(w, 'end')
+    const issue = report!.issues.find((i) => i.fp === 'cp.rls:rls:park-only')!
+    expect(issue.needs_yes).toBe(true)
+    expect(issue.options.find((o) => o.recommended)?.id).toBe('wait')
+  })
+
+  it('promotes not-run and unproven checks from a ledger into actionable cards with canonical options', () => {
+    writeLedger(w, [
+      ...cleanBody(w).filter((l) => !l.startsWith('CHECK\tcp.lint') && !l.startsWith('CHECK\tpp.keys')),
+      check('cp.lint', 'not-run', 'cp.w3', 'timed out'),
+    ])
+    const { report } = render(w, 'end')
+    const view = buildView(report!, [], [])
+    for (const fp of ['check:cp.lint', 'check:pp.keys']) {
+      const card = view.issues.find((i) => i.fp === fp)!
+      expect(card, fp).toBeTruthy()
+      expect(card.options[0]).toMatchObject({ id: 'agent', label: 'Give to the agent', agent: true, recommended: true })
+      expect(card.options[1]).toMatchObject({ id: 'park', label: 'Park: stop asking until I bring it back' })
+    }
+  })
 })

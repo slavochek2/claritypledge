@@ -24,8 +24,8 @@ interface Props {
   index: number
   /** true after a first send on the latest run, so note/carried copy names "Send" instead of "Start fixing" */
   followUp?: boolean
-  /** open the card for this fingerprint in the main deck */
-  onJump: (fp: string) => void
+  /** open the card for this fingerprint in the main deck; pass focus=true from keyboard jumps (checklist) */
+  onJump: (fp: string, focus?: boolean) => void
   /** the option shown selected ('' = none): optimistic click, the custom answer, the written decision, else the recommended one */
   selected: (issue: IssueView) => string
   draftOf: (issue: IssueView) => string
@@ -34,6 +34,8 @@ interface Props {
   onDraftBlur: (issue: IssueView) => void
   /** bumped each time the custom answer is picked: focus its box */
   ownFocus: number
+  /** bumped when jumping to a card from outside the list (e.g. bottom checklist): move keyboard focus to the card */
+  cardFocus?: number
   onFix: (c: ConnectionView) => void
   onUndoFix: (c: ConnectionView) => void
   onBringBack: (fp: string) => void
@@ -73,7 +75,7 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour:
 // P1432: every card says its state — on the card, and in the list above it.
 
 /** The card's state line. An earlier run is read-only, so it says what was decided ON it. */
-function stateText(st: CardState, readOnly: boolean): string {
+function stateText(st: CardState, readOnly: boolean, followUp: boolean): string {
   switch (st.kind) {
     case 'sent':
       return `Sent ${clock(st.at)}`
@@ -83,7 +85,7 @@ function stateText(st: CardState, readOnly: boolean): string {
       // P1463: a re-reported card is not done — it leads with that, not with the old answer
       return `Back again · you answered on ${shortDate(st.at)}: ${st.label}`
     case 'agent':
-      return readOnly ? 'Not answered on this run' : 'Goes with Start fixing unless parked'
+      return readOnly ? 'Not answered on this run' : followUp ? 'Goes with Send unless changed' : 'Goes with Start fixing unless changed'
     case 'open':
       return readOnly ? 'Not answered on this run' : st.recommended ? `Not answered yet · recommended: ${st.recommended}` : 'Not answered yet'
   }
@@ -99,13 +101,13 @@ const STATE_WORD: Record<CardState['kind'], string> = {
 }
 const isDone = isAnswered
 
-function StateLine({ st, readOnly, note }: { st: CardState; readOnly: boolean; note?: NoteState | null }) {
+function StateLine({ st, readOnly, followUp, note }: { st: CardState; readOnly: boolean; followUp: boolean; note?: NoteState | null }) {
   return (
     <div className={`d-state ${isDone(st) ? 'done' : st.kind}`} data-state={st.kind} {...(st.kind === 'before' ? { 'data-answered-before': '' } : {})} {...(note ? { 'data-note-state': '' } : {})}>
       <span className="d-sdot" aria-hidden="true">
         {isDone(st) ? '✓' : ''}
       </span>
-      <span>{note ? `${note.label} · ${note.where}` : stateText(st, readOnly)}</span>
+      <span>{note ? `${note.label} · ${note.where}` : stateText(st, readOnly, followUp)}</span>
     </div>
   )
 }
@@ -179,9 +181,14 @@ export function DailyReport(p: Props) {
   }, [parkedAsk])
   const cardList = listShown(p.issues.length, view.parked.length, p.statements.rows.length)
   const checklist = buildChecklist(view, p.sent)
+  const openParked = () => {
+    if (p.statement) p.onCards()
+    setParkedOpen(true)
+    setParkedAsk((n) => n + 1)
+  }
 
   return (
-    // P1609: the checklist sits full-width below the cards and the agent work, so working a card never needs a scroll up
+    // P1609: the checklist sits full-width below the cards, so working a card never needs a scroll up
     <div className="d-rgrid collapsed">
       <section className="d-issues" aria-label="Issues">
         <div className={cardList ? 'd-md' : 'd-md d-single'}>
@@ -194,11 +201,7 @@ export function DailyReport(p: Props) {
               parked={view.parked.length}
               onJump={p.onJump}
               statements={p.statements}
-              onParked={() => {
-                if (p.statement) p.onCards()
-                setParkedOpen(true)
-                setParkedAsk((n) => n + 1)
-              }}
+              onParked={openParked}
             />
           )}
           {/* P1468: the open item, in one box (review F2: no narrower column for a statement) */}
@@ -234,7 +237,8 @@ export function DailyReport(p: Props) {
         onToggle={() => setStatusOpen((o) => !o)}
         peopleOpen={peopleOpen}
         onPeople={() => setPeopleOpen((o) => !o)}
-        onJump={p.onJump}
+        onJump={(fp) => p.onJump(fp, true)}
+        onParked={openParked}
         onFix={p.onFix}
         onUndoFix={p.onUndoFix}
       />
@@ -270,6 +274,7 @@ function Checklist(p: {
   peopleOpen: boolean
   onPeople: () => void
   onJump: (fp: string) => void
+  onParked: () => void
   onFix: (c: ConnectionView) => void
   onUndoFix: (c: ConnectionView) => void
 }) {
@@ -323,7 +328,7 @@ function Checklist(p: {
               </div>
             ))}
             {problems.map((r) => (
-              <ProblemRow key={r.check.id} r={r} onJump={p.onJump} />
+              <ProblemRow key={r.check.id} r={r} onJump={p.onJump} onParked={p.onParked} />
             ))}
             {passes.map((r) => (
               <div key={r.check.id} className="d-srow d-pass" data-check={r.check.id} data-dest="ok">
@@ -342,7 +347,7 @@ function Checklist(p: {
 }
 
 /** Destinations that live in a folded section on this page: the row scrolls there and opens it. */
-const SECTION_OF: Partial<Record<DestKind, string>> = { parked: '[data-parked-list]', waiting: '[data-waiting-list]', accepted: '[data-evaluated-list]' }
+const SECTION_OF: Partial<Record<DestKind, string>> = { waiting: '[data-waiting-list]', accepted: '[data-evaluated-list]' }
 
 function openSection(selector: string) {
   const box = document.querySelector(selector)
@@ -351,12 +356,12 @@ function openSection(selector: string) {
   fold?.click()
 }
 
-function ProblemRow({ r, onJump }: { r: ChecklistRow; onJump: (fp: string) => void }) {
+function ProblemRow({ r, onJump, onParked }: { r: ChecklistRow; onJump: (fp: string) => void; onParked: () => void }) {
   const { check, dest } = r
   const word = DEST_WORD[dest.kind]
   const fp = dest.fp
   const section = SECTION_OF[dest.kind]
-  const action = fp ? () => onJump(fp) : section ? () => openSection(section) : undefined
+  const action = fp ? () => onJump(fp) : dest.kind === 'parked' ? onParked : section ? () => openSection(section) : undefined
   const body = (
     <>
       <StatusIcon status={check.status} hideWord />
@@ -472,6 +477,7 @@ function IssueCard(p: Props) {
    */
   const arrival = useRef<{ fp: string; done: boolean } | null>(null)
   const focusRef = useRef<HTMLTextAreaElement | null>(null)
+  const cardRef = useRef<HTMLElement | null>(null)
   const issue = issues[Math.min(p.index, issues.length - 1)]
   const sel = issue ? p.selected(issue) : null
   const tech = issue ? technicalDetail(issue) : null
@@ -484,6 +490,10 @@ function IssueCard(p: Props) {
     if (p.ownFocus) focusRef.current?.focus({ preventScroll: true })
   }, [p.ownFocus])
 
+  // Move keyboard focus onto the card when jumped to from outside (e.g. bottom checklist).
+  useEffect(() => {
+    if (p.cardFocus) cardRef.current?.focus({ preventScroll: true })
+  }, [p.cardFocus])
 
   if (!issue) {
     return (
@@ -580,9 +590,9 @@ function IssueCard(p: Props) {
     // P1463 round 3: an answered card is its answer — the reasoning is one click away
     const chosen = issue.decision?.option_id === OWN ? ownText || 'Your answer' : (issue.options.find((o) => o.id === issue.decision?.option_id)?.label ?? 'Your answer')
     return (
-      <article className="d-card d-focus d-folded" data-issue={issue.fp} data-folded>
+      <article className="d-card d-focus d-folded" ref={cardRef} tabIndex={-1} data-issue={issue.fp} data-folded>
         {head}
-        <StateLine st={st} readOnly={readOnly} note={note} />
+        <StateLine st={st} readOnly={readOnly} followUp={!!p.followUp} note={note} />
         <h2>{issue.title}</h2>
         <div className="d-chose" data-chosen>
           <span>
@@ -600,9 +610,9 @@ function IssueCard(p: Props) {
 
   return (
     <>
-      <article className="d-card d-focus" data-issue={issue.fp}>
+      <article className="d-card d-focus" ref={cardRef} tabIndex={-1} data-issue={issue.fp}>
         {head}
-        <StateLine st={st} readOnly={readOnly} note={note} />
+        <StateLine st={st} readOnly={readOnly} followUp={!!p.followUp} note={note} />
         {loopNotices(issue.loop).map((n) => (
           <div className={`d-loop ${n.kind}`} key={n.kind} data-loop={n.kind}>
             {n.text}

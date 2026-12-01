@@ -40,6 +40,7 @@ spec_review_vendors: [gemini, openrouter]
 - Every card in the main deck MUST present explicit options (`Give to the agent` as the recommended pre-selection, and `Park: stop asking until I bring it back`).
 - Decisions made on these cards must cleanly flow into the existing `Start fixing` dispatch mechanism.
 - Passing checks (`status: ok`) MUST NEVER be promoted to the card deck.
+- Checks already covered by a broken connection keep their connection's `Fix` control (`Reconnect first`) rather than duplicating into per-check cards (preserving P1609 / `day-loops` behavior).
 
 ## Solution
 

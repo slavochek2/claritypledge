@@ -1352,7 +1352,7 @@ test.describe('review round 1', () => {
       join(DAY_E2E_DIR, 'reports', `${NEWER_ID}.json`),
       JSON.stringify(synthReport({ pass_id: NEWER_ID, started_at: '2026-10-05T05:00:00Z', finished_at: '2026-10-05T05:30:00Z' })),
     )
-    await card(page).locator('.d-optrow').filter({ hasText: 'Agent drafts, you send' }).click()
+    await card(page).locator('.d-optrow').filter({ hasText: 'Roll back now' }).click()
     await expect(page.locator('[data-newer]')).toContainText('A newer run is here.')
     expect(fileText()).toBe('')
     await page.locator('[data-newer]').getByRole('button', { name: 'Open it' }).click()
@@ -1495,8 +1495,8 @@ test.describe('review round 3', () => {
     await expect(agentLink(page)).toHaveCount(0)
     const prog = await rectOf(stillYours(page), 'still yours')
     // P1468 review F12: the same words as on a desktop ("N still yours"), never a short "yours: N"
-    const yours = yoursOf(await runView(page))
-    await expect(stillYours(page)).toHaveText(`${yours.length} still yours`)
+    const founder = founderOf(await runView(page))
+    await expect(stillYours(page)).toHaveText(`${founder.length} still yours`)
     expect(await stillYours(page).evaluate((e) => ({ size: getComputedStyle(e).fontSize, after: getComputedStyle(e, '::after').content }))).toEqual({ size: '12px', after: 'none' })
     const start = await rectOf(startBtn(page), 'Start fixing')
     const overlap = prog.x < start.x + start.width && start.x < prog.x + prog.width && prog.y < start.y + start.height && start.y < prog.y + prog.height
@@ -1584,7 +1584,7 @@ test.describe('Start fixing opens a terminal (Phase C)', () => {
     const h0 = (await rectOf(page.locator('[data-bottom-bar]'), 'bar')).height
     const at = '2026-10-05T06:12:00Z'
     await sentState(page, at, 0)
-    await pick(page, 'Agent drafts, you send') // any write re-reads the run, now patched
+    await pick(page, 'Roll back now') // any write re-reads the run, now patched
     await expect(page.locator('[data-launch="sent"] .d-ts')).toHaveText(`Sent ${await clockOf(page, at)}`)
     await expect(page.locator('[data-launch="sent"] .d-tl')).toBeHidden()
     expect((await rectOf(page.locator('[data-bottom-bar]'), 'bar')).height).toBeLessThanOrEqual(h0 + 0.5)
@@ -2050,6 +2050,7 @@ test.describe('P1755: failing health checks are elevated into first-class decisi
     await expect(cardTitle(page)).toContainText('Backup · repo C')
     await expect(card(page).locator('.d-opt[data-option="agent"] input')).toBeChecked()
     await expect(card(page)).toBeInViewport()
+    await expect(card(page)).toBeFocused()
   })
 
   test('on a phone the unified deck and checklist fit without horizontal scroll', async ({ page }) => {

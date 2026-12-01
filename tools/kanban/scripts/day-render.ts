@@ -489,6 +489,7 @@ export function buildIssues(input: BuildIssuesInput): { issues: DayIssue[]; unus
     const check = checks.get(checkId)
     const step = steps.get(checkId)
     const body = (files.body ?? '').replace(/\s+$/, '')
+    const sideOptions = side?.options?.some((o) => o.id !== PARK) ? side.options : undefined
     const issue: DayIssue = {
       fp,
       topic: side?.topic || (side?.review ? REVIEW_TOPIC[side.review] : undefined) || check?.group || step?.group || 'Checks',
@@ -496,11 +497,11 @@ export function buildIssues(input: BuildIssuesInput): { issues: DayIssue[]; unus
       point_a: side?.point_a ?? body.split('\n')[0] ?? '',
       obstacle: side?.obstacle ?? '',
       point_b: side?.point_b ?? '',
-      options: withRecommendation(side?.options?.some((o) => o.id !== PARK) ? side.options : DEFAULT_OPTIONS, side?.recommend, side?.why),
+      options: withRecommendation(sideOptions ?? DEFAULT_OPTIONS, side?.recommend, side?.why),
     }
     if (input.needsYes?.has(checkId)) {
       issue.needs_yes = true
-      if (!side?.options) {
+      if (!sideOptions) {
         // the founder's order; the safe choice preselected, never a prod change nobody argued for
         issue.options = withRecommendation(PROD_OPTIONS, 'wait', undefined)
         issue.more_info = PROD_OPTIONS_NOTE

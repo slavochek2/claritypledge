@@ -146,4 +146,55 @@ describe('P1755: failing health checks become primary actionable cards', () => {
       expect(view.issues.some((i) => i.fp === row.dest.fp), row.check.id).toBe(true)
     }
   })
+
+  it('attaches canonical Give to the agent (recommended) to already-written Park-only issues in buildView', () => {
+    const report = makeReport(checks, [
+      {
+        fp: 'tests:park-only',
+        topic: 'Code',
+        check: 'tests',
+        title: 'Legacy park-only finding',
+        point_a: 'Tests red.',
+        obstacle: 'Unknown.',
+        point_b: 'Tests green.',
+        options: [{ id: 'park', label: 'Park: stop asking until I bring it back' }],
+      },
+    ])
+    const view = buildView(report, [])
+    const card = view.issues.find((i) => i.fp === 'tests:park-only')!
+    expect(card.options[0]).toMatchObject({ id: 'agent', label: 'Give to the agent', agent: true, recommended: true })
+    expect(card.options[1]).toMatchObject({ id: 'park', label: 'Park: stop asking until I bring it back' })
+    expect(card.recommended_index).toBe(0)
+  })
+
+  it('names Send instead of Start fixing on unsent agent cards when followUp is true', () => {
+    const report = makeReport(checks)
+    const view = buildView(report, [])
+    const idx = view.issues.findIndex((i) => i.fp === 'check:tests')
+    const html = renderToStaticMarkup(
+      <DailyReport
+        report={report}
+        view={view}
+        readOnly={false}
+        issues={view.issues}
+        index={idx}
+        followUp
+        onJump={noop}
+        selected={(i) => i.options[i.recommended_index]?.id ?? ''}
+        draftOf={() => ''}
+        onChoose={noop}
+        onDraft={noop}
+        onDraftBlur={noop}
+        ownFocus={0}
+        onFix={noop}
+        onUndoFix={noop}
+        onBringBack={noop}
+        sent={{}}
+        statements={{ rows: [], current: -1, open: 0, onPick: noop }}
+        onCards={noop}
+      />,
+    )
+    expect(html).toContain('Goes with Send unless changed')
+    expect(html).not.toContain('Goes with Start fixing')
+  })
 })
