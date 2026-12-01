@@ -381,9 +381,11 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         backing: .buffered,
         defer: false
     )
+    // Set isFloatingPanel BEFORE level: in AppKit, isFloatingPanel = true
+    // resets panel.level back to .floating (layer 3), which SecurityAgent can occlude.
+    panel.isFloatingPanel = true
     panel.level = .popUpMenu
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-    panel.isFloatingPanel = true
     panel.becomesKeyOnlyIfNeeded = true
     panel.hidesOnDeactivate = false
     panel.worksWhenModal = true
