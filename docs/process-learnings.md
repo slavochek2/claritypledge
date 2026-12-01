@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 446
+**Next ID:** 447
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5054,5 +5054,16 @@ A tab older than a deploy fails to fetch call-runtime and shows a generic 'faile
 **due:** month
 
 Two gaps from review round 3: (1) the no-pass-after-failure test also passes if a second join is refused outright, so assert it reaches the loader; (2) nothing fails if an idle warm-up returns, so add a fake-timer test that the engine is not requested before the call button. src/tests/p1749-call-engine-lazy.test.ts.
+
+---
+
+## CI unit job 'test' runs out of memory and is not a required check; add Secret Scan as required
+
+**ID:** INBOX-446
+**Date:** 2026-12-01
+**Status:** proposed
+**due:** week
+
+The CI job `test` failed on the last three main pushes (2026-11-30 to 2026-12-01); the TypeScript undeclared-identifier gate (P861) dies at about 2 GB of heap (exit 2). A separate red p1733 unit test is tracked elsewhere. Fix the memory failure, then make `test` a required check on main, then add Secret Scan (gitleaks) as required. Read `ui-gate`, `closure-gate`, `goal-gate` and `plugin-eval` before deciding whether they should be required. Required today: audit-privacy, disclosure, schema-ready, quality-ratchet. Done when `test` is green on three consecutive main pushes and listed in the ruleset. A required red check blocks every push, so the memory fix comes first.
 
 ---
