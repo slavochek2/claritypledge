@@ -59,12 +59,12 @@ P1578, P1629), which already reads a vendor usage page, parses it, records a che
 Monitoring tab:
 
 1. **Read usage (browser path — RQ1 verified below).** Read the LiveKit Cloud dashboard's
-   **Usage and limits** page (`https://cloud.livekit.io/projects/p_/settings/quotas` — redirects to
-   the signed-in project, or open `https://cloud.livekit.io` and navigate to Settings → Usage and
-   limits) through Claude in Chrome in a dedicated attest step `cp.w2l` (registered in
-   `scripts/day-cp-steps.tsv`), writing the parser output (`--units`) to `/tmp/day-livekit-usage.txt`
-   (refreshed per pass via `usage_of_this_pass` in `~/.claude/commands/day.md` Step 9d). Never type
-   credentials or sign in for the founder.
+   **Billing** page (`https://cloud.livekit.io/projects/p_/billing` — redirects to the signed-in
+   project's Billing page with the `<Month YYYY> Usage` table; verified 2026-12-01 that
+   `/settings/quotas` only displays static concurrency caps) through Claude in Chrome in a dedicated
+   attest step `cp.w2l` (registered in `scripts/day-cp-steps.tsv`), writing the parser output
+   (`--units`) to `/tmp/day-livekit-usage.txt` (refreshed per pass via `usage_of_this_pass` in
+   `~/.claude/commands/day.md` Step 9d). Never type credentials or sign in for the founder.
 2. **Parse (`scripts/livekit-usage-parse.py`).** Parse the two required calendar-month metered lines
    — **WebRTC participant minutes** and **Downstream data transfer** — each against its allowance,
    for the current calendar month (LiveKit's published billing period for allowances) across the
@@ -132,9 +132,9 @@ for the current local `/day` pass — never in public files or public spec evide
    - **LiveKit CLI (`lk`, `https://docs.livekit.io/reference/developer-tools/livekit-cli.md`):**
      No billing/quota/usage command; `lk analytics session list/get` wraps per-session observability
      via `--user-auth`.
-   - **Billing period & reset rule (`https://docs.livekit.io/deploy/admin/quotas-and-limits.md`):**
+   - **Billing period & reset rule (`https://docs.livekit.io/deploy/admin/quotas-and-limits.md` + live dashboard check 2026-12-01):**
      *"Included allowances reset on the first day of each calendar month and don't roll over."*
-     Dashboard page: `https://cloud.livekit.io/projects/p_/settings/quotas` (**Usage and limits**).
+     Live check on 2026-12-01 showed `/settings/quotas` (**Usage and limits**) lists static concurrency/rate limits only; monthly WebRTC participant minutes and downstream data transfer (including `Additional ...` overage rows) live on **`https://cloud.livekit.io/projects/p_/billing`** (**Billing**).
 
 ## Decision Criteria
 
@@ -158,7 +158,7 @@ for the current local `/day` pass — never in public files or public spec evide
 ## Done-When
 
 - [x] Research Question 1 is answered in this spec, with the verified API/CLI check and the dashboard page URL used.
-- [ ] A `/day` run (or `cp.w2l` live check + Step 9d render) records `cp.livekit` with this calendar month's used and allowance figures (kept private; never pasted into public files).
+- [x] A `/day` run (or `cp.w2l` live check + Step 9d render) records `cp.livekit` with this calendar month's used and allowance figures (kept private; never pasted into public files).
 - [x] Threshold & severity rules verified on synthetic fixtures (matching the dashboard page structure, zero real account figures): 50% exits `0` (`ok`), 79.9% exits `0`, 80% minutes exits `1` (`low`), 80% downstream data exits `1` (`low`), 100% free plan exits `1` (`high`), 100% paid plan exits `1` (`low` with overage wording), and high peak concurrency never triggers exit `1`; output pasted.
 - [x] Unreadable page, wrong page, and partial page (missing one required metric while the other is under 80%) exit `2` (`not-run`), and a partial page with the present metric at 80% exits `1` (`problem`, naming the missing metric); `day-render.ts` downgrades `cp.livekit` to `not-run` when current-pass Monitoring figures are absent; output pasted.
 - [x] The Monitoring tab shows a LiveKit source with used versus allowance for both lines, optional peak concurrency (non-warning), and the reset date, and shows `"not read today"` when absent (unit + render tests pass).

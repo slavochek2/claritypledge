@@ -227,6 +227,39 @@ expect "hyphen-attached WebRTC participant minutes-total is rejected" 2 not-run 
 printf 'Usage and limits\nBuild plan\nWebRTC participant minutes - 4,500 / 5,000 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
 expect "space-hyphen separator WebRTC participant minutes - 4,500 / 5,000 matches" 1 problem "$TMPF" --today 2026-12-01
 
+echo "== live Billing page format (cloud.livekit.io/projects/p_/billing, synthetic fixtures)"
+expect "Billing page 50% min / 25% data is ok and ignores Statements section" 0 ok "$F/billing-under.txt" --today 2026-12-01 --units
+has   "Billing minutes parsed at 50%" "ROW WebRTC_Participant_Minutes 2,500 5000 50 under ok"
+has   "Billing data parsed at 25%" "ROW Downstream_Data_Transfer 12.5 50 25 under ok"
+has   "Billing plan detected from CURRENT PLAN block" "PLAN free"
+has   "Billing reset derived from December 2026 Usage heading" "RESET 2027-01-01 page"
+has   "Billing units emitted" "UNITS Downstream_Data_Transfer GB GB"
+
+expect "Billing two-line layout 80% minutes exits 1 problem" 1 problem "$F/billing-80-minutes.txt" --today 2026-12-01
+has   "Billing two-line 80% minutes is over low" "ROW WebRTC_Participant_Minutes 4,000 5000 80 over low"
+
+expect "Billing 80% downstream data exits 1 problem" 1 problem "$F/billing-80-data.txt" --today 2026-12-01
+has   "Billing 80% data is over low" "ROW Downstream_Data_Transfer 40 50 80 over low"
+
+expect "Billing paid plan sums Additional overage row into included row (165,000 / 150,000 = 110%)" 1 problem "$F/billing-paid-overage.txt" --today 2026-12-01 --units
+has   "Billing paid plan detected" "PLAN paid"
+has   "Billing overage summed to 165,000 (110% low)" "ROW WebRTC_Participant_Minutes 165,000 150000 110 over low"
+has   "Billing overage canonical READING is 165000" "READING WebRTC_Participant_Minutes 165000"
+has   "Billing paid overage wording says no cut-off" "billed overage, no cut-off"
+
+printf 'Billing\nManage your project subscription and view monthly usage.\nCURRENT PLAN\nBuild\nNovember 2026 Usage\nBuild: 5000 incl. WebRTC participant minutes  500 min\nBuild: 50GB incl. Downstream data transfer  5 GB\n' > "$TMPF"
+expect "Billing page for prior month (November 2026 Usage on Dec 1) fails closed as stale" 2 not-run "$TMPF" --today 2026-12-01
+has   "Billing prior month reports stale reset 2026-12-01" "stale LiveKit capture (reset date 2026-12-01"
+
+# Codex R5 edge cases: unspaced hyphen after parenthesized unit & leap day Feb 29 stale fallback
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes (hr)- 75 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "minutes (hr)- 75 / 5,000 minutes keeps hr unit (90% problem)" 1 problem "$TMPF" --today 2026-12-01
+has   "minutes (hr)- scaled to 4500 min" "READING WebRTC_Participant_Minutes 4500"
+
+printf 'Usage and limits\nBuild plan\nResets Feb 29\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "Resets Feb 29 on 2028-01-01 resolves to stale 2024-02-29" 2 not-run "$TMPF" --today 2028-01-01
+has   "stale leap day 2024-02-29 reported" "stale LiveKit capture (reset date 2024-02-29"
+
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail
 expect "CONTROL (expects ok on 80% minutes fixture)" 0 ok "$F/usage-80-minutes.txt" --today 2026-12-01 >/dev/null

@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """livekit-usage-parse.py — P1747. Reads the text of the LiveKit Cloud dashboard's
-Usage and limits page (what Claude in Chrome get_page_text returns) and reports how close
-WebRTC participant minutes and downstream data transfer are to the monthly allowance.
+Billing page (https://cloud.livekit.io/projects/p_/billing, what Claude in Chrome get_page_text
+returns) — or a ratio-formatted Usage page — and reports how close WebRTC participant minutes
+and downstream data transfer are to the monthly allowance.
 
 Usage: livekit-usage-parse.py [--warn-pct N] [--units] [--plan free|paid] [--today YYYY-MM-DD] [FILE]
   (reads stdin when FILE is omitted)
+
+Supported LiveKit Billing page rows (verified against live Billing page 2026-12-01):
+  Build: 5000 incl. WebRTC participant minutes                  <N> min
+  Build: 50GB incl. Downstream data transfer                    <M> GB
+  Build: Additional WebRTC participant minutes ($... per min)   <K> min   (added to used)
+  Build: Additional Downstream data transfer ($... per GB)      <K> GB    (added to used)
+  (Values may appear on the same line or the immediately following non-empty line; parsing stops
+  at the "Statements" section so past invoices never mix into the current month.)
 
 Output, redirect-safe by design (no angle brackets or pipes, .claude/rules/shell-safety.md):
   ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>
@@ -36,25 +45,59 @@ REQUIRED = (
     ("Downstream_Data_Transfer", "Downstream data transfer", "size"),
 )
 
-# Require a Usage/Quotas page heading or LiveKit's own metered-row heading so sign-in or unrelated pages fail closed.
+# Require a LiveKit Billing / Usage heading or metered-row heading so sign-in or unrelated pages fail closed.
 SENTINEL_RE = re.compile(
+    r"manage\s+your\s+project\s+subscription\s+and\s+view\s+monthly\s+usage|"
+    r"incl\.?\s+webrtc\s+participant\s+minutes|"
     r"usage\s+(?:and|&)\s+limits|quotas\s+(?:and|&)\s+limits|metered\s+resources|"
     r"webrtc\s+participant\s+minutes",
     re.I,
 )
 
-# Metric label matchers (order matters: specific before general).
+# Real LiveKit Cloud Billing table rows (verified 2026-12-01):
+#   "Build: 5000 incl. WebRTC participant minutes    4 min"
+#   "Build: 50GB incl. Downstream data transfer      1 GB"
+#   "Build: Additional Downstream data transfer ($0.00 per GB)    0 GB"
+BILLING_INCL_MINUTES_RE = re.compile(
+    r"^(?:(Build|Ship|Scale|Enterprise)\s*:\s*)?"
+    r"([\d,]*\.?\d+)\s*(min|mins|minute|minutes|hr|hrs|hour|hours)?\s+"
+    r"incl\.?\s+webrtc\s+participant\s+minutes(?=$|[\s:\t])",
+    re.I,
+)
+BILLING_INCL_DATA_RE = re.compile(
+    r"^(?:(Build|Ship|Scale|Enterprise)\s*:\s*)?"
+    r"([\d,]*\.?\d+)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\s+"
+    r"incl\.?\s+downstream\s+data\s+transfer(?=$|[\s:\t])",
+    re.I,
+)
+BILLING_ADD_MINUTES_RE = re.compile(
+    r"^(?:(Build|Ship|Scale|Enterprise)\s*:\s*)?"
+    r"additional\s+webrtc\s+participant\s+minutes(?:\s*\([^)]*\))?(?=$|[\s:\t])",
+    re.I,
+)
+BILLING_ADD_DATA_RE = re.compile(
+    r"^(?:(Build|Ship|Scale|Enterprise)\s*:\s*)?"
+    r"additional\s+downstream\s+data\s+transfer(?:\s*\([^)]*\))?(?=$|[\s:\t])",
+    re.I,
+)
+SINGLE_AMOUNT_RE = re.compile(r"^\s*([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*$")
+STATEMENTS_HEADING_RE = re.compile(r"^statements\s*$", re.I)
+CURRENT_PLAN_HEADING_RE = re.compile(r"^current\s+plan\s*$", re.I)
+PLAN_NAME_ONLY_RE = re.compile(r"^(Build|Free|Ship|Scale|Enterprise)$", re.I)
+BILLING_MONTH_HEADING_RE = re.compile(r"^([A-Za-z]{3,9})\s+(\d{4})\s+usage\s*$", re.I)
+
+# Ratio-style metric label matchers (order matters: specific before general).
 # Capture optional parenthesized unit (e.g. "(min)", "(hr)", "(GB)") across all branches; fail closed on unknown unit.
 MINUTES_LABEL_RE = re.compile(
     r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)"
-    r"(?:\s*\(([A-Za-z]+)\))?(?=$|[\s:\t])",
+    r"(?:\s*\(([A-Za-z]+)\)(?=$|[\s:\-\t])|(?=$|[\s:\t]))",
     re.I,
 )
 # Downstream is mandatory: bare "Data transfer" without "downstream" could be upstream or total and must not satisfy this row.
 DATA_LABEL_RE = re.compile(
     r"^(?:(?:webrtc\s+)?downstream\s+data\s+transfer|total\s+downstream|downstream\s+bandwidth|"
     r"data\s+transfer\s*\(downstream\))"
-    r"(?:\s*(?:\(([A-Za-z]+)\)|([A-Za-z]+)))?(?=$|[\s:\t])",
+    r"(?:\s*\(([A-Za-z]+)\)(?=$|[\s:\-\t])|\s+([A-Za-z]+)(?=$|[\s:\t])|(?=$|[\s:\t]))",
     re.I,
 )
 PEAK_LABEL_RE = re.compile(
@@ -143,6 +186,20 @@ def parse_num(s):
     return float(s.replace(",", ""))
 
 
+def fmt_canonical(v):
+    if abs(v - round(v)) < 1e-9:
+        return str(int(round(v)))
+    return ("%.4f" % v).rstrip("0").rstrip(".")
+
+
+def fmt_display(v):
+    if abs(v - round(v)) < 1e-9:
+        return "{:,}".format(int(round(v)))
+    s = ("%.2f" % v).rstrip("0").rstrip(".")
+    whole, _, frac = s.partition(".")
+    return ("{:,}.{}".format(int(whole), frac)) if frac else "{:,}".format(int(whole))
+
+
 def unit_info(unit_str, family):
     if not unit_str:
         return (1.0, "-")
@@ -156,17 +213,48 @@ def unit_info(unit_str, family):
     return None
 
 
+def make_metric(used_raw, limit_raw, used_scaled, limit_scaled, used_unit, limit_unit, family):
+    if used_scaled < 0 or limit_scaled <= 0:
+        return None
+    exact = used_scaled / limit_scaled * 100.0
+    canonical = used_scaled if family == "time" else (used_scaled / 1e9 if family == "size" else used_scaled)
+    return {
+        "used_raw": used_raw,
+        "limit_raw": limit_raw,
+        "used_scaled": used_scaled,
+        "limit_scaled": limit_scaled,
+        "canonical": canonical,
+        "used_unit": used_unit,
+        "limit_unit": limit_unit,
+        "pct": int(exact),
+        "exact": exact,
+    }
+
+
+def parse_single_amount(text, family, default_unit=None):
+    m = SINGLE_AMOUNT_RE.match(text)
+    if not m:
+        return None
+    val_raw, unit_raw = m.group(1), m.group(2)
+    eff_u = unit_raw or default_unit
+    if family == "size" and not eff_u:
+        return None
+    u_info = unit_info(eff_u, family)
+    if u_info is None:
+        return None
+    val = parse_num(val_raw)
+    if val < 0:
+        return None
+    return val_raw, val * u_info[0], u_info[1]
+
+
 def parse_ratio(text, family, explicit_heading_unit=None, default_unit=None, standalone=False):
     m = (STANDALONE_RATIO_RE if standalone else RATIO_RE).search(text)
     if not m:
         return None
     u_raw, u_unit_raw, l_raw, l_unit_raw = m.group(1), m.group(2), m.group(3), m.group(4)
-    # Denominator takes its own explicit unit, then explicit heading unit (e.g. "(GB)"/"(hr)"), then default_unit.
-    # Numerator takes its own explicit unit, then explicit heading unit (so "minutes(hr): 75 / 5,000 minutes"
-    # keeps 75 in hr!), else inherits denominator's unit.
     eff_l = l_unit_raw or explicit_heading_unit or default_unit
     eff_u = u_unit_raw or explicit_heading_unit or eff_l
-    # Size metrics MUST carry a recognized size unit on both sides (or heading) so bare numbers fail closed.
     if family == "size" and (not eff_u or not eff_l):
         return None
     u_info = unit_info(eff_u, family)
@@ -175,24 +263,25 @@ def parse_ratio(text, family, explicit_heading_unit=None, default_unit=None, sta
         return None
     used_val = parse_num(u_raw)
     limit_val = parse_num(l_raw)
-    if used_val < 0 or limit_val <= 0:
-        return None
-    used_scaled = used_val * u_info[0]
-    limit_scaled = limit_val * l_info[0]
-    exact = used_scaled / limit_scaled * 100.0
-    # Canonical comma-free numeric reading: minutes for time, GB (decimal) for size.
-    canonical = used_scaled if family == "time" else (used_scaled / 1e9 if family == "size" else used_scaled)
-    return {
-        "used_raw": u_raw,
-        "limit_raw": l_raw,
-        "used_scaled": used_scaled,
-        "limit_scaled": limit_scaled,
-        "canonical": canonical,
-        "used_unit": u_info[1],
-        "limit_unit": l_info[1],
-        "pct": int(exact),
-        "exact": exact,
-    }
+    return make_metric(
+        u_raw, l_raw, used_val * u_info[0], limit_val * l_info[0], u_info[1], l_info[1], family
+    )
+
+
+def classify_billing_row(line):
+    m = BILLING_INCL_MINUTES_RE.match(line)
+    if m:
+        return ("incl", "WebRTC_Participant_Minutes", "time", m.group(1), m.group(2), m.group(3) or "min", BILLING_INCL_MINUTES_RE)
+    m = BILLING_INCL_DATA_RE.match(line)
+    if m:
+        return ("incl", "Downstream_Data_Transfer", "size", m.group(1), m.group(2), m.group(3), BILLING_INCL_DATA_RE)
+    m = BILLING_ADD_MINUTES_RE.match(line)
+    if m:
+        return ("add", "WebRTC_Participant_Minutes", "time", m.group(1), None, "min", BILLING_ADD_MINUTES_RE)
+    m = BILLING_ADD_DATA_RE.match(line)
+    if m:
+        return ("add", "Downstream_Data_Transfer", "size", m.group(1), None, None, BILLING_ADD_DATA_RE)
+    return None
 
 
 def classify_label(line):
@@ -200,7 +289,7 @@ def classify_label(line):
     if mm:
         hu = mm.group(1)
         if hu and hu.lower() not in TIME_UNITS:
-            return None  # unknown parenthesized unit on heading: fail closed
+            return None
         return ("WebRTC_Participant_Minutes", "time", MINUTES_LABEL_RE, hu, "min")
     dm = DATA_LABEL_RE.match(line)
     if dm:
@@ -214,8 +303,27 @@ def classify_label(line):
     return None
 
 
-def detect_plan(lines, metrics):
-    # Explicit "Current plan: X" / "Plan: X" wins over generic mentions elsewhere on the page.
+def is_any_row_heading(line):
+    return bool(classify_billing_row(line) or classify_label(line))
+
+
+def detect_plan(lines, metrics, billing_plan_tokens):
+    # 1. Multi-line "CURRENT PLAN" block on LiveKit Billing page (skipping "Upgrade" button).
+    for i, l in enumerate(lines):
+        if CURRENT_PLAN_HEADING_RE.match(l):
+            checked = 0
+            for j in range(i + 1, len(lines)):
+                cand = lines[j]
+                if not cand or UPSELL_LINE_RE.search(cand):
+                    continue
+                pm = PLAN_NAME_ONLY_RE.match(cand)
+                if pm:
+                    return "free" if pm.group(1).lower() in ("build", "free") else "paid"
+                checked += 1
+                if checked >= 2:
+                    break
+
+    # 2. Explicit inline "Current plan: X" / "Plan: X" wins over generic mentions elsewhere on the page.
     exp_paid = False
     exp_free = False
     for l in lines:
@@ -230,6 +338,16 @@ def detect_plan(lines, metrics):
     if exp_free and not exp_paid:
         return "free"
 
+    # 3. Plan prefix on LiveKit Billing table rows ("Build: 5000 incl. ..." / "Ship: 150000 incl. ...").
+    if billing_plan_tokens:
+        has_paid = any(t.lower() in ("ship", "scale", "enterprise") for t in billing_plan_tokens)
+        has_free = any(t.lower() in ("build", "free") for t in billing_plan_tokens)
+        if has_paid and not has_free:
+            return "paid"
+        if has_free and not has_paid:
+            return "free"
+
+    # 4. Generic plan-name mentions outside upsell lines.
     found_paid = False
     found_free = False
     for l in lines:
@@ -268,9 +386,6 @@ def resolve_day_month(year_s, month_name, day_s, today):
             return datetime.date(year, month, day)
         except ValueError:
             return None
-    # Yearless monthly reset (e.g. "Resets Jan 1" in Dec, or stale "Resets Nov 1" in Dec):
-    # a current-month allowance reset can only be within ~35 days ahead of today; rolling a past
-    # month forward by 11 months must surface as the past date so the stale guard rejects it.
     for yr in (today.year, today.year + 1):
         max_day = calendar.monthrange(yr, month)[1]
         if day > max_day:
@@ -278,9 +393,8 @@ def resolve_day_month(year_s, month_name, day_s, today):
         cand = datetime.date(yr, month, day)
         if today <= cand <= today + datetime.timedelta(days=35):
             return cand
-    # Anything outside the +35d monthly window is stale: resolve to the most recent past occurrence
-    # (today.year when month/day < today, else today.year - 1) so stale_reset (dt < today) always fires.
-    for yr in (today.year, today.year - 1):
+    # Outside the +35d monthly window => stale: resolve to most recent past occurrence (including leap years).
+    for yr in range(today.year, today.year - 5, -1):
         max_day = calendar.monthrange(yr, month)[1]
         if day > max_day:
             continue
@@ -290,8 +404,8 @@ def resolve_day_month(year_s, month_name, day_s, today):
     return None
 
 
-def detect_reset(text, today):
-    """Returns (iso_date, source, stale). An explicit reset date strictly before today is marked stale."""
+def detect_reset(lines, text, today):
+    """Returns (iso_date, source, stale). Checks explicit Resets/Reset: lines first, then '<Month YYYY> Usage'."""
     m = RESET_ISO_RE.search(text)
     if m:
         try:
@@ -309,18 +423,74 @@ def detect_reset(text, today):
         dt = resolve_day_month(m.group(3), m.group(2), m.group(1), today)
         if dt:
             return dt.isoformat(), "page", dt < today
+    # LiveKit Billing page heading: "<Month YYYY> Usage" (e.g. "December 2026 Usage") -> resets 1st of next month.
+    for l in lines:
+        bm = BILLING_MONTH_HEADING_RE.match(l)
+        if bm:
+            month = MONTHS.get(bm.group(1).lower())
+            if month:
+                year = int(bm.group(2))
+                reset_dt = next_month_first(datetime.date(year, month, 1))
+                return reset_dt.isoformat(), "page", reset_dt <= today
     return next_month_first(today).isoformat(), "calendar-month", False
 
 
 def parse_page(text, today):
     if not SENTINEL_RE.search(text):
         return {}, None, "free", next_month_first(today).isoformat(), "calendar-month", False
-    lines = [l.strip() for l in text.splitlines()]
+    all_lines = [l.strip() for l in text.splitlines()]
+    # Stop before the "Statements" section (past monthly invoices) so old billing rows never mix in.
+    lines = []
+    for l in all_lines:
+        if STATEMENTS_HEADING_RE.match(l):
+            break
+        lines.append(l)
+    active_text = "\n".join(lines)
+
     metrics = {}
+    additional = {}
+    billing_plan_tokens = []
     peak = None
+
     for i, l in enumerate(lines):
         if not l:
             continue
+
+        # 1. LiveKit Billing table rows ("Build: 5000 incl. WebRTC participant minutes    4 min")
+        bhit = classify_billing_row(l)
+        if bhit:
+            kind, key, family, plan_tok, limit_raw, limit_unit_raw, row_re = bhit
+            if plan_tok:
+                billing_plan_tokens.append(plan_tok)
+            remainder = row_re.sub("", l, count=1).lstrip(":- \t")
+            default_u = "min" if family == "time" else None
+            amt = parse_single_amount(remainder, family, default_u) if remainder else None
+            if amt is None:
+                for j in range(i + 1, len(lines)):
+                    cand = lines[j]
+                    if not cand:
+                        continue
+                    if not is_any_row_heading(cand):
+                        amt = parse_single_amount(cand, family, default_u)
+                    break
+            if amt is None:
+                continue
+            used_raw, used_scaled, used_unit = amt
+            if kind == "incl":
+                if key in metrics:
+                    continue
+                l_info = unit_info(limit_unit_raw, family)
+                if l_info is None:
+                    continue
+                limit_scaled = parse_num(limit_raw) * l_info[0]
+                m_obj = make_metric(used_raw, limit_raw, used_scaled, limit_scaled, used_unit, l_info[1], family)
+                if m_obj:
+                    metrics[key] = m_obj
+            else:
+                additional[key] = additional.get(key, 0.0) + used_scaled
+            continue
+
+        # 2. Ratio-style rows ("WebRTC participant minutes\n4,000 / 5,000 minutes")
         hit = classify_label(l)
         if not hit:
             continue
@@ -333,13 +503,11 @@ def parse_page(text, today):
         remainder = label_re.sub("", l, count=1).lstrip(":- \t")
         parsed = parse_ratio(remainder, family, explicit_hu, default_u) if remainder else None
         if parsed is None:
-            # Check ONLY the immediately following non-empty line, and require a standalone ratio
-            # line (no sibling metric prefix like "Agent session minutes: 10 / 500 minutes").
             for j in range(i + 1, len(lines)):
                 cand = lines[j]
                 if not cand:
                     continue
-                if not classify_label(cand):
+                if not is_any_row_heading(cand):
                     parsed = parse_ratio(cand, family, explicit_hu, default_u, standalone=True)
                 break
         if parsed is None:
@@ -348,15 +516,26 @@ def parse_page(text, today):
             peak = parsed
         else:
             metrics[key] = parsed
-    plan = detect_plan(lines, metrics)
-    reset_date, reset_source, stale_reset = detect_reset(text, today)
+
+    # Fold any positive "Additional ..." overage rows into the corresponding included metric's total used.
+    for key, _disp, family in REQUIRED:
+        add_scaled = additional.get(key, 0.0)
+        if add_scaled > 0 and key in metrics:
+            m = metrics[key]
+            total_scaled = m["used_scaled"] + add_scaled
+            l_unit = m["limit_unit"]
+            l_info = unit_info(l_unit, family)
+            scale_div = l_info[0] if l_info else 1.0
+            total_display = fmt_display(total_scaled / scale_div)
+            updated = make_metric(
+                total_display, m["limit_raw"], total_scaled, m["limit_scaled"], l_unit, l_unit, family
+            )
+            if updated:
+                metrics[key] = updated
+
+    plan = detect_plan(lines, metrics, billing_plan_tokens)
+    reset_date, reset_source, stale_reset = detect_reset(lines, active_text, today)
     return metrics, peak, plan, reset_date, reset_source, stale_reset
-
-
-def fmt_canonical(v):
-    if abs(v - round(v)) < 1e-9:
-        return str(int(round(v)))
-    return ("%.4f" % v).rstrip("0").rstrip(".")
 
 
 def main():
@@ -432,13 +611,13 @@ def main():
         print("RESET %s %s" % (reset_date, reset_source))
 
     if not rows:
-        print("USAGE: not-run the LiveKit Usage and limits page did not load — sign in at cloud.livekit.io in Chrome")
+        print("USAGE: not-run the LiveKit Billing page did not load — sign in at cloud.livekit.io in Chrome")
         return 2
 
     bad = sorted((r for r in rows if r[3]), key=lambda r: -r[2]["exact"])
 
     if missing and not bad:
-        print("USAGE: not-run partial LiveKit read (missing %s) — verify cloud.livekit.io/projects/p_/settings/quotas"
+        print("USAGE: not-run partial LiveKit read (missing %s) — verify cloud.livekit.io/projects/p_/billing"
               % clean(", ".join(missing)))
         return 2
 

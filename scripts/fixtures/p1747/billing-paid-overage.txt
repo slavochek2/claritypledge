@@ -1,0 +1,14 @@
+Billing
+Manage your project subscription and view monthly usage.
+
+CURRENT PLAN
+Ship
+
+December 2026 Usage
+DESCRIPTION                                                 AMOUNT
+Ship: 150000 incl. WebRTC participant minutes               150,000 min
+Ship: Additional WebRTC participant minutes ($0.0005 per min) 15,000 min
+Ship: 250GB incl. Downstream data transfer                  40 GB
+Ship: Additional Downstream data transfer ($0.12 per GB)    0 GB
+
+Statements
