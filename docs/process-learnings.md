@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 433
+**Next ID:** 446
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5021,5 +5021,38 @@ use-clarify-thread.ts polls get_clarify_thread every 3 s while the last applied 
 **due:** week
 
 src/tests/p1631-uat-publish-reveal.test.tsx, "CONTROL: a search jump to an older message still pages back and lands on it", failed 2 of 6 runs on a clean export of main (and 2 of 6 on the P1733 branch with no load), expecting the jump callback with 'old-1'. Likely a real-timer or paging race in the test. Done when it passes 20 of 20 runs; droppable if P1631's jump is replaced.
+
+---
+
+## Bundle size budget for the prod build shape (P1749)
+
+**ID:** INBOX-443
+**Date:** 2026-12-01
+**Status:** proposed
+**due:** week
+
+Local builds come out ~590 kB smaller than prod because VITE_SENTRY_DSN is Production-only. Add a check that builds with a dummy DSN (SENTRY_AUTH_TOKEN unset) and fails before the entry chunk nears the 2 MiB precache limit. See decisions.md 2026-11-30 P1749.
+
+---
+
+## Calls: reload prompt when the engine chunk is gone after a deploy (P1749)
+
+**ID:** INBOX-444
+**Date:** 2026-12-01
+**Status:** proposed
+**due:** month
+
+A tab older than a deploy fails to fetch call-runtime and shows a generic 'failed'; it can also spend one pass on that first join. Show the stale-deploy reload prompt (chunk-error.ts) instead, and consider checking the engine before the pass on that path. See decisions.md 2026-11-30 P1749.
+
+---
+
+## P1749 test gaps: retry reaches the loader; no pre-click engine download
+
+**ID:** INBOX-445
+**Date:** 2026-12-01
+**Status:** proposed
+**due:** month
+
+Two gaps from review round 3: (1) the no-pass-after-failure test also passes if a second join is refused outright, so assert it reaches the loader; (2) nothing fails if an idle warm-up returns, so add a fake-timer test that the engine is not requested before the call button. src/tests/p1749-call-engine-lazy.test.ts.
 
 ---
