@@ -983,18 +983,23 @@ tools as Wave 2q). **Never type credentials and never sign in for the founder.**
    and skip to step 4:
    ```bash
    PARSER="$(git rev-parse --show-toplevel)/scripts/livekit-usage-parse.py"
+   MULTI_FREE_PROJECT_SCOPED=0  # set to 1 if "My projects" shows >1 free project on a project-scoped page
    rm -f /tmp/day-livekit-usage.txt
    if [ -f "$PARSER" ]; then
      (umask 077 && python3 "$PARSER" --units "$TMP" > /tmp/day-livekit-usage.txt)
      LK_EXIT=$?
      rm -f "$TMP"
-     cat /tmp/day-livekit-usage.txt
    else
      rm -f "$TMP"
      LK_EXIT=2
      (umask 077 && printf 'USAGE: not-run livekit-usage-parse.py not yet on main\n' > /tmp/day-livekit-usage.txt)
    fi
    case "$LK_EXIT" in 0) LK_STATUS=ok ;; 1) LK_STATUS=problem ;; *) LK_STATUS=not-run ;; esac
+   if [ "$MULTI_FREE_PROJECT_SCOPED" = "1" ] && [ "$LK_STATUS" = "ok" ]; then
+     LK_STATUS=not-run
+     (umask 077 && printf 'USAGE: not-run multiple free projects on project-scoped page — account-wide total unverified\n' > /tmp/day-livekit-usage.txt)
+   fi
+   cat /tmp/day-livekit-usage.txt
    ```
    Output lines: `ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>`,
    `READING <label> <canonical_number>` (comma-free minutes or GB for `day-step.sh finding --reading`),
