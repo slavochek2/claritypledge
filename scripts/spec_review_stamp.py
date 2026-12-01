@@ -92,39 +92,54 @@ def _git(cwd, *args):
     return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True)
 
 
-def cmd_glm_allowed(a):
-    def skip(why):
-        print(f"skip: {why}")
-        return 1
-    path = os.path.realpath(a[0])
-    work = _read(path)
-    if _fm_value(work, "disclosure") != "public":
-        return skip("working copy is not disclosure: public")
+def glm_allowed_detail(spec_path):
+    """Return (state, message) for GLM disclosure on one spec file (P1630/P1753).
+    state is one of: 'allowed', 'skipped-embargo', 'skipped-unknown'.
+    Fail closed: any unreadable file, missing frontmatter, or git error returns 'skipped-unknown'."""
+    try:
+        path = os.path.realpath(spec_path)
+        work = _read(path)
+        work_disc = _fm_value(work, "disclosure")
+    except (SpecError, UnicodeDecodeError) as e:
+        return "skipped-unknown", str(e)
+    if work_disc != "public":
+        state = "skipped-embargo" if work_disc == "embargo" else "skipped-unknown"
+        return state, "working copy is not disclosure: public"
     d = os.path.dirname(path)
     top = _git(d, "rev-parse", "--show-toplevel")
     if top.returncode != 0:
-        return skip("not in a git repo")
+        return "skipped-unknown", "not in a git repo"
     root = os.path.realpath(top.stdout.strip())
     rel = os.path.relpath(path, root)
     ls = _git(root, "ls-tree", "--name-only", "HEAD", "--", rel)
     if ls.returncode != 0:
-        return skip("git error reading HEAD")
+        return "skipped-unknown", "git error reading HEAD"
     if ls.stdout.strip():
         shown = _git(root, "show", f"HEAD:{rel}")
         if shown.returncode != 0:
-            return skip("git error reading committed copy")
+            return "skipped-unknown", "git error reading committed copy"
         try:
             committed = shown.stdout
-            if _fm_value(committed, "disclosure") != "public":
-                return skip("committed copy is not disclosure: public")
+            comm_disc = _fm_value(committed, "disclosure")
+            if comm_disc != "public":
+                state = "skipped-embargo" if comm_disc == "embargo" else "skipped-unknown"
+                return state, "committed copy is not disclosure: public"
         except SpecError:
-            return skip("committed copy has no readable frontmatter")
+            return "skipped-unknown", "committed copy has no readable frontmatter"
     else:
         br = _git(root, "symbolic-ref", "--short", "-q", "HEAD")
         if br.returncode != 0 or br.stdout.strip() != "main":
-            return skip("no committed copy and not on branch main")
-    print("allowed")
-    return 0
+            return "skipped-unknown", "no committed copy and not on branch main"
+    return "allowed", "allowed"
+
+
+def cmd_glm_allowed(a):
+    state, msg = glm_allowed_detail(a[0])
+    if state == "allowed":
+        print("allowed")
+        return 0
+    print(f"skip: {msg}")
+    return 1
 
 
 def _tally_refusal(spec, snapshot, valid):

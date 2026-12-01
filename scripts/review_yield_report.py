@@ -20,7 +20,7 @@ OUTCOMES = ["ok", "failed", "missing", "skipped", "not"]
 KINDS = ["spec", "finish first", "finish freshness"]
 BUCKETS = ["<20KB", "20-60KB", "60-150KB", ">=150KB", "unknown"]
 VERDICTS = ["not enough runs", "keep", "remove", "stakes-gate", "watch"]
-
+BUILDER_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
 def verdict(runs, unique, has_high):
     """Spec Decision Criteria 1-5, in order. Exactly one verdict."""
@@ -102,6 +102,32 @@ def kind_of(rec):
         return "spec"
     return "finish freshness" if rec.get("round") == "freshness" else "finish first"
 
+def builder_of(rec):
+    """Canonical builder family for a tally record (P1753): claude, codex, dsh-*, unknown."""
+    b = rec.get("builder")
+    if not isinstance(b, str):
+        return "unknown"
+    b = b.strip().lower()
+    if not b or not BUILDER_RE.match(b):
+        return "unknown"
+    if b == "claude" or b.startswith("claude-"):
+        return "claude"
+    if b == "codex" or b.startswith("codex-"):
+        return "codex"
+    return b
+
+
+def _builder_sort_key(b):
+    if b == "claude":
+        return (0, b)
+    if b == "codex":
+        return (1, b)
+    if b == "dsh" or b.startswith("dsh-"):
+        return (2, b)
+    if b == "unknown":
+        return (4, b)
+    return (3, b)
+
 
 def answering_model(rec, slot):
     for a in rec.get("attempts") or []:
@@ -116,14 +142,16 @@ def analyze(records):
              "dropped": 0, "verified": 0,
              "counts": {k: 0 for k in OUTCOMES}, "tokens": [],
              "kind": {k: {"runs": 0, "unique": 0} for k in KINDS},
-             "bucket": {b: {"runs": 0, "unique": 0} for b in BUCKETS}} for s in SLOTS}
+             "bucket": {b: {"runs": 0, "unique": 0} for b in BUCKETS},
+             "builder": {}} for s in SLOTS}
     overlap = {}
     for i, a in enumerate(SLOTS):
         for b in SLOTS[i + 1:]:
             overlap[a + "+" + b] = 0
     req, srv, ans = {}, {}, {}
+    builders_seen = set()
     out = {"slots": S, "overlap": overlap, "requested": req, "served": srv, "answering": ans,
-           "abandoned": 0, "waived": 0, "rounds": 0, "gemini_fallback_rounds": 0}
+           "builders": builders_seen, "abandoned": 0, "waived": 0, "rounds": 0, "gemini_fallback_rounds": 0}
     waived_snaps = set()
     for r in records:
         st = r.get("status")
@@ -140,7 +168,8 @@ def analyze(records):
         out["rounds"] += 1
         words = {s: outcome_word(r, s) for s in SLOTS}
         ok = [s for s in SLOTS if words[s] == "ok"]
-        kind, bucket = kind_of(r), bucket_of(r)
+        kind, bucket, bldr = kind_of(r), bucket_of(r), builder_of(r)
+        builders_seen.add(bldr)
         for s in SLOTS:
             S[s]["counts"][words[s]] += 1
             if words[s] == "ok":
@@ -149,6 +178,7 @@ def analyze(records):
                     S[s]["runs"] += 1
                     S[s]["kind"][kind]["runs"] += 1
                     S[s]["bucket"][bucket]["runs"] += 1
+                    S[s]["builder"].setdefault(bldr, {"runs": 0, "unique": 0})["runs"] += 1
                     m = ans.setdefault(answering_model(r, s), {"runs": 0, "unique": 0})
                     m["runs"] += 1
         rtok = {}
@@ -201,6 +231,7 @@ def analyze(records):
                         S[s]["unique"] += 1
                         S[s]["kind"][kind]["unique"] += 1
                         S[s]["bucket"][bucket]["unique"] += 1
+                        S[s]["builder"].setdefault(bldr, {"runs": 0, "unique": 0})["unique"] += 1
                         if d.get("severity") == "HIGH":
                             S[s]["unique_high"] += 1
                         ans[answering_model(r, s)]["unique"] += 1
@@ -416,10 +447,16 @@ def main():
     A, P = analyze(win), analyze(past)
     rows, models = build(A, P)
     tables = stats_tables(A)
-    splits = {s: {"kind": A["slots"][s]["kind"], "bucket": A["slots"][s]["bucket"]}
+    builder_order = sorted(A["builders"], key=_builder_sort_key)
+    splits = {s: {"kind": A["slots"][s]["kind"], "bucket": A["slots"][s]["bucket"],
+                  "builder": {b: A["slots"][s]["builder"].get(b, {"runs": 0, "unique": 0})
+                              for b in builder_order}}
               for s in SLOTS}
+    splits["by_builder"] = {
+        b: {s: A["slots"][s]["builder"].get(b, {"runs": 0, "unique": 0}) for s in SLOTS}
+        for b in builder_order
+    }
     splits["gemini_fallback_rounds"] = A["gemini_fallback_rounds"]
-
     if a.json:
         doc = {"reviewers": rows, "models": {"tables": tables, "answering": models},
                "overlap": A["overlap"], "splits": splits,
@@ -467,6 +504,14 @@ def main():
         parts += ["%s %d/%d" % (k, v["runs"], v["unique"]) for k, v in splits[s]["bucket"].items()]
         o.append("  %s: %s" % (s, "; ".join(parts)))
     o.append("  gemini rounds that used the fallback: %d" % A["gemini_fallback_rounds"])
+    o += ["", "By builder (runs / verified-unique)"]
+    if builder_order:
+        for b in builder_order:
+            parts = ["%s %d/%d" % (s, splits["by_builder"][b][s]["runs"], splits["by_builder"][b][s]["unique"])
+                     for s in SLOTS]
+            o.append("  %s: %s" % (b, "; ".join(parts)))
+    else:
+        o.append("  (none)")
     if a.recheck:
         o += recheck([r for r in win], content_dir, a.seed)
     print("\n".join(o))

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# test-p1743-round-counter.sh — canary for P1743.
+# test-p1743-round-counter.sh — canary for P1743 + P1753.
 #
 # review_receipt.py snapshot counts the review rounds taken on the same files in the last 7 days
-# and prints the count to STDERR; from round 10 on it also prints a STOP line. stdout stays the
-# snapshot path alone and the exit code never changes. A test-only clock (REVIEW_RECEIPT_NOW)
-# makes the 7-day window deterministic.
+# and prints the count to STDERR; from round 5 on (P1753, lowered from 10) it prints a STOP line,
+# writes NOTHING (no snap_dir/snapshot/index), keeps stdout empty, and exits 3 unless covered by
+# --continued-to M. A test-only clock (REVIEW_RECEIPT_NOW) makes the 7-day window deterministic.
 #
 # RECEIPT_UNDER_TEST names another copy of the script, to prove this canary fails on pre-fix code.
 # Output contract: no redirect tokens in status lines.
 set -eu
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
-unset CLAUDE_CODE_SESSION_ID
+unset CLAUDE_CODE_SESSION_ID DSH_SESSION_ID DSH_PROFILE CODEX_THREAD_ID CODEX_SANDBOX
 unset REVIEW_RECEIPT_NOW
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -49,10 +49,15 @@ stdout_is_path() {
     && [[ "$(cat "$OUT")" =~ /\.review-snapshots/[0-9a-f]{16}\.json$ ]] \
     && [[ -f "$(cat "$OUT")" ]]
 }
+stdout_is_empty() { [[ ! -s "$OUT" ]]; }
 rc_is() { [[ "$RC" -eq "$1" ]]; }
 round_line() { echo "review round $1 on these files (7 days)"; }
 stop_line() { echo "STOP: review round $1 on these files — ask the founder before running reviewers"; }
-
+err_exact_two_lines() {
+  [[ "$(wc -l < "$ERR" | tr -d ' ')" -eq 2 ]] \
+    && [[ "$(sed -n '1p' "$ERR")" == "$1" ]] \
+    && [[ "$(sed -n '2p' "$ERR")" == "$2" ]]
+}
 newrepo() {  # newrepo NAME — a repo with src/a.ts and src/b.ts committed
   local d="$work/$1"
   git init -q "$d"
@@ -148,46 +153,63 @@ snap -- rb/src/b.ts ra/src/a.ts
 check "two repos: reverse order is round 2" err_has "$(round_line 2)"
 check "two repos: stdout is the path alone" stdout_is_path
 
-# 7. STOP: silent at 9, printed at 10 and 11.
+# 7. STOP (P1753): silent at 4, refused with exit 3 at round 5, nothing written, empty stdout.
 newrepo r7; cd "$work/r7"
-for i in 1 2 3 4 5 6 7 8 9 10 11; do
+r7_snaps() { find "$work/r7/.git/.review-snapshots" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
+for i in 1 2 3 4; do
   snap -- src/a.ts
-  case "$i" in
-    9) check "stop: none at round 9" err_lacks "STOP:"
-       check "stop: round 9 counted" err_has "$(round_line 9)" ;;
-    10) check "stop: printed at round 10" err_has "$(stop_line 10)"
-        check "stop: exit 0 at round 10" rc_is 0
-        check "stop: stdout still the path alone" stdout_is_path ;;
-    11) check "stop: printed again at round 11" err_has "$(stop_line 11)" ;;
-  esac
+  if [[ "$i" -eq 4 ]]; then
+    check "stop: none at round 4" err_lacks "STOP:"
+    check "stop: round 4 counted" err_has "$(round_line 4)"
+    check "stop: exit 0 at round 4" rc_is 0
+  fi
 done
+snap -- src/a.ts
+check "stop: refused with exit 3 at round 5" rc_is 3
+check "stop: empty stdout at round 5" stdout_is_empty
+check "stop: exact 2-line stderr at round 5" err_exact_two_lines "$(round_line 5)" "$(stop_line 5)"
+check "stop: no 5th snapshot written" [ "$(r7_snaps)" = "4" ]
+# Calling again still sees round 5 (nothing was written) and still exits 3.
+snap -- src/a.ts
+check "stop: repeated round 5 still exits 3" rc_is 3
+check "stop: repeated round 5 still leaves 4 snapshots" [ "$(r7_snaps)" = "4" ]
 
-# 8. A count that jumps from 9 to 11 still prints the stop.
+# 8. A count that jumps from 4 to 6 still refuses with exit 3.
 newrepo r8; cd "$work/r8"
-for i in 1 2 3 4 5 6 7 8; do snap -- src/a.ts; done
+for i in 1 2 3; do snap -- src/a.ts; done
 snap -- src/b.ts
 snap -- src/b.ts
 check "jump: no stop yet on the b rounds" err_lacks "STOP:"
 snap -- src/a.ts src/b.ts
-check "jump: the joining round is 11 and prints STOP" err_has "$(stop_line 11)"
+check "jump: joining round is 6 and prints STOP" err_has "$(stop_line 6)"
+check "jump: joining round exits 3" rc_is 3
+check "jump: joining round stdout empty" stdout_is_empty
 
-# 9. --continued-to M silences the stop below M and prints it from M.
+# 9. --continued-to 10 allows rounds 5..9 with held line and refuses at round 10 with exit 3.
 newrepo r9; cd "$work/r9"
-for i in 1 2 3 4 5 6 7 8 9; do snap -- src/a.ts; done
+for i in 1 2 3 4; do snap -- src/a.ts; done
 silent=1
 held=1
-for i in 10 11 12 13 14 15 16 17 18 19; do
-  snap --continued-to 20 -- src/a.ts
+ok_rc=1
+for i in 5 6 7 8 9; do
+  snap --continued-to 10 -- src/a.ts
+  rc_is 0 || ok_rc=0
   grep -qF "STOP:" "$ERR" && silent=0
   err_has "$(round_line "$i")" || silent=0
-  err_has "STOP held until round 20 (founder continued)" || held=0
+  err_has "STOP held until round 10 (founder continued)" || held=0
 done
-check "continued-to 20: silent at rounds 10 to 19" [ "$silent" -eq 1 ]
-check "continued-to 20: held line printed at rounds 10 to 19" [ "$held" -eq 1 ]
-snap --continued-to 20 -- src/a.ts
-check "continued-to 20: stop prints at round 20" err_has "$(stop_line 20)"
-check "continued-to 20: stdout is the path alone" stdout_is_path
-
+check "continued-to 10: exit 0 at rounds 5 to 9" [ "$ok_rc" -eq 1 ]
+check "continued-to 10: silent at rounds 5 to 9" [ "$silent" -eq 1 ]
+check "continued-to 10: held line printed at rounds 5 to 9" [ "$held" -eq 1 ]
+snap --continued-to 10 -- src/a.ts
+check "continued-to 10: stop prints at round 10" err_has "$(stop_line 10)"
+check "continued-to 10: exits 3 at round 10" rc_is 3
+check "continued-to 10: stdout empty at round 10" stdout_is_empty
+# Passing valid --continued-to below STOP_ROUND must NOT print held line.
+newrepo r9b; cd "$work/r9b"
+snap --continued-to 10 -- src/a.ts
+check "continued-to below STOP_ROUND: exit 0" rc_is 0
+check "continued-to below STOP_ROUND: no held line" err_lacks "STOP held until"
 # 10. Malformed snapshots are skipped; the command result does not change.
 newrepo r10; cd "$work/r10"
 snap -- src/a.ts
@@ -266,24 +288,26 @@ many_files() {  # many_files REPO — commits f1.ts..f12.ts
 newrepo r12; many_files "$work/r12"; cd "$work/r12"
 all12="src/f1.ts src/f2.ts src/f3.ts src/f4.ts src/f5.ts src/f6.ts src/f7.ts src/f8.ts src/f9.ts src/f10.ts src/f11.ts src/f12.ts"
 CLAUDE_CODE_SESSION_ID=sess-wide snap -- $all12
-for i in 1 2 3 4 5 6 7 8 9 10 11; do
+for i in 1 2 3 4; do
   CLAUDE_CODE_SESSION_ID=sess-wide snap -- "src/f$i.ts"
   case "$i" in
-    8) check "wide round then single files: no stop at round 9" err_lacks "STOP:"
-       check "wide round then single files: round 9 counted" err_has "$(round_line 9)" ;;
-    9) check "wide round then single files: STOP at round 10" err_has "$(stop_line 10)" ;;
-    10) check "wide round then single files: STOP again at round 11" err_has "$(stop_line 11)" ;;
+    3) check "wide round then single files: no stop at round 4" err_lacks "STOP:"
+       check "wide round then single files: round 4 counted" err_has "$(round_line 4)" ;;
+    4) check "wide round then single files: STOP at round 5" err_has "$(stop_line 5)"
+       check "wide round then single files: exit 3 at round 5" rc_is 3
+       check "wide round then single files: no 5th index line written" [ "$(wc -l < "$work/r12/.git/.review-snapshots/sessions/sess-wide.txt" | tr -d ' ')" -eq 4 ] ;;
   esac
 done
 
-# 12b. Same session chain {f1,f2},{f2,f3},...: STOP at the 10th.
+# 12b. Same session chain {f1,f2},{f2,f3},...: STOP at the 5th with exit 3.
 newrepo r12b; many_files "$work/r12b"; cd "$work/r12b"
-for i in 1 2 3 4 5 6 7 8 9 10 11; do
+for i in 1 2 3 4 5; do
   CLAUDE_CODE_SESSION_ID=sess-chain snap -- "src/f$i.ts" "src/f$((i + 1)).ts"
   case "$i" in
-    9) check "chain: no stop at round 9" err_lacks "STOP:"
-       check "chain: round 9 counted" err_has "$(round_line 9)" ;;
-    10) check "chain: STOP at round 10" err_has "$(stop_line 10)" ;;
+    4) check "chain: no stop at round 4" err_lacks "STOP:"
+       check "chain: round 4 counted" err_has "$(round_line 4)" ;;
+    5) check "chain: STOP at round 5" err_has "$(stop_line 5)"
+       check "chain: exit 3 at round 5" rc_is 3 ;;
   esac
 done
 
@@ -302,49 +326,53 @@ check "cross-repo: the round stored in the other repo counts" err_has "$(round_l
 CLAUDE_CODE_SESSION_ID=sess-x snap -- ry/src/a.ts
 check "cross-repo: and again" err_has "$(round_line 3)"
 
-# 12e. Transitive cross-repo chain: 8 rounds on A/x, one on {A/x,B/x}, then {B/x} alone is round 10.
+# 12e. Transitive cross-repo chain: 3 rounds on A/x, one on {A/x,B/x}, then {B/x} alone is round 5 (exit 3, no snap_dir created in B).
 newrepo rta; newrepo rtb; cd "$work"
-for i in 1 2 3 4 5 6 7 8; do CLAUDE_CODE_SESSION_ID=sess-t snap -- rta/src/a.ts; done
+for i in 1 2 3; do CLAUDE_CODE_SESSION_ID=sess-t snap -- rta/src/a.ts; done
 CLAUDE_CODE_SESSION_ID=sess-t snap -- rta/src/a.ts rtb/src/a.ts
 CLAUDE_CODE_SESSION_ID=sess-t snap -- rtb/src/a.ts
-check "transitive: the chain through the other repo's index counts (round 10)" err_has "$(round_line 10)"
-check "transitive: STOP at round 10" err_has "$(stop_line 10)"
+check "transitive: the chain through the other repo's index counts (round 5)" err_has "$(round_line 5)"
+check "transitive: STOP at round 5" err_has "$(stop_line 5)"
+check "transitive: exit 3 at round 5" rc_is 3
+check "transitive: no snapshot json written in rtb store" [ "$(find "$work/rtb/.git/.review-snapshots" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' ')" = "0" ]
 
 # 12f. A corrupt session index loses nothing the local store establishes.
 newrepo rci; cd "$work/rci"
-for i in 1 2 3 4 5 6 7 8 9; do CLAUDE_CODE_SESSION_ID=sess-c snap -- src/a.ts; done
+for i in 1 2 3 4; do CLAUDE_CODE_SESSION_ID=sess-c snap -- src/a.ts; done
 printf '\377\n' >> "$work/rci/.git/.review-snapshots/sessions/sess-c.txt"
 CLAUDE_CODE_SESSION_ID=sess-c snap -- src/a.ts
-check "corrupt index: round 10 still counted" err_has "$(round_line 10)"
-check "corrupt index: STOP still printed" err_has "$(stop_line 10)"
+check "corrupt index: round 5 still counted" err_has "$(round_line 5)"
+check "corrupt index: STOP still printed" err_has "$(stop_line 5)"
 check "corrupt index: no unavailable line" err_lacks "unavailable"
-check "corrupt index: exit 0" rc_is 0
+check "corrupt index: exit 3" rc_is 3
 
 # 12f2. One bad byte in the OTHER repo's index keeps that index's valid lines (cross-repo chain).
 newrepo rcxa; newrepo rcxb; cd "$work"
-for i in 1 2 3 4 5 6 7 8 9; do CLAUDE_CODE_SESSION_ID=sess-cx snap -- rcxa/src/a.ts rcxb/src/a.ts; done
+for i in 1 2 3 4; do CLAUDE_CODE_SESSION_ID=sess-cx snap -- rcxa/src/a.ts rcxb/src/a.ts; done
 printf '\377\n' >> "$work/rcxb/.git/.review-snapshots/sessions/sess-cx.txt"
 CLAUDE_CODE_SESSION_ID=sess-cx snap -- rcxb/src/a.ts
-check "corrupt other-repo index: round 10 still counted" err_has "$(round_line 10)"
-check "corrupt other-repo index: STOP still printed" err_has "$(stop_line 10)"
+check "corrupt other-repo index: round 5 still counted" err_has "$(round_line 5)"
+check "corrupt other-repo index: STOP still printed" err_has "$(stop_line 5)"
+check "corrupt other-repo index: exit 3" rc_is 3
 
 # 12f4. A line whose directory is corrupt does not hide the same snapshot's valid line in another index.
 newrepo rpa; newrepo rpb; cd "$work"
-for i in 1 2 3 4 5 6 7 8 9; do CLAUDE_CODE_SESSION_ID=sess-p snap -- rpa/src/a.ts rpb/src/a.ts; done
+for i in 1 2 3 4; do CLAUDE_CODE_SESSION_ID=sess-p snap -- rpa/src/a.ts rpb/src/a.ts; done
 python3 -I -c 'import sys
 p = sys.argv[1]; lines = open(p, "rb").read().splitlines()
 first = lines[0]; cut = first.rindex(b"/")
 open(p, "wb").write(b"\n".join([b"/no\xffsuch" + first[cut:]] + lines[1:]) + b"\n")' "$work/rpb/.git/.review-snapshots/sessions/sess-p.txt"
 CLAUDE_CODE_SESSION_ID=sess-p snap -- rpb/src/a.ts
-check "corrupt directory in one index: round 10 still counted" err_has "$(round_line 10)"
+check "corrupt directory in one index: round 5 still counted" err_has "$(round_line 5)"
+check "corrupt directory in one index: exit 3" rc_is 3
 
 # 12f3. No-session rounds in this repo and same-session rounds stored in another repo add up.
 newrepo rua; newrepo rub; cd "$work"
-for i in 1 2 3 4 5; do CLAUDE_CODE_SESSION_ID=sess-u snap -- rua/src/a.ts rub/src/a.ts; done
-for i in 1 2 3 4; do snap -- rub/src/a.ts; done
+for i in 1 2; do CLAUDE_CODE_SESSION_ID=sess-u snap -- rua/src/a.ts rub/src/a.ts; done
+for i in 1 2; do snap -- rub/src/a.ts; done
 CLAUDE_CODE_SESSION_ID=sess-u snap -- rub/src/a.ts
-check "union: 5 indexed + 4 local + this one is round 10" err_has "$(round_line 10)"
-
+check "union: 2 indexed + 2 local + this one is round 5" err_has "$(round_line 5)"
+check "union: exits 3 at round 5" rc_is 3
 # 12g. An entry counts only when both its path and its fingerprint are strings.
 newrepo rnull; cd "$work/rnull"
 store="$work/rnull/.git/.review-snapshots"
@@ -369,26 +397,26 @@ check "future-dated: 30 minutes ahead (skew) counts" err_has "$(round_line 3)"
 newrepo ru; cd "$work/ru"
 nsnaps() { find "$work/ru/.git/.review-snapshots" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
 err_contains() { grep -qF -- "$1" "$ERR"; }
-for bad in "--continued-too 20 -- src/a.ts" "--continued-to=20 -- src/a.ts" "src/b.ts -- src/a.ts" "--continued-to 10 -- src/a.ts" "--continued-to 3 -- src/a.ts" "--continued-to 10 src/a.ts" "--continued-to 20 --continued-to 30 -- src/a.ts" "--continued-too 20 src/a.ts" "--continued-to=20 src/a.ts"; do
+for bad in "--continued-too 10 -- src/a.ts" "--continued-to=10 -- src/a.ts" "src/b.ts -- src/a.ts" "--continued-to 5 -- src/a.ts" "--continued-to 3 -- src/a.ts" "--continued-to 5 src/a.ts" "--continued-to 10 --continued-to 15 -- src/a.ts" "--continued-too 10 src/a.ts" "--continued-to=10 src/a.ts"; do
   # shellcheck disable=SC2086
   snap $bad
   check "usage error ($bad): exit 2" rc_is 2
   check "usage error ($bad): usage line" err_contains "$usage_line"
 done
-snap --continued-to 10 -- src/a.ts
-check "M of 10 names the floor" err_contains "(M must be greater than 10)"
-snap --continued-to 20 --continued-to 30 -- src/a.ts
+snap --continued-to 5 -- src/a.ts
+check "M of 5 names the floor" err_contains "(M must be greater than 5)"
+snap --continued-to 10 --continued-to 15 -- src/a.ts
 check "a repeated --continued-to is named" err_contains "(--continued-to given twice)"
 check "usage errors: no snapshot written" [ "$(nsnaps)" = "0" ]
-snap --continued-to 11 -- src/a.ts
-check "continued-to 11 is accepted" rc_is 0
-
-# 13. A closed or broken stderr leaves the path on stdout and exit 0.
+snap --continued-to 6 -- src/a.ts
+check "continued-to 6 is accepted" rc_is 0
+# 13. A closed or broken stderr leaves the path on stdout and exit 0 (below STOP_ROUND),
+# and leaves empty stdout + exit 3 at round 5.
 newrepo r13; cd "$work/r13"
 RC=0
 python3 "$PY" snapshot -- src/a.ts > "$OUT" 2>&- || RC=$?
-check "closed stderr: stdout is the path alone" stdout_is_path
-check "closed stderr: exit 0" rc_is 0
+check "closed stderr (round 1): stdout is the path alone" stdout_is_path
+check "closed stderr (round 1): exit 0" rc_is 0
 RC=0
 python3 -I -c 'import os,subprocess,sys
 r, w = os.pipe()
@@ -397,8 +425,112 @@ out = open(sys.argv[1], "w")
 p = subprocess.run([sys.executable, sys.argv[2], "snapshot", "--", "src/a.ts"], stdout=out, stderr=w)
 os.close(w)
 sys.exit(p.returncode)' "$OUT" "$PY" || RC=$?
-check "broken stderr pipe: stdout is the path alone" stdout_is_path
-check "broken stderr pipe: exit 0" rc_is 0
+check "broken stderr pipe (round 2): stdout is the path alone" stdout_is_path
+check "broken stderr pipe (round 2): exit 0" rc_is 0
+snap -- src/a.ts  # round 3
+snap -- src/a.ts  # round 4
+RC=0
+python3 "$PY" snapshot -- src/a.ts > "$OUT" 2>&- || RC=$?
+check "closed stderr (round 5): empty stdout" stdout_is_empty
+check "closed stderr (round 5): exit 3" rc_is 3
+RC=0
+python3 -I -c 'import os,subprocess,sys
+r, w = os.pipe()
+os.close(r)
+out = open(sys.argv[1], "w")
+p = subprocess.run([sys.executable, sys.argv[2], "snapshot", "--", "src/a.ts"], stdout=out, stderr=w)
+os.close(w)
+sys.exit(p.returncode)' "$OUT" "$PY" || RC=$?
+check "broken stderr pipe (round 5): empty stdout" stdout_is_empty
+check "broken stderr pipe (round 5): exit 3" rc_is 3
 
+# 14. P1753: no snap_dir created when a round-5 refusal hits a store with no snap_dir yet.
+newrepo r14a; newrepo r14b; cd "$work"
+for i in 1 2 3 4; do CLAUDE_CODE_SESSION_ID=sess-14 snap -- r14a/src/a.ts; done
+rm -rf "$work/r14b/.git/.review-snapshots"
+CLAUDE_CODE_SESSION_ID=sess-14 snap -- r14b/src/a.ts r14a/src/a.ts
+check "no snap_dir on exit 3: refused exit 3" rc_is 3
+check "no snap_dir on exit 3: r14b snap_dir not created" [ ! -d "$work/r14b/.git/.review-snapshots" ]
+
+# 15. P1753: concurrent contenders at round 4 serialize under flock (one exits 0, one exits 3).
+newrepo r15; cd "$work/r15"
+for i in 1 2 3; do snap -- src/a.ts; done
+r15_res="$(python3 -I - "$PY" "$work/r15/src/a.ts" <<'PYEOF'
+import subprocess, sys
+py, target = sys.argv[1], sys.argv[2]
+p1 = subprocess.Popen([sys.executable, py, "snapshot", "--", target], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+p2 = subprocess.Popen([sys.executable, py, "snapshot", "--", target], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+o1, _ = p1.communicate()
+o2, _ = p2.communicate()
+rcs = sorted([p1.returncode, p2.returncode])
+nonempty = sum(1 for o in (o1, o2) if o.strip())
+print(f"{rcs[0]},{rcs[1]},{nonempty}")
+PYEOF
+)"
+check "concurrent round-4 contenders: one exits 0 and one exits 3, one stdout" [ "$r15_res" = "0,3,1" ]
+check "concurrent round-4 contenders: exactly 4 snapshots on disk" [ "$(find "$work/r15/.git/.review-snapshots" -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')" = "4" ]
+
+# 16. P1753: waive after exit 3 succeeds on clean history, refuses when an earlier untallied snapshot exists.
+newrepo r16; cd "$work/r16"
+for i in 1 2 3 4; do
+  CLAUDE_CODE_SESSION_ID=sess-16 snap -- src/a.ts
+  s="$(cat "$OUT")"
+  CLAUDE_CODE_SESSION_ID=sess-16 python3 "$PY" tally --abandoned "$s" --reason "r$i" >/dev/null
+done
+CLAUDE_CODE_SESSION_ID=sess-16 snap -- src/a.ts
+check "waive after exit 3 (clean): round 5 exits 3" rc_is 3
+RC=0
+CLAUDE_CODE_SESSION_ID=sess-16 python3 "$PY" waive --reason "founder: ship as is" -- src/a.ts > "$OUT" 2> "$ERR" || RC=$?
+check "waive after exit 3 (clean): waive exits 0" rc_is 0
+
+newrepo r16b; cd "$work/r16b"
+for i in 1 2 3; do
+  CLAUDE_CODE_SESSION_ID=sess-16b snap -- src/a.ts
+  s="$(cat "$OUT")"
+  CLAUDE_CODE_SESSION_ID=sess-16b python3 "$PY" tally --abandoned "$s" --reason "r$i" >/dev/null
+done
+CLAUDE_CODE_SESSION_ID=sess-16b snap -- src/a.ts  # round 4 left untallied!
+CLAUDE_CODE_SESSION_ID=sess-16b snap -- src/a.ts  # round 5 refused (exit 3)
+check "waive after exit 3 (earlier untallied): round 5 exits 3" rc_is 3
+RC=0
+CLAUDE_CODE_SESSION_ID=sess-16b python3 "$PY" waive --reason "founder: ship as is" -- src/a.ts > "$OUT" 2> "$ERR" || RC=$?
+check "waive after exit 3 (earlier untallied): waive refuses exit 1" rc_is 1
+check "waive after exit 3 (earlier untallied): names untallied round" err_contains "have no tally"
+
+# 17. P1753: non-Claude chain IDs (DSH_SESSION_ID, CODEX_THREAD_ID) count rolling subsets.
+newrepo r17d; many_files "$work/r17d"; cd "$work/r17d"
+for i in 1 2 3 4 5; do
+  DSH_SESSION_ID=dsh-chain-1 snap -- "src/f$i.ts" "src/f$((i + 1)).ts"
+  case "$i" in
+    4) check "DSH_SESSION_ID rolling chain: round 4 counted" err_has "$(round_line 4)"
+       check "DSH_SESSION_ID rolling chain: exit 0 at round 4" rc_is 0 ;;
+    5) check "DSH_SESSION_ID rolling chain: STOP at round 5" err_has "$(stop_line 5)"
+       check "DSH_SESSION_ID rolling chain: exit 3 at round 5" rc_is 3 ;;
+  esac
+done
+newrepo r17c; many_files "$work/r17c"; cd "$work/r17c"
+for i in 1 2 3 4 5; do
+  CODEX_THREAD_ID=codex-chain-1 snap -- "src/f$i.ts" "src/f$((i + 1)).ts"
+  case "$i" in
+    4) check "CODEX_THREAD_ID rolling chain: round 4 counted" err_has "$(round_line 4)"
+       check "CODEX_THREAD_ID rolling chain: exit 0 at round 4" rc_is 0 ;;
+    5) check "CODEX_THREAD_ID rolling chain: STOP at round 5" err_has "$(stop_line 5)"
+       check "CODEX_THREAD_ID rolling chain: exit 3 at round 5" rc_is 3 ;;
+  esac
+done
+
+# 18. P1753: unreadable input path refuses exit 1 BEFORE counting (even at round 5).
+newrepo r18; cd "$work/r18"
+for i in 1 2 3 4; do snap -- src/a.ts; done
+chmod 000 src/a.ts
+if [[ -r src/a.ts ]]; then
+  echo "skip unreadable input check: permissions not enforced (root?)"
+else
+  snap -- src/a.ts
+  check "unreadable input at round 5: exit 1 (not 3)" rc_is 1
+  check "unreadable input at round 5: no STOP line" err_lacks "STOP:"
+  check "unreadable input at round 5: empty stdout" stdout_is_empty
+fi
+chmod 644 src/a.ts
 echo "=== Results: ${passed} passed, ${failed} failed ==="
 exit "$failed"
