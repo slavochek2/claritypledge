@@ -42,6 +42,10 @@ function InCallOptInDialog({ onClose, onOptIn }: Omit<Props, 'open'>) {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 
+  useEffect(() => {
+    if (step === 'rating') dialogRef.current?.focus();
+  }, [step]);
+
   const handleConfirm = async () => {
     setSaving(true);
     setError(null);

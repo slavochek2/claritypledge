@@ -18,6 +18,10 @@ import { InCallOptInSheet } from '@/app/components/calls/InCallOptInSheet';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
 import { asSystemKind } from '@/app/data/chat-snapshot';
 import {
+  getConversationListeningState,
+  getListeningRoundByRoot,
+  getPointListeningSummaries,
+  isHiddenTabDeferredError,
   parseListeningRoundLine,
   listeningRoundPreviewText,
   getParticipantCardSide,
@@ -579,15 +583,33 @@ describe('P1725 PointListeningResult & chat preview parsing', () => {
       .mockRejectedValueOnce(new Error('network offline'))
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(true);
-    render(<InCallOptInSheet open onClose={onClose} onOptIn={onOptIn} />);
+    const { rerender } = render(<InCallOptInSheet open onClose={onClose} onOptIn={onOptIn} />);
     fireEvent.click(screen.getByTestId('in-call-opt-in-confirm'));
     expect(await screen.findByTestId('in-call-opt-in-error')).toHaveTextContent('network offline');
-    // Retry succeeds -> advances to step 2 (rating)
+    // Escape closes dialog without bubbling to CallScreen
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // Reopen, confirm succeeds -> moves focus into dialog for step 2 and submits rating
+    rerender(<InCallOptInSheet open={false} onClose={onClose} onOptIn={onOptIn} />);
+    rerender(<InCallOptInSheet open onClose={onClose} onOptIn={onOptIn} />);
     fireEvent.click(screen.getByTestId('in-call-opt-in-confirm'));
     const rate8 = await screen.findByRole('button', { name: 'Rate 8' });
     fireEvent.click(rate8);
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     await vi.waitFor(() => expect(onOptIn).toHaveBeenLastCalledWith(8));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('all three listening loaders throw HiddenTabDeferredError when document is hidden (metered-services rule 3)', async () => {
+    const prev = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      await expect(getConversationListeningState('conv1')).rejects.toSatisfy(isHiddenTabDeferredError);
+      await expect(getListeningRoundByRoot('conv1', 'root1')).rejects.toSatisfy(isHiddenTabDeferredError);
+      await expect(getPointListeningSummaries('conv1', ['pt1'])).rejects.toSatisfy(isHiddenTabDeferredError);
+    } finally {
+      if (prev) Object.defineProperty(document, 'visibilityState', prev);
+      else delete (document as unknown as { visibilityState?: string }).visibilityState;
+    }
   });
 });

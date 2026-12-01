@@ -18,6 +18,7 @@ import {
   declineListeningRound,
   endListeningRound,
   getListeningRoundByRoot,
+  isHiddenTabDeferredError,
   isInRoundPair,
   mergeListeningRound,
   onListeningCheck,
@@ -282,8 +283,12 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
         return next;
       });
     } catch (err) {
-      console.error('[listening-round-thread] load failed:', err);
-      setFailed(true);
+      if (isHiddenTabDeferredError(err)) {
+        staleWhileHiddenRef.current = true;
+      } else {
+        console.error('[listening-round-thread] load failed:', err);
+        setFailed(true);
+      }
     } finally {
       setLoading(false);
     }

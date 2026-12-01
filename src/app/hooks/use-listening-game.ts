@@ -14,6 +14,7 @@ import {
   endListeningRound,
   flipListeningCard,
   getConversationListeningState,
+  isHiddenTabDeferredError,
   isInRoundPair,
   mergeListeningCheck,
   mergeListeningRound,
@@ -184,8 +185,15 @@ export function useListeningGame({
     if (round.status === 'active' && isInRoundPair(round, uid)) playListeningBell();
   }, []);
 
+  const staleWhileHiddenRef = useRef(false);
+
   const loadState = useCallback(async () => {
-    if (!enabled || !conversationId || isHidden()) return;
+    if (!enabled || !conversationId) return;
+    if (isHidden()) {
+      staleWhileHiddenRef.current = true;
+      return;
+    }
+    staleWhileHiddenRef.current = false;
     try {
       const state = await getConversationListeningState(conversationId);
       for (const r of state.rounds) {
@@ -195,7 +203,11 @@ export function useListeningGame({
       setRounds((prev) => mergeRoundSnapshot(prev, state.rounds));
       setChecksByRound((prev) => mergeCheckSnapshot(prev, state.checksByRound));
     } catch (err) {
-      console.error('[listening-game] loadState failed:', err);
+      if (isHiddenTabDeferredError(err)) {
+        staleWhileHiddenRef.current = true;
+      } else {
+        console.error('[listening-game] loadState failed:', err);
+      }
     }
   }, [enabled, conversationId]);
 
@@ -207,17 +219,15 @@ export function useListeningGame({
       setPendingPointId(null);
       seenRingSeq.current.clear();
       prevRoundStatus.current.clear();
+      staleWhileHiddenRef.current = false;
       return;
     }
 
-    let staleWhileHidden = false;
     const refreshIfVisible = () => {
-      if (isHidden()) { staleWhileHidden = true; return; }
-      staleWhileHidden = false;
+      if (isHidden()) { staleWhileHiddenRef.current = true; return; }
       void loadState();
     };
     refreshIfVisible();
-
     const clearDraft = () => {
       setDraftRole(null);
       setPendingPointId(null);
@@ -239,10 +249,9 @@ export function useListeningGame({
 
     const unsubResync = onChatResync(refreshIfVisible);
     const onVisibility = () => {
-      if (!isHidden() && staleWhileHidden) refreshIfVisible();
+      if (!isHidden() && staleWhileHiddenRef.current) refreshIfVisible();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
-
     return () => {
       unsubRound();
       unsubCheck();
@@ -267,7 +276,7 @@ export function useListeningGame({
       return await fn();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not complete action';
-      if (!msg.includes('ring cooldown')) {
+      if (msg.trim() !== 'listening_game: ring cooldown') {
         toast.error(msg.replace(/^listening_game:\s*/i, ''));
       }
       return null;

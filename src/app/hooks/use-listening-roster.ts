@@ -53,7 +53,7 @@ export function useListeningRoster(
     let inFlight = false;
     let dirty = false;
 
-    const loadRoster = async () => {
+    const loadRoster = async (includeSelfStatus: boolean) => {
       if (!alive) return;
       if (inFlight) { dirty = true; return; }
       if (isHidden()) { staleWhileHidden = true; return; }
@@ -63,10 +63,9 @@ export function useListeningRoster(
           dirty = false;
           if (isHidden()) { staleWhileHidden = true; return; }
           staleWhileHidden = false;
-          const [ids, myStatus] = await Promise.all([
-            getEventOptedInUserIds(eventId),
-            getMyRoomStatus(eventId).catch(() => null),
-          ]);
+          const idsPromise = getEventOptedInUserIds(eventId);
+          const statusPromise = includeSelfStatus ? getMyRoomStatus(eventId).catch(() => null) : Promise.resolve(null);
+          const [ids, myStatus] = await Promise.all([idsPromise, statusPromise]);
           if (!alive) return;
           setOptedInIds(ids);
           if (myStatus?.id) setSelfRoomMemberId(myStatus.id);
@@ -96,29 +95,24 @@ export function useListeningRoster(
     };
 
     loadHost();
-    void loadRoster();
 
-    // Event-driven Realtime on BOTH event_room_members and event_preparations (ZERO polling)
-    // Re-reads on SUBSCRIBED so opt-ins during subscribe/reconnect are never missed (Codex R2 #5)
+    // Event-driven Realtime on event_room_members (ZERO periodic polling).
+    // Initial + reconnect reads run inside SUBSCRIBED (no duplicate startup fetch);
+    // incremental roster updates re-read only lg_get_opted_in_users (1 read, not 2).
     const channel = supabase
       .channel(`lg_optin:${eventId}:${Math.random().toString(36).slice(2)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'event_room_members', filter: `event_id=eq.${eventId}` },
-        () => { void loadRoster(); },
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'event_preparations', filter: `event_id=eq.${eventId}` },
-        () => { void loadRoster(); },
+        () => { void loadRoster(false); },
       )
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') void loadRoster();
+        if (status === 'SUBSCRIBED') void loadRoster(true);
       });
 
     const onVisibility = () => {
       if (isHidden()) return;
-      if (staleWhileHidden) void loadRoster();
+      if (staleWhileHidden) void loadRoster(true);
       if (!hostLoaded) loadHost();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);

@@ -47,6 +47,18 @@ export async function getEventOptedInUserIds(eventId: string): Promise<Set<strin
 
 const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
+/** Sentinel thrown when the tab becomes hidden before/between multi-stage reads so callers defer and re-fetch on visible. */
+export class HiddenTabDeferredError extends Error {
+  constructor() {
+    super('deferred while tab is hidden');
+    this.name = 'HiddenTabDeferredError';
+  }
+}
+
+export function isHiddenTabDeferredError(err: unknown): boolean {
+  return err instanceof HiddenTabDeferredError;
+}
+
 /**
  * Fetch recent rounds for a conversation plus ALL checks belonging to those rounds
  * (scoped by round_id IN (...), visibility-gated between stages per metered-services rule 3).
@@ -56,7 +68,7 @@ export async function getConversationListeningState(conversationId: string): Pro
   checksByRound: Map<string, ListeningCheck[]>;
 }> {
   const checksByRound = new Map<string, ListeningCheck[]>();
-  if (isTabHidden()) return { rounds: [], checksByRound };
+  if (isTabHidden()) throw new HiddenTabDeferredError();
 
   const { data: roundData, error: roundsErr } = await untypedSupabase
     .from('call_listening_rounds')
@@ -68,7 +80,8 @@ export async function getConversationListeningState(conversationId: string): Pro
   if (roundsErr) throw new Error(roundsErr.message);
 
   const rounds = ((roundData ?? []) as ListeningRoundRow[]).map(mapListeningRoundRow);
-  if (rounds.length === 0 || isTabHidden()) return { rounds, checksByRound };
+  if (rounds.length === 0) return { rounds, checksByRound };
+  if (isTabHidden()) throw new HiddenTabDeferredError();
 
   const roundIds = rounds.map((r) => r.id);
   const { data: checkData, error: checksErr } = await untypedSupabase
@@ -92,7 +105,7 @@ export async function getListeningRoundByRoot(
   conversationId: string,
   threadRootId: string,
 ): Promise<{ round: ListeningRound | null; checks: ListeningCheck[] }> {
-  if (isTabHidden()) return { round: null, checks: [] };
+  if (isTabHidden()) throw new HiddenTabDeferredError();
   const { data: roundData, error: rErr } = await untypedSupabase
     .from('call_listening_rounds')
     .select('*')
@@ -103,7 +116,7 @@ export async function getListeningRoundByRoot(
   if (!roundData) return { round: null, checks: [] };
 
   const round = mapListeningRoundRow(roundData as ListeningRoundRow);
-  if (isTabHidden()) return { round, checks: [] };
+  if (isTabHidden()) throw new HiddenTabDeferredError();
   const { data: checksData, error: cErr } = await untypedSupabase
     .from('call_listening_checks')
     .select('*')
@@ -126,7 +139,8 @@ export async function getPointListeningSummaries(
   pointIds: readonly string[],
 ): Promise<Record<string, PointListeningSummary[]>> {
   const uniqueIds = Array.from(new Set(pointIds.filter(Boolean)));
-  if (uniqueIds.length === 0 || isTabHidden()) return {};
+  if (uniqueIds.length === 0) return {};
+  if (isTabHidden()) throw new HiddenTabDeferredError();
 
   const { data: roundsData, error: rErr } = await untypedSupabase
     .from('call_listening_rounds')
@@ -138,7 +152,8 @@ export async function getPointListeningSummaries(
   if (rErr) throw new Error(rErr.message);
 
   const rounds = ((roundsData ?? []) as ListeningRoundRow[]).map(mapListeningRoundRow);
-  if (rounds.length === 0 || isTabHidden()) return {};
+  if (rounds.length === 0) return {};
+  if (isTabHidden()) throw new HiddenTabDeferredError();
 
   const roundIds = rounds.map((r) => r.id);
   const { data: checksData, error: cErr } = await untypedSupabase

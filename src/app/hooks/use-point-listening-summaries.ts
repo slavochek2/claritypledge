@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   getPointListeningSummaries,
+  isHiddenTabDeferredError,
   onListeningCheck,
   type PointListeningSummary,
 } from '@/app/data/call-listening-game';
@@ -50,7 +51,11 @@ export function usePointListeningSummariesLoader(
           if (alive) setSummaries(data);
         } while (dirty && alive);
       } catch (err) {
-        console.error('[point-listening-summaries] load failed:', err);
+        if (isHiddenTabDeferredError(err)) {
+          staleWhileHidden = true;
+        } else {
+          console.error('[point-listening-summaries] load failed:', err);
+        }
       } finally {
         inFlight = false;
       }
