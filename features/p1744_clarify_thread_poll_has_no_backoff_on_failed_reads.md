@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 365
 severity: medium
@@ -165,16 +165,18 @@ Recorded under the 2026-10-14 review stopping rule (decisions.md, "when to stop 
 
 ## Acceptance Criteria
 
-- [ ] With reads failing, a visible tab makes at most the bounded number of poll reads, then stops; a request-volume test pins the exact count over a 10-minute fake-timer window.
-- [ ] With reads hanging, at most one poll read is in flight at a time, and a hung read is given up after its deadline.
-- [ ] After failures, the next successful read (event-driven or re-armed) restores the 3 s poll while a draft is queued or running, and a finished draft shows as done.
-- [ ] A hidden tab still makes no poll read, and the catch-up read on show still happens.
-- [ ] Try again after the poll stopped brings back the 3 s poll; another thread starts with no failures behind it; StrictMode still runs one poll.
-- [ ] A hung poll read's request is cancelled at its deadline (its abort signal fires).
-- [ ] Regression test passes: `src/tests/p1744-clarify-thread-poll-backoff.test.tsx`.
-- [ ] Existing Clarify thread tests still pass (P1631, P1733 suites).
+- [x] With reads failing, a visible tab makes at most the bounded number of poll reads, then stops; a request-volume test pins the exact count over a 10-minute fake-timer window. Evidence: `reads that keep failing > back off (3, 6, 12, 24 s) and stop after 5 failed poll reads in a row: 6 reads in 10 minutes, none in the next 10` ✓.
+- [x] With reads hanging, at most one poll read is in flight at a time, and a hung read is given up after its deadline. Evidence: `reads that never answer > never start a poll read before the open one has run out its 10 s deadline, cancel each one at it, and stop after 5` ✓.
+- [x] After failures, the next successful read (event-driven or re-armed) restores the 3 s poll while a draft is queued or running, and a finished draft shows as done. Evidence: `coming back after failures > a thread event after the poll stopped reads again, a working read brings back the 3 s poll, and a finished draft shows done` ✓.
+- [x] A hidden tab still makes no poll read, and the catch-up read on show still happens. Evidence: `controls > a hidden tab makes no poll read, and showing it reads once at once, then every 3 s` and `coming back after failures > a tab hidden mid-backoff skips the due read, keeps the failure count, and reads once when shown` ✓.
+- [x] Try again after the poll stopped brings back the 3 s poll; another thread starts with no failures behind it; StrictMode still runs one poll. Evidence: `Try again (markQueued) after the poll stopped brings back the 3 s poll`, `another thread starts with no failures behind it, and the old thread is not read again`, `under StrictMode (effects run twice) there is still one poll` ✓.
+- [x] A hung poll read's request is cancelled at its deadline (its abort signal fires). Evidence: the hung-read test above asserts each read's signal aborted at 10 s; `getClarifyThread sends the cancel signal with the request` pins the signal reaching the request ✓.
+- [x] Regression test passes: `src/tests/p1744-clarify-thread-poll-backoff.test.tsx`. Evidence: 69 of 69 pass (2026-12-01 run).
+- [x] Existing Clarify thread tests still pass (P1631, P1733 suites). Evidence: same run, P1744 + every `src/tests/p1631*` and `p1733*` file: 39 files, 940 tests passed, exit 0; full suite 1242 files passed earlier in this branch's review.
 
 ## Review Log
+
+**Founder, 2026-12-01:** review closed at round 50 ("ship as is"; the round-10 stop was missed, so this was asked at 50). The four Known Limitations stand. Accepted as release conditions: the paid plan's log allowance is read only after upgrade, so the log line is an estimate; 'Show 5 more' presses assumed at the prior rate; one real traffic and log reading at release, verdict recorded.
 
 What each `/slava:build:finish` round changed in the tests and the Cost Budget, oldest first (history; the sections above are what holds).
 
