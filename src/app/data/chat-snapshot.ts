@@ -48,7 +48,7 @@ function asString(v: unknown): string | null {
   return typeof v === 'string' ? v : null;
 }
 
-function asSystemKind(v: unknown): ChatSystemKind | null {
+export function asSystemKind(v: unknown): ChatSystemKind | null {
   return v === 'round_thread' || v === 'outside_rounds' || v === 'call' || v === 'call_unread' || v === 'listening_round' ? v : null;
 }
 

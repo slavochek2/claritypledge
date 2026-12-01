@@ -14,10 +14,15 @@ import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundTh
 import { PointListeningResult } from '@/app/pages/chat/call/PointListeningResult';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { InCallOptInSheet } from '@/app/components/calls/InCallOptInSheet';
+import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
+import { asSystemKind } from '@/app/data/chat-snapshot';
 import {
   parseListeningRoundLine,
   listeningRoundPreviewText,
   getParticipantCardSide,
+  mergeListeningCheck,
+  mergeListeningRound,
   type ListeningCheck,
   type ListeningRound,
 } from '@/app/data/call-listening-game';
@@ -482,7 +487,7 @@ describe('P1725 PointListeningResult & chat preview parsing', () => {
     expect(screen.getByTestId('point-start-listening-round-pt1')).toHaveTextContent('Start a listening round');
   });
 
-  it('never leaks raw JSON in chat previews or summaries', () => {
+  it('never leaks raw JSON in chat previews or summaries and preserves monotonic merges + pending card up', () => {
     const body = JSON.stringify({
       round_id: 'r1',
       starter_id: 'u1',
@@ -519,5 +524,40 @@ describe('P1725 PointListeningResult & chat preview parsing', () => {
     } as unknown as ChatSummary;
     expect(listPreview(summary, 'u2').text).toBe('Elif started a listening round');
     expect(getParticipantCardSide(makeRound({ speakerCard: 'listener' }), 'u1')).toBe('listener');
+    // Starter card stays UP while pending; invitee stays down until accept
+    expect(getParticipantCardSide(makeRound({ status: 'pending', starterId: 'u1', partnerId: 'u2', speakerId: 'u1', listenerId: 'u2' }), 'u1')).toBe('speaker');
+    expect(getParticipantCardSide(makeRound({ status: 'pending', starterId: 'u1', partnerId: 'u2', speakerId: 'u1', listenerId: 'u2' }), 'u2')).toBeNull();
+    expect(asSystemKind('listening_round')).toBe('listening_round');
+  });
+
+  it('enforces monotonic merge on checks and rounds (delayed response cannot undo a reveal or end)', () => {
+    const revealed = makeCheck({ speakerAnswered: true, listenerAnswered: true, speakerRating: 8, listenerRating: 3, verifiedUnderstanding: 3, ratingGap: 5, revealedAt: '2026-12-01T10:02:00Z' });
+    const stalePreReveal = makeCheck({ speakerAnswered: true, listenerAnswered: false, revealedAt: null });
+    expect(mergeListeningCheck(revealed, stalePreReveal)).toBe(revealed);
+
+    const ended = makeRound({ status: 'ended', endedAt: '2026-12-01T10:05:00Z', endReason: 'ended' });
+    const staleActive = makeRound({ status: 'active', endedAt: null });
+    expect(mergeListeningRound(ended, staleActive)).toBe(ended);
+  });
+
+  it('ComprehensionRatingCard with hideSubmitUntilSelected hides Submit until a rating is picked', () => {
+    const onSelect = vi.fn();
+    render(<ComprehensionRatingCard question="How well?" onSelect={onSelect} hideSubmitUntilSelected submitLabel="Submit" />);
+    expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Rate 7' }));
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(onSelect).toHaveBeenCalledWith(7);
+  });
+
+  it('InCallOptInSheet recovers from opt-in failure and closes cleanly on Escape', async () => {
+    const onClose = vi.fn();
+    const onOptIn = vi.fn().mockRejectedValueOnce(new Error('network offline'));
+    render(<InCallOptInSheet open onClose={onClose} onOptIn={onOptIn} />);
+    fireEvent.click(screen.getByTestId('in-call-opt-in-confirm'));
+    expect(await screen.findByTestId('in-call-opt-in-error')).toHaveTextContent('network offline');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

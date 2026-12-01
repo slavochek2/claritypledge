@@ -4,7 +4,7 @@
  * point (AttachmentCard). A tap on a card's body closes the panel and reveals the message in the chat (scroll + highlight, ?m=); taps on the card's own
  * controls (position buttons, Details) keep their own meaning. Beside the chat from lg up; the whole screen below it, with Back.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useChat } from './chat-state';
 import { useChatPoints } from './use-chat-points';
 import { AttachmentCard } from './AttachmentCard';
@@ -12,9 +12,8 @@ import { InlineError, MessagesSkeleton } from './chat-kit';
 import { ThreadHeader } from './ThreadHeader';
 import { useChatNavigate } from './chat-hooks';
 import { chatPath } from './chat-view-model';
-import { getPointListeningSummaries, onListeningCheck, type PointListeningSummary } from '@/app/data/call-listening-game';
+import { usePointListeningSummariesLoader } from '@/app/hooks/use-point-listening-summaries';
 import { PointListeningSummariesContext, useListeningGameContext } from './call/ListeningGameContext';
-
 const CONTROL = 'button, a, input, textarea, select, [role="button"], [role="menuitem"]';
 
 export function PointsPanel({ conversationId, onClose, embedded = false }: { conversationId: string; onClose: () => void; embedded?: boolean }) {
@@ -26,29 +25,8 @@ export function PointsPanel({ conversationId, onClose, embedded = false }: { con
     () => [...loaded].sort((a, b) => (a.createdAt === b.createdAt ? b.messageId.localeCompare(a.messageId) : b.createdAt.localeCompare(a.createdAt))),
     [loaded],
   );
-  const pointIdsKey = useMemo(() => [...new Set(rows.map((r) => r.pointId))].sort().join(','), [rows]);
-  const [summariesByPoint, setSummariesByPoint] = useState<Record<string, PointListeningSummary[]>>({});
-  useEffect(() => {
-    if (!pointIdsKey) {
-      setSummariesByPoint({});
-      return;
-    }
-    const ids = pointIdsKey.split(',');
-    let alive = true;
-    const loadSummaries = () => {
-      void getPointListeningSummaries(conversationId, ids)
-        .then((res) => { if (alive) setSummariesByPoint(res); })
-        .catch(() => {});
-    };
-    loadSummaries();
-    const unsub = onListeningCheck((c) => {
-      if (c.conversationId === conversationId && c.revealedAt) loadSummaries();
-    });
-    return () => {
-      alive = false;
-      unsub();
-    };
-  }, [conversationId, pointIdsKey]);
+  const pointIds = useMemo(() => rows.map((r) => r.pointId), [rows]);
+  const summariesByPoint = usePointListeningSummariesLoader(conversationId, pointIds);
   const go = useChatNavigate();
   const openRoundThread = useMemo(
     () => (rootId: string) => {

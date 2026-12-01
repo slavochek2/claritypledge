@@ -82,21 +82,23 @@ function PointAttachmentBody({ point, compact, conversationId, messageId }: { po
   const isPrivate = point.visibility === 'private';
   const lgCtx = useListeningGameContext();
   const { summaries, onOpenRoundThread } = usePointListeningSummaries(point.id);
-  // noted from an effect, not render: a render may run twice or be discarded; the compact quote path notes it too (the menu on a quoted card leaves Forward out)
+  const [positionSaved, setPositionSaved] = useState(false);
   useEffect(() => {
     if (isPrivate) notePrivatePoint(point.id);
   }, [isPrivate, point.id]);
+  const hasPosition = Boolean(point.userPosition?.position || positionSaved);
   const canStartRound = Boolean(
     !compact &&
       lgCtx?.game?.enabled &&
       lgCtx.game.selfOptedIn &&
       !lgCtx.game.openRound &&
-      point.userPosition?.position &&
+      hasPosition &&
       lgCtx.startFromPoint,
   );
+  const handlePositionSaved = useCallback(() => setPositionSaved(true), []);
   const card = !isPrivate || compact
-    ? <FeedPointCard point={point} compact={compact} shareOnly />
-    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} />;
+    ? <FeedPointCard point={point} compact={compact} shareOnly onPositionSaved={handlePositionSaved} />
+    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} onPositionSaved={handlePositionSaved} />;
   if (compact) return card;
   return (
     <>

@@ -63,11 +63,21 @@ export function useCallListeningWiring({
     [listening, isDesktop, setChatOpen],
   );
 
-  const listeningCtxValue = useMemo(
-    () => ({ game: listening.enabled ? listening : null, openThreadInCall, startFromPoint: handleStartFromPoint }),
-    [listening, openThreadInCall, handleStartFromPoint],
-  );
+  const handlePublishedInCall = useCallback(() => {
+    setPanelTab('points');
+    setActiveThreadId(null);
+    setChatOpen(true);
+  }, [setChatOpen]);
 
+  const listeningCtxValue = useMemo(
+    () => ({
+      game: listening.enabled ? listening : null,
+      openThreadInCall,
+      startFromPoint: handleStartFromPoint,
+      onPublishedInCall: isEventCall ? handlePublishedInCall : undefined,
+    }),
+    [listening, openThreadInCall, handleStartFromPoint, isEventCall, handlePublishedInCall],
+  );
   const pinnedIds = useMemo(
     () => (listening.activeRound ? [listening.activeRound.speakerId, listening.activeRound.listenerId] : undefined),
     [listening.activeRound],

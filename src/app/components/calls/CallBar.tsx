@@ -16,9 +16,9 @@ import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/LiveSessionText';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import type { ChatSummary } from '@/app/data/chat-service';
+import { endMyOpenListeningRound } from '@/app/data/call-listening-game';
 import { screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
-
 // Green-700 keeps white text above 4.5:1. The buttons drop to a second line rather than squeeze the name on a narrow phone.
 const ROW = 'flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 bg-green-700 px-4 py-1 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
@@ -31,7 +31,11 @@ function Strip({ ctx, chats }: { ctx: CallContextValue; chats: readonly ChatSumm
   const ringing = model.mode === 'ringing' || model.mode === 'outcome';
   const muted = ringing ? direct.preMuted : call.muted;
   const toggleMute = ringing ? direct.togglePreMute : () => void call.toggleMute();
-  const end = ringing ? direct.closeOutgoing : () => void ctx.leave();
+  const leaveCall = () => {
+    if (model.chat?.kind === 'event') void endMyOpenListeningRound(model.conversationId);
+    void ctx.leave();
+  };
+  const end = ringing ? direct.closeOutgoing : leaveCall;
   const endLabel = ringing ? CALL_SCREEN_COPY.cancel : model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave;
   return (
     <div data-testid="call-bar">

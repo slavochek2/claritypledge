@@ -31,7 +31,7 @@ function makeTiles(count: number, speakingId?: string): CallTile[] {
     .slice(0, count)
     .map((id, idx) => ({
       identity: id,
-      name: FAKE_AUTHORS[id].name,
+      name: FAKE_AUTHORS[id]?.name ?? id,
       isLocal: idx === 0,
       isSpeaking: id === speakingId,
       micMuted: idx === 3,
@@ -43,21 +43,22 @@ function makeFakeCall(tiles: CallTile[]): UseCall {
   const noop = async () => {};
   return {
     status: 'in-call',
-    tiles,
+    failure: null,
     muted: false,
     cameraOn: false,
     cameraPending: false,
-    cameraError: null,
+    cameraError: false,
+    cameraSendFailed: false,
     micLost: false,
-    micAsking: false,
-    soundBlocked: false,
-    failure: null,
+    audioBlocked: false,
+    tiles,
     join: noop,
     leave: noop,
+    endedByServer: noop,
     toggleMute: noop,
     toggleCamera: noop,
-    askMicAgain: noop,
-    turnOnSound: noop,
+    reacquireMic: noop,
+    startAudio: noop,
   };
 }
 

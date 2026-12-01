@@ -14,8 +14,9 @@ export interface ListeningGameContextValue {
   openThreadInCall?: (rootId: string) => void;
   /** Open a point-linked listening round partner picker from a point card inside an active event call. */
   startFromPoint?: (pointId: string) => void;
+  /** Reveal a freshly published Clarify point inside the call panel without navigating/minimising the call. */
+  onPublishedInCall?: () => void;
 }
-
 export const ListeningGameContext = createContext<ListeningGameContextValue | null>(null);
 
 export function useListeningGameContext(): ListeningGameContextValue | null {

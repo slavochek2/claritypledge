@@ -1371,7 +1371,7 @@ migration history says it contains, are separate facts that have to be checked s
 |------|---------|
 | [supabase/schema.sql](../../supabase/schema.sql) | Base schema (profiles, witnesses) |
 | [supabase/migrations/20260204_stories_points_calibration.sql](../../supabase/migrations/20260204_stories_points_calibration.sql) | P117: Stories, Points, Calibration tables + triggers |
-
+| [supabase/migrations/20261201181407_p1725_listening_game.sql](../../supabase/migrations/20261201181407_p1725_listening_game.sql) (+ `20261201194028`, `20261201195226`, `20261201200936`) | P1725: Listening Game inside event calls (`call_listening_rounds`, `call_listening_checks`, `call_listening_sealed_ratings`; RLS honoring `chat_my_access().since`; 10 `lg_*` SECURITY DEFINER RPCs; lifecycle triggers on `chat_calls`, `chat_call_seen`, `event_room_members`, `chat_messages`) |
 **Migration workflow:** Create a `.sql` file in `supabase/migrations/` with a unique timestamp name, then run:
 ```bash
 ./scripts/migrate.sh

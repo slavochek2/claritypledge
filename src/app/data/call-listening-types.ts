@@ -1,6 +1,7 @@
 /**
  * @file call-listening-types.ts
- * @description P1725: pure types, row mappers, and chat-line parsers for the Listening Game inside event calls.
+ * @description P1725: pure types, row mappers, monotonic merge helpers, and chat-line parsers
+ * for the Listening Game inside event calls.
  */
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
@@ -10,7 +11,7 @@ export type ListeningRoundEndReason = 'ended' | 'declined' | 'cancelled' | 'left
 
 export interface ListeningRoundRow {
   id: string;
-  call_id: string;
+  call_id: string | null;
   conversation_id: string;
   event_id: string;
   thread_root_id: string | null;
@@ -39,7 +40,7 @@ export interface ListeningRoundRow {
 
 export interface ListeningRound {
   id: string;
-  callId: string;
+  callId: string | null;
   conversationId: string;
   eventId: string;
   threadRootId: string | null;
@@ -103,6 +104,7 @@ export interface ListeningCheck {
 }
 
 export interface ListeningRoundLinePayload {
+  v: 1;
   roundId: string;
   starterId: string;
   partnerId: string;
@@ -112,12 +114,12 @@ export interface ListeningRoundLinePayload {
 }
 
 export interface PointListeningSummary {
-  pointId: string;
   roundId: string;
   threadRootId: string | null;
+  pointId: string;
+  status: ListeningRoundStatus;
   speakerId: string;
   listenerId: string;
-  status: ListeningRoundStatus;
   checks: ListeningCheck[];
   lastVerified: ListeningCheck | null;
 }
@@ -134,14 +136,14 @@ export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
     partnerId: r.partner_id,
     speakerId: r.speaker_id,
     listenerId: r.listener_id,
-    speakerCard: r.speaker_card === 'listener' ? 'listener' : 'speaker',
-    listenerCard: r.listener_card === 'speaker' ? 'speaker' : 'listener',
+    speakerCard: r.speaker_card,
+    listenerCard: r.listener_card,
     status: r.status,
     declineReason: r.decline_reason,
-    paused: r.paused === true,
+    paused: Boolean(r.paused),
     pausedBy: r.paused_by,
     pausedAt: r.paused_at,
-    currentCheckIndex: r.current_check_index,
+    currentCheckIndex: r.current_check_index ?? 0,
     lastRingBy: r.last_ring_by,
     lastRingAt: r.last_ring_at,
     ringSeq: r.ring_seq ?? 0,
@@ -162,8 +164,8 @@ export function mapListeningCheckRow(c: ListeningCheckRow): ListeningCheck {
     askedBy: c.asked_by,
     speakerId: c.speaker_id,
     listenerId: c.listener_id,
-    speakerAnswered: c.speaker_answered === true,
-    listenerAnswered: c.listener_answered === true,
+    speakerAnswered: Boolean(c.speaker_answered),
+    listenerAnswered: Boolean(c.listener_answered),
     speakerRating: c.speaker_rating,
     listenerRating: c.listener_rating,
     verifiedUnderstanding: c.verified_understanding,
@@ -173,54 +175,114 @@ export function mapListeningCheckRow(c: ListeningCheckRow): ListeningCheck {
   };
 }
 
-/** Parse the JSON payload stored on chat_messages rows with system_kind = 'listening_round'. */
-export function parseListeningRoundLine(body: string | null | undefined): ListeningRoundLinePayload | null {
-  if (!body) return null;
-  try {
-    const raw = JSON.parse(body) as Record<string, unknown> | null;
-    if (!raw || typeof raw !== 'object') return null;
-    if (
-      typeof raw.round_id !== 'string' ||
-      typeof raw.starter_id !== 'string' ||
-      typeof raw.partner_id !== 'string' ||
-      typeof raw.speaker_id !== 'string' ||
-      typeof raw.listener_id !== 'string'
-    ) {
-      return null;
-    }
+const ROUND_STATUS_RANK: Record<ListeningRoundStatus, number> = {
+  pending: 0,
+  active: 1,
+  declined: 2,
+  cancelled: 2,
+  ended: 2,
+};
+
+/**
+ * Monotonic merge for a single ListeningRound: never lets an older HTTP snapshot or
+ * delayed response regress a terminal status, a higher check index, or a newer ringSeq.
+ */
+export function mergeListeningRound(prev: ListeningRound | undefined, incoming: ListeningRound): ListeningRound {
+  if (!prev) return incoming;
+  const prevRank = ROUND_STATUS_RANK[prev.status];
+  const nextRank = ROUND_STATUS_RANK[incoming.status];
+  if (prevRank > nextRank) return prev;
+  if (prevRank === nextRank && prev.currentCheckIndex > incoming.currentCheckIndex) return prev;
+  if (prevRank === nextRank && prev.ringSeq > incoming.ringSeq && prev.currentCheckIndex === incoming.currentCheckIndex) {
     return {
-      roundId: raw.round_id,
-      starterId: raw.starter_id,
-      partnerId: raw.partner_id,
-      speakerId: raw.speaker_id,
-      listenerId: raw.listener_id,
-      pointId: typeof raw.point_id === 'string' ? raw.point_id : null,
+      ...incoming,
+      ringSeq: prev.ringSeq,
+      lastRingBy: prev.lastRingBy,
+      lastRingAt: prev.lastRingAt,
     };
-  } catch {
-    return null;
   }
+  return incoming;
+}
+
+/**
+ * Monotonic merge for a single ListeningCheck: never lets a delayed pre-reveal RPC response
+ * overwrite a revealed check or regress answered flags back to false (Codex #7, Opus #9).
+ */
+export function mergeListeningCheck(prev: ListeningCheck | undefined, incoming: ListeningCheck): ListeningCheck {
+  if (!prev) return incoming;
+  if (prev.revealedAt !== null && incoming.revealedAt === null) return prev;
+  if (prev.revealedAt === null && incoming.revealedAt === null) {
+    return {
+      ...incoming,
+      speakerAnswered: prev.speakerAnswered || incoming.speakerAnswered,
+      listenerAnswered: prev.listenerAnswered || incoming.listenerAnswered,
+    };
+  }
+  return incoming;
+}
+
+export function upsertListeningRound(list: ListeningRound[], incoming: ListeningRound): ListeningRound[] {
+  const idx = list.findIndex((r) => r.id === incoming.id);
+  if (idx === -1) return [incoming, ...list];
+  const merged = mergeListeningRound(list[idx], incoming);
+  if (merged === list[idx]) return list;
+  return list.map((r, i) => (i === idx ? merged : r));
+}
+
+export function upsertListeningCheck(list: ListeningCheck[], incoming: ListeningCheck): ListeningCheck[] {
+  const idx = list.findIndex((c) => c.id === incoming.id || c.checkIndex === incoming.checkIndex);
+  if (idx === -1) return [...list, incoming].sort((a, b) => a.checkIndex - b.checkIndex);
+  const merged = mergeListeningCheck(list[idx], incoming);
+  if (merged === list[idx]) return list;
+  return list.map((c, i) => (i === idx ? merged : c)).sort((a, b) => a.checkIndex - b.checkIndex);
 }
 
 export function isListeningRoundSystemKind(k: string | null | undefined): boolean {
   return k === 'listening_round';
 }
 
+export function parseListeningRoundLine(body: string | null | undefined): ListeningRoundLinePayload | null {
+  if (!body) return null;
+  try {
+    const o = JSON.parse(body) as Record<string, unknown>;
+    if (!o || typeof o !== 'object') return null;
+    const str = (a: unknown, b: unknown) => (typeof a === 'string' ? a : typeof b === 'string' ? b : null);
+    const roundId = str(o.round_id, o.roundId);
+    const starterId = str(o.starter_id, o.starterId);
+    const partnerId = str(o.partner_id, o.partnerId);
+    if (!roundId || !starterId || !partnerId) return null;
+    const speakerId = str(o.speaker_id, o.speakerId) ?? starterId;
+    const listenerId = str(o.listener_id, o.listenerId) ?? partnerId;
+    const pointId = str(o.point_id, o.pointId);
+    return { v: 1, roundId, starterId, partnerId, speakerId, listenerId, pointId };
+  } catch {
+    return null;
+  }
+}
+
 export function listeningRoundPreviewText(
   body: string | null | undefined,
-  authorName?: string | null,
+  starterName?: string | null,
   partnerName?: string | null,
 ): string {
   const parsed = parseListeningRoundLine(body);
-  if (!parsed) return 'Listening round';
-  if (authorName && partnerName) return LISTENING_GAME_UI.mainChatLine(authorName, partnerName);
-  if (authorName) return `${authorName} started a listening round`;
-  return 'Listening round';
+  if (!parsed) return LISTENING_GAME_UI.roundThreadTitle;
+  const s = starterName?.trim() || 'Someone';
+  if (partnerName?.trim()) return LISTENING_GAME_UI.mainChatLine(s, partnerName.trim());
+  return `${s} started a listening round`;
 }
 
 export function getParticipantCardSide(round: ListeningRound | null, userId: string): CardSide | null {
-  if (!round || round.status !== 'active') return null;
-  if (round.speakerId === userId) return round.speakerCard;
-  if (round.listenerId === userId) return round.listenerCard;
+  if (!round) return null;
+  if (round.status === 'active') {
+    if (round.speakerId === userId) return round.speakerCard;
+    if (round.listenerId === userId) return round.listenerCard;
+    return null;
+  }
+  // Keep starter's chosen card UP while waiting for partner's decision (Solution 2; Codex #12, Opus #14).
+  if (round.status === 'pending' && round.starterId === userId) {
+    return round.speakerId === userId ? 'speaker' : 'listener';
+  }
   return null;
 }
 

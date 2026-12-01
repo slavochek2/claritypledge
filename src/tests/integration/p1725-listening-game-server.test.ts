@@ -148,8 +148,18 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
       position: 'agree',
     });
     if (posErr) throw posErr;
-  }, 60_000);
 
+    // Share the point in the event conversation so point-linked round start passes conversation check
+    const { error: msgErr } = await supabaseAdmin.from('chat_messages').insert({
+      conversation_id: conversationId,
+      author_id: speaker.user.id,
+      kind: 'message',
+      attachment_kind: 'point',
+      attachment_id: pointId,
+      body: 'Shared point for listening round test',
+    });
+    if (msgErr) throw msgErr;
+  }, 60_000);
   afterAll(async () => {
     if (pointId) await supabaseAdmin.from('points').delete().eq('id', pointId);
     if (callId) await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
@@ -293,7 +303,7 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
       p_check_index: 1,
       p_rating: 5,
     });
-    expect(badRate.error?.message).toMatch(/pair/i);
+    expect(badRate.error?.message).toMatch(/speaker or listener|pair/i);
 
     // Listener answers 3 -> atomic reveal!
     const { data: revealed1, error: rate2Err } = await listenerClient.rpc('lg_submit_rating', {
@@ -333,11 +343,10 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
     expect(flipped.listener_card).toBe('listener'); // partner's card untouched!
 
     const hostFlipRpc = await hostClient.rpc('lg_flip_card', { p_round_id: roundId });
-    expect(hostFlipRpc.error?.message).toMatch(/wearer/i);
+    expect(hostFlipRpc.error?.message).toMatch(/wearer|pair member/i);
 
     const watcherFlipRpc = await optedOutClient.rpc('lg_flip_card', { p_round_id: roundId });
-    expect(watcherFlipRpc.error?.message).toMatch(/wearer/i);
-
+    expect(watcherFlipRpc.error?.message).toMatch(/wearer|pair member/i);
     const hostDirectUpdate = await hostClient
       .from('call_listening_rounds')
       .update({ speaker_card: 'speaker' })
@@ -396,11 +405,107 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
     expect(endedRow.status).toBe('ended');
     expect(endedRow.ended_by).toBe(listener.user.id);
 
-    // Verify point-linked history persists after call ends
+    // Hardening checks:
+    // (a) Unauthorized caller refused by lg_end_round even on an ALREADY-ENDED terminal row
+    const badEndTerminal = await optedOutClient.rpc('lg_end_round', { p_round_id: roundId });
+    expect(badEndTerminal.error?.message).toMatch(/pair member or the host/i);
+
+    // (b) Sealed rating rows purged after atomic reveal
+    const { data: remainingSealed } = await supabaseAdmin
+      .from('call_listening_sealed_ratings')
+      .select('id, check_id')
+      .eq('check_id', (await supabaseAdmin.from('call_listening_checks').select('id').eq('round_id', roundId).eq('check_index', 1).single()).data?.id ?? '');
+    expect(remainingSealed ?? []).toHaveLength(0);
+
+    // (c) Root listening_round message cannot be edited, deleted, or forwarded
+    const editRoot = await speakerClient.rpc('edit_chat_message', { p_message: started.thread_root_id, p_body: 'tampered' });
+    expect(editRoot.error?.message).toMatch(/cannot be changed/i);
+    const delRoot = await speakerClient.rpc('delete_chat_message', { p_message: started.thread_root_id });
+    expect(delRoot.error?.message).toMatch(/cannot be changed/i);
+    const fwdRoot = await speakerClient.rpc('forward_chat_message', { p_source: started.thread_root_id, p_target_conversation: conversationId });
+    expect(fwdRoot.error?.message).toMatch(/cannot be forwarded/i);
+
+    // (d) lg_get_opted_in_users returns unified opt-in roster (including event_preparations)
+    const { data: optedInRows, error: optErr } = await hostClient.rpc('lg_get_opted_in_users', { p_event_id: eventId });
+    expect(optErr).toBeNull();
+    const optedInSet = new Set((optedInRows as { user_id: string }[]).map((r) => r.user_id));
+    expect(optedInSet.has(speaker.user.id)).toBe(true);
+    expect(optedInSet.has(listener.user.id)).toBe(true);
+    expect(optedInSet.has(optedOut.user.id)).toBe(false);
+
+    // (e) lg_cancel_round cancels pending round and soft-deletes root message; unshared point refused
+    const suffix = Date.now().toString(36);
+    const { data: foreignPt } = await supabaseAdmin
+      .from('points')
+      .insert({ statement: `Unshared foreign point ${suffix}`, first_validator_id: speaker.user.id })
+      .select('id')
+      .single();
+    if (foreignPt) {
+      await supabaseAdmin.from('point_positions').insert({ point_id: foreignPt.id, user_id: speaker.user.id, position: 'agree' });
+      const foreignStart = await speakerClient.rpc('lg_start_round', {
+        p_conversation_id: conversationId,
+        p_partner_id: listener.user.id,
+        p_starter_role: 'speaker',
+        p_point_id: foreignPt.id,
+      });
+      expect(foreignStart.error?.message).toMatch(/not shared in this event chat/i);
+      await supabaseAdmin.from('points').delete().eq('id', foreignPt.id);
+    }
+
+    const { data: pendingCancel, error: pcErr } = await speakerClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: listener.user.id,
+      p_starter_role: 'speaker',
+    });
+    expect(pcErr).toBeNull();
+    const { data: cancelledRow, error: cancelErr } = await speakerClient.rpc('lg_cancel_round', {
+      p_round_id: pendingCancel.id,
+    });
+    expect(cancelErr).toBeNull();
+    expect(cancelledRow.status).toBe('cancelled');
+
+    // (f) chat_call_seen.gone_at trigger ends active round automatically when pair member leaves
+    const { data: leaveRound } = await speakerClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: listener.user.id,
+      p_starter_role: 'speaker',
+    });
+    await listenerClient.rpc('lg_accept_round', { p_round_id: leaveRound.id });
+    const nowIso = new Date().toISOString();
+    const { data: seenRow } = await supabaseAdmin
+      .from('chat_call_seen')
+      .insert({ call_id: callId, sid: `PA_${suffix}_spk`, user_id: speaker.user.id, joined_at: nowIso, last_seen: nowIso })
+      .select('call_id, sid')
+      .single();
+    expect(seenRow).not.toBeNull();
+    await supabaseAdmin
+      .from('chat_call_seen')
+      .update({ gone_at: new Date().toISOString() })
+      .eq('call_id', callId)
+      .eq('sid', `PA_${suffix}_spk`);
+    const { data: afterLeaveRound } = await supabaseAdmin
+      .from('call_listening_rounds')
+      .select('status, end_reason')
+      .eq('id', leaveRound.id)
+      .single();
+    expect(afterLeaveRound?.status).toBe('ended');
+    expect(afterLeaveRound?.end_reason).toBe('left');
+
+    // (g) Verify point-linked history persists even AFTER chat_calls row is deleted (35-day sweep, ON DELETE SET NULL)
     await supabaseAdmin
       .from('chat_calls')
       .update({ ended_at: new Date().toISOString(), end_reason: 'empty' })
       .eq('id', callId);
+    await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
+    callId = '';
+
+    const { data: persistedRound } = await hostClient
+      .from('call_listening_rounds')
+      .select('id, call_id, status')
+      .eq('id', roundId)
+      .single();
+    expect(persistedRound?.id).toBe(roundId);
+    expect(persistedRound?.call_id).toBeNull();
 
     const { data: persistedChecks } = await hostClient
       .from('call_listening_checks')

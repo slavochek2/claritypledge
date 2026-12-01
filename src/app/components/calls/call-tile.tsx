@@ -36,13 +36,13 @@ interface CallTileViewProps {
   listening?: CallTileListeningProps;
 }
 
-function TileRingButton({ name, isRinging, onRing }: { name: string; isRinging: boolean; onRing?: () => void }) {
+function TileRingButton({ isRinging, onRing }: { name?: string; isRinging: boolean; onRing?: () => void }) {
   return (
     <button
       type="button"
       data-testid="tile-ring-button"
-      aria-label={LISTENING_GAME_UI.ringLabel(name)}
-      title={LISTENING_GAME_UI.ring}
+      aria-label={LISTENING_GAME_UI.ringBellAction}
+      title={LISTENING_GAME_UI.ringBellAction}
       onClick={(e) => {
         e.stopPropagation();
         onRing?.();

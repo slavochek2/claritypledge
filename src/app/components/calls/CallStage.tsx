@@ -92,8 +92,8 @@ function resolveTileCardSide(
   isSelf: boolean,
   hasCard: boolean,
 ) {
-  const activeSide = getParticipantCardSide(listening.activeRound, identity);
-  if (activeSide) return activeSide;
+  const roundSide = getParticipantCardSide(listening.openRound, identity);
+  if (roundSide) return roundSide;
   return isSelf && hasCard ? listening.draftRole : null;
 }
 

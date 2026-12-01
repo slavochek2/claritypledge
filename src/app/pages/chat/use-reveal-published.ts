@@ -10,15 +10,21 @@ import { useChatNavigate } from './chat-hooks';
 import { ChatContext } from './chat-state';
 import { chatPath } from './chat-view-model';
 import { notePublishedCard } from './published-cards';
+import { useListeningGameContext } from './call/ListeningGameContext';
 
 export function useRevealPublished(): (result: PublishResult) => void {
   const goTo = useChatNavigate();
   const resync = useContext(ChatContext)?.resync;
+  const onPublishedInCall = useListeningGameContext()?.onPublishedInCall;
   return useCallback((r: PublishResult) => {
     if (r.status === 'refused') return;
-    // only a card made by this publish is waited for: an 'already' card existed before and may lie anywhere in the history, so it is paged for as usual
     if (r.status === 'published') notePublishedCard(r.messageId);
+    if (onPublishedInCall) {
+      onPublishedInCall();
+      resync?.();
+      return;
+    }
     goTo(chatPath(r.conversationId, { rootId: r.threadRootId ?? undefined, messageId: r.messageId }), 'redirect');
     resync?.();
-  }, [goTo, resync]);
+  }, [goTo, resync, onPublishedInCall]);
 }

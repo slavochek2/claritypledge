@@ -1,18 +1,18 @@
 /**
  * @file use-listening-roster.ts
- * @description P1725: event host lookup, live event_room_members opt-in roster subscription,
- * and in-call opt-in mutation (split out of use-listening-game.ts for file/function size limits).
+ * @description P1725: event host lookup, unified opt-in roster (reading BOTH event_room_members
+ * and event_preparations via lg_get_opted_in_users), filtered Realtime updates with ZERO polling,
+ * strict visibility-state gating (metered-services rule 3), and in-call opt-in mutation.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   getMyRoomStatus,
   joinEventRoom,
   setRoomOptIn,
   setRoomRating,
-  subscribeToRoomRoster,
-  type EventRoomMember,
 } from '@/app/data/event-room-service';
+import { getEventOptedInUserIds } from '@/app/data/call-listening-game';
 
 export interface ListeningRosterState {
   hostId: string | null;
@@ -24,6 +24,8 @@ export interface ListeningRosterState {
   optInFromCall: (comprehensionRating?: number | null) => Promise<boolean>;
 }
 
+const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 export function useListeningRoster(
   enabled: boolean,
   eventId: string | null,
@@ -31,62 +33,89 @@ export function useListeningRoster(
   userName: string,
 ): ListeningRosterState {
   const [hostId, setHostId] = useState<string | null>(null);
-  const [roster, setRoster] = useState<EventRoomMember[]>([]);
+  const [optedInIds, setOptedInIds] = useState<Set<string>>(() => new Set());
   const [rosterLoaded, setRosterLoaded] = useState(false);
-  const [selfMemberId, setSelfMemberId] = useState<string | null>(null);
+  const [selfRoomMemberId, setSelfRoomMemberId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!enabled || !eventId || !userId) {
       setHostId(null);
-      setRoster([]);
+      setOptedInIds(new Set());
       setRosterLoaded(false);
-      setSelfMemberId(null);
+      setSelfRoomMemberId(null);
       return;
     }
+
     let alive = true;
-    void supabase
-      .from('events')
-      .select('host_id')
-      .eq('id', eventId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (alive && data && typeof data.host_id === 'string') setHostId(data.host_id);
-      });
+    let staleWhileHidden = false;
+    let inFlight = false;
+    let dirty = false;
 
-    void getMyRoomStatus(eventId)
-      .then((existing) => (existing ? existing : joinEventRoom(eventId, userName || 'Participant')))
-      .then((member) => {
-        if (!alive || !member) return;
-        setSelfMemberId(member.id);
-        setRoster((prev) => (prev.some((m) => m.id === member.id) ? prev : [...prev, member]));
-        setRosterLoaded(true);
-      })
-      .catch((err) => {
-        console.error('[listening-game] ensure room member failed:', err);
-        if (alive) setRosterLoaded(true);
-      });
-
-    const unsubRoster = subscribeToRoomRoster(eventId, (members) => {
+    const loadRoster = async () => {
       if (!alive) return;
-      setRoster(members);
-      setRosterLoaded(true);
-      const mine = members.find((m) => m.profileId === userId);
-      if (mine) setSelfMemberId(mine.id);
-    });
+      if (inFlight) { dirty = true; return; }
+      if (isHidden()) { staleWhileHidden = true; return; }
+      inFlight = true;
+      try {
+        do {
+          dirty = false;
+          if (isHidden()) { staleWhileHidden = true; return; }
+          staleWhileHidden = false;
+          const [ids, myStatus] = await Promise.all([
+            getEventOptedInUserIds(eventId),
+            getMyRoomStatus(eventId).catch(() => null),
+          ]);
+          if (!alive) return;
+          setOptedInIds(ids);
+          if (myStatus?.id) setSelfRoomMemberId(myStatus.id);
+          setRosterLoaded(true);
+        } while (dirty && alive);
+      } catch (err) {
+        console.error('[listening-roster] load failed:', err);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    // Fetch event host_id once (visibility-guarded)
+    const loadHost = () => {
+      if (!alive || isHidden()) return;
+      supabase
+        .from('events')
+        .select('host_id')
+        .eq('id', eventId)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (alive && data && typeof data.host_id === 'string') setHostId(data.host_id);
+        });
+    };
+
+    loadHost();
+    void loadRoster();
+
+    // Event-driven Realtime updates only (ZERO periodic polling — metered-services rule 2 & 3)
+    const channel = supabase
+      .channel(`lg_optin:${eventId}:${Math.random().toString(36).slice(2)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'event_room_members', filter: `event_id=eq.${eventId}` },
+        () => { void loadRoster(); },
+      )
+      .subscribe();
+
+    const onVisibility = () => {
+      if (isHidden()) return;
+      if (staleWhileHidden) void loadRoster();
+      if (!hostId) loadHost();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       alive = false;
-      unsubRoster();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+      void supabase.removeChannel(channel);
     };
-  }, [enabled, eventId, userId, userName]);
-
-  const optedInIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const m of roster) {
-      if (m.profileId && m.optedIn === true) set.add(m.profileId);
-    }
-    return set;
-  }, [roster]);
+  }, [enabled, eventId, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selfOptedIn = Boolean(userId && optedInIds.has(userId));
   const isHost = Boolean(userId && hostId && userId === hostId);
@@ -94,36 +123,24 @@ export function useListeningRoster(
   const optInFromCall = useCallback(
     async (comprehensionRating: number | null = null): Promise<boolean> => {
       if (!eventId || !userId) return false;
-      let memberId = selfMemberId;
+      let memberId = selfRoomMemberId;
       if (!memberId) {
         const joined = await joinEventRoom(eventId, userName || 'Participant');
         memberId = joined.id;
-        setSelfMemberId(memberId);
+        setSelfRoomMemberId(memberId);
       }
-      const resolvedId = memberId;
-      await setRoomOptIn(resolvedId, true, null);
+      await setRoomOptIn(memberId, true, comprehensionRating);
       if (comprehensionRating !== null) {
-        await setRoomRating(resolvedId, true, comprehensionRating);
+        await setRoomRating(memberId, true, comprehensionRating);
       }
-      setRoster((prev) => {
-        const found = prev.some((m) => m.id === resolvedId);
-        if (found) return prev.map((m) => (m.id === resolvedId ? { ...m, optedIn: true } : m));
-        return [
-          ...prev,
-          {
-            id: resolvedId,
-            eventId,
-            profileId: userId,
-            displayName: userName || 'Participant',
-            optedIn: true,
-            comprehensionRating,
-            joinedAt: new Date().toISOString(),
-          },
-        ];
+      setOptedInIds((prev) => {
+        const next = new Set(prev);
+        next.add(userId);
+        return next;
       });
       return true;
     },
-    [eventId, userId, userName, selfMemberId],
+    [eventId, userId, userName, selfRoomMemberId],
   );
 
   return {
@@ -132,7 +149,7 @@ export function useListeningRoster(
     optedInIds,
     selfOptedIn,
     rosterLoaded,
-    selfRoomMemberId: selfMemberId,
+    selfRoomMemberId,
     optInFromCall,
   };
 }

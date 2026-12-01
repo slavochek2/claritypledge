@@ -1,11 +1,11 @@
 /**
  * @file use-listening-game.ts
  * @description P1725: reactive state + actions for the Listening Game inside an event call.
- * Rides on the existing chat Realtime channel (zero extra channels) and useListeningRoster.
+ * Rides on the existing chat Realtime channel (zero extra channels), uses monotonic merges
+ * (so delayed HTTP responses never overwrite newer reveals/ends), and gates reads on visibility.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { onChatResync } from '@/app/data/chat-calls';
 import {
   acceptListeningRound,
   askAgainListeningRound,
@@ -15,21 +15,27 @@ import {
   flipListeningCard,
   getConversationListeningState,
   isInRoundPair,
+  mergeListeningCheck,
+  mergeListeningRound,
   onListeningCheck,
   onListeningRound,
   ringListeningBell,
-  setListeningRoundPaused,
+  setListeningPaused,
   startListeningRound,
   submitListeningRating,
+  upsertListeningCheck,
+  upsertListeningRound,
   type CardSide,
   type ListeningCheck,
   type ListeningRound,
 } from '@/app/data/call-listening-game';
-import { playListeningBell, primeListeningBell } from '@/lib/calls/listening-bell';
+import { onChatResync } from '@/app/data/chat-calls';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { playListeningBell, primeListeningBell } from '@/lib/calls/listening-bell';
 import { useListeningRoster } from './use-listening-roster';
 
 const RING_HIGHLIGHT_MS = 3000;
+const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 export interface UseListeningGameInput {
   conversationId: string | null;
@@ -70,27 +76,40 @@ export interface ListeningGameState {
   ring: () => Promise<void>;
   submitRating: (roundId: string, checkIndex: number, rating: number) => Promise<void>;
   askAgain: (roundId: string) => Promise<void>;
-  endRound: (roundId: string, reason?: 'ended' | 'left') => Promise<void>;
+  endRound: (roundId: string) => Promise<void>;
   endOnLeave: () => Promise<void>;
   optInFromCall: (comprehensionRating?: number | null) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
-function upsertRound(list: ListeningRound[], incoming: ListeningRound): ListeningRound[] {
-  const idx = list.findIndex((r) => r.id === incoming.id);
-  if (idx === -1) return [incoming, ...list];
-  const next = list.slice();
-  next[idx] = incoming;
+function upsertCheckInMap(map: Map<string, ListeningCheck[]>, incoming: ListeningCheck): Map<string, ListeningCheck[]> {
+  const next = new Map(map);
+  const existing = next.get(incoming.roundId) ?? [];
+  const updated = upsertListeningCheck(existing, incoming);
+  if (updated === existing) return map;
+  next.set(incoming.roundId, updated);
   return next;
 }
 
-function upsertCheck(map: Map<string, ListeningCheck[]>, incoming: ListeningCheck): Map<string, ListeningCheck[]> {
-  const next = new Map(map);
-  const existing = next.get(incoming.roundId) ?? [];
-  const idx = existing.findIndex((c) => c.id === incoming.id || c.checkIndex === incoming.checkIndex);
-  const updated = idx === -1 ? [...existing, incoming] : existing.map((c, i) => (i === idx ? incoming : c));
-  updated.sort((a, b) => a.checkIndex - b.checkIndex);
-  next.set(incoming.roundId, updated);
+function mergeRoundSnapshot(prev: ListeningRound[], fetched: ListeningRound[]): ListeningRound[] {
+  const byId = new Map<string, ListeningRound>();
+  for (const r of prev) byId.set(r.id, r);
+  for (const r of fetched) byId.set(r.id, mergeListeningRound(byId.get(r.id), r));
+  return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function mergeCheckSnapshot(
+  prev: Map<string, ListeningCheck[]>,
+  fetched: Map<string, ListeningCheck[]>,
+): Map<string, ListeningCheck[]> {
+  const next = new Map(prev);
+  for (const [roundId, fetchedChecks] of fetched.entries()) {
+    const existing = next.get(roundId) ?? [];
+    const byIdx = new Map<number, ListeningCheck>();
+    for (const c of existing) byIdx.set(c.checkIndex, c);
+    for (const c of fetchedChecks) byIdx.set(c.checkIndex, mergeListeningCheck(byIdx.get(c.checkIndex), c));
+    next.set(roundId, [...byIdx.values()].sort((a, b) => a.checkIndex - b.checkIndex));
+  }
   return next;
 }
 
@@ -160,31 +179,25 @@ export function useListeningGame({
     if (round.ringSeq <= lastSeq || !round.lastRingBy) return;
     seenRingSeq.current.set(round.id, round.ringSeq);
     setRingingUserId(round.lastRingBy);
-    clearTimeout(ringTimer.current ?? undefined);
+    if (ringTimer.current) clearTimeout(ringTimer.current);
     ringTimer.current = setTimeout(() => setRingingUserId(null), RING_HIGHLIGHT_MS);
     if (round.status === 'active' && isInRoundPair(round, uid)) playListeningBell();
   }, []);
 
   const loadState = useCallback(async () => {
-    if (!conversationId) return;
+    if (!enabled || !conversationId || isHidden()) return;
     try {
-      const { rounds: loadedRounds, checks: loadedChecks } = await getConversationListeningState(conversationId);
-      setRounds(loadedRounds);
-      const nextChecks = new Map<string, ListeningCheck[]>();
-      for (const c of loadedChecks) {
-        const arr = nextChecks.get(c.roundId) ?? [];
-        arr.push(c);
-        nextChecks.set(c.roundId, arr);
-      }
-      for (const r of loadedRounds) {
+      const state = await getConversationListeningState(conversationId);
+      for (const r of state.rounds) {
         if (!seenRingSeq.current.has(r.id)) seenRingSeq.current.set(r.id, r.ringSeq);
         if (!prevRoundStatus.current.has(r.id)) prevRoundStatus.current.set(r.id, r.status);
       }
-      setChecksByRound(nextChecks);
+      setRounds((prev) => mergeRoundSnapshot(prev, state.rounds));
+      setChecksByRound((prev) => mergeCheckSnapshot(prev, state.checksByRound));
     } catch (err) {
-      console.error('[listening-game] load state failed:', err);
+      console.error('[listening-game] loadState failed:', err);
     }
-  }, [conversationId]);
+  }, [enabled, conversationId]);
 
   useEffect(() => {
     if (!enabled || !conversationId || !userId) {
@@ -197,7 +210,13 @@ export function useListeningGame({
       return;
     }
 
-    void loadState();
+    let staleWhileHidden = false;
+    const refreshIfVisible = () => {
+      if (isHidden()) { staleWhileHidden = true; return; }
+      staleWhileHidden = false;
+      void loadState();
+    };
+    refreshIfVisible();
 
     const clearDraft = () => {
       setDraftRole(null);
@@ -206,27 +225,30 @@ export function useListeningGame({
 
     const unsubRound = onListeningRound((incoming) => {
       if (incoming.conversationId !== conversationId) return;
-      setRounds((prev) => upsertRound(prev, incoming));
-      triggerRingFeedback(incoming, userId);
       const prevStatus = prevRoundStatus.current.get(incoming.id);
       prevRoundStatus.current.set(incoming.id, incoming.status);
+      setRounds((prev) => upsertListeningRound(prev, incoming));
+      triggerRingFeedback(incoming, userId);
       notifyRoundStatusChange(incoming, prevStatus, userId, authorNamesRef.current, onOpenThreadRef.current, clearDraft);
     });
 
     const unsubCheck = onListeningCheck((incoming) => {
       if (incoming.conversationId !== conversationId) return;
-      setChecksByRound((prev) => upsertCheck(prev, incoming));
+      setChecksByRound((prev) => upsertCheckInMap(prev, incoming));
     });
 
-    const unsubResync = onChatResync(() => {
-      if (document.visibilityState === 'visible') void loadState();
-    });
+    const unsubResync = onChatResync(refreshIfVisible);
+    const onVisibility = () => {
+      if (!isHidden() && staleWhileHidden) refreshIfVisible();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       unsubRound();
       unsubCheck();
       unsubResync();
-      clearTimeout(ringTimer.current ?? undefined);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+      if (ringTimer.current) clearTimeout(ringTimer.current);
     };
   }, [enabled, conversationId, userId, loadState, triggerRingFeedback]);
 
@@ -234,15 +256,19 @@ export function useListeningGame({
     () => rounds.find((r) => r.status === 'pending' || r.status === 'active') ?? null,
     [rounds],
   );
-  const activeRound = openRound?.status === 'active' ? openRound : null;
+  const activeRound = useMemo(
+    () => (openRound?.status === 'active' ? openRound : null),
+    [openRound],
+  );
 
-  const runAction = useCallback(async (key: string, fn: () => Promise<void>) => {
+  const runAction = useCallback(async <T,>(key: string, fn: () => Promise<T>): Promise<T | null> => {
     setBusyAction(key);
     try {
-      await fn();
+      return await fn();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Action failed';
-      if (!msg.includes('ring cooldown')) toast.error(msg.replace(/^listening_game:\s*/i, ''));
+      const msg = err instanceof Error ? err.message : 'Could not complete action';
+      toast.error(msg.replace(/^listening_game:\s*/i, ''));
+      return null;
     } finally {
       setBusyAction(null);
     }
@@ -251,7 +277,7 @@ export function useListeningGame({
   const tapOwnCardDown = useCallback(() => {
     if (!roster.selfOptedIn || openRound) return;
     primeListeningBell();
-    setDraftRole((prev) => (prev === null ? 'speaker' : prev === 'speaker' ? 'listener' : 'speaker'));
+    setDraftRole((prev) => (prev === 'speaker' ? 'listener' : 'speaker'));
   }, [roster.selfOptedIn, openRound]);
 
   const cancelDraft = useCallback(() => {
@@ -271,30 +297,32 @@ export function useListeningGame({
 
   const pickPartner = useCallback(
     async (partnerId: string) => {
-      if (!conversationId || !draftRole || openRound) return;
-      if (!roster.optedInIds.has(partnerId) || partnerId === userId) return;
+      if (!conversationId || !draftRole) return;
       primeListeningBell();
-      await runAction('start', async () => {
-        const created = await startListeningRound(conversationId, partnerId, draftRole, pendingPointId);
-        setRounds((prev) => upsertRound(prev, created));
+      const created = await runAction('start', () =>
+        startListeningRound({ conversationId, partnerId, starterRole: draftRole, pointId: pendingPointId }),
+      );
+      if (created) {
         prevRoundStatus.current.set(created.id, created.status);
+        setRounds((prev) => upsertListeningRound(prev, created));
         setDraftRole(null);
         setPendingPointId(null);
         if (created.threadRootId) onOpenThreadRef.current?.(created.threadRootId);
-      });
+      }
     },
-    [conversationId, draftRole, openRound, roster.optedInIds, userId, pendingPointId, runAction],
+    [conversationId, draftRole, pendingPointId, runAction],
   );
 
   const accept = useCallback(
     async (roundId: string) => {
       primeListeningBell();
-      await runAction('accept', async () => {
-        const { round, check } = await acceptListeningRound(roundId);
-        setRounds((prev) => upsertRound(prev, round));
-        setChecksByRound((prev) => upsertCheck(prev, check));
-        prevRoundStatus.current.set(round.id, round.status);
-      });
+      const res = await runAction('accept', () => acceptListeningRound(roundId));
+      if (res) {
+        prevRoundStatus.current.set(res.round.id, res.round.status);
+        setRounds((prev) => upsertListeningRound(prev, res.round));
+        setChecksByRound((prev) => upsertCheckInMap(prev, res.check));
+        if (res.round.threadRootId) onOpenThreadRef.current?.(res.round.threadRootId);
+      }
     },
     [runAction],
   );
@@ -306,99 +334,97 @@ export function useListeningGame({
         toast.error('Please enter a brief reason to decline.');
         return;
       }
-      await runAction('decline', async () => {
-        const updated = await declineListeningRound(roundId, trimmed);
-        setRounds((prev) => upsertRound(prev, updated));
+      const updated = await runAction('decline', () => declineListeningRound(roundId, trimmed));
+      if (updated) {
         prevRoundStatus.current.set(updated.id, updated.status);
-      });
+        setRounds((prev) => upsertListeningRound(prev, updated));
+      }
     },
     [runAction],
   );
 
   const cancelPending = useCallback(
     async (roundId: string) => {
-      await runAction('cancel', async () => {
-        const updated = await cancelListeningRound(roundId);
-        setRounds((prev) => upsertRound(prev, updated));
+      const updated = await runAction('cancel', () => cancelListeningRound(roundId));
+      if (updated) {
         prevRoundStatus.current.set(updated.id, updated.status);
+        setRounds((prev) => upsertListeningRound(prev, updated));
         toast(LISTENING_GAME_UI.cancelledNotice);
-      });
+      }
     },
     [runAction],
   );
 
   const flipOwnCard = useCallback(async () => {
     if (!activeRound) return;
-    primeListeningBell();
-    await runAction('flip', async () => {
-      const updated = await flipListeningCard(activeRound.id);
-      setRounds((prev) => upsertRound(prev, updated));
-    });
+    const updated = await runAction('flip', () => flipListeningCard(activeRound.id));
+    if (updated) setRounds((prev) => upsertListeningRound(prev, updated));
   }, [activeRound, runAction]);
 
   const togglePause = useCallback(async () => {
     if (!activeRound) return;
-    await runAction('pause', async () => {
-      const updated = await setListeningRoundPaused(activeRound.id, !activeRound.paused);
-      setRounds((prev) => upsertRound(prev, updated));
-    });
+    const updated = await runAction('pause', () => setListeningPaused(activeRound.id, !activeRound.paused));
+    if (updated) setRounds((prev) => upsertListeningRound(prev, updated));
   }, [activeRound, runAction]);
 
   const ring = useCallback(async () => {
     if (!activeRound || !userId) return;
     primeListeningBell();
-    await runAction('ring', async () => {
-      const updated = await ringListeningBell(activeRound.id);
-      setRounds((prev) => upsertRound(prev, updated));
+    const updated = await runAction('ring', () => ringListeningBell(activeRound.id));
+    if (updated) {
+      setRounds((prev) => upsertListeningRound(prev, updated));
       triggerRingFeedback(updated, userId);
-    });
+    }
   }, [activeRound, userId, runAction, triggerRingFeedback]);
 
   const submitRating = useCallback(
     async (roundId: string, checkIndex: number, rating: number) => {
-      await runAction(`rate:${checkIndex}`, async () => {
-        const updated = await submitListeningRating(roundId, checkIndex, rating);
-        setChecksByRound((prev) => upsertCheck(prev, updated));
-      });
+      const updated = await runAction(`rate:${checkIndex}`, () => submitListeningRating(roundId, checkIndex, rating));
+      if (updated) setChecksByRound((prev) => upsertCheckInMap(prev, updated));
     },
     [runAction],
   );
 
   const askAgain = useCallback(
     async (roundId: string) => {
-      await runAction('ask-again', async () => {
-        const { round, check } = await askAgainListeningRound(roundId);
-        setRounds((prev) => upsertRound(prev, round));
-        setChecksByRound((prev) => upsertCheck(prev, check));
-      });
+      const res = await runAction('ask-again', () => askAgainListeningRound(roundId));
+      if (res) {
+        setRounds((prev) => upsertListeningRound(prev, res.round));
+        setChecksByRound((prev) => upsertCheckInMap(prev, res.check));
+      }
     },
     [runAction],
   );
 
   const endRound = useCallback(
-    async (roundId: string, reason: 'ended' | 'left' = 'ended') => {
-      await runAction('end', async () => {
-        const updated = await endListeningRound(roundId, reason);
-        setRounds((prev) => upsertRound(prev, updated));
+    async (roundId: string) => {
+      const updated = await runAction('end', () => endListeningRound(roundId, 'ended'));
+      if (updated) {
         prevRoundStatus.current.set(updated.id, updated.status);
-      });
+        setRounds((prev) => upsertListeningRound(prev, updated));
+      }
     },
     [runAction],
   );
 
   const endOnLeave = useCallback(async () => {
-    if (!openRound || !isInRoundPair(openRound, userId)) return;
+    if (!openRound || !userId || !isInRoundPair(openRound, userId)) return;
     try {
       await endListeningRound(openRound.id, 'left');
     } catch {
-      // ignore if already ended
+      // Non-blocking on leave; server chat_call_seen trigger also enforces cleanup.
     }
   }, [openRound, userId]);
 
   return {
     enabled,
     eventId,
-    ...roster,
+    hostId: roster.hostId,
+    isHost: roster.isHost,
+    optedInIds: roster.optedInIds,
+    selfOptedIn: roster.selfOptedIn,
+    rosterLoaded: roster.rosterLoaded,
+    selfRoomMemberId: roster.selfRoomMemberId,
     openRound,
     activeRound,
     rounds,
@@ -421,6 +447,7 @@ export function useListeningGame({
     askAgain,
     endRound,
     endOnLeave,
+    optInFromCall: roster.optInFromCall,
     refresh: loadState,
   };
 }

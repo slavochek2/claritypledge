@@ -25,6 +25,7 @@ export const LISTENING_GAME_UI = {
   gamePaused: 'Paused', // [copy]
   gamePausedBand: 'Game paused', // [copy]
   ring: 'Ring', // [copy]
+  ringBellAction: 'Ring the bell', // [copy]
   ringLabel: (name: string) => `Ring bell from ${who(name)}`, // [copy]
   ringingNotice: 'Bell rung', // [copy]
   startRound: 'Start a listening round', // [copy]

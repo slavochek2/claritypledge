@@ -207,7 +207,7 @@ function ThreadPanelShell({
   rootId: string;
   highlightId: string | null;
   panelClass: string;
-  scrollerClassName: string;
+  scrollerClassName?: string;
   asClarify: boolean;
   close: () => void;
   onBackToChat?: () => void;
@@ -215,7 +215,7 @@ function ThreadPanelShell({
   fill: boolean;
   headerTitle?: React.ReactNode;
   conv: ReturnType<typeof useConversationMessages>;
-  actions: ReturnType<typeof useMessageActions>;
+  actions: ReturnType<typeof useMessageActions>['actions'];
   viewerId: string;
   authors: ReturnType<typeof useChat>['authors'];
   canvasRoot: boolean;

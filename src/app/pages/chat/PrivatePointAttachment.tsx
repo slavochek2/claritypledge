@@ -43,7 +43,7 @@ function useOtherOwner(pointId: string, conversationId: string | undefined): Fee
   return owner;
 }
 
-export function PrivatePointAttachment({ point, conversationId, messageId }: { point: PointWithUserPosition; conversationId?: string; messageId?: string }) {
+export function PrivatePointAttachment({ point, conversationId, messageId, onPositionSaved }: { point: PointWithUserPosition; conversationId?: string; messageId?: string; onPositionSaved?: () => void }) {
   const owner = useOtherOwner(point.id, conversationId);
   // Reading the stories on this card needs only a signed-in viewer of the card (messageId); WRITING one needs a verified account, as the database requires. The card offers
   // "Add a story" only once the viewer has a position (unverified accounts cannot take one), and only when it is handed onAddStory here.
@@ -58,6 +58,7 @@ export function PrivatePointAttachment({ point, conversationId, messageId }: { p
         point={point}
         owner={owner ?? undefined}
         linkedStories={canRead ? stories : undefined}
+        onPositionSaved={onPositionSaved}
         onAddStory={canAdd && stories ? () => setDialog({ pointId: point.id, position: point.userPosition?.position ?? undefined }) : undefined}
       />
       {/* a failed read: neither a story row nor "Add a story" (the card gets no linkedStories), and a way to read again. Copy: the chat's existing load-failure line. */}
