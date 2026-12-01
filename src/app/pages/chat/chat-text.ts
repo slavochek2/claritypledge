@@ -5,6 +5,7 @@
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import { CALL_LINE_COPY } from './call/call-line-copy';
 import { isCallSystemKind } from './call/call-line';
+import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
 
 /** A message that carries an attachment of a kind not known here (a quote's summary; P1631: a card in a Clarify's copy of a thread). */
 export const ATTACHMENT_LABEL = 'An attachment';
@@ -14,6 +15,7 @@ export function messageSummary(m: Pick<ChatMessage, 'body' | 'isDeleted' | 'atta
   if (m.isDeleted) return 'Message deleted';
   // A call line's body is JSON: never shown raw (it cannot be quoted or forwarded, this is the backstop).
   if (isCallSystemKind(m.systemKind)) return CALL_LINE_COPY.neutral;
+  if (isListeningRoundSystemKind(m.systemKind)) return 'Listening round';
   if (m.body) return m.body;
   if (m.audio) return 'Voice message';
   if (m.attachmentKind) return { point: 'A point', story: 'A story', letter: 'A letter', canvas: 'A canvas', canvas_version: 'A canvas' }[m.attachmentKind] ?? ATTACHMENT_LABEL;

@@ -34,12 +34,19 @@ function subscribeAsks(l: () => void): () => void {
  *  call minimised, or over a page that is not a chats page, the chat's page opens as before. Read once at the press. */
 export function useClarifyKeepsCall(): { current: boolean } {
   const call = useRoomCall();
+  const chat = useContext(ChatContext);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const { pathname } = useLocation();
   const keeps = useRef(false);
-  // Only over the chats pages, which show ?clarify= themselves: over any other page the Mirror would be nowhere once the
-  // call is minimised (review round 2: Gemini 4, Opus 1), so those still open the chat's page.
-  keeps.current = !!call?.screenOpen && isDesktop && (pathname === HOME || pathname.startsWith(`${HOME}/`));
+  const isEventCall = Boolean(
+    call?.conversationId && chat?.chats.some((c) => c.conversationId === call.conversationId && c.kind === 'event'),
+  );
+  // Event calls keep the call screen up on desktop AND mobile (mobile opens Mirror in the bottom drawer below the pair tiles).
+  // Direct and group calls keep P1711's rule: desktop over /chats only.
+  keeps.current = Boolean(
+    call?.screenOpen &&
+      (isEventCall || (isDesktop && (pathname === HOME || pathname.startsWith(`${HOME}/`)))),
+  );
   return keeps;
 }
 
@@ -54,51 +61,43 @@ interface Panel {
   chatOpen: boolean;
   openPanel: () => void;
   minimise: () => void;
+  /** P1725: event calls open Clarify inside the mobile bottom drawer while keeping pair tiles visible. */
+  keepInCallOnMobile?: boolean;
 }
 
-export function useCallMirror({ isDesktop, chatOpen, openPanel, minimise }: Panel): CallMirror | null {
+export function useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepInCallOnMobile = false }: Panel): CallMirror | null {
   const chat = useContext(ChatContext);
   const { clarifyRoot, closeClarify } = useClarifyPanel();
   const mirror = chat?.chats.find((c) => c.kind === 'mirror');
-  // Only on the page the screen opened over: a Clarify pressed in the call keeps that address, so the call stays up (founder
-  // UAT, 2026-11-28: the call shrank when the screen sat over the chats list or another page). Any other page changes the
-  // path, which minimises the call anyway. A `clarify` left in the address when the screen opens is not taken for a new
-  // one: only a change, or a press counted above, is.
   const { pathname } = useLocation();
   const openedOn = useRef(pathname);
   const asked = pathname === openedOn.current ? clarifyRoot : null;
   const ask = useSyncExternalStore(subscribeAsks, () => asks);
-  const last = useRef({ asked, isDesktop, ask });
-  // A Clarify asked for before its Mirror is in the chats list (the first Clarify creates the Mirror chat) waits for it,
-  // rather than being used up with nothing to show (review round 111, Gemini 1).
+  const canStayInCall = isDesktop || keepInCallOnMobile;
+  const last = useRef({ asked, canStayInCall, ask });
   const waiting = useRef(false);
   useEffect(() => {
     const before = last.current;
     const changed = before.asked !== asked || before.ask !== ask;
-    if (!changed && before.isDesktop === isDesktop && !(waiting.current && mirror)) return;
-    last.current = { asked, isDesktop, ask };
+    if (!changed && before.canStayInCall === canStayInCall && !(waiting.current && mirror)) return;
+    last.current = { asked, canStayInCall, ask };
     if (changed) waiting.current = !!asked;
     if (!asked || !mirror) return;
     if (waiting.current) {
       waiting.current = false;
-      if (isDesktop) openPanel();
+      if (canStayInCall) openPanel();
       else minimise();
       return;
     }
-    // A window narrowed past desktop while the panel shows the Mirror would hide it behind the screen, so the call shrinks
-    // then too (review round 108, Gemini 5); with the panel closed nothing was showing it (round 109, Gemini 2).
-    if (before.isDesktop && !isDesktop && chatOpen) minimise();
-  }, [asked, ask, isDesktop, chatOpen, mirror, openPanel, minimise]);
-  // The call's Chat closing the panel over the Mirror closes the Mirror too: left in the address, Chat would reopen on it and
-  // the same Clarify pressed again would change nothing (review round 108, Gemini 4). A Clarify still waiting for its Mirror is
-  // closed too, so the Mirror arriving later does not reopen the panel the person just closed (review round 112, Gemini 2).
+    if (before.canStayInCall && !canStayInCall && chatOpen) minimise();
+  }, [asked, ask, canStayInCall, chatOpen, mirror, openPanel, minimise]);
   const wasOpen = useRef(chatOpen);
   useEffect(() => {
     const closed = wasOpen.current && !chatOpen;
     wasOpen.current = chatOpen;
-    if (!closed || !asked || !isDesktop || !(mirror || waiting.current)) return;
+    if (!closed || !asked || !canStayInCall || !(mirror || waiting.current)) return;
     waiting.current = false;
     closeClarify();
-  }, [chatOpen, asked, mirror, isDesktop, closeClarify]);
-  return mirror && asked && isDesktop ? { summary: mirror, rootId: asked, close: closeClarify } : null;
+  }, [chatOpen, asked, mirror, canStayInCall, closeClarify]);
+  return mirror && asked && canStayInCall ? { summary: mirror, rootId: asked, close: closeClarify } : null;
 }

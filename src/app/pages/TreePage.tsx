@@ -197,6 +197,11 @@ const gateFixtures = [
     label: 'Gate fixture: Clarify thread',
     description: 'A Clarify thread in the Mirror and its draft cards in each state (?phase=)'
   },
+  {
+    path: '/tree/_gate/listening-game',
+    label: 'Gate fixture: Listening Game in call',
+    description: 'Event call tiles, Speaker/Listener RoleCards, pause band, ring, and round thread (?phase=)'
+  },
 ];
 
 const notFoundVariants = [

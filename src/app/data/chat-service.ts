@@ -13,6 +13,7 @@
 
 import { sessionThreadTitle } from './session-thread-title';
 import { emitChatCall, emitChatResync, type ChatCallRow } from './chat-calls';
+import { emitListeningCheck, emitListeningRound, type ListeningCheckRow, type ListeningRoundRow } from './call-listening-game';
 import { supabase } from '@/lib/supabase';
 import {
   mapConversationRow,
@@ -409,6 +410,15 @@ export function subscribeToChat(
         endedReread.add(row.id);
         onSubscribed?.();
       }
+    })
+    // P1725: listening game rounds and revealed checks ride the same chat channel (zero extra connections).
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'call_listening_rounds' }, (payload) => {
+      if (payload.eventType === 'DELETE') return;
+      emitListeningRound(payload.new as ListeningRoundRow);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'call_listening_checks' }, (payload) => {
+      if (payload.eventType === 'DELETE') return;
+      emitListeningCheck(payload.new as ListeningCheckRow);
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_member_state' }, (payload) => {
       if (payload.eventType === 'DELETE') return;

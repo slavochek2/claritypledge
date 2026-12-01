@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 356
 workstream: events
 created_date: '2026-11-24'
 tags: [calls, listening-game, role-card, events]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -19,7 +19,7 @@ related:
   - p1685
   - p1631
   - p1337
-spec_review_hash: e18454250a81682ef19af20e76a685ceccae09eb2ba1edb0947111c424be21ce
+spec_review_hash: cd353aaedb74dea5b1aa633708551aa92269eb26b9a8269d99d94a9b9624023b
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -165,10 +165,10 @@ Rulings already made that this spec carries, newest first:
 ## Solution
 
 Built on P1711's call in an **event chat** (first release), on its tiles. The **host** is the
-event's host. Calls in direct and group chats get no game in this spec. **Dependency:** P1711 is
-now on `main`. This spec builds on P1746 (meeting rooms: the meeting's chat panel that holds the
-round thread, the pinned-pair slot, and up to 90 people / 150 minutes), so `/dev` on this spec
-starts after P1746 is on `main`. This spec may change the order and size of P1711's tiles for the pair.
+event's host. Calls in direct and group chats get no game in this spec. **Dependency:** Both P1711
+and P1746 (meeting rooms: `CallScreen`'s `CallChatPanel`, `CallStage`'s `pinnedParticipantIds` slot,
+and up to 90 people / 150 minutes) are now on `main`. This spec consumes `pinnedParticipantIds` and
+`CallChatPanel` rather than replacing P1746's grid.
 
 1. **A card on your own tile, if you opted in.** Everyone who opted in to the Clarity Meeting
    Principle for this event (preparation's Opt in answer, already stored per person and event)
@@ -200,11 +200,14 @@ starts after P1746 is on `main`. This spec may change the order and size of P171
    not prompt an explain-back: whether a gap is worth bridging is the speaker's question, aloud.
 4. **Ask again after an explain-back.** Either person in the round can press "Ask again" after an
    explain-back; the app asks both again, hidden then revealed as in item 3, and the new pair of
-   numbers is added to the round's history (8 · 3, then 9 · 6, then 9 · 9 in the film). (S6)
-5. **Flip with one tap.** Only the wearer can flip their own card. One tap turns it to the other
-   side. Everyone in the call sees the new side within 2 seconds. The two cards are independent, as
-   physical cards are: flipping one never flips the other. The partner acknowledges aloud, as with
-   the lanyard; there is no acknowledge tap.
+   numbers is added to the round's history (8 · 3, then 9 · 6, then 9 · 9 in the film). Prompt roles
+   follow the pair's current cards when cleanly swapped (one speaker, one listener), and fall back
+   to the round's initial speaker/listener if both cards temporarily show the same side. (S6)
+5. **Flip with one tap.** Only the wearer can flip their own card. During a round, one tap on the
+   wearer's own card turns it to the other side; outside a round, tapping your own card starts the
+   role-pick / partner-pick flow (item 2). Everyone in the call sees the new side within 2 seconds.
+   The two cards are independent, as physical cards are: flipping one never flips the other. The
+   partner acknowledges aloud, as with the lanyard; there is no acknowledge tap.
 6. **The ring.** During a listening round every tile in the call has a ring button, including the
    tiles of people without a card. Pressing it shows the ring on the presser's own tile, seen by
    everyone, and plays the bell to the two people in the round through their own speakers, in
@@ -218,10 +221,12 @@ starts after P1746 is on `main`. This spec may change the order and size of P171
    roles and their rules end, the grid returns, and a pause ends with it. The round's history is
    kept.
 8. **Pause.** During a round anyone in the call can pause and anyone can resume (the lanyard rule:
-   anyone can pause). In pause, the band covers the job text on both pair cards and every person in
-   the call sees that the round is paused. This pause is the game's, not the recording's:
-   transcription goes on, and its label differs from the capture bar's Pause, which the consent
-   model rests on (decisions.md 2026-10-02 [product], P1388).
+   anyone can pause). The game Pause/Resume control and the host's End round button sit on the call
+   stage's Listening Round bar (outside the round thread, so watchers opening the thread still see
+   no buttons). In pause, the band covers the job text on both pair cards and every person in the
+   call sees that the round is paused. This pause is the game's, not the recording's: transcription
+   goes on, and its label ("Pause game" / "Resume game") differs from the capture bar's Pause, which
+   the consent model rests on (decisions.md 2026-10-02 [product], P1388).
 9. **Transcript and points in the same call.** The call's transcript runs. Anyone in the call can
    press Clarify (P1631); their Mirror agent drafts a point from the conversation so far, visible
    only to them; they set their own position first, then share it to the event chat. Everyone in
@@ -233,17 +238,18 @@ starts after P1746 is on `main`. This spec may change the order and size of P171
     the last verified shared understanding, is then kept on that point card after the call. A round
     started without a point keeps its history in the call only. (S7)
 
-**State.** Rounds (who is speaker and listener, accepted or not, ended or not), card sides,
-pause, rings and each round's answers are stored on the server, readable by everyone in the call
-and read on joining, so a person who joins late or reloads sees the current cards and history.
-Writes are checked on the server: only a person who opted in can start, be asked into, or accept a
-round; only the wearer sets their own side; a person's own number is hidden from everyone,
-including the host, until both have answered; only a pair member or the host ends a round; and only
-people in the call pause, resume or ring. Card side, pause and bell must reach everyone within 2
-seconds, so they cannot ride on event rounds, which poll every 4 seconds; and not on the call
-engine's data messages, which P1711's token closes (`canPublishData: false`). The chat's realtime
-channel, which already carries P1711's call state, is the expected path. The exact table and
-function are `/dev`'s call.
+**State.** Rounds (`call_listening_rounds`: speaker, listener, starter, partner, status, card sides,
+pause, ring counter, optional `point_id` and `thread_root_id`) and revealed checks
+(`call_listening_checks`: boolean `speaker_answered`/`listener_answered`, plus ratings populated
+atomically ONLY once both have answered) are stored on the server and readable by conversation
+members via RLS + Realtime. Unrevealed individual numbers live in a separate private table
+(`call_listening_sealed_ratings`, NOT in `supabase_realtime`, RLS `user_id = auth.uid()` only), so
+neither the host, the partner, nor any watcher can read an unanswered rating directly or via
+Realtime before reveal. All writes go through `SECURITY DEFINER` RPCs: only opted-in call members
+can start, be asked into, or accept a round; only the wearer sets their own card side; only a pair
+member or the host ends a round; only call members pause, resume or ring (with a 1 s ring cooldown).
+Card side, pause and bell ride on the chat's Supabase Realtime channel (not event rounds' 4 s poll
+and not LiveKit data messages, which P1711 closes with `canPublishData: false`).
 
 **Decision 1 answered** (founder, 2026-12-01): use P1711's shipped automatic per-device
 transcription (`call-auto-transcribe.ts`: when one person starts Transcribe in a call, everyone
@@ -413,16 +419,24 @@ Every other label follows S5.
 
 ## Cost Budget
 
-Metered services touched: Supabase realtime and database (rounds, sides, pause, rings, answers),
-transcription (decision 1) and the call engine's minutes (P1711, through decision 3). Filled in
-the registry form of `docs/technical/metered-services.md` once decisions 1 and 3 are made. Working
-arithmetic for one session with 6 people: about 3 rounds x 2 people x about 6 flips = about 36 state
-changes, each delivered to 6 people = about 216 deliveries, plus a few pauses, bells and ratings,
-which is small next to the rest. Transcription: one microphone = 60 or 90 stream-minutes per
-session; under 1(a) or 1(b) with everyone transcribed, 6 x 60 = 360 or 6 x 90 = 540. Call minutes:
-6 people x 60 = 360 participant-minutes, or 540 at 90 minutes, counted against P1711's monthly
-allowance (the allowance itself is kept private).
+Metered services touched (registry rows in `docs/technical/metered-services.md`):
+- **Supabase** (Free plan: 2M realtime messages, 5 GB egress, 500k edge invocations / month; Pro upgrade: $25/mo, 250 GB egress).
+- **LiveKit Cloud** (Build free plan: 5,000 participant-minutes, 50 GB egress, 100 concurrent / month; Ship upgrade: $50/mo, 150k min).
+- **Transcription / Mirror LLM** (Gemini API paid tier per `docs/technical/metered-services.md`; silence gating tracked in P1742).
 
+| Measure | Per user (1 typical 90 min / 6-person fishbowl) | Per hour (typical 6-person / 90-person ceiling) | Per test run (E2E) |
+|---|---|---|---|
+| Requests (RPCs + reads) | `~18 writes + 2 initial reads = 20 req` (3 rounds × 6 actions + 2 loads) | `6 users × 13.3 req/hr = 80 req/hr` (90-person ceiling with 1 active pair + 20 rings/hr: `80 + 20 + 90 joins = ~190 req/hr`) | `1 test run × ~35 RPC/REST calls + 4 test users created/deleted = ~43 req` |
+| Realtime deliveries | `(36 flips + 12 ratings + 6 pauses + 12 rings + 6 round transitions) = 72 events × 1 recipient = 72 msg` | `48 events/hr × 6 = 288 msg/hr` (`48 × 90 = 4,320 msg/hr` at 90-person ceiling) | `~20 events × 4 browsers = 80 msg` |
+| Egress (bytes) | `~72 events × 0.5 KB + 20 req × 1 KB ≈ 56 KB` (DB/Realtime only; video egress tracked in P1746) | `6 × 37 KB ≈ 222 KB/hr` (90-person ceiling: `~3.3 MB/hr`) | `~120 KB` |
+| Log lines | `20 req × 1 + 0 expected errors = 20 lines` | `~80 lines/hr` (90-person ceiling: `~190 lines/hr`) | `~45 lines` (includes ~6 intentional server-refusal assertion tests) |
+| LiveKit participant-minutes | `1 × 90 = 90 min` (up to `1 × 150 = 150 min` at P1746 ceiling) | `6 × 60 = 360 min/hr` (90-person ceiling: `90 × 60 = 5,400 min/hr`; 150 min max: `90 × 150 = 13,500 min`) | `4 browsers × 2 min = 8 min` |
+| Transcription stream-minutes (Decision 1, P1711 auto-transcribe) | `1 × 90 = 90 stream-min` (up to `150` at ceiling; reduced when P1742 silence gating lands) | `6 × 60 = 360 stream-min/hr` (90-person ceiling: `5,400 stream-min/hr`; 150 min max: `13,500 stream-min`) | `2 browsers × 1 min = 2 stream-min` |
+| Mirror Clarify LLM calls (P1631) | `~1 draft/session × ~$0.01 = ~$0.01` | `~2 drafts/hr × $0.01 = $0.02/hr` | `1 draft × $0.01 = $0.01` |
+
+1. **Fits the plan limit today?** Yes for Supabase DB/Realtime (typical 6-person fishbowl adds `432` Realtime messages and `~336 KB` egress, `< 0.03%` of 2M messages / 5 GB; even `active_sessions × 432` fits easily) and for typical 6-person LiveKit/transcription (`6 × 90 = 540` min/session → ~9 sessions/month inside LiveKit's 5,000-min free tier, matching P1746's accepted free-plan posture; actual live account figures kept private in `.private/docs/usage/`).
+2. **Fits at 10x?** Supabase DB/Realtime fits at 10x (`4,320` messages/session, `< 0.3%` of 2M). LiveKit Cloud does NOT fit at 10x (or at a single 90-person / 150-min max-capacity meeting of `13,500` participant-minutes) on the Build free plan (5,000 min hard cap).
+3. **Upgrade if no:** LiveKit Cloud Ship plan (`$50/month`, 150,000 participant-minutes, 1,000 concurrent, 250 GB egress), already named in P1746 and P1750 before opening calls broadly; transcription cost optimization tracked in P1742.
 ## Related
 
 - P1711 (calls in the room; excludes the game; its limits, invariants and wording page)

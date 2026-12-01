@@ -8,7 +8,7 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -27,32 +27,20 @@ import { CallControls } from './CallControls';
 import { CallNotices } from './CallNotices';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
-import { NarrowColumn } from '@/app/components/shared/presentational/narrow-column';
 import { useNow, useWakeLock } from './call-ui-kit';
 import { useFocusTrap } from './use-focus-trap';
 import { useCallMirror, type CallMirror } from './use-call-mirror';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
-import { CallPanelFailed, CallPanelWait, CallPartBoundary } from './call-part-boundary';
+import { CallPartBoundary } from './call-part-boundary';
+import { ListeningRoundBar } from './ListeningRoundBar';
+import { InCallOptInSheet } from './InCallOptInSheet';
+import { CallChatPanel } from './CallChatPanel';
+import { useCallListeningWiring } from './use-call-listening-wiring';
+import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 
-// The chat page's code loads only when the panel first opens, and the transcribe code once a call is up, so both stay
-// out of the bundle every page loads.
-const ConversationPane = lazy(() => import('@/app/pages/chat/ConversationPane').then((m) => ({ default: m.ConversationPane })));
+// The transcribe code loads only once a call is up, so it stays out of the bundle every page loads.
 const ChatTranscribeAction = lazy(() => import('@/app/pages/chat/ChatTranscribe').then((m) => ({ default: m.ChatTranscribeAction })));
-const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) => ({ default: m.ThreadPanel })));
-
-const HEAD_BTN = 'flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-/** The chat panel's head: the chat's name and Close. Transcribe is a main control of the call (founder, 2026-11-26). */
-function PanelHead({ model, onClose }: { model: ScreenModel; onClose: () => void }) {
-  return (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{model.name}</span>
-      <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
-        <X className="h-5 w-5" aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 /** "{name} is transcribing · Join", under the call's status (founder, 2026-11-26: on the call screen, not only in its chat). */
 function LiveLine({ name, onJoin, starting = false }: { name: string; onJoin: (() => void) | undefined; starting?: boolean }) {
@@ -98,7 +86,7 @@ export function CallScreen() {
   // The screen shows the chat's messages and names: session recording is off before any of it mounts (privacy policy).
   const recordingOff = useRecordingOff(!!model);
   if (!ctx || !chat || !model || !recordingOff) return null;
-  return createPortal(<Screen ctx={ctx} model={model} goToChat={chat.goToChat} />, document.body);
+  return createPortal(<Screen ctx={ctx} model={model} userId={chat.userId} authors={chat.authors} goToChat={chat.goToChat} />, document.body);
 }
 
 /** D24: any navigation (Back on a phone included) minimises the call screen. */
@@ -157,131 +145,138 @@ function useEscapeMinimises(minimise: () => void, callMirror: CallMirror | null,
   }, [minimise]);
 }
 
-function Screen({ ctx, model, goToChat }: { ctx: CallContextValue; model: ScreenModel; goToChat: (to: string, intent?: 'follow') => unknown }) {
+function CallScreenMainColumn({
+  barVisible,
+  topHeader,
+  model,
+  tr,
+  minimise,
+  isEventCall,
+  inCall,
+  ctx,
+  userId,
+  game,
+  panel,
+  mobileDrawer,
+  panelProps,
+  onChat,
+  onEnd,
+}: {
+  barVisible: boolean;
+  topHeader: string;
+  model: ScreenModel;
+  tr: ReturnType<typeof useCallTranscribe>;
+  minimise: () => void;
+  isEventCall: boolean;
+  inCall: boolean;
+  ctx: CallContextValue;
+  userId: string;
+  game: ReturnType<typeof useCallListeningWiring>;
+  panel: boolean;
+  mobileDrawer: boolean;
+  panelProps: Parameters<typeof CallChatPanel>[0];
+  onChat: () => void;
+  onEnd: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      {barVisible && <RoomCaptureBar short />}
+      <header className={`grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${topHeader}`}>
+        <div className="flex" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /></div>
+        <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
+          <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{model.name}</h2>
+          <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
+          <LiveSessionAnnouncer name={tr.otherName} />
+          {tr.otherName && <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />}
+        </div>
+        <span aria-hidden="true" />
+      </header>
+      {isEventCall && (
+        <ListeningRoundBar game={game.listening} tiles={ctx.call.tiles} userId={userId} authorNames={game.authorNames} onOpenRoundThread={game.openThreadInCall} onOpenOptIn={() => game.setOptInOpen(true)} />
+      )}
+      <main className={mobileDrawer ? 'relative shrink-0' : 'relative min-h-0 flex-1'}>
+        <CallStage model={model} call={ctx.call} preview={ctx.direct.preview} onOk={ctx.dismiss} pinnedParticipantIds={game.pinnedIds} listening={game.listening.enabled ? game.listening : undefined} userId={userId} compactStage={mobileDrawer && Boolean(game.listening.activeRound)} />
+      </main>
+      {mobileDrawer && <CallChatPanel {...panelProps} mobileDrawer />}
+      <div className="flex shrink-0 flex-col gap-2">
+        {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} />}
+        <CallControls model={model} ctx={ctx} chatOpen={panel || mobileDrawer} chatDot={(model.chat?.unreadCount ?? 0) > 0} onChat={onChat} onEnd={onEnd} transcribe={tr.transcribe} />
+      </div>
+    </div>
+  );
+}
+
+function Screen({
+  ctx,
+  model,
+  userId,
+  authors,
+  goToChat,
+}: {
+  ctx: CallContextValue;
+  model: ScreenModel;
+  userId: string;
+  authors?: Record<string, ChatAuthor>;
+  goToChat: (to: string, intent?: 'follow') => unknown;
+}) {
   useNoPageScroll();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [chatOpen, setChatOpen] = useState(false);
   const { barVisible } = useRoomCapture();
   const offline = useOfflineStripShown();
-  // D24: while capture runs, this screen's top bar carries the recording line with Stop (the page's copy stands down).
   useLayoutEffect(() => claimRoomBar(), []);
-  const setOpen = ctx.setScreenOpen;
-  const minimise = useCallback(() => setOpen(false), [setOpen]);
+  const minimise = useCallback(() => ctx.setScreenOpen(false), [ctx]);
   const openPanel = useCallback(() => setChatOpen(true), []);
-  const mirror = useCallMirror({ isDesktop, chatOpen, openPanel, minimise });
+  const inCall = model.mode === 'connecting' || model.mode === 'direct' || model.mode === 'group';
+  const isEventCall = Boolean(inCall && model.chat?.kind === 'event' && model.chat.event?.id);
+  const mirror = useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepInCallOnMobile: isEventCall });
   const root = useRef<HTMLDivElement>(null);
-  // Review round 5f (Opus F1): where focus was, read before the trap moves it, so a StrictMode remount (dev, the e2e
-  // server) cannot replace it with the screen itself and closing gives focus back to the page's control.
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(root, returnTo);
   useEscapeMinimises(minimise, mirror, chatOpen);
-  const inCall = model.mode === 'connecting' || model.mode === 'direct' || model.mode === 'group';
   const tr = useCallTranscribe(ctx, model, inCall);
   const callCount = useCallCount(ctx.call.status);
+  const game = useCallListeningWiring({ ctx, model, isEventCall, isDesktop, userId, authors, setChatOpen });
+
   const panel = inCall && chatOpen && isDesktop;
+  const mobileDrawer = inCall && isEventCall && !isDesktop && (chatOpen || Boolean(mirror));
   const onChat = () => {
-    if (isDesktop) {
-      setChatOpen((o) => !o);
-      return;
-    }
+    if (isDesktop || isEventCall) return setChatOpen((o) => !o);
     minimise();
     goToChat(chatPath(model.conversationId), 'follow');
   };
-  // The panel's Close takes its own focus away with it: focus goes back to Chat, where the panel was opened (review round 21,
-  // Codex 5).
   const closePanel = () => {
     setChatOpen(false);
+    game.setActiveThreadId(null);
     root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
   };
-  const cameraNote = ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null;
-  // Review round 5c (Opus M-B): z-50, the layer of the menus and dialogs the chat panel opens (portaled to the page, after
-  // this screen), so they show above it. Above z-50 they would open hidden behind it and block every click on it.
-  // Review round 5d (Opus N2): the offline strip (z-60) is then above the screen too, so offline the screen starts below
-  // it, as the nav does (simple-navigation.tsx); the strip carries the status-bar inset itself.
+  const handleEnd = () => {
+    if (game.listening.openRound) void game.listening.endOnLeave();
+    void ctx.leave();
+  };
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
+  const panelProps = {
+    model, callCount, mirror, isEventCall, panelTab: game.panelTab, onSelectTab: game.selectTab,
+    activeThreadId: game.activeThreadId, onCloseThread: () => game.setActiveThreadId(null), onClose: closePanel,
+  };
+
   return (
-    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={model.name} data-testid="call-screen" {...{ [CALL_SCREEN_ATTR]: '' }} data-mode={model.mode} className={`fixed inset-x-0 bottom-0 z-50 flex bg-neutral-900 text-white outline-none ${top.screen}`}>
-      {offline && <StripBand />}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {barVisible && <RoomCaptureBar short />}
-        <header className={`grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${top.header}`}>
-          {/* Review round 15 (Gemini 5): no min-w-0 here, so this column keeps Minimise's width; with it, a long chat name in
-              the narrow column beside the desktop chat panel ran under the button. */}
-          <div className="flex" data-testid="call-minimise-column">
-            <MinimiseButton onClick={minimise} />
-          </div>
-          <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
-            <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{model.name}</h2>
-            <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
-            <LiveSessionAnnouncer name={tr.otherName} />
-            {tr.otherName && <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />}
-          </div>
-          <span aria-hidden="true" />
-        </header>
-        <main className="relative min-h-0 flex-1">
-          <CallStage model={model} call={ctx.call} preview={ctx.direct.preview} onOk={ctx.dismiss} />
-        </main>
-        <div className="flex flex-col gap-2">
-          {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={cameraNote} />}
-          <CallControls model={model} ctx={ctx} chatOpen={panel} chatDot={(model.chat?.unreadCount ?? 0) > 0} onChat={onChat} onEnd={() => void ctx.leave()} transcribe={tr.transcribe} />
-        </div>
+    <ListeningGameContext.Provider value={game.listeningCtxValue}>
+      <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={model.name} data-testid="call-screen" {...{ [CALL_SCREEN_ATTR]: '' }} data-mode={model.mode} className={`fixed inset-x-0 bottom-0 z-50 flex bg-neutral-900 text-white outline-none ${top.screen}`}>
+        {offline && <StripBand />}
+        <CallScreenMainColumn
+          barVisible={barVisible} topHeader={top.header} model={model} tr={tr} minimise={minimise}
+          isEventCall={isEventCall} inCall={inCall} ctx={ctx} userId={userId} game={game}
+          panel={panel} mobileDrawer={mobileDrawer} panelProps={panelProps} onChat={onChat} onEnd={handleEnd}
+        />
+        {inCall && model.chat && ctx.call.status !== 'leaving' && (
+          <CallPartBoundary key={`${model.conversationId}:${callCount}`} part="chat-transcribe">
+            <Suspense fallback={null}><ChatTranscribeAction chat={model.chat} onAction={tr.onAction} /></Suspense>
+          </CallPartBoundary>
+        )}
+        {panel && <CallChatPanel {...panelProps} />}
+        {isEventCall && <InCallOptInSheet open={game.optInOpen} onClose={() => game.setOptInOpen(false)} onOptIn={game.listening.optInFromCall} />}
       </div>
-      {/* Keyed by chat: a call in another chat starts these parts afresh, so a first-time explanation opened for one chat
-          cannot start a recording in the next, and a part that failed tries again (review round 25, Codex 2; Gemini r24 3).
-          Gone while the call leaves, and keyed by the call too, so a call back in the same chat, joined with no idle (or
-          no leaving) render between, starts it afresh too (review round 30, Codex 1; round 31, Gemini 1). */}
-      {inCall && model.chat && ctx.call.status !== 'leaving' && (
-        <CallPartBoundary key={`${model.conversationId}:${callCount}`} part="chat-transcribe">
-          <Suspense fallback={null}>
-            <ChatTranscribeAction chat={model.chat} onAction={tr.onAction} />
-          </Suspense>
-        </CallPartBoundary>
-      )}
-      {panel && <CallChatPanel model={model} callCount={callCount} mirror={mirror} onClose={closePanel} />}
-    </div>
-  );
-}
-
-/**
- * The desktop panel beside the call: the call's chat, or, while a Clarify or New point asked during the call is open,
- * the Mirror's thread (founder: "switch to the chat with mirror agent and then I can close that one"). The Mirror's ×
- * removes ?clarify=, and the panel is the call's chat again.
- */
-/** The Mirror closing inside the panel takes its focused × with it: focus goes to the panel, not out of the screen (review
- *  round 109, Gemini 3). Only focus that was lost moves: closed from elsewhere (Back), a call control keeps it (round 110,
- *  Gemini 2). */
-function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror: CallMirror | null) {
-  const had = useRef(!!mirror);
-  useEffect(() => {
-    const lost = !document.activeElement || document.activeElement === document.body;
-    if (had.current && !mirror && lost) aside.current?.focus({ preventScroll: true });
-    had.current = !!mirror;
-  }, [aside, mirror]);
-}
-
-function CallChatPanel({ model, callCount, mirror, onClose }: { model: ScreenModel; callCount: number; mirror: CallMirror | null; onClose: () => void }) {
-  const aside = useRef<HTMLElement>(null);
-  useFocusAfterMirror(aside, mirror);
-  return (
-    <aside ref={aside} tabIndex={-1} data-testid="call-chat-panel" aria-label={CALL_SCREEN_COPY.chat} className="flex w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]">
-      {!mirror && <PanelHead model={model} onClose={onClose} />}
-      {/* Keyed by the call too, as the Transcribe part is, so a panel that failed tries again in a call back in the same
-          chat (review round 32, Gemini 3). */}
-      {/* Keyed by what it shows as well: a Mirror thread that failed to load must not leave the call's chat failed after it
-          (review round 108, Gemini 6). */}
-      <CallPartBoundary key={`${model.conversationId}:${callCount}:${mirror?.rootId ?? 'chat'}`} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
-        <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
-          {/* Phone-narrow on a wide window: its point cards keep their phone layout (founder, 2026-11-26). */}
-          <NarrowColumn.Provider value>
-            {/* A row around the Mirror: its panel is sized for the chat page's row (fixed width, no grow), and straight in this
-                column it took only its content's height, so it did not scroll and its input sat mid-panel (founder UAT,
-                2026-11-27). In a row it stretches to the panel's full height. */}
-            {mirror
-              ? <div className="flex min-h-0 flex-1" data-testid="call-mirror-frame"><ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel /></div>
-              : <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible embedded />}
-          </NarrowColumn.Provider>
-        </Suspense>
-      </CallPartBoundary>
-    </aside>
+    </ListeningGameContext.Provider>
   );
 }

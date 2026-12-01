@@ -20,6 +20,8 @@ import { CanvasRootCard } from './CanvasRootCard';
 import { CanvasVersionCard } from './CanvasVersionCard';
 import { ATTACHMENT_NOTE as NOTE } from './artifact-card-style';
 import { useCanvasRenamed } from './use-canvas-renamed';
+import { useListeningGameContext, usePointListeningSummaries } from './call/ListeningGameContext';
+import { PointListeningResult } from './call/PointListeningResult';
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'ready'; item: Shareable };
 
@@ -78,12 +80,36 @@ export function AttachmentCard(props: { kind: ChatAttachmentKind; id: string; vi
 /** A public point is the feed card; a private one (published from Clarify) is the chat's own card, and is never forwarded. */
 function PointAttachmentBody({ point, compact, conversationId, messageId }: { point: PointWithUserPosition; compact: boolean; conversationId?: string; messageId?: string }) {
   const isPrivate = point.visibility === 'private';
+  const lgCtx = useListeningGameContext();
+  const { summaries, onOpenRoundThread } = usePointListeningSummaries(point.id);
   // noted from an effect, not render: a render may run twice or be discarded; the compact quote path notes it too (the menu on a quoted card leaves Forward out)
   useEffect(() => {
     if (isPrivate) notePrivatePoint(point.id);
   }, [isPrivate, point.id]);
-  if (!isPrivate || compact) return <FeedPointCard point={point} compact={compact} shareOnly />;
-  return <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} />;
+  const canStartRound = Boolean(
+    !compact &&
+      lgCtx?.game?.enabled &&
+      lgCtx.game.selfOptedIn &&
+      !lgCtx.game.openRound &&
+      point.userPosition?.position &&
+      lgCtx.startFromPoint,
+  );
+  const card = !isPrivate || compact
+    ? <FeedPointCard point={point} compact={compact} shareOnly />
+    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} />;
+  if (compact) return card;
+  return (
+    <>
+      {card}
+      <PointListeningResult
+        pointId={point.id}
+        summaries={summaries}
+        canStartRound={canStartRound}
+        onStartRound={canStartRound ? () => lgCtx?.startFromPoint?.(point.id) : undefined}
+        onOpenRoundThread={onOpenRoundThread}
+      />
+    </>
+  );
 }
 
 /** A loaded attachment drawn as its card. A public point keeps its ⋯ (Share only, P1722); every other card has its chrome hidden. */

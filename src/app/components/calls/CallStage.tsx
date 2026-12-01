@@ -15,10 +15,12 @@ import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
-import { CallTileView } from './call-tile';
+import { CallTileView, type CallTileListeningProps } from './call-tile';
 import { StreamVideo, TrackVideo } from './CallVideo';
 import type { ScreenModel } from './call-screen-model';
 import { sliceMeetingRows } from './call-grid-layout';
+import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import { getParticipantCardSide } from '@/app/data/call-listening-game';
 
 function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
   const other = model.chat?.kind === 'dm' ? model.chat.other : null;
@@ -84,14 +86,65 @@ function splitPinnedTiles(tiles: CallTile[], pinnedIds?: string[]): { pinnedTile
   return { pinnedTiles, gridTiles: tiles.filter((t) => !pinnedSet.has(t.identity)) };
 }
 
+function resolveTileCardSide(
+  listening: ListeningGameState,
+  identity: string,
+  isSelf: boolean,
+  hasCard: boolean,
+) {
+  const activeSide = getParticipantCardSide(listening.activeRound, identity);
+  if (activeSide) return activeSide;
+  return isSelf && hasCard ? listening.draftRole : null;
+}
+
+function buildTileListeningProps(
+  tile: CallTile,
+  listening: ListeningGameState | undefined,
+  userId: string | null | undefined,
+  compactPinned: boolean,
+): CallTileListeningProps | undefined {
+  if (!listening?.enabled) return undefined;
+  const hasCard = listening.optedInIds.has(tile.identity);
+  const active = listening.activeRound;
+  const isSelf = Boolean(userId && tile.identity === userId);
+  const cardSide = resolveTileCardSide(listening, tile.identity, isSelf, hasCard);
+  const isOwnActiveCard = Boolean(active && isSelf && cardSide !== null);
+  const isOwnIdleCard = Boolean(!listening.openRound && isSelf && hasCard);
+  const canSelectAsPartner = Boolean(!listening.openRound && listening.draftRole && !isSelf && hasCard);
+  const onTapCard = isOwnActiveCard
+    ? () => void listening.flipOwnCard()
+    : isOwnIdleCard
+      ? listening.tapOwnCardDown
+      : undefined;
+  return {
+    hasCard,
+    cardSide,
+    paused: Boolean(active?.paused),
+    canTapCard: isOwnActiveCard || isOwnIdleCard,
+    onTapCard,
+    canSelectAsPartner,
+    onSelectPartner: canSelectAsPartner ? () => void listening.pickPartner(tile.identity) : undefined,
+    showRingButton: Boolean(active),
+    isRinging: Boolean(active && listening.ringingUserId === tile.identity),
+    onRing: active ? () => void listening.ring() : undefined,
+    compactPinned,
+  };
+}
+
 function GroupStage({
   call,
   pinnedParticipantIds,
   isDesktopOverride,
+  listening,
+  userId,
+  compactStage = false,
 }: {
   call: UseCall;
   pinnedParticipantIds?: string[];
   isDesktopOverride?: boolean;
+  listening?: ListeningGameState;
+  userId?: string | null;
+  compactStage?: boolean;
 }) {
   const wideStage = useIsWideStage();
   const isDesktop = isDesktopOverride ?? wideStage;
@@ -108,11 +161,15 @@ function GroupStage({
     if (page !== safePage) setPage(safePage);
   }, [page, safePage]);
 
-  const visibleTiles = gridTiles.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const visibleTiles = useMemo(
+    () => (compactStage ? [] : gridTiles.slice(safePage * pageSize, (safePage + 1) * pageSize)),
+    [compactStage, gridTiles, safePage, pageSize],
+  );
   const { rows, maxCols } = useMemo(() => sliceMeetingRows(visibleTiles, isDesktop), [visibleTiles, isDesktop]);
   const numRows = Math.max(1, rows.length);
+  const reservedRem = pinnedTiles.length > 0 ? 27 : 13;
   const tileWidthStyle = {
-    width: `min(calc((100% - ${(maxCols - 1) * 12}px) / ${maxCols}), calc(((100dvh - 13rem) - ${(numRows - 1) * 12}px) / ${numRows} * 16 / 9))`,
+    width: `min(calc((100% - ${(maxCols - 1) * 12}px) / ${maxCols}), calc(((100dvh - ${reservedRem}rem) - ${(numRows - 1) * 12}px) / ${numRows} * 16 / 9))`,
   };
   const onTouchStart = (e: TouchEvent<HTMLDivElement>) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
@@ -125,31 +182,65 @@ function GroupStage({
     else if (dx > SWIPE_THRESHOLD_PX) setPage((p) => Math.max(0, p - 1));
   };
 
+  const compactPinned = !isDesktop && Boolean(listening?.activeRound);
+
   return (
-    <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-3" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div
+      className={cn(
+        'flex h-full w-full flex-col overflow-y-auto',
+        compactStage ? 'gap-1.5 p-2' : 'gap-2 p-2 sm:gap-3 sm:p-3',
+      )}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       {pinnedTiles.length > 0 && (
-        <section data-testid="meeting-pinned-pair" aria-label="Pinned participants" className={cn('grid gap-3', pinnedTiles.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+        <section
+          data-testid="meeting-pinned-pair"
+          aria-label="Pinned participants"
+          className={cn(
+            'grid shrink-0',
+            compactPinned
+              ? 'grid-cols-1 gap-1.5'
+              : pinnedTiles.length > 1
+                ? 'grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3'
+                : 'grid-cols-1 gap-2',
+          )}
+        >
           {pinnedTiles.map((t) => (
-            <div key={t.identity} data-testid="meeting-pinned-tile" className="min-h-[12rem] lg:min-h-[16rem]">
-              <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} />
+            <div
+              key={t.identity}
+              data-testid="meeting-pinned-tile"
+              className={compactPinned ? 'w-full' : 'min-h-[12rem] lg:min-h-[16rem]'}
+            >
+              <CallTileView
+                tile={t}
+                speakingLabel={ROOM_CALL_COPY.speaking}
+                mutedLabel={ROOM_CALL_COPY.mutedMark}
+                listening={buildTileListeningProps(t, listening, userId, compactPinned)}
+              />
             </div>
           ))}
         </section>
       )}
       {visibleTiles.length > 0 && (
-        <div data-testid="call-group-grid" data-rows={rows.map((r) => r.length).join(',')} className="flex w-full flex-1 flex-col items-center justify-center gap-3">
+        <div data-testid="call-group-grid" data-rows={rows.map((r) => r.length).join(',')} className="flex w-full flex-1 flex-col items-center justify-center gap-2 sm:gap-3">
           {rows.map((row, rowIdx) => (
-            <div key={rowIdx} className="flex w-full justify-center gap-3">
+            <div key={rowIdx} className="flex w-full justify-center gap-2 sm:gap-3">
               {row.map((t) => (
                 <div key={t.identity} style={tileWidthStyle} className="min-w-0 shrink-0">
-                  <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} />
+                  <CallTileView
+                    tile={t}
+                    speakingLabel={ROOM_CALL_COPY.speaking}
+                    mutedLabel={ROOM_CALL_COPY.mutedMark}
+                    listening={buildTileListeningProps(t, listening, userId, false)}
+                  />
                 </div>
               ))}
             </div>
           ))}
         </div>
       )}
-      {totalPages > 1 && (
+      {!compactStage && totalPages > 1 && (
         <nav data-testid="meeting-pagination" aria-label="Participant pages" className="mt-auto flex items-center justify-center gap-3 pt-2">
           <Button type="button" variant="outline" size="sm" className="min-h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} data-testid="meeting-page-prev">
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -175,6 +266,9 @@ export function CallStage({
   onOk,
   pinnedParticipantIds,
   isDesktopOverride,
+  listening,
+  userId,
+  compactStage = false,
 }: {
   model: ScreenModel;
   call: UseCall;
@@ -182,10 +276,22 @@ export function CallStage({
   onOk: () => void;
   pinnedParticipantIds?: string[];
   isDesktopOverride?: boolean;
+  listening?: ListeningGameState;
+  userId?: string | null;
+  compactStage?: boolean;
 }) {
   if (model.mode === 'direct') return <DirectStage model={model} call={call} />;
   if (model.mode === 'group') {
-    return <GroupStage call={call} pinnedParticipantIds={pinnedParticipantIds} isDesktopOverride={isDesktopOverride} />;
+    return (
+      <GroupStage
+        call={call}
+        pinnedParticipantIds={pinnedParticipantIds}
+        isDesktopOverride={isDesktopOverride}
+        listening={listening}
+        userId={userId}
+        compactStage={compactStage}
+      />
+    );
   }
   return (
     <div className="relative flex h-full w-full items-center justify-center">

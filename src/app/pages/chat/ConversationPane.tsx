@@ -35,6 +35,8 @@ import { useConversationMessages } from './use-conversation';
 import { useMessageActions } from './use-message-actions';
 import { ClarifyCountsScope } from './ClarifyCountsScope';
 import { useVoiceSender } from './use-voice-sender';
+import { getPointListeningSummaries, onListeningCheck, type PointListeningSummary } from '@/app/data/call-listening-game';
+import { PointListeningSummariesContext, useListeningGameContext } from './call/ListeningGameContext';
 
 interface Props {
   conversationId: string;
@@ -223,11 +225,65 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
     setReplyTo(m);
     setFocusToken((t) => t + 1);
   }, []);
-  // The thread opens on top of this chat; with one already open (desktop, side by side) the same one is left alone
-  // and another replaces it (chatNav), so closing never reopens the first.
-  const onThread = useCallback((m: ChatMessage) => go(chatPath(conversationId, { rootId: m.id })), [go, conversationId]);
+  const lgCtx = useListeningGameContext();
+  // The thread opens on top of this chat; inside an embedded call panel/drawer, keep the call open instead of navigating.
+  const onThread = useCallback(
+    (m: ChatMessage) => {
+      if (embedded && lgCtx?.openThreadInCall) {
+        lgCtx.openThreadInCall(m.id);
+        return;
+      }
+      go(chatPath(conversationId, { rootId: m.id }));
+    },
+    [embedded, lgCtx, go, conversationId],
+  );
+  const openRoundThreadById = useCallback(
+    (rootId: string) => {
+      if (embedded && lgCtx?.openThreadInCall) {
+        lgCtx.openThreadInCall(rootId);
+        return;
+      }
+      go(chatPath(conversationId, { rootId }));
+    },
+    [embedded, lgCtx, go, conversationId],
+  );
   const { actions, dialogs } = useMessageActions({ summary, conv, onReply, onThread });
 
+  // P1725 Solution 10: batched read of listening round results attached to points in this event chat.
+  const pointIdsKey = useMemo(() => {
+    if (summary.kind !== 'event') return '';
+    const ids = new Set<string>();
+    for (const m of conv.server) {
+      if (m.attachmentKind === 'point' && m.attachmentId && !m.isDeleted) ids.add(m.attachmentId);
+    }
+    return [...ids].sort().join(',');
+  }, [summary.kind, conv.server]);
+  const [pointSummaries, setPointSummaries] = useState<Record<string, PointListeningSummary[]>>({});
+  useEffect(() => {
+    if (!pointIdsKey) {
+      setPointSummaries({});
+      return;
+    }
+    const ids = pointIdsKey.split(',');
+    let alive = true;
+    const refresh = () => {
+      void getPointListeningSummaries(conversationId, ids)
+        .then((res) => { if (alive) setPointSummaries(res); })
+        .catch(() => {});
+    };
+    refresh();
+    const unsub = onListeningCheck((c) => {
+      if (c.conversationId === conversationId && c.revealedAt) refresh();
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [conversationId, pointIdsKey]);
+  const pointSummariesValue = useMemo(
+    () => ({ summariesByPoint: pointSummaries, onOpenRoundThread: openRoundThreadById }),
+    [pointSummaries, openRoundThreadById],
+  );
   // P1711 D24: while the call screen covers this page, the page counts as not visible, so messages that arrive during the
   // call stay unread until the call's chat panel (the embedded copy) or the chat itself is shown.
   const covered = useCoveredByCall(embedded);
@@ -244,18 +300,20 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="conversation" data-chat-open={conversationId}>
       {!embedded && <ConversationTop summary={summary} blocked={blocked} actions={headerActions} cameFromElsewhere={cameFromElsewhere} paneVisible={paneVisible && !covered} />}
-      <MessageList
-        conv={conv}
-        actions={actions}
-        viewerId={chat.userId}
-        authors={chat.authors}
-        label="Messages"
-        direct={callsBack(summary, embedded)}
-        targetId={target}
-        empty={empty}
-        lead={mirrorLead(summary, threadOpen, () => d.setRenaming(true))}
-        privateRows={channel && mirrorOn ? privateRows : undefined}
-      />
+      <PointListeningSummariesContext.Provider value={pointSummariesValue}>
+        <MessageList
+          conv={conv}
+          actions={actions}
+          viewerId={chat.userId}
+          authors={chat.authors}
+          label="Messages"
+          direct={callsBack(summary, embedded)}
+          targetId={target}
+          empty={empty}
+          lead={mirrorLead(summary, threadOpen, () => d.setRenaming(true))}
+          privateRows={channel && mirrorOn ? privateRows : undefined}
+        />
+      </PointListeningSummariesContext.Provider>
       {blocked || unavailable || cannotSend ? (
         <ComposerBlocked unavailable={unavailable} cannotSend={cannotSend} blocked={blocked} otherName={other?.name} onUnblock={headerActions.onUnblock} />
       ) : (

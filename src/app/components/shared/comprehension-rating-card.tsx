@@ -47,9 +47,11 @@ export interface ComprehensionRatingCardProps {
   highLabel?: string;
   /** P1542 (founder 2026-10-26): two rows on a narrow screen so every number is a >= 40px target (RatingButtons wrap). */
   wrapScale?: boolean;
+  /** P955 / P1725: hide Submit until a rating is selected (avoids rendering a disabled primary control). */
+  hideSubmitUntilSelected?: boolean;
 }
 
-export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false }: ComprehensionRatingCardProps) {
+export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false }: ComprehensionRatingCardProps) {
   const [selectedRating, setSelectedRating] = useState<number | null>(initialValue);
 
   const handleSelect = (rating: number) => {
@@ -72,19 +74,21 @@ export function ComprehensionRatingCard({ question, onSelect, className = '', on
       )}
 
       <div className={`flex flex-col items-center space-y-3 ${question ? 'pt-3 border-t' : ''}`}>
-        <div className="flex justify-between text-xs text-muted-foreground w-full max-w-sm">
-          <span>{lowLabel}</span>
-          <span>{highLabel}</span>
+        <div className="flex items-end justify-between gap-2 text-xs text-muted-foreground w-full max-w-sm">
+          <span className="shrink-0 whitespace-nowrap">{lowLabel}</span>
+          <span className="text-right">{highLabel}</span>
         </div>
         <RatingButtons selectedValue={selectedRating} onSelect={handleSelect} disabled={disabled} wrap={wrapScale} />
-        <Button
-          size="sm"
-          className={ctaClassName ?? 'w-full max-w-[200px] mt-2'}
-          disabled={selectedRating === null || disabled}
-          onClick={handleSubmit}
-        >
-          {submitLabel}
-        </Button>
+        {(!hideSubmitUntilSelected || selectedRating !== null) && (
+          <Button
+            size="sm"
+            className={ctaClassName ?? 'w-full max-w-[200px] mt-2'}
+            disabled={selectedRating === null || disabled}
+            onClick={handleSubmit}
+          >
+            {submitLabel}
+          </Button>
+        )}
         {onSkip && (
           <Button
             variant="ghost"

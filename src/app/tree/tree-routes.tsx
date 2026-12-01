@@ -48,6 +48,7 @@ const GateFixtureCanvasWorkspace = lazy(() => import("@/app/tree/_gate/canvas-wo
 const GateFixtureCanvasDraft = lazy(() => import("@/app/tree/_gate/canvas-draft/GateFixture").then(m => ({ default: m.GateFixture })));
 const GateFixturePositionMovement = lazy(() => import("@/app/tree/_gate/position-movement/GateFixture").then(m => ({ default: m.GateFixture })));
 const GateFixtureClarifyThread = lazy(() => import("@/app/tree/_gate/clarify-thread/GateFixture").then(m => ({ default: m.GateFixture })));
+const GateFixtureListeningGame = lazy(() => import('@/app/tree/_gate/listening-game/GateFixture').then(m => ({ default: m.GateFixture })));
 
 const CallProofPage = lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
 
@@ -92,6 +93,7 @@ function hubAndFixtureRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/_gate/canvas-draft" element={<LazyRoute><GateFixtureCanvasDraft /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/_gate/position-movement" element={<LazyRoute><GateFixturePositionMovement /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/_gate/clarify-thread" element={<LazyRoute><GateFixtureClarifyThread /></LazyRoute>} />}
+      {import.meta.env.DEV && <Route path="/tree/_gate/listening-game" element={<LazyRoute><GateFixtureListeningGame /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/design-audit" element={<LazyRoute><DesignAuditPage /></LazyRoute>} />}
     </>
   );

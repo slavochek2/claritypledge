@@ -26,6 +26,9 @@ import { useThreadVoice } from './use-thread-voice';
 import { EventRoomLink } from './EventRoomLink';
 import { useClarifyLayout } from './use-clarify-layout';
 import { useThreadClose } from './use-thread-close';
+import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
+import { LISTENING_GAME_UI } from './call/call-listening-copy';
+import { ListeningRoundThreadView } from './call/ListeningRoundThreadView';
 
 /** Why this thread takes no replies, or null. */
 function threadBlockedReason(canSend: boolean, rootDeleted: boolean): string | null {
@@ -134,51 +137,142 @@ export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToCha
   const reveal = useRevealPublished(); // after a publish: the chat or thread with the new card focused; the Clarify panel closes with it
   const clarify = useClarifyParts(summary, root, chat.userId, conv.server, reveal, focusable);
   const layout = useClarifyLayout({ summary, status: conv.status, isClarify: clarify.isClarify, clarifyPanel, fill, leftArea: !!onBackToChat, onClarifyThread });
+  const isListeningRound = isListeningRoundSystemKind(root?.systemKind);
 
   if (retired) return <RetiredThread />;
 
   return (
-    <section
-      aria-label="Thread"
-      data-testid="thread-panel"
-      className={layout.panelClass}
-    >
-      <ThreadHeader onClose={close} onBackToChat={onBackToChat} clarifyPanel={layout.asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
-        {panelTitle ?? canvas.headerTitle ?? clarify.headerTitle ?? (
+    <ThreadPanelShell
+      isListeningRound={isListeningRound}
+      summary={summary}
+      conversationId={conversationId}
+      rootId={rootId}
+      highlightId={highlightId}
+      panelClass={layout.panelClass}
+      scrollerClassName={layout.scrollerClassName}
+      asClarify={layout.asClarify}
+      close={close}
+      onBackToChat={onBackToChat}
+      headerActions={headerActions}
+      fill={fill}
+      headerTitle={panelTitle ?? canvas.headerTitle ?? clarify.headerTitle}
+      conv={conv}
+      actions={actions}
+      viewerId={chat.userId}
+      authors={chat.authors}
+      canvasRoot={canvasRoot}
+      canvas={canvas}
+      clarify={clarify}
+      blockedReason={blockedReason}
+      focusToken={focusToken}
+      focusable={focusable}
+      sendPlain={sendPlain}
+      sendVoice={sendVoice}
+      dialogs={dialogs}
+    />
+  );
+}
+
+function ThreadPanelShell({
+  isListeningRound,
+  summary,
+  conversationId,
+  rootId,
+  highlightId,
+  panelClass,
+  scrollerClassName,
+  asClarify,
+  close,
+  onBackToChat,
+  headerActions,
+  fill,
+  headerTitle,
+  conv,
+  actions,
+  viewerId,
+  authors,
+  canvasRoot,
+  canvas,
+  clarify,
+  blockedReason,
+  focusToken,
+  focusable,
+  sendPlain,
+  sendVoice,
+  dialogs,
+}: {
+  isListeningRound: boolean;
+  summary: ChatSummary;
+  conversationId: string;
+  rootId: string;
+  highlightId: string | null;
+  panelClass: string;
+  scrollerClassName: string;
+  asClarify: boolean;
+  close: () => void;
+  onBackToChat?: () => void;
+  headerActions?: React.ReactNode;
+  fill: boolean;
+  headerTitle?: React.ReactNode;
+  conv: ReturnType<typeof useConversationMessages>;
+  actions: ReturnType<typeof useMessageActions>;
+  viewerId: string;
+  authors: ReturnType<typeof useChat>['authors'];
+  canvasRoot: boolean;
+  canvas: ReturnType<typeof useCanvasParts>;
+  clarify: ReturnType<typeof useClarifyParts>;
+  blockedReason: string | null;
+  focusToken: number;
+  focusable: boolean;
+  sendPlain: ComponentProps<typeof ThreadFooter>['sendPlain'];
+  sendVoice: ComponentProps<typeof ThreadFooter>['sendVoice'];
+  dialogs: ReactNode;
+}) {
+  const label = isListeningRound ? LISTENING_GAME_UI.roundThreadTitle : 'Thread';
+  return (
+    <section aria-label={label} data-testid="thread-panel" className={panelClass}>
+      <ThreadHeader onClose={close} onBackToChat={onBackToChat} clarifyPanel={asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
+        {headerTitle ?? (
           <>
-            <h2 className="truncate text-base font-semibold text-foreground">Thread</h2>
+            <h2 className="truncate text-base font-semibold text-foreground">{label}</h2>
             <p className="truncate text-xs text-muted-foreground">{chatTitle(summary)}</p>
           </>
         )}
       </ThreadHeader>
-      <MessageList
-        conv={conv}
-        actions={actions}
-        viewerId={chat.userId}
-        authors={chat.authors}
-        label="Thread messages"
-        targetId={highlightId}
-        empty={canvasRoot ? null : 'This thread is empty.'} // a canvas draft's list is empty only until its read answers; the read's own state says the rest
-        inThread
-        earlierLabel="Load earlier replies"
-        {...canvas.list}
-        trailing={canvas.trailing}
-        after={clarify.after ?? canvas.after}
-        scrollerClassName={layout.scrollerClassName}
-      />
-      {canvas.readState}
-      {clarify.isClarify && !blockedReason ? clarify.footer : (
-        <ThreadFooter
-          blockedReason={blockedReason}
-          canvas={canvas}
-          draftKey={`${chat.userId}:${conversationId}:${rootId}`}
-          focusToken={focusToken}
-          focusable={focusable}
-          sendPlain={sendPlain}
-          sendVoice={sendVoice}
-        />
+      {isListeningRound ? (
+        <ListeningRoundThreadView conversationId={conversationId} rootId={rootId} viewerId={viewerId} authors={authors} />
+      ) : (
+        <>
+          <MessageList
+            conv={conv}
+            actions={actions}
+            viewerId={viewerId}
+            authors={authors}
+            label="Thread messages"
+            targetId={highlightId}
+            empty={canvasRoot ? null : 'This thread is empty.'}
+            inThread
+            earlierLabel="Load earlier replies"
+            {...canvas.list}
+            trailing={canvas.trailing}
+            after={clarify.after ?? canvas.after}
+            scrollerClassName={scrollerClassName}
+          />
+          {canvas.readState}
+          {clarify.isClarify && !blockedReason ? clarify.footer : (
+            <ThreadFooter
+              blockedReason={blockedReason}
+              canvas={canvas}
+              draftKey={`${viewerId}:${conversationId}:${rootId}`}
+              focusToken={focusToken}
+              focusable={focusable}
+              sendPlain={sendPlain}
+              sendVoice={sendVoice}
+            />
+          )}
+          {dialogs}
+        </>
       )}
-      {dialogs}
     </section>
   );
 }

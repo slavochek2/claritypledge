@@ -20,6 +20,8 @@ import { leadPlacement } from './lead-placement';
 import { MessageRow, type MessageActions } from './MessageRow';
 import { CallLineRow } from './call/CallLineRow';
 import { isCallSystemKind } from './call/call-line';
+import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
+import { ListeningRoundLineRow } from './call/ListeningRoundLineRow';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
@@ -66,10 +68,22 @@ interface Props {
   direct?: boolean;
 }
 
-/** P1711: a call line (not a local send, not deleted) draws as one; any other message draws as its row (the children).
- *  Review round 4 (quality ratchet): kept out of MessageList. */
-function CallLineOrMessage({ m, authors, viewerId, direct, children }: { m: ChatMessage; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; children: ReactNode }) {
-  if (isLocal(m) || !isCallSystemKind(m.systemKind) || m.isDeleted) return <>{children}</>;
+/** P1711 / P1725: a call line or listening round line draws its own compact row; any other message draws as its row (the children). */
+function CallLineOrMessage({ m, authors, viewerId, direct, onThread, children }: { m: ChatMessage; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; onThread?: (m: ChatMessage) => void; children: ReactNode }) {
+  if (isLocal(m) || m.isDeleted) return <>{children}</>;
+  if (isListeningRoundSystemKind(m.systemKind)) {
+    return (
+      <ListeningRoundLineRow
+        id={m.id}
+        body={m.body}
+        authorId={m.authorId}
+        authors={authors}
+        createdAt={m.createdAt}
+        onOpen={() => onThread?.(m)}
+      />
+    );
+  }
+  if (!isCallSystemKind(m.systemKind)) return <>{children}</>;
   return (
     <CallLineRow
       id={m.id}
@@ -78,7 +92,7 @@ function CallLineOrMessage({ m, authors, viewerId, direct, children }: { m: Chat
       authorId={m.authorId}
       authorName={m.authorId ? authors[m.authorId]?.name : null}
       createdAt={m.createdAt}
-      viewerId={viewerId}
+      viewerId={viewerId ?? ''}
       direct={direct === true}
     />
   );
@@ -289,7 +303,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
                       <Divider>{dayLabel(m.createdAt)}</Divider>
                     </li>
                   )}
-                  <CallLineOrMessage m={m} authors={authors} viewerId={viewerId} direct={direct}>
+                  <CallLineOrMessage m={m} authors={authors} viewerId={viewerId} direct={direct} onThread={actions.onThread}>
                   <MessageRow
                     msg={m}
                     mine={m.authorId === viewerId}
