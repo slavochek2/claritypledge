@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 373
 workstream: keyring
@@ -7,7 +7,6 @@ created_date: '2026-12-01'
 tags: [credentials, keyring, attribution, security]
 disclosure: public
 related: [p1239, p1330, p1261, p1444]
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: gemini
 exec_model: opus
@@ -15,6 +14,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 9dd85e22b8b2bc1870e51c598bda57fae1b3472c45cd871ef8b3e00392806efd
 spec_review_vendors: [codex, gemini]
+completed_at: 2026-12-01
 ---
 
 # P1754: Persistent OS context HUD and harness-agnostic attribution for Keychain prompts
