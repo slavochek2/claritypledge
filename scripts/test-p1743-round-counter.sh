@@ -473,11 +473,14 @@ check "concurrent round-4 contenders: exactly 4 snapshots on disk" [ "$(find "$w
 # also serialize (one exits 0, one exits 3).
 newrepo r15a; newrepo r15b; cd "$work"
 for i in 1 2 3; do CLAUDE_CODE_SESSION_ID=sess-15x snap -- r15a/src/a.ts r15b/src/a.ts; done
-r15x_res="$(CLAUDE_CODE_SESSION_ID=sess-15x python3 -I - "$PY" "$work/r15a/src/a.ts" "$work/r15b/src/a.ts" <<'PYEOF'
-import subprocess, sys
-py, ta, tb = sys.argv[1], sys.argv[2], sys.argv[3]
-p1 = subprocess.Popen([sys.executable, py, "snapshot", "--", ta], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-p2 = subprocess.Popen([sys.executable, py, "snapshot", "--", tb], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+r15x_res="$(CLAUDE_CODE_SESSION_ID=sess-15x python3 -I - "$PY" "$work/r15a/src/a.ts" "$work/r15b/src/a.ts" "$work" <<'PYEOF'
+import os, subprocess, sys
+py, ta, tb, work = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+e1 = dict(os.environ, TMPDIR=os.path.join(work, "tmp1"))
+e2 = dict(os.environ, TMPDIR=os.path.join(work, "tmp2"))
+os.makedirs(e1["TMPDIR"], exist_ok=True); os.makedirs(e2["TMPDIR"], exist_ok=True)
+p1 = subprocess.Popen([sys.executable, py, "snapshot", "--", ta], env=e1, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+p2 = subprocess.Popen([sys.executable, py, "snapshot", "--", tb], env=e2, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 o1, _ = p1.communicate()
 o2, _ = p2.communicate()
 rcs = sorted([p1.returncode, p2.returncode])

@@ -94,7 +94,7 @@ TIER3_EXACT_SCRIPTS = {
     "scripts/spec_review_stamp.py",
     "scripts/finish-skip-check.sh",
 }
-SPEC_PATH_RE = re.compile(r"(?<![A-Za-z0-9_/:.-])((?:\.[A-Za-z0-9_-]+|[A-Za-z0-9_-]+)(?:/[A-Za-z0-9_.*{}-]+)+)")
+SPEC_PATH_RE = re.compile(r"(?<![A-Za-z0-9_/:.-])((?:\./)?(?:\.[A-Za-z0-9_-]+|[A-Za-z0-9_-]+)(?:/[A-Za-z0-9_.*{}-]+)+)")
 PNUM_RE = re.compile(r"(?<![A-Za-z0-9])p(\d+)(?![0-9])", re.IGNORECASE)
 _GIT_ENV_DROP = ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR")
 _SPEC_STAMP_MOD = None
@@ -427,8 +427,14 @@ def _snapshot_locks(groups, chain_session=None):
     try:
         if chain_session:
             uid = os.getuid() if hasattr(os, "getuid") else 0
-            sess_lock = os.path.join(
-                tempfile.gettempdir(), f"cp-review-session-{uid}-{_safe_id(chain_session)}.lock")
+            lock_dir = os.path.join(os.path.expanduser("~"), ".cache", "claritypledge", "review-locks")
+            try:
+                os.makedirs(lock_dir, mode=0o700, exist_ok=True)
+            except OSError:
+                lock_dir = os.path.join(tempfile.gettempdir(), f"cp-review-locks-{uid}")
+                os.makedirs(lock_dir, mode=0o700, exist_ok=True)
+            sess_hash = hashlib.sha256(chain_session.encode("utf-8")).hexdigest()[:24]
+            sess_lock = os.path.join(lock_dir, f"sess-{sess_hash}.lock")
             sf = open(sess_lock, "a+")
             handles.append(sf)
             fcntl.flock(sf, fcntl.LOCK_EX)
@@ -541,10 +547,19 @@ def cmd_snapshot(argv):
             raise
         if chain_session:
             # Indexed under every repo the snapshot covers, so a later write/count in any of them sees it.
-            for rf in groups:
-                idx_dir = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR)
-                os.makedirs(idx_dir, exist_ok=True)
-                _append_line(os.path.join(idx_dir, _safe_id(chain_session) + ".txt"), path)
+            # If indexing fails after the snapshot was published, remove the orphaned JSON so the caller
+            # never leaves an unreturned snapshot behind.
+            try:
+                for rf in groups:
+                    idx_dir = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR)
+                    os.makedirs(idx_dir, exist_ok=True)
+                    _append_line(os.path.join(idx_dir, _safe_id(chain_session) + ".txt"), path)
+            except Exception:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+                raise
     print(path)
     return 0
 
@@ -741,13 +756,13 @@ def _sev_rank(s):
     return SEVERITIES.index(s) if s in SEVERITIES else -1
 
 
-def _amend_refusal(prior, rec, builder_explicit=False):
+def _amend_refusal(prior, rec, builder_explicit=False, tier_explicit=False):
     """None when `rec` may amend the reviewed round `prior`: a retry the founder asked for, or a
     result that landed after the tally. The amend only adds. Each outcome stays as recorded or moves
     to `ok`; every recorded defect stays with its state, severity and raisers, and only a reviewer
-    that moved to `ok` may join its raisers; kind, --after and builder stay. Recorded attempt rows
-    are carried into `rec` by the caller (`_carry_attempts`), so a retry that overwrote its failed
-    output file loses nothing. Something must be added: a run or an outcome moved to `ok`."""
+    that moved to `ok` may join its raisers; kind, --after, builder and tier stay. Recorded attempt
+    rows are carried into `rec` by the caller (`_carry_attempts`), so a retry that overwrote its
+    failed output file loses nothing. Something must be added: a run or an outcome moved to `ok`."""
     why = ("already has a reviewed tally; a round is recorded once. To add a retry's or a late "
            "reviewer's result, re-tally with every outcome and defect it recorded plus the new ones")
     if rec.get("kind") != prior.get("kind") or rec.get("after") != prior.get("after"):
@@ -756,7 +771,7 @@ def _amend_refusal(prior, rec, builder_explicit=False):
         prior_builder = prior.get("builder") or "unknown"
         if rec.get("builder") != prior_builder:
             return why + f" (--builder {rec.get('builder')!r} disagrees with recorded builder {prior_builder!r})"
-    if rec.get("tier") is not None and prior.get("tier") is not None and rec.get("tier") != prior.get("tier"):
+    if tier_explicit and rec.get("tier") != prior.get("tier"):
         return why + f" (--tier {rec.get('tier')!r} disagrees with recorded tier {prior.get('tier')!r})"
     was, now = prior.get("reviewers") or {}, rec.get("reviewers") or {}
     added = (rec.get("attempts") or [])[len(prior.get("attempts") or []):]  # rows this amend adds
@@ -832,7 +847,7 @@ def _carry_content(prior, defects):
     return out
 
 
-def _transition_refusal(prior, status, rec=None, builder_explicit=False):
+def _transition_refusal(prior, status, rec=None, builder_explicit=False, tier_explicit=False):
     """None when a `status` record may close a snapshot whose current record is `prior`.
     A reviewed round is recorded once, except that a reviewed re-tally may amend it
     (`_amend_refusal`; checked once the record is built, under the lock). A reviewed tally may
@@ -842,7 +857,8 @@ def _transition_refusal(prior, status, rec=None, builder_explicit=False):
         return None
     if prior.get("status") == "reviewed":
         if status == "reviewed":
-            return None if rec is None else _amend_refusal(prior, rec, builder_explicit=builder_explicit)
+            return None if rec is None else _amend_refusal(
+                prior, rec, builder_explicit=builder_explicit, tier_explicit=tier_explicit)
         return "already has a reviewed tally; a round is recorded once"
     if status == "reviewed":
         return None
@@ -856,7 +872,7 @@ def _end_line(f):
         f.write("\n")
 
 
-def _append_tally(common, rec, builder_explicit=False):
+def _append_tally(common, rec, builder_explicit=False, tier_explicit=False):
     """Append one tally record. The state check and the append happen under ONE exclusive lock,
     so the Stop hook's waiver and a concurrent `tally` can never both close a round. Returns the
     refusal reason, or None when written."""
@@ -876,9 +892,11 @@ def _append_tally(common, rec, builder_explicit=False):
                             rec["builder"] = prior["builder"]
                         else:
                             rec.pop("builder", None)
-                    if rec.get("tier") is None and "tier" in prior:
+                    if not tier_explicit and "tier" in prior:
                         rec["tier"] = prior["tier"]
-                why = _transition_refusal(prior, rec.get("status"), rec, builder_explicit=builder_explicit)
+                why = _transition_refusal(
+                    prior, rec.get("status"), rec,
+                    builder_explicit=builder_explicit, tier_explicit=tier_explicit)
                 if why:
                     return why
             _end_line(f)
@@ -1710,7 +1728,8 @@ def cmd_tally(argv):
            "status": "reviewed", "reason": None, "reviewers": reviewers, "attempts": attempts, "defects": defects}
     if explicit_tier is not None:
         rec["tier"] = explicit_tier
-    why = _append_tally(common, rec, builder_explicit=(explicit_builder is not None))
+    why = _append_tally(common, rec, builder_explicit=(explicit_builder is not None),
+                        tier_explicit=(explicit_tier is not None))
     if why:
         return _refuse(f"{rec['snapshot']} {why}")
     rec = _tallies(common).get(rec["snapshot"]) or rec  # an amend carries the round's earlier runs
@@ -1815,12 +1834,16 @@ def _spec_target_text(text):
     if not headings:
         chunks.append(body)
         return "\n".join(chunks)
-    target_heads = ("solution", "done-when", "acceptance criteria", "migration plan", "pre-deploy checklist")
+    non_target_heads = (
+        "problem", "related", "alternatives", "risks", "non-goals",
+        "background", "context", "motivation", "references", "history", "rollback",
+    )
     for idx, m in enumerate(headings):
         title = m.group(1).strip().lower()
-        if any(title.startswith(h) for h in target_heads):
-            end = headings[idx + 1].start() if idx + 1 < len(headings) else len(body)
-            chunks.append(body[m.start():end])
+        if any(title.startswith(h) for h in non_target_heads):
+            continue
+        end = headings[idx + 1].start() if idx + 1 < len(headings) else len(body)
+        chunks.append(body[m.start():end])
     return "\n".join(chunks)
 
 
@@ -1865,20 +1888,32 @@ def _classify_spec_tier(infos, appetite_blast, reverses_ruling, privacy_seals):
 
 
 def _is_private_path(abs_path, rel, file_common):
-    """True when the file sits under .private/ or outside this public repo (P1630).
-    Fails closed: any repo whose common git dir does not match this public repo (or the
-    test-only REVIEW_RECEIPT_PUBLIC_COMMON_DIR override) is treated as private."""
-    norm = _norm_rel(rel)
-    if ".private" in norm.split("/"):
-        return True
-    real_fc = os.path.realpath(file_common)
+    """True when the file (lexically OR via its resolved symlink target) sits under .private/
+    or outside this public repo (P1630). Fails closed: any repo whose common git dir does not
+    match this public repo (or the test-only REVIEW_RECEIPT_PUBLIC_COMMON_DIR override) is
+    treated as private."""
     pub_override = (os.environ.get("REVIEW_RECEIPT_PUBLIC_COMMON_DIR") or "").strip()
     if pub_override:
-        return real_fc != os.path.realpath(pub_override)
-    self_repo = _repo_of_dir(os.path.dirname(os.path.realpath(__file__)))
-    if self_repo is None:
+        pub_common = os.path.realpath(pub_override)
+    else:
+        self_repo = _repo_of_dir(os.path.dirname(os.path.realpath(__file__)))
+        if self_repo is None:
+            return True
+        pub_common = os.path.realpath(self_repo[1])
+    if ".private" in _norm_rel(rel).split("/"):
         return True
-    return real_fc != os.path.realpath(self_repo[1])
+    if os.path.realpath(file_common) != pub_common:
+        return True
+    real_abs = os.path.realpath(abs_path)
+    if real_abs != os.path.abspath(abs_path):
+        real_loc = locate(real_abs)
+        if not real_loc:
+            return True
+        real_rf, real_key = real_loc
+        real_rel = _norm_rel(real_key.split("::", 1)[1])
+        if ".private" in real_rel.split("/") or os.path.realpath(os.path.dirname(real_rf)) != pub_common:
+            return True
+    return False
 def _merge_glm_state(cur, new):
     rank = {"allowed": 0, "skipped-unknown": 1, "skipped-embargo": 2, "skipped-private": 3}
     return new if rank[new] > rank[cur] else cur
@@ -1970,7 +2005,7 @@ def _compute_roster(kind, tier, round_kind, builder, glm_state, high_finders):
         return [], {s: "not triggered" for s in SLOTS}
     glm_allowed = (glm_state == "allowed")
     glm_promotes_codex = glm_state in ("skipped-embargo", "skipped-unknown")
-    is_codex_builder = (builder == "codex")
+    is_codex_builder = (builder == "codex" or builder.startswith("codex-") or builder == "dsh-codex")
     run_set = set()
     non_run = {}
     if round_kind == "first":

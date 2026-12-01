@@ -116,7 +116,10 @@ def glm_allowed_detail(spec_path, allow_uncommitted_on_main=True):
     if ls.returncode != 0:
         return "skipped-unknown", "git error reading HEAD"
     if ls.stdout.strip():
-        shown = _git(root, "show", f"HEAD:{rel}")
+        try:
+            shown = _git(root, "show", f"HEAD:{rel}")
+        except UnicodeDecodeError:
+            return "skipped-unknown", "committed copy is not valid UTF-8"
         if shown.returncode != 0:
             return "skipped-unknown", "git error reading committed copy"
         try:

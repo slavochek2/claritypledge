@@ -304,6 +304,14 @@ run_plan --kind spec --glm-state allowed --builder claude --json -- features/p10
 check "spec: Tier 3 path cited only in ## Related does not escalate low blast" "0:skip" "$RC:$(jget 'd["tier"]')"
 run_plan --kind spec --glm-state allowed --builder claude --json -- features/p107_bare_target.md
 check "spec: bare review_receipt.py basename in ## Solution escalates to Tier 3" "0:3" "$RC:$(jget 'd["tier"]')"
+printf -- '---\ndisclosure: public\n---\n\n# Prefixed migration target\n\n## Appetite\n\nBlast radius: low.\n\n## Implementation\n\nAdds `./supabase/migrations/001.sql`.\n' > "$TMP/r1/features/p109_prefixed_custom.md"
+git -C "$TMP/r1" add -A && git -C "$TMP/r1" commit -q -m "add prefixed migration custom heading fixture"
+run_plan --kind spec --glm-state allowed --builder claude --json -- features/p109_prefixed_custom.md
+check "spec: ./supabase/migrations/ in custom ## Implementation escalates to Tier 3" "0:3" "$RC:$(jget 'd["tier"]')"
+run_plan --kind finish --glm-state allowed --builder codex-cli --json -- src/app/Page.tsx
+check "builder codex-cli skips codex as same-vendor on Tier 2" "skipped (same-vendor builder)" "$(jget 'd["non_run_outcomes"]["codex"]')"
+run_plan --kind finish --glm-state allowed --builder dsh-codex --json -- src/app/Page.tsx
+check "builder dsh-codex skips codex as same-vendor on Tier 2" "skipped (same-vendor builder)" "$(jget 'd["non_run_outcomes"]["codex"]')"
 
 echo "=== 5. Auto GLM disclosure resolution (spec & finish, including .private precedence) ==="
 export REVIEW_RECEIPT_PUBLIC_COMMON_DIR="$TMP/r1/.git"
@@ -330,6 +338,19 @@ check "auto glm (finish on main)" "allowed" "$(jget 'd["glm_state"]')"
 
 run_plan --kind finish --builder claude --json -- .private/note.md
 check "auto glm (finish .private/)" "skipped-private" "$(jget 'd["glm_state"]')"
+# Public symlink resolving into .private/ must fail closed to skipped-private
+ln -s ../.private/note.md "$TMP/r1/docs/leak-link.md"
+run_plan --kind finish --builder codex --json -- docs/leak-link.md
+check "auto glm (public symlink to .private/ -> skipped-private)" "skipped-private" "$(jget 'd["glm_state"]')"
+rm -f "$TMP/r1/docs/leak-link.md"
+
+# Committed non-UTF-8 spec with valid UTF-8 working copy -> skipped-unknown (no UnicodeDecodeError crash)
+python3 -c 'import sys; open(sys.argv[1],"wb").write(b"---\ndisclosure: public\n---\n\xff\xfe\n")' "$TMP/r1/features/p110_badbytes.md"
+git -C "$TMP/r1" add features/p110_badbytes.md && git -C "$TMP/r1" commit -q -m "badbytes"
+printf -- '---\ndisclosure: public\n---\n\n# Clean working copy\n' > "$TMP/r1/features/p110_badbytes.md"
+run_plan --kind spec --builder claude --json -- features/p110_badbytes.md
+check "auto glm (non-UTF-8 committed spec -> skipped-unknown, exit 0)" "0:skipped-unknown" "$RC:$(jget 'd["glm_state"]')"
+git -C "$TMP/r1" checkout -q -- features/p110_badbytes.md
 
 # HEAD embargo vs working-copy public mismatch -> skipped-embargo (fail closed)
 cp "$TMP/r1/features/p104_embargo.md" "$TMP/p104.bak"
@@ -424,6 +445,16 @@ CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" tally \
   --evidence "$EV_G" --no-defects >/dev/null
 run_plan --kind spec --round freshness --after "$SNAP_SPEC_T3" --glm-state allowed --builder claude --json -- features/p101_low.md
 check "--after spec freshness preserves Tier 3 without repeating --privacy-seals" "0:3" "$RC:$(jget 'd["tier"]')"
+# Spec freshness --after tallied WITHOUT --tier on a Tier 3 spec still preserves Tier 3 from prev_body
+SNAP_SPEC_NOTIER="$(CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" snapshot -- features/p102_high.md 2>/dev/null)"
+sleep 1
+printf 'ASK-MODEL: vendor=gemini requested=carbon served=carbon verified=served exit=0\nok\n' > "$EV_G"
+CLAUDE_CODE_SESSION_ID=sess-after python3 "$RR" tally \
+  --snapshot "$SNAP_SPEC_NOTIER" --kind spec --prompt-file "$PROMPT" \
+  --reviewer gemini=ok --reviewer "glm=skipped (test)" --reviewer "codex=not triggered" --reviewer "opus=not triggered" \
+  --evidence "$EV_G" --no-defects >/dev/null
+run_plan --kind spec --round freshness --after "$SNAP_SPEC_NOTIER" --glm-state allowed --builder claude --json -- features/p101_low.md
+check "--after spec freshness without --tier still preserves Tier 3 from prev spec" "0:3" "$RC:$(jget 'd["tier"]')"
 
 # Wrong kind --after exits 2
 run_plan --kind spec --round freshness --after "$SNAP_T3" --glm-state allowed --builder claude --json -- features/p100_normal.md
@@ -527,6 +558,21 @@ CLAUDE_CODE_SESSION_ID=s-b python3 "$RR" tally --snapshot "$S_BAD" --kind finish
   --builder codex --reviewer gemini=ok --reviewer glm=ok --reviewer codex=ok \
   --reviewer "opus=not triggered" --evidence "$EV1" --evidence "$EV2" --evidence "$EV3" --no-defects >/dev/null 2>&1 || RC=$?
 check "amend with matching --builder codex exits 0" "0" "$RC"
+# Amend with conflicting --tier refuses (exit 1)
+S_TIER="$(CLAUDE_CODE_SESSION_ID=s-b python3 "$RR" snapshot -- docs/guide.md 2>/dev/null)"
+sleep 1
+printf 'ASK-MODEL: vendor=gemini requested=carbon served=carbon verified=served exit=0\nok\n' > "$EV1"
+CLAUDE_CODE_SESSION_ID=s-b python3 "$RR" tally --snapshot "$S_TIER" --kind finish --tier 2 --prompt-file "$PROMPT" \
+  --reviewer gemini=ok --reviewer "glm=missing (quota)" --reviewer "codex=not triggered" \
+  --reviewer "opus=not triggered" --evidence "$EV1" --no-defects >/dev/null
+sleep 1
+printf 'ASK-MODEL: vendor=openrouter requested=glm served=glm verified=served exit=0\nok\n' > "$EV2"
+RC=0
+CLAUDE_CODE_SESSION_ID=s-b python3 "$RR" tally --snapshot "$S_TIER" --kind finish --tier 1 --prompt-file "$PROMPT" \
+  --reviewer gemini=ok --reviewer glm=ok --reviewer "codex=not triggered" \
+  --reviewer "opus=not triggered" --evidence "$EV1" --evidence "$EV2" --no-defects >"$OUT" 2>"$ERR" || RC=$?
+check "amend with conflicting --tier refuses exit 1" "1" "$RC"
+check "amend refusal names tier mismatch" "1" "$(grep -c 'disagrees with recorded tier' "$ERR")"
 
 # Yield report By builder split (claude, codex, dsh-gemini, pre-P1753 unknown)
 TALLY_FIX="$TMP/by_builder.jsonl"
