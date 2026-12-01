@@ -262,7 +262,7 @@ _SCRIPT_FILE_RE = re.compile(
 )
 _INLINE_CODE_FLAGS = frozenset({"-c", "-e", "--eval", "-lc", "-p", "--print"})
 _INLINE_SHORT_CLUSTER_RE = re.compile(r"^-[A-Za-z]{1,4}$")
-_DURATION_RE = re.compile(r"^\d+(?:\.\d+)?[smhd]?$")
+_DURATION_RE = re.compile(r"^\+?(?:\d+(?:\.\d*)?|\.\d+)[smhd]?$")
 _ALLOWLISTED_FLAGS = frozenset({
     "--unread", "--latest", "--body", "--mark-read", "--dry-run", "--check",
     "--verify", "--status", "--list", "--all", "--force", "--verbose",
@@ -493,7 +493,7 @@ def _unwrap_command_tokens(tokens):
     return idx
 
 
-_APP_BUNDLE_HEAD_RE = re.compile(r"^/[^\n]*?\.app/Contents/MacOS/([^/\s]+)(?:\s|$)")
+_APP_BUNDLE_HEAD_RE = re.compile(r"^/(?:[^\s]| (?![/-]))+?\.app/Contents/MacOS/([^/\s]+)(?:\s|$)")
 
 
 def _exe_label(args_str):
@@ -1378,7 +1378,8 @@ def _stop_hud(proc):
 
 def _acquire_build_lock_shared(cache_dir):
     """Try a non-blocking shared flock on hud.build.lock so _start_hud never
-    races a concurrent hud-build swap. Returns fd or None (fail-open fallback)."""
+    races a concurrent hud-build swap. Fails closed to notification fallback on
+    symlink/unsafe lock files or active build contention."""
     verified_dir = _ensure_cache_dir(cache_dir)
     if not verified_dir:
         return None, "unsafe_cache_dir"
@@ -1391,12 +1392,12 @@ def _acquire_build_lock_shared(cache_dir):
             0o600,
         )
     except OSError:
-        return None, "ok"
+        return None, "unsafe_build_lock"
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
             os.close(fd)
-            return None, "ok"
+            return None, "unsafe_build_lock"
         fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         return fd, "ok"
     except BlockingIOError:
@@ -1407,8 +1408,7 @@ def _acquire_build_lock_shared(cache_dir):
             os.close(fd)
         except OSError:
             pass
-        return None, "ok"
-
+        return None, "unsafe_build_lock"
 
 def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
                ready_timeout=HUD_READY_TIMEOUT_SECS, bin_override=None, lock_fd=None):
@@ -1553,6 +1553,11 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
                     os.close(blfd)
                     return 1
                 time.sleep(0.05)
+        st = os.fstat(blfd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            sys.stderr.write("keyring: unsafe build lock: %s\n" % build_lock_path)
+            os.close(blfd)
+            return 1
         if (st.st_mode & 0o077) != 0:
             os.fchmod(blfd, 0o600)
     except OSError as exc:

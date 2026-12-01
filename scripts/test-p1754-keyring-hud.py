@@ -1413,5 +1413,58 @@ with open({events_file!r}, "a", encoding="utf-8") as ef:
         )
         self.assertEqual(res_noarg.returncode, 2)
 
+        # 8. App-bundle regex must NOT cross whitespace into positional arg paths
+        self.assertEqual(
+            keychain._exe_label("/usr/bin/open /Applications/Google Chrome.app/Contents/MacOS/Chrome"),
+            "open",
+        )
+        # 9. Leading-dot fractional timeout duration (.5s) handled cleanly
+        self.assertEqual(
+            keychain._sanitize_caller("timeout .5s node scripts/job.mjs --check"),
+            "node job.mjs --check",
+        )
+        # 10. Active hud.build.lock contention degrades _start_hud cleanly to notification fallback
+        os.makedirs(self.cache_dir, mode=0o700, exist_ok=True)
+        _write_fake_hud(self.cache_dir, self.hud_source, "import sys\nsys.stdout.write('READY\\n')\n")
+        bl_path = os.path.join(self.cache_dir, "hud.build.lock")
+        blfd = os.open(bl_path, os.O_CREAT | os.O_RDWR, 0o600)
+        fcntl.flock(blfd, fcntl.LOCK_EX)
+        notified_bl = []
+        stderr_bl = io.StringIO()
+        stdout_bl = io.BytesIO()
+        orig_stdout = sys.stdout
+        try:
+            sys.stdout = io.TextIOWrapper(stdout_bl)
+            with contextlib.redirect_stderr(stderr_bl):
+                rc_bl = keychain.cmd_get(
+                    "cp.keyring.BUILD_LOCK_KEY",
+                    "build contention test",
+                    _lookup=lambda s, want_password: (0, None, None, b"ok-bl") if want_password else (0, None, None, None),
+                    _cache_dir=self.cache_dir,
+                    _hud_source=self.hud_source,
+                    _notify_fn=lambda c: notified_bl.append(c["key"]),
+                    _ring_fn=lambda t: None,
+                    _log_file=self.log_file,
+                )
+            out_bl = stdout_bl.getvalue()
+        finally:
+            sys.stdout = orig_stdout
+            fcntl.flock(blfd, fcntl.LOCK_UN)
+            os.close(blfd)
+        self.assertEqual(rc_bl, 0)
+        self.assertEqual(out_bl, b"ok-bl")
+        self.assertIn("build_in_progress", stderr_bl.getvalue())
+        self.assertEqual(notified_bl, ["BUILD_LOCK_KEY"])
+
+        # 11. keyring-requests.py returns exit 1 (not "No requests yet") on unreadable/non-regular file
+        fifo_req = os.path.join(self.tmp, "req.fifo")
+        os.mkfifo(fifo_req)
+        res_fifo = subprocess.run(
+            [sys.executable, os.path.join(LIB_DIR, "keyring-requests.py"), fifo_req, "5"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_fifo.returncode, 1)
+        self.assertIn("not a regular file", res_fifo.stderr)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

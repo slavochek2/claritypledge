@@ -144,14 +144,17 @@ def main(path, limit):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
     try:
         fd = os.open(path, flags)
-    except OSError:
+    except FileNotFoundError:
         print("No credential requests recorded yet.")
         return 0
+    except OSError as exc:
+        sys.stderr.write("keyring-requests: cannot open %s: %s\n" % (path, exc))
+        return 1
     try:
         st = os.fstat(fd)
         if not _stat.S_ISREG(st.st_mode):
-            print("No credential requests recorded yet.")
-            return 0
+            sys.stderr.write("keyring-requests: not a regular file: %s\n" % path)
+            return 1
         with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as fh:
             fd = None
             lines = [l for l in fh if l.strip()][-limit:]

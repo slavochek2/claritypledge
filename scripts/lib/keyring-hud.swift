@@ -354,8 +354,9 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
     card.layoutSubtreeIfNeeded()
     let maxAllowedHeight = min(CGFloat(290), max(CGFloat(150), floor(visible.height * 0.38)))
     let cardHeight = min(maxAllowedHeight, max(CGFloat(150), ceil(card.fittingSize.height)))
-    card.heightAnchor.constraint(equalToConstant: cardHeight).isActive = true
-
+    let heightConstraint = card.heightAnchor.constraint(equalToConstant: cardHeight)
+    heightConstraint.priority = .defaultHigh
+    heightConstraint.isActive = true
     let originX = floor(visible.midX - cardWidth / 2.0)
     let originY = floor(visible.maxY - cardHeight - 14.0)
     let frame = NSRect(x: originX, y: originY, width: cardWidth, height: cardHeight)
@@ -369,8 +370,11 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         card.leadingAnchor.constraint(equalTo: container.leadingAnchor),
         card.trailingAnchor.constraint(equalTo: container.trailingAnchor),
         card.topAnchor.constraint(equalTo: container.topAnchor),
-        card.bottomAnchor.constraint(equalTo: container.bottomAnchor),
     ])
+    let bottomConstraint = card.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+    bottomConstraint.priority = .defaultHigh
+    bottomConstraint.isActive = true
+
     let panel = NonActivatingPanel(
         contentRect: frame,
         styleMask: [.borderless, .nonactivatingPanel],
