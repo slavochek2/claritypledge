@@ -1170,17 +1170,20 @@ function readSupabase(x: unknown): DaySupabase | undefined {
   return sb
 }
 
-/** P1747: the LiveKit monthly usage source. Malformed metrics are dropped; partial reads without an overrun read as unread. */
+/** P1747: the LiveKit monthly usage source. Only the two required metrics are accepted (deduplicated); partial reads without an overrun read as unread. */
 const LIVEKIT_REQUIRED = ['WebRTC_Participant_Minutes', 'Downstream_Data_Transfer'] as const
+const LIVEKIT_ALLOWED = new Set<string>(LIVEKIT_REQUIRED)
 export function readLiveKit(x: unknown): DayLiveKit | undefined {
   if (!isObj(x)) return undefined
   const unit = (v: unknown) => (typeof v === 'string' && /^[A-Za-z]{1,4}$/.test(v) ? v : undefined)
   const metrics: DayLiveKitMetric[] = []
+  const seen = new Set<string>()
   for (const m of Array.isArray(x.metrics) ? x.metrics : []) {
     const label = isObj(m) ? oneLine(m.label, 60) : undefined
     const used = isObj(m) ? oneLine(m.used, 20) : undefined
     const limit = isObj(m) ? oneLine(m.limit, 20) : undefined
-    if (!isObj(m) || !label || !used || !limit || num(m.pct) === undefined || (m.pct as number) < 0) continue
+    if (!isObj(m) || !label || !LIVEKIT_ALLOWED.has(label) || seen.has(label) || !used || !limit || num(m.pct) === undefined || (m.pct as number) < 0) continue
+    seen.add(label)
     const over = m.over === true
     const sev = m.severity === 'ok' || m.severity === 'low' || m.severity === 'high' ? m.severity : undefined
     metrics.push({
@@ -1194,8 +1197,7 @@ export function readLiveKit(x: unknown): DayLiveKit | undefined {
       ...(unit(m.limit_unit) ? { limit_unit: unit(m.limit_unit) } : {}),
     })
   }
-  const labels = new Set(metrics.map((m) => m.label))
-  const hasBoth = LIVEKIT_REQUIRED.every((req) => labels.has(req))
+  const hasBoth = LIVEKIT_REQUIRED.every((req) => seen.has(req))
   const hasOver = metrics.some((m) => m.over)
   const lk: DayLiveKit = { collected: x.collected === true && (hasBoth || hasOver), metrics }
   if (x.plan === 'free' || x.plan === 'paid') lk.plan = x.plan

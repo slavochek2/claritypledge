@@ -1355,5 +1355,7 @@ describe('day-render: P1747 cp.livekit and the LiveKit Monitoring card agree', (
       },
     }
     expect(byId(withLiveKit('ok', 'both under 80%', contradictsOk).report, 'cp.livekit')?.status).toBe('not-run')
+    // Opposite disagreement: problem check beside two healthy under-threshold gauges is downgraded to not-run
+    expect(byId(withLiveKit('problem', 'minutes 80%', lkFull).report, 'cp.livekit')?.status).toBe('not-run')
   })
 })

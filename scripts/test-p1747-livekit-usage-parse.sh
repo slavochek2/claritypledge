@@ -138,6 +138,37 @@ printf 'Usage and limits\nBuild plan\nWebRTC participant minutes: 1,000 / 5,000 
 expect "canonical READING converts MB to GB" 1 problem "$TMPF" --today 2026-12-01 --units
 has   "40,000 MB canonical READING is 40 GB" "READING Downstream_Data_Transfer 40"
 
+echo "== review round 2 regression tests (Codex / GLM / Gemini)"
+# Codex R2 #3: heading (GB) beats numerator MB on "500 MB / 50" (1%, not 1000%)
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n1,000 / 5,000 minutes\nDownstream data transfer (GB)\n500 MB / 50\n' > "$TMPF"
+expect "500 MB / 50 under (GB) heading is 1% ok, not 1000% hard cap" 0 ok "$TMPF" --today 2026-12-01 --units
+has   "500 MB / 50 GB reads as 1%" "ROW Downstream_Data_Transfer 500 50 1 under ok"
+has   "units show MB and GB" "UNITS Downstream_Data_Transfer MB GB"
+has   "canonical READING is 0.5 GB" "READING Downstream_Data_Transfer 0.5"
+
+# Codex R2 #2: unlisted sibling heading (Cloud recording minutes) cannot supply WebRTC ratio
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\nCloud recording minutes\n100 / 500 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "missing WebRTC ratio does not borrow unlisted sibling heading ratio" 2 not-run "$TMPF" --today 2026-12-01
+has   "missing WebRTC minutes named" "missing WebRTC participant minutes"
+
+# Codex R2 #7: Data transfer (downstream) matches without broken trailing \b
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n1,000 / 5,000 minutes\nData transfer (downstream)\n40 / 50 GB\n' > "$TMPF"
+expect "Data transfer (downstream) heading matches and warns at 80%" 1 problem "$TMPF" --today 2026-12-01
+has   "downstream 80% row parsed" "ROW Downstream_Data_Transfer 40 50 80 over low"
+
+# Codex R2 #6: explicit past reset date fails closed as stale not-run
+printf 'Usage and limits\nBuild plan\nResets 2026-11-01\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "explicit past reset date fails closed as stale not-run" 2 not-run "$TMPF" --today 2026-12-01
+has   "stale message names reset date" "stale LiveKit capture"
+
+# Gemini R2 #7: unitless size ratio with no heading unit fails closed (never 0 GB)
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n1,000 / 5,000 minutes\nDownstream data transfer\n12.5 / 50\n' > "$TMPF"
+expect "unitless size ratio without heading unit fails closed as not-run" 2 not-run "$TMPF" --today 2026-12-01
+has   "missing data transfer named" "missing Downstream data transfer"
+
+# GLM R2 #4: invalid --plan prints USAGE: not-run on stdout and exits 2
+expect "invalid --plan exits 2 with USAGE: not-run on stdout" 2 not-run "$F/usage-under.txt" --plan bogus --today 2026-12-01
+
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail
 expect "CONTROL (expects ok on 80% minutes fixture)" 0 ok "$F/usage-80-minutes.txt" --today 2026-12-01 >/dev/null

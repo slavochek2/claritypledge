@@ -11,7 +11,7 @@ Output, redirect-safe by design (no angle brackets or pipes, .claude/rules/shell
       one per required metric parsed; over/under and severity are decided on the exact value,
       pct is truncated for display. Severity: ok (< warn-pct), low (>= warn-pct and < 100%,
       or >= 100% on a paid plan), high (>= 100% on a free plan).
-  READING <label> <canonical_number>            comma-free numeric reading (minutes for minutes, GB for data)
+  READING <label> <canonical_number>            comma-free numeric reading (minutes or GB) for day-step.sh finding --reading
   UNITS <label> <used_unit> <limit_unit>        when --units is passed
   INFO Peak_Concurrent_Connections <used> <limit>  when shown; informational only, never warns
   PLAN <free|paid>                              detected plan (defaults to free when unsure)
@@ -21,7 +21,7 @@ Output, redirect-safe by design (no angle brackets or pipes, .claude/rules/shell
 Exit codes (same contract as supabase-usage-parse.py):
   0 ok       both required metrics present and strictly under --warn-pct (default 80)
   1 problem  at least one required metric at or over --warn-pct (preserves warning even on partial read)
-  2 not-run  unreadable/wrong page, invalid CLI/env input, or one required metric missing while no read metric is >= --warn-pct
+  2 not-run  unreadable/wrong/stale page, invalid CLI/env input, or one required metric missing while no read metric is >= --warn-pct
 """
 import argparse
 import calendar
@@ -45,31 +45,22 @@ SENTINEL_RE = re.compile(
 
 # Metric label matchers (order matters: specific before general).
 MINUTES_LABEL_RE = re.compile(
-    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)\b",
+    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)(?=$|[\s:\-\t])",
     re.I,
 )
 # Downstream is mandatory: bare "Data transfer" without "downstream" could be upstream or total and must not satisfy this row.
+# Use lookahead (?=$|[\s:\-\t]) rather than \b so parenthesised headings like "(GB)" or "(downstream)" match cleanly.
 DATA_LABEL_RE = re.compile(
     r"^(?:(?:webrtc\s+)?downstream\s+data\s+transfer(?:\s*\(?([A-Za-z]+)\)?)?|"
     r"total\s+downstream|downstream\s+bandwidth|"
-    r"data\s+transfer\s*\(downstream\))\b",
+    r"data\s+transfer\s*\(downstream\))(?=$|[\s:\-\t])",
     re.I,
 )
 PEAK_LABEL_RE = re.compile(
     r"^(?:peak\s+concurrent\s+(?:connections|participants)|"
     r"concurrent\s+(?:connections|participants)|"
     r"peak\s+participants|participant\s+concurrency|"
-    r"webrtc\s+participants)\b",
-    re.I,
-)
-
-# Other LiveKit rows whose headings stop lookahead so we never steal a neighbour's ratio.
-OTHER_METRIC_RE = re.compile(
-    r"^(?:agent\s+session\s+minutes|agent\s+observability|agent\s+audio|"
-    r"livekit\s+inference|multimodal\s+turn|adaptive\s+interruption|"
-    r"us\s+local|us\s+toll-free|third-party\s+sip|transcode\s+minutes|"
-    r"track\s+egress\s+minutes|ingress\s+request|egress\s+request|"
-    r"upstream\s+data|total\s+upstream|data\s+transfer)\b",
+    r"webrtc\s+participants)(?=$|[\s:\-\t])",
     re.I,
 )
 
@@ -163,9 +154,13 @@ def parse_ratio(text, family, heading_unit=None):
     if not m:
         return None
     u_raw, u_unit_raw, l_raw, l_unit_raw = m.group(1), m.group(2), m.group(3), m.group(4)
-    # A bare number on one side inherits the other side's unit, or the heading's unit (e.g. "(GB)" / "minutes").
-    eff_u = u_unit_raw or l_unit_raw or heading_unit
-    eff_l = l_unit_raw or u_unit_raw or heading_unit
+    # Denominator takes its own explicit unit or the heading's unit (never inherits numerator's unit across a
+    # mixed pair like "500 MB / 50" under "(GB)"). Numerator takes its own unit or inherits the denominator's unit.
+    eff_l = l_unit_raw or heading_unit
+    eff_u = u_unit_raw or eff_l
+    # Size metrics MUST carry a recognized size unit on both sides (or heading) so bare numbers fail closed.
+    if family == "size" and (not eff_u or not eff_l):
+        return None
     u_info = unit_info(eff_u, family)
     l_info = unit_info(eff_l, family)
     if u_info is None or l_info is None:
@@ -269,29 +264,30 @@ def resolve_day_month(year_s, month_name, day_s, today):
 
 
 def detect_reset(text, today):
+    """Returns (iso_date, source, stale). An explicit reset date strictly before today is marked stale."""
     m = RESET_ISO_RE.search(text)
     if m:
         try:
             dt = datetime.date.fromisoformat(m.group(1))
-            return dt.isoformat(), "page"
+            return dt.isoformat(), "page", dt < today
         except ValueError:
             pass
     m = RESET_MDY_RE.search(text)
     if m:
         dt = resolve_day_month(m.group(3), m.group(1), m.group(2), today)
         if dt:
-            return dt.isoformat(), "page"
+            return dt.isoformat(), "page", dt < today
     m = RESET_DMY_RE.search(text)
     if m:
         dt = resolve_day_month(m.group(3), m.group(2), m.group(1), today)
         if dt:
-            return dt.isoformat(), "page"
-    return next_month_first(today).isoformat(), "calendar-month"
+            return dt.isoformat(), "page", dt < today
+    return next_month_first(today).isoformat(), "calendar-month", False
 
 
 def parse_page(text, today):
     if not SENTINEL_RE.search(text):
-        return {}, None, "free", next_month_first(today).isoformat(), "calendar-month"
+        return {}, None, "free", next_month_first(today).isoformat(), "calendar-month", False
     lines = [l.strip() for l in text.splitlines()]
     metrics = {}
     peak = None
@@ -310,20 +306,15 @@ def parse_page(text, today):
         remainder = label_re.sub("", l, count=1).lstrip(":- \t")
         parsed = parse_ratio(remainder, family, heading_unit) if remainder else None
         if parsed is None:
-            # Look ahead up to 3 non-empty lines for the ratio, stopping at any sibling metric heading.
-            checked = 0
+            # Check ONLY the immediately following non-empty line (mirroring supabase-usage-parse.py)
+            # so a missing ratio can never jump past an unknown sibling heading and borrow its numbers.
             for j in range(i + 1, len(lines)):
                 cand = lines[j]
                 if not cand:
                     continue
-                if classify_label(cand) or OTHER_METRIC_RE.match(cand):
-                    break
-                parsed = parse_ratio(cand, family, heading_unit)
-                if parsed is not None:
-                    break
-                checked += 1
-                if checked >= 3:
-                    break
+                if not classify_label(cand):
+                    parsed = parse_ratio(cand, family, heading_unit)
+                break
         if parsed is None:
             continue
         if key == "Peak_Concurrent_Connections":
@@ -331,8 +322,8 @@ def parse_page(text, today):
         else:
             metrics[key] = parsed
     plan = detect_plan(lines, metrics)
-    reset_date, reset_source = detect_reset(text, today)
-    return metrics, peak, plan, reset_date, reset_source
+    reset_date, reset_source, stale_reset = detect_reset(text, today)
+    return metrics, peak, plan, reset_date, reset_source, stale_reset
 
 
 def fmt_canonical(v):
@@ -345,10 +336,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--warn-pct", default=None, help="warning threshold percent in (0, 100] (default LIVEKIT_WARN_PCT or 80)")
     ap.add_argument("--units", action="store_true", help="also print a UNITS line per required row")
-    ap.add_argument("--plan", choices=("free", "paid"), default=None, help="override plan detection")
+    ap.add_argument("--plan", default=None, help="override plan detection (free|paid)")
     ap.add_argument("--today", default=None, help="UTC YYYY-MM-DD reference date for reset calculation")
     ap.add_argument("file", nargs="?")
     a = ap.parse_args()
+
+    if a.plan is not None and a.plan not in ("free", "paid"):
+        print("USAGE: not-run invalid --plan %s (must be free or paid)" % clean(str(a.plan), 40))
+        return 2
 
     raw_warn = a.warn_pct if a.warn_pct is not None else os.environ.get("LIVEKIT_WARN_PCT", "80")
     try:
@@ -373,8 +368,12 @@ def main():
         print("USAGE: not-run could not read LiveKit usage input (%s)" % clean(str(e), 80))
         return 2
 
-    metrics, peak, detected_plan, reset_date, reset_source = parse_page(text, today)
+    metrics, peak, detected_plan, reset_date, reset_source, stale_reset = parse_page(text, today)
     plan = a.plan or detected_plan
+
+    if stale_reset:
+        print("USAGE: not-run stale LiveKit capture (reset date %s is before %s)" % (reset_date, today.isoformat()))
+        return 2
 
     rows = []
     for key, display, _fam in REQUIRED:

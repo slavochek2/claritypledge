@@ -719,7 +719,7 @@ export function buildReportDetailed(inp: RenderInputs): { report: DayReport; pla
     for (const c of checks) {
       if (c.id !== 'cp.livekit') continue
       const okUsable = lk?.collected === true && lkBoth && !lkOver
-      const probUsable = lk?.collected === true && (lkBoth || lkOver)
+      const probUsable = lk?.collected === true && lkOver
       if ((c.status === 'ok' && !okUsable) || (c.status === 'problem' && !probUsable)) {
         c.status = 'not-run'
         c.detail = `the usage figures were not saved for this run, so this check counts as not run${c.detail ? `. ${c.detail}` : ''}`

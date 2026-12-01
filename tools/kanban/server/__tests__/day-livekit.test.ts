@@ -66,6 +66,30 @@ describe('monitoring.livekit', () => {
   it('leaves monitoring.livekit undefined on reports without it', () => {
     expect(parse({ quotas: [] }).monitoring?.livekit).toBeUndefined()
   })
+
+  it('drops unknown metric labels and duplicates so they cannot flip collected to true', () => {
+    const unknownOnly = parse({
+      livekit: {
+        collected: true,
+        metrics: [{ label: 'Unknown_Metric', used: '90', limit: '100', pct: 90, over: true }],
+      },
+    }).monitoring?.livekit
+    expect(unknownOnly?.collected).toBe(false)
+    expect(unknownOnly?.metrics).toEqual([])
+
+    const dupes = parse({
+      livekit: {
+        collected: true,
+        metrics: [
+          { label: 'WebRTC_Participant_Minutes', used: '1,000', limit: '5,000', pct: 20, over: false },
+          { label: 'WebRTC_Participant_Minutes', used: '4,500', limit: '5,000', pct: 90, over: true },
+          { label: 'Downstream_Data_Transfer', used: '10', limit: '50', pct: 20, over: false },
+        ],
+      },
+    }).monitoring?.livekit
+    expect(dupes?.metrics).toHaveLength(2)
+    expect(dupes?.metrics[0].pct).toBe(20)
+  })
 })
 
 describe('livekitGauges', () => {

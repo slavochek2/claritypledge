@@ -50,7 +50,10 @@ export function MonitoringTab(p: Props) {
   const sb = supabaseGauges(report.monitoring?.supabase, p.view.owned)
   const sbTop = sb.rows.reduce<(typeof sb.rows)[number] | null>((m, r) => (!m || r.pct > m.pct ? r : m), null)
   const lk = livekitGauges(report.monitoring?.livekit, p.view.owned)
-  const lkTop = lk.rows.reduce<(typeof lk.rows)[number] | null>((m, r) => (!m || r.pct > m.pct ? r : m), null)
+  const lkTop = lk.rows.reduce<(typeof lk.rows)[number] | null>(
+    (m, r) => (!m || Number(r.over) > Number(m.over) || (r.over === m.over && r.pct > m.pct) ? r : m),
+    null,
+  )
 
   return (
     <>
@@ -94,7 +97,11 @@ export function MonitoringTab(p: Props) {
           <span className="d-s">
             {lk.read && lkTop ? (
               <>
-                {lkTop.over && <span className="need">{lk.plan === 'paid' && lkTop.pct >= 100 ? 'Overage · ' : 'Warning · '}</span>}
+                {lkTop.over && (
+                  <span className="need">
+                    {lkTop.pct >= 100 ? (lk.plan === 'paid' ? 'Overage · ' : 'Cap reached · ') : 'Warning · '}
+                  </span>
+                )}
                 {`${lkTop.label}${lk.resetText ? ` · ${lk.resetText.charAt(0).toLowerCase()}${lk.resetText.slice(1)}` : ''}`}
               </>
             ) : (
@@ -566,7 +573,9 @@ export function LiveKit({ g }: { g: ReturnType<typeof livekitGauges> }) {
                       ? r.pct >= 100
                         ? ' · billed overage'
                         : ' · nearing included allowance (overage billed past 100%)'
-                      : ' · over the warning line'
+                      : r.pct >= 100
+                        ? ' · at hard cap — new connections fail'
+                        : ' · over the warning line'
                     : ''}
                   {r.owner ? ` · owned by ${r.owner}` : ''}
                 </span>

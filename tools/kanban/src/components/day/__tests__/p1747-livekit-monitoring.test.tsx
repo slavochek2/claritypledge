@@ -86,8 +86,45 @@ describe('P1747 MonitoringTab LiveKit source', () => {
         ],
       },
     })
+    const overageView = buildView(overageReport, [], [])
+    const overageTabHtml = renderToStaticMarkup(<MonitoringTab report={overageReport} view={overageView} readOnly onRaise={async () => null} onUndoRaise={() => {}} />)
+    expect(overageTabHtml).toContain('Overage · ')
     const detailHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(overageReport.monitoring?.livekit, [])} />)
     expect(detailHtml).toContain('billed overage')
     expect(detailHtml).toContain('not a cut-off')
+  })
+
+  it('shows Cap reached and hard-cap copy at free >=100%, and prioritizes over=true on the tile', () => {
+    const capReport = reportWith({
+      livekit: {
+        collected: true,
+        plan: 'free',
+        resets_on: '2027-01-01',
+        metrics: [
+          { label: 'WebRTC_Participant_Minutes', used: '5,000', used_unit: 'min', limit: '5,000', limit_unit: 'min', pct: 100, over: true, severity: 'high' },
+          { label: 'Downstream_Data_Transfer', used: '10', used_unit: 'GB', limit: '50', limit_unit: 'GB', pct: 20, over: false, severity: 'ok' },
+        ],
+      },
+    })
+    const capView = buildView(capReport, [], [])
+    const capTabHtml = renderToStaticMarkup(<MonitoringTab report={capReport} view={capView} readOnly onRaise={async () => null} onUndoRaise={() => {}} />)
+    expect(capTabHtml).toContain('Cap reached · ')
+    const capDetailHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(capReport.monitoring?.livekit, [])} />)
+    expect(capDetailHtml).toContain('at hard cap — new connections fail')
+
+    const tieReport = reportWith({
+      livekit: {
+        collected: true,
+        plan: 'free',
+        resets_on: '2027-01-01',
+        metrics: [
+          { label: 'WebRTC_Participant_Minutes', used: '3,999', used_unit: 'min', limit: '5,000', limit_unit: 'min', pct: 79, over: false, severity: 'ok' },
+          { label: 'Downstream_Data_Transfer', used: '40', used_unit: 'GB', limit: '50', limit_unit: 'GB', pct: 79, over: true, severity: 'low' },
+        ],
+      },
+    })
+    const tieTabHtml = renderToStaticMarkup(<MonitoringTab report={tieReport} view={buildView(tieReport, [], [])} readOnly onRaise={async () => null} onUndoRaise={() => {}} />)
+    expect(tieTabHtml).toContain('Warning · ')
+    expect(tieTabHtml).toContain('Downstream Data Transfer')
   })
 })
