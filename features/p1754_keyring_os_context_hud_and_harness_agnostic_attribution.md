@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 373
 workstream: keyring
@@ -7,8 +7,8 @@ created_date: '2026-12-01'
 tags: [credentials, keyring, attribution, security]
 disclosure: public
 related: [p1239, p1330, p1261, p1444]
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: gemini
 exec_model: opus
 exec_effort: high
@@ -160,7 +160,7 @@ Pure local revert: `git revert` the feature commit and remove `~/.cache/cp-keyri
 
 ## Done-When
 
-- [ ] **Live measured HUD proof (disposable items, Paseo + `omp`):** After `./scripts/keyring.sh hud-build`, reading a disposable locked Keychain item from a Paseo + `omp` session displays the advisory Context HUD alongside the macOS Keychain modal showing key name, process/repo context, Paseo title + provider/model, and claimed reason — verified for **both** Allow and Deny, keyboard focus remaining on `SecurityAgent`, top-of-screen visibility without occlusion across normal Space, fullscreen Space, and secondary display (if attached), and HUD disappearing within 1 second of Allow/Deny. Also record behavior when a nonexistent key is requested (no HUD flash, stderr + log still recorded, exit 1).
+- [x] **Live measured HUD proof (disposable items, Paseo + `omp`):** After `./scripts/keyring.sh hud-build`, reading a disposable locked Keychain item from a Paseo + `omp` session displays the advisory Context HUD alongside the macOS Keychain modal showing key name, process/repo context, Paseo title + provider/model, and claimed reason — verified for **both** Allow and Deny, keyboard focus remaining on `SecurityAgent`, top-of-screen visibility without occlusion across normal Space, fullscreen Space, and secondary display (if attached), and HUD disappearing within 1 second of Allow/Deny. Also record behavior when a nonexistent key is requested (no HUD flash, stderr + log still recorded, exit 1).
 - [x] **Harness-agnostic & safe-adapter proof:** Automated Python tests verify `_request_context()` using fixtures shaped from real local files across: (1) Paseo (`~/.paseo/agents/*/<id>.json`), (2) standalone `omp` (`~/.omp/agent/sessions/`), (3) standalone Claude Code (`~/.claude/projects/`), (4) unknown/raw shell fallback (never `not-a-claude-session`), and (5) adversarial inputs (path traversal `../`, symlink outside root, FIFO/missing/malformed JSON, hung source) — all completing within the attribution budget without executing any env-specified binary.
 - [x] **Cooperating-caller serialization & crash-reap proof:** Automated Python test (importing `keychain` in-process with an injected lookup callable — zero env-var bypass flags) runs two overlapping lookups via `multiprocessing` against a temp canonical lock path and verifies: (1) mutual exclusion + clean HUD reap before unlock on normal exit, (2) `close_fds=True` prevents child FD lock leakage, (3) `SIGKILL` of the lock holder releases the lock and triggers HUD exit via stdin EOF / `getppid() != initialPpid` so the second caller proceeds cleanly with no orphan HUD process, and (4) lock timeout / unreadable lock dir falls back without deadlocking.
 - [x] **Cache-miss, compiler-failure & headless resilience proof:** Automated tests verify that missing HUD binary, stale source hash, broken/failing HUD executable, or non-windowed run prints the stderr hint, falls back to notification/stderr, and still reaches the Keychain lookup cleanly (with zero `swiftc` invocation inside `cmd_get`). Separate test verifies `./scripts/keyring.sh hud-build` is idempotent and fails cleanly when compiler fails without corrupting an existing cached binary.
