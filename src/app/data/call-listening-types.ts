@@ -30,6 +30,7 @@ export interface ListeningRoundRow {
   current_check_index: number;
   last_ring_by: string | null;
   last_ring_at: string | null;
+  state_version?: number;
   ring_seq: number;
   ended_by: string | null;
   end_reason: ListeningRoundEndReason | null;
@@ -59,6 +60,7 @@ export interface ListeningRound {
   currentCheckIndex: number;
   lastRingBy: string | null;
   lastRingAt: string | null;
+  stateVersion?: number;
   ringSeq: number;
   endedBy: string | null;
   endReason: ListeningRoundEndReason | null;
@@ -147,6 +149,7 @@ export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
     lastRingBy: r.last_ring_by,
     lastRingAt: r.last_ring_at,
     ringSeq: r.ring_seq ?? 0,
+    stateVersion: r.state_version ?? 0,
     endedBy: r.ended_by,
     endReason: r.end_reason,
     createdAt: r.created_at,
@@ -192,6 +195,11 @@ export function mergeListeningRound(prev: ListeningRound | undefined, incoming: 
   const prevRank = ROUND_STATUS_RANK[prev.status];
   const nextRank = ROUND_STATUS_RANK[incoming.status];
   if (prevRank > nextRank) return prev;
+  const prevVer = prev.stateVersion ?? 0;
+  const nextVer = incoming.stateVersion ?? 0;
+  if (prevRank === nextRank && prevVer > nextVer) return prev;
+  // Terminal states are sticky once reached when versions tie (GLM R2 #8)
+  if (prevRank === 2 && nextRank === 2 && prevVer >= nextVer) return prev;
   if (prevRank === nextRank && prev.currentCheckIndex > incoming.currentCheckIndex) return prev;
   if (prevRank === nextRank && prev.ringSeq > incoming.ringSeq && prev.currentCheckIndex === incoming.currentCheckIndex) {
     return {

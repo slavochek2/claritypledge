@@ -18,13 +18,12 @@ interface Props {
   onOpenRoundThread: (rootId: string) => void;
   onOpenOptIn: () => void;
 }
-
 const DARK_OUTLINE_BTN =
-  'inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-md border border-blue-400/70 bg-transparent px-2.5 text-xs font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
+  'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-md border border-blue-400/70 bg-transparent px-2.5 text-xs font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 const DARK_PRIMARY_BTN =
-  'inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
+  'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 const DARK_GHOST_BTN =
-  'inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
+  'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 
 function ActiveRoundBar({
   game,
@@ -146,7 +145,9 @@ function PendingRoundBar({
       <span className="min-w-0 truncate">
         {isPartner
           ? LISTENING_GAME_UI.requestPrompt(nameOf(round.starterId), partnerRole)
-          : LISTENING_GAME_UI.waitingForPartner(nameOf(round.partnerId))}
+          : isStarter
+            ? LISTENING_GAME_UI.waitingForPartner(nameOf(round.partnerId))
+            : LISTENING_GAME_UI.mainChatLine(nameOf(round.starterId), nameOf(round.partnerId))}
       </span>
       <div className="flex flex-wrap items-center gap-1.5">
         {round.threadRootId && (

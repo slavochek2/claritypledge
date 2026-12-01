@@ -1,8 +1,9 @@
 /**
  * @file use-listening-roster.ts
  * @description P1725: event host lookup, unified opt-in roster (reading BOTH event_room_members
- * and event_preparations via lg_get_opted_in_users), filtered Realtime updates with ZERO polling,
- * strict visibility-state gating (metered-services rule 3), and in-call opt-in mutation.
+ * and event_preparations via lg_get_opted_in_users), filtered Realtime updates on both tables
+ * with re-read on SUBSCRIBED, ZERO periodic polling, strict visibility-state gating, and
+ * compare-and-set in-call opt-in + comprehension rating mutation.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -47,6 +48,7 @@ export function useListeningRoster(
     }
 
     let alive = true;
+    let hostLoaded = false;
     let staleWhileHidden = false;
     let inFlight = false;
     let dirty = false;
@@ -72,28 +74,32 @@ export function useListeningRoster(
         } while (dirty && alive);
       } catch (err) {
         console.error('[listening-roster] load failed:', err);
+        if (alive) setRosterLoaded(true);
       } finally {
         inFlight = false;
       }
     };
 
-    // Fetch event host_id once (visibility-guarded)
     const loadHost = () => {
-      if (!alive || isHidden()) return;
+      if (!alive || hostLoaded || isHidden()) return;
       supabase
         .from('events')
         .select('host_id')
         .eq('id', eventId)
         .maybeSingle()
         .then(({ data }) => {
-          if (alive && data && typeof data.host_id === 'string') setHostId(data.host_id);
+          if (alive && data && typeof data.host_id === 'string') {
+            hostLoaded = true;
+            setHostId(data.host_id);
+          }
         });
     };
 
     loadHost();
     void loadRoster();
 
-    // Event-driven Realtime updates only (ZERO periodic polling — metered-services rule 2 & 3)
+    // Event-driven Realtime on BOTH event_room_members and event_preparations (ZERO polling)
+    // Re-reads on SUBSCRIBED so opt-ins during subscribe/reconnect are never missed (Codex R2 #5)
     const channel = supabase
       .channel(`lg_optin:${eventId}:${Math.random().toString(36).slice(2)}`)
       .on(
@@ -101,12 +107,19 @@ export function useListeningRoster(
         { event: '*', schema: 'public', table: 'event_room_members', filter: `event_id=eq.${eventId}` },
         () => { void loadRoster(); },
       )
-      .subscribe();
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'event_preparations', filter: `event_id=eq.${eventId}` },
+        () => { void loadRoster(); },
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') void loadRoster();
+      });
 
     const onVisibility = () => {
       if (isHidden()) return;
       if (staleWhileHidden) void loadRoster();
-      if (!hostId) loadHost();
+      if (!hostLoaded) loadHost();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
@@ -115,11 +128,14 @@ export function useListeningRoster(
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
       void supabase.removeChannel(channel);
     };
-  }, [enabled, eventId, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, eventId, userId]);
 
   const selfOptedIn = Boolean(userId && optedInIds.has(userId));
   const isHost = Boolean(userId && hostId && userId === hostId);
 
+  // Two-step P1114 contract (Codex R2 #1):
+  // - comprehensionRating === null: confirm opt-in via setRoomOptIn(memberId, true, null)
+  // - comprehensionRating !== null: attach rating ONLY via compare-and-set setRoomRating(memberId, true, rating)
   const optInFromCall = useCallback(
     async (comprehensionRating: number | null = null): Promise<boolean> => {
       if (!eventId || !userId) return false;
@@ -129,8 +145,9 @@ export function useListeningRoster(
         memberId = joined.id;
         setSelfRoomMemberId(memberId);
       }
-      await setRoomOptIn(memberId, true, comprehensionRating);
-      if (comprehensionRating !== null) {
+      if (comprehensionRating === null) {
+        await setRoomOptIn(memberId, true, null);
+      } else {
         await setRoomRating(memberId, true, comprehensionRating);
       }
       setOptedInIds((prev) => {

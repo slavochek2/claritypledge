@@ -2,44 +2,45 @@
  * @file InCallOptInSheet.tsx
  * @description P1725 Solution 1: lets a participant who skipped event preparation opt in to
  * the Clarity Meeting Principle from inside the call so they immediately receive their role card.
- * Handles Escape cleanly without minimising CallScreen, resets on close, and shows inline error recovery.
+ * Traps keyboard focus inside the modal (reusing useFocusTrap), isolates Escape from CallScreen,
+ * resets on close, and shows inline error recovery.
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
+import { useFocusTrap } from './use-focus-trap';
+
 interface Props {
   open: boolean;
   onClose: () => void;
   onOptIn: (comprehensionRating?: number | null) => Promise<boolean>;
 }
 
-export function InCallOptInSheet({ open, onClose, onOptIn }: Props) {
+function InCallOptInDialog({ onClose, onOptIn }: Omit<Props, 'open'>) {
   const [step, setStep] = useState<'confirm' | 'rating'>('confirm');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [returnTo] = useState<HTMLElement | null>(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useFocusTrap(dialogRef, returnTo);
 
   useEffect(() => {
-    if (!open) {
-      setStep('confirm');
-      setError(null);
-      setSaving(false);
-      return;
-    }
-    dialogRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, []);
 
   const handleConfirm = async () => {
     setSaving(true);
@@ -63,7 +64,7 @@ export function InCallOptInSheet({ open, onClose, onOptIn }: Props) {
     setError(null);
     try {
       await onOptIn(rating);
-      onClose();
+      onCloseRef.current();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save your rating. You can retry or skip.');
     } finally {
@@ -99,11 +100,13 @@ export function InCallOptInSheet({ open, onClose, onOptIn }: Props) {
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+
         {error && (
           <p role="alert" data-testid="in-call-opt-in-error" className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {error}
           </p>
         )}
+
         {step === 'confirm' ? (
           <div className="space-y-4">
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -139,4 +142,9 @@ export function InCallOptInSheet({ open, onClose, onOptIn }: Props) {
       </div>
     </div>
   );
+}
+
+export function InCallOptInSheet({ open, onClose, onOptIn }: Props) {
+  if (!open) return null;
+  return <InCallOptInDialog onClose={onClose} onOptIn={onOptIn} />;
 }

@@ -248,6 +248,8 @@ function RoundTerminalNotice({ round, nameOf }: { round: ListeningRound; nameOf:
   return null;
 }
 
+const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 function useStandaloneListeningRound(conversationId: string, rootId: string, hasLiveRound: boolean) {
   const [fetchedRound, setFetchedRound] = useState<ListeningRound | null>(null);
   const [fetchedChecks, setFetchedChecks] = useState<ListeningCheck[]>([]);
@@ -255,20 +257,30 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
   const [failed, setFailed] = useState(false);
   const roundIdRef = useRef<string | null>(null);
   const bufferedChecksRef = useRef<ListeningCheck[]>([]);
+  const staleWhileHiddenRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (isTabHidden()) {
+      staleWhileHiddenRef.current = true;
+      return;
+    }
+    staleWhileHiddenRef.current = false;
     setLoading(true);
     setFailed(false);
     try {
       const res = await getListeningRoundByRoot(conversationId, rootId);
-      roundIdRef.current = res.round?.id ?? null;
-      setFetchedRound((prev) => (res.round ? mergeListeningRound(prev ?? undefined, res.round) : null));
-      let merged = res.checks;
-      for (const c of bufferedChecksRef.current) {
-        if (res.round && c.roundId === res.round.id) merged = upsertListeningCheck(merged, c);
-      }
+      roundIdRef.current = res.round?.id ?? roundIdRef.current;
+      setFetchedRound((prev) => (res.round ? mergeListeningRound(prev ?? undefined, res.round) : prev));
+      const buffered = bufferedChecksRef.current;
       bufferedChecksRef.current = [];
-      setFetchedChecks(merged);
+      setFetchedChecks((prev) => {
+        let next = prev;
+        for (const c of res.checks) next = upsertListeningCheck(next, c);
+        for (const c of buffered) {
+          if (res.round && c.roundId === res.round.id) next = upsertListeningCheck(next, c);
+        }
+        return next;
+      });
     } catch (err) {
       console.error('[listening-round-thread] load failed:', err);
       setFailed(true);
@@ -284,6 +296,13 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
       return;
     }
     void load();
+    const onVisibility = () => {
+      if (!isTabHidden() && staleWhileHiddenRef.current) void load();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [hasLiveRound, load]);
 
   useEffect(() => {

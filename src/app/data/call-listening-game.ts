@@ -45,14 +45,19 @@ export async function getEventOptedInUserIds(eventId: string): Promise<Set<strin
   return new Set(rows.map((r) => r.user_id).filter(Boolean));
 }
 
+const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 /**
  * Fetch recent rounds for a conversation plus ALL checks belonging to those rounds
- * (scoped by round_id IN (...), never a conversation-wide cap that could omit the active round).
+ * (scoped by round_id IN (...), visibility-gated between stages per metered-services rule 3).
  */
 export async function getConversationListeningState(conversationId: string): Promise<{
   rounds: ListeningRound[];
   checksByRound: Map<string, ListeningCheck[]>;
 }> {
+  const checksByRound = new Map<string, ListeningCheck[]>();
+  if (isTabHidden()) return { rounds: [], checksByRound };
+
   const { data: roundData, error: roundsErr } = await untypedSupabase
     .from('call_listening_rounds')
     .select('*')
@@ -63,8 +68,7 @@ export async function getConversationListeningState(conversationId: string): Pro
   if (roundsErr) throw new Error(roundsErr.message);
 
   const rounds = ((roundData ?? []) as ListeningRoundRow[]).map(mapListeningRoundRow);
-  const checksByRound = new Map<string, ListeningCheck[]>();
-  if (rounds.length === 0) return { rounds, checksByRound };
+  if (rounds.length === 0 || isTabHidden()) return { rounds, checksByRound };
 
   const roundIds = rounds.map((r) => r.id);
   const { data: checkData, error: checksErr } = await untypedSupabase
@@ -88,6 +92,7 @@ export async function getListeningRoundByRoot(
   conversationId: string,
   threadRootId: string,
 ): Promise<{ round: ListeningRound | null; checks: ListeningCheck[] }> {
+  if (isTabHidden()) return { round: null, checks: [] };
   const { data: roundData, error: rErr } = await untypedSupabase
     .from('call_listening_rounds')
     .select('*')
@@ -98,6 +103,7 @@ export async function getListeningRoundByRoot(
   if (!roundData) return { round: null, checks: [] };
 
   const round = mapListeningRoundRow(roundData as ListeningRoundRow);
+  if (isTabHidden()) return { round, checks: [] };
   const { data: checksData, error: cErr } = await untypedSupabase
     .from('call_listening_checks')
     .select('*')
@@ -112,14 +118,15 @@ export async function getListeningRoundByRoot(
 }
 
 /**
- * Batch-fetch listening round summaries for a set of point IDs in a conversation (zero N+1 queries).
+ * Batch-fetch listening round summaries for a set of point IDs in a conversation
+ * (zero N+1 queries, visibility-gated between stages, revealed rounds only).
  */
 export async function getPointListeningSummaries(
   conversationId: string,
   pointIds: readonly string[],
 ): Promise<Record<string, PointListeningSummary[]>> {
   const uniqueIds = Array.from(new Set(pointIds.filter(Boolean)));
-  if (uniqueIds.length === 0) return {};
+  if (uniqueIds.length === 0 || isTabHidden()) return {};
 
   const { data: roundsData, error: rErr } = await untypedSupabase
     .from('call_listening_rounds')
@@ -131,7 +138,7 @@ export async function getPointListeningSummaries(
   if (rErr) throw new Error(rErr.message);
 
   const rounds = ((roundsData ?? []) as ListeningRoundRow[]).map(mapListeningRoundRow);
-  if (rounds.length === 0) return {};
+  if (rounds.length === 0 || isTabHidden()) return {};
 
   const roundIds = rounds.map((r) => r.id);
   const { data: checksData, error: cErr } = await untypedSupabase
@@ -154,6 +161,7 @@ export async function getPointListeningSummaries(
     if (!round.pointId) continue;
     const checks = checksByRound.get(round.id) ?? [];
     const revealed = checks.filter((c) => c.revealedAt !== null);
+    if (revealed.length === 0) continue;
     const summary: PointListeningSummary = {
       roundId: round.id,
       threadRootId: round.threadRootId,
@@ -161,8 +169,8 @@ export async function getPointListeningSummaries(
       status: round.status,
       speakerId: round.speakerId,
       listenerId: round.listenerId,
-      checks,
-      lastVerified: revealed.length > 0 ? revealed[revealed.length - 1] ?? null : null,
+      checks: revealed,
+      lastVerified: revealed[revealed.length - 1] ?? null,
     };
     const arr = out[round.pointId] ?? [];
     arr.push(summary);

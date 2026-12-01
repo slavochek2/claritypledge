@@ -267,7 +267,9 @@ export function useListeningGame({
       return await fn();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not complete action';
-      toast.error(msg.replace(/^listening_game:\s*/i, ''));
+      if (!msg.includes('ring cooldown')) {
+        toast.error(msg.replace(/^listening_game:\s*/i, ''));
+      }
       return null;
     } finally {
       setBusyAction(null);

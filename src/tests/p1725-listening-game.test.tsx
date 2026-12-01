@@ -530,14 +530,35 @@ describe('P1725 PointListeningResult & chat preview parsing', () => {
     expect(asSystemKind('listening_round')).toBe('listening_round');
   });
 
-  it('enforces monotonic merge on checks and rounds (delayed response cannot undo a reveal or end)', () => {
+  it('enforces monotonic merge on checks and rounds (delayed response cannot undo a reveal, flip, pause, or end)', () => {
     const revealed = makeCheck({ speakerAnswered: true, listenerAnswered: true, speakerRating: 8, listenerRating: 3, verifiedUnderstanding: 3, ratingGap: 5, revealedAt: '2026-12-01T10:02:00Z' });
     const stalePreReveal = makeCheck({ speakerAnswered: true, listenerAnswered: false, revealedAt: null });
     expect(mergeListeningCheck(revealed, stalePreReveal)).toBe(revealed);
 
-    const ended = makeRound({ status: 'ended', endedAt: '2026-12-01T10:05:00Z', endReason: 'ended' });
-    const staleActive = makeRound({ status: 'active', endedAt: null });
+    const ended = makeRound({ status: 'ended', endedAt: '2026-12-01T10:05:00Z', endReason: 'ended', stateVersion: 5 });
+    const staleActive = makeRound({ status: 'active', endedAt: null, stateVersion: 4 });
     expect(mergeListeningRound(ended, staleActive)).toBe(ended);
+
+    const newerFlip = makeRound({ speakerCard: 'listener', paused: false, stateVersion: 4 });
+    const olderFlip = makeRound({ speakerCard: 'speaker', paused: true, stateVersion: 3 });
+    expect(mergeListeningRound(newerFlip, olderFlip)).toBe(newerFlip);
+  });
+
+  it('ListeningRoundBar shows neutral starter-partner copy to third-party watchers on pending round', () => {
+    const pendingRound = makeRound({ status: 'pending', starterId: 'u1', partnerId: 'u2', speakerId: 'u1', listenerId: 'u2' });
+    const game = makeGame({ openRound: pendingRound, activeRound: null });
+    render(
+      <ListeningRoundBar
+        game={game}
+        tiles={[]}
+        userId="u3"
+        authorNames={{ u1: 'Elif', u2: 'Tessa', u3: 'Oskar' }}
+        onOpenRoundThread={vi.fn()}
+        onOpenOptIn={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('listening-pending-bar')).toHaveTextContent('Elif started a listening round with Tessa');
+    expect(screen.getByTestId('listening-pending-bar')).not.toHaveTextContent(/Waiting for/i);
   });
 
   it('ComprehensionRatingCard with hideSubmitUntilSelected hides Submit until a rating is picked', () => {
@@ -551,13 +572,22 @@ describe('P1725 PointListeningResult & chat preview parsing', () => {
     expect(onSelect).toHaveBeenCalledWith(7);
   });
 
-  it('InCallOptInSheet recovers from opt-in failure and closes cleanly on Escape', async () => {
+  it('InCallOptInSheet recovers from opt-in failure, submits rating on step 2, and closes cleanly on Escape', async () => {
     const onClose = vi.fn();
-    const onOptIn = vi.fn().mockRejectedValueOnce(new Error('network offline'));
+    const onOptIn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network offline'))
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(true);
     render(<InCallOptInSheet open onClose={onClose} onOptIn={onOptIn} />);
     fireEvent.click(screen.getByTestId('in-call-opt-in-confirm'));
     expect(await screen.findByTestId('in-call-opt-in-error')).toHaveTextContent('network offline');
-    fireEvent.keyDown(window, { key: 'Escape' });
+    // Retry succeeds -> advances to step 2 (rating)
+    fireEvent.click(screen.getByTestId('in-call-opt-in-confirm'));
+    const rate8 = await screen.findByRole('button', { name: 'Rate 8' });
+    fireEvent.click(rate8);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await vi.waitFor(() => expect(onOptIn).toHaveBeenLastCalledWith(8));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

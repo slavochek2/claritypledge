@@ -17,8 +17,12 @@ import { PointListeningSummariesContext, useListeningGameContext } from './call/
 const CONTROL = 'button, a, input, textarea, select, [role="button"], [role="menuitem"]';
 
 export function PointsPanel({ conversationId, onClose, embedded = false }: { conversationId: string; onClose: () => void; embedded?: boolean }) {
-  const { userId } = useChat();
+  const { userId, chats } = useChat();
   const lgCtx = useListeningGameContext();
+  const isEventChat = useMemo(
+    () => chats.some((c) => c.conversationId === conversationId && c.kind === 'event'),
+    [chats, conversationId],
+  );
   const { status, rows: loaded, retry } = useChatPoints(conversationId, true);
   // newest first (the read comes oldest first)
   const rows = useMemo(
@@ -26,7 +30,7 @@ export function PointsPanel({ conversationId, onClose, embedded = false }: { con
     [loaded],
   );
   const pointIds = useMemo(() => rows.map((r) => r.pointId), [rows]);
-  const summariesByPoint = usePointListeningSummariesLoader(conversationId, pointIds);
+  const summariesByPoint = usePointListeningSummariesLoader(conversationId, pointIds, isEventChat);
   const go = useChatNavigate();
   const openRoundThread = useMemo(
     () => (rootId: string) => {

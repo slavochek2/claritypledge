@@ -411,11 +411,20 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
     expect(badEndTerminal.error?.message).toMatch(/pair member or the host/i);
 
     // (b) Sealed rating rows purged after atomic reveal
-    const { data: remainingSealed } = await supabaseAdmin
+    const { data: check1Row, error: check1Err } = await supabaseAdmin
+      .from('call_listening_checks')
+      .select('id')
+      .eq('round_id', roundId)
+      .eq('check_index', 1)
+      .single();
+    expect(check1Err).toBeNull();
+    expect(check1Row?.id).toBeTruthy();
+    const { data: remainingSealed, error: sealErr } = await supabaseAdmin
       .from('call_listening_sealed_ratings')
-      .select('id, check_id')
-      .eq('check_id', (await supabaseAdmin.from('call_listening_checks').select('id').eq('round_id', roundId).eq('check_index', 1).single()).data?.id ?? '');
-    expect(remainingSealed ?? []).toHaveLength(0);
+      .select('check_id, user_id')
+      .eq('check_id', check1Row!.id);
+    expect(sealErr).toBeNull();
+    expect(remainingSealed).toEqual([]);
 
     // (c) Root listening_round message cannot be edited, deleted, or forwarded
     const editRoot = await speakerClient.rpc('edit_chat_message', { p_message: started.thread_root_id, p_body: 'tampered' });
