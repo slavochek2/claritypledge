@@ -195,6 +195,38 @@ has   "90% row parsed" "ROW WebRTC_Participant_Minutes 4,500 5,000 90 over low"
 printf 'Usage and limits\nBuild plan\nPrevious allowance reset on 2026-11-01\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
 expect "past-tense reset on prose does not falsely fail as stale" 0 ok "$TMPF" --today 2026-12-01
 
+echo "== review round 4 regression tests (Codex / GLM / Gemini)"
+# Codex R4 #1 + GLM R4 #1 + Gemini R4 #3: yearless Dec 1 in Jan (and Jun 1 in Jan) resolves to prior year stale
+printf 'Usage and limits\nBuild plan\nResets Dec 1\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "yearless Resets Dec 1 on Jan 1 fails closed as stale (2026-12-01)" 2 not-run "$TMPF" --today 2027-01-01
+has   "stale prior-year Dec 1 reported" "stale LiveKit capture (reset date 2026-12-01"
+
+printf 'Usage and limits\nBuild plan\nResets Jun 1\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "yearless Resets Jun 1 on Jan 5 fails closed as stale (2025-06-01)" 2 not-run "$TMPF" --today 2026-01-05
+has   "stale prior-year Jun 1 reported" "stale LiveKit capture (reset date 2025-06-01"
+
+# Codex R4 #2 + GLM R4 #2: colon-delimited "Reset: 2026-12-01" still triggers stale guard
+printf 'Usage and limits\nBuild plan\nReset: 2026-12-01\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "Reset: 2026-12-01 heading on 2027-01-01 fails closed as stale" 2 not-run "$TMPF" --today 2027-01-01
+has   "stale Reset: date reported" "stale LiveKit capture (reset date 2026-12-01"
+
+# Codex R4 #3 + Gemini R4 #1: parenthesized unit (hr) on minutes heading scales bare numerator to minutes
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes(hr): 75 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "WebRTC participant minutes(hr): 75 / 5,000 minutes scales 75 hr to 4500 min (90% problem)" 1 problem "$TMPF" --today 2026-12-01
+has   "90% warning from 75 hr" "ROW WebRTC_Participant_Minutes 75 5,000 90 over low"
+has   "canonical READING is 4500 min" "READING WebRTC_Participant_Minutes 4500"
+
+# Gemini R4 #2: Total downstream (GB) secondary branch captures heading unit for next-line ratio
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n500 / 5,000 minutes\nTotal downstream (GB)\n10 / 50\n' > "$TMPF"
+expect "Total downstream (GB) with next-line 10 / 50 parses as 20% ok" 0 ok "$TMPF" --today 2026-12-01 --units
+has   "Total downstream (GB) unit preserved" "UNITS Downstream_Data_Transfer GB GB"
+
+# GLM R4 #4: hyphen-attached non-heading rejected while space-hyphen separator accepted
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes-total\n4,500 / 5,000 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "hyphen-attached WebRTC participant minutes-total is rejected" 2 not-run "$TMPF" --today 2026-12-01
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes - 4,500 / 5,000 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "space-hyphen separator WebRTC participant minutes - 4,500 / 5,000 matches" 1 problem "$TMPF" --today 2026-12-01
+
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail
 expect "CONTROL (expects ok on 80% minutes fixture)" 0 ok "$F/usage-80-minutes.txt" --today 2026-12-01 >/dev/null

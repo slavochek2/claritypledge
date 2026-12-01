@@ -44,23 +44,24 @@ SENTINEL_RE = re.compile(
 )
 
 # Metric label matchers (order matters: specific before general).
-# Allow end-of-line, whitespace, colon, or opening parenthesis (e.g. "(min)" / "(GB)") without matching hyphenated phrases.
+# Capture optional parenthesized unit (e.g. "(min)", "(hr)", "(GB)") across all branches; fail closed on unknown unit.
 MINUTES_LABEL_RE = re.compile(
-    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)(?=$|[\s:(\t])",
+    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)"
+    r"(?:\s*\(([A-Za-z]+)\))?(?=$|[\s:\t])",
     re.I,
 )
 # Downstream is mandatory: bare "Data transfer" without "downstream" could be upstream or total and must not satisfy this row.
 DATA_LABEL_RE = re.compile(
-    r"^(?:(?:webrtc\s+)?downstream\s+data\s+transfer(?:\s*\(?([A-Za-z]+)\)?)?|"
-    r"total\s+downstream|downstream\s+bandwidth|"
-    r"data\s+transfer\s*\(downstream\))(?=$|[\s:(\t])",
+    r"^(?:(?:webrtc\s+)?downstream\s+data\s+transfer|total\s+downstream|downstream\s+bandwidth|"
+    r"data\s+transfer\s*\(downstream\))"
+    r"(?:\s*(?:\(([A-Za-z]+)\)|([A-Za-z]+)))?(?=$|[\s:\t])",
     re.I,
 )
 PEAK_LABEL_RE = re.compile(
     r"^(?:peak\s+concurrent\s+(?:connections|participants)|"
     r"concurrent\s+(?:connections|participants)|"
     r"peak\s+participants|participant\s+concurrency|"
-    r"webrtc\s+participants)(?=$|[\s:(\t])",
+    r"webrtc\s+participants)(?=$|[\s:\t])",
     re.I,
 )
 
@@ -128,9 +129,10 @@ MONTHS = {
     "nov": 11, "november": 11,
     "dec": 12, "december": 12,
 }
-RESET_ISO_RE = re.compile(r"\bresets(?:\s+on)?\s*:?\s*(\d{4}-\d{2}-\d{2})\b", re.I)
-RESET_MDY_RE = re.compile(r"\bresets(?:\s+on)?\s*:?\s*([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\b", re.I)
-RESET_DMY_RE = re.compile(r"\bresets(?:\s+on)?\s*:?\s*(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
+RESET_PREFIX = r"\b(?:resets(?:\s+on)?\s*:?|reset\s*:)\s*"
+RESET_ISO_RE = re.compile(RESET_PREFIX + r"(\d{4}-\d{2}-\d{2})\b", re.I)
+RESET_MDY_RE = re.compile(RESET_PREFIX + r"([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\b", re.I)
+RESET_DMY_RE = re.compile(RESET_PREFIX + r"(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
 
 
 def clean(s, n=120):
@@ -154,15 +156,16 @@ def unit_info(unit_str, family):
     return None
 
 
-def parse_ratio(text, family, heading_unit=None, standalone=False):
+def parse_ratio(text, family, explicit_heading_unit=None, default_unit=None, standalone=False):
     m = (STANDALONE_RATIO_RE if standalone else RATIO_RE).search(text)
     if not m:
         return None
     u_raw, u_unit_raw, l_raw, l_unit_raw = m.group(1), m.group(2), m.group(3), m.group(4)
-    # Denominator takes its own explicit unit or the heading's unit (never inherits numerator's unit across a
-    # mixed pair like "500 MB / 50" under "(GB)"). Numerator takes its own unit or inherits the denominator's unit.
-    eff_l = l_unit_raw or heading_unit
-    eff_u = u_unit_raw or eff_l
+    # Denominator takes its own explicit unit, then explicit heading unit (e.g. "(GB)"/"(hr)"), then default_unit.
+    # Numerator takes its own explicit unit, then explicit heading unit (so "minutes(hr): 75 / 5,000 minutes"
+    # keeps 75 in hr!), else inherits denominator's unit.
+    eff_l = l_unit_raw or explicit_heading_unit or default_unit
+    eff_u = u_unit_raw or explicit_heading_unit or eff_l
     # Size metrics MUST carry a recognized size unit on both sides (or heading) so bare numbers fail closed.
     if family == "size" and (not eff_u or not eff_l):
         return None
@@ -193,14 +196,21 @@ def parse_ratio(text, family, heading_unit=None, standalone=False):
 
 
 def classify_label(line):
-    if MINUTES_LABEL_RE.match(line):
-        return ("WebRTC_Participant_Minutes", "time", MINUTES_LABEL_RE, "min")
+    mm = MINUTES_LABEL_RE.match(line)
+    if mm:
+        hu = mm.group(1)
+        if hu and hu.lower() not in TIME_UNITS:
+            return None  # unknown parenthesized unit on heading: fail closed
+        return ("WebRTC_Participant_Minutes", "time", MINUTES_LABEL_RE, hu, "min")
     dm = DATA_LABEL_RE.match(line)
     if dm:
-        hu = dm.group(1) if dm.lastindex and dm.group(1) and dm.group(1).lower() in SIZE_UNITS else None
-        return ("Downstream_Data_Transfer", "size", DATA_LABEL_RE, hu)
+        hu_paren, hu_bare = dm.group(1), dm.group(2)
+        if hu_paren and hu_paren.lower() not in SIZE_UNITS:
+            return None
+        hu = hu_paren or (hu_bare if hu_bare and hu_bare.lower() in SIZE_UNITS else None)
+        return ("Downstream_Data_Transfer", "size", DATA_LABEL_RE, hu, None)
     if PEAK_LABEL_RE.match(line):
-        return ("Peak_Concurrent_Connections", "count", PEAK_LABEL_RE, None)
+        return ("Peak_Concurrent_Connections", "count", PEAK_LABEL_RE, None, None)
     return None
 
 
@@ -268,9 +278,15 @@ def resolve_day_month(year_s, month_name, day_s, today):
         cand = datetime.date(yr, month, day)
         if today <= cand <= today + datetime.timedelta(days=35):
             return cand
-    max_day = calendar.monthrange(today.year, month)[1]
-    if day <= max_day:
-        return datetime.date(today.year, month, day)
+    # Anything outside the +35d monthly window is stale: resolve to the most recent past occurrence
+    # (today.year when month/day < today, else today.year - 1) so stale_reset (dt < today) always fires.
+    for yr in (today.year, today.year - 1):
+        max_day = calendar.monthrange(yr, month)[1]
+        if day > max_day:
+            continue
+        cand = datetime.date(yr, month, day)
+        if cand < today:
+            return cand
     return None
 
 
@@ -308,14 +324,14 @@ def parse_page(text, today):
         hit = classify_label(l)
         if not hit:
             continue
-        key, family, label_re, heading_unit = hit
+        key, family, label_re, explicit_hu, default_u = hit
         if key == "Peak_Concurrent_Connections":
             if peak is not None:
                 continue
         elif key in metrics:
             continue
         remainder = label_re.sub("", l, count=1).lstrip(":- \t")
-        parsed = parse_ratio(remainder, family, heading_unit) if remainder else None
+        parsed = parse_ratio(remainder, family, explicit_hu, default_u) if remainder else None
         if parsed is None:
             # Check ONLY the immediately following non-empty line, and require a standalone ratio
             # line (no sibling metric prefix like "Agent session minutes: 10 / 500 minutes").
@@ -324,7 +340,7 @@ def parse_page(text, today):
                 if not cand:
                     continue
                 if not classify_label(cand):
-                    parsed = parse_ratio(cand, family, heading_unit, standalone=True)
+                    parsed = parse_ratio(cand, family, explicit_hu, default_u, standalone=True)
                 break
         if parsed is None:
             continue
