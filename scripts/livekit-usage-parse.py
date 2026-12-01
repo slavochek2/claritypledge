@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""livekit-usage-parse.py — P1747. Reads the text of the LiveKit Cloud dashboard's
+Usage and limits page (what Claude in Chrome get_page_text returns) and reports how close
+WebRTC participant minutes and downstream data transfer are to the monthly allowance.
+
+Usage: livekit-usage-parse.py [--warn-pct N] [--units] [--plan free|paid] [--today YYYY-MM-DD] [FILE]
+  (reads stdin when FILE is omitted)
+
+Output, redirect-safe by design (no angle brackets or pipes, .claude/rules/shell-safety.md):
+  ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>
+      one per required metric parsed; over/under and severity are decided on the exact value,
+      pct is truncated for display. Severity: ok (< warn-pct), low (>= warn-pct and < 100%,
+      or >= 100% on a paid plan), high (>= 100% on a free plan).
+  UNITS <label> <used_unit> <limit_unit>        when --units is passed
+  INFO Peak_Concurrent_Connections <used> <limit>  when shown; informational only, never warns
+  PLAN <free|paid>                              detected plan (defaults to free when unsure)
+  RESET <YYYY-MM-DD> <page|calendar-month>      allowance reset date (page or 1st of next UTC month)
+  USAGE: <ok|problem|not-run> <plain detail>
+
+Exit codes (same contract as supabase-usage-parse.py):
+  0 ok       both required metrics present and strictly under --warn-pct (default 80)
+  1 problem  at least one required metric at or over --warn-pct (preserves warning even on partial read)
+  2 not-run  unreadable/wrong page, or one required metric missing while no read metric is >= --warn-pct
+"""
+import argparse
+import calendar
+import datetime
+import os
+import re
+import sys
+
+REQUIRED = (
+    ("WebRTC_Participant_Minutes", "WebRTC participant minutes", "time"),
+    ("Downstream_Data_Transfer", "Downstream data transfer", "size"),
+)
+
+SENTINEL_RE = re.compile(
+    r"usage\s+(?:and|&)\s+limits|quotas\s+(?:and|&)\s+limits|metered\s+resources|"
+    r"webrtc\s+participant\s+minutes|livekit\s+cloud|\b(?:build|ship|scale)\s+plan\b",
+    re.I,
+)
+
+# Metric label matchers (order matters: specific before general).
+MINUTES_LABEL_RE = re.compile(
+    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)\b",
+    re.I,
+)
+DATA_LABEL_RE = re.compile(
+    r"^(?:(?:webrtc\s+)?downstream\s+data\s+transfer(?:\s*\(?gb\)?)?|"
+    r"total\s+downstream|downstream\s+bandwidth|"
+    r"data\s+transfer(?:\s*\(downstream\))?)\b",
+    re.I,
+)
+PEAK_LABEL_RE = re.compile(
+    r"^(?:peak\s+concurrent\s+(?:connections|participants)|"
+    r"concurrent\s+(?:connections|participants)|"
+    r"peak\s+participants|participant\s+concurrency|"
+    r"webrtc\s+participants)\b",
+    re.I,
+)
+
+# Other LiveKit rows whose headings stop lookahead so we never steal a neighbour's ratio.
+OTHER_METRIC_RE = re.compile(
+    r"^(?:agent\s+session\s+minutes|agent\s+observability|agent\s+audio|"
+    r"livekit\s+inference|multimodal\s+turn|adaptive\s+interruption|"
+    r"us\s+local|us\s+toll-free|third-party\s+sip|transcode\s+minutes|"
+    r"track\s+egress\s+minutes|ingress\s+request|egress\s+request|"
+    r"upstream\s+data|total\s+upstream)\b",
+    re.I,
+)
+
+RATIO_RE = re.compile(
+    r"(?<![\d.-])([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*(?:/|\bof\b)\s*([\d,]*\.?\d+)"
+    r"(?:\s*([A-Za-z]+))?(?:\s*\(\d+(?:\.\d+)?%\))?",
+    re.I,
+)
+
+SIZE_UNITS = {
+    "b": (1.0, "B"),
+    "kb": (1e3, "KB"),
+    "mb": (1e6, "MB"),
+    "gb": (1e9, "GB"),
+    "tb": (1e12, "TB"),
+    "kib": (1024.0, "KiB"),
+    "mib": (1024.0 ** 2, "MiB"),
+    "gib": (1024.0 ** 3, "GiB"),
+    "tib": (1024.0 ** 4, "TiB"),
+}
+TIME_UNITS = {
+    "s": (1.0 / 60.0, "s"),
+    "sec": (1.0 / 60.0, "s"),
+    "secs": (1.0 / 60.0, "s"),
+    "second": (1.0 / 60.0, "s"),
+    "seconds": (1.0 / 60.0, "s"),
+    "min": (1.0, "min"),
+    "mins": (1.0, "min"),
+    "minute": (1.0, "min"),
+    "minutes": (1.0, "min"),
+    "hr": (60.0, "hr"),
+    "hrs": (60.0, "hr"),
+    "hour": (60.0, "hr"),
+    "hours": (60.0, "hr"),
+}
+COUNT_UNITS = {
+    "participant": (1.0, "-"),
+    "participants": (1.0, "-"),
+    "connection": (1.0, "-"),
+    "connections": (1.0, "-"),
+}
+
+UPSELL_LINE_RE = re.compile(r"\b(?:upgrade|switch\s+to|compare\s+plans?|view\s+pricing|contact\s+sales)\b", re.I)
+PAID_PLAN_RE = re.compile(
+    r"(?:\b(?:ship|scale|enterprise)\s+plan\b|"
+    r"\b(?:current\s+)?plan\s*[:\-]\s*(?:ship|scale|enterprise)\b|"
+    r"\boverage\s+charges\s+apply\b)",
+    re.I,
+)
+FREE_PLAN_RE = re.compile(
+    r"(?:\b(?:build|free)\s+plan\b|"
+    r"\b(?:current\s+)?plan\s*[:\-]\s*(?:build|free)\b|"
+    r"\bhard\s+cap\b)",
+    re.I,
+)
+
+MONTHS = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+RESET_ISO_RE = re.compile(r"\bresets?(?:\s+on)?\s*:?\s*(\d{4}-\d{2}-\d{2})\b", re.I)
+RESET_MDY_RE = re.compile(r"\bresets?(?:\s+on)?\s*:?\s*([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\b", re.I)
+RESET_DMY_RE = re.compile(r"\bresets?(?:\s+on)?\s*:?\s*(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
+
+
+def clean(s, n=120):
+    return re.sub(r"[<>|]", " ", s).strip()[:n]
+
+
+def parse_num(s):
+    return float(s.replace(",", ""))
+
+
+def unit_info(unit_str, family):
+    if not unit_str:
+        return (1.0, "-")
+    key = unit_str.lower()
+    if family == "size":
+        return SIZE_UNITS.get(key)
+    if family == "time":
+        return TIME_UNITS.get(key)
+    if family == "count":
+        return COUNT_UNITS.get(key)
+    return None
+
+
+def parse_ratio(text, family):
+    m = RATIO_RE.search(text)
+    if not m:
+        return None
+    u_raw, u_unit_raw, l_raw, l_unit_raw = m.group(1), m.group(2), m.group(3), m.group(4)
+    # A bare number on one side inherits the other side's unit ("40 / 50 GB", "4,000 / 5,000 minutes").
+    eff_u = u_unit_raw or l_unit_raw
+    eff_l = l_unit_raw or u_unit_raw
+    u_info = unit_info(eff_u, family)
+    l_info = unit_info(eff_l, family)
+    if u_info is None or l_info is None:
+        return None
+    used_val = parse_num(u_raw)
+    limit_val = parse_num(l_raw)
+    if used_val < 0 or limit_val <= 0:
+        return None
+    used_scaled = used_val * u_info[0]
+    limit_scaled = limit_val * l_info[0]
+    exact = used_scaled / limit_scaled * 100.0
+    return {
+        "used_raw": u_raw,
+        "limit_raw": l_raw,
+        "used_scaled": used_scaled,
+        "limit_scaled": limit_scaled,
+        "used_unit": u_info[1],
+        "limit_unit": l_info[1],
+        "pct": int(exact),
+        "exact": exact,
+    }
+
+
+def classify_label(line):
+    if MINUTES_LABEL_RE.match(line):
+        return ("WebRTC_Participant_Minutes", "time", MINUTES_LABEL_RE)
+    if DATA_LABEL_RE.match(line):
+        return ("Downstream_Data_Transfer", "size", DATA_LABEL_RE)
+    if PEAK_LABEL_RE.match(line):
+        return ("Peak_Concurrent_Connections", "count", PEAK_LABEL_RE)
+    return None
+
+
+def detect_plan(lines, metrics):
+    found_paid = False
+    found_free = False
+    for l in lines:
+        if not l or UPSELL_LINE_RE.search(l):
+            continue
+        if PAID_PLAN_RE.search(l):
+            found_paid = True
+        if FREE_PLAN_RE.search(l):
+            found_free = True
+    if found_paid and not found_free:
+        return "paid"
+    if found_free:
+        return "free"
+    # Fallback heuristic from allowance size if plan name wasn't rendered on the page.
+    mins = metrics.get("WebRTC_Participant_Minutes")
+    data = metrics.get("Downstream_Data_Transfer")
+    if (mins and mins["limit_scaled"] >= 100_000) or (data and data["limit_scaled"] >= 200e9):
+        return "paid"
+    return "free"
+
+
+def next_month_first(today):
+    if today.month == 12:
+        return datetime.date(today.year + 1, 1, 1)
+    return datetime.date(today.year, today.month + 1, 1)
+
+
+def resolve_day_month(year_s, month_name, day_s, today):
+    month = MONTHS.get(month_name.lower())
+    if not month:
+        return None
+    day = int(day_s)
+    if year_s:
+        year = int(year_s)
+        try:
+            return datetime.date(year, month, day)
+        except ValueError:
+            return None
+    for yr in (today.year, today.year + 1):
+        max_day = calendar.monthrange(yr, month)[1]
+        if day > max_day:
+            continue
+        cand = datetime.date(yr, month, day)
+        if cand >= today:
+            return cand
+    return None
+
+
+def detect_reset(text, today):
+    m = RESET_ISO_RE.search(text)
+    if m:
+        try:
+            dt = datetime.date.fromisoformat(m.group(1))
+            return dt.isoformat(), "page"
+        except ValueError:
+            pass
+    m = RESET_MDY_RE.search(text)
+    if m:
+        dt = resolve_day_month(m.group(3), m.group(1), m.group(2), today)
+        if dt:
+            return dt.isoformat(), "page"
+    m = RESET_DMY_RE.search(text)
+    if m:
+        dt = resolve_day_month(m.group(3), m.group(2), m.group(1), today)
+        if dt:
+            return dt.isoformat(), "page"
+    return next_month_first(today).isoformat(), "calendar-month"
+
+
+def parse_page(text, today):
+    if not SENTINEL_RE.search(text):
+        return {}, None, "free", next_month_first(today).isoformat(), "calendar-month"
+    lines = [l.strip() for l in text.splitlines()]
+    metrics = {}
+    peak = None
+    for i, l in enumerate(lines):
+        if not l:
+            continue
+        hit = classify_label(l)
+        if not hit:
+            continue
+        key, family, label_re = hit
+        if key == "Peak_Concurrent_Connections":
+            if peak is not None:
+                continue
+        elif key in metrics:
+            continue
+        remainder = label_re.sub("", l, count=1).lstrip(":- \t")
+        parsed = parse_ratio(remainder, family) if remainder else None
+        if parsed is None:
+            # Look ahead up to 3 non-empty lines for the ratio, stopping at any sibling metric heading.
+            checked = 0
+            for j in range(i + 1, len(lines)):
+                cand = lines[j]
+                if not cand:
+                    continue
+                if classify_label(cand) or OTHER_METRIC_RE.match(cand):
+                    break
+                parsed = parse_ratio(cand, family)
+                if parsed is not None:
+                    break
+                checked += 1
+                if checked >= 3:
+                    break
+        if parsed is None:
+            continue
+        if key == "Peak_Concurrent_Connections":
+            peak = parsed
+        else:
+            metrics[key] = parsed
+    plan = detect_plan(lines, metrics)
+    reset_date, reset_source = detect_reset(text, today)
+    return metrics, peak, plan, reset_date, reset_source
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--warn-pct", type=float, default=float(os.environ.get("LIVEKIT_WARN_PCT", "80")))
+    ap.add_argument("--units", action="store_true", help="also print a UNITS line per required row")
+    ap.add_argument("--plan", choices=("free", "paid"), default=None, help="override plan detection")
+    ap.add_argument("--today", default=None, help="UTC YYYY-MM-DD reference date for reset calculation")
+    ap.add_argument("file", nargs="?")
+    a = ap.parse_args()
+
+    try:
+        today = datetime.date.fromisoformat(a.today) if a.today else datetime.datetime.now(datetime.timezone.utc).date()
+    except ValueError:
+        sys.stderr.write("livekit-usage-parse: invalid --today date (want YYYY-MM-DD)\n")
+        return 2
+
+    text = open(a.file, encoding="utf-8").read() if a.file else sys.stdin.read()
+    metrics, peak, detected_plan, reset_date, reset_source = parse_page(text, today)
+    plan = a.plan or detected_plan
+
+    rows = []
+    for key, display, _fam in REQUIRED:
+        m = metrics.get(key)
+        if not m:
+            continue
+        over = m["exact"] >= a.warn_pct
+        if not over:
+            sev = "ok"
+        elif m["exact"] >= 100.0 and plan == "free":
+            sev = "high"
+        else:
+            sev = "low"
+        rows.append((key, display, m, over, sev))
+        print("ROW %s %s %s %d %s %s" % (
+            key, m["used_raw"], m["limit_raw"], m["pct"],
+            "over" if over else "under", sev,
+        ))
+        if a.units:
+            print("UNITS %s %s %s" % (key, m["used_unit"], m["limit_unit"]))
+
+    if peak is not None:
+        print("INFO Peak_Concurrent_Connections %s %s" % (peak["used_raw"], peak["limit_raw"]))
+
+    missing = [display for key, display, _fam in REQUIRED if key not in metrics]
+    if rows:
+        print("PLAN %s" % plan)
+        print("RESET %s %s" % (reset_date, reset_source))
+
+    if not rows:
+        print("USAGE: not-run the LiveKit Usage and limits page did not load — sign in at cloud.livekit.io in Chrome")
+        return 2
+
+    bad = sorted((r for r in rows if r[3]), key=lambda r: -r[2]["exact"])
+
+    if missing and not bad:
+        print("USAGE: not-run partial LiveKit read (missing %s) — verify cloud.livekit.io/projects/p_/settings/quotas"
+              % clean(", ".join(missing)))
+        return 2
+
+    if bad:
+        parts = ["%s %d%%" % (r[1], r[2]["pct"]) for r in bad]
+        over_100 = any(r[2]["exact"] >= 100.0 for r in bad)
+        if plan == "paid":
+            tail = "over included allowance (billed overage, no cut-off)" if over_100 else "of paid plan allowance"
+        else:
+            tail = "of free plan hard cap (new connections fail)" if over_100 else "of free plan hard cap"
+        miss_note = "; missing %s" % clean(", ".join(missing)) if missing else ""
+        print("USAGE: problem %s %s%s" % (", ".join(parts), tail, miss_note))
+        return 1
+
+    top = max(rows, key=lambda r: r[2]["exact"])
+    print("USAGE: ok both LiveKit metrics under %g%% of %s plan (highest %s %d%%; resets %s)"
+          % (a.warn_pct, plan, top[1], top[2]["pct"], reset_date))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

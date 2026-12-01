@@ -10,7 +10,7 @@ import { projectQuota, resetLabel, type QuotaLine } from './quota'
 import { Phrases } from './status'
 import { TokenUsage } from './TokenUsage'
 import { fmtTokens, tokenReadings, tokensEmpty } from './tokens'
-import { supabaseGauges } from './freePlan'
+import { livekitGauges, supabaseGauges } from './freePlan'
 
 interface Props {
   report: DayReport
@@ -44,11 +44,13 @@ export function MonitoringTab(p: Props) {
   const quotas = report.monitoring?.quotas ?? []
   const cloud = report.monitoring?.cloud
   const tokens = report.monitoring?.tokens
-  const [src, setSrc] = useState<'gcloud' | 'subs' | 'tokens' | 'supabase'>('gcloud')
+  const [src, setSrc] = useState<'gcloud' | 'subs' | 'tokens' | 'supabase' | 'livekit'>('gcloud')
   const [per, setPer] = useState<'week' | 'month'>('week') // week by default (P1552 Q4); component state only (P1399)
   const lastTokens = tokens?.collected ? tokenReadings(tokens, 'week') : null
   const sb = supabaseGauges(report.monitoring?.supabase, p.view.owned)
   const sbTop = sb.rows.reduce<(typeof sb.rows)[number] | null>((m, r) => (!m || r.pct > m.pct ? r : m), null)
+  const lk = livekitGauges(report.monitoring?.livekit, p.view.owned)
+  const lkTop = lk.rows.reduce<(typeof lk.rows)[number] | null>((m, r) => (!m || r.pct > m.pct ? r : m), null)
 
   return (
     <>
@@ -86,6 +88,11 @@ export function MonitoringTab(p: Props) {
           <span className="d-v">{sb.read && sbTop ? `${sbTop.pct}%` : '—'}</span>
           <span className="d-s">{sb.read && sbTop ? `${sbTop.label}, highest of the free plan` : 'not read today'}</span>
         </button>
+        <button type="button" className="d-srcc" aria-pressed={src === 'livekit'} onClick={() => setSrc('livekit')} data-src="livekit">
+          <span className="d-n">LiveKit</span>
+          <span className="d-v">{lk.read && lkTop ? `${lkTop.pct}%` : '—'}</span>
+          <span className="d-s">{lk.read && lkTop ? `${lkTop.label}${lk.resetText ? ` · ${lk.resetText.charAt(0).toLowerCase()}${lk.resetText.slice(1)}` : ''}` : 'not read today'}</span>
+        </button>
       </div>
       {src === 'gcloud' ? (
         <>
@@ -101,6 +108,13 @@ export function MonitoringTab(p: Props) {
             <h2>Supabase</h2>
           </div>
           <Supabase g={sb} />
+        </>
+      ) : src === 'livekit' ? (
+        <>
+          <div className="d-dhead">
+            <h2>LiveKit</h2>
+          </div>
+          <LiveKit g={lk} />
         </>
       ) : src === 'tokens' ? (
         <>
@@ -517,6 +531,44 @@ function Supabase({ g }: { g: ReturnType<typeof supabaseGauges> }) {
         </span>
       </div>
       {g.sharedLine && <div className="d-w" data-supabase-shared>{g.sharedLine}</div>}
+    </div>
+  )
+}
+
+/** P1747: LiveKit monthly usage (participant minutes, downstream data transfer, reset date, optional peak concurrency). */
+export function LiveKit({ g }: { g: ReturnType<typeof livekitGauges> }) {
+  return (
+    <div className="d-card d-pad" data-livekit>
+      {!g.read ? (
+        <div data-livekit-unread>
+          <b>Monthly usage</b> <span className="d-prop">not read today</span>
+        </div>
+      ) : (
+        <>
+          {g.partialWarning && <div className="d-loop sent" data-livekit-partial>{g.partialWarning}</div>}
+          {g.rows.map((r) => (
+            <div className="d-row" key={r.label} data-livekit-row={r.label}>
+              <span className="d-tx">
+                <span className="d-ptitle">{r.label}</span>
+                <span className="d-w">
+                  {r.text} · {r.pct}%{r.over ? (g.plan === 'paid' && r.pct >= 100 ? ' · billed overage' : ' · over the 80% warning line') : ''}
+                  {r.owner ? ` · owned by ${r.owner}` : ''}
+                </span>
+              </span>
+            </div>
+          ))}
+          {g.peak && (
+            <div className="d-row" data-livekit-peak>
+              <span className="d-tx">
+                <span className="d-ptitle">Peak concurrent connections</span>
+                <span className="d-w">{g.peak.text} (informational)</span>
+              </span>
+            </div>
+          )}
+          {g.resetText && <div className="d-w" data-livekit-reset>{g.resetText}</div>}
+        </>
+      )}
+      <div className="d-w" data-livekit-plan>{g.planNote}</div>
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { buildView, daysOpen, parseDecisions, parseReport, traceOf, type DayReport } from '../../src/lib/day'
-import { supabaseGauges } from '../../src/components/day/freePlan'
+import { livekitGauges, supabaseGauges } from '../../src/components/day/freePlan'
 import { cleanStepLabel, fileIdOf, firstSeen, readSidecar, renderCard, run } from '../../scripts/day-render'
 
 /**
@@ -1265,5 +1265,71 @@ describe('day-render: P1629 the quota check and the Supabase card agree', () => 
     expect(byId(withQuota('ok', 'Egress 20%', { quotas: [] }).report, 'cp.quota')?.status).toBe('not-run')
     expect(byId(withQuota('ok', 'Egress 20%', { supabase: { collected: true, orgs: [] } }).report, 'cp.quota')?.status).toBe('not-run')
     expect(byId(withQuota('ok', 'Egress 20%').report, 'cp.quota')).toMatchObject({ status: 'ok', detail: 'agent-reported: Egress 20%' })
+  })
+})
+
+describe('day-render: P1747 cp.livekit and the LiveKit Monitoring card agree', () => {
+  const lkFull = {
+    livekit: {
+      collected: true,
+      plan: 'free',
+      resets_on: '2027-01-01',
+      metrics: [
+        { label: 'WebRTC_Participant_Minutes', used: '1,000', used_unit: 'min', limit: '5,000', limit_unit: 'min', pct: 20, over: false, severity: 'ok' },
+        { label: 'Downstream_Data_Transfer', used: '5', used_unit: 'GB', limit: '50', limit_unit: 'GB', pct: 10, over: false, severity: 'ok' },
+      ],
+    },
+  }
+  const lkPartialLow = {
+    livekit: {
+      collected: true,
+      plan: 'free',
+      resets_on: '2027-01-01',
+      metrics: [{ label: 'WebRTC_Participant_Minutes', used: '1,000', used_unit: 'min', limit: '5,000', limit_unit: 'min', pct: 20, over: false, severity: 'ok' }],
+    },
+  }
+  const lkPartialOver = {
+    livekit: {
+      collected: true,
+      plan: 'free',
+      resets_on: '2027-01-01',
+      metrics: [{ label: 'WebRTC_Participant_Minutes', used: '4,200', used_unit: 'min', limit: '5,000', limit_unit: 'min', pct: 84, over: true, severity: 'low' }],
+      partial_missing: ['Downstream data transfer'],
+    },
+  }
+  const withLiveKit = (status: string, detail: string, monitoring?: unknown) => {
+    const body = [...cleanBody(w), check('cp.livekit', status, 'cp.w3', detail, 'agent')]
+    if (monitoring !== undefined) {
+      writeData(w, 'monitoring', monitoring)
+      body.push(data('monitoring'))
+    }
+    writeLedger(w, body)
+    return render(w, 'end')
+  }
+
+  it('downgrades cp.livekit to not-run when monitoring has no LiveKit figures, keeping agent detail', () => {
+    const { report } = withLiveKit('ok', 'both LiveKit metrics under 80%', { livekit: { collected: false, metrics: [] } })
+    expect(byId(report, 'cp.livekit')?.status).toBe('not-run')
+    expect(byId(report, 'cp.livekit')?.detail).toMatch(/not saved for this run/)
+    expect(byId(report, 'cp.livekit')?.detail).toMatch(/both LiveKit metrics under 80%/)
+    expect(livekitGauges(report!.monitoring?.livekit, []).read).toBe(false)
+  })
+
+  it('downgrades an ok check on a partial read (missing one required metric)', () => {
+    const { report } = withLiveKit('ok', 'minutes 20%', lkPartialLow)
+    expect(byId(report, 'cp.livekit')?.status).toBe('not-run')
+  })
+
+  it('preserves a problem check on a partial read when the present metric is over 80%', () => {
+    const { report } = withLiveKit('problem', 'WebRTC participant minutes 84%; missing Downstream data transfer', lkPartialOver)
+    expect(byId(report, 'cp.livekit')?.status).toBe('problem')
+    expect(livekitGauges(report!.monitoring?.livekit, []).read).toBe(true)
+  })
+
+  it('keeps cp.livekit ok when both required metrics were saved for this run', () => {
+    const { report } = withLiveKit('ok', 'both under 80%', lkFull)
+    expect(byId(report, 'cp.livekit')).toMatchObject({ status: 'ok', detail: 'agent-reported: both under 80%' })
+    expect(livekitGauges(report!.monitoring?.livekit, []).read).toBe(true)
+    expect(livekitGauges(report!.monitoring?.livekit, []).rows).toHaveLength(2)
   })
 })

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# P1747: livekit-usage-parse.py against synthetic fixtures (zero real account figures).
+# Last block is the gate-7 control: a wrong expectation must register as FAIL.
+set -u
+cd "$(dirname "$0")/.."
+P=scripts/livekit-usage-parse.py
+F=scripts/fixtures/p1747
+pass=0; fail=0
+ok()  { echo "  ok   $1"; pass=$((pass+1)); }
+bad() { echo "  FAIL $1"; fail=$((fail+1)); }
+TMPF=$(mktemp); trap 'rm -f "$TMPF"' EXIT
+
+expect() {
+  local name=$1 wexit=$2 wword=$3 file=$4; shift 4
+  local out code word
+  if [ "$file" = "-" ]; then out=$(python3 "$P" "$@" 2>&1); else out=$(python3 "$P" "$@" "$file" 2>&1); fi
+  code=$?
+  word=$(printf '%s\n' "$out" | sed -n 's/^USAGE: \([a-z-]*\).*/\1/p')
+  if [ "$code" = "$wexit" ] && [ "$word" = "$wword" ]; then ok "$name"; else bad "$name (exit $code word '$word', want $wexit '$wword')"; fi
+  LAST=$out
+}
+has()   { printf '%s\n' "$LAST" | grep -q -- "$2" && ok "$1" || bad "$1 (missing: $2)"; }
+hasnt() { printf '%s\n' "$LAST" | grep -q -- "$2" && bad "$1 (found: $2)" || ok "$1"; }
+
+echo "== core fixtures (synthetic)"
+expect "50% minutes / 25% data is ok" 0 ok "$F/usage-under.txt" --today 2026-12-01 --units
+has   "minutes row under ok" "ROW WebRTC_Participant_Minutes 2,500 5,000 50 under ok"
+has   "data row under ok" "ROW Downstream_Data_Transfer 12.5 50 25 under ok"
+has   "units normalized to min and GB" "UNITS WebRTC_Participant_Minutes min min"
+has   "data units inherited to both sides" "UNITS Downstream_Data_Transfer GB GB"
+has   "peak concurrency shown as INFO" "INFO Peak_Concurrent_Connections 18 100"
+has   "upsell line does not flip free plan to paid" "PLAN free"
+has   "reset date parsed from page" "RESET 2027-01-01 page"
+hasnt "no redirect characters in USAGE line" "USAGE:.*[<>|]"
+
+expect "80% minutes exits 1 problem" 1 problem "$F/usage-80-minutes.txt" --today 2026-12-01
+has   "80% minutes is over low" "ROW WebRTC_Participant_Minutes 4,000 5,000 80 over low"
+has   "data remains under ok" "ROW Downstream_Data_Transfer 10 50 20 under ok"
+has   "USAGE names minutes 80%" "USAGE: problem WebRTC participant minutes 80% of free plan hard cap"
+
+expect "80% downstream data exits 1 problem" 1 problem "$F/usage-80-data.txt" --today 2026-12-01
+has   "80% data is over low" "ROW Downstream_Data_Transfer 40 50 80 over low"
+has   "calendar-month reset derived when page omits reset" "RESET 2027-01-01 calendar-month"
+has   "100% peak concurrency stays INFO and never warns" "INFO Peak_Concurrent_Connections 100 100"
+hasnt "peak concurrency not in USAGE problem detail" "USAGE:.*Concurrent"
+
+expect "paid plan >=100% exits 1 low with overage wording" 1 problem "$F/usage-paid-overage.txt" --today 2026-12-01
+has   "paid plan detected" "PLAN paid"
+has   "paid >=100% severity is low, not high" "ROW WebRTC_Participant_Minutes 165,000 150,000 110 over low"
+has   "paid overage wording explicitly says no cut-off" "billed overage, no cut-off"
+
+expect "signed-out login page is not-run (exit 2)" 2 not-run "$F/not-usage.txt" --today 2026-12-01
+has   "not-run tells founder where to sign in" "sign in at cloud.livekit.io"
+
+expect "empty input is not-run (exit 2)" 2 not-run - --today 2026-12-01 </dev/null
+
+echo "== threshold boundaries & free 100% high"
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n3,995 / 5,000 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "79.9% stays under 80% threshold" 0 ok "$TMPF" --today 2026-12-01
+has   "79.9% row says under ok" "ROW WebRTC_Participant_Minutes 3,995 5,000 79 under ok"
+
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n5,000 / 5,000 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "100% free plan exits 1 high" 1 problem "$TMPF" --today 2026-12-01
+has   "free 100% severity is high" "ROW WebRTC_Participant_Minutes 5,000 5,000 100 over high"
+has   "free 100% detail mentions hard cap failure" "new connections fail"
+
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes: 1,000 / 5,000 min\nDownstream data transfer: 40,000 MB / 50 GB\nPeak concurrent connections: 100 / 100 participants\n' > "$TMPF"
+expect "MB scaled against GB hits 80% inline" 1 problem "$TMPF" --today 2026-12-01 --units
+has   "40,000 MB / 50 GB is 80% over low" "ROW Downstream_Data_Transfer 40,000 50 80 over low"
+has   "units show MB and GB" "UNITS Downstream_Data_Transfer MB GB"
+
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n1,000 / 5,000 minutes\nDownstream data transfer\n10 / 50 GB\nPeak concurrent connections\n100 / 100 participants\n' > "$TMPF"
+expect "100% peak concurrency with low metered lines is ok (exit 0)" 0 ok "$TMPF" --today 2026-12-01
+has   "peak concurrency still reported" "INFO Peak_Concurrent_Connections 100 100"
+
+echo "== partial reads & wrong pages (Codex spec review H2)"
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n500 / 5,000 minutes\n' > "$TMPF"
+expect "partial read (missing data transfer) with low minutes is not-run (exit 2), never ok" 2 not-run "$TMPF" --today 2026-12-01
+has   "partial read names missing metric" "missing Downstream data transfer"
+
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n4,200 / 5,000 minutes\n' > "$TMPF"
+expect "partial read with over-threshold minutes preserves problem (exit 1)" 1 problem "$TMPF" --today 2026-12-01
+has   "over-threshold partial read still names missing metric" "missing Downstream data transfer"
+has   "over-threshold partial read preserves ROW" "ROW WebRTC_Participant_Minutes 4,200 5,000 84 over low"
+
+printf 'Project Settings\nWebhooks\n1 / 2 active\n' > "$TMPF"
+expect "unrelated page with a ratio is not-run (exit 2)" 2 not-run "$TMPF" --today 2026-12-01
+
+printf 'Usage and limits\nBuild plan\nAgent session minutes\n950 / 1,000 minutes\nWebRTC participant minutes\n1,000 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "unrelated LiveKit metrics (Agent session minutes) do not hijack WebRTC minutes" 0 ok "$TMPF" --today 2026-12-01
+has   "WebRTC minutes kept at 20%" "ROW WebRTC_Participant_Minutes 1,000 5,000 20 under ok"
+
+echo "== gate 7 control: wrong expectation must register as FAIL"
+before=$fail
+expect "CONTROL (expects ok on 80% minutes fixture)" 0 ok "$F/usage-80-minutes.txt" --today 2026-12-01 >/dev/null
+if [ "$fail" = "$((before+1))" ]; then fail=$before; pass=$((pass+1)); echo "  ok   control failed as it must"; else echo "  FAIL control did not fail"; fail=$((fail+1)); fi
+
+echo; echo "== $pass passed, $fail failed =="
+[ "$fail" = 0 ]

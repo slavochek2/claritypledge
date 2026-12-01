@@ -706,6 +706,24 @@ export function buildReportDetailed(inp: RenderInputs): { report: DayReport; pla
       }
     }
   }
+  // P1747: mirror P1629 for LiveKit. An ok check needs both required metrics saved this run; a problem
+  // check needs both or an over-threshold metric (partial-read warning preserved, never a silent ok).
+  if (mon) {
+    const lk = mon.livekit
+    const lkMetrics = lk?.metrics ?? []
+    const lkLabels = new Set(lkMetrics.map((m) => m.label))
+    const lkBoth = lkLabels.has('WebRTC_Participant_Minutes') && lkLabels.has('Downstream_Data_Transfer')
+    const lkOver = lkMetrics.some((m) => m.over)
+    for (const c of checks) {
+      if (c.id !== 'cp.livekit') continue
+      const okUsable = lk?.collected === true && lkBoth
+      const probUsable = lk?.collected === true && (lkBoth || lkOver)
+      if ((c.status === 'ok' && !okUsable) || (c.status === 'problem' && !probUsable)) {
+        c.status = 'not-run'
+        c.detail = `the usage figures were not saved for this run, so this check counts as not run${c.detail ? `. ${c.detail}` : ''}`
+      }
+    }
+  }
 
   const startedAt = ledger.header.started_at ?? ''
   const steps = registries.lists.flatMap((l) => l.steps)

@@ -1,0 +1,12 @@
+LiveKit Cloud
+Settings
+Usage and limits
+Ship plan
+Metered resources
+Resets 2027-01-01
+
+WebRTC participant minutes
+165,000 / 150,000 minutes
+
+Downstream data transfer
+40 / 250 GB

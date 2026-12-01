@@ -524,11 +524,40 @@ export interface DaySupabase {
   testdb?: DaySupabaseTestDb
 }
 
+export interface DayLiveKitMetric {
+  label: string
+  used: string
+  used_unit?: string
+  limit: string
+  limit_unit?: string
+  pct: number
+  over: boolean
+  severity?: 'ok' | 'low' | 'high'
+}
+export interface DayLiveKitPeak {
+  used: string
+  limit: string
+}
+export interface DayLiveKit {
+  /** false = the dashboard was not read this run: shown as "not read today", never as fine */
+  collected: boolean
+  plan?: 'free' | 'paid'
+  /** YYYY-MM-DD allowance reset date */
+  resets_on?: string
+  reset_source?: 'page' | 'calendar-month'
+  metrics: DayLiveKitMetric[]
+  /** informational peak concurrent connections, never warned on */
+  peak_concurrent?: DayLiveKitPeak
+  /** names of missing required metrics when a partial read preserved an over-threshold warning */
+  partial_missing?: string[]
+}
+
 export interface DayMonitoring {
   quotas?: DayQuota[]
   cloud?: DayCloud
   tokens?: DayTokens
   supabase?: DaySupabase
+  livekit?: DayLiveKit
 }
 
 export interface DayStats {
@@ -1096,6 +1125,8 @@ function readMonitoring(x: unknown, startedAt?: string): DayMonitoring | undefin
   if (tokens) m.tokens = tokens
   const supabase = readSupabase(x.supabase)
   if (supabase) m.supabase = supabase
+  const livekit = readLiveKit(x.livekit)
+  if (livekit) m.livekit = livekit
   return m
 }
 
@@ -1137,6 +1168,52 @@ function readSupabase(x: unknown): DaySupabase | undefined {
     sb.testdb = td
   }
   return sb
+}
+
+/** P1747: the LiveKit monthly usage source. Malformed metrics are dropped; partial reads without an overrun read as unread. */
+const LIVEKIT_REQUIRED = ['WebRTC_Participant_Minutes', 'Downstream_Data_Transfer'] as const
+function readLiveKit(x: unknown): DayLiveKit | undefined {
+  if (!isObj(x)) return undefined
+  const unit = (v: unknown) => (typeof v === 'string' && /^[A-Za-z]{1,4}$/.test(v) ? v : undefined)
+  const metrics: DayLiveKitMetric[] = []
+  for (const m of Array.isArray(x.metrics) ? x.metrics : []) {
+    const label = isObj(m) ? oneLine(m.label, 60) : undefined
+    const used = isObj(m) ? oneLine(m.used, 20) : undefined
+    const limit = isObj(m) ? oneLine(m.limit, 20) : undefined
+    if (!isObj(m) || !label || !used || !limit || num(m.pct) === undefined || (m.pct as number) < 0) continue
+    const over = m.over === true
+    const sev = m.severity === 'ok' || m.severity === 'low' || m.severity === 'high' ? m.severity : undefined
+    metrics.push({
+      label,
+      used,
+      limit,
+      pct: Math.floor(m.pct as number),
+      over,
+      ...(sev ? { severity: sev } : {}),
+      ...(unit(m.used_unit) ? { used_unit: unit(m.used_unit) } : {}),
+      ...(unit(m.limit_unit) ? { limit_unit: unit(m.limit_unit) } : {}),
+    })
+  }
+  const labels = new Set(metrics.map((m) => m.label))
+  const hasBoth = LIVEKIT_REQUIRED.every((req) => labels.has(req))
+  const hasOver = metrics.some((m) => m.over)
+  const lk: DayLiveKit = { collected: x.collected === true && (hasBoth || hasOver), metrics }
+  if (x.plan === 'free' || x.plan === 'paid') lk.plan = x.plan
+  if (typeof x.resets_on === 'string') {
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x.resets_on)
+    if (dm && realDate(+dm[1], +dm[2], +dm[3])) lk.resets_on = x.resets_on
+  }
+  if (x.reset_source === 'page' || x.reset_source === 'calendar-month') lk.reset_source = x.reset_source
+  if (isObj(x.peak_concurrent)) {
+    const used = oneLine(x.peak_concurrent.used, 20)
+    const limit = oneLine(x.peak_concurrent.limit, 20)
+    if (used && limit) lk.peak_concurrent = { used, limit }
+  }
+  if (Array.isArray(x.partial_missing)) {
+    const pm = x.partial_missing.map((s) => oneLine(s, 60)).filter((s): s is string => !!s).slice(0, 4)
+    if (pm.length) lk.partial_missing = pm
+  }
+  return lk
 }
 
 /** A real calendar date (2026-02-30 is not), as a UTC date; null otherwise. */

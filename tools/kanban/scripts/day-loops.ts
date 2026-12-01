@@ -44,7 +44,7 @@ import { FP_ALIASES } from './day-fp-aliases'
 
 const DAY_MS = 86_400_000
 /** The checks whose fault, owned by an open spec, is not raised as a card at all (spec D). */
-const SUPPRESS_WHEN_OWNED = new Set(['cp.quota'])
+const SUPPRESS_WHEN_OWNED = new Set(['cp.quota', 'cp.livekit'])
 
 // ---------------------------------------------------------------------------------------
 // Tokens.

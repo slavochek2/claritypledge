@@ -1,0 +1,15 @@
+LiveKit Cloud
+Settings
+Usage and limits
+Build plan
+Metered resources
+Resets Jan 1, 2027
+
+WebRTC participant minutes
+4,000 / 5,000 minutes
+
+Downstream data transfer
+10 / 50 GB
+
+Peak concurrent connections
+24 / 100 participants

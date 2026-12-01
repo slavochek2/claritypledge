@@ -1,0 +1,14 @@
+LiveKit Cloud
+Settings
+Usage and limits
+Build plan
+Metered resources
+
+WebRTC participant minutes
+1,000 / 5,000 minutes
+
+Downstream data transfer
+40 GB / 50 GB
+
+Peak concurrent connections
+100 / 100 participants
