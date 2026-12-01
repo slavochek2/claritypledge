@@ -8,6 +8,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-02 [product]: Online event meeting rooms unify onto P1711 CallScreen with Google Meet grid, minimal lobby, and short /m/:id links (P1746)
+
+**Context:** P1746 adds online event meeting rooms (up to 90 participants with seat 90 reserved for `event.host_id`, schedule window `start - 30m` to `min(end + 15m, start + 150m)` enforced server-side in `chat_call_issue_pass` and `chat_call_sweep_call`, explicit `meeting_mode` `in_person | online_cp | online_external`, and RFC 5545 calendar exports). Initial implementation built a separate `MeetingActiveView` inside the page layout, which created white space, divergent controls, and missing transcription/Mirror affordances compared to P1711 calls.
+**Decision:** Unify online event meetings onto P1711's full-screen `CallScreen` / `CallStage` via `RoomCallContext` (forwarding `JoinOptions` such as `{ muted }` through `start`), move Google Meet-style centered-row tile layout (`call-grid-layout.ts`), pagination (4/page mobile, 9/page desktop), and the P1725 `pinnedParticipantIds` slot into `CallStage`, keep the pre-join lobby minimal (`Join meeting` + `Back to event` only, zero LiveKit connection while waiting), and serve short meeting links at `/m/:id` (8-char event UUID prefix resolved via UUID range scan, using `:id` rather than `:code` so P1692 credential redaction stays clean).
+**Alternatives rejected:** Maintaining a separate `MeetingActiveView` + `MeetingControlsBar` (duplicated controls and dropped Transcribe/Mirror). Offering `Prepare first` and `Open event chat` buttons in the active pre-join lobby (cluttered the primary CTA). Leaving `/events/<long-slug>/room` as the exported calendar link (consumed half of ICS 200-char descriptions).
+**Consequences:** Calls and event meetings share one full-screen UI, one Google Meet tile arrangement, and one set of controls. Remaining follow-ups noted for P1725 / P1750: `RoomCallProvider` still enforces `ROOM_CALL_MAX_MS` (65m) and standard `acquireMic` (not 180m + silent-audio fallback), `CallScreen` does not yet forward `pinnedParticipantIds` to `CallStage`, and event chats default to `calls_enabled = false` until P1750 ships.
+**References:** [P1746](../features/done/2026-06-10/p1746_meeting_rooms_for_online_events.md) · `src/app/components/calls/CallStage.tsx` · `src/app/components/calls/call-grid-layout.ts` · `src/app/prototypes/events/components/EventMeetingRoom.tsx` · `src/app/prototypes/events/components/ShortMeetingRedirect.tsx`
+
+---
+
 ## 2026-12-01 [technical]: Pre-built advisory OS Context HUD and harness-agnostic attribution for Keychain prompts (P1754)
 
 **Context:** P1330 attributed Keychain prompts via Claude Code's session JSONL (`CLAUDE_CODE_SESSION_ID`), ancestor TTY BEL (`\a`), and transient `osascript` notifications. Under Paseo and multi-harness sessions (`omp`, Claude Code, Codex, raw scripts), ancestor processes have `tty=??`, notifications vanish or are silenced under Focus/DND, concurrent requests collided ambiguously, and non-Claude sessions logged `session=not-a-claude-session`.

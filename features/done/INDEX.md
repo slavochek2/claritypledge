@@ -6,6 +6,7 @@ Last updated: 2026-12-02
 ---
 
 ## Live Session / Real-time
+- **P1746** (Dec 02) Meeting rooms for online events — unified onto P1711 full-screen CallScreen + Google Meet centered-row CallStage, 90-seat host-reserved DB limits, RFC 5545 calendar exports, and short `/m/:id` links (UUID range lookup; `:id` avoids P1692 `:code` redaction)
 - **P1749** (Nov 30) Lazy-load livekit-client out of the app shell — prod-only Sentry DSN hid shell bloat locally; engine loads via import() at join
 - **P1339** (Sep 28) Every after-event room transcript was empty while its job said completed — the uploader stores `rooms/{code}/…` as `sessions/rooms{code}…`; a job that cannot tell "no audio" from "wrong path" must never report success
 - **P1304** (Sep 14) The /live and /transcribe room code reached Mixpanel and Sentry — correlate on `session_id`, redact code URLs at the SDK hooks (Sentry `beforeBreadcrumb` and `beforeSendTransaction` too, since page loads bypass `beforeSend`), and turn replay off on code routes because Mixpanel's recorder sends the raw URL outside every hook; a redaction hook must never throw (a cyclic breadcrumb crashed the first version)
