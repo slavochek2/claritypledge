@@ -61,7 +61,7 @@ low; the values marked below are founder calls.
 
 - **Rules apply to every new or changed handle.** Names stay free (any script, any length).
 - **Existing handles are not renamed.** Their owners may change them; nobody else does.
-- **Handle search stays exact** and does not open a chat (P1556).
+- **Handle search stays exact and current-only** (P1556; note: P1751 reversed P1556's "does not open a chat" rule on 2026-12-01 so exact current handles start a 1:1 directly).
 
 ## Solution
 
@@ -108,7 +108,7 @@ low; the values marked below are founder calls.
 - **A handle, current or former, belongs to one profile forever** (compared lowercase); after erasure it is
   reserved and assigned to no one.
 - **Reserved-identity defences stay** (P1104/P1212).
-- **Handle search stays exact, current-only and grants no messaging** (decisions.md 2026-11-06, P1556).
+- **Handle search stays exact and current-only** (decisions.md 2026-11-06 P1556; "grants no messaging" superseded by P1751 on 2026-12-01).
 - **Legacy handles are never re-validated** on login or unrelated profile saves.
 
 ## Risks / Non-Goals
@@ -122,7 +122,7 @@ low; the values marked below are founder calls.
 **Non-Goals**
 - Do NOT rename any existing handle.
 - Do NOT change how names are stored or displayed.
-- Do NOT add open handle search or messaging by handle.
+- Do NOT add open/partial handle browsing (exact current-handle messaging is already owned by P1751).
 - Do NOT change sharing (P1650).
 
 ## Acceptance Criteria

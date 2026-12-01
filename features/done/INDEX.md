@@ -71,6 +71,7 @@ Last updated: 2026-12-01
 
 ## Clarity Chat
 
+- **P1751** (Dec 01) Unified chat search & exact-handle DMs — client-safe additive handle RPCs (`start_dm_by_handle`, `can_message_by_handle`) keep legacy `can_message_profile` UUID-scoped; global lock order `(1) contact_codes FOR UPDATE → (2) caller cap → (3) pair` avoids multi-recipient letter deadlocks; `scheduleWhenVisible` deduplicates hidden-tab search gating.
 - **P1650** (Nov 09) Sharing reaches people — a trigger cannot report skips; post from the sender functions and return who was skipped.
 - **P1551** (Oct 26) Remove Open chat from event pages — an entry point with no hypothesis behind it competed with the WhatsApp button hikes use.
 - **P1520** (Oct 26) Mirror v2: the mirror answers and has a face. Gotcha: rebase a stacked branch onto main once its base ships, or /ship replays the base's dead history.
