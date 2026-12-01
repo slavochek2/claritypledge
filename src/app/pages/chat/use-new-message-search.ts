@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { searchPeople, type ChatPerson } from '@/app/data/chat-service';
 import { findProfileByHandle, normalizeHandleQuery, type HandleMatch } from '@/app/data/contact-code-service';
+import { scheduleWhenVisible } from './schedule-visible';
 
 const DEBOUNCE_MS = 250;
 /** A read that has not answered by now is a failure (with Retry), never an endless "Loading…". */
@@ -26,8 +27,6 @@ export function useNewMessageSearch(q: string) {
 
   useEffect(() => {
     let live = true;
-    let dispatched = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     const delay = retryNow.current || !q ? 0 : DEBOUNCE_MS;
     const wantHandle = normalizeHandleQuery(q) !== '';
@@ -41,9 +40,7 @@ export function useNewMessageSearch(q: string) {
         : s,
     );
 
-    const dispatch = () => {
-      if (!live || dispatched || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-      dispatched = true;
+    const cancel = scheduleWhenVisible(delay, () => {
       setPeopleState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
       if (wantHandle) setHandleState({ status: 'loading', hit: null, forQuery: q });
       const batchTimeout = setTimeout(() => {
@@ -65,28 +62,12 @@ export function useNewMessageSearch(q: string) {
         else if (hRes.status === 'fulfilled') setHandleState({ status: 'ready', hit: hRes.value, forQuery: q });
         else setHandleState({ status: 'error', hit: null, forQuery: q });
       });
-    };
-
-    const schedule = () => {
-      if (dispatched) return;
-      clearTimeout(timer);
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      timer = setTimeout(dispatch, delay);
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') clearTimeout(timer);
-      else if (!dispatched) schedule();
-    };
-
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
-    schedule();
+    });
 
     return () => {
       live = false;
-      clearTimeout(timer);
+      cancel();
       clearTimeout(giveUp);
-      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [q, attempt]);
 

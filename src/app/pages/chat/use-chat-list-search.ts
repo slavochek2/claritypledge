@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { searchMessages, searchPeople, type ChatPerson, type ChatSearchHit } from '@/app/data/chat-service';
 import { findProfileByHandle, normalizeHandleQuery, type HandleMatch } from '@/app/data/contact-code-service';
+import { scheduleWhenVisible } from './schedule-visible';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_MIN_CHARS = 2;
@@ -48,8 +49,6 @@ export function useChatListSearch(query: string, revision: number): RemoteSearch
     }
 
     let live = true;
-    let dispatched = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const immediate = retryNow.current || searched.current === query;
     const same = searched.current === query && !retryNow.current;
     retryNow.current = false;
@@ -60,9 +59,7 @@ export function useChatListSearch(query: string, revision: number): RemoteSearch
       setState({ status: 'loading', people: [], messages: [], handleHit: null, failed: false });
     }
 
-    const dispatch = () => {
-      if (!live || dispatched || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-      dispatched = true;
+    const cancel = scheduleWhenVisible(immediate ? 0 : SEARCH_DEBOUNCE_MS, () => {
       const peopleReq = wantList ? searchPeople(query) : Promise.resolve<ChatPerson[]>([]);
       const messagesReq = wantList ? searchMessages(query) : Promise.resolve<ChatSearchHit[]>([]);
       const reuseHandle = same && lastHandle.current?.query === query;
@@ -83,27 +80,11 @@ export function useChatListSearch(query: string, revision: number): RemoteSearch
           failed: people.status === 'rejected' || messages.status === 'rejected' || handle.status === 'rejected',
         });
       });
-    };
-
-    const schedule = () => {
-      if (dispatched) return;
-      clearTimeout(timer);
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      timer = setTimeout(dispatch, immediate ? 0 : SEARCH_DEBOUNCE_MS);
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') clearTimeout(timer);
-      else if (!dispatched) schedule();
-    };
-
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
-    schedule();
+    });
 
     return () => {
       live = false;
-      clearTimeout(timer);
-      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+      cancel();
     };
   }, [query, revision, attempt]);
 
