@@ -35,6 +35,8 @@ let event: TestEvent | undefined;
 let appDm = '';
 const made: string[] = []; // every chat row this file inserted
 let founderOnlyBefore: boolean | null = null;
+/** When P1750's migration was applied to TEST (2026-12-01); chats created before it were backfilled. */
+const MIGRATED_AT = '2026-12-01T00:00:00Z';
 
 const settings = () => supabaseAdmin.from('chat_call_settings');
 
@@ -87,8 +89,11 @@ test.afterAll(async () => {
       failures.push(name);
     }
   };
-  // Restore the gate to the value the migration left (false) even if a test stopped with it on.
-  await step('founder_only', () => settings().update({ founder_only: false }).eq('id', true));
+  // Put the gate back to the value read before the tests (review round 1: never force it open on a server where it was on).
+  if (founderOnlyBefore !== null) {
+    const prior = founderOnlyBefore;
+    await step('founder_only', () => settings().update({ founder_only: prior }).eq('id', true));
+  }
   const ids = [A, B, C, M].filter(Boolean).map((u) => u.user.id);
   if (ids.length) await step('allow list', () => supabaseAdmin.from('chat_call_allow').delete().in('user_id', ids));
   await step('chats', () => purgeChatFor(ids, [...made, appDm].filter(Boolean)));
@@ -117,9 +122,11 @@ test.afterAll(async () => {
 test('a. after the migration the gate is lifted and every chat is in the right state', async () => {
   expect(founderOnlyBefore, 'founder_only is false after the migration').toBe(false);
   const { count: off, error: e1 } = await supabaseAdmin.from('chat_conversations')
-    .select('id', { count: 'exact', head: true }).in('kind', ['dm', 'group', 'event']).eq('calls_enabled', false);
+    .select('id', { count: 'exact', head: true }).in('kind', ['dm', 'group', 'event']).eq('calls_enabled', false)
+    // Only chats that existed when the migration ran: later chats belong to other specs, which may switch their own off.
+    .lt('created_at', MIGRATED_AT);
   expect(e1).toBeNull();
-  expect(off, 'dm/group/event chats with calls off').toBe(0);
+  expect(off, 'dm/group/event chats from before the migration with calls off').toBe(0);
   const { count: on, error: e2 } = await supabaseAdmin.from('chat_conversations')
     .select('id', { count: 'exact', head: true }).eq('kind', 'mirror').eq('calls_enabled', true);
   expect(e2).toBeNull();
@@ -163,6 +170,8 @@ test('c. a mirror chat can never have calls: an update is rejected, an insert is
 });
 
 test('d. rollback: founder_only = true stops the offer and the pass for a non-allow-listed member, not for an allow-listed one', async () => {
+  expect(appDm, 'test b made the direct chat this test needs').not.toBe('');
+  expect(founderOnlyBefore, 'the gate was read before the tests, so it can be put back').not.toBeNull();
   const { error: ae } = await supabaseAdmin.from('chat_call_allow').insert({ user_id: A.user.id });
   if (ae) throw new Error(`allow: ${ae.message}`);
   const issue = (uid: string) => supabaseAdmin.rpc('chat_call_issue_pass', {
@@ -190,15 +199,16 @@ test('d. rollback: founder_only = true stops the offer and the pass for a non-al
     expect(refusedB.error?.code, 'B gets not_open (CC001) at the pass').toBe('CC001');
     const { count } = await supabaseAdmin.from('chat_call_passes').select('id', { count: 'exact', head: true }).eq('user_id', B.user.id);
     expect(count, 'no pass row for B').toBe(0);
-    // A is not refused as not_open (a later limit, such as a sweep outage, may still apply on TEST).
+    // A is past the founder gate: in a direct chat the next rule is "not answered" (CC012, P1711 D18), and a TEST sweep
+    // outage gives CC003; any other error fails.
     const forA = await issue(A.user.id);
-    expect(forA.error?.code).not.toBe('CC001');
+    expect([null, 'CC012', 'CC003'], `A's pass: ${forA.error?.code ?? 'ok'}`).toContain(forA.error ? forA.error.code : null);
   } finally {
-    const { error } = await settings().update({ founder_only: false }).eq('id', true);
+    const { error } = await settings().update({ founder_only: founderOnlyBefore as boolean }).eq('id', true);
     restoreError = error ? error.message : null;
     await supabaseAdmin.from('chat_call_passes').delete().in('user_id', [A.user.id, B.user.id]);
     await supabaseAdmin.from('chat_calls').delete().eq('conversation_id', appDm);
   }
   if (restoreError) throw new Error(`restore founder_only: ${restoreError}`);
-  expect(await readFounderOnly(), 'gate restored to open').toBe(false);
+  expect(await readFounderOnly(), 'gate restored').toBe(founderOnlyBefore);
 });
