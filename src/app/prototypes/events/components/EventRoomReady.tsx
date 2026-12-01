@@ -40,8 +40,9 @@ import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
 import { cn } from '@/lib/utils';
 import { useConnectivity } from '@/app/contexts/offline-status-context';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
-import { EventRoomGateScreen, isMastermindHost } from './EventRoomGate';
+import { EventRoomGateScreen, isMastermindHost, roomEntryFallback } from './EventRoomGate';
 import { useEventRoomAccess, useEventRoomSelf } from './EventRoomAccess';
+import { isOnlineEvent } from './EventMeetingRoom';
 import { PrepRoomBanner } from '../prep/PrepRoom';
 import { recipeForEvent } from '../series-recipes';
 import { whenVisible } from '../when-visible';
@@ -65,8 +66,10 @@ const POLE_LABELS = { low: 'Stay on the surface', high: 'Go deep' };
 const DISTRIBUTION_LABEL = 'How up for thinking others in this room are right now';
 
 export function EventRoomReady() {
-  const { slug, event, loading, granted, isLoggedIn, offline: accessOffline } = useEventRoomAccess();
-  const { self, loading: selfLoading, refresh } = useEventRoomSelf(event, granted);
+  const access = useEventRoomAccess();
+  const { slug, event, granted } = access;
+  const isOnline = isOnlineEvent(event);
+  const { self, loading: selfLoading, refresh } = useEventRoomSelf(event, granted && !isOnline);
   const navigate = useNavigate();
   const { offline } = useConnectivity();
   // P1562 §2: Back to the event — a pop when the event page opened the room (the gate replaces itself with /ready and
@@ -225,12 +228,8 @@ export function EventRoomReady() {
   const shown = !!event && shownFor === event.id;
   const barReads = useReadyStepBarReads(event, self?.profileId, shown);
 
-  if (loading || (granted && selfLoading)) return <ClarityPageLoader />;
-  if (accessOffline) return <NeedsConnection />;
-  // P1369 Scope v2: the check-in shows its last-seen state with the strip; needs-connection only
-  // when nothing was stored.
-  if (offline && !self) return <NeedsConnection />;
-  if (!granted) return <EventRoomGateScreen slug={slug} isLoggedIn={isLoggedIn} />;
+  const fallback = roomEntryFallback(access, isOnline, selfLoading, offline && !self, EventRoomGateScreen);
+  if (fallback) return fallback;
 
   // P1586: the redirect lands in an effect, so the loader holds the frame until it does.
   // P1542: a series without a readiness step (hikes) never shows this screen; the redirect carries `fromEvent`.

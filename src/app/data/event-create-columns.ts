@@ -11,5 +11,6 @@ export function eventOptionalCreateColumns(data: CreateEventInput): Record<strin
     ...(data.canvasTiming !== undefined ? { canvas_timing: data.canvasTiming } : {}),
     ...(data.preparationEnabled !== undefined ? { preparation_enabled: data.preparationEnabled } : {}),
     ...(data.statementTag !== undefined ? { statement_tag: data.statementTag || null } : {}),
+    ...(data.meetingMode !== undefined ? { meeting_mode: data.meetingMode } : {}),
   };
 }

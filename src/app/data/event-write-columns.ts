@@ -22,5 +22,6 @@ export function eventUpdateColumns(data: UpdateEventInput): Record<string, unkno
   if (data.isHidden !== undefined) out.is_hidden = data.isHidden;
   if (data.hikeRegistration !== undefined) out.hike_registration = data.hikeRegistration; // P1675 R18
   if (data.canvasTiming !== undefined) out.canvas_timing = data.canvasTiming; // P1529 E1
+  if (data.meetingMode !== undefined) out.meeting_mode = data.meetingMode; // P1746
   return out;
 }

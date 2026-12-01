@@ -4,7 +4,7 @@
  * selected, and saving sends the chosen preset; a Clarity Night shows none and sends no hikeRegistration key.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
@@ -51,8 +51,9 @@ describe('P1675 R18: Edit event before-the-seat choice', () => {
     svc.getEventBySlug.mockResolvedValue(hike);
     mount('walk');
     expect(await screen.findByTestId('hike-questions-settings')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Before the seat' })).toBeInTheDocument();
-    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    const beforeSeatGroup = screen.getByRole('group', { name: 'Before the seat' });
+    expect(beforeSeatGroup).toBeInTheDocument();
+    expect(within(beforeSeatGroup).getAllByRole('radio')).toHaveLength(4);
     expect((screen.getByTestId('hike-registration-when_transport') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByTestId('hike-registration-optional'));
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));

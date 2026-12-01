@@ -1,6 +1,6 @@
 import type { EventsService, CreateEventInput, UpdateEventInput } from './events-service.interface';
 import type { MyEvents } from './event-list-reads';
-import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent } from '@/app/types';
+import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent, EventMeetingMode } from '@/app/types';
 import { hikeRegistrationOf, type HikeRegistration } from './hike-answer-model';
 // Mock data archived after P61.1 production backend implementation
 import {
@@ -35,6 +35,8 @@ export function mockHasGroupChat(eventId: string): boolean {
 
 // P1675 R6: the hike question settings an edit saved, per event (a Map for the same reason as the group chat link).
 const mockHikeRegistrations = new Map<string, HikeRegistration>();
+// P1746: meeting mode stored per event (same pattern as hike registrations).
+const mockMeetingModes = new Map<string, EventMeetingMode>();
 
 // Transform MockEvent to EventWithHost (same shape, just type alignment)
 function toEventWithHost(mock: MockEvent): EventWithHost {
@@ -47,6 +49,7 @@ function toEventWithHost(mock: MockEvent): EventWithHost {
     durationMinutes: mock.durationMinutes,
     timezone: mock.timezone,
     location: mock.location,
+    meetingMode: mockMeetingModes.get(mock.id) ?? 'in_person', // P1746
     hasGroupChat: mockGroupChatUrls.has(mock.id), // P1194
     hikeRegistration: hikeRegistrationOf({ hikeRegistration: mockHikeRegistrations.get(mock.id) }), // P1675 R18: absent means all
     hostId: mock.hostId,
@@ -200,6 +203,7 @@ export const mockEventsService: EventsService = {
 
     mockEvents.push(newEvent);
     setMockGroupChatUrl(uniqueId, data.groupChatUrl);
+    if (data.meetingMode) mockMeetingModes.set(uniqueId, data.meetingMode);
     return toEventWithHost(newEvent);
   },
 
@@ -216,6 +220,7 @@ export const mockEventsService: EventsService = {
     if (data.maxAttendees !== undefined) event.maxAttendees = data.maxAttendees ?? undefined;
     if (data.groupChatUrl !== undefined) setMockGroupChatUrl(eventId, data.groupChatUrl);
     if (data.hikeRegistration !== undefined) mockHikeRegistrations.set(eventId, data.hikeRegistration);
+    if (data.meetingMode !== undefined) mockMeetingModes.set(eventId, data.meetingMode);
 
     return true;
   },

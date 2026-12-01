@@ -208,6 +208,18 @@ function hikeArrivalCardLine(event: EventWithHost): string {
  * date · time · place line, then a row of quiet links (the group chat, Add to calendar, Share; the last two only before
  * the start). No buttons here: the page's one button is the learning invitation below, if any.
  */
+function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
+  return {
+    id: event.id,
+    title: event.title,
+    description: event.description,
+    location: event.location,
+    slug: event.slug,
+    meetingMode: event.meetingMode,
+    ...calendarWindow(event.datetime, event.durationMinutes, atDoors, arrivalLeadMinutes(event)),
+  };
+}
+
 export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending = false, surface = 'registration_thankyou' }: {
   event: EventWithHost;
   groupChatUrl: string | null;
@@ -222,15 +234,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
   const start = new Date(event.datetime);
   const beforeStart = Date.now() < start.getTime();
   const date = start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  const calendarEvent = {
-    id: event.id,
-    title: event.title,
-    description: event.description,
-    location: event.location,
-    slug: event.slug,
-    // The invite starts at this person's own arrival (the doors time for someone preparing at the event).
-    ...calendarWindow(event.datetime, event.durationMinutes, !!arrival?.atDoors, arrivalLeadMinutes(event)),
-  };
+  const calendarEvent = prepCalendarEvent(event, !!arrival?.atDoors);
   // On a phone, Share opens the share sheet (every app is there); elsewhere it opens the share row in place.
   const share = async () => {
     const sheet = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -387,14 +391,7 @@ export function EventBox({
 }) {
   const pageUrl = eventPageUrl(event.slug);
   const arrival = useMyRegistrationArrival(event, viewerId, true, viewerPending);
-  const calendarEvent = {
-    id: event.id,
-    title: event.title,
-    description: event.description,
-    location: event.location,
-    slug: event.slug,
-    ...calendarWindow(event.datetime, event.durationMinutes, !!arrival?.atDoors, arrivalLeadMinutes(event)),
-  };
+  const calendarEvent = prepCalendarEvent(event, !!arrival?.atDoors);
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4 text-center shadow-sm" data-testid={testId}>
       {title}

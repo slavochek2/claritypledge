@@ -40,10 +40,13 @@ export type PassRefusal =
   | 'call_over'
   // P1711 D18: a direct call's pass needs the call answered (CC012), and the first one from the answering session (CC013).
   | 'not_answered'
-  | 'answered_elsewhere';
+  | 'answered_elsewhere'
+  // P1746: online_cp event meeting rooms.
+  | 'meeting_cancelled'
+  | 'meeting_not_open';
 
 export type IssuedPass =
-  | { kind: 'ok'; passId: number; callId: string; endsAt: number }
+  | { kind: 'ok'; passId: number; callId: string; endsAt: number; roomCap?: number }
   | { kind: 'refused'; reason: PassRefusal };
 
 export interface HandlerDeps {
@@ -57,7 +60,7 @@ export interface HandlerDeps {
    *  by the rate rule (P1711 r4). */
   refundPass: (passId: number, userId: string) => Promise<void>;
   /** Engine: make sure the call's room exists, with the call's cap. Throws on error. */
-  ensureRoom: (room: string) => Promise<void>;
+  ensureRoom: (room: string, roomCap?: number) => Promise<void>;
   /** The display name held in the database for this user; null when there is none. Throws on error. */
   getDisplayName: (userId: string) => Promise<string | null>;
   /** Unix seconds. */
@@ -79,6 +82,8 @@ const REFUSALS: Record<string, PassRefusal> = {
   CC008: 'call_over',
   CC012: 'not_answered',
   CC013: 'answered_elsewhere',
+  CC014: 'meeting_cancelled',
+  CC015: 'meeting_not_open',
 };
 
 /**
@@ -212,7 +217,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
   const room = callRoomName(config.callEnv, pass.callId);
   let token: string;
   try {
-    await deps.ensureRoom(room);
+    await deps.ensureRoom(room, pass.roomCap);
     const name = await deps.getDisplayName(userId);
     token = await mintCallToken({
       apiKey: config.apiKey,

@@ -1,4 +1,5 @@
 // Shared utilities for events prototype
+import type { EventMeetingMode } from '@/app/types';
 
 // ============= SHARED CONSTANTS =============
 
@@ -129,7 +130,7 @@ function formatICSDate(date: Date): string {
   return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 }
 
-interface ICSEventData {
+export interface ICSEventData {
   id: string;
   title: string;
   description: string;
@@ -137,11 +138,18 @@ interface ICSEventData {
   slug: string;
   startDate: Date;
   endDate: Date;
+  meetingMode?: EventMeetingMode;
+  roomUrl?: string;
 }
 
 /**
- * Generate and download an ICS calendar file
+ * P1746: build the absolute Clarity Pledge meeting room URL for an event.
  */
+export function getEventRoomUrl(slug: string, origin?: string): string {
+  const base = origin || (typeof window !== 'undefined' ? window.location.origin : 'https://claritypledge.com');
+  return `${base.replace(/\/+$/, '')}/events/${slug}/room`;
+}
+
 /**
  * P1352: an event description may carry one explainer image line. Wherever the description
  * leaves the page as plain text (calendar exports), drop it rather than show raw markdown.
@@ -150,22 +158,116 @@ export function stripImageMarkdown(text: string): string {
   return text.replace(/!\[[^\]]*\]\([^)]*\)[ \t]*\n?/g, '');
 }
 
-export function downloadICSFile(event: ICSEventData): void {
-  const icsContent = `BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//Clarity Pledge//Events//EN
-BEGIN:VEVENT
-UID:${event.id}@claritypledge.com
-DTSTAMP:${formatICSDate(new Date())}
-DTSTART:${formatICSDate(event.startDate)}
-DTEND:${formatICSDate(event.endDate)}
-SUMMARY:${event.title}
-DESCRIPTION:${stripImageMarkdown(event.description).replace(/\n/g, '\\n').substring(0, 200)}
-LOCATION:${event.location}
-END:VEVENT
-END:VCALENDAR`;
+/** Truncate a string without splitting a UTF-16 surrogate pair. */
+function truncateCodePoints(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  let end = maxChars;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
 
-  const blob = new Blob([icsContent], { type: 'text/calendar' });
+/** RFC 5545 §3.3.11 TEXT escaping: backslashes, semicolons, commas, and newlines. */
+export function escapeICSText(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n');
+}
+
+function utf8ByteLength(codePoint: number): number {
+  if (codePoint <= 0x7f) return 1;
+  if (codePoint <= 0x7ff) return 2;
+  if (codePoint <= 0xffff) return 3;
+  return 4;
+}
+
+/**
+ * RFC 5545 §3.1 content-line folding: max 75 UTF-8 octets per physical line,
+ * folded with CRLF + single space, never splitting a multi-byte UTF-8 character.
+ */
+export function foldICSLine(line: string, maxOctets = 75): string {
+  const chunks: string[] = [];
+  let chunkStart = 0;
+  let chunkBytes = 0;
+  let limit = maxOctets;
+
+  for (let i = 0; i < line.length; ) {
+    const cp = line.codePointAt(i)!;
+    const charUnits = cp > 0xffff ? 2 : 1;
+    const charBytes = utf8ByteLength(cp);
+
+    if (chunkBytes > 0 && chunkBytes + charBytes > limit) {
+      chunks.push(line.slice(chunkStart, i));
+      chunkStart = i;
+      chunkBytes = 0;
+      limit = maxOctets - 1;
+    }
+
+    chunkBytes += charBytes;
+    i += charUnits;
+  }
+
+  chunks.push(line.slice(chunkStart));
+  return chunks.join('\r\n ');
+}
+
+function resolveOnlineCpRoomUrl(event: ICSEventData): string | null {
+  if (event.meetingMode !== 'online_cp') return null;
+  return event.roomUrl || getEventRoomUrl(event.slug);
+}
+
+function buildCalendarDescription(event: ICSEventData, maxLength: number): string {
+  const cleaned = stripImageMarkdown(event.description);
+  const roomUrl = resolveOnlineCpRoomUrl(event);
+  if (!roomUrl) {
+    return truncateCodePoints(cleaned, maxLength);
+  }
+  const body = cleaned.trim();
+  if (!body) return roomUrl;
+  const separator = '\n\n';
+  const remaining = Math.max(0, maxLength - roomUrl.length - separator.length);
+  if (remaining === 0) return roomUrl;
+  return `${roomUrl}${separator}${truncateCodePoints(body, remaining)}`;
+}
+
+/**
+ * Pure ICS builder (RFC 5545): truncates before escaping and folds lines at 75 UTF-8 octets.
+ */
+export function buildICSContent(event: ICSEventData, now: Date = new Date()): string {
+  const roomUrl = resolveOnlineCpRoomUrl(event);
+  const location = roomUrl ?? event.location;
+  const description = buildCalendarDescription(event, 200);
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Clarity Pledge//Events//EN',
+    'BEGIN:VEVENT',
+    `UID:${event.id}@claritypledge.com`,
+    `DTSTAMP:${formatICSDate(now)}`,
+    `DTSTART:${formatICSDate(event.startDate)}`,
+    `DTEND:${formatICSDate(event.endDate)}`,
+    `SUMMARY:${escapeICSText(event.title)}`,
+    `DESCRIPTION:${escapeICSText(description)}`,
+    `LOCATION:${escapeICSText(location)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  return lines.map((line) => foldICSLine(line)).join('\r\n') + '\r\n';
+}
+
+/**
+ * Generate and download an ICS calendar file
+ */
+export function downloadICSFile(event: ICSEventData): void {
+  const icsContent = buildICSContent(event);
+  const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -180,12 +282,13 @@ END:VCALENDAR`;
  * Generate Google Calendar URL for an event
  */
 export function getGoogleCalendarUrl(event: ICSEventData): string {
+  const roomUrl = resolveOnlineCpRoomUrl(event);
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: event.title,
     dates: `${formatICSDate(event.startDate)}/${formatICSDate(event.endDate)}`,
-    details: stripImageMarkdown(event.description).substring(0, 500),
-    location: event.location,
+    details: buildCalendarDescription(event, 500),
+    location: roomUrl ?? event.location,
   });
 
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -195,14 +298,15 @@ export function getGoogleCalendarUrl(event: ICSEventData): string {
  * Generate Outlook.com (personal) calendar URL for an event
  */
 export function getOutlookUrl(event: ICSEventData): string {
+  const roomUrl = resolveOnlineCpRoomUrl(event);
   const params = new URLSearchParams({
     path: '/calendar/action/compose',
     rru: 'addevent',
     subject: event.title,
     startdt: event.startDate.toISOString(),
     enddt: event.endDate.toISOString(),
-    body: stripImageMarkdown(event.description).substring(0, 500),
-    location: event.location,
+    body: buildCalendarDescription(event, 500),
+    location: roomUrl ?? event.location,
   });
   return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
 }
@@ -211,14 +315,15 @@ export function getOutlookUrl(event: ICSEventData): string {
  * Generate Office 365 (work/school) calendar URL for an event
  */
 export function getOffice365Url(event: ICSEventData): string {
+  const roomUrl = resolveOnlineCpRoomUrl(event);
   const params = new URLSearchParams({
     path: '/calendar/action/compose',
     rru: 'addevent',
     subject: event.title,
     startdt: event.startDate.toISOString(),
     enddt: event.endDate.toISOString(),
-    body: stripImageMarkdown(event.description).substring(0, 500),
-    location: event.location,
+    body: buildCalendarDescription(event, 500),
+    location: roomUrl ?? event.location,
   });
   return `https://outlook.office.com/calendar/0/deeplink/compose?${params.toString()}`;
 }

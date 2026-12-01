@@ -1,6 +1,6 @@
 import type { StoryVideoQuotesData } from '@/lib/video';
 import type { BannerCredit } from '@/lib/banner-credit';
-import type { EventGroupFields, HikeAsksFields, DbHikeAsksFields } from './event-fields';
+import type { EventStatus, EventGroupFields, HikeAsksFields, DbHikeAsksFields } from './event-fields';
 /**
  * Core TypeScript interfaces for the Clarity Pledge application
  */
@@ -908,7 +908,7 @@ export function ratingLabelToValue(label: LiveRatingLabel): number {
 // EVENTS TYPES (P61)
 // ============================================================================
 
-export type EventStatus = 'upcoming' | 'completed' | 'cancelled';
+export type { EventStatus, EventMeetingMode } from './event-fields';
 
 // seriesSlug and orgId: see ./event-fields.ts
 export interface Event extends EventGroupFields, HikeAsksFields {

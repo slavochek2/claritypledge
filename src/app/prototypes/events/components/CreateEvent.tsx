@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Calendar, Clock, MapPin,
+import { Calendar, Clock,
   MessagesSquare, FileText, Globe, Users } from 'lucide-react';
 import { limitError, parseLimit } from '../event-limit';
-import { LocationHint } from './LocationHint';
+import { MeetingModeField, locationValidationError } from './MeetingModeField';
 import { validateGroupChatUrl } from '../group-chat-utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import { useAuth } from '@/auth';
 import { eventsService } from '@/app/data/events-service';
 import { organizationsService } from '@/app/data/organizations-service';
 import type { Organization } from '@/app/data/organizations-service.interface';
+import type { EventMeetingMode } from '@/app/types';
 import { DURATIONS, TIMEZONES } from '../utils';
 import { HiddenEventField } from './HiddenEventField';
 import { PrepSettingsFields, defaultPreparation, normalizeStatementTag, validateStatementTag } from '../prep/PrepSettingsFields';
@@ -38,6 +39,7 @@ export function CreateEvent() {
     }
   });
   const [durationMinutes, setDurationMinutes] = useState(120); // 2 hours default
+  const [meetingMode, setMeetingMode] = useState<EventMeetingMode>('in_person');
   const [location, setLocation] = useState('');
   const [groupChatUrl, setGroupChatUrl] = useState('');
   const [maxAttendees, setMaxAttendees] = useState(''); // P1529 UAT round 1: empty = no limit
@@ -132,8 +134,9 @@ export function CreateEvent() {
         newErrors.date = 'Event must be in the future';
       }
     }
-    if (!location.trim() || location.length < 3) {
-      newErrors.location = 'Please enter a location';
+    const locationProblem = locationValidationError(meetingMode, location);
+    if (locationProblem) {
+      newErrors.location = locationProblem;
     }
     const groupChatError = validateGroupChatUrl(groupChatUrl);
     if (groupChatError) {
@@ -169,6 +172,7 @@ export function CreateEvent() {
       durationMinutes,
       timezone,
       location,
+      meetingMode,
       maxAttendees: parseLimit(maxAttendees),
       // null unless the caller is a verified organizer of a real org (see above).
       orgId: hostingOrg?.id ?? null,
@@ -309,24 +313,19 @@ export function CreateEvent() {
             </select>
           </div>
 
-          {/* Location */}
-          <div>
-            <Label htmlFor="location" className="flex items-center gap-2 mb-2">
-              <MapPin className="w-4 h-4" />
-              Location *
-            </Label>
-            <Input
-              id="location"
-              value={location}
-              onChange={e => setLocation(e.target.value)}
-              placeholder="e.g., Golden Gate Park or https://zoom.us/j/..."
-              className={errors.location ? 'border-red-500' : ''}
-            />
-            {errors.location
-              ? <p className="text-sm text-red-500 mt-1">{errors.location}</p>
-              : <LocationHint value={location} />
-            }
-          </div>
+          {/* Meeting mode & Location (P1746) */}
+          <MeetingModeField
+            meetingMode={meetingMode}
+            onMeetingModeChange={(mode) => {
+              setMeetingMode(mode);
+              if (mode === 'online_cp' && errors.location) {
+                setErrors((prev) => ({ ...prev, location: '' }));
+              }
+            }}
+            location={location}
+            onLocationChange={setLocation}
+            locationError={errors.location}
+          />
 
           {/* Limit on registrations (P1529): the event page shows "x of y seats left" from it */}
           <div>

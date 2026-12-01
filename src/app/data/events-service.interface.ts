@@ -1,5 +1,5 @@
 import type { ListReadOptions, MyEvents } from './event-list-reads';
-import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent } from '@/app/types';
+import type { EventWithHost, EventAttendee, EventPracticeRoom, SeriesContent, EventMeetingMode } from '@/app/types';
 
 export interface EventsService {
   // Queries
@@ -128,6 +128,8 @@ export interface CreateEventInput {
   isHidden?: boolean;
   /** P1529 E1: where the Clarity Canvas is made (sales mastermind). */
   canvasTiming?: import('@/app/types/event-fields').CanvasTiming;
+  /** P1746: in_person | online_cp | online_external (default 'in_person'). */
+  meetingMode?: EventMeetingMode;
 }
 
 export interface UpdateEventInput extends Partial<Omit<CreateEventInput, 'maxAttendees'>> {

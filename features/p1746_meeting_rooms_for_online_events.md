@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 367
 workstream: events
 created_date: '2026-11-30'
 tags: [calls, events, meeting-room, livekit]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -18,6 +18,8 @@ related:
   - p1747
   - p1688
   - p1114
+spec_review_hash: 8772dea05017cee299f73174da9bc6eb393e9bf2d9d1f9883eaa3b62406f4aff
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1746: Meeting rooms for online events
@@ -83,16 +85,15 @@ P1711's precedent.
    - Registered and signed in: **skips the "Have you arrived?" question** (it is about a physical
      venue), and goes to the meeting room screen instead of `/ready`. Preparation is offered on the
      meeting room screen ("Prepare first" beside Join), not forced in front of it.
-   - The room roster row (`useEventRoomSelf`) is written only when the person presses **Join
-     meeting**, never on opening the screen and never after "Prepare first". "Prepare first" opens
-     preparation and returns to the meeting room screen.
-   - For online events, the standalone `/events/:slug/ready` and `/events/:slug/meet` routes and the
-     event page's tab that opens them redirect to `/events/:slug/room`. The "Register" return applies
-     only to online events; the shared gate screen gets the return path as a value passed in, with its
-     wording untouched, and in-person events pass none.
-   - **Online elsewhere** events: `/events/:slug/room` shows the event's external link (for
-     registrants), no meeting room screen and no arrival question.
-   - The meeting room screen shows the event name and time, who is already in the meeting, a camera
+  - The room roster row (`useEventRoomSelf`) is written only when the person presses **Join
+    meeting** (and join succeeds), never on opening the screen and never after "Prepare first".
+    "Prepare first" opens preparation inline (or via `?prep=1`) and returns to the meeting room screen.
+  - For online events, the standalone `/events/:slug/ready` and `/events/:slug/meet` routes and the
+    event page's tab that opens them redirect to `/events/:slug/room`. The "Register" return applies
+    only to online events; the shared gate screen gets the return path as a value passed in, with its
+    wording untouched, and in-person events pass none.
+  - **Online elsewhere** events: `/events/:slug/room` shows the event's external link (or its location
+    text if no URL is stored) for registrants, no meeting room screen and no arrival question.
      and microphone check, and **Join meeting**. "Who is already in" comes from P1711's own call-state
      record (the chat's "a call is on" state), never by connecting to the call service, so waiting on
      this screen costs no call minutes and takes no seat. A denied or missing camera does not block
@@ -107,8 +108,11 @@ P1711's precedent.
    **90 people in total**, leaving 10 for everything else. The limit counts everyone, the host
    included. While the host is not in, non-hosts are refused once 89 are in, so the 90th place is
    always the host's (only `event.hostId` holds it). Two large online events at the same time can still
-   meet the account limit (Risks). P1711's own account guard (refusing at a share of the monthly
-   minutes or data, per-person limits) applies unchanged. `/dev` reads its thresholds from the shipped
+   meet the account limit (Risks). P1711's own account guard (`_chat_call_limits()` — 90 account-wide,
+   4,500 monthly minutes, 45,000 MB, per-person limits) applies unchanged, and `call-pass` +
+   `chat_call_issue_pass` enforce event-meeting authorization (event type `online_cp`, non-cancelled,
+   active RSVP or `host_id`, schedule window, seat limit, and LiveKit room `maxParticipants` set to
+   the event meeting limit rather than 8). `/dev` reads its thresholds from the shipped
    code, and the refusal message says which limit was hit. Direct and group chat calls keep
    P1711's limit. A join refused at the meeting's limit says "This meeting is full ({n} in the
    meeting)". A join refused because the account's limit or monthly minutes are used up says the
@@ -125,9 +129,9 @@ P1711's precedent.
    fresh meeting at the limit (everyone drops mid-demo). This also settles P1725 decision 3.
 4. **Online / in-person field.** Event creation and editing ask: **In person**, **Online on
    Clarity Pledge**, or **Online elsewhere** (the host's own Meet or Zoom link, today's behaviour).
-   Backfill: events the text guess marks online become "Online elsewhere", keeping their link. They
-   never become ours by guesswork. The founder approves the backfill list before it applies. Switching
-   an event to Online on Clarity Pledge keeps the stored address (restored if switched back); switching
+   Backfill: events `isOnlineLocation()` (`org-defaults.ts`: virtual links or online words) marks
+   online become "Online elsewhere", keeping their location text/link. They never become ours by
+   guesswork. The founder approves the backfill list before it applies. Switching
    back to In person requires an address. Online on Clarity Pledge events get a room link derived from
    the event's room route, with nothing for the host to manage.
 5. **Calendar exports carry the room link** for Online on Clarity Pledge events: ICS download,
@@ -145,8 +149,8 @@ P1711's precedent.
 - **Happy path:** registrant clicks the calendar link → meeting room screen (signed in) → Join meeting.
 - **Signed out / new device:** link → register-or-sign-in screen → sign in → meeting room screen.
 - **Not registered:** link → register → back to the meeting room screen.
-- **Early:** before the start, the screen shows the start time and who is already in. Join is
-  available (the host arrives first).
+- **Early:** more than 30 minutes before start, the screen shows the start time and when the room
+  opens (no Join button rendered, P955). From 30 minutes before start, Join is available (the host arrives first).
 - **Grace period (scheduled end to end plus 15 minutes):** the meeting is still on; Join still works, and a dropped person can rejoin.
 - **When the meeting closes under someone:** everyone in it, and anyone waiting on the screen, sees that the meeting has ended.
 - **After the meeting closes:** the screen says the meeting has ended and links to the event chat (where
@@ -188,9 +192,9 @@ P1711's precedent.
 - [ ] A signed-out registrant opening the room link on a second device signs in and lands on the meeting room screen. A not-yet-registered visitor registers and lands there too. Neither is asked "Have you arrived?".
 - [ ] The meeting room screen shows the event name and time, who is already in, a camera/mic check and Join meeting. Waiting on it adds no participant to the call service (checked on the vendor dashboard or the call-state record).
 - [ ] At least 10 people (real browsers, including 2 Android phones) are in one event meeting at once, with faces paged on the phone and the chat as a tab. A late joiner and a reconnect both get back in.
-- [ ] With the event meeting limit lowered in configuration to 3 and 3 non-hosts in, a fourth non-host sees the full message and the host can still join.
+- [ ] With the event meeting limit lowered in configuration to 3 and 2 non-hosts in, a third non-host sees the full message and the host can still join.
 - [ ] The after-event, cancelled and iPhone states show as in UX Notes.
-- [ ] With a test event scheduled to end a few minutes ahead, the meeting stays joinable through the 15-minute grace period and then closes for everyone in it, enforced with the browser tab closed (server-side).
+- [ ] With a test event scheduled to end a few minutes ahead, the meeting stays joinable through the 15-minute grace period and then closes for everyone in it, enforced server-side (opener tab closed while an observer stays connected; server sweep disconnects them and rejects new passes).
 - [ ] A signed-in visitor who has not registered does not see the room link on the event page.
 - [ ] An Online elsewhere event's room route shows the external link to registrants, no meeting room screen and no arrival question.
 - [ ] A person with a denied microphone joins muted and sees how to turn it on.

@@ -10,8 +10,6 @@ import { takeHiddenRsvpRefusal } from '@/app/data/event-hidden-rsvp';
 import { isSessionMismatch } from '@/lib/session-guard';
 import { useSignInAgain } from '@/app/hooks/useSignInAgain';
 import {
-  MapPin,
-  Video,
   CheckCircle2,
   CalendarPlus,
   X,
@@ -24,7 +22,8 @@ import {
   Share2,
   UserMinus,
 } from 'lucide-react';
-import { classifyLocation, getLocationDisplayLabel, safeLinkHref } from '../location-utils';
+import { EventLocationRow, eventLocationState, postRsvpDestination } from './EventLocationRow';
+import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { GroupChatBlock } from './GroupChatBlock';
 import { HiddenEventMark } from './HiddenEventMark';
@@ -478,18 +477,22 @@ export function EventDetail() {
     },
     event: event ? { id: event.id, slug: event.slug } : null,
     userId: user?.id,
-    onRegistered: now => { setIsRsvpd(true); navigate(`/events/${slug}/${now ? 'prepare' : 'confirm'}`, { state: { fromEvent: true } }); },
+    onRegistered: now => { setIsRsvpd(true); navigate(postRsvpDestination(slug, `/events/${slug}/${now ? 'prepare' : 'confirm'}`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } }); },
     onRefused: showRefusal,
     onSessionLost: () => { if (event) signInAgain(event.slug); },
     hikeAsks: hikeAsksOf(event), // P1675 R18 (the preset's asks)
     // D24: full means the same form joins the waiting list; signed out, the form ends in Continue and sign-up comes next.
     full: registrationFull,
     readsWaitlist: asksMastermind && !isRsvpd,
-    onSignIn: () => navigate('/signup?redirect=/events/' + slug + '&action=rsvp'),
+    onSignIn: () => {
+      const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
+      const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
+      navigate(`/signup?redirect=${returnTo ? encodeURIComponent(target) : target}&action=rsvp`);
+    },
     // P1675: "now" goes straight into the short introduction; "later" ends on the confirmation as before.
     onHikeRegistered: when => {
       setIsRsvpd(true);
-      navigate(when === 'now' ? `/events/${slug}/prepare` : `/events/${slug}/confirm`, { state: { fromEvent: true } });
+      navigate(postRsvpDestination(slug, when === 'now' ? `/events/${slug}/prepare` : `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } });
     },
   });
   // Just signed up and sent back here: saved answers register them, or the form opens (use-registration-return.ts).
@@ -568,7 +571,9 @@ export function EventDetail() {
 
     if (!isLoggedIn || !user) {
       if (asksBeforeSeat) return askForm(); // D24: the form first, sign-up after it
-      navigate('/signup?redirect=/events/' + slug + '&action=rsvp');
+      const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
+      const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
+      navigate(`/signup?redirect=${returnTo ? encodeURIComponent(target) : target}&action=rsvp`);
       return;
     }
     if (!canWrite()) return;
@@ -590,7 +595,7 @@ export function EventDetail() {
     if (success) {
       trackRsvpCompleted(event, 'signed_in');
       setIsRsvpd(true);
-      navigate(`/events/${slug}/confirm`, { state: { fromEvent: true } });
+      navigate(postRsvpDestination(slug, `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } });
     } else if (refusal) {
       // P1603: the link door said why. Show the state the page already has a message for: the "Event Full" button,
       // or the cancelled banner, instead of the generic failure.
@@ -790,16 +795,12 @@ export function EventDetail() {
     description: event.description,
     location: event.location,
     slug: event.slug,
+    meetingMode: event.meetingMode,
     // A person who prepares at the event gets the invite from the doors time (P1529).
     ...(myArrival?.atDoors ? calendarWindow(event.datetime, event.durationMinutes, true, arrivalLeadMinutes(event)) : { startDate: eventDate, endDate }),
   };
 
-  const locationInfo = classifyLocation(event.location);
-  const isVirtual = locationInfo.type === 'virtual';
-  const locationGated = isVirtual && !isRsvpd && !isHost;
-  const locationIsUrl = locationInfo.type === 'maps'
-    || locationInfo.type === 'virtual'
-    || event.location.startsWith('http');
+  const { locationInfo, isOnlineEvent, locationGated } = eventLocationState(event, isRsvpd, !!isHost);
 
   return (
     <div className="min-h-screen bg-background">
@@ -998,10 +999,10 @@ export function EventDetail() {
                 <CalendarPlus className="w-5 h-5 flex-shrink-0" />
                 <div>
                   {(() => {
-                    const displayTz = isVirtual
+                    const displayTz = isOnlineEvent
                       ? (Intl.DateTimeFormat().resolvedOptions().timeZone || event.timezone)
                       : event.timezone;
-                    const tzLabel = isVirtual
+                    const tzLabel = isOnlineEvent
                       ? (displayTz.split("/").pop()?.replace(/_/g, " ") ?? "local") + " time"
                       : getTimezoneLabel(event.timezone || 'America/Los_Angeles', eventDate);
                     return (
@@ -1021,29 +1022,12 @@ export function EventDetail() {
               </div>
 
               {/* Location — gated for online events pre-RSVP (P941) */}
-              {locationGated ? (
-                <div className="flex items-center gap-3 mb-4 text-muted-foreground" data-testid="location-gated">
-                  <Video className="w-5 h-5 flex-shrink-0" />
-                  {/* [FOUNDER DECISION: exact string — spec suggests "Register to receive the meeting link"] */}
-                  <span className="text-sm">Register to receive the meeting link</span>
-                </div>
-              ) : (
-                <a
-                  href={safeLinkHref(locationInfo.href)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 mb-4 text-muted-foreground hover:text-blue-600 transition-colors group"
-                  data-testid="location-link"
-                >
-                  {locationInfo.type === 'virtual'
-                    ? <Video className="w-5 h-5 flex-shrink-0" />
-                    : <MapPin className="w-5 h-5 flex-shrink-0" />
-                  }
-                  <span className={`group-hover:underline${locationIsUrl ? ' truncate min-w-0' : ''}`}>
-                    {hikeMeetName ? `Meet at ${hikeMeetName}` : getLocationDisplayLabel(locationInfo, event.location)}
-                  </span>
-                </a>
-              )}
+              <EventLocationRow
+                event={event}
+                locationInfo={locationInfo}
+                locationGated={locationGated}
+                hikeMeetName={hikeMeetName}
+              />
 
               {/* Add to Calendar — hidden pre-RSVP for online events (link would be embedded; P941) */}
               {/* hasEnded, not isPast (P1256): adding a FINISHED event to your calendar is

@@ -144,6 +144,16 @@ Deno.test('success: room is callRoomName(env, callId) and ensureRoom ran with it
   assertEquals(events[0], 'ensure');
 });
 
+Deno.test('P1746: roomCap from issuePass is forwarded to ensureRoom', async () => {
+  const seen: Array<{ room: string; roomCap?: number }> = [];
+  const res = await handleCallPass(post({ conversationId: CONV }), deps({
+    issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT, roomCap: 90 }),
+    ensureRoom: (room, roomCap) => { seen.push({ room, roomCap }); return Promise.resolve(); },
+  }));
+  assertEquals(res.status, 200);
+  assertEquals(seen, [{ room: callRoomName('test', CALL), roomCap: 90 }]);
+});
+
 Deno.test('ensureRoom throws -> 503 engine, no token (control: same call succeeds)', async () => {
   // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
   // retry, instead of 500: each retry would spend another of the person's 6 passes.
@@ -227,6 +237,9 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
     // P1711 D18: the two direct-call refusals the ringing migration added.
     ['CC012', 'not_answered'],
     ['CC013', 'answered_elsewhere'],
+    // P1746: online_cp event meeting refusals.
+    ['CC014', 'meeting_cancelled'],
+    ['CC015', 'meeting_not_open'],
   ];
   for (const [code, reason] of table) assertEquals(refusalFromError({ code }), reason);
   for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }, { code: 'CC009' }, { code: 'cc001' }]) {
@@ -242,7 +255,7 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
 
 Deno.test('every PassRefusal -> 403 {error:refused, reason}, nothing minted (control: ok succeeds)', async () => {
   await success();
-  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere'];
+  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open'];
   const ensure = counter();
   for (const reason of reasons) {
     const res = await handleCallPass(post({ conversationId: CONV }), deps({

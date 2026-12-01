@@ -46,11 +46,14 @@ export type PassRefusal =
   | 'call_over'
   // P1711 D18 (CC012, CC013): a direct call not answered yet, or answered on another device of this person.
   | 'not_answered'
-  | 'answered_elsewhere';
+  | 'answered_elsewhere'
+  // P1746: online event meeting room refusals.
+  | 'meeting_cancelled'
+  | 'meeting_not_open';
 
 export const PASS_REFUSALS: readonly PassRefusal[] = [
   'refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over',
-  'not_answered', 'answered_elsewhere',
+  'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open',
 ];
 
 /** signed_out: 401 or no session. A PassRefusal: 403. unavailable: 503, a hidden page or an abort. failed: anything else. */

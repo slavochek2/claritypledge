@@ -2,6 +2,18 @@
  * Fields of `Event` (./index.ts) that say which series and which organising group an event belongs to, and whether it is hidden. Kept in this
  * sibling module so index.ts, which is over the size limit (P1566 quality ratchet), does not grow.
  */
+export type EventStatus = 'upcoming' | 'completed' | 'cancelled';
+
+/** P1746: explicit meeting mode — replaces guessing online events from location text. */
+export type EventMeetingMode = 'in_person' | 'online_cp' | 'online_external';
+export const DEFAULT_MEETING_MODE: EventMeetingMode = 'in_person';
+
+/** The meeting_mode column value as the app holds it; anything unknown reads as the default. */
+export function meetingModeOf(raw: string | null | undefined): EventMeetingMode {
+  if (raw === 'online_cp' || raw === 'online_external' || raw === 'in_person') return raw;
+  return DEFAULT_MEETING_MODE;
+}
+
 export interface EventGroupFields {
   /** P1403: series key (e.g. 'social-hike'). Selects the hike layout — never the title. Read-only. */
   seriesSlug?: string;
@@ -13,6 +25,8 @@ export interface EventGroupFields {
   isHidden?: boolean;
   /** P1529 E1: where the Clarity Canvas is made: 'before' (a preparation step at home) or 'at_event' (together at the event, default). */
   canvasTiming?: CanvasTiming;
+  /** P1746: in_person | online_cp | online_external (default 'in_person'). */
+  meetingMode?: EventMeetingMode;
 }
 
 export type CanvasTiming = 'before' | 'at_event';
@@ -31,4 +45,5 @@ export interface HikeAsksFields {
 /** The column behind HikeAsksFields, as stored on `events`. */
 export interface DbHikeAsksFields {
   hike_registration?: 'optional' | 'when' | 'when_transport' | 'all';
+  meeting_mode?: EventMeetingMode | null;
 }

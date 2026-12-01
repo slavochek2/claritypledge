@@ -7,8 +7,8 @@ import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { Button } from '@/components/ui/button';
 import { eventsService } from '@/app/data/events-service';
 import type { EventWithHost } from '@/app/types';
-import { formatDate, formatTime } from '../utils';
-import { classifyLocation, getLocationDisplayLabel, safeLinkHref } from '../location-utils';
+import { formatDate, formatTime, getEventRoomUrl } from '../utils';
+import { classifyLocation, getLocationDisplayLabel, safeLinkHref, type LocationClassification } from '../location-utils';
 import { GroupChatBlock } from './GroupChatBlock';
 import { AddToCalendarMenu } from './AddToCalendarMenu';
 import { PrepConfirm } from '../prep/PrepConfirm';
@@ -17,6 +17,43 @@ import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
 import { offersPreparation, recipeForEvent } from '../series-recipes';
 
 const AUTO_REDIRECT_DELAY_MS = 10000; // 10 seconds
+function RsvpConfirmLocation({
+  event,
+  locationInfo,
+  locationIsUrl,
+  hikeMeetName,
+}: {
+  event: EventWithHost;
+  locationInfo: LocationClassification;
+  locationIsUrl: boolean;
+  hikeMeetName?: string;
+}) {
+  const isVirtual = event.meetingMode === 'online_cp' || event.meetingMode === 'online_external' || locationInfo.type === 'virtual';
+  return (
+    <div className="flex items-start gap-3">
+      {isVirtual
+        ? <Video className="w-4 h-4 mt-0.5 flex-shrink-0 text-muted-foreground" />
+        : <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-muted-foreground" />
+      }
+      {event.meetingMode === 'online_cp' ? (
+        <Link to={`/events/${event.slug}/room`} className="hover:underline truncate min-w-0">
+          {typeof getEventRoomUrl === 'function' ? getEventRoomUrl(event.slug) : `/events/${event.slug}/room`}
+        </Link>
+      ) : (
+        <a
+          href={safeLinkHref(locationInfo.href)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`hover:underline${locationIsUrl ? ' truncate min-w-0' : ''}`}
+        >
+          {/* P1403: same label as the event page for a hike. */}
+          {hikeMeetName ? `Meet at ${hikeMeetName}` : getLocationDisplayLabel(locationInfo, event.location)}
+        </a>
+      )}
+    </div>
+  );
+}
+
 
 export function RsvpConfirm() {
   const { slug } = useParams<{ slug: string }>();
@@ -153,6 +190,7 @@ export function RsvpConfirm() {
     description: event.description,
     location: event.location,
     slug: event.slug,
+    meetingMode: event.meetingMode,
     startDate: eventDate,
     endDate: endDate,
   };
@@ -192,21 +230,12 @@ export function RsvpConfirm() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                {locationInfo.type === 'virtual'
-                  ? <Video className="w-4 h-4 mt-0.5 flex-shrink-0 text-muted-foreground" />
-                  : <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-muted-foreground" />
-                }
-                <a
-                  href={safeLinkHref(locationInfo.href)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`hover:underline${locationIsUrl ? ' truncate min-w-0' : ''}`}
-                >
-                  {/* P1403: same label as the event page for a hike. */}
-                  {hikeMeetName ? `Meet at ${hikeMeetName}` : getLocationDisplayLabel(locationInfo, event.location)}
-                </a>
-              </div>
+              <RsvpConfirmLocation
+                event={event}
+                locationInfo={locationInfo}
+                locationIsUrl={locationIsUrl}
+                hikeMeetName={hikeMeetName}
+              />
             </div>
           </div>
 

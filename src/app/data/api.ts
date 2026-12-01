@@ -24,6 +24,7 @@ import { clientHasSession, clientHoldsUser, guardSeatWrite, isAnonymousRlsDenial
 import { readRsvpGate, selectEventRowBySlugWith } from './event-slug-and-group-reads';
 import { rsvpToHiddenEvent } from './event-hidden-rsvp';
 import { getSeatSecret, setSeatSecret, clearSeatSecret, restoreSeatSecret } from './seat-secret';
+import { mapApiEventFromDb, buildApiEventInsert, buildApiEventUpdate, type ApiCreateEventInput, type ApiUpdateEventInput } from './event-api-mapping';
 import type { AuthError } from '@supabase/supabase-js';
 import type { ApiResult } from './api-result';
 import type {
@@ -3995,27 +3996,12 @@ async function hashIP(): Promise<string> {
 // ============================================================================
 
 // Re-export event types
-export type { Event, EventWithHost, EventAttendee, EventStatus } from '@/app/types';
+export type { Event, EventWithHost, EventAttendee, EventStatus, EventMeetingMode } from '@/app/types';
 
 /**
  * Maps a database event row to the Event type (snake_case → camelCase)
  */
-function mapEventFromDb(dbEvent: DbEvent): Event {
-  return {
-    id: dbEvent.id,
-    slug: dbEvent.slug,
-    title: dbEvent.title,
-    description: dbEvent.description,
-    datetime: dbEvent.datetime,
-    durationMinutes: dbEvent.duration_minutes,
-    timezone: dbEvent.timezone,
-    location: dbEvent.location,
-    hostId: dbEvent.host_id,
-    maxAttendees: dbEvent.max_attendees ?? undefined,
-    createdAt: dbEvent.created_at,
-    status: dbEvent.status,
-  };
-}
+const mapEventFromDb = mapApiEventFromDb;
 
 /**
  * Maps a database event with joined host profile to EventWithHost
@@ -4183,23 +4169,13 @@ export function generateEventSlug(title: string): string {
   return `${baseSlug}-${dateSuffix}`;
 }
 
-interface CreateEventInput {
-  title: string;
-  description: string;
-  datetime: string;
-  durationMinutes: number;
-  timezone: string;
-  location: string;
-  hostId: string;
-  maxAttendees?: number;
-}
 
 /**
  * Creates a new event
  * Generates slug automatically from title
  * Retries with timestamp suffix on slug conflict
  */
-export async function createEvent(input: CreateEventInput): Promise<Event | null> {
+export async function createEvent(input: ApiCreateEventInput): Promise<Event | null> {
 
   let slug = generateEventSlug(input.title);
   let retries = 0;
@@ -4208,18 +4184,7 @@ export async function createEvent(input: CreateEventInput): Promise<Event | null
   while (retries < maxRetries) {
     const { data, error } = await supabase
       .from('events')
-      .insert({
-        slug,
-        title: input.title,
-        description: input.description,
-        datetime: input.datetime,
-        duration_minutes: input.durationMinutes,
-        timezone: input.timezone,
-        location: input.location,
-        host_id: input.hostId,
-        max_attendees: input.maxAttendees,
-        status: 'upcoming',
-      })
+      .insert(buildApiEventInsert(slug, input))
       .select()
       .single();
 
@@ -4357,20 +4322,11 @@ export async function cancelRsvp(eventId: string, profileId: string): Promise<bo
   return true;
 }
 
-interface UpdateEventInput {
-  title?: string;
-  description?: string;
-  datetime?: string;
-  durationMinutes?: number;
-  timezone?: string;
-  location?: string;
-  maxAttendees?: number | null;
-}
 
 /**
  * Updates an event (host only - RLS enforced + explicit ownership check)
  */
-export async function updateEvent(eventId: string, input: UpdateEventInput): Promise<Event | null> {
+export async function updateEvent(eventId: string, input: ApiUpdateEventInput): Promise<Event | null> {
 
   // Defense-in-depth: verify caller is the event host
   const { data: { user } } = await supabase.auth.getUser();
@@ -4395,15 +4351,7 @@ export async function updateEvent(eventId: string, input: UpdateEventInput): Pro
     return null;
   }
 
-  const updateData: Record<string, unknown> = {};
-  if (input.title !== undefined) updateData.title = input.title;
-  if (input.description !== undefined) updateData.description = input.description;
-  if (input.datetime !== undefined) updateData.datetime = input.datetime;
-  if (input.durationMinutes !== undefined) updateData.duration_minutes = input.durationMinutes;
-  if (input.timezone !== undefined) updateData.timezone = input.timezone;
-  if (input.location !== undefined) updateData.location = input.location;
-  if (input.maxAttendees !== undefined) updateData.max_attendees = input.maxAttendees;
-
+  const updateData = buildApiEventUpdate(input);
   const { data, error } = await supabase
     .from('events')
     .update(updateData)

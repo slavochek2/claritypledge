@@ -79,7 +79,11 @@ Deno.serve((req: Request) =>
       if (typeof callId !== 'string' || !Number.isFinite(endsAt) || !Number.isSafeInteger(passId)) {
         throw named('PassShapeError');
       }
-      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000) };
+      const rawRoomCap = (data as { room_cap?: unknown } | null)?.room_cap;
+      const roomCap = typeof rawRoomCap === 'number' && Number.isSafeInteger(rawRoomCap) && rawRoomCap > 0
+        ? rawRoomCap
+        : undefined;
+      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000), roomCap };
     },
 
     refundPass: async (passId, userId) => {
@@ -87,9 +91,9 @@ Deno.serve((req: Request) =>
       if (error) throw named('RefundError');
     },
 
-    ensureRoom: async (room) => {
+    ensureRoom: async (room, roomCap) => {
       if (!engine) throw named('EngineMissing');
-      await engine.createRoom(room, ROOM_CAP, ROOM_EMPTY_TIMEOUT_SECONDS);
+      await engine.createRoom(room, roomCap ?? ROOM_CAP, ROOM_EMPTY_TIMEOUT_SECONDS);
     },
 
     getDisplayName: async (userId) => {

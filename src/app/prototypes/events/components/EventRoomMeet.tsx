@@ -101,8 +101,9 @@ import {
 } from '@/app/components/agreements/meeting-principle-view';
 import { setRoomOptIn, setRoomRating, resetRoomAnswer } from '@/app/data/event-room-service';
 import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
-import { EventRoomGateScreen, isMastermindHost } from './EventRoomGate';
+import { EventRoomGateScreen, isMastermindHost, roomEntryFallback } from './EventRoomGate';
 import { useEventRoomAccess, useEventRoomSelf } from './EventRoomAccess';
+import { isOnlineEvent } from './EventMeetingRoom';
 import { NeedsConnection } from '@/app/components/offline/needs-connection';
 import { RoomPreparation } from '../prep/RoomPreparation';
 import { EventSharedCanvases } from '@/app/components/canvas/event-shared-canvases';
@@ -265,8 +266,10 @@ export function RosterGroup({
 }
 
 export function EventRoomMeet() {
-  const { slug, event, loading, granted, isLoggedIn, offline: accessOffline } = useEventRoomAccess();
-  const { self, loading: selfLoading, refresh, runSelfWrite } = useEventRoomSelf(event, granted);
+  const access = useEventRoomAccess();
+  const { slug, event, granted, offline: accessOffline } = access;
+  const isOnline = isOnlineEvent(event);
+  const { self, loading: selfLoading, refresh, runSelfWrite } = useEventRoomSelf(event, granted && !isOnline);
   const { user } = useAuth();
   // P1307 Part 1: set by the ready screen when the switch was on but the room could not be
   // joined. Navigation state, so it does not survive a reload — it describes that one attempt.
@@ -418,11 +421,8 @@ export function EventRoomMeet() {
     granted && !accessOffline && !selfLoading && event?.slug === slug && recipeForEvent(event).registration === 'hike',
   );
 
-  if (loading || (granted && selfLoading)) return <ClarityPageLoader />;
-  if (accessOffline) return <NeedsConnection />;
-  if (!granted) {
-    return <EventRoomGateScreen slug={slug} isLoggedIn={isLoggedIn} />;
-  }
+  const fallback = roomEntryFallback(access, isOnline, selfLoading, false, EventRoomGateScreen);
+  if (fallback) return fallback;
 
   // The clock's close (start + grace) — unless the host is still running a round
   // (walkthrough 9: a phone closed mid-round while the host screen ran on).
