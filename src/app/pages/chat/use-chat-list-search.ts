@@ -21,7 +21,8 @@ export interface RemoteSearchResults {
   retry: () => void;
 }
 
-const IDLE = { status: 'idle' as const, people: [] as ChatPerson[], messages: [] as ChatSearchHit[], handleHit: null as HandleMatch | null, failed: false };
+type RemoteSearchState = Omit<RemoteSearchResults, 'retry'>;
+const IDLE: RemoteSearchState = { status: 'idle', people: [], messages: [], handleHit: null, failed: false };
 
 /**
  * Runs people + message search when `query.length >= 2` and exact-handle lookup whenever
@@ -29,7 +30,7 @@ const IDLE = { status: 'idle' as const, people: [] as ChatPerson[], messages: []
  * `revision` bumps when a message was edited or deleted: the same search re-reads quietly when visible.
  */
 export function useChatListSearch(query: string, revision: number): RemoteSearchResults {
-  const [state, setState] = useState(IDLE);
+  const [state, setState] = useState<RemoteSearchState>(IDLE);
   const [attempt, setAttempt] = useState(0);
   const searched = useRef('');
   const retryNow = useRef(false);
