@@ -1172,7 +1172,7 @@ function readSupabase(x: unknown): DaySupabase | undefined {
 
 /** P1747: the LiveKit monthly usage source. Malformed metrics are dropped; partial reads without an overrun read as unread. */
 const LIVEKIT_REQUIRED = ['WebRTC_Participant_Minutes', 'Downstream_Data_Transfer'] as const
-function readLiveKit(x: unknown): DayLiveKit | undefined {
+export function readLiveKit(x: unknown): DayLiveKit | undefined {
   if (!isObj(x)) return undefined
   const unit = (v: unknown) => (typeof v === 'string' && /^[A-Za-z]{1,4}$/.test(v) ? v : undefined)
   const metrics: DayLiveKitMetric[] = []

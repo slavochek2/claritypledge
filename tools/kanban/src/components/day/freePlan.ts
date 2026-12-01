@@ -25,19 +25,21 @@ export interface LiveKitGauges {
   plan: 'free' | 'paid'
   rows: GaugeRow[]
   resetText?: string
-  planNote: string
+  planNote?: string
   peak?: { text: string }
   partialWarning?: string
 }
 
 const part = (v: string, u?: string) => (u ? `${v} ${u}` : v)
 const slugOf = (label: string) => label.toLowerCase().replace(/_/g, '-')
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 const fmtDate = (iso?: string) => {
   if (!iso) return undefined
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (!m) return undefined
-  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
-  return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const mo = +m[2]
+  if (mo < 1 || mo > 12) return undefined
+  return `${+m[3]} ${SHORT_MONTHS[mo - 1]} ${m[1]}`
 }
 
 export function supabaseGauges(sb: DaySupabase | undefined, owned: IssueView[]): Gauges {
@@ -64,14 +66,14 @@ export function supabaseGauges(sb: DaySupabase | undefined, owned: IssueView[]):
   }
 }
 
-/** P1747: Monitoring > LiveKit. Unread stays "not read today", never empty/ok. */
+/** P1747: Monitoring > LiveKit. Unread stays "not read today", never claims an unread plan. */
 export function livekitGauges(lk: DayLiveKit | undefined, owned: IssueView[]): LiveKitGauges {
   const plan: 'free' | 'paid' = lk?.plan === 'paid' ? 'paid' : 'free'
+  if (!lk?.collected) return { read: false, plan, rows: [] }
   const planNote =
     plan === 'paid'
       ? 'Paid plan — usage past the included allowance is billed as overage, not a cut-off.'
-      : 'Free Build plan — hard cap shared across all free projects (warns at 80%).'
-  if (!lk?.collected) return { read: false, plan, rows: [], planNote }
+      : 'Free Build plan — hard cap shared across all free projects.'
   const rows: GaugeRow[] = lk.metrics.map((m) => {
     const owner = m.over ? owned.find((i) => i.fp === `cp.livekit:livekit:${slugOf(m.label)}`)?.loop?.owner?.ref : undefined
     return {

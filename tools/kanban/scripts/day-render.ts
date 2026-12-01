@@ -57,6 +57,7 @@ import {
   parseEvaluated,
   evaluatedSummary,
   parseReport,
+  readLiveKit,
   type OutcomeLine,
   traceOf,
   type CheckStatus,
@@ -706,17 +707,18 @@ export function buildReportDetailed(inp: RenderInputs): { report: DayReport; pla
       }
     }
   }
-  // P1747: mirror P1629 for LiveKit. An ok check needs both required metrics saved this run; a problem
-  // check needs both or an over-threshold metric (partial-read warning preserved, never a silent ok).
-  if (mon) {
-    const lk = mon.livekit
+  // P1747: mirror P1629 for LiveKit using readLiveKit (exact UI validator). At end-of-pass, even a
+  // missing/unreadable monitoring section downgrades cp.livekit so the check and card never disagree.
+  // An ok check needs both valid required metrics and none marked over; problem needs both or an over metric.
+  if (mon || phase === 'end') {
+    const lk = readLiveKit(mon?.livekit)
     const lkMetrics = lk?.metrics ?? []
     const lkLabels = new Set(lkMetrics.map((m) => m.label))
     const lkBoth = lkLabels.has('WebRTC_Participant_Minutes') && lkLabels.has('Downstream_Data_Transfer')
     const lkOver = lkMetrics.some((m) => m.over)
     for (const c of checks) {
       if (c.id !== 'cp.livekit') continue
-      const okUsable = lk?.collected === true && lkBoth
+      const okUsable = lk?.collected === true && lkBoth && !lkOver
       const probUsable = lk?.collected === true && (lkBoth || lkOver)
       if ((c.status === 'ok' && !okUsable) || (c.status === 'problem' && !probUsable)) {
         c.status = 'not-run'

@@ -669,8 +669,8 @@ test.describe('monitoring, stats, reflection', () => {
   test('Monitoring is money, subscriptions, token usage and Supabase (P1578) only: no Systems, no Money checks list; a budget raise joins Start fixing and can be undone', async ({ page }) => {
     await openDay(page)
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
-    // four overview cards (P1578 added Supabase); the old Systems / Claude / Codex cards are gone
-    await expect(page.locator('.d-srcc .d-n')).toHaveText(['Google Cloud', 'Subscriptions', 'Token usage', 'Supabase'])
+    // five overview cards (P1578 added Supabase; P1747 added LiveKit); the old Systems / Claude / Codex cards are gone
+    await expect(page.locator('.d-srcc .d-n')).toHaveText(['Google Cloud', 'Subscriptions', 'Token usage', 'Supabase', 'LiveKit'])
     await expect(page.locator('[data-systems]')).toHaveCount(0)
     await expect(page.locator('[data-money-checks]')).toHaveCount(0)
     await expect(page.locator('.d-main')).not.toContainText('Systems')
@@ -711,7 +711,7 @@ test.describe('monitoring, stats, reflection', () => {
     await collapseSidebar(page)
     await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
     const tiles = page.locator('.d-srcc')
-    await expect(tiles).toHaveCount(4) // P1552: Google Cloud, Subscriptions, Token usage; P1578: Supabase
+    await expect(tiles).toHaveCount(5) // P1552: Google Cloud, Subscriptions, Token usage; P1578: Supabase; P1747: LiveKit
     for (const i of [0, 1, 2, 3]) expect((await rectOf(tiles.nth(i), 'card')).width).toBeGreaterThanOrEqual(240)
     const title = tiles.filter({ hasText: 'Subscriptions' }).locator('.d-n')
     expect(await title.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length })).toBe(1)
@@ -3707,5 +3707,43 @@ test.describe('P1578: loops and the Supabase source', () => {
     await expect(page.locator('[data-supabase-row="Egress"]')).toContainText('30%')
     await expect(page.locator('[data-supabase-testdb]')).toContainText('900 ms')
     await expect(page.locator('[data-supabase-shared]')).toContainText('share one organisation')
+  })
+})
+
+test.describe('P1747: LiveKit Monitoring source', () => {
+  test('clicking the LiveKit tile shows both monthly lines, peak concurrency, and reset date; unread shows not read today', async ({ page }) => {
+    seedDay(DAY_E2E_DIR, 'default')
+    await page.goto('/')
+    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
+    await page.locator('[data-src="livekit"]').click()
+    await expect(page.locator('[data-livekit-unread]')).toContainText('not read today')
+    await expect(page.locator('[data-livekit-plan]')).toHaveCount(0)
+
+    const path = join(DAY_E2E_DIR, 'reports', `${LATEST_ID}.json`)
+    const r = JSON.parse(readFileSync(path, 'utf-8')) as DayReport
+    r.monitoring = {
+      ...(r.monitoring ?? {}),
+      livekit: {
+        collected: true,
+        plan: 'free',
+        resets_on: '2027-01-01',
+        reset_source: 'page',
+        metrics: [
+          { label: 'WebRTC_Participant_Minutes', used: '4,000', used_unit: 'min', limit: '5,000', limit_unit: 'min', pct: 80, over: true, severity: 'low' },
+          { label: 'Downstream_Data_Transfer', used: '10', used_unit: 'GB', limit: '50', limit_unit: 'GB', pct: 20, over: false, severity: 'ok' },
+        ],
+        peak_concurrent: { used: '22', limit: '100' },
+      },
+    }
+    writeFileSync(path, JSON.stringify(r))
+    await page.reload()
+    await page.locator('button').filter({ hasText: /^\W*Day$/u }).first().click()
+    await page.locator('.d-tabs').getByRole('tab', { name: 'Monitoring' }).click()
+    await page.locator('[data-src="livekit"]').click()
+    await expect(page.locator('[data-livekit-row="WebRTC Participant Minutes"]')).toContainText('4,000 min of 5,000 min · 80%')
+    await expect(page.locator('[data-livekit-row="Downstream Data Transfer"]')).toContainText('10 GB of 50 GB · 20%')
+    await expect(page.locator('[data-livekit-peak]')).toContainText('22 of 100 concurrent')
+    await expect(page.locator('[data-livekit-reset]')).toContainText('Resets 1 Jan 2027')
   })
 })

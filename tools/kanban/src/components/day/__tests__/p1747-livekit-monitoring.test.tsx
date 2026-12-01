@@ -32,6 +32,7 @@ describe('P1747 MonitoringTab LiveKit source', () => {
     expect(tabHtml).toContain('data-src="livekit"')
     expect(tabHtml).toContain('LiveKit')
     expect(tabHtml).toContain('80%')
+    expect(tabHtml).toContain('Warning · ')
     expect(tabHtml).toContain('resets 1 Jan 2027')
 
     const detailHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(report.monitoring?.livekit, view.owned)} />)
@@ -39,13 +40,14 @@ describe('P1747 MonitoringTab LiveKit source', () => {
     expect(detailHtml).toContain('4,000 min of 5,000 min')
     expect(detailHtml).toContain('Downstream Data Transfer')
     expect(detailHtml).toContain('10 GB of 50 GB')
-    expect(detailHtml).toContain('over the 80% warning line')
+    expect(detailHtml).toContain('over the warning line')
     expect(detailHtml).toContain('Peak concurrent connections')
     expect(detailHtml).toContain('22 of 100 concurrent (informational)')
     expect(detailHtml).toContain('Resets 1 Jan 2027')
+    expect(detailHtml).toContain('data-livekit-plan')
   })
 
-  it('shows "not read today" when LiveKit monitoring is absent or unread', () => {
+  it('shows "not read today" without a plan claim when LiveKit monitoring is absent or unread', () => {
     const report = reportWith({ quotas: [] })
     const view = buildView(report, [], [])
     const tabHtml = renderToStaticMarkup(<MonitoringTab report={report} view={view} readOnly onRaise={async () => null} onUndoRaise={() => {}} />)
@@ -55,10 +57,25 @@ describe('P1747 MonitoringTab LiveKit source', () => {
     const detailHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(report.monitoring?.livekit, view.owned)} />)
     expect(detailHtml).toContain('data-livekit-unread')
     expect(detailHtml).toContain('not read today')
+    expect(detailHtml).not.toContain('data-livekit-plan')
   })
 
-  it('labels paid-plan >=100% as billed overage rather than hard-cap warning', () => {
-    const report = reportWith({
+  it('renders partial-read warning banner and paid-plan 80-99% vs >=100% wording', () => {
+    const partialReport = reportWith({
+      livekit: {
+        collected: true,
+        plan: 'paid',
+        resets_on: '2027-01-01',
+        metrics: [{ label: 'WebRTC_Participant_Minutes', used: '127,500', used_unit: 'min', limit: '150,000', limit_unit: 'min', pct: 85, over: true, severity: 'low' }],
+        partial_missing: ['Downstream data transfer'],
+      },
+    })
+    const partialHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(partialReport.monitoring?.livekit, [])} />)
+    expect(partialHtml).toContain('data-livekit-partial')
+    expect(partialHtml).toContain('Downstream data transfer')
+    expect(partialHtml).toContain('nearing included allowance (overage billed past 100%)')
+
+    const overageReport = reportWith({
       livekit: {
         collected: true,
         plan: 'paid',
@@ -69,7 +86,7 @@ describe('P1747 MonitoringTab LiveKit source', () => {
         ],
       },
     })
-    const detailHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(report.monitoring?.livekit, [])} />)
+    const detailHtml = renderToStaticMarkup(<LiveKit g={livekitGauges(overageReport.monitoring?.livekit, [])} />)
     expect(detailHtml).toContain('billed overage')
     expect(detailHtml).toContain('not a cut-off')
   })

@@ -1332,4 +1332,28 @@ describe('day-render: P1747 cp.livekit and the LiveKit Monitoring card agree', (
     expect(livekitGauges(report!.monitoring?.livekit, []).read).toBe(true)
     expect(livekitGauges(report!.monitoring?.livekit, []).rows).toHaveLength(2)
   })
+
+  it('downgrades cp.livekit at end phase when monitoring is absent, malformed, or contradicts ok with an over metric', () => {
+    expect(byId(withLiveKit('ok', 'both under 80%').report, 'cp.livekit')?.status).toBe('not-run')
+    const malformed = {
+      livekit: {
+        collected: true,
+        metrics: [
+          { label: 'WebRTC_Participant_Minutes', used: '1,000', limit: '5,000', pct: 20, over: false },
+          { label: 'Downstream_Data_Transfer', pct: 'bad' },
+        ],
+      },
+    }
+    expect(byId(withLiveKit('ok', 'both under 80%', malformed).report, 'cp.livekit')?.status).toBe('not-run')
+    const contradictsOk = {
+      livekit: {
+        collected: true,
+        metrics: [
+          { label: 'WebRTC_Participant_Minutes', used: '4,200', limit: '5,000', pct: 84, over: true },
+          { label: 'Downstream_Data_Transfer', used: '5', limit: '50', pct: 10, over: false },
+        ],
+      },
+    }
+    expect(byId(withLiveKit('ok', 'both under 80%', contradictsOk).report, 'cp.livekit')?.status).toBe('not-run')
+  })
 })

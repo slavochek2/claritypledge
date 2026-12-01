@@ -90,6 +90,54 @@ printf 'Usage and limits\nBuild plan\nAgent session minutes\n950 / 1,000 minutes
 expect "unrelated LiveKit metrics (Agent session minutes) do not hijack WebRTC minutes" 0 ok "$TMPF" --today 2026-12-01
 has   "WebRTC minutes kept at 20%" "ROW WebRTC_Participant_Minutes 1,000 5,000 20 under ok"
 
+echo "== review round 1 regression tests (Codex / GLM / Gemini)"
+# Codex #5: ambiguous bare "Data transfer" without "downstream" must NOT satisfy Downstream_Data_Transfer
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n1,000 / 5,000 minutes\nData transfer\n10 / 50 GB\n' > "$TMPF"
+expect "ambiguous bare Data transfer does not satisfy Downstream data transfer" 2 not-run "$TMPF" --today 2026-12-01
+has   "missing downstream data transfer named" "missing Downstream data transfer"
+
+# Codex #6: invalid warn thresholds fail closed with exit 2 not-run
+for bad_thr in NaN inf -5 0 101 abc; do
+  LIVEKIT_WARN_PCT="$bad_thr" expect "invalid LIVEKIT_WARN_PCT=$bad_thr exits 2 not-run" 2 not-run "$F/usage-80-minutes.txt" --today 2026-12-01
+done
+LIVEKIT_WARN_PCT=50 expect "LIVEKIT_WARN_PCT=50 env triggers warning on 50% fixture" 1 problem "$F/usage-under.txt" --today 2026-12-01
+
+# Codex #8: explicit Current plan: Ship beats generic Build plan mention
+printf 'Usage and limits\nCurrent plan: Ship\nCompared against Build plan limits\nWebRTC participant minutes\n165,000 / 150,000 minutes\nDownstream data transfer\n40 / 250 GB\n' > "$TMPF"
+expect "explicit Current plan: Ship overrides generic Build plan mention" 1 problem "$TMPF" --today 2026-12-01
+has   "plan detected as paid" "PLAN paid"
+has   "paid overage severity stays low" "ROW WebRTC_Participant_Minutes 165,000 150,000 110 over low"
+has   "paid overage wording preserved" "billed overage, no cut-off"
+
+# GLM #11: --plan paid CLI override
+expect "--plan paid override flips free fixture to paid" 1 problem "$F/usage-80-minutes.txt" --plan paid --today 2026-12-01
+has   "CLI override produces PLAN paid" "PLAN paid"
+
+# GLM #1 / Codex #9: missing file and invalid UTF-8 exit 2 not-run with USAGE line (never exit 1 traceback)
+expect "missing input file exits 2 not-run" 2 not-run /tmp/nonexistent-p1747-capture-file.txt --today 2026-12-01
+python3 -c "open('$TMPF', 'wb').write(b'\\xff\\xfeinvalid')"
+expect "invalid UTF-8 file exits 2 not-run" 2 not-run "$TMPF" --today 2026-12-01
+
+# GLM #6: invalid --today exits 2 with USAGE: not-run on stdout
+expect "invalid --today exits 2 with USAGE: not-run" 2 not-run "$F/usage-under.txt" --today not-a-date
+
+# Gemini #5: sign-in page with LiveKit Cloud + concurrent widget fails sentinel and emits no INFO
+printf 'Sign in to LiveKit Cloud\nBuild plan\nPeak concurrent connections: 2 / 100 participants\n' > "$TMPF"
+expect "sign-in page fails tightened sentinel" 2 not-run "$TMPF" --today 2026-12-01
+hasnt "no INFO emitted on sign-in page" "INFO Peak_Concurrent_Connections"
+
+# Gemini #6 + Gemini #7: heading unit suffix (GB) preserved & canonical READING emitted without commas
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\n4,000 / 5,000\nDownstream data transfer (GB)\n12.5 / 50\n' > "$TMPF"
+expect "heading unit (GB) and minutes default preserved when ratio omits unit" 1 problem "$TMPF" --today 2026-12-01 --units
+has   "minutes unit defaulted to min" "UNITS WebRTC_Participant_Minutes min min"
+has   "GB unit preserved from heading" "UNITS Downstream_Data_Transfer GB GB"
+has   "canonical READING comma-free for minutes" "READING WebRTC_Participant_Minutes 4000"
+has   "canonical READING numeric for data" "READING Downstream_Data_Transfer 12.5"
+
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes: 1,000 / 5,000 min\nDownstream data transfer: 40,000 MB / 50 GB\n' > "$TMPF"
+expect "canonical READING converts MB to GB" 1 problem "$TMPF" --today 2026-12-01 --units
+has   "40,000 MB canonical READING is 40 GB" "READING Downstream_Data_Transfer 40"
+
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail
 expect "CONTROL (expects ok on 80% minutes fixture)" 0 ok "$F/usage-80-minutes.txt" --today 2026-12-01 >/dev/null

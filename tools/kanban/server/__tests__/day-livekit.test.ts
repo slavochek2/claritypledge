@@ -106,8 +106,12 @@ describe('livekitGauges', () => {
     expect(g.rows[1].owner).toBeUndefined()
   })
 
-  it('reports unread when absent or collected is false', () => {
-    expect(livekitGauges(undefined, []).read).toBe(false)
-    expect(livekitGauges({ collected: false, metrics: [] }, []).read).toBe(false)
+  it('reports unread when absent or collected is false and omits plan claim', () => {
+    const undef = livekitGauges(undefined, [])
+    expect(undef.read).toBe(false)
+    expect(undef.planNote).toBeUndefined()
+    const unread = livekitGauges({ collected: false, metrics: [] }, [])
+    expect(unread.read).toBe(false)
+    expect(unread.planNote).toBeUndefined()
   })
 })

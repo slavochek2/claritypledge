@@ -91,7 +91,16 @@ export function MonitoringTab(p: Props) {
         <button type="button" className="d-srcc" aria-pressed={src === 'livekit'} onClick={() => setSrc('livekit')} data-src="livekit">
           <span className="d-n">LiveKit</span>
           <span className="d-v">{lk.read && lkTop ? `${lkTop.pct}%` : '—'}</span>
-          <span className="d-s">{lk.read && lkTop ? `${lkTop.label}${lk.resetText ? ` · ${lk.resetText.charAt(0).toLowerCase()}${lk.resetText.slice(1)}` : ''}` : 'not read today'}</span>
+          <span className="d-s">
+            {lk.read && lkTop ? (
+              <>
+                {lkTop.over && <span className="need">{lk.plan === 'paid' && lkTop.pct >= 100 ? 'Overage · ' : 'Warning · '}</span>}
+                {`${lkTop.label}${lk.resetText ? ` · ${lk.resetText.charAt(0).toLowerCase()}${lk.resetText.slice(1)}` : ''}`}
+              </>
+            ) : (
+              'not read today'
+            )}
+          </span>
         </button>
       </div>
       {src === 'gcloud' ? (
@@ -551,7 +560,14 @@ export function LiveKit({ g }: { g: ReturnType<typeof livekitGauges> }) {
               <span className="d-tx">
                 <span className="d-ptitle">{r.label}</span>
                 <span className="d-w">
-                  {r.text} · {r.pct}%{r.over ? (g.plan === 'paid' && r.pct >= 100 ? ' · billed overage' : ' · over the 80% warning line') : ''}
+                  {r.text} · {r.pct}%
+                  {r.over
+                    ? g.plan === 'paid'
+                      ? r.pct >= 100
+                        ? ' · billed overage'
+                        : ' · nearing included allowance (overage billed past 100%)'
+                      : ' · over the warning line'
+                    : ''}
                   {r.owner ? ` · owned by ${r.owner}` : ''}
                 </span>
               </span>
@@ -568,7 +584,7 @@ export function LiveKit({ g }: { g: ReturnType<typeof livekitGauges> }) {
           {g.resetText && <div className="d-w" data-livekit-reset>{g.resetText}</div>}
         </>
       )}
-      <div className="d-w" data-livekit-plan>{g.planNote}</div>
+      {g.planNote && <div className="d-w" data-livekit-plan>{g.planNote}</div>}
     </div>
   )
 }
