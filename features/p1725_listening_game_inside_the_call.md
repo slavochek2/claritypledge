@@ -60,7 +60,7 @@ must be enforced on the server (only the wearer flips), and it decides where a c
 comes from, which touches consent and a metered service. The call engine stays P1711's; two
 decisions below (transcript source, call duration) need a change there, routed to P1711.
 Reversibility: high for the card, flip, pause and bell (additive); medium for the transcript
-source. Decision density: two founder decisions (1 and 3). The rest are settled below with a
+source. Decision density: none open (founder decisions 1 and 3 are both answered below). The rest are settled below with a
 recorded recommendation, following P1711's precedent: the founder delegated design to the agent on
 2026-11-24 (*"it would be good if i am not in the loop"*) and approves the wording page before
 calls open.
@@ -165,10 +165,10 @@ Rulings already made that this spec carries, newest first:
 ## Solution
 
 Built on P1711's call in an **event chat** (first release), on its tiles. The **host** is the
-event's host. Calls in direct and group chats get no game in this spec. **Dependency:** P1711's room
-tiles (`CallPanel`, `call-tile`) are not yet committed on its branch, so `/dev` on this spec starts
-after P1711 is on main. It also builds on P1746 (meeting rooms: the meeting's chat panel that
-holds the round thread, the pinned-pair slot, and more than 8 people). This spec may change the order and size of P1711's tiles for the pair.
+event's host. Calls in direct and group chats get no game in this spec. **Dependency:** P1711 is
+now on `main`. This spec builds on P1746 (meeting rooms: the meeting's chat panel that holds the
+round thread, the pinned-pair slot, and up to 90 people / 150 minutes), so `/dev` on this spec
+starts after P1746 is on `main`. This spec may change the order and size of P1711's tiles for the pair.
 
 1. **A card on your own tile, if you opted in.** Everyone who opted in to the Clarity Meeting
    Principle for this event (preparation's Opt in answer, already stored per person and event)
@@ -245,20 +245,13 @@ engine's data messages, which P1711's token closes (`canPublishData: false`). Th
 channel, which already carries P1711's call state, is the expected path. The exact table and
 function are `/dev`'s call.
 
-`[FOUNDER DECISION 1: where the transcript comes from. Options: (a) the 2026-11-17 plan: the
-founder's phone beside the laptop's speaker captures the whole call, a second device outside the
-call, so in-tab echo cancellation does not touch it; untested on call audio, and every row carries
-the founder's name; (b) each person's own tab transcribes their own microphone: the chat's
-multi-mic room already exists ("is transcribing · Join", P1604), each row carries its speaker's
-name, and the call's echo cancellation helps attribution; it asks each guest to press Join, so a
-guest no longer "records nothing" (2026-11-17 item 3); (c) the host's laptop microphone only, in
-the call's tab, where echo cancellation is expected to remove the other callers (UNVERIFIED; P1688
-Decision Criteria 4 measures bleed but sets no pass mark); (d) the host's tab transcribes every
-caller's received audio: banned by P1688's Non-Goal "do NOT route other people's call audio into
-capture in software", and a consent change for P1711, so only if the founder lifts that ban.
-Recommended: (b), because it is built, consented per person and names speakers; (a) as the
-fallback that keeps "a guest records nothing" literally. Clarify's passages stay without names
-either way, as P1631 decided.]`
+**Decision 1 answered** (founder, 2026-12-01): use P1711's shipped automatic per-device
+transcription (`call-auto-transcribe.ts`: when one person starts Transcribe in a call, everyone
+else joins automatically with no extra guest click, exact per-speaker attribution, and no
+single-host failure point). Token/cost optimization (leading with silence gating) is tracked
+separately in P1742 (`features/p1742_cheaper_call_transcription.md`) and does not block P1725.
+
+`[ANSWERED — FOUNDER DECISION 1: where the transcript comes from. Options: (a) founder's phone beside laptop speaker (rejected: two-device friction); (b) each person's own tab transcribes their own microphone (chosen via P1711's shipped auto-join); (c) host's laptop mic only (echo cancellation / headphones); (d) host's tab transcribes received audio (tracked as cost/quality trade-off in P1742).]`
 
 **Decision 3 answered** (founder, 2026-11-30): option (b), recorded and built in P1746 (an event
 meeting runs to the event's scheduled end plus 15 minutes, at most 150 minutes). The original
