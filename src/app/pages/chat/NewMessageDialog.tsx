@@ -83,7 +83,8 @@ export function NewMessageDialog({
     }
   };
 
-  const pick = (person: ChatPerson) => void openChat(person.id, async () => person.dmConversationId ?? (await startDm(person.id)));
+  // P1751: always call startDm(person.id) so a freshly blocked user or agent fails closed on the server.
+  const pick = (person: ChatPerson) => void openChat(person.id, () => startDm(person.id));
   const openHandleHit = (hit: HandleMatch) => void openChat(hit.id, () => startDmByHandle(hit.slug, hit.id));
 
   return (

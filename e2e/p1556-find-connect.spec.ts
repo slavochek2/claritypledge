@@ -154,11 +154,11 @@ test('P1751: main chat Search finds stranger by exact @handle (not partial), sta
   // 1. Desktop 1280px — main chat Search: partial handle finds nothing, exact @handle finds C and starts 1:1.
   await page.goto('/chats');
   const searchBox = page.getByLabel('Search chats and people');
-  await expect(searchBox).toHaveAttribute('placeholder', 'Search @handle');
+  await expect(searchBox).toHaveAttribute('placeholder', 'Search, @handle');
   await shotP1751(page, 'desktop-1280-idle');
 
-  // Partial handle (disjoint from display name "Zeta Unrelated") returns no stranger.
-  const partial = `no-match-${C.slug.slice(-6, -2)}`;
+  // Real prefix of C's handle (hyphenated slug does not match display name) returns no stranger.
+  const partial = C.slug.slice(0, -3);
   await searchBox.fill(`@${partial}`);
   await expect(page.getByTestId('search-empty')).toBeVisible({ timeout: 10_000 });
 
@@ -170,10 +170,12 @@ test('P1751: main chat Search finds stranger by exact @handle (not partial), sta
   await expect(page.getByTestId('search-empty')).toHaveCount(0);
   await shotP1751(page, 'desktop-1280-handle-hit');
 
-  // Clicking Message starts the 1:1, clears search, and lands on the chat with composer ready.
+  // Clicking Message starts the 1:1, clears search, and lands on the chat with composer focused.
   await hit.getByRole('button', { name: 'Message Zeta Unrelated' }).click();
   await expect(page).toHaveURL(/\/chats\/c\/[0-9a-f-]+/, { timeout: 20_000 });
-  await expect(page.getByRole('textbox').first()).toBeVisible({ timeout: 20_000 });
+  const composer = page.getByRole('textbox').first();
+  await expect(composer).toBeVisible({ timeout: 20_000 });
+  await expect(composer).toBeFocused({ timeout: 10_000 });
   await expect(searchBox).toHaveValue('');
 
   // 2. Mobile 375px and 320px screenshots of idle search placeholder + handle hit + New message dialog.

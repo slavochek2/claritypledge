@@ -70,9 +70,11 @@ Every client-callable function below is `SECURITY DEFINER`, `SET search_path = '
    - Strips leading/trailing whitespace (`regexp_replace(COALESCE(p_input, ''), '^\s+|\s+$', '', 'g')`), strips leading `@+`, strips whitespace again; returns `NULL` when empty or `char_length > 100`.
    - Percent-decoding and `/p/<handle>` URL extraction stay client-only (`normalizeHandleQuery`); the server normalizes bare or `@`-prefixed handles identically across all three handle RPCs.
 
-2. **Common lock order (deadlock-free):**
-   - **Lock 1 (unordered pair lock):** `pg_advisory_xact_lock(hashtextextended('chat_pair:' || LEAST(a, b)::text || ':' || GREATEST(a, b)::text, 0))` — taken by `block_user`, `unblock_user`, `start_dm`, `start_dm_by_handle`, `redeem_contact_code` (after `contact_codes FOR UPDATE`), and `_chat_dm_for_share`.
-   - **Lock 2 (caller daily-cap lock):** `pg_advisory_xact_lock(hashtextextended('chat_start_dm:' || v_uid::text, 0))` — taken only after Lock 1 confirms no existing DM exists.
+2. **Common lock order (deadlock-free, including multi-recipient letters):**
+   - **(1) `contact_codes FOR UPDATE`** — `redeem_contact_code` and `reset_my_contact_code` only.
+   - **(2) Caller daily-cap lock:** `pg_advisory_xact_lock(hashtextextended('chat_start_dm:' || v_uid::text, 0))` — taken by `start_dm`, `start_dm_by_handle`, `redeem_contact_code`, and `_chat_dm_for_share`.
+   - **(3) Unordered pair lock:** `pg_advisory_xact_lock(hashtextextended('chat_pair:' || LEAST(a, b)::text || ':' || GREATEST(a, b)::text, 0))` — taken by `block_user`, `unblock_user`, `start_dm`, `start_dm_by_handle`, `redeem_contact_code`, and `_chat_dm_for_share`.
+   - **Expression index:** `CREATE INDEX IF NOT EXISTS idx_profiles_slug_lower_btrim ON public.profiles (lower(btrim(slug)));` (non-unique; P1651 owns uniqueness) so exact-handle lookups avoid sequential scans.
 
 3. **New `public.start_dm_by_handle(p_handle text, p_expected uuid) RETURNS uuid`:**
    - Auth guard: `IF v_uid IS NULL THEN RAISE EXCEPTION 'chat: not authenticated' USING ERRCODE = '42501'; END IF;`
@@ -148,10 +150,10 @@ Every client-callable function below is `SECURITY DEFINER`, `SET search_path = '
 
 ### 4. Copy placeholders
 
-- `[FOUNDER DECISION: copy, proposed]` Main search placeholder: `"Search or @handle"` (fits 320px).
+- `[FOUNDER DECISION: copy, proposed]` Main search placeholder: `"Search, @handle"` (shortened from `"Search or @handle"`, which clipped to `"Search or @hand"` at 320px in VQA round 1).
 - `[FOUNDER DECISION: copy, proposed]` Admin subtitle in `search_chat_people`: `"Clarity Pledge"`.
 - `[FOUNDER DECISION: copy, proposed]` `NewMessageDialog` empty states: `"No one matches. Type someone's exact @handle, or message people from your groups, events or partnerships."` / `"No one to message yet. Type someone's exact @handle, or share your code."` (reachable when caller is the admin with no connections or has blocked the admin).
-- `[FOUNDER DECISION: copy, proposed]` `ChatList` no-DM hint: `"Search an exact @handle or message someone from your groups or events"`.
+- `[FOUNDER DECISION: copy, proposed]` `ChatList` no-DM hint: `"Message someone from your groups or events, or search an exact @handle"`.
 
 ## UX Notes
 
@@ -195,9 +197,9 @@ Log-line convention used across every column: **1 PostgREST access log line per 
 
 | Measure | Production — Per user (typical session) | Production — Per hour (marginal) | TEST — Per full changed test run |
 |---|---|---|---|
-| Requests | Main-search handle lookup (250ms debounce, ~2 pauses): `2 x 1 = 2` `find_profile_by_handle` RPCs (`0` for multi-word text searches). Profile view: `1` `can_message_by_handle` (replaces `can_message_profile`, net `0`). New handle-started DM (where stranger previously stopped): `1` `start_dm_by_handle` + `1` `get_my_chats` refresh + `1` `get_chat_messages` load = `3` RPCs. Admin in `search_chat_people`: `0` extra RPCs. Total per handle-DM flow: `2 + 3 = 5` marginal RPCs. | `searches_per_hr x 2` + `new_handle_dms_per_hr x 3` (no background or hidden-tab traffic). | Extended `p1556-contact-code.spec.ts` (integration): `8` test users (`8` create + `8` sign-in + `8` delete = `24` auth-admin/auth calls) + `~65` RPCs (includes `~22` expected refusals). Extended `p1556-find-connect.spec.ts` (browser): `4` test users (`12` auth calls) + `~25` app RPCs. Unit tests: `0` (Supabase mocked). |
-| Egress (bytes) | Lookup: `2 x 500 B` (headers + ~300 B JSON) = `1,000 B`. New handle DM + refresh + empty thread: `3 x 1,200 B` = `3,600 B`. Admin row in `search_chat_people`: `+~150 B`. Total: `~4,750 B` (`~4.8 KB`) per handle-DM flow. | `(searches_per_hr x 1,000 B) + (new_handle_dms_per_hr x 3,600 B)`. | Integration: `65 x 500 B = ~32.5 KB` + `24 x 1,000 B = ~24 KB` ≈ `56.5 KB`. Browser: `25 x 1,000 B = ~25 KB` + page assets. Total API egress ≈ `81.5 KB` on self-hosted TEST VM. |
-| Log lines | Happy path: `5` access lines + `0` error lines = `5` lines. Failed start (rare): `1` access + `1` error = `2` lines. | `(searches_per_hr x 2) + (new_handle_dms_per_hr x 3)` access lines. | Integration: `65` access + `22` refusal error lines + `24` auth lines = `111` lines. Browser: `25` access + `12` auth lines = `37` lines. Total: `148` lines on self-hosted TEST VM. |
+| Requests | Main-search handle lookup (250ms debounce, ~2 pauses): `2 x 1 = 2` `find_profile_by_handle` RPCs (`0` for multi-word text searches). Profile view: `1` `can_message_by_handle` (replaces `can_message_profile`, net `0`). New handle-started DM (where stranger previously stopped): `1` `start_dm_by_handle` + `1` `get_my_chats` refresh + `1` `get_chat_messages` load = `3` RPCs. Admin in `search_chat_people`: `0` extra RPCs. Total per handle-DM flow: `2 + 3 = 5` marginal RPCs. | `searches_per_hr x 2` + `new_handle_dms_per_hr x 3` (no background or hidden-tab traffic). | Extended `p1556-contact-code.spec.ts` (integration): `12` test users (`12` create + `12` sign-in + `12` delete = `36` auth-admin/auth calls) + `~75` RPCs (includes `~26` expected refusals). Extended `p1556-find-connect.spec.ts` (browser): `4` test users (`12` auth calls) + `~25` app RPCs. Unit tests: `0` DB RPCs (Supabase mocked). |
+| Egress (bytes) | Lookup: `2 x 500 B` (headers + ~300 B JSON) = `1,000 B`. New handle DM + refresh + empty thread: `3 x 1,200 B` = `3,600 B`. Admin row in `search_chat_people`: `+~150 B`. Total: `~4,750 B` (`~4.8 KB`) per handle-DM flow. | `(searches_per_hr x 1,000 B) + (new_handle_dms_per_hr x 3,600 B)`. | Integration: `75 x 500 B = ~37.5 KB` + `36 x 1,000 B = ~36 KB` ≈ `73.5 KB`. Browser: `25 x 1,000 B = ~25 KB` + page assets. Total API egress ≈ `98.5 KB` on self-hosted TEST VM. |
+| Log lines | Happy path: `5` access lines + `0` error lines = `5` lines. Failed start (rare): `1` access + `1` error = `2` lines. | `(searches_per_hr x 2) + (new_handle_dms_per_hr x 3)` access lines. | Integration: `75` access + `26` refusal error lines + `36` auth lines = `137` lines. Browser: `25` access + `12` auth lines = `37` lines. Total: `174` lines on self-hosted TEST VM. |
 | DB growth & Service unit x price | `1` row in `chat_conversations` (`~200 B`) per new DM. `$0` (Supabase Free plan). | `new_handle_dms_per_hr x 200 B`. `$0`. | `0` net DB rows (all test users & chats purged in `afterAll`). `$0` marginal (TEST VM already running). |
 
 1. **Fits the plan limit today?** **Fits.** Baseline prod usage (checked in `.private/docs/usage/p1530-2026-10-21.md`, reading 2026-11-25) is well below every Supabase Free plan cap (egress, cached egress, DB size, MAU, and log ingestion). Monthly marginal prod formula: `baseline_prod + (active_users x handle_dm_flows_per_month x 4,750 B)` (equivalently `hourly_marginal x 730`). Even at `100` active users x `10` flows/month = `4.75 MB/month` egress (`<0.1%` of 5 GB) and `200 KB/month` DB growth (`<0.04%` of 500 MB), leaving prod comfortably within Free plan headroom. TEST runs hit the self-hosted TEST VM (`runs_per_month x 81.5 KB`, negligible against VM egress).

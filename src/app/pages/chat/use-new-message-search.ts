@@ -32,12 +32,16 @@ export function useNewMessageSearch(q: string) {
     const wantHandle = normalizeHandleQuery(q) !== '';
     retryNow.current = false;
 
-    // Clear any prior handle hit immediately so an older query's match is never clickable while the new one waits/runs.
+    // Clear any prior handle hit or stale handle error immediately so an older query never bleeds into the new one.
     // Do not switch status to 'loading' until the debounce pause ends (avoids flashing status indicators on keystrokes).
-    setHandleState((s) => (!wantHandle ? { status: 'idle', hit: null, forQuery: q } : s.hit ? { status: 'idle', hit: null, forQuery: q } : s));
+    setHandleState((s) =>
+      !wantHandle || s.hit !== null || (s.status === 'error' && s.forQuery !== q)
+        ? { status: 'idle', hit: null, forQuery: q }
+        : s,
+    );
 
     const dispatch = () => {
-      if (!live) return;
+      if (!live || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
       setPeopleState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
       if (wantHandle) setHandleState({ status: 'loading', hit: null, forQuery: q });
       giveUp = setTimeout(() => {

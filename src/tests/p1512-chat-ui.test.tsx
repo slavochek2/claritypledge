@@ -513,12 +513,13 @@ describe('chat list', () => {
       await waitFor(() => expect(within(within(dialog).getByRole('list', { name: 'People' })).getAllByRole('listitem')).toHaveLength(1));
     });
 
-    it('picking someone with a 1:1 opens it without starting a new one', async () => {
+    it('picking someone with a 1:1 re-checks via startDm and opens the existing chat (P1751 fail-closed block check)', async () => {
       svc.searchPeople.mockResolvedValue([ada]);
+      svc.startDm.mockResolvedValue('dm1');
       const { dialog } = await open();
       fireEvent.click(await within(dialog).findByRole('button', { name: /Ada Lovelace/ }));
       await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/chats/c/dm1'));
-      expect(svc.startDm).not.toHaveBeenCalled();
+      expect(svc.startDm).toHaveBeenCalledWith('p-dm1');
       expect(screen.queryByRole('dialog', { name: 'New message' })).not.toBeInTheDocument();
     });
 
@@ -568,6 +569,7 @@ describe('chat list', () => {
 
     it('after picking someone, focus stays where the new chat put it (the composer), not back on the "+"', async () => {
       svc.searchPeople.mockResolvedValue([ada]);
+      svc.startDm.mockResolvedValue('dm1');
       const { plus, dialog } = await open();
       fireEvent.click(await within(dialog).findByRole('button', { name: /Ada Lovelace/ }));
       await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/chats/c/dm1'));
@@ -712,6 +714,7 @@ describe('chat list', () => {
     describe('picking someone', () => {
       it('whose 1:1 exists but is not in the local list yet (made on another device) reads the list again, then opens it', async () => {
         svc.searchPeople.mockResolvedValue([{ ...ada, dmConversationId: 'dm-remote' }]);
+        svc.startDm.mockResolvedValue('dm-remote');
         const { dialog } = await open();
         svc.getMyChats.mockResolvedValue([...chats, dm('dm-remote', 'Ada Lovelace')]);
         const before = svc.getMyChats.mock.calls.length;
@@ -724,6 +727,7 @@ describe('chat list', () => {
 
       it('a re-read of the list that fails says so and keeps the picker open', async () => {
         svc.searchPeople.mockResolvedValue([{ ...ada, dmConversationId: 'dm-remote' }]);
+        svc.startDm.mockResolvedValue('dm-remote');
         const { dialog } = await open();
         svc.getMyChats.mockRejectedValue(new Error('network'));
         fireEvent.click(await within(dialog).findByRole('button', { name: /Ada Lovelace/ }));
@@ -734,6 +738,7 @@ describe('chat list', () => {
 
       it('a re-read that still lacks the chat says so instead of opening a chat that is not there', async () => {
         svc.searchPeople.mockResolvedValue([{ ...ada, dmConversationId: 'dm-ghost' }]);
+        svc.startDm.mockResolvedValue('dm-ghost');
         const { dialog } = await open();
         fireEvent.click(await within(dialog).findByRole('button', { name: /Ada Lovelace/ }));
         await waitFor(() => expect(toastFn.error).toHaveBeenCalled());
@@ -742,6 +747,7 @@ describe('chat list', () => {
 
       it('the person whose chat is already open: focus goes to that chat\'s composer, not the page body', async () => {
         svc.searchPeople.mockResolvedValue([ada]);
+        svc.startDm.mockResolvedValue('dm1');
         renderChat('/chats/c/dm1', chats, { dm1: [] });
         await screen.findByRole('textbox', { name: 'Message Ada' });
         fireEvent.click(screen.getByRole('button', { name: 'New message' }));
@@ -754,6 +760,7 @@ describe('chat list', () => {
 
       it('another existing chat: its composer takes focus once it is open', async () => {
         svc.searchPeople.mockResolvedValue([ada]);
+        svc.startDm.mockResolvedValue('dm1');
         const { dialog } = await open();
         fireEvent.click(await within(dialog).findByRole('button', { name: /Ada Lovelace/ }));
         await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/chats/c/dm1'));

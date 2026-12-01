@@ -89,7 +89,8 @@ export function ProfileContactRow({
     } catch (e) {
       if (!alive.current) return;
       toast.error(chatErrorText(e, COPY.messageFailed));
-      setStarting(false);
+    } finally {
+      if (alive.current) setStarting(false);
     }
   };
 

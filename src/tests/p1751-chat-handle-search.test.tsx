@@ -81,11 +81,15 @@ const dmChat = (id: string, otherId: string, name: string, slug: string): ChatSu
   conversationId: id,
   kind: 'dm',
   title: null,
+  ownerFirstName: null,
   isPartner: false,
-  archivedAt: null,
+  archived: false,
   manualUnread: false,
   lastReadAt: null,
   unreadCount: 0,
+  membersSince: null,
+  canSend: true,
+  blockedByMe: false,
   lastMessage: null,
   other: { id: otherId, name, slug, avatarUrl: null, avatarColor: '#2563eb' },
   org: null,
@@ -141,7 +145,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
     codeSvc.findProfileByHandle.mockResolvedValue(karl);
     codeSvc.startDmByHandle.mockResolvedValue('dm-karl');
     renderList([]);
-    const input = await screen.findByPlaceholderText('Search @handle');
+    const input = await screen.findByPlaceholderText('Search, @handle');
     chatSvc.getMyChats.mockResolvedValue([dmChat('dm-karl', 'u-karl', 'Karl Deutsch', 'karl-deutsch')]);
 
     fireEvent.change(input, { target: { value: '@karl-deutsch' } });
@@ -161,7 +165,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
     const oneChar: HandleMatch = { id: 'u-d', name: 'Dee One', slug: 'd', avatarUrl: null, avatarColor: null, canMessage: false };
     codeSvc.findProfileByHandle.mockResolvedValue(oneChar);
     renderList([]);
-    const input = await screen.findByPlaceholderText('Search @handle');
+    const input = await screen.findByPlaceholderText('Search, @handle');
 
     fireEvent.change(input, { target: { value: 'd' } });
     const row = await screen.findByTestId('chat-search-handle-result');
@@ -173,7 +177,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
 
   it('makes zero handle RPCs for multi-word message searches', async () => {
     renderList([]);
-    const input = await screen.findByPlaceholderText('Search @handle');
+    const input = await screen.findByPlaceholderText('Search, @handle');
     fireEvent.change(input, { target: { value: 'meeting tomorrow' } });
     await waitFor(() => expect(chatSvc.searchMessages).toHaveBeenCalledWith('meeting tomorrow'));
     expect(codeSvc.findProfileByHandle).not.toHaveBeenCalled();
@@ -185,7 +189,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
     ]);
     codeSvc.findProfileByHandle.mockResolvedValue(karl);
     renderList([]);
-    const input = await screen.findByPlaceholderText('Search @handle');
+    const input = await screen.findByPlaceholderText('Search, @handle');
     fireEvent.change(input, { target: { value: 'karl-deutsch' } });
 
     const peopleList = await screen.findByRole('list', { name: 'People results' });
@@ -196,7 +200,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
   it('shows search error alert and never false empty state when findProfileByHandle rejects', async () => {
     codeSvc.findProfileByHandle.mockRejectedValue(new Error('network down'));
     renderList([]);
-    const input = await screen.findByPlaceholderText('Search @handle');
+    const input = await screen.findByPlaceholderText('Search, @handle');
     fireEvent.change(input, { target: { value: '@karl-deutsch' } });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Search could not finish');
@@ -210,7 +214,7 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    const input = screen.getByPlaceholderText('Search @handle');
+    const input = screen.getByPlaceholderText('Search, @handle');
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     fireEvent.change(input, { target: { value: '@karl-deutsch' } });
@@ -260,6 +264,41 @@ describe('P1751: New message dialog exact handle & error state', () => {
     codeSvc.findProfileByHandle.mockResolvedValue(karl);
     fireEvent.click(retryBtn);
     expect(await within(dialog).findByTestId('new-message-handle-result')).toHaveTextContent('Karl Deutsch');
+  });
+
+  it('calls startDm even for a cached dmConversationId so a fresh block fails closed', async () => {
+    const existing = { id: 'u-ada', name: 'Ada Lovelace', slug: 'ada', avatarUrl: null, avatarColor: null, shared: 'Clarity Partner', dmConversationId: 'dm-existing' };
+    chatSvc.searchPeople.mockResolvedValue([existing]);
+    chatSvc.startDm.mockRejectedValueOnce(new Error('chat start_dm failed: chat: cannot start a conversation with this person'));
+    renderList([dmChat('dm-existing', 'u-ada', 'Ada Lovelace', 'ada')]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New message' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Ada Lovelace/ }));
+    await waitFor(() => expect(chatSvc.startDm).toHaveBeenCalledWith('u-ada'));
+    await waitFor(() => expect(toastFn.error).toHaveBeenCalled());
+    expect(screen.getByTestId('loc')).toHaveTextContent('/chats');
+  });
+
+  it('does not dispatch New message search while tab is hidden and runs once visible again', async () => {
+    vi.useFakeTimers();
+    renderList([]);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    fireEvent.click(screen.getByRole('button', { name: 'New message' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(chatSvc.searchPeople).not.toHaveBeenCalled();
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(chatSvc.searchPeople).toHaveBeenCalledWith('');
   });
 });
 

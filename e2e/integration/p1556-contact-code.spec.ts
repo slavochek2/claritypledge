@@ -222,7 +222,8 @@ test('P1751: start_dm_by_handle starts a 1:1 with a stranger, binds UUID, enforc
 
 test('P1751: admin is findable in search_chat_people with Clarity Pledge label, priority 1 beats 4, and blocks win', async () => {
   const { data: adminRow } = await supabaseAdmin.from('profiles').select('id, name, slug').eq('is_admin', true).maybeSingle();
-  if (!adminRow) return; // test DB has no seeded admin row
+  test.skip(!adminRow, 'TEST DB has no seeded is_admin profile');
+  if (!adminRow) return;
 
   const U = await mk('Adm');
   const sU = await signIn(U);
@@ -291,14 +292,31 @@ test('P1751: shared 20/24h cap applies across start_dm_by_handle and ACLs block 
   const { data: inserted, error: fillErr } = await supabaseAdmin.from('chat_conversations').insert(filler).select('id');
   expect(fillErr).toBeNull();
   try {
-    // 21st new DM via start_dm_by_handle trips the shared 20/24h cap (54000).
+    // 21st new DM via start_dm_by_handle AND via redeem_contact_code BOTH trip the shared 20/24h cap (54000).
     const capErr = await refused(sCap.client.rpc('start_dm_by_handle', { p_handle: T2.slug, p_expected: T2.user.id }), '21st DM by handle refused');
     expect(capErr.message).toContain('too many new conversations today');
+    const sT2 = await signIn(T2);
+    const t2Code = await myCode(sT2);
+    const codeCapErr = await refused(redeem(sCap, t2Code), '21st DM by contact code also trips shared cap');
+    expect(codeCapErr.message).toContain('too many new conversations today');
     // Reopening an existing DM succeeds past the cap.
     expect(await ok<string>(sCap.client.rpc('start_dm_by_handle', { p_handle: T1.slug, p_expected: T1.user.id }), 'reopen T1 past cap')).toBe(firstDm);
   } finally {
     const fIds = (inserted ?? []).map((r) => r.id);
     if (fIds.length) await supabaseAdmin.from('chat_conversations').delete().in('id', fIds);
+  }
+
+  // Case-variant slug collision (count > 1 on lower(btrim(slug))) fails closed on all three handle RPCs.
+  const dupSlug = `p1751-dup-${RUN}`;
+  await supabaseAdmin.from('profiles').update({ slug: dupSlug }).eq('id', T1.user.id);
+  await supabaseAdmin.from('profiles').update({ slug: dupSlug.toUpperCase() }).eq('id', T2.user.id);
+  try {
+    expect(await ok<unknown[]>(sCap.client.rpc('find_profile_by_handle', { p_handle: dupSlug }), 'ambiguous find_profile_by_handle')).toHaveLength(0);
+    expect(await ok<boolean>(sCap.client.rpc('can_message_by_handle', { p_handle: dupSlug, p_expected: T1.user.id }), 'ambiguous can_message_by_handle')).toBe(false);
+    await refused(sCap.client.rpc('start_dm_by_handle', { p_handle: dupSlug, p_expected: T1.user.id }), 'ambiguous start_dm_by_handle');
+  } finally {
+    await supabaseAdmin.from('profiles').update({ slug: T1.slug }).eq('id', T1.user.id);
+    await supabaseAdmin.from('profiles').update({ slug: T2.slug }).eq('id', T2.user.id);
   }
 
   // ACLs: anon refused on all new RPCs; authenticated refused on internal helpers.

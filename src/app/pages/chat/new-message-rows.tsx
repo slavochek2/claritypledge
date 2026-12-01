@@ -99,11 +99,13 @@ function PeopleResultsList({ people, disabled, onPick }: { people: ChatPerson[];
 
 function resolveResultsView(query: string, peopleState: PeopleSearchState, handleState: HandleSearchState) {
   const people = peopleState.status === 'ready' ? peopleState.people : [];
-  const currentPeople = peopleState.status === 'ready' && peopleState.forQuery === query ? people : [];
+  const peopleCurrent = peopleState.status === 'ready' && peopleState.forQuery === query;
+  const currentPeople = peopleCurrent ? people : [];
   const candidateHit = handleState.status === 'ready' && handleState.forQuery === query ? handleState.hit : null;
   const handleHit = candidateHit && !currentPeople.some((p) => p.id === candidateHit.id) ? candidateHit : null;
-  const hasError = peopleState.status === 'error' || handleState.status === 'error';
-  const showEmpty = peopleState.status === 'ready' && people.length === 0 && !handleHit && handleState.status !== 'loading' && !hasError;
+  const handleFailed = handleState.status === 'error' && handleState.forQuery === query;
+  const hasError = peopleState.status === 'error' || handleFailed;
+  const showEmpty = peopleCurrent && people.length === 0 && !handleHit && handleState.status !== 'loading' && !hasError;
   return { people, handleHit, hasError, showEmpty };
 }
 
@@ -138,7 +140,7 @@ export function NewMessageResults({
         </p>
       )}
       {hasError && <InlineError what="people" onRetry={onRetry} />}
-      {people.length > 0 && <PeopleResultsList people={people} disabled={disabled} onPick={onPickPerson} />}
+      {people.length > 0 && <PeopleResultsList people={people} disabled={disabled || busy} onPick={onPickPerson} />}
       {showEmpty && (
         <p className="px-6 py-8 text-center text-sm text-muted-foreground" data-testid="new-message-empty">
           {query

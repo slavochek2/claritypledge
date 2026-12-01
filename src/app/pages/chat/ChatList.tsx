@@ -145,7 +145,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search @handle"
+              placeholder="Search, @handle"
               aria-label="Search chats and people"
               className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
             />

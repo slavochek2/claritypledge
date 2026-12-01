@@ -43,11 +43,11 @@ export function useChatListSearch(query: string, revision: number): RemoteSearch
     let timer: ReturnType<typeof setTimeout> | undefined;
     const same = searched.current === query;
     searched.current = query;
-    // Clear any prior handleHit immediately when the query changes so an old hit is never clickable while loading.
-    if (!same) setState((s) => ({ ...s, status: 'loading', handleHit: null }));
+    // Clear prior remote rows, handleHit, and error flag immediately on query change so stale results are never clickable.
+    if (!same) setState({ status: 'loading', people: [], messages: [], handleHit: null, failed: false });
 
     const dispatch = () => {
-      if (!live) return;
+      if (!live || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
       const peopleReq = wantList ? searchPeople(query) : Promise.resolve<ChatPerson[]>([]);
       const messagesReq = wantList ? searchMessages(query) : Promise.resolve<ChatSearchHit[]>([]);
       const handleReq = wantHandle ? findProfileByHandle(query) : Promise.resolve<HandleMatch | null>(null);
