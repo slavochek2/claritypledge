@@ -44,29 +44,34 @@ SENTINEL_RE = re.compile(
 )
 
 # Metric label matchers (order matters: specific before general).
+# Allow end-of-line, whitespace, colon, or opening parenthesis (e.g. "(min)" / "(GB)") without matching hyphenated phrases.
 MINUTES_LABEL_RE = re.compile(
-    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)(?=$|[\s:\-\t])",
+    r"^(?:webrtc\s+participant\s+minutes|participant\s+minutes|webrtc\s+minutes)(?=$|[\s:(\t])",
     re.I,
 )
 # Downstream is mandatory: bare "Data transfer" without "downstream" could be upstream or total and must not satisfy this row.
-# Use lookahead (?=$|[\s:\-\t]) rather than \b so parenthesised headings like "(GB)" or "(downstream)" match cleanly.
 DATA_LABEL_RE = re.compile(
     r"^(?:(?:webrtc\s+)?downstream\s+data\s+transfer(?:\s*\(?([A-Za-z]+)\)?)?|"
     r"total\s+downstream|downstream\s+bandwidth|"
-    r"data\s+transfer\s*\(downstream\))(?=$|[\s:\-\t])",
+    r"data\s+transfer\s*\(downstream\))(?=$|[\s:(\t])",
     re.I,
 )
 PEAK_LABEL_RE = re.compile(
     r"^(?:peak\s+concurrent\s+(?:connections|participants)|"
     r"concurrent\s+(?:connections|participants)|"
     r"peak\s+participants|participant\s+concurrency|"
-    r"webrtc\s+participants)(?=$|[\s:\-\t])",
+    r"webrtc\s+participants)(?=$|[\s:(\t])",
     re.I,
 )
 
 RATIO_RE = re.compile(
     r"(?<![\d.-])([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*(?:/|\bof\b)\s*([\d,]*\.?\d+)"
     r"(?:\s*([A-Za-z]+))?(?:\s*\(\d+(?:\.\d+)?%\))?",
+    re.I,
+)
+STANDALONE_RATIO_RE = re.compile(
+    r"^\s*([\d,]*\.?\d+)\s*([A-Za-z]+)?\s*(?:/|\bof\b)\s*([\d,]*\.?\d+)"
+    r"(?:\s*([A-Za-z]+))?(?:\s*\(\d+(?:\.\d+)?%\))?\s*$",
     re.I,
 )
 
@@ -123,9 +128,9 @@ MONTHS = {
     "nov": 11, "november": 11,
     "dec": 12, "december": 12,
 }
-RESET_ISO_RE = re.compile(r"\bresets?(?:\s+on)?\s*:?\s*(\d{4}-\d{2}-\d{2})\b", re.I)
-RESET_MDY_RE = re.compile(r"\bresets?(?:\s+on)?\s*:?\s*([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\b", re.I)
-RESET_DMY_RE = re.compile(r"\bresets?(?:\s+on)?\s*:?\s*(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
+RESET_ISO_RE = re.compile(r"\bresets(?:\s+on)?\s*:?\s*(\d{4}-\d{2}-\d{2})\b", re.I)
+RESET_MDY_RE = re.compile(r"\bresets(?:\s+on)?\s*:?\s*([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\b", re.I)
+RESET_DMY_RE = re.compile(r"\bresets(?:\s+on)?\s*:?\s*(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
 
 
 def clean(s, n=120):
@@ -149,8 +154,8 @@ def unit_info(unit_str, family):
     return None
 
 
-def parse_ratio(text, family, heading_unit=None):
-    m = RATIO_RE.search(text)
+def parse_ratio(text, family, heading_unit=None, standalone=False):
+    m = (STANDALONE_RATIO_RE if standalone else RATIO_RE).search(text)
     if not m:
         return None
     u_raw, u_unit_raw, l_raw, l_unit_raw = m.group(1), m.group(2), m.group(3), m.group(4)
@@ -253,13 +258,19 @@ def resolve_day_month(year_s, month_name, day_s, today):
             return datetime.date(year, month, day)
         except ValueError:
             return None
+    # Yearless monthly reset (e.g. "Resets Jan 1" in Dec, or stale "Resets Nov 1" in Dec):
+    # a current-month allowance reset can only be within ~35 days ahead of today; rolling a past
+    # month forward by 11 months must surface as the past date so the stale guard rejects it.
     for yr in (today.year, today.year + 1):
         max_day = calendar.monthrange(yr, month)[1]
         if day > max_day:
             continue
         cand = datetime.date(yr, month, day)
-        if cand >= today:
+        if today <= cand <= today + datetime.timedelta(days=35):
             return cand
+    max_day = calendar.monthrange(today.year, month)[1]
+    if day <= max_day:
+        return datetime.date(today.year, month, day)
     return None
 
 
@@ -306,14 +317,14 @@ def parse_page(text, today):
         remainder = label_re.sub("", l, count=1).lstrip(":- \t")
         parsed = parse_ratio(remainder, family, heading_unit) if remainder else None
         if parsed is None:
-            # Check ONLY the immediately following non-empty line (mirroring supabase-usage-parse.py)
-            # so a missing ratio can never jump past an unknown sibling heading and borrow its numbers.
+            # Check ONLY the immediately following non-empty line, and require a standalone ratio
+            # line (no sibling metric prefix like "Agent session minutes: 10 / 500 minutes").
             for j in range(i + 1, len(lines)):
                 cand = lines[j]
                 if not cand:
                     continue
                 if not classify_label(cand):
-                    parsed = parse_ratio(cand, family, heading_unit)
+                    parsed = parse_ratio(cand, family, heading_unit, standalone=True)
                 break
         if parsed is None:
             continue

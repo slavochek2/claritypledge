@@ -168,6 +168,32 @@ has   "missing data transfer named" "missing Downstream data transfer"
 
 # GLM R2 #4: invalid --plan prints USAGE: not-run on stdout and exits 2
 expect "invalid --plan exits 2 with USAGE: not-run on stdout" 2 not-run "$F/usage-under.txt" --plan bogus --today 2026-12-01
+has   "invalid --plan names bogus on stdout" "invalid --plan bogus"
+
+echo "== review round 3 regression tests (Codex / GLM / Gemini)"
+# Codex R3 #1: inline sibling row immediately after empty WebRTC heading is NOT borrowed
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes\nAgent session minutes: 10 / 500 minutes\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "inline sibling row after empty WebRTC heading is not borrowed" 2 not-run "$TMPF" --today 2026-12-01
+has   "missing WebRTC minutes named on inline sibling" "missing WebRTC participant minutes"
+
+# Codex R3 #2 + Gemini R3 #3: yearless past reset date (Resets Nov 1 on 2026-12-01) fails closed as stale
+printf 'Usage and limits\nBuild plan\nResets Nov 1\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "yearless past reset date fails closed as stale not-run" 2 not-run "$TMPF" --today 2026-12-01
+has   "stale yearless date reported" "stale LiveKit capture (reset date 2026-11-01"
+
+# Yearless upcoming next-month reset across year boundary (Resets Jan 1 on 2026-12-01) still succeeds
+printf 'Usage and limits\nBuild plan\nResets Jan 1\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "yearless Jan 1 on Dec 1 resolves to next year ok" 0 ok "$TMPF" --today 2026-12-01
+has   "resolved Jan 1 2027" "RESET 2027-01-01 page"
+
+# Codex R3 #3 + Gemini R3 #1: parenthesized unit suffix immediately after minutes label matches
+printf 'Usage and limits\nBuild plan\nWebRTC participant minutes(min): 4,500 / 5,000\nDownstream data transfer\n10 / 50 GB\n' > "$TMPF"
+expect "WebRTC participant minutes(min): inline row matches and warns at 90%" 1 problem "$TMPF" --today 2026-12-01
+has   "90% row parsed" "ROW WebRTC_Participant_Minutes 4,500 5,000 90 over low"
+
+# GLM R3 #1: past-tense "reset on <past date>" prose does not trigger false stale rejection
+printf 'Usage and limits\nBuild plan\nPrevious allowance reset on 2026-11-01\nWebRTC participant minutes\n500 / 5,000 minutes\nDownstream data transfer\n5 / 50 GB\n' > "$TMPF"
+expect "past-tense reset on prose does not falsely fail as stale" 0 ok "$TMPF" --today 2026-12-01
 
 echo "== gate 7 control: wrong expectation must register as FAIL"
 before=$fail
