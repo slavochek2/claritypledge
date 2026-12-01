@@ -56,6 +56,11 @@ const clarifySvc = vi.hoisted(() => ({
 vi.mock('@/app/data/clarify-service', () => clarifySvc);
 // P1631: the chat header asks for the chat's published points ("Points in this chat (N)"); these tests answer none, offline.
 vi.mock('@/app/data/chat-points-service', () => ({ listChatPoints: vi.fn(async () => []) }));
+// P1751: chat search also queries exact handles via contact-code-service; these P1512 tests answer none, offline.
+vi.mock('@/app/data/contact-code-service', async () => {
+  const actual = await vi.importActual<typeof import('@/app/data/contact-code-service')>('@/app/data/contact-code-service');
+  return { ...actual, findProfileByHandle: vi.fn(async () => null), startDmByHandle: vi.fn() };
+});
 /** The next Clarify press starts a draft in a new thread of the mirror. */
 function clarifyStarts(threadRootId: string, draftId = 'd-1') {
   clarifySvc.startClarify.mockResolvedValue({ status: 'started', draftId, threadRootId, mirrorConversationId: 'c-mirror' });

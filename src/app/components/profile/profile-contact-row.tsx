@@ -1,16 +1,21 @@
 /**
  * @file profile-contact-row.tsx
- * @description P1556: the handle, and either "My code" (owner) or "Message" (someone who may be messaged).
+ * @description P1556/P1751: the handle, and either "My code" (owner) or "Message" (any non-blocked human member).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Copy, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/auth";
-import { canMessageProfile } from "@/app/data/contact-code-service";
+import {
+  canMessageByHandle,
+  canMessageProfile,
+  startDmByHandle,
+} from "@/app/data/contact-code-service";
 import { startDm } from "@/app/data/chat-service";
-import { chatPath } from "@/app/pages/chat/chat-view-model";
+import { requestComposerFocus } from "@/app/pages/chat/chat-hooks";
+import { chatErrorText, chatPath } from "@/app/pages/chat/chat-view-model";
 import { ContactCodeSheet } from "@/app/components/chat/contact-code-sheet";
 
 // [FOUNDER DECISION: copy]
@@ -33,23 +38,35 @@ export function ProfileContactRow({
 }) {
   const { session } = useAuth();
   const navigate = useNavigate();
-  const signedIn = !!session;
+  const viewerId = session?.user?.id ?? null;
+  const trimmedSlug = slug?.trim() ?? "";
   const [canMessage, setCanMessage] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setCanMessage(false);
-    if (isOwner || !signedIn) return;
+    if (isOwner || !viewerId) return;
     let live = true;
-    canMessageProfile(profileId).then(
+    const check = trimmedSlug
+      ? canMessageByHandle(trimmedSlug, profileId)
+      : canMessageProfile(profileId);
+    check.then(
       (ok) => live && setCanMessage(ok),
       () => live && setCanMessage(false),
     );
     return () => {
       live = false;
     };
-  }, [profileId, isOwner, signedIn]);
+  }, [profileId, trimmedSlug, isOwner, viewerId]);
 
   const copyHandle = async () => {
     try {
@@ -63,9 +80,15 @@ export function ProfileContactRow({
   const message = async () => {
     setStarting(true);
     try {
-      navigate(chatPath(await startDm(profileId)));
-    } catch {
-      toast.error(COPY.messageFailed);
+      const id = trimmedSlug
+        ? await startDmByHandle(trimmedSlug, profileId)
+        : await startDm(profileId);
+      if (!alive.current) return;
+      requestComposerFocus(id);
+      navigate(chatPath(id));
+    } catch (e) {
+      if (!alive.current) return;
+      toast.error(chatErrorText(e, COPY.messageFailed));
       setStarting(false);
     }
   };

@@ -12,23 +12,31 @@ import { purgeChatFor } from './helpers/test-chat';
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 const SHOTS = 'test-results/p1556';
+const P1751_SHOTS = 'test-results/p1751';
 let A: TestUser;
 let B: TestUser;
+let C: TestUser;
+let D: TestUser;
 let token = '';
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const shotP1751 = (page: Page, name: string) => page.screenshot({ path: `${P1751_SHOTS}/${name}.png`, fullPage: true });
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  [A, B] = await Promise.all([createTestUser({ name: `Codeowner P1556` }), createTestUser({ name: `Codescanner P1556` })]);
+  [A, B, C, D] = await Promise.all([
+    createTestUser({ name: `Codeowner P1556` }),
+    createTestUser({ name: `Codescanner P1556` }),
+    createTestUser({ name: `Zeta Unrelated` }),
+    createTestUser({ name: `Omega Stranger` }),
+  ]);
 });
 
 test.afterAll(async () => {
-  const ids = [A.user.id, B.user.id];
+  const ids = [A.user.id, B.user.id, C.user.id, D.user.id];
   await supabaseAdmin.from('contact_code_redemptions').delete().in('owner_id', ids);
   await purgeChatFor(ids);
-  await deleteTestUser(A.user.id);
-  await deleteTestUser(B.user.id);
+  for (const u of [A, B, C, D]) await deleteTestUser(u.user.id);
 });
 
 test('smoke: the chat list loads with My code beside New message, and the sheet shows the code', async ({ page }) => {
@@ -83,7 +91,8 @@ test('New message: My code first, the partner invite beneath it, and exact-handl
   await dialog.getByRole('searchbox').fill(`@${B.slug.toUpperCase()}`);
   const hit = dialog.getByTestId('new-message-handle-result');
   await expect(hit).toContainText('Codescanner P1556');
-  await expect(hit).toContainText('Ask them for their code to message'); // no connection yet
+  await expect(hit).toContainText(`@${B.slug}`); // P1751: exact handle is directly messageable
+  await expect(hit).not.toContainText('Ask them for their code');
   await expect(dialog.getByTestId('new-message-empty')).toHaveCount(0); // never "No one matches" beside a match
   await shot(page, '3-new-message-exact-handle');
   await myCodeRow.click();
@@ -103,16 +112,20 @@ test('signed out, a code shows who it belongs to and offers sign-in that returns
   await ctx.close();
 });
 
-test('signed in, opening the code lands in the chat; the owner sees it; Message then shows on the profile', async ({ browser }) => {
+test('signed in, opening the code creates a new 1:1 (isolated pair); the owner sees it', async ({ browser }) => {
+  // Control: confirm A and B have no DM before B redeems A's code.
+  const [lo, hi] = [A.user.id, B.user.id].sort();
+  const { count: beforeCount } = await supabaseAdmin
+    .from('chat_conversations')
+    .select('id', { count: 'exact', head: true })
+    .eq('kind', 'dm')
+    .eq('dm_user_a', lo)
+    .eq('dm_user_b', hi);
+  expect(beforeCount).toBe(0);
+
   const ctxB = await browser.newContext();
   const pageB = await ctxB.newPage();
   await setTestSession(pageB, B.email);
-  // Before the code: a stranger's profile shows the handle but no Message.
-  const allowed = pageB.waitForResponse((r) => r.url().includes('/rpc/can_message_profile'));
-  await pageB.goto(`/p/${A.slug}`);
-  expect(await (await allowed).json()).toBe(false); // the answer arrived, so absence below is real
-  await expect(pageB.getByTestId('profile-handle')).toBeVisible();
-  await expect(pageB.getByTestId('profile-message')).toHaveCount(0);
   await pageB.goto(`/connect/${token}`);
   await expect(pageB).toHaveURL(/\/chats\/c\/[0-9a-f-]+/, { timeout: 20_000 });
   await expect(pageB.getByRole('textbox').first()).toBeVisible({ timeout: 20_000 });
@@ -129,4 +142,78 @@ test('signed in, opening the code lands in the chat; the owner sees it; Message 
   await pageA.goto('/chats');
   await expect(pageA.getByText('Codescanner P1556').first()).toBeVisible({ timeout: 20_000 });
   await ctxA.close();
+});
+
+test('P1751: main chat Search finds stranger by exact @handle (not partial), starts 1:1, clears search and focuses composer; + and profile also work', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await setTestSession(page, A.email);
+
+  // 1. Desktop 1280px — main chat Search: partial handle finds nothing, exact @handle finds C and starts 1:1.
+  await page.goto('/chats');
+  const searchBox = page.getByLabel('Search chats and people');
+  await expect(searchBox).toHaveAttribute('placeholder', 'Search @handle');
+  await shotP1751(page, 'desktop-1280-idle');
+
+  // Partial handle (disjoint from display name "Zeta Unrelated") returns no stranger.
+  const partial = `no-match-${C.slug.slice(-6, -2)}`;
+  await searchBox.fill(`@${partial}`);
+  await expect(page.getByTestId('search-empty')).toBeVisible({ timeout: 10_000 });
+
+  // Exact @handle finds C under Exact handle.
+  await searchBox.fill(`@${C.slug.toUpperCase()}`);
+  const hit = page.getByTestId('chat-search-handle-result');
+  await expect(hit).toContainText('Zeta Unrelated', { timeout: 10_000 });
+  await expect(hit).toContainText(`@${C.slug}`);
+  await expect(page.getByTestId('search-empty')).toHaveCount(0);
+  await shotP1751(page, 'desktop-1280-handle-hit');
+
+  // Clicking Message starts the 1:1, clears search, and lands on the chat with composer ready.
+  await hit.getByRole('button', { name: 'Message Zeta Unrelated' }).click();
+  await expect(page).toHaveURL(/\/chats\/c\/[0-9a-f-]+/, { timeout: 20_000 });
+  await expect(page.getByRole('textbox').first()).toBeVisible({ timeout: 20_000 });
+  await expect(searchBox).toHaveValue('');
+
+  // 2. Mobile 375px and 320px screenshots of idle search placeholder + handle hit + New message dialog.
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto('/chats');
+    await expect(page.getByLabel('Search chats and people')).toBeVisible();
+    await shotP1751(page, `mobile-${width}-idle`);
+    await page.getByLabel('Search chats and people').fill(`@${D.slug}`);
+    await expect(page.getByTestId('chat-search-handle-result')).toContainText('Omega Stranger', { timeout: 10_000 });
+    await shotP1751(page, `mobile-${width}-handle-hit`);
+    await page.getByLabel('Clear search').click();
+  }
+
+  // 3. + New message dialog starts 1:1 with stranger D by exact @handle.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'New message' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill(`@${D.slug}`);
+  const dialogHit = dialog.getByTestId('new-message-handle-result');
+  await expect(dialogHit).toContainText('Omega Stranger', { timeout: 10_000 });
+  await expect(dialogHit).toContainText(`@${D.slug}`);
+  await shotP1751(page, 'desktop-1280-new-message-hit');
+  await dialogHit.click();
+  await expect(page).toHaveURL(/\/chats\/c\/[0-9a-f-]+/, { timeout: 20_000 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // 4. Stranger profile page shows Message button and opens/starts 1:1 (C visits D's profile with no prior DM).
+  const ctxC = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pageC = await ctxC.newPage();
+  await setTestSession(pageC, C.email);
+  const check = pageC.waitForResponse((r) => r.url().includes('/rpc/can_message_by_handle'));
+  await pageC.goto(`/p/${D.slug}`);
+  expect(await (await check).json()).toBe(true);
+  const msgBtn = pageC.getByTestId('profile-message');
+  await expect(msgBtn).toBeVisible();
+  await msgBtn.click();
+  await expect(pageC).toHaveURL(/\/chats\/c\/[0-9a-f-]+/, { timeout: 20_000 });
+  await ctxC.close();
+
+  expect(errors).toEqual([]);
+  await ctx.close();
 });

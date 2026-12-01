@@ -219,9 +219,12 @@ blocked them and when. Only you can see who you have blocked.
 **Who can read a chat.** Messages are shown only to the people in that chat, and the database
 checks this for every request, including live updates.
 
-- **Direct messages** are readable by the two people in them. You can start one only with someone
+- **Direct messages** are readable by the two people in them. You can start one with someone
   you share a group, an event (under the same RSVP window as event chats, below) or an active
-  Clarity Partner Agreement with. You can start at most 20 new direct messages in any 24 hours.
+  Clarity Partner Agreement with, through their personal contact code, by entering their exact
+  `@handle` (which shows their name and photo and lets you start a chat even without a prior
+  connection), with the Clarity Pledge admin, or when sharing an eligible canvas or letter.
+  You can start at most 20 new direct messages in any 24 hours across all of these paths.
 - **Group chats** (each group's General channel) are readable by current members of the group.
   A member sees messages from the moment they joined, not earlier ones. Leaving the group ends
   access.
@@ -246,9 +249,11 @@ author's name and the time.
 **Attachments.** You can attach only public points and stories, or your own. Each reader sees the
 item only if they could already see it; otherwise it shows "Not available to you".
 
-**Blocking.** Blocking stops direct messages between you in both directions and removes you from
-each other's search when starting a new chat. The blocked person can tell that their messages are
-refused. Blocking does not hide either of you in a group or event chat you both belong to.
+**Blocking.** Blocking stops direct messages between you in both directions, removes you from
+each other's chat search (including exact `@handle` lookup), hides the Message button on each
+other's profile, and stops personal contact codes between you. The blocked person can tell that
+their messages are refused. Blocking does not hide either of you in a group or event chat you both
+belong to.
 
 **Read status.** Read markers are visible only to you, across your own devices. Other people never
 see whether you have read their messages. We do not send email or notifications about messages.

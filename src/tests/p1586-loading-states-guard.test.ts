@@ -245,9 +245,9 @@ const ALLOWLIST: Record<string, { counts: Partial<Record<Kind, number>>; why: st
     counts: { 'loading-text': 1 },
     why: 'Spec §2 operation: the load-earlier-messages button reads "Loading…" while it works.',
   },
-  'src/app/pages/chat/NewMessageDialog.tsx': {
+  'src/app/pages/chat/new-message-rows.tsx': {
     counts: { 'loading-text': 1, 'animate-pulse': 1 },
-    why: 'Spec §2 operation: search progress in the new-message dialog (a dialog read that already has its READ_DEADLINE): a pulsing bar and "Loading…".',
+    why: 'Spec §2 operation: search progress in the new-message dialog (extracted from NewMessageDialog.tsx in P1751; already has PICKER_TIMEOUT_MS): a pulsing bar and "Loading…".',
   },
   'src/app/pages/clarity-pledgers-page.tsx': {
     counts: { 'loading-text': 1 },

@@ -103,13 +103,50 @@ export async function redeemContactCode(token: string): Promise<RedeemResult> {
   return { ok: true, conversationId: data };
 }
 
-/** Whether the signed-in user may message this person now (an existing 1:1 or a shared connection, no block). */
+/** Whether the signed-in user may message this person via UUID path (existing 1:1, shared connection, or admin; no block). */
 export async function canMessageProfile(profileId: string): Promise<boolean> {
   const { data, error } = await supabase.rpc("can_message_profile", {
     p_other: profileId,
   });
   if (error) throw new Error(`can-message check failed: ${error.message}`);
   return data === true;
+}
+
+/** P1751: whether the signed-in user may message this person by their current exact handle bound to `expectedProfileId`. */
+export async function canMessageByHandle(
+  handle: string,
+  expectedProfileId: string,
+): Promise<boolean> {
+  const trimmed = handle.trim();
+  if (!trimmed || !expectedProfileId) return false;
+  const { data, error } = await supabase.rpc("can_message_by_handle", {
+    p_handle: trimmed,
+    p_expected: expectedProfileId,
+  });
+  if (error)
+    throw new Error(`can-message-by-handle check failed: ${error.message}`);
+  return data === true;
+}
+
+/** P1751: starts (or reopens) a 1:1 with the person whose exact handle matches `handle`, bound to `expectedProfileId`. */
+export async function startDmByHandle(
+  handle: string,
+  expectedProfileId: string,
+): Promise<string> {
+  const trimmed = handle.trim();
+  if (!trimmed || !expectedProfileId) {
+    throw new Error("chat: cannot start a conversation with this person");
+  }
+  const { data, error } = await supabase.rpc("start_dm_by_handle", {
+    p_handle: trimmed,
+    p_expected: expectedProfileId,
+  });
+  if (error || typeof data !== "string") {
+    throw new Error(
+      `chat start_dm_by_handle failed: ${error?.message ?? "no conversation"}`,
+    );
+  }
+  return data;
 }
 
 /** The one person whose handle is exactly what was typed (case-insensitive), or null. */

@@ -1,23 +1,21 @@
 /**
  * @file ChatList.tsx
- * @description P1512: the Home chat list — search with a "+" for a new message, the
+ * @description P1512/P1751: the Home chat list — search with a "+" for a new message, the
  * All / Unread / Partners / Channels tabs, the rows, and the collapsed Archived section.
  *
- * Search looks in three places at once: your own chats by title (here, no request), people you
- * share a group, event or partnership with (searchPeople), and message text (searchMessages).
+ * Search looks across your own chats by title, exact @handle (findProfileByHandle), connected
+ * people + admin (searchPeople), and message text (searchMessages) via ChatListSearch.
  */
 import { ChatListCallMark } from './call/ChatListCallMark';
 import { CallNotifyBanner } from './call/CallNotifyBanner';
-import { listPreview, searchHitHeading } from './chat-preview';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
+import { listPreview } from './chat-preview';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronRight, Plus, QrCode, Search, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { isChatUnread, searchMessages, searchPeople, startDm, type ChatPerson, type ChatSearchHit, type ChatSummary } from '@/app/data/chat-service';
+import { isChatUnread, type ChatSummary } from '@/app/data/chat-service';
 import { ChatRowMenu } from './ChatRowMenu';
+import { ChatListSearch } from './ChatListSearch';
 import { useClarifyChat } from './use-clarify-chat';
 import { useRowLongPress } from './use-row-long-press';
 import { ChannelMark, CountBadge, FOCUS_RING, HOVER, InlineError, ListSkeleton, MirrorMark, PersonMark } from './chat-kit';
@@ -26,22 +24,7 @@ import { useChatNavigate } from './chat-hooks';
 import { NewMessageDialog } from './NewMessageDialog';
 import { ContactCodeSheet } from '@/app/components/chat/contact-code-sheet';
 import { useChat } from './chat-state';
-import {
-  CHAT_TABS,
-  chatErrorText,
-  chatPath,
-  chatTitle,
-  INVITE_PARTNER_PATH,
-  listTime,
-  mirrorRole,
-  searchChats,
-  splitChats,
-  unreadChatCount,
-  type ChatTab,
-} from './chat-view-model';
-
-const SEARCH_DEBOUNCE_MS = 250;
-const SEARCH_MIN_CHARS = 2;
+import { CHAT_TABS, chatPath, chatTitle, listTime, mirrorRole, splitChats, unreadChatCount, type ChatTab } from './chat-view-model';
 
 /** The open chat: a light tint and a blue edge (never a blue fill, which hid the avatar and hurt contrast). */
 const SELECTED_ROW = 'bg-blue-50 shadow-[inset_3px_0_0_0_#2563eb]';
@@ -123,168 +106,6 @@ function ChatRow({ chat, active, viewerId, onOpen, onClarify }: { chat: ChatSumm
 }
 
 // ---------------------------------------------------------------------------
-// Search results
-// ---------------------------------------------------------------------------
-const SECTION = 'px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground';
-
-interface RemoteResults {
-  status: 'idle' | 'loading' | 'ready';
-  people: ChatPerson[];
-  messages: ChatSearchHit[];
-  /** Either request failed: say so rather than show a half-empty list as if it were complete. */
-  failed: boolean;
-}
-
-/**
- * `revision` bumps when a message was edited or deleted (or the chat re-synced): the same search is
- * read again, quietly, so a hit never keeps showing words that are gone.
- */
-function useRemoteSearch(query: string, revision: number): RemoteResults {
-  const [state, setState] = useState<RemoteResults>({ status: 'idle', people: [], messages: [], failed: false });
-  const searched = useRef('');
-  useEffect(() => {
-    if (query.length < SEARCH_MIN_CHARS) {
-      searched.current = '';
-      setState({ status: 'idle', people: [], messages: [], failed: false });
-      return;
-    }
-    let live = true;
-    const same = searched.current === query;
-    searched.current = query;
-    if (!same) setState((s) => ({ ...s, status: 'loading' }));
-    const timer = setTimeout(() => {
-      Promise.allSettled([searchPeople(query), searchMessages(query)]).then(([people, messages]) => {
-        if (!live) return;
-        setState({
-          status: 'ready',
-          people: people.status === 'fulfilled' ? people.value : [],
-          messages: messages.status === 'fulfilled' ? messages.value : [],
-          failed: people.status === 'rejected' || messages.status === 'rejected',
-        });
-      });
-    }, same ? 0 : SEARCH_DEBOUNCE_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [query, revision]);
-  return state;
-}
-
-function SearchResults({ query, chats, onOpen }: { query: string; chats: ChatSummary[]; onOpen: (c: ChatSummary, messageId?: string) => void }) {
-  const go = useChatNavigate();
-  const { refresh, revision } = useChat();
-  const remote = useRemoteSearch(query, revision);
-  const [starting, setStarting] = useState<string | null>(null);
-  const matches = useMemo(() => searchChats(chats, query), [chats, query]);
-  const byId = useMemo(() => new Map(chats.map((c) => [c.conversationId, c])), [chats]);
-
-  const message = async (person: ChatPerson) => {
-    setStarting(person.id);
-    try {
-      const id = await startDm(person.id);
-      await refresh();
-      go(chatPath(id));
-    } catch (e) {
-      toast.error(chatErrorText(e, 'Could not start this chat.'));
-    } finally {
-      setStarting(null);
-    }
-  };
-
-  const nothing = remote.status === 'ready' && !remote.failed && matches.length === 0 && remote.people.length === 0 && remote.messages.length === 0;
-
-  return (
-    <div data-testid="search-results">
-      {matches.length > 0 && (
-        <>
-          <h2 className={SECTION}>Chats</h2>
-          <ul aria-label="Chat results">
-            {matches.map((c) => (
-              <li key={c.conversationId}>
-                <button type="button" onClick={() => onOpen(c)} className={cn('flex min-h-14 w-full items-center gap-3 px-3 text-left', HOVER, FOCUS_RING)}>
-                  <span className="shrink-0 [&>*]:!h-8 [&>*]:!w-8">
-                    <MiniMark chat={c} />
-                  </span>
-                  <span className="min-w-0 truncate text-[15px] text-foreground">{chatTitle(c)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {remote.people.length > 0 && (
-        <>
-          <h2 className={SECTION}>People</h2>
-          <ul aria-label="People results">
-            {remote.people.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 px-3">
-                <PersonMark person={p} size="sm" />
-                <div className="min-w-0 flex-1 py-2">
-                  <p className="truncate text-[15px] text-foreground">{p.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{p.shared}</p>
-                </div>
-                <Button variant="outline" className="min-h-10 shrink-0" disabled={starting === p.id} onClick={() => void message(p)} aria-label={`Message ${p.name}`}>
-                  Message
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {remote.messages.length > 0 && (
-        <>
-          <h2 className={SECTION}>Messages</h2>
-          <ul aria-label="Message results">
-            {remote.messages.map((hit) => {
-              const chat = byId.get(hit.conversationId);
-              if (!chat) return null;
-              return (
-                <li key={hit.messageId}>
-                  <button type="button" onClick={() => onOpen(chat, hit.messageId)} className={cn('block min-h-14 w-full px-3 py-2 text-left', HOVER, FOCUS_RING)}>
-                    <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
-                        {searchHitHeading(hit, chatTitle(chat))}
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{listTime(hit.createdAt)}</span>
-                    </span>
-                    <span className="line-clamp-2 break-words text-sm text-muted-foreground">{hit.body}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-      {remote.status === 'loading' && (
-        <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
-          Searching…
-        </p>
-      )}
-      {remote.failed && (
-        <p role="alert" className="px-3 py-3 text-sm text-muted-foreground">
-          Search could not finish. Check your connection and try again.
-        </p>
-      )}
-      {nothing && (
-        <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" data-testid="search-empty">
-          <p className="text-sm text-muted-foreground">No one and nothing matches “{query}”.</p>
-          <Button asChild variant="outline" className="min-h-10">
-            <Link to={INVITE_PARTNER_PATH}>Invite a Clarity Partner</Link>
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MiniMark({ chat }: { chat: ChatSummary }) {
-  if (chat.kind === 'mirror') return <MirrorMark size="sm" />;
-  if (chat.kind === 'dm') return <PersonMark person={chat.other ?? { name: 'Deleted user', deleted: true }} size="sm" />;
-  return <ChannelMark kind={chat.kind} size="sm" />;
-}
-
-// ---------------------------------------------------------------------------
 // The list
 // ---------------------------------------------------------------------------
 export function ChatList({ activeId }: { activeId: string | null }) {
@@ -324,7 +145,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search"
+              placeholder="Search @handle"
               aria-label="Search chats and people"
               className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
             />
@@ -389,7 +210,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {q ? (
-          <SearchResults query={q} chats={chats} onOpen={open} />
+          <ChatListSearch query={q} chats={chats} onOpen={open} onClearSearch={() => setQuery('')} />
         ) : chat.status === 'loading' ? (
           <ListSkeleton />
         ) : chat.status === 'error' ? (
@@ -408,7 +229,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
             )}
             {tab === 'inbox' && !hasOtherChat && (
               <p className="px-6 py-4 text-center text-sm text-muted-foreground" data-testid="no-dm-hint">
-                Message someone from your groups or events
+                Message someone from your groups or events, or search an exact @handle
               </p>
             )}
             {split.archived.length > 0 && (

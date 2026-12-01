@@ -148,15 +148,164 @@ test('an agent account has no code and cannot be reached by one', async () => {
   }
 });
 
-test('exact handle finds a profile; Message only where a 1:1 is allowed; blocked people are not found', async () => {
-  const found = await ok<Array<{ id: string; can_message: boolean }>>(sB.client.rpc('find_profile_by_handle', { p_handle: A.slug.toUpperCase() }), 'B finds A by handle');
+test('exact handle finds a profile; legacy can_message_profile stays UUID-scoped; blocked people are not found', async () => {
+  const found = await ok<Array<{ id: string; can_message: boolean }>>(sB.client.rpc('find_profile_by_handle', { p_handle: `@${A.slug.toUpperCase()}` }), 'B finds A by @handle');
   expect(found[0]?.id).toBe(A.user.id);
   expect(found[0]?.can_message).toBe(true); // B has a 1:1 with A
   const none = await ok<Array<{ id: string; can_message: boolean }>>(sE.client.rpc('find_profile_by_handle', { p_handle: A.slug }), 'E finds A');
-  expect(none[0]?.can_message).toBe(false); // no 1:1, no shared connection
-  expect(await ok<boolean>(sE.client.rpc('can_message_profile', { p_other: A.user.id }), 'E can message A')).toBe(false);
+  expect(none[0]?.can_message).toBe(false); // P1751 client-safe: legacy can_message stays UUID-path eligibility
+  expect(await ok<boolean>(sE.client.rpc('can_message_profile', { p_other: A.user.id }), 'legacy can_message_profile on stranger')).toBe(false);
+  expect(await ok<boolean>(sE.client.rpc('can_message_by_handle', { p_handle: A.slug, p_expected: A.user.id }), 'E can_message_by_handle A')).toBe(true);
+  expect(await ok<boolean>(sE.client.rpc('can_message_by_handle', { p_handle: A.slug, p_expected: B.user.id }), 'mismatched expected UUID')).toBe(false);
   expect(await ok<unknown[]>(sB.client.rpc('find_profile_by_handle', { p_handle: A.slug.slice(0, -2) }), 'partial handle')).toHaveLength(0);
   await ok(sA.client.rpc('block_user', { p_other: E.user.id }), 'A blocks E');
   expect(await ok<unknown[]>(sE.client.rpc('find_profile_by_handle', { p_handle: A.slug }), 'E finds A after block')).toHaveLength(0);
+  expect(await ok<boolean>(sE.client.rpc('can_message_by_handle', { p_handle: A.slug, p_expected: A.user.id }), 'blocked can_message_by_handle')).toBe(false);
   await ok(sA.client.rpc('unblock_user', { p_other: E.user.id }), 'A unblocks E');
+});
+
+test('P1751: start_dm_by_handle starts a 1:1 with a stranger, binds UUID, enforces blocks/agents/self, and keeps start_dm UUID-scoped', async () => {
+  const G = await mk('G');
+  const H = await mk('H');
+  const sG = await signIn(G);
+  const sH = await signIn(H);
+
+  // Control: start_dm(stranger UUID) still fails closed.
+  await refused(sG.client.rpc('start_dm', { p_other: H.user.id }), 'G start_dm(H uuid) refused');
+
+  // Uniform refusal across unknown handle, mismatched expected UUID, and blocked target.
+  const unknownErr = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: `no-such-${RUN}`, p_expected: H.user.id }), 'unknown handle');
+  const mismatchErr = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: H.slug, p_expected: A.user.id }), 'mismatched UUID');
+  expect(mismatchErr.message).toBe(unknownErr.message);
+
+  // Self refusal carries its own code/message.
+  const selfErr = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: G.slug, p_expected: G.user.id }), 'self handle');
+  expect(selfErr.message).toContain('chat: choose another person');
+
+  // Block symmetry (both directions) yields the same refusal as unknown handle.
+  await ok(sH.client.rpc('block_user', { p_other: G.user.id }), 'H blocks G');
+  const blockedErr = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: `@${H.slug}`, p_expected: H.user.id }), 'G blocked by H');
+  expect(blockedErr.message).toBe(unknownErr.message);
+  await ok(sH.client.rpc('unblock_user', { p_other: G.user.id }), 'H unblocks G');
+
+  await ok(sG.client.rpc('block_user', { p_other: H.user.id }), 'G blocks H');
+  const blockerErr = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: H.slug, p_expected: H.user.id }), 'G blocked H');
+  expect(blockerErr.message).toBe(unknownErr.message);
+  await ok(sG.client.rpc('unblock_user', { p_other: H.user.id }), 'G unblocks H');
+
+  // Happy path: @handle with whitespace + uppercase starts DM and writes created_by = G.
+  const dmId = await ok<string>(sG.client.rpc('start_dm_by_handle', { p_handle: `  @${H.slug.toUpperCase()}  `, p_expected: H.user.id }), 'G starts DM with H by handle');
+  expect(await ok<string>(sG.client.rpc('start_dm_by_handle', { p_handle: H.slug, p_expected: H.user.id }), 'reopen same DM')).toBe(dmId);
+  const { data: row } = await supabaseAdmin.from('chat_conversations').select('created_by').eq('id', dmId).single();
+  expect(row?.created_by).toBe(G.user.id);
+  expect(await myChatIds(sG.client)).toContain(dmId);
+  expect(await myChatIds(sH.client)).toContain(dmId);
+
+  // Blocking after DM exists still refuses reopen via start_dm_by_handle.
+  await ok(sH.client.rpc('block_user', { p_other: G.user.id }), 'H blocks G after DM');
+  const reopenBlocked = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: H.slug, p_expected: H.user.id }), 'blocked reopen by handle');
+  expect(reopenBlocked.message).toBe(unknownErr.message);
+  await ok(sH.client.rpc('unblock_user', { p_other: G.user.id }), 'H unblocks G after DM');
+
+  // Agent exclusion: once H becomes an agent, even the existing DM cannot be reopened and H disappears from discovery.
+  const { error: agErr } = await supabaseAdmin.from('agent_accounts').insert({ profile_id: H.user.id, subject_key: `p1751-ag-${RUN}`, operator_name: 'P1751 test' });
+  expect(agErr).toBeNull();
+  expect(await ok<unknown[]>(sG.client.rpc('find_profile_by_handle', { p_handle: H.slug }), 'agent hidden from find_profile_by_handle')).toHaveLength(0);
+  expect(await ok<boolean>(sG.client.rpc('can_message_by_handle', { p_handle: H.slug, p_expected: H.user.id }), 'agent can_message_by_handle false')).toBe(false);
+  expect(await ok<boolean>(sG.client.rpc('can_message_profile', { p_other: H.user.id }), 'agent can_message_profile false even with existing DM')).toBe(false);
+  const agHandleErr = await refused(sG.client.rpc('start_dm_by_handle', { p_handle: H.slug, p_expected: H.user.id }), 'start_dm_by_handle agent target');
+  expect(agHandleErr.message).toBe(unknownErr.message);
+  await refused(sG.client.rpc('start_dm', { p_other: H.user.id }), 'start_dm agent target even with existing DM');
+  await refused(sH.client.rpc('start_dm_by_handle', { p_handle: G.slug, p_expected: G.user.id }), 'agent caller start_dm_by_handle');
+  await refused(sH.client.rpc('start_dm', { p_other: G.user.id }), 'agent caller start_dm');
+});
+
+test('P1751: admin is findable in search_chat_people with Clarity Pledge label, priority 1 beats 4, and blocks win', async () => {
+  const { data: adminRow } = await supabaseAdmin.from('profiles').select('id, name, slug').eq('is_admin', true).maybeSingle();
+  if (!adminRow) return; // test DB has no seeded admin row
+
+  const U = await mk('Adm');
+  const sU = await signIn(U);
+  const namePrefix = adminRow.name.split(/\s+/)[0]!;
+
+  try {
+    const found = await ok<Array<{ profile_id: string; shared: string }>>(
+      sU.client.rpc('search_chat_people', { p_query: namePrefix }),
+      'U searches admin by name',
+    );
+    const hit = found.find((r) => r.profile_id === adminRow.id);
+    expect(hit).toBeTruthy();
+    expect(hit?.shared).toBe('Clarity Pledge');
+
+    // start_dm(admin) succeeds without a prior shared group/event/partnership.
+    const adminDm = await ok<string>(sU.client.rpc('start_dm', { p_other: adminRow.id }), 'U starts DM with admin');
+    expect(adminDm).toMatch(/^[0-9a-f-]+$/);
+
+    // Active Clarity Partner beats priority 4 ('Clarity Pledge').
+    const { data: ag, error: agErr } = await supabaseAdmin
+      .from('clarity_agreements')
+      .insert({
+        creator_profile_id: U.user.id,
+        partner_profile_id: adminRow.id,
+        partner_email: `p1751-admin-partner-${RUN}@test.invalid`,
+        terms_text: 'p1751 admin priority fixture',
+        visibility: 'private',
+        status: 'active',
+        invitation_token: `p1751-${RUN}`,
+        invitation_expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+      })
+      .select('id')
+      .single();
+    expect(agErr).toBeNull();
+    try {
+      const asPartner = await ok<Array<{ profile_id: string; shared: string }>>(
+        sU.client.rpc('search_chat_people', { p_query: namePrefix }),
+        'U searches admin while partner',
+      );
+      expect(asPartner.find((r) => r.profile_id === adminRow.id)?.shared).toBe('Clarity Partner');
+    } finally {
+      if (ag?.id) await supabaseAdmin.from('clarity_agreements').delete().eq('id', ag.id);
+    }
+
+    // Blocking hides the admin and refuses both start_dm and start_dm_by_handle.
+    await ok(sU.client.rpc('block_user', { p_other: adminRow.id }), 'U blocks admin');
+    const hidden = await ok<Array<{ profile_id: string }>>(sU.client.rpc('search_chat_people', { p_query: namePrefix }), 'blocked admin hidden');
+    expect(hidden.some((r) => r.profile_id === adminRow.id)).toBe(false);
+    await refused(sU.client.rpc('start_dm', { p_other: adminRow.id }), 'blocked start_dm admin');
+    await refused(sU.client.rpc('start_dm_by_handle', { p_handle: adminRow.slug, p_expected: adminRow.id }), 'blocked start_dm_by_handle admin');
+    await ok(sU.client.rpc('unblock_user', { p_other: adminRow.id }), 'U unblocks admin');
+  } finally {
+    await supabaseAdmin.from('chat_blocks').delete().or(`blocker_id.eq.${U.user.id},blocked_id.eq.${U.user.id}`);
+  }
+});
+
+test('P1751: shared 20/24h cap applies across start_dm_by_handle and ACLs block anon and internal helpers', async () => {
+  const Cap = await mk('Cap');
+  const sCap = await signIn(Cap);
+  const T1 = await mk('CapT1');
+  const T2 = await mk('CapT2');
+
+  // 1st real DM via start_dm_by_handle, then 19 filler DMs created_by Cap (dm_user_b NULL per chat_conversations_shape) -> 20 total.
+  const firstDm = await ok<string>(sCap.client.rpc('start_dm_by_handle', { p_handle: T1.slug, p_expected: T1.user.id }), 'Cap starts 1st DM by handle');
+  const filler = Array.from({ length: 19 }, () => ({ kind: 'dm', dm_user_a: Cap.user.id, dm_user_b: null, created_by: Cap.user.id }));
+  const { data: inserted, error: fillErr } = await supabaseAdmin.from('chat_conversations').insert(filler).select('id');
+  expect(fillErr).toBeNull();
+  try {
+    // 21st new DM via start_dm_by_handle trips the shared 20/24h cap (54000).
+    const capErr = await refused(sCap.client.rpc('start_dm_by_handle', { p_handle: T2.slug, p_expected: T2.user.id }), '21st DM by handle refused');
+    expect(capErr.message).toContain('too many new conversations today');
+    // Reopening an existing DM succeeds past the cap.
+    expect(await ok<string>(sCap.client.rpc('start_dm_by_handle', { p_handle: T1.slug, p_expected: T1.user.id }), 'reopen T1 past cap')).toBe(firstDm);
+  } finally {
+    const fIds = (inserted ?? []).map((r) => r.id);
+    if (fIds.length) await supabaseAdmin.from('chat_conversations').delete().in('id', fIds);
+  }
+
+  // ACLs: anon refused on all new RPCs; authenticated refused on internal helpers.
+  const anon = anonClient();
+  await refused(anon.rpc('start_dm_by_handle', { p_handle: T2.slug, p_expected: T2.user.id }), 'anon start_dm_by_handle');
+  await refused(anon.rpc('can_message_by_handle', { p_handle: T2.slug, p_expected: T2.user.id }), 'anon can_message_by_handle');
+  await refused(anon.rpc('find_profile_by_handle', { p_handle: T2.slug }), 'anon find_profile_by_handle');
+  await refused(sCap.client.rpc('_normalize_chat_handle', { p_input: T2.slug }), 'authenticated cannot call _normalize_chat_handle');
+  await refused(sCap.client.rpc('_chat_dm_for_share', { p_from: Cap.user.id, p_to: T2.user.id }), 'authenticated cannot call _chat_dm_for_share');
 });
