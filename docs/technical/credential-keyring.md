@@ -59,6 +59,7 @@ plaintext copy, and neither proceeds with an empty value.
 | `./scripts/keyring.sh verify` | **is the gate still real?** — see below | no |
 | `./scripts/keyring.sh enroll [KEY...]` | copy key(s) from `.env.local` into the keychain | no |
 | `./scripts/keyring.sh withdraw KEY` | remove one key from the keychain | no |
+| `./scripts/keyring.sh hud-build` | build/refresh the cached macOS advisory Context HUD (P1754) | no |
 | `./scripts/keyring-selftest.sh` | 19 non-interactive checks | no |
 | `./scripts/keyring-gate-proof.sh [KEY]` | interactive Allow/Allow/Deny proof | **yes, 3** |
 
@@ -81,10 +82,9 @@ through or block real work.
 
 So every read announces itself **before** the dialog appears:
 
-- a macOS notification naming the key, the reason, the session id and the branch;
-- the same line on stderr, in whichever session asked;
+- a persistent, non-activating macOS advisory Context HUD (`~/.cache/cp-keyring/hud`, built via `./scripts/keyring.sh hud-build`), serialized across cooperating callers via `~/.cache/cp-keyring/prompt.lock`, falling back to a macOS notification if unbuilt/stale/headless;
+- the same attribution on stderr, in whichever session asked (with harness, model, session title, repo/branch, sanitized caller, and ancestry);
 - a durable record in `.private/logs/keyring-requests.log`.
-
 ```bash
 ./scripts/keyring.sh requests        # who asked for what, and why — newest last
 ./scripts/keyring.sh requests 50
