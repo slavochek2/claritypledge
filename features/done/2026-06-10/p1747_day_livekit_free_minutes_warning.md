@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 368
 workstream: infrastructure
 created_date: '2026-11-30'
 tags: [day, monitoring, livekit, quota]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
@@ -18,6 +17,7 @@ related:
   - p1578
 spec_review_hash: 98a9ad638ca61f86c4cee94d60ed5d44faa971ca9e1c629002ba571a4099ec7c
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-01
 ---
 
 # P1747: `/day` warns before the call service's free monthly minutes run out
