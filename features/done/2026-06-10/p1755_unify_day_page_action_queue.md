@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 374
 workstream: kanban
 created_date: '2026-12-01'
 tags: [day-page, daily-report, issues, checklist, decision-queue]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: gemini
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: 1819369ee0539fe0c3c4204d6268e868768c9038ba3f573a0e92a02553a5baf3
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-01
 ---
 
 # P1755: Elevate all failing health checks into first-class decision cards on the Day page
