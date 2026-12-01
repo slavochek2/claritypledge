@@ -140,17 +140,36 @@ def main(path, limit):
     if limit <= 0:
         print("No credential requests requested (limit=%d)." % limit)
         return 0
-    if not os.path.isfile(path):
+    import stat as _stat
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
         print("No credential requests recorded yet.")
         return 0
-    with open(path) as fh:
-        lines = [l for l in fh if l.strip()][-limit:]
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode):
+            print("No credential requests recorded yet.")
+            return 0
+        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as fh:
+            fd = None
+            lines = [l for l in fh if l.strip()][-limit:]
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
     for out_line in format_requests(lines):
         print(out_line)
     return 0
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.stderr.write("usage: keyring-requests.py <log-path> [limit]\n")
+        sys.exit(2)
     lim = 10
     if len(sys.argv) > 2:
         try:

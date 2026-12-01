@@ -242,7 +242,7 @@ DEFAULT_CACHE_DIR = os.path.join(_account_home(), ".cache", "cp-keyring")
 DEFAULT_SWIFTC = "/usr/bin/swiftc"
 DEFAULT_PS = "/bin/ps"
 DEFAULT_OSASCRIPT = "/usr/bin/osascript"
-
+DEFAULT_GIT = "/usr/bin/git"
 ATTRIBUTION_BUDGET_SECS = 1.5
 LOCK_TIMEOUT_SECS = 120.0
 HUD_READY_TIMEOUT_SECS = 1.0
@@ -261,7 +261,8 @@ _SCRIPT_FILE_RE = re.compile(
     r"^[A-Za-z0-9._-]+\.(?:mjs|cjs|js|ts|mts|py|sh|zsh|bash|rb|pl|swift)$"
 )
 _INLINE_CODE_FLAGS = frozenset({"-c", "-e", "--eval", "-lc", "-p", "--print"})
-_INLINE_SHORT_CLUSTER_RE = re.compile(r"^-[A-Za-z]*[ce][A-Za-z]*$")
+_INLINE_SHORT_CLUSTER_RE = re.compile(r"^-[A-Za-z]{1,4}$")
+_DURATION_RE = re.compile(r"^\d+(?:\.\d+)?[smhd]?$")
 _ALLOWLISTED_FLAGS = frozenset({
     "--unread", "--latest", "--body", "--mark-read", "--dry-run", "--check",
     "--verify", "--status", "--list", "--all", "--force", "--verbose",
@@ -277,8 +278,8 @@ _WRAPPER_VALUE_FLAGS = {
     "timeout": frozenset({"-k", "-s", "--kill-after", "--signal"}),
 }
 _SAFE_CHILD_ENV_KEYS = (
-    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE",
-    "TMPDIR", "DISPLAY", "__CF_USER_TEXT_ENCODING", "XPC_FLAGS", "XPC_SERVICE_NAME",
+    "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE",
+    "DISPLAY", "__CF_USER_TEXT_ENCODING", "XPC_FLAGS", "XPC_SERVICE_NAME",
 )
 _HUD_PAYLOAD_FIELDS = (
     "key", "is_approval", "title", "harness", "model", "session", "reason",
@@ -288,16 +289,18 @@ _HUD_PAYLOAD_FIELDS = (
 
 
 def _minimal_child_env():
-    """Build a minimal non-secret environment for HUD / osascript children so
-    credentials previously exported into the caller's shell never reach them."""
-    out = {}
+    """Build a minimal non-secret environment for HUD, osascript, ps, git, and
+    swiftc children. Hardcodes PATH and OS account HOME so caller-controlled
+    PATH/HOME/TMPDIR and previously unlocked credentials never reach children."""
+    out = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": _account_home(),
+    }
     for k in _SAFE_CHILD_ENV_KEYS:
         val = os.environ.get(k)
         if val is not None:
             out[k] = val
-    out.setdefault("PATH", "/usr/bin:/bin")
     return out
-
 
 def _clean(text, limit=200):
     """One log line per request, always. Strip ASCII/C1 control characters,
@@ -329,6 +332,7 @@ def _run_bounded(cmd, deadline, cap=0.8):
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            env=_minimal_child_env(),
             timeout=timeout,
             close_fds=True,
         )
@@ -374,13 +378,7 @@ def _safe_read_file(path, allowed_root, max_bytes, *, strict_limit=False,
         elif os.path.commonpath([real_root, norm_exp]) == real_root and norm_exp != real_root:
             rel = os.path.relpath(norm_exp, real_root)
         else:
-            # Handle symlinked parent above allowed_root (e.g. symlinked $HOME)
-            # where `expanded` used the unresolved home path: resolve parent up to
-            # root via real_path relative to real_root, but STILL reject if the
-            # original leaf itself is a symlink.
-            if os.path.islink(norm_exp):
-                return None
-            rel = os.path.relpath(real_path, real_root)
+            return None
         parts = [p for p in rel.split(os.sep) if p not in ("", ".")]
         if not parts or any(p == ".." for p in parts):
             return None
@@ -489,10 +487,13 @@ def _unwrap_command_tokens(tokens):
                 idx += 1
                 continue
             break
-        if base == "timeout" and idx < n:
-            # timeout takes a mandatory duration positional argument before CMD
+        if base == "timeout" and idx < n and _DURATION_RE.match(tokens[idx]):
+            # timeout takes a duration positional argument before CMD
             idx += 1
     return idx
+
+
+_APP_BUNDLE_HEAD_RE = re.compile(r"^/[^\n]*?\.app/Contents/MacOS/([^/\s]+)(?:\s|$)")
 
 
 def _exe_label(args_str):
@@ -505,6 +506,16 @@ def _exe_label(args_str):
         return "Paseo Daemon"
     if s == "Paseo Supervisor" or s.startswith("Paseo Supervisor "):
         return "Paseo Supervisor"
+    # Match macOS .app bundle ONLY at start of command (preserving spaces in
+    # app bundle path while capturing only the executable basename, never args).
+    m_app = _APP_BUNDLE_HEAD_RE.match(s)
+    if m_app:
+        base = m_app.group(1)
+        if base.lower() == "ghostty":
+            return "Ghostty"
+        if base.lower().startswith("python"):
+            return "python"
+        return base
     try:
         tokens = shlex.split(s)
     except ValueError:
@@ -541,8 +552,7 @@ def _exe_label(args_str):
 def _is_inline_code_flag(tok):
     if tok in _INLINE_CODE_FLAGS or tok.startswith("--eval="):
         return True
-    return bool(_INLINE_SHORT_CLUSTER_RE.match(tok))
-
+    return bool(_INLINE_SHORT_CLUSTER_RE.match(tok)) and ("c" in tok or "e" in tok)
 
 def _sanitize_caller(args_str):
     """Sanitized operation label: executable basename + script filename +
@@ -638,26 +648,26 @@ def _paseo_metadata(agent_id, home, deadline):
     agents_root = os.path.join(home, ".paseo", "agents")
     if not os.path.isdir(agents_root) or os.path.islink(agents_root):
         return {}
+    candidates = []
     try:
-        workspaces = os.listdir(agents_root)
+        with os.scandir(agents_root) as it:
+            for entry in it:
+                if time.monotonic() >= deadline:
+                    break
+                ws = entry.name
+                if not ws or ws in (".", "..") or "/" in ws:
+                    continue
+                if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                    continue
+                cand = os.path.join(entry.path, agent_id + ".json")
+                try:
+                    st = os.lstat(cand)
+                    if stat.S_ISREG(st.st_mode):
+                        candidates.append((st.st_mtime, cand))
+                except OSError:
+                    continue
     except OSError:
         return {}
-    candidates = []
-    for ws in workspaces:
-        if time.monotonic() >= deadline:
-            break
-        if not ws or ws in (".", "..") or "/" in ws:
-            continue
-        ws_dir = os.path.join(agents_root, ws)
-        if os.path.islink(ws_dir) or not os.path.isdir(ws_dir):
-            continue
-        cand = os.path.join(ws_dir, agent_id + ".json")
-        try:
-            st = os.lstat(cand)
-            if stat.S_ISREG(st.st_mode):
-                candidates.append((st.st_mtime, cand))
-        except OSError:
-            continue
     candidates.sort(key=lambda item: item[0], reverse=True)
     for _, cand in candidates[:3]:
         raw = _safe_read_file(
@@ -734,26 +744,26 @@ def _claude_metadata(session_id, home, deadline):
     projects_root = os.path.join(home, ".claude", "projects")
     if not os.path.isdir(projects_root) or os.path.islink(projects_root):
         return {}
+    candidates = []
     try:
-        dirs = os.listdir(projects_root)
+        with os.scandir(projects_root) as it:
+            for entry in it:
+                if time.monotonic() >= deadline:
+                    break
+                d = entry.name
+                if not d or d in (".", "..") or "/" in d:
+                    continue
+                if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                    continue
+                cand = os.path.join(entry.path, session_id + ".jsonl")
+                try:
+                    st = os.lstat(cand)
+                    if stat.S_ISREG(st.st_mode):
+                        candidates.append((st.st_mtime, cand))
+                except OSError:
+                    continue
     except OSError:
         return {}
-    candidates = []
-    for d in dirs:
-        if time.monotonic() >= deadline:
-            break
-        if not d or d in (".", "..") or "/" in d:
-            continue
-        pdir = os.path.join(projects_root, d)
-        if os.path.islink(pdir) or not os.path.isdir(pdir):
-            continue
-        cand = os.path.join(pdir, session_id + ".jsonl")
-        try:
-            st = os.lstat(cand)
-            if stat.S_ISREG(st.st_mode):
-                candidates.append((st.st_mtime, cand))
-        except OSError:
-            continue
     candidates.sort(key=lambda item: item[0], reverse=True)
     for _, cand in candidates[:1]:
         raw = _safe_read_file(
@@ -826,7 +836,7 @@ def _infer_harness_from_ancestry(chain, agent_tty, env):
 def _repo_and_log_info(cwd, deadline):
     """Fetch branch, repo name, worktree slot, and request-log path in one git call."""
     out = _run_bounded(
-        ["git", "rev-parse", "--abbrev-ref", "HEAD",
+        [DEFAULT_GIT, "rev-parse", "--abbrev-ref", "HEAD",
          "--path-format=absolute", "--git-common-dir"],
         deadline,
         cap=0.5,
@@ -979,8 +989,10 @@ def _log_path():
     common directory so it is the same file from a worktree or the main repo."""
     try:
         common = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            [DEFAULT_GIT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1.0,
+            env=_minimal_child_env(),
             close_fds=True,
         ).stdout.decode().strip()
         if common:
@@ -1312,17 +1324,16 @@ def _hud_binary_ready(cache_dir, source_path=HUD_SOURCE_PATH, bin_override=None)
         hst = os.fstat(hfd)
         if not stat.S_ISREG(hst.st_mode) or hst.st_uid != os.getuid() or (hst.st_mode & 0o022) != 0:
             return None, "bad_hash_file"
-        stored = os.read(hfd, 256).decode("ascii", "replace").strip()
+        stored = _read_fd_exact(hfd, 256).decode("ascii", "replace").strip()
     except OSError:
         return None, "bad_hash_file"
     finally:
         os.close(hfd)
 
-    if ":" in stored:
-        stored_src, stored_bin = stored.split(":", 1)
-        if stored_src != expected_src_hash or stored_bin != actual_bin_hash:
-            return None, "stale_hash"
-    elif stored != expected_src_hash:
+    if ":" not in stored:
+        return None, "stale_hash"
+    stored_src, stored_bin = stored.split(":", 1)
+    if stored_src != expected_src_hash or stored_bin != actual_bin_hash:
         return None, "stale_hash"
     return bin_path, "ok"
 
@@ -1365,41 +1376,104 @@ def _stop_hud(proc):
             pass
 
 
-def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
-               ready_timeout=HUD_READY_TIMEOUT_SECS, bin_override=None):
-    """Spawn pre-built HUD with close_fds=True and wait ≤1s for READY\\n.
-    Returns the live Popen on success, or None after printing a stderr hint."""
-    bin_path, status = _hud_binary_ready(
-        cache_dir, source_path=source_path, bin_override=bin_override
-    )
-    if status != "ok" or not bin_path:
-        try:
-            sys.stderr.write(
-                "keyring: context HUD unavailable (%s) — run ./scripts/keyring.sh hud-build\n"
-                % status
-            )
-            sys.stderr.flush()
-        except Exception:
-            pass
-        return None
+def _acquire_build_lock_shared(cache_dir):
+    """Try a non-blocking shared flock on hud.build.lock so _start_hud never
+    races a concurrent hud-build swap. Returns fd or None (fail-open fallback)."""
+    verified_dir = _ensure_cache_dir(cache_dir)
+    if not verified_dir:
+        return None, "unsafe_cache_dir"
+    build_lock_path = os.path.join(verified_dir, "hud.build.lock")
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
     try:
-        proc = subprocess.Popen(
-            [bin_path],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env=_minimal_child_env(),
-            close_fds=True,
+        fd = os.open(
+            build_lock_path,
+            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | o_cloexec,
+            0o600,
         )
     except OSError:
+        return None, "ok"
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            os.close(fd)
+            return None, "ok"
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return fd, "ok"
+    except BlockingIOError:
+        os.close(fd)
+        return None, "build_in_progress"
+    except OSError:
         try:
-            sys.stderr.write(
-                "keyring: context HUD failed to launch — run ./scripts/keyring.sh hud-build\n"
-            )
-            sys.stderr.flush()
-        except Exception:
+            os.close(fd)
+        except OSError:
             pass
-        return None
+        return None, "ok"
+
+
+def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
+               ready_timeout=HUD_READY_TIMEOUT_SECS, bin_override=None, lock_fd=None):
+    """Spawn pre-built HUD with close_fds=True and wait ≤1s for READY\\n.
+    Records HUD PID into `lock_fd` immediately after Popen so a SIGKILL during
+    startup still lets a queued successor wait for the dying HUD."""
+    shared_fd = None
+    if bin_override is None:
+        shared_fd, lock_st = _acquire_build_lock_shared(cache_dir)
+        if lock_st != "ok":
+            try:
+                sys.stderr.write(
+                    "keyring: context HUD unavailable (%s) — run ./scripts/keyring.sh hud-build\n"
+                    % lock_st
+                )
+                sys.stderr.flush()
+            except Exception:
+                pass
+            return None
+    proc = None
+    try:
+        bin_path, status = _hud_binary_ready(
+            cache_dir, source_path=source_path, bin_override=bin_override
+        )
+        if status != "ok" or not bin_path:
+            try:
+                sys.stderr.write(
+                    "keyring: context HUD unavailable (%s) — run ./scripts/keyring.sh hud-build\n"
+                    % status
+                )
+                sys.stderr.flush()
+            except Exception:
+                pass
+            return None
+        try:
+            proc = subprocess.Popen(
+                [bin_path],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=_minimal_child_env(),
+                close_fds=True,
+            )
+        except OSError:
+            try:
+                sys.stderr.write(
+                    "keyring: context HUD failed to launch — run ./scripts/keyring.sh hud-build\n"
+                )
+                sys.stderr.flush()
+            except Exception:
+                pass
+            return None
+        # Record HUD PID immediately so even a SIGKILL before READY leaves a
+        # handoff PID for any queued successor.
+        _write_lock_hud_pid(lock_fd, proc.pid)
+    finally:
+        if shared_fd is not None:
+            try:
+                fcntl.flock(shared_fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                os.close(shared_fd)
+            except OSError:
+                pass
 
     try:
         proc.stdin.write(_hud_payload_json(ctx))
@@ -1426,6 +1500,7 @@ def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
         pass
 
     _stop_hud(proc)
+    _clear_lock_hud_pid(lock_fd)
     try:
         sys.stderr.write(
             "keyring: context HUD did not become ready — falling back to notification "
@@ -1440,18 +1515,14 @@ def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
 def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=None):
     """Idempotently compile keyring-hud.swift into ~/.cache/cp-keyring/hud.
 
-    Serializes concurrent builds via `hud.build.lock`, compiles a temp snapshot
-    of the exact hashed Swift source, and records `source_sha256:binary_sha256`
-    so torn binary/hash pairs are rejected.
+    Acquires `hud.build.lock` BEFORE reading the Swift source so concurrent
+    builds never overwrite a newer build with an older snapshot, compiles the
+    exact hashed snapshot, and records `source_sha256:binary_sha256`.
     """
     cache_dir = DEFAULT_CACHE_DIR if _cache_dir is None else _cache_dir
     source_path = HUD_SOURCE_PATH if _source_path is None else _source_path
     compiler = DEFAULT_SWIFTC if _compiler is None else _compiler
 
-    source_bytes, source_hash = _hud_source_bytes_and_sha256(source_path)
-    if source_bytes is None or not source_hash:
-        sys.stderr.write("keyring: HUD source missing or unreadable: %s\n" % source_path)
-        return 1
     verified_dir = _ensure_cache_dir(cache_dir)
     if not verified_dir:
         sys.stderr.write("keyring: cannot prepare safe cache dir: %s\n" % cache_dir)
@@ -1469,8 +1540,21 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
         st = os.fstat(blfd)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
             sys.stderr.write("keyring: unsafe build lock: %s\n" % build_lock_path)
+            os.close(blfd)
             return 1
-        fcntl.flock(blfd, fcntl.LOCK_EX)
+        lock_deadline = time.monotonic() + 60.0
+        while True:
+            try:
+                fcntl.flock(blfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= lock_deadline:
+                    sys.stderr.write("keyring: timed out waiting for HUD build lock\n")
+                    os.close(blfd)
+                    return 1
+                time.sleep(0.05)
+        if (st.st_mode & 0o077) != 0:
+            os.fchmod(blfd, 0o600)
     except OSError as exc:
         if blfd is not None:
             try:
@@ -1486,6 +1570,11 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
     tmp_bin = None
     tmp_hash = None
     try:
+        source_bytes, source_hash = _hud_source_bytes_and_sha256(source_path)
+        if source_bytes is None or not source_hash:
+            sys.stderr.write("keyring: HUD source missing or unreadable: %s\n" % source_path)
+            return 1
+
         if not force:
             existing, status = _hud_binary_ready(verified_dir, source_path=source_path)
             if status == "ok" and existing:
@@ -1504,6 +1593,7 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            env=_minimal_child_env(),
             timeout=HUD_BUILD_TIMEOUT_SECS,
             close_fds=True,
         )
@@ -1548,7 +1638,6 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
             os.close(blfd)
         except OSError:
             pass
-
 
 def _fallback_ctx(service, reason, log_file=None):
     """Minimal attribution record used if `_request_context` raises unexpectedly,
@@ -1654,10 +1743,9 @@ def _serialized_lookup(service, reason, *, _lookup=None, _cache_dir=None,
             source_path=hud_source,
             ready_timeout=hud_ready_timeout,
             bin_override=_hud_bin,
+            lock_fd=lock_fd,
         )
-        if hud_proc is not None:
-            _write_lock_hud_pid(lock_fd, hud_proc.pid)
-        else:
+        if hud_proc is None:
             try:
                 notify_fn(ctx)
             except Exception:

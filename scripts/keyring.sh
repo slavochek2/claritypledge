@@ -271,7 +271,7 @@ _keyring_cmd_status() {
 _keyring_cmd_requests() {
   local log
   log="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.private/logs/keyring-requests.log"
-  python3 "${KEYRING_ROOT}/lib/keyring-requests.py" "$log" "${1:-10}"
+  python3 "${KEYRING_ROOT}/lib/keyring-requests.py" "$log" "${1:-10}" || return $?
   _keyring_live_requests
 }
 

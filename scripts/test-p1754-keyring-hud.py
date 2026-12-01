@@ -46,7 +46,7 @@ def _write_fake_hud(cache_dir, source_path, body_py):
     os.chmod(cache_dir, 0o700)
     bin_path = os.path.join(cache_dir, "hud")
     hash_path = os.path.join(cache_dir, "hud.sha256")
-    bin_bytes = ("#!/usr/bin/env python3\n" + body_py).encode("utf-8")
+    bin_bytes = (f"#!{sys.executable}\n" + body_py).encode("utf-8")
     with open(bin_path, "wb") as fh:
         fh.write(bin_bytes)
     os.chmod(bin_path, 0o700)
@@ -67,11 +67,11 @@ def _mp_worker_serialized(cache_dir, source_path, log_file, events_file, worker_
     def fake_lookup(service, want_password):
         if not want_password:
             return 0, None, None, None
-        t_enter = time.monotonic()
+        t_enter = time.time()
         with open(events_file, "a", encoding="utf-8") as ef:
             ef.write(json.dumps({"event": "lookup_enter", "worker": worker_id, "t": t_enter}) + "\n")
         time.sleep(hold_secs)
-        t_exit = time.monotonic()
+        t_exit = time.time()
         with open(events_file, "a", encoding="utf-8") as ef:
             ef.write(json.dumps({"event": "lookup_exit", "worker": worker_id, "t": t_exit}) + "\n")
         return 0, None, None, b"fake-ok-bytes"
@@ -437,11 +437,11 @@ except OSError:
     pass
 
 with open(events_file, "a", encoding="utf-8") as ef:
-    ef.write(json.dumps({{"event": "hud_start", "worker": worker, "pid": os.getpid(), "leaked_lock_fd": leaked, "t": time.monotonic()}}) + "\\n")
+    ef.write(json.dumps({{"event": "hud_start", "worker": worker, "pid": os.getpid(), "leaked_lock_fd": leaked, "t": time.time()}}) + "\\n")
 
 def finish(*_a):
     with open(events_file, "a", encoding="utf-8") as ef:
-        ef.write(json.dumps({{"event": "hud_exit", "worker": worker, "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+        ef.write(json.dumps({{"event": "hud_exit", "worker": worker, "pid": os.getpid(), "t": time.time()}}) + "\\n")
     sys.exit(0)
 
 signal.signal(signal.SIGTERM, finish)
@@ -1035,7 +1035,12 @@ class TestReadOpsEmailHygiene(unittest.TestCase):
         self.assertEqual(res1.returncode, 99)
         with open(self.marker, encoding="utf-8") as fh:
             d1 = json.load(fh)
-        self.assertTrue(isinstance(d1["key"], str) and len(d1["key"]) > 0)
+        # Extract expected key dynamically from consumer source so the test pins
+        # the exact key without naming any real locked identifier in test source.
+        with open(script, encoding="utf-8") as sfh:
+            m = __import__("re").search(r"keyringGet\(['\"]([^'\"]+)['\"]", sfh.read())
+        self.assertIsNotNone(m)
+        self.assertEqual(d1["key"], m.group(1))
         self.assertTrue(d1["reason"] and "read-ops-email.mjs" in d1["reason"])
         # Caller-supplied KEYRING_REASON preserved
         os.unlink(self.marker)
@@ -1289,7 +1294,7 @@ init_ppid = os.getppid()
 payload = json.loads(sys.stdin.readline())
 worker = payload.get("session", "?")
 with open({events_file!r}, "a", encoding="utf-8") as ef:
-    ef.write(json.dumps({{"event": "hud_start", "worker": worker, "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+    ef.write(json.dumps({{"event": "hud_start", "worker": worker, "pid": os.getpid(), "t": time.time()}}) + "\\n")
 sys.stdout.write("READY\\n")
 sys.stdout.flush()
 while True:
@@ -1300,7 +1305,7 @@ while True:
         if not os.read(sys.stdin.fileno(), 64):
             break
 with open({events_file!r}, "a", encoding="utf-8") as ef:
-    ef.write(json.dumps({{"event": "hud_exit", "worker": worker, "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+    ef.write(json.dumps({{"event": "hud_exit", "worker": worker, "pid": os.getpid(), "t": time.time()}}) + "\\n")
 """
         _write_fake_hud(self.cache_dir, self.hud_source, hud_body)
         ctx_mp = multiprocessing.get_context("spawn")
@@ -1330,6 +1335,83 @@ with open({events_file!r}, "a", encoding="utf-8") as ef:
         succ_start = [e["t"] for e in evs if e["worker"] == "sess-QUEUED" and e["event"] == "hud_start"]
         self.assertTrue(kill_exit and succ_start)
         self.assertLessEqual(kill_exit[0], succ_start[0], "Successor HUD started before killed holder's HUD exited!")
+
+    def test_round2_hardening_legacy_hash_fallback_ctx_app_spaces_and_cli_exit(self):
+        # 1. Legacy single-hash sidecar (missing ':bin_hash') MUST be rejected
+        _write_fake_hud(self.cache_dir, self.hud_source, "import sys\nsys.stdout.write('READY\\n')\n")
+        src_digest = keychain._hud_source_sha256(self.hud_source)
+        with open(os.path.join(self.cache_dir, "hud.sha256"), "w", encoding="ascii") as fh:
+            fh.write(src_digest + "\n")
+        _, status = keychain._hud_binary_ready(self.cache_dir, source_path=self.hud_source)
+        self.assertEqual(status, "stale_hash")
+
+        # 2. _fallback_ctx records stderr + log even if _request_context raises
+        orig_rc = keychain._request_context
+        stderr = io.StringIO()
+        stdout = io.BytesIO()
+        orig_stdout = sys.stdout
+        try:
+            def boom(*_a, **_kw):
+                raise RuntimeError("simulated attribution crash")
+            keychain._request_context = boom
+            sys.stdout = io.TextIOWrapper(stdout)
+            with contextlib.redirect_stderr(stderr):
+                rc = keychain.cmd_get(
+                    "cp.keyring.FALLBACK_CTX_KEY",
+                    "fallback audit test",
+                    _lookup=lambda s, want_password: (0, None, None, b"ok") if want_password else (0, None, None, None),
+                    _cache_dir=self.cache_dir,
+                    _hud_source=self.hud_source,
+                    _notify_fn=lambda c: None,
+                    _ring_fn=lambda t: None,
+                    _log_file=self.log_file,
+                )
+            out_val = stdout.getvalue()
+        finally:
+            sys.stdout = orig_stdout
+            keychain._request_context = orig_rc
+        self.assertEqual(rc, 0)
+        self.assertEqual(out_val, b"ok")
+        self.assertIn("fallback audit test", stderr.getvalue())
+        with open(self.log_file, encoding="utf-8") as fh:
+            self.assertIn("FALLBACK_CTX_KEY", fh.read())
+
+        # 3. .app bundle with spaces preserved without leaking positional args
+        self.assertEqual(
+            keychain._exe_label("/Applications/Google Chrome.app/Contents/MacOS/Chrome CANARY_SECRET"),
+            "Chrome",
+        )
+        # 4. timeout -- cmd does not skip cmd; single-dash long flag not treated as inline code
+        self.assertEqual(
+            keychain._sanitize_caller("timeout -- node scripts/job.mjs --check"),
+            "node job.mjs --check",
+        )
+        self.assertEqual(
+            keychain._sanitize_caller("node scripts/job.mjs -force --check"),
+            "node job.mjs --check",
+        )
+        # 5. Internal symlink alias inside allowed root is rejected
+        root = os.path.join(self.tmp, "jail")
+        sub = os.path.join(root, "real")
+        os.makedirs(sub)
+        target = os.path.join(sub, "f.json")
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write("{}")
+        os.symlink(sub, os.path.join(root, "alias"))
+        self.assertIsNone(keychain._safe_read_file(os.path.join(root, "alias", "f.json"), root, 1024))
+
+        # 6. keyring.sh requests abc propagates exit code 2 (does not swallow)
+        res_kr = subprocess.run(
+            ["/bin/bash", os.path.join(REPO_ROOT, "scripts", "keyring.sh"), "requests", "abc"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_kr.returncode, 2)
+        # 7. keyring-requests.py with 0 args exits 2 cleanly (no IndexError)
+        res_noarg = subprocess.run(
+            [sys.executable, os.path.join(LIB_DIR, "keyring-requests.py")],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_noarg.returncode, 2)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
