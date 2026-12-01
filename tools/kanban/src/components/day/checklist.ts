@@ -2,13 +2,7 @@
 // home; this is the pure function that says which. No React, no clock: the same view and sent map
 // always give the same rows, so it is unit-tested (server/__tests__/day-checklist.test.ts).
 
-import { cardState, connectionBroken, isAgentWork, type CheckView, type ConnectionView, type DayView, type IssueView } from '../../lib/day'
-
-/**
- * A card recommended for the agent that the founder answered otherwise (his own question, Park, a
- * different option) is his: it stays a card. Moved here from DayPage so the list and the page agree.
- */
-export const isAgentOnly = (i: IssueView) => isAgentWork(i) && (!i.decision || i.options.find((o) => o.id === i.decision?.option_id)?.agent === true)
+import { cardState, connectionBroken, type CheckView, type ConnectionView, type DayView, type IssueView } from '../../lib/day'
 
 export type DestKind = 'ok' | 'skipped' | 'card' | 'none' | 'fix' | 'agent' | 'waiting' | 'owned' | 'parked' | 'accepted' | 'answered'
 
@@ -64,7 +58,8 @@ function homes(view: DayView, sent: Readonly<Record<string, string>>): Map<strin
   }
   for (const i of view.issues) {
     const st = cardState(i, sent)
-    if (isAgentOnly(i) || st.kind === 'sent') add(i, 'agent')
+    // P1755: every active failing check is a card in the main deck; only already-sent cards read "With the agent"
+    if (st.kind === 'sent') add(i, 'agent')
     else if (st.kind === 'answered') add(i, 'answered')
     else add(i, 'card')
   }
@@ -107,9 +102,9 @@ export function buildChecklist(view: DayView, sent: Readonly<Record<string, stri
 export function summaryParts(c: Checklist['counts']): { text: string; kind: DestKind | 'reconnect' }[] {
   const out: { text: string; kind: DestKind | 'reconnect' }[] = [
     { text: `${c.card} for you`, kind: 'card' },
-    { text: `${c.agent} with the agent`, kind: 'agent' },
-    { text: `${c.ok} clean`, kind: 'ok' },
   ]
+  if (c.agent) out.push({ text: `${c.agent} with the agent`, kind: 'agent' })
+  out.push({ text: `${c.ok} clean`, kind: 'ok' })
   if (c.answered) out.push({ text: `${c.answered} answered`, kind: 'answered' })
   if (c.waiting) out.push({ text: `${c.waiting} waiting`, kind: 'waiting' })
   if (c.owned) out.push({ text: `${c.owned} in an open spec`, kind: 'owned' })

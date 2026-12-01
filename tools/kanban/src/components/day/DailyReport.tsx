@@ -9,35 +9,22 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { evaluatedSummary, loopNotices, waitingText } from './loops'
 import { OWN, cardDetail, cardState, isAnswered, isInsightCard, daysOpen, technicalDetail, type CardState, type ConnectionView, type DayReport, type DayView, type IssueView } from '../../lib/day'
 import { CheckRow, Phrases, StatusIcon } from './status'
-import { agentWord, checkStatus, connectionStatus, listSummary, type AgentHeader } from './statusWords'
+import { checkStatus, connectionStatus, listSummary } from './statusWords'
 import { safeUrl, type CarriedNoteView } from './api'
 import { NewPeople } from './People'
 import { type DestKind, DEST_WORD, buildChecklist, summaryParts, type Checklist as ChecklistT, type ChecklistRow } from './checklist'
 import { ListPane, type ListRow } from './ListPane'
 
-/**
- * P1445 E: a card that needs no founder action is not a card. The work an agent does without a
- * founder choice is a list under the card — still sent by Start fixing — each row saying where it is.
- */
-export interface AgentWork {
-  items: IssueView[]
-  open: boolean
-  /** a Status check opened the list on this row */
-  focus?: string
-  setOpen: (open: boolean) => void
-  /** P1468 review F4: which button the header may name — the one on screen, or none on a read-only run */
-  header: AgentHeader
-}
-
 interface Props {
   report: DayReport
   view: DayView
   readOnly: boolean
-  /** the founder's cards: the pager walks these */
+  /** every active card in the main deck: the pager walks these (P1755) */
   issues: IssueView[]
   index: number
-  agent: AgentWork
-  /** open the card for this fingerprint, whichever set it is in */
+  /** true after a first send on the latest run, so note/carried copy names "Send" instead of "Start fixing" */
+  followUp?: boolean
+  /** open the card for this fingerprint in the main deck */
   onJump: (fp: string) => void
   /** the option shown selected ('' = none): optimistic click, the custom answer, the written decision, else the recommended one */
   selected: (issue: IssueView) => string
@@ -96,7 +83,7 @@ function stateText(st: CardState, readOnly: boolean): string {
       // P1463: a re-reported card is not done — it leads with that, not with the old answer
       return `Back again · you answered on ${shortDate(st.at)}: ${st.label}`
     case 'agent':
-      return readOnly ? 'Not answered on this run' : `Goes with Start fixing · recommended: ${st.recommended}`
+      return readOnly ? 'Not answered on this run' : 'Goes with Start fixing unless parked'
     case 'open':
       return readOnly ? 'Not answered on this run' : st.recommended ? `Not answered yet · recommended: ${st.recommended}` : 'Not answered yet'
   }
@@ -214,12 +201,10 @@ export function DailyReport(p: Props) {
               }}
             />
           )}
-          {/* P1468: the open item, then the agent's work under it — in both halves, in one box (review F2: no
-              narrower column for a statement) */}
+          {/* P1468: the open item, in one box (review F2: no narrower column for a statement) */}
           <div className="d-mdmain">
             {p.statement ?? <IssueCard {...p} />}
-            <AgentList agent={p.agent} sent={p.sent} />
-            {!readOnly && <CarriedNotes notes={p.carried ?? []} open={carriedOpen} setOpen={setCarriedOpen} followUp={p.agent.header === 'follow-up'} />}
+            {!readOnly && <CarriedNotes notes={p.carried ?? []} open={carriedOpen} setOpen={setCarriedOpen} followUp={!!p.followUp} />}
             <Waiting view={view} />
             <Evaluated view={view} />
             {p.statement && p.afterStatement}
@@ -371,8 +356,9 @@ function ProblemRow({ r, onJump }: { r: ChecklistRow; onJump: (fp: string) => vo
   const word = DEST_WORD[dest.kind]
   const fp = dest.fp
   const section = SECTION_OF[dest.kind]
-  return (
-    <div className="d-srow" data-check={check.id} data-dest={dest.kind} data-fail={`k:${check.id}`}>
+  const action = fp ? () => onJump(fp) : section ? () => openSection(section) : undefined
+  const body = (
+    <>
       <StatusIcon status={check.status} hideWord />
       <span className="d-tx">
         <b>{check.label}</b>
@@ -384,14 +370,10 @@ function ProblemRow({ r, onJump }: { r: ChecklistRow; onJump: (fp: string) => vo
         </span>
       </span>
       <span className="d-destbox">
-        {fp ? (
-          <button type="button" className="d-link sm d-tap" data-dest-link onClick={() => onJump(fp)}>
+        {action ? (
+          <span className="d-link sm" data-dest-link>
             {word} ›
-          </button>
-        ) : section ? (
-          <button type="button" className="d-link sm d-tap" data-dest-link onClick={() => openSection(section)}>
-            {word} ›
-          </button>
+          </span>
         ) : (
           <span className={`d-dest ${dest.kind === 'none' ? 'need' : ''}`} data-dest-word>
             {word}
@@ -399,6 +381,18 @@ function ProblemRow({ r, onJump }: { r: ChecklistRow; onJump: (fp: string) => vo
         )}
         {dest.more > 0 && <span className="d-more"> +{dest.more} more</span>}
       </span>
+    </>
+  )
+  if (action) {
+    return (
+      <button type="button" className="d-srow d-sbtn" data-check={check.id} data-dest={dest.kind} data-fail={`k:${check.id}`} onClick={action}>
+        {body}
+      </button>
+    )
+  }
+  return (
+    <div className="d-srow" data-check={check.id} data-dest={dest.kind} data-fail={`k:${check.id}`}>
+      {body}
     </div>
   )
 }
@@ -496,7 +490,7 @@ function IssueCard(p: Props) {
       <>
         <div className="d-card d-row">
           <span className="d-ic ok">✓</span>
-          <b>{p.agent.items.length ? "Nothing needs you" : "No issues today"}</b>
+          <b>No issues today</b>
         </div>
       </>
     )
@@ -504,7 +498,7 @@ function IssueCard(p: Props) {
 
   const days = daysOpen(issue.first_seen, report.started_at)
   const st = cardState(issue, p.sent)
-  const note = noteState(issue, st, readOnly, p.agent.header === 'follow-up')
+  const note = noteState(issue, st, readOnly, !!p.followUp)
   if (arrival.current?.fp !== issue.fp) arrival.current = { fp: issue.fp, done: isDone(st) }
   const folded = arrival.current.done && isDone(st) && !reopened[issue.fp]
   const more = !!moreOpen[issue.fp]
@@ -710,9 +704,9 @@ function IssueCard(p: Props) {
               o.id,
               <>
                 <span className="d-l">{o.label}</span>
-                {/* P1707: no fit is ever computed for a weekly insight, so it gets no fit words, tooltip or unrated look */}
-                {i === issue.recommended_index && isInsightCard(issue) && <span className="d-rec">Recommended</span>}
-                {i === issue.recommended_index && !isInsightCard(issue) && (
+                {/* P1707 / P1755: neither weekly insights nor synthesised check cards compute a fit score */}
+                {i === issue.recommended_index && (isInsightCard(issue) || (issue.synthetic && !fitRated)) && <span className="d-rec">Recommended</span>}
+                {i === issue.recommended_index && !isInsightCard(issue) && !(issue.synthetic && !fitRated) && (
                   <span className={`d-rec ${fitRated ? '' : 'dim'}`} title="Fit: how likely this fixes the real cause without breaking something else">
                     {fitRated ? `Recommended · Fit ${fit}%` : 'Recommended · Fit not rated'}
                   </span>
@@ -760,46 +754,6 @@ export function CarriedNotes({ notes, open, setOpen, followUp }: { notes: Carrie
             </span>
           </div>
         ))}
-    </div>
-  )
-}
-
-/** P1445 E: the agent's work as rows — title and a state chip (Not sent / Sent), nothing to answer. */
-function AgentList({ agent, sent }: { agent: AgentWork; sent: Readonly<Record<string, string>> }) {
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (agent.open && agent.focus) box.current?.querySelector(`[data-agent-item="${CSS.escape(agent.focus)}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [agent.open, agent.focus])
-  if (!agent.items.length) return null
-  // P1468: the header counts what is not sent yet — the part these rows add to "Send N changes"
-  const notSent = agent.items.filter((x) => cardState(x, sent).kind !== 'sent').length
-  return (
-    <div className="d-card d-parked" ref={box} data-agent-list>
-      <button type="button" className="d-fold" aria-expanded={agent.open} onClick={() => agent.setOpen(!agent.open)}>
-        <span className="d-tri">▶</span>
-        {agentWord(notSent, agent.items.length, agent.header)}
-      </button>
-      {agent.open &&
-        agent.items.map((x) => {
-          const st = cardState(x, sent)
-          return (
-            <div className={`d-row${agent.focus === x.fp ? ' d-focusrow' : ''}`} key={x.fp} data-agent-item={x.fp}>
-              <span className="d-tx">
-                <span className="d-ptitle">{x.title}</span>
-              </span>
-              {/* P1463 round 2: a sent row is a ✓ (eight "Sent" pills said one thing eight times); "Not sent" stays words */}
-              {st.kind === 'sent' ? (
-                <span className="d-sdot done" data-agent-state="sent" role="img" aria-label={`Sent ${clock(st.at)}`} title={`Sent ${clock(st.at)}`}>
-                  ✓
-                </span>
-              ) : (
-                <span className="d-pill d-schip open" data-agent-state="not-sent">
-                  Not sent
-                </span>
-              )}
-            </div>
-          )
-        })}
     </div>
   )
 }

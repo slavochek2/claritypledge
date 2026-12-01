@@ -496,7 +496,7 @@ export function buildIssues(input: BuildIssuesInput): { issues: DayIssue[]; unus
       point_a: side?.point_a ?? body.split('\n')[0] ?? '',
       obstacle: side?.obstacle ?? '',
       point_b: side?.point_b ?? '',
-      options: withRecommendation(side?.options ?? DEFAULT_OPTIONS, side?.recommend, side?.why),
+      options: withRecommendation(side?.options?.some((o) => o.id !== PARK) ? side.options : DEFAULT_OPTIONS, side?.recommend, side?.why),
     }
     if (input.needsYes?.has(checkId)) {
       issue.needs_yes = true

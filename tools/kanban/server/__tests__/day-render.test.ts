@@ -1359,3 +1359,30 @@ describe('day-render: P1747 cp.livekit and the LiveKit Monitoring card agree', (
     expect(byId(withLiveKit('problem', 'minutes 80%', lkFull).report, 'cp.livekit')?.status).toBe('not-run')
   })
 })
+
+describe('day-render: P1755 canonical options for check findings without actionable options', () => {
+  it('attaches Give to the agent (recommended) and Park when sidecar omits options or only offers Park', () => {
+    const h1 = hexOf('cp.lint', 'lint:warnings')
+    const h2 = hexOf('cp.grants', 'grants:drift')
+    writeLedger(w, [
+      ...cleanBody(w).filter((l) => !l.startsWith('CHECK\tcp.lint') && !l.startsWith('CHECK\tcp.grants')),
+      check('cp.lint', 'problem', 'cp.w3', '2 warnings'),
+      check('cp.grants', 'problem', 'cp.w3', 'drift'),
+      find('cp.lint', 'normal', h1, 'Lint warnings', true),
+      find('cp.grants', 'normal', h2, 'Grant drift', true),
+    ])
+    writeFinding(w, h1, '2 warnings', { check: 'cp.lint', fault_key: 'lint:warnings', title: 'Lint warnings' })
+    writeFinding(w, h2, 'drift', {
+      check: 'cp.grants',
+      fault_key: 'grants:drift',
+      title: 'Grant drift',
+      options: [{ id: 'park', label: 'Park: stop asking until I bring it back' }],
+    })
+    const { report } = render(w, 'end')
+    for (const fp of ['cp.lint:lint:warnings', 'cp.grants:grants:drift']) {
+      const issue = report!.issues.find((i) => i.fp === fp)!
+      expect(issue.options[0]).toMatchObject({ id: 'agent', label: 'Give to the agent', agent: true, recommended: true })
+      expect(issue.options[1]).toMatchObject({ id: 'park', label: 'Park: stop asking until I bring it back' })
+    }
+  })
+})

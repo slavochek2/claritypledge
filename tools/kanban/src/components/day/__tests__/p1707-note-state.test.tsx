@@ -29,7 +29,7 @@ function html(lines: DayDecision[], opts: { fp?: string; sent?: Record<string, s
       readOnly={opts.readOnly ?? false}
       issues={view.issues}
       index={index}
-      agent={{ items: [], open: false, setOpen: noop, header: opts.header ?? 'first' }}
+      followUp={opts.header === 'follow-up'}
       onJump={noop}
       selected={(i) => i.decision?.option_id ?? ''}
       draftOf={(i) => i.decision?.text ?? ''}

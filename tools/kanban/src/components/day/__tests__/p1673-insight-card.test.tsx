@@ -37,7 +37,7 @@ function html(insights: Insight[], index = 0, readOnly = false): string {
       readOnly={readOnly}
       issues={view.issues}
       index={index}
-      agent={{ items: [], open: false, setOpen: noop, header: 'first' }}
+      followUp={false}
       onJump={noop}
       selected={() => ''}
       draftOf={() => ''}
@@ -115,7 +115,7 @@ describe('an insight in the normal finding card', () => {
     const report = withInsights(base(), [insight('a')])
     const view = buildView(report, [])
     const h = renderToStaticMarkup(
-      <DailyReport report={report} view={view} readOnly={false} issues={view.issues} index={0} agent={{ items: [], open: false, setOpen: noop, header: 'first' }} onJump={noop} selected={() => 'own'} draftOf={() => ''} onChoose={noop} onDraft={noop} onDraftBlur={noop} ownFocus={0} onFix={noop} onUndoFix={noop} onBringBack={noop} sent={{}} statements={{ rows: [], current: -1, open: 0, onPick: noop }} onCards={noop} />,
+      <DailyReport report={report} view={view} readOnly={false} issues={view.issues} index={0} followUp={false} onJump={noop} selected={() => 'own'} draftOf={() => ''} onChoose={noop} onDraft={noop} onDraftBlur={noop} ownFocus={0} onFix={noop} onUndoFix={noop} onBringBack={noop} sent={{}} statements={{ rows: [], current: -1, open: 0, onPick: noop }} onCards={noop} />,
     )
     expect(h).not.toContain('not sent to the agent')
     expect(h).toContain('Ending with ? makes it a question the agent answers first')
@@ -126,7 +126,7 @@ describe('an insight in the normal finding card', () => {
     const fp = insightIssue(insight('a')).fp
     const view = buildView(report, [{ run_id: report.pass_id, at: '2026-10-04T08:00:00Z', kind: 'option', target: fp, option_id: 'own', text: 'Which page?' }])
     const h = renderToStaticMarkup(
-      <DailyReport report={report} view={view} readOnly={false} issues={view.issues} index={0} agent={{ items: [], open: false, setOpen: noop, header: 'first' }} onJump={noop} selected={(i) => i.decision?.option_id ?? ''} draftOf={(i) => i.decision?.text ?? ''} onChoose={noop} onDraft={noop} onDraftBlur={noop} ownFocus={0} onFix={noop} onUndoFix={noop} onBringBack={noop} sent={{}} statements={{ rows: [], current: -1, open: 0, onPick: noop }} onCards={noop} />,
+      <DailyReport report={report} view={view} readOnly={false} issues={view.issues} index={0} followUp={false} onJump={noop} selected={(i) => i.decision?.option_id ?? ''} draftOf={(i) => i.decision?.text ?? ''} onChoose={noop} onDraft={noop} onDraftBlur={noop} ownFocus={0} onFix={noop} onUndoFix={noop} onBringBack={noop} sent={{}} statements={{ rows: [], current: -1, open: 0, onPick: noop }} onCards={noop} />,
     )
     const row = h.slice(h.indexOf(`data-list-card="${fp}"`))
     expect(row.slice(0, row.indexOf('</button>'))).toContain('<span class="d-clw">Insight</span>')

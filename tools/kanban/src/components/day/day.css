@@ -72,8 +72,8 @@
 .d-tap { min-height: 40px; display: inline-flex; align-items: center; }
 .d-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .d-link:disabled { color: var(--fg3); text-decoration: none; cursor: default; }
-.d-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--r); font-size: 14px; font-weight: 600; border: 1px solid var(--line2); background: var(--card); color: var(--fg); white-space: nowrap; text-decoration: none; }
-.d-btn:hover:not(:disabled) { background: var(--soft); }
+.d-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--r); font-size: 14px; font-weight: 600; border: 1px solid var(--blue); background: var(--card); color: var(--blue-800); white-space: nowrap; text-decoration: none; }
+.d-btn:hover:not(:disabled) { background: var(--blue-50); }
 .d-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
 .d-btn.primary:hover:not(:disabled) { background: var(--blue-d); }
 .d-btn:disabled { color: var(--fg3); background: var(--soft); border-color: var(--line); }
@@ -108,8 +108,9 @@
 .d-srow .d-tx { display: flex; flex-direction: column; line-height: 1.3; }
 .d-srow b { font-weight: 600; }
 .d-w { font-size: 12px; color: var(--fg3); }
-.d-sbtn { border-radius: 6px; padding: 7px 6px; margin: 0 -6px; width: calc(100% + 12px); }
+.d-sbtn { min-height: 44px; border-radius: 6px; padding: 7px 6px; margin: 0 -6px; width: calc(100% + 12px); }
 .d-sbtn:hover { background: var(--soft); }
+.d-sbtn:hover .d-link { text-decoration: underline; text-underline-offset: 3px; }
 .d-go { color: var(--blue); font-weight: 700; }
 .d-sfold { display: flex; align-items: center; gap: 8px; border: 0; background: none; min-height: 40px; padding: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
 .d-plist { font-size: 13px; color: var(--fg2); padding: 4px 0 0 18px; display: grid; gap: 2px; }
@@ -164,12 +165,12 @@ button.d-chip:hover { border-color: var(--amber); }
 .d-clist { padding: 0; overflow: hidden; }
 .d-clrows { list-style: none; margin: 0; padding: 4px 0; }
 .d-clrow { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 6px 16px; text-align: left; font-size: 14px; color: var(--fg); }
-.d-clrow:hover { background: var(--blue-50); }
-/* the current card: a bar on the left edge, so "current" never reads as "answered" (the ✓) */
-.d-clrow[aria-current="true"] { box-shadow: inset 3px 0 0 var(--blue); font-weight: 600; }
-/* two lines before it is cut: on a phone one line no longer says which card it is */
+.d-clrow:hover { background: var(--soft); }
+/* the current card: a bar and soft blue wash, distinct from hover and from "answered" (the ✓) */
+.d-clrow[aria-current="true"] { background: var(--blue-50); box-shadow: inset 3px 0 0 var(--blue); font-weight: 600; }
 .d-clt { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 18px; }
 .d-clw { flex: none; font-size: 12px; color: var(--fg3); }
+.d-clrow[data-list-state="agent"] .d-clw { color: var(--blue-800); font-weight: 500; }
 /* P1435: narrow — the list folds to one line above the card; wide — it is the column beside it */
 .d-issues { container: issues / inline-size; }
 .d-md { display: grid; gap: 12px; align-content: start; }
@@ -191,8 +192,8 @@ button.d-chip:hover { border-color: var(--amber); }
   .d-probs { display: block; }
   .d-clist:not(.open) .d-clrows { display: block; }
   .d-clrow { font-size: 13px; padding: 6px 12px; }
-  /* the decision fits the first screen: less air above and inside the card, never smaller text */
-  .d-mdmain { gap: 8px; }
+  /* the decision fits the first screen and follows the sidebar list without an inner scroll box */
+  .d-mdmain { gap: 8px; position: sticky; top: 128px; }
   .d-mdmain .d-focus { padding: 18px 22px; }
   .d-mdmain .d-focus h2 { margin: 4px 0 10px; }
   .d-mdmain .d-state { margin-top: 6px; }
@@ -201,7 +202,7 @@ button.d-chip:hover { border-color: var(--amber); }
 }
 .d-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .d-pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
-.d-pill.urg { background: var(--amber); color: #fff; }
+.d-pill.urg { background: var(--amber-50); color: var(--amber-800); border: 1px solid var(--amber-200); }
 .d-pill.imp { background: var(--slate); color: #fff; }
 .d-back { font-size: 12px; font-weight: 600; color: var(--amber-800); }
 .d-age { font-size: 12px; color: var(--fg3); white-space: nowrap; }
@@ -227,9 +228,9 @@ button.d-chip:hover { border-color: var(--amber); }
 .d-rodot.on { background: var(--slate); }
 .d-opts.ro .d-opt:has(.d-rodot.on) .d-l { color: var(--fg); font-weight: 600; }
 .d-opt input { margin: 3px 0 0; accent-color: var(--blue); width: 18px; height: 18px; flex-shrink: 0; }
-.d-obody { flex: 1; min-width: 0; }
+.d-obody { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .d-l { font-weight: 600; overflow-wrap: anywhere; }
-.d-rec { display: inline-block; font-size: 12px; font-weight: 600; color: var(--fg2); background: #fff; border: 1px solid var(--line2); padding: 0 8px; border-radius: 99px; margin-left: 6px; }
+.d-rec { display: inline-block; font-size: 12px; font-weight: 600; color: var(--fg2); background: #fff; border: 1px solid var(--line2); padding: 0 8px; border-radius: 99px; }
 .d-ftxt { display: block; margin: 0 14px 12px 44px; width: calc(100% - 58px); font: inherit; font-size: 14px; border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; min-height: 60px; resize: vertical; background: #fff; color: var(--fg); }
 .d-parked, .d-waiting { overflow: hidden; }
 .d-fold { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 12px 16px; text-align: left; font-weight: 600; font-size: 14px; }
@@ -240,7 +241,7 @@ button.d-chip:hover { border-color: var(--amber); }
 .d-issues > * { min-width: 0; }
 .d-cause { font-size: 12px; font-weight: 600; color: var(--fg2); background: var(--soft); border: 1px solid var(--line2); border-radius: 99px; padding: 1px 9px; white-space: nowrap; }
 .d-rec.dim { color: var(--fg3); background: var(--soft); border-color: var(--line); font-weight: 500; }
-.d-risk { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--fg3); overflow-wrap: anywhere; }
+.d-risk { flex-basis: 100%; font-size: 13px; font-weight: 400; color: var(--fg3); overflow-wrap: anywhere; }
 .d-tech { display: grid; gap: 2px; }
 .d-tech b { font-weight: 600; color: var(--fg3); font-size: 12px; margin-right: 6px; }
 .d-ownro { margin: 0 14px 12px 44px; font-size: 14px; color: var(--fg2); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -277,9 +278,9 @@ button.d-chip:hover { border-color: var(--amber); }
 .d-bline span { display: block; height: 100%; background: var(--slate); }
 .d-bact { grid-area: act; display: flex; gap: 6px; justify-content: flex-end; align-items: center; min-width: 0; }
 .d-bact .d-btn.sm { padding: 0 10px; font-size: 13px; min-width: 0; }
-.d-iconbtn { width: 40px; height: 40px; border-radius: var(--r); border: 1px solid var(--line2); background: var(--card); color: var(--fg2); display: grid; place-items: center; flex-shrink: 0; padding: 0; }
-.d-iconbtn:hover:not(:disabled) { background: var(--soft); }
-.d-iconbtn:disabled { color: var(--line2); background: var(--card); }
+.d-iconbtn { width: 40px; height: 40px; border-radius: var(--r); border: 1px solid var(--blue); background: var(--card); color: var(--blue-800); display: grid; place-items: center; flex-shrink: 0; padding: 0; }
+.d-iconbtn:hover:not(:disabled) { background: var(--blue-50); }
+.d-iconbtn:disabled { border-color: var(--line); color: var(--line2); background: var(--card); }
 .d-ro { font-size: 13px; font-weight: 600; color: var(--fg3); }
 .d-bstat { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 13px; font-weight: 600; color: var(--fg2); white-space: nowrap; }
 .d-spin { width: 14px; height: 14px; border: 2px solid var(--line2); border-top-color: var(--slate); border-radius: 99px; animation: d-sp .8s linear infinite; }
@@ -503,10 +504,6 @@ button.d-chip:hover { border-color: var(--amber); }
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--cp-ink2, #374151);
-}
-/* P1445 E: the agent-work row a Status check opened */
-.day-root .d-focusrow {
-  background: var(--cp-blue-50, #eff6ff);
 }
 /* P1463 round 3: an answered card folds to its answer */
 .d-chose { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 14px; color: var(--fg2); }

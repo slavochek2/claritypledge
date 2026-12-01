@@ -67,15 +67,16 @@ describe('P1609 checklist: one destination per check', () => {
   const sent = { [sentKey.option('sent:1', 'revoke')]: '2026-11-04T07:00:00Z' }
   const cl = buildChecklist(view, sent)
 
-  it('names the destination of every non-passing check', () => {
+  it('names the destination of every non-passing check (P1755: unsent checks map to cards in the main deck)', () => {
     const kinds = Object.fromEntries(cl.rows.map((r) => [r.check.id, r.dest.kind]))
-    expect(kinds).toEqual({ mine: 'card', bot: 'agent', done: 'answered', sent: 'agent', held: 'waiting', later: 'parked', fine: 'accepted', crash: 'card', lost: 'none', good: 'ok', off: 'skipped' })
+    expect(kinds).toEqual({ mine: 'card', bot: 'card', done: 'answered', sent: 'agent', held: 'waiting', later: 'parked', fine: 'accepted', crash: 'card', lost: 'none', good: 'ok', off: 'skipped' })
   })
 
   it('links only to places on screen, with the card to open', () => {
     expect(rowOf(cl, 'mine').dest.fp).toBe('mine:1')
     expect(rowOf(cl, 'done').dest.fp).toBe('done:1')
     expect(rowOf(cl, 'bot').dest.fp).toBe('bot:1')
+    expect(rowOf(cl, 'sent').dest.fp).toBe('sent:1')
     expect(rowOf(cl, 'held').dest.fp).toBeUndefined()
   })
 
@@ -90,14 +91,14 @@ describe('P1609 checklist: one destination per check', () => {
   })
 
   it('problems first (by who must act), then passes, then skipped', () => {
-    expect(cl.rows.map((r) => r.check.id)).toEqual(['mine', 'crash', 'lost', 'bot', 'sent', 'held', 'later', 'fine', 'done', 'good', 'off'])
+    expect(cl.rows.map((r) => r.check.id)).toEqual(['mine', 'bot', 'crash', 'lost', 'sent', 'held', 'later', 'fine', 'done', 'good', 'off'])
   })
 
   it('summary counts equal the rows they describe', () => {
     const c = cl.counts
     expect(c.total).toBe(checks.length)
     expect(c.card + c.none + c.fix + c.agent + c.waiting + c.parked + c.accepted + c.answered + c.ok + c.skipped).toBe(c.total)
-    expect(summaryParts(c).map((p) => p.text)).toEqual(['2 for you', '2 with the agent', '1 clean', '1 answered', '1 waiting', '1 parked', '1 accepted', '1 skipped', '1 with no card'])
+    expect(summaryParts(c).map((p) => p.text)).toEqual(['3 for you', '1 with the agent', '1 clean', '1 answered', '1 waiting', '1 parked', '1 accepted', '1 skipped', '1 with no card'])
   })
 })
 
@@ -105,6 +106,7 @@ describe('P1609 checklist: several cards, one check', () => {
   it('shows the card that most needs someone, with +N more', () => {
     const r = report([chk('multi', 'problem')], [issue('multi:a', 'multi'), issue('multi:b', 'multi', { options: mineOpts() }), issue('multi:c', 'multi')])
     const row = rowOf(buildChecklist(buildView(r, [])), 'multi')
+    // compareIssues puts founder-choice (multi:b) before agent-default (multi:a/c), so multi:b is first in the card deck
     expect(row.dest).toEqual({ kind: 'card', fp: 'multi:b', more: 2 })
   })
 
@@ -127,14 +129,14 @@ describe('P1609 checklist: connections', () => {
 
   it('a card on a check behind a broken connection wins over the connection', () => {
     const r = report([chk('mail', 'problem', 'imap')], [issue('mail:1', 'mail')], [conn('imap', 'not-connected')])
-    expect(rowOf(buildChecklist(buildView(r, [])), 'mail').dest.kind).toBe('agent')
+    expect(rowOf(buildChecklist(buildView(r, [])), 'mail').dest.kind).toBe('card')
   })
 })
 
 describe('P1609 checklist: a run with zero problems', () => {
   it('counts only clean (and skipped) with no extra phrases', () => {
     const cl = buildChecklist(buildView(report([chk('a', 'ok'), chk('b', 'ok'), chk('c', 'skipped')], []), []))
-    expect(summaryParts(cl.counts).map((p) => p.text)).toEqual(['0 for you', '0 with the agent', '2 clean', '1 skipped'])
+    expect(summaryParts(cl.counts).map((p) => p.text)).toEqual(['0 for you', '2 clean', '1 skipped'])
     expect(cl.counts.total).toBe(3)
   })
 })

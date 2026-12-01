@@ -18,7 +18,6 @@ import {
   PARK,
   cardState,
   clearPosition,
-  isAgentWork,
   isAnswered,
   pendingPreselected,
   queuedOnPage,
@@ -33,7 +32,6 @@ import {
 } from '../../lib/day'
 import { copyText, dayLabel, getIndex, getPrompt, getRun, HttpError, postDecisions, postStory, startRun, type DayIndex, type RunPayload } from './api'
 import { DailyReport } from './DailyReport'
-import { isAgentOnly } from './checklist'
 import { MonitoringTab } from './MonitoringTab'
 import { ReflectionTab, BOARD_NOTE, EarlierStoriesOf } from './ReflectionTab'
 import { cycle, DEFAULT_POS, sideOf } from './positions'
@@ -124,11 +122,8 @@ export function DayPage() {
   const [runErr, setRunErr] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('report')
   const [half, setHalf] = useState<Half>('cards')
-  /** where the pager is in the founder's cards (P1445 E: agent work is a list, not pager cards) */
+  /** where the pager is in the card deck (P1755: every active issue, including failing checks, is a card) */
   const [idx, setIdx] = useState({ yours: 0 })
-  /** P1445 E: the "With the agent" list is open, and the row a Status check asked to show */
-  const [agentList, setAgentList] = useState<{ open: boolean; focus?: string }>({ open: false })
-  // read by an Accept whose save finished after the founder moved on
   const idxRef = useRef(idx)
   idxRef.current = idx
   const [reflIdx, setReflIdx] = useState(0)
@@ -219,7 +214,6 @@ export function DayPage() {
     setRun(null)
     setHalf('cards')
     setIdx({ yours: 0 })
-    setAgentList({ open: false })
     setReflIdx(0)
     setChoice({})
     setDrafts({})
@@ -230,7 +224,7 @@ export function DayPage() {
       // P1435: open on the first card, and the first statement, that still needs the founder
       if (r?.kind !== 'ok' || !r.isLatest || runIdRef.current !== runId) return
       const sent = r.sentItems ?? {}
-      const y = r.view.issues.filter((i) => !isAgentWork(i)).findIndex((i) => !isAnswered(cardState(i, sent)))
+      const y = r.view.issues.findIndex((i) => !isAnswered(cardState(i, sent)))
       if (y > 0) setIdx((s) => ({ ...s, yours: y }))
       // a story alone is an answer too (P1440)
       const k = (r.report.reflection?.statements ?? []).findIndex((x) => typeof r.view.reflection[x.id]?.position !== 'number' && !r.view.reflection[x.id]?.story)
@@ -244,16 +238,8 @@ export function DayPage() {
   const ok = run?.kind === 'ok' ? run : null
   const view: DayView | null = ok?.view ?? null
   const readOnly = !ok || !ok.isLatest
-  const everyIssue = useMemo(() => view?.issues ?? [], [view])
-  /**
-   * P1445 E: a card that needs no founder action is not a card. The pager walks only the founder's
-   * cards (each one has Accept); agent work is a list under the card, still sent by Start fixing.
-   */
-  // A card recommended for the agent that the founder answered otherwise (his own question, Park, a
-  // different option) is his: it stays a card, never hidden in the list (Codex review).
-  const yours = useMemo(() => everyIssue.filter((i) => !isAgentOnly(i)), [everyIssue])
-  const agentCards = useMemo(() => everyIssue.filter(isAgentOnly), [everyIssue])
-  const issues = yours
+  // P1755: every active issue (including failing/not-run/unproven checks) lives in the main card deck.
+  const issues = useMemo(() => view?.issues ?? [], [view])
   const issueIdx = idx.yours
   const setIssueIdx = useCallback((i: number) => setIdx({ yours: i }), [])
   const statements = useMemo(() => ok?.report.reflection?.statements ?? [], [ok])
@@ -469,20 +455,31 @@ export function DayPage() {
 
   // ---- what Start fixing sends (decision 1B) --------------------------------------------
 
+  const ensureCardVisible = useCallback(() => {
+    const sc = rootRef.current?.parentElement
+    const pane = rootRef.current?.querySelector('.d-mdmain')
+    if (!sc || !pane) return
+    const sr = sc.getBoundingClientRect()
+    const pr = pane.getBoundingClientRect()
+    if (pr.top < sr.top + 80 || pr.top > sr.bottom - 120) sc.scrollTop = 0
+  }, [])
+
   /**
-   * Open the card for a fingerprint, in whichever set it belongs to. P1468 review F5: only a founder
-   * card replaces the open item; an agent row opens the panel under whatever is open (a statement too).
+   * Open the card for a fingerprint in the main deck and bring the card viewer back into view
+   * when scrolled away (e.g. when jumping from the bottom checklist), without yanking the
+   * sidebar scroll when the sticky card pane is already on screen.
    */
   const jumpTo = useCallback(
     (fp: string) => {
-      const y = yours.findIndex((x) => x.fp === fp)
+      const y = issues.findIndex((x) => x.fp === fp)
       if (y >= 0) {
         setIdx({ yours: y })
         setHalf('cards')
-      } else if (agentCards.some((x) => x.fp === fp)) setAgentList({ open: true, focus: fp })
+        ensureCardVisible()
+      }
       setTab('report')
     },
-    [agentCards, yours],
+    [issues, ensureCardVisible],
   )
 
   /** The founder's answer is on the page but not in the file yet: typed text, or a pick still being written (P1707: insight cards too). */
@@ -558,11 +555,6 @@ export function DayPage() {
 
   // ---- paging (never writes) -------------------------------------------------------------
 
-  const toTop = () => {
-    const sc = rootRef.current?.parentElement
-    const top = rootRef.current?.querySelector('.d-main')
-    if (sc && top && top.getBoundingClientRect().top < sc.getBoundingClientRect().top) sc.scrollTop = 0
-  }
   const nav = useMemo(
     () =>
       sec === 'cards' && issues.length
@@ -573,12 +565,11 @@ export function DayPage() {
     [sec, issues.length, issueIdx, reflIdx, statements.length],
   )
 
-  /** The current card is an unanswered founder choice whose recommendation is not Park: Accept is offered. */
+  /** The current card is an unanswered card whose recommendation is not Park: Accept is offered. */
   const accepting = useMemo(() => {
     const cur = sec === 'cards' && !readOnly ? issues[nav?.i ?? -1] : undefined
-    // P1673: a card with no recommended answer (a weekly insight) has nothing to accept
-    return !!cur && !cur.decision && !isAgentWork(cur) && choice[cur.fp] === undefined && !!cur.options[cur.recommended_index] && cur.options[cur.recommended_index].id !== PARK
-  }, [sec, readOnly, issues, nav, choice])
+    return !!cur && !cur.decision && !isAnswered(cardState(cur, ok?.sentItems ?? {})) && choice[cur.fp] === undefined && !!cur.options[cur.recommended_index] && cur.options[cur.recommended_index].id !== PARK
+  }, [sec, readOnly, issues, nav, choice, ok])
   /**
    * P1440 / spec E: on Reflection, Accept is offered when there is something to save. A position is
    * saved the moment it is picked, so that is a story typed (or emptied) and not saved yet (review O3:
@@ -611,9 +602,9 @@ export function DayPage() {
           setReflIdx(to - issues.length)
         }
       }
-      toTop()
+      ensureCardVisible()
     },
-    [queue, sec, issues.length, setIssueIdx],
+    [queue, sec, issues.length, setIssueIdx, ensureCardVisible],
   )
 
   /**
@@ -638,18 +629,18 @@ export function DayPage() {
       if (r.ok && runIdRef.current === runId && secRef.current === 'cards' && idxRef.current.yours === at) {
         if (at + 1 < issues.length) {
           setIdx((s) => ({ ...s, yours: at + 1 }))
-          toTop()
+          ensureCardVisible()
         } else if (statements.length) {
           // P1463: the last card's Accept & next goes on to the statements, as Next does
           setHalf('statements')
           setReflIdx(0)
-          toTop()
+          ensureCardVisible()
         }
       }
     } finally {
       acceptingNow.current = false
     }
-  }, [accepting, nav, issues, write, runId, statements.length])
+  }, [accepting, nav, issues, write, runId, statements.length, ensureCardVisible])
 
   /**
    * Reflection "Accept & next" / "Accept": writes the founder's own position and the story as it is
@@ -681,13 +672,13 @@ export function DayPage() {
         setStoryDrafts((d) => (d[k]?.text !== typed ? d : Object.fromEntries(Object.entries(d).filter(([key]) => key !== k))))
         if (runIdRef.current === runId && reflIdxRef.current === at && at + 1 < statements.length) {
           setReflIdx(at + 1)
-          toTop()
+          ensureCardVisible()
         }
       } finally {
         acceptingNow.current = false
       }
     },
-    [reflCur, reflAccepting, nav, storyDraftOf, draftKey, storyNow, posOf, write, runId, statements.length],
+    [reflCur, reflAccepting, nav, storyDraftOf, draftKey, storyNow, posOf, write, runId, statements.length, ensureCardVisible],
   )
 
   // ---- keyboard: ← → page, 1–9 choose, 1 2 3 rate ---------------------------------------
@@ -869,13 +860,7 @@ export function DayPage() {
                   readOnly={readOnly}
                   issues={issues}
                   index={issueIdx}
-                  agent={{
-                    items: agentCards,
-                    open: agentList.open,
-                    focus: agentList.focus,
-                    setOpen: (open) => setAgentList({ open }),
-                    header: readOnly ? 'read-only' : ok.lastSentAt ? 'follow-up' : 'first',
-                  }}
+                  followUp={!readOnly && !!ok.lastSentAt}
                   onJump={jumpTo}
                   selected={selected}
                   draftOf={draftOf}
@@ -894,7 +879,7 @@ export function DayPage() {
                     onPick: (k) => {
                       setHalf('statements')
                       setReflIdx(k)
-                      toTop()
+                      ensureCardVisible()
                     },
                   }}
                   onCards={() => setHalf('cards')}
