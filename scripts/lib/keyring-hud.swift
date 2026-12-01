@@ -5,6 +5,10 @@ import Foundation
 private let initialPpid: pid_t = getppid()
 private let maxStdinBytes = 32768
 
+if initialPpid <= 1 {
+    Darwin.exit(0)
+}
+
 private struct HudPayload: Decodable {
     let key: String?
     let is_approval: Bool?
@@ -182,9 +186,13 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         var parts: [String] = []
         if let h = nonEmpty(payload.harness) { parts.append(h) }
         if let m = nonEmpty(payload.model) { parts.append(m) }
-        if let t = nonEmpty(payload.title) { parts.append(t) }
-        if parts.isEmpty, let s = nonEmpty(payload.session) {
-            return s
+        if let t = nonEmpty(payload.title) {
+            parts.append(t)
+        } else if let s = nonEmpty(payload.session) {
+            // Disambiguate untitled sessions sharing the same harness/model.
+            if !parts.contains(s) {
+                parts.append(s)
+            }
         }
         return parts.joined(separator: " · ")
     }()
@@ -346,10 +354,22 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
     card.layoutSubtreeIfNeeded()
     let maxAllowedHeight = min(CGFloat(290), max(CGFloat(150), floor(visible.height * 0.38)))
     let cardHeight = min(maxAllowedHeight, max(CGFloat(150), ceil(card.fittingSize.height)))
+    card.heightAnchor.constraint(lessThanOrEqualToConstant: maxAllowedHeight).isActive = true
 
     let originX = floor(visible.midX - cardWidth / 2.0)
     let originY = floor(visible.maxY - cardHeight - 14.0)
     let frame = NSRect(x: originX, y: originY, width: cardWidth, height: cardHeight)
+
+    let container = NSView(frame: NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight))
+    container.wantsLayer = true
+    container.layer?.masksToBounds = true
+    container.layer?.cornerRadius = 12
+    container.addSubview(card)
+    NSLayoutConstraint.activate([
+        card.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+        card.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+        card.topAnchor.constraint(equalTo: container.topAnchor),
+    ])
 
     let panel = NonActivatingPanel(
         contentRect: frame,
@@ -368,7 +388,7 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
     panel.backgroundColor = .clear
     panel.hasShadow = true
     panel.isMovableByWindowBackground = false
-    panel.contentView = card
+    panel.contentView = container
     panel.setFrame(frame, display: true)
     return panel
 }

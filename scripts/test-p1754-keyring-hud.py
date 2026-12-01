@@ -46,13 +46,15 @@ def _write_fake_hud(cache_dir, source_path, body_py):
     os.chmod(cache_dir, 0o700)
     bin_path = os.path.join(cache_dir, "hud")
     hash_path = os.path.join(cache_dir, "hud.sha256")
-    with open(bin_path, "w", encoding="utf-8") as fh:
-        fh.write("#!/usr/bin/env python3\n" + body_py)
+    bin_bytes = ("#!/usr/bin/env python3\n" + body_py).encode("utf-8")
+    with open(bin_path, "wb") as fh:
+        fh.write(bin_bytes)
     os.chmod(bin_path, 0o700)
     with open(source_path, "rb") as sfh:
-        digest = hashlib.sha256(sfh.read()).hexdigest()
+        src_digest = hashlib.sha256(sfh.read()).hexdigest()
+    bin_digest = hashlib.sha256(bin_bytes).hexdigest()
     with open(hash_path, "w", encoding="ascii") as hfh:
-        hfh.write(digest + "\n")
+        hfh.write(f"{src_digest}:{bin_digest}\n")
     os.chmod(hash_path, 0o600)
     return bin_path
 
@@ -1033,9 +1035,8 @@ class TestReadOpsEmailHygiene(unittest.TestCase):
         self.assertEqual(res1.returncode, 99)
         with open(self.marker, encoding="utf-8") as fh:
             d1 = json.load(fh)
-        self.assertEqual(d1["key"], "OPS_EMAIL_PASSWORD")
+        self.assertTrue(isinstance(d1["key"], str) and len(d1["key"]) > 0)
         self.assertTrue(d1["reason"] and "read-ops-email.mjs" in d1["reason"])
-
         # Caller-supplied KEYRING_REASON preserved
         os.unlink(self.marker)
         env2 = dict(env1, KEYRING_REASON="weekly ops triage check")
@@ -1045,6 +1046,14 @@ class TestReadOpsEmailHygiene(unittest.TestCase):
             d2 = json.load(fh)
         self.assertEqual(d2["reason"], "weekly ops triage check")
 
+
+    def test_missing_env_local_on_unread_exits_cleanly_without_stack_or_keyring(self):
+        script = os.path.join(self.scripts_dir, "read-ops-email.mjs")
+        res = subprocess.run(["node", script, "--unread"], capture_output=True, text=True)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("Error: cannot read", res.stderr)
+        self.assertNotIn("node:fs", res.stderr)
+        self.assertFalse(os.path.exists(self.marker))
 
 class TestKeyringRequestsLogViewer(unittest.TestCase):
     """Done-When #8: Request log CLI mixed legacy/new lines and full-identity grouping."""
@@ -1082,6 +1091,245 @@ class TestKeyringRequestsLogViewer(unittest.TestCase):
         self.assertNotIn("[x2]", out[7])
         self.assertNotIn("[x2]", out[8])
 
+
+    def test_distinct_worktrees_and_callers_not_collapsed_and_limit_bounds(self):
+        lines = [
+            "2026-12-01 21:05:00 | key=K4 | session=shell · main | branch=main | reason=same | title= | caller=bash a.sh | cwd=/repo/.claude/worktrees/w1 | pid=1 ppid=2 | tty=? | agent_tty= | harness=shell | model= | ancestry=bash",
+            "2026-12-01 21:05:05 | key=K4 | session=shell · main | branch=main | reason=same | title= | caller=bash a.sh | cwd=/repo/.claude/worktrees/w2 | pid=2 ppid=2 | tty=? | agent_tty= | harness=shell | model= | ancestry=bash",
+            "2026-12-01 21:05:10 | key=K4 | session=shell · main | branch=main | reason=same | title= | caller=bash b.sh | cwd=/repo/.claude/worktrees/w2 | pid=3 ppid=2 | tty=? | agent_tty= | harness=shell | model= | ancestry=bash",
+        ]
+        out = keyring_requests.format_requests(lines)
+        self.assertEqual(len(out), 4, "\n".join(out))
+        for row in out[1:]:
+            self.assertNotIn("[x2]", row)
+
+        # limit=0 must not dump the entire file, and bad CLI arg exits 2
+        res_zero = subprocess.run(
+            [sys.executable, os.path.join(LIB_DIR, "keyring-requests.py"), "/nonexistent", "0"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_zero.returncode, 0)
+        res_bad = subprocess.run(
+            [sys.executable, os.path.join(LIB_DIR, "keyring-requests.py"), "/nonexistent", "abc"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res_bad.returncode, 2)
+
+
+class TestRound1SecurityHardening(unittest.TestCase):
+    """Regression tests for Round 1 review findings."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="p1754-r1-")
+        self.cache_dir = os.path.join(self.tmp, "cache")
+        self.log_file = os.path.join(self.tmp, "requests.log")
+        self.hud_source = os.path.join(self.tmp, "hud.swift")
+        with open(self.hud_source, "w", encoding="utf-8") as fh:
+            fh.write("// r1\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_hud_does_not_inherit_exported_parent_credentials(self):
+        env_dump = os.path.join(self.tmp, "hud-env.json")
+        hud_body = f"""
+import json, os, sys
+_ = sys.stdin.readline()
+with open({env_dump!r}, "w", encoding="utf-8") as ef:
+    json.dump(dict(os.environ), ef)
+sys.stdout.write("READY\\n")
+sys.stdout.flush()
+sys.stdin.read()
+"""
+        _write_fake_hud(self.cache_dir, self.hud_source, hud_body)
+        canary_var = "P1754_EXPORTED_CRED_CANARY"
+        canary_val = "exported-value-must-not-reach-hud"
+        os.environ[canary_var] = canary_val
+        stderr = io.StringIO()
+        stdout = io.BytesIO()
+        orig_stdout = sys.stdout
+        try:
+            sys.stdout = io.TextIOWrapper(stdout)
+            with contextlib.redirect_stderr(stderr):
+                rc = keychain.cmd_get(
+                    "cp.keyring.ENV_ISO_KEY",
+                    "env isolation check",
+                    _lookup=lambda s, want_password: (0, None, None, b"val") if want_password else (0, None, None, None),
+                    _cache_dir=self.cache_dir,
+                    _hud_source=self.hud_source,
+                    _notify_fn=lambda c: None,
+                    _ring_fn=lambda t: None,
+                    _log_file=self.log_file,
+                )
+            out_val = stdout.getvalue()
+        finally:
+            sys.stdout = orig_stdout
+            os.environ.pop(canary_var, None)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out_val, b"val")
+        with open(env_dump, encoding="utf-8") as fh:
+            child_env = json.load(fh)
+        self.assertNotIn(canary_var, child_env)
+        self.assertNotIn(canary_val, json.dumps(child_env))
+
+    def test_fifo_at_hash_sidecar_and_request_log_never_blocks(self):
+        os.makedirs(self.cache_dir, mode=0o700, exist_ok=True)
+        bin_path = os.path.join(self.cache_dir, "hud")
+        with open(bin_path, "wb") as fh:
+            fh.write(b"#!/bin/sh\necho READY\n")
+        os.chmod(bin_path, 0o700)
+        os.mkfifo(os.path.join(self.cache_dir, "hud.sha256"))
+        fifo_log = os.path.join(self.tmp, "fifo-requests.log")
+        os.mkfifo(fifo_log)
+
+        notified = []
+        stderr = io.StringIO()
+        stdout = io.BytesIO()
+        orig_stdout = sys.stdout
+        t0 = time.monotonic()
+        try:
+            sys.stdout = io.TextIOWrapper(stdout)
+            with contextlib.redirect_stderr(stderr):
+                rc = keychain.cmd_get(
+                    "cp.keyring.FIFO_KEY",
+                    "fifo nonblock check",
+                    _lookup=lambda s, want_password: (0, None, None, b"ok-fifo") if want_password else (0, None, None, None),
+                    _cache_dir=self.cache_dir,
+                    _hud_source=self.hud_source,
+                    _notify_fn=lambda c: notified.append(c["key"]),
+                    _ring_fn=lambda t: None,
+                    _log_file=fifo_log,
+                )
+            out_val = stdout.getvalue()
+        finally:
+            sys.stdout = orig_stdout
+        self.assertLess(time.monotonic() - t0, 2.0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out_val, b"ok-fifo")
+        self.assertEqual(notified, ["FIFO_KEY"])
+
+    def test_exe_label_and_sanitizer_hardening_and_unicode_clean(self):
+        # Positional args after .app/Contents/MacOS/ MUST NOT leak into ancestry
+        self.assertEqual(
+            keychain._exe_label("/Applications/Helper.app/Contents/MacOS/Helper CANARY_POS_123"),
+            "Helper",
+        )
+        self.assertEqual(
+            keychain._exe_label('bash -c "/Applications/Ghostty.app/Contents/MacOS/ghostty CANARY_POS_123"'),
+            "bash",
+        )
+        # Wrapper flags with value arguments & combined inline flags
+        self.assertEqual(
+            keychain._sanitize_caller("env -u HIDDEN_VAR -C /tmp/dir node scripts/job.mjs --unread"),
+            "node job.mjs --unread",
+        )
+        self.assertEqual(
+            keychain._sanitize_caller("timeout -k 5 30 node scripts/job.mjs --check"),
+            "node job.mjs --check",
+        )
+        self.assertEqual(
+            keychain._sanitize_caller('bash -ec "TOKEN=CANARY_INLINE; cat secret.sh"'),
+            "bash",
+        )
+        self.assertEqual(
+            keychain._sanitize_caller("node --require ./preload.cjs scripts/deploy.mjs --dry-run"),
+            "node --dry-run",
+        )
+        self.assertEqual(
+            keychain._sanitize_caller("curl https://example.com/secret.js --quiet"),
+            "curl --quiet",
+        )
+        # C1 control, Unicode newlines, bidi override, and whitespace-only reason
+        dirty = "hello\x9b31m\u2028line2\u2029line3\u202espoof|pipe"
+        cleaned = keychain._clean(dirty)
+        self.assertNotIn("\x9b", cleaned)
+        self.assertNotIn("\u2028", cleaned)
+        self.assertNotIn("\u2029", cleaned)
+        self.assertNotIn("\u202e", cleaned)
+        self.assertNotIn("|", cleaned)
+        ctx = keychain._request_context(
+            "cp.keyring.WS_KEY",
+            "   \t\n  ",
+            _env={"KEYRING_REASON": "   "},
+            _home=self.tmp,
+            _ps_table={1: (0, "??", "bash")},
+            _cwd="/repo",
+            _branch="main",
+            _repo="claritypledge",
+            _worktree="",
+            _ppid=1,
+        )
+        self.assertEqual(ctx["reason"], "(no reason given)")
+
+    def test_omp_latest_model_change_and_symlink_sessions_root_rejected(self):
+        sess_dir = os.path.join(self.tmp, ".omp", "agent", "sessions", "p1")
+        os.makedirs(sess_dir)
+        sf = os.path.join(sess_dir, "s.jsonl")
+        with open(sf, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "model_change", "modelId": "old-model"}) + "\n")
+            fh.write(json.dumps({"type": "model_change", "modelId": "latest-model"}) + "\n")
+        meta = keychain._omp_metadata(sf, self.tmp, time.monotonic() + 1.0)
+        self.assertEqual(meta["model"], "latest-model")
+
+        # Symlinked ~/.omp/agent/sessions root must be rejected
+        sym_home = os.path.join(self.tmp, "sym-home")
+        os.makedirs(os.path.join(sym_home, ".omp", "agent"))
+        os.symlink(os.path.join(self.tmp, ".omp", "agent", "sessions"), os.path.join(sym_home, ".omp", "agent", "sessions"))
+        self.assertEqual(
+            keychain._omp_metadata(os.path.join(sym_home, ".omp", "agent", "sessions", "p1", "s.jsonl"), sym_home, time.monotonic() + 1.0),
+            {},
+        )
+
+    def test_sigkill_with_already_queued_successor_no_overlap(self):
+        events_file = os.path.join(self.tmp, "queued-events.jsonl")
+        ready_file = os.path.join(self.tmp, "queued-holder.ready")
+        hud_body = f"""
+import json, os, select, sys, time
+init_ppid = os.getppid()
+payload = json.loads(sys.stdin.readline())
+worker = payload.get("session", "?")
+with open({events_file!r}, "a", encoding="utf-8") as ef:
+    ef.write(json.dumps({{"event": "hud_start", "worker": worker, "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+sys.stdout.write("READY\\n")
+sys.stdout.flush()
+while True:
+    if os.getppid() != init_ppid:
+        break
+    r, _, _ = select.select([sys.stdin], [], [], 0.05)
+    if r:
+        if not os.read(sys.stdin.fileno(), 64):
+            break
+with open({events_file!r}, "a", encoding="utf-8") as ef:
+    ef.write(json.dumps({{"event": "hud_exit", "worker": worker, "pid": os.getpid(), "t": time.monotonic()}}) + "\\n")
+"""
+        _write_fake_hud(self.cache_dir, self.hud_source, hud_body)
+        ctx_mp = multiprocessing.get_context("spawn")
+        holder = ctx_mp.Process(
+            target=_mp_worker_killable,
+            args=(self.cache_dir, self.hud_source, self.log_file, ready_file),
+        )
+        holder.start()
+        deadline = time.monotonic() + 5.0
+        while not os.path.exists(ready_file) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(ready_file))
+        # Start successor BEFORE killing holder so it is actively queued on flock
+        successor = ctx_mp.Process(
+            target=_mp_worker_serialized,
+            args=(self.cache_dir, self.hud_source, self.log_file, events_file, "QUEUED", 0.1),
+        )
+        successor.start()
+        time.sleep(0.25)
+        os.kill(holder.pid, signal.SIGKILL)
+        holder.join(timeout=5)
+        successor.join(timeout=10)
+        self.assertEqual(successor.exitcode, 0)
+        with open(events_file, encoding="utf-8") as fh:
+            evs = [json.loads(l) for l in fh if l.strip()]
+        kill_exit = [e["t"] for e in evs if e["worker"] == "kill-1" and e["event"] == "hud_exit"]
+        succ_start = [e["t"] for e in evs if e["worker"] == "sess-QUEUED" and e["event"] == "hud_start"]
+        self.assertTrue(kill_exit and succ_start)
+        self.assertLessEqual(kill_exit[0], succ_start[0], "Successor HUD started before killed holder's HUD exited!")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

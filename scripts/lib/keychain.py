@@ -38,11 +38,14 @@ import sys
 import fcntl
 import hashlib
 import json
+import pwd
+import signal
 import re
 import select
 import shlex
 import stat
 import tempfile
+import unicodedata
 import time
 from ctypes import POINTER, byref, c_char_p, c_long, c_uint32, c_void_p
 
@@ -52,6 +55,7 @@ cf = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
 KCF_UTF8 = 0x08000100
 ERR_USER_CANCELED = -128        # errSecUserCanceled — the human clicked Deny
 ERR_ITEM_NOT_FOUND = -25300
+ERR_INTERACTION_NOT_ALLOWED = -25308
 ERR_AUTH_FAILED = -25293
 
 cf.CFArrayGetCount.restype = c_long
@@ -222,13 +226,29 @@ def _add_value(service, value):
     return 0
 
 
+def _account_home():
+    """Resolve the OS account home directory without trusting caller $HOME."""
+    try:
+        pw = pwd.getpwuid(os.getuid())
+        if pw.pw_dir:
+            return pw.pw_dir
+    except KeyError:
+        pass
+    return os.path.expanduser("~")
+
+
 HUD_SOURCE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "keyring-hud.swift")
-DEFAULT_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "cp-keyring")
+DEFAULT_CACHE_DIR = os.path.join(_account_home(), ".cache", "cp-keyring")
 DEFAULT_SWIFTC = "/usr/bin/swiftc"
+DEFAULT_PS = "/bin/ps"
+DEFAULT_OSASCRIPT = "/usr/bin/osascript"
 
 ATTRIBUTION_BUDGET_SECS = 1.5
 LOCK_TIMEOUT_SECS = 120.0
 HUD_READY_TIMEOUT_SECS = 1.0
+HUD_BUILD_TIMEOUT_SECS = 120.0
+HUD_SOURCE_MAX_BYTES = 512 * 1024
+HUD_BIN_MAX_BYTES = 16 * 1024 * 1024
 
 PASEO_MAX_BYTES = 64 * 1024
 OMP_MAX_BYTES = 4 * 1024
@@ -241,6 +261,7 @@ _SCRIPT_FILE_RE = re.compile(
     r"^[A-Za-z0-9._-]+\.(?:mjs|cjs|js|ts|mts|py|sh|zsh|bash|rb|pl|swift)$"
 )
 _INLINE_CODE_FLAGS = frozenset({"-c", "-e", "--eval", "-lc", "-p", "--print"})
+_INLINE_SHORT_CLUSTER_RE = re.compile(r"^-[A-Za-z]*[ce][A-Za-z]*$")
 _ALLOWLISTED_FLAGS = frozenset({
     "--unread", "--latest", "--body", "--mark-read", "--dry-run", "--check",
     "--verify", "--status", "--list", "--all", "--force", "--verbose",
@@ -249,6 +270,16 @@ _ALLOWLISTED_FLAGS = frozenset({
     "-c", "-e",
 })
 _WRAPPER_EXES = frozenset({"env", "sudo", "nohup", "timeout", "time", "nice"})
+_WRAPPER_VALUE_FLAGS = {
+    "env": frozenset({"-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"}),
+    "sudo": frozenset({"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-U", "--user", "--group"}),
+    "nice": frozenset({"-n", "--adjustment"}),
+    "timeout": frozenset({"-k", "-s", "--kill-after", "--signal"}),
+}
+_SAFE_CHILD_ENV_KEYS = (
+    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE",
+    "TMPDIR", "DISPLAY", "__CF_USER_TEXT_ENCODING", "XPC_FLAGS", "XPC_SERVICE_NAME",
+)
 _HUD_PAYLOAD_FIELDS = (
     "key", "is_approval", "title", "harness", "model", "session", "reason",
     "branch", "repo", "worktree", "cwd", "caller", "ancestry", "agent_tty",
@@ -256,12 +287,29 @@ _HUD_PAYLOAD_FIELDS = (
 )
 
 
+def _minimal_child_env():
+    """Build a minimal non-secret environment for HUD / osascript children so
+    credentials previously exported into the caller's shell never reach them."""
+    out = {}
+    for k in _SAFE_CHILD_ENV_KEYS:
+        val = os.environ.get(k)
+        if val is not None:
+            out[k] = val
+    out.setdefault("PATH", "/usr/bin:/bin")
+    return out
+
+
 def _clean(text, limit=200):
-    """One log line per request, always. Strip control characters and neutralise
-    the `|` field separator so caller-supplied strings cannot forge log records
-    or extra fields."""
-    text = "".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in str(text))
-    return text.replace("|", "/")[:limit].strip()
+    """One log line per request, always. Strip ASCII/C1 control characters,
+    Unicode line/paragraph breaks, bidi/format overrides, and neutralise `|`."""
+    chars = []
+    for c in str(text):
+        code = ord(c)
+        if code < 32 or (0x7F <= code <= 0x9F) or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp"):
+            chars.append(" ")
+        else:
+            chars.append(c)
+    return "".join(chars).replace("|", "/")[:limit].strip()
 
 
 def _remaining(deadline, cap=0.8):
@@ -278,6 +326,7 @@ def _run_bounded(cmd, deadline, cap=0.8):
     try:
         out = subprocess.run(
             cmd,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=timeout,
@@ -292,13 +341,10 @@ def _safe_read_file(path, allowed_root, max_bytes, *, strict_limit=False,
                     read_tail=False, tail_bytes=0, deadline=None):
     """Read a local metadata file safely within `allowed_root`.
 
-    Enforces:
-    - NUL-byte rejection
-    - realpath + commonpath containment strictly below `allowed_root`
-    - zero symlink components beneath `allowed_root` plus O_NOFOLLOW on open
-    - O_NONBLOCK so a FIFO/named pipe cannot hang open()
-    - S_ISREG check on the opened fd plus dev/ino verification against realpath
-    - hard byte cap (never loads unbounded files into memory)
+    Uses step-by-step openat(dir_fd) with O_DIRECTORY | O_NOFOLLOW on every
+    component below `allowed_root` and O_NOFOLLOW | O_NONBLOCK on the leaf,
+    eliminating intermediate-directory symlink TOCTOU and FIFO hangs while
+    working cleanly when $HOME itself traverses a symlink.
     """
     if not path or not allowed_root:
         return None
@@ -307,42 +353,61 @@ def _safe_read_file(path, allowed_root, max_bytes, *, strict_limit=False,
     if deadline is not None and time.monotonic() >= deadline:
         return None
     try:
-        real_root = os.path.realpath(os.path.expanduser(allowed_root))
+        expanded_root = os.path.expanduser(allowed_root)
+        if os.path.islink(expanded_root):
+            return None
+        real_root = os.path.realpath(expanded_root)
         if not os.path.isdir(real_root):
             return None
         expanded = os.path.expanduser(path)
         real_path = os.path.realpath(expanded)
         if os.path.commonpath([real_root, real_path]) != real_root or real_path == real_root:
             return None
-        # Reject symlinked subdirectories inside allowed_root as well.
-        abs_expanded = os.path.abspath(expanded)
-        abs_root = os.path.abspath(os.path.expanduser(allowed_root))
+        # Reject symlinked components explicitly by resolving relative path from
+        # whichever root prefix (normpath(expanded_root) or real_root) contains
+        # normpath(expanded), then walking via openat + O_NOFOLLOW.
+        norm_exp = os.path.normpath(os.path.abspath(expanded))
+        norm_root = os.path.normpath(os.path.abspath(expanded_root))
         rel = None
-        if os.path.commonpath([abs_root, abs_expanded]) == abs_root and abs_expanded != abs_root:
-            rel = os.path.relpath(abs_expanded, abs_root)
-        elif os.path.commonpath([real_root, abs_expanded]) == real_root and abs_expanded != real_root:
-            rel = os.path.relpath(abs_expanded, real_root)
-        if rel is None or rel.startswith(".."):
+        if os.path.commonpath([norm_root, norm_exp]) == norm_root and norm_exp != norm_root:
+            rel = os.path.relpath(norm_exp, norm_root)
+        elif os.path.commonpath([real_root, norm_exp]) == real_root and norm_exp != real_root:
+            rel = os.path.relpath(norm_exp, real_root)
+        else:
+            # Handle symlinked parent above allowed_root (e.g. symlinked $HOME)
+            # where `expanded` used the unresolved home path: resolve parent up to
+            # root via real_path relative to real_root, but STILL reject if the
+            # original leaf itself is a symlink.
+            if os.path.islink(norm_exp):
+                return None
+            rel = os.path.relpath(real_path, real_root)
+        parts = [p for p in rel.split(os.sep) if p not in ("", ".")]
+        if not parts or any(p == ".." for p in parts):
             return None
-        cur = real_root
-        for part in rel.split(os.sep):
-            if part in ("", "."):
-                continue
-            if part == "..":
-                return None
-            cur = os.path.join(cur, part)
-            if os.path.islink(cur):
-                return None
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
-        fd = os.open(cur, flags)
-    except OSError:
+    except (OSError, ValueError):
         return None
+
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    dfd = None
+    fd = None
     try:
+        dfd = os.open(real_root, os.O_RDONLY | o_dir | os.O_NOFOLLOW | o_cloexec)
+        for part in parts[:-1]:
+            if deadline is not None and time.monotonic() >= deadline:
+                return None
+            nxt = os.open(part, os.O_RDONLY | o_dir | os.O_NOFOLLOW | o_cloexec, dir_fd=dfd)
+            os.close(dfd)
+            dfd = nxt
+        fd = os.open(
+            parts[-1],
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | o_cloexec,
+            dir_fd=dfd,
+        )
+        os.close(dfd)
+        dfd = None
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            return None
-        rst = os.stat(real_path)
-        if (st.st_dev, st.st_ino) != (rst.st_dev, rst.st_ino):
             return None
         if strict_limit and st.st_size > max_bytes:
             return None
@@ -359,10 +424,12 @@ def _safe_read_file(path, allowed_root, max_bytes, *, strict_limit=False,
     except OSError:
         return None
     finally:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
+        for handle in (dfd, fd):
+            if handle is not None:
+                try:
+                    os.close(handle)
+                except OSError:
+                    pass
 
 
 def _read_fd_exact(fd, limit, deadline=None):
@@ -381,7 +448,7 @@ def _read_fd_exact(fd, limit, deadline=None):
 
 def _ps_snapshot(deadline):
     """Single-pass process table: {pid: (ppid, tty, args)}."""
-    raw = _run_bounded(["ps", "-axo", "pid=,ppid=,tty=,args="], deadline, cap=0.7)
+    raw = _run_bounded([DEFAULT_PS, "-axo", "pid=,ppid=,tty=,args="], deadline, cap=0.7)
     table = {}
     for line in raw.splitlines():
         parts = line.strip().split(None, 3)
@@ -396,53 +463,72 @@ def _ps_snapshot(deadline):
     return table
 
 
+def _unwrap_command_tokens(tokens):
+    """Skip wrapper commands (`env`, `sudo`, `timeout`, `nice`, etc.), their
+    flags (including separate value arguments), and leading `KEY=VAL` pairs.
+    Returns the index of the wrapped executable token, or len(tokens)."""
+    idx = 0
+    n = len(tokens)
+    while idx < n:
+        base = os.path.basename(tokens[idx]).lstrip("-")
+        if base not in _WRAPPER_EXES:
+            break
+        val_flags = _WRAPPER_VALUE_FLAGS.get(base, frozenset())
+        idx += 1
+        while idx < n:
+            tok = tokens[idx]
+            if tok == "--":
+                idx += 1
+                break
+            if tok.startswith("-"):
+                idx += 1
+                if "=" not in tok and tok in val_flags and idx < n:
+                    idx += 1
+                continue
+            if base == "env" and "=" in tok:
+                idx += 1
+                continue
+            break
+        if base == "timeout" and idx < n:
+            # timeout takes a mandatory duration positional argument before CMD
+            idx += 1
+    return idx
+
+
 def _exe_label(args_str):
-    """Extract a concise, human-readable executable/harness label from ps args."""
+    """Extract a concise, human-readable executable/harness label from ps args.
+    Never scans or emits positional arguments (P1754 Invariant #4)."""
     s = (args_str or "").strip()
     if not s:
         return ""
-    if s.startswith("Paseo Daemon"):
+    if s == "Paseo Daemon" or s.startswith("Paseo Daemon "):
         return "Paseo Daemon"
-    if s.startswith("Paseo Supervisor"):
+    if s == "Paseo Supervisor" or s.startswith("Paseo Supervisor "):
         return "Paseo Supervisor"
-    if ".app/Contents/MacOS/" in s:
-        after = s.split(".app/Contents/MacOS/", 1)[1]
-        # Stop at first flag token if present, preserving app names with spaces.
-        app_name = re.split(r"\s+--?", after, maxsplit=1)[0].strip()
-        if "/" in app_name:
-            app_name = app_name.split("/", 1)[0]
-        if app_name:
-            if app_name.lower() == "ghostty":
-                return "Ghostty"
-            return app_name
     try:
         tokens = shlex.split(s)
     except ValueError:
         tokens = s.split()
     if not tokens:
         return ""
-    idx = 0
-    while idx < len(tokens):
-        base = os.path.basename(tokens[idx]).lstrip("-")
-        if base in _WRAPPER_EXES:
-            idx += 1
-            while idx < len(tokens) and ("=" in tokens[idx] or tokens[idx].startswith("-")):
-                idx += 1
-            continue
-        break
+    idx = _unwrap_command_tokens(tokens)
     if idx >= len(tokens):
-        idx = 0
-    base = os.path.basename(tokens[idx]).lstrip("-")
+        return ""
+    exe_tok = tokens[idx]
+    if ".app/Contents/MacOS/" in exe_tok:
+        base = os.path.basename(exe_tok)
+    else:
+        base = os.path.basename(exe_tok).lstrip("-")
     if base in ("bun", "node") and idx + 1 < len(tokens):
         nxt = tokens[idx + 1]
         nxt_base = os.path.basename(nxt)
-        if nxt_base == "omp" or "pi-coding-agent" in nxt:
+        if nxt_base == "omp" or "/@oh-my-pi/pi-coding-agent/" in nxt:
             return "omp"
-        if "codex" in nxt:
+        if nxt_base == "codex" or "/@openai/codex/" in nxt:
             return "codex"
-        if "claude" in nxt:
+        if nxt_base == "claude" or "/@anthropic-ai/claude-code/" in nxt:
             return "claude"
-        if "gemini" in nxt:
+        if nxt_base == "gemini" or "/@google/gemini-cli/" in nxt:
             return "gemini"
     low = base.lower()
     if low == "ghostty":
@@ -452,10 +538,16 @@ def _exe_label(args_str):
     return base
 
 
+def _is_inline_code_flag(tok):
+    if tok in _INLINE_CODE_FLAGS or tok.startswith("--eval="):
+        return True
+    return bool(_INLINE_SHORT_CLUSTER_RE.match(tok))
+
+
 def _sanitize_caller(args_str):
     """Sanitized operation label: executable basename + script filename +
     allowlisted non-value flag names ONLY. Never emits arbitrary argv values,
-    KEY=VAL assignments, or inline script bodies (P1754 Invariant #4)."""
+    KEY=VAL assignments, URLs, or inline script bodies (P1754 Invariant #4)."""
     s = (args_str or "").strip()
     if not s:
         return "?"
@@ -468,15 +560,7 @@ def _sanitize_caller(args_str):
     if not tokens:
         return "?"
 
-    idx = 0
-    while idx < len(tokens):
-        base = os.path.basename(tokens[idx]).lstrip("-")
-        if base in _WRAPPER_EXES:
-            idx += 1
-            while idx < len(tokens) and ("=" in tokens[idx] or tokens[idx].startswith("-")):
-                idx += 1
-            continue
-        break
+    idx = _unwrap_command_tokens(tokens)
     if idx >= len(tokens):
         return "?"
 
@@ -486,23 +570,33 @@ def _sanitize_caller(args_str):
 
     script = ""
     flags = []
+    seen_unknown_flag = False
     rest = tokens[idx + 1:]
     for tok in rest:
-        if tok in _INLINE_CODE_FLAGS:
+        if _is_inline_code_flag(tok):
             if tok in _ALLOWLISTED_FLAGS:
                 flags.append(tok)
             # Stop immediately so inline script bodies are never inspected or emitted.
             break
         if tok.startswith("-"):
-            if "=" not in tok and tok in _ALLOWLISTED_FLAGS and tok not in flags:
-                flags.append(tok)
+            if "=" not in tok and tok in _ALLOWLISTED_FLAGS:
+                if tok not in flags:
+                    flags.append(tok)
+            else:
+                # An unknown flag may consume the following token as its value;
+                # do not misattribute that value as the script filename.
+                seen_unknown_flag = True
             continue
-        if "=" in tok:
+        if "=" in tok or "://" in tok:
+            seen_unknown_flag = True
             continue
-        if not script:
+        if not script and not seen_unknown_flag:
             base = os.path.basename(tok)
             if _SCRIPT_FILE_RE.match(base):
                 script = base
+            else:
+                # First positional arg wasn't a script file; don't capture later args.
+                seen_unknown_flag = True
     parts = [exe]
     if script:
         parts.append(script)
@@ -550,6 +644,8 @@ def _paseo_metadata(agent_id, home, deadline):
         return {}
     candidates = []
     for ws in workspaces:
+        if time.monotonic() >= deadline:
+            break
         if not ws or ws in (".", "..") or "/" in ws:
             continue
         ws_dir = os.path.join(agents_root, ws)
@@ -594,6 +690,8 @@ def _omp_metadata(session_file, home, deadline):
     if not session_file:
         return {}
     sessions_root = os.path.join(home, ".omp", "agent", "sessions")
+    if not os.path.isdir(sessions_root) or os.path.islink(sessions_root):
+        return {}
     raw = _safe_read_file(
         session_file, sessions_root, OMP_MAX_BYTES, strict_limit=False, deadline=deadline
     )
@@ -617,7 +715,7 @@ def _omp_metadata(session_file, home, deadline):
             title = rec["title"].strip()
         elif rtype == "session" and isinstance(rec.get("id"), str) and not session_id:
             session_id = rec["id"].strip()
-        elif rtype == "model_change" and not model:
+        elif rtype == "model_change":
             m = rec.get("modelId") or rec.get("model") or ""
             if isinstance(m, str) and m.strip():
                 model = m.strip()
@@ -642,6 +740,8 @@ def _claude_metadata(session_id, home, deadline):
         return {}
     candidates = []
     for d in dirs:
+        if time.monotonic() >= deadline:
+            break
         if not d or d in (".", "..") or "/" in d:
             continue
         pdir = os.path.join(projects_root, d)
@@ -755,7 +855,7 @@ def _request_context(service, reason, *, _env=None, _home=None, _ps_table=None,
     budget = ATTRIBUTION_BUDGET_SECS if _budget_secs is None else float(_budget_secs)
     deadline = time.monotonic() + max(0.05, budget)
     env = os.environ if _env is None else _env
-    home = os.path.expanduser("~") if _home is None else _home
+    home = _account_home() if _home is None else _home
     cwd = os.getcwd() if _cwd is None else _cwd
     ppid = os.getppid() if _ppid is None else _ppid
 
@@ -830,7 +930,10 @@ def _request_context(service, reason, *, _env=None, _home=None, _ps_table=None,
         session = "%s · %s" % (harness, suffix)
 
     key_name = service[len("cp.keyring."):] if service.startswith("cp.keyring.") else service
-    claimed_reason = reason or env.get("KEYRING_REASON", "") or "(no reason given)"
+    clean_reason = _clean(reason, 200) if reason else ""
+    if not clean_reason:
+        clean_reason = _clean(env.get("KEYRING_REASON", ""), 200)
+    claimed_reason = clean_reason or "(no reason given)"
     tty_val = agent_tty or env.get("TERM_SESSION_ID", "?")
 
     return {
@@ -901,8 +1004,17 @@ def _announce_stderr_and_log(ctx, log_path=None):
     if path:
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "a") as fh:
-                fh.write(line + "\n")
+            o_cloexec = getattr(os, "O_CLOEXEC", 0)
+            lfd = os.open(
+                path,
+                os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK | o_cloexec,
+                0o600,
+            )
+            try:
+                if stat.S_ISREG(os.fstat(lfd).st_mode):
+                    os.write(lfd, (line + "\n").encode("utf-8", "replace"))
+            finally:
+                os.close(lfd)
         except Exception:
             pass
 
@@ -959,9 +1071,11 @@ def _send_osascript_notification(ctx):
     )
     try:
         subprocess.Popen(
-            ["osascript", "-e", script],
+            [DEFAULT_OSASCRIPT, "-e", script],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=_minimal_child_env(),
             close_fds=True,
         )
     except Exception:
@@ -969,28 +1083,82 @@ def _send_osascript_notification(ctx):
 
 
 def _ensure_cache_dir(cache_dir):
-    """Ensure ~/.cache/cp-keyring exists with 0700, owned by uid, not a symlink."""
+    """Ensure ~/.cache/cp-keyring exists with 0700, owned by uid, not a symlink.
+    Normalizes trailing slashes and uses open(O_DIRECTORY|O_NOFOLLOW)+fchmod
+    to prevent symlink/chmod TOCTOU."""
     try:
-        parent = os.path.dirname(cache_dir)
+        norm_dir = os.path.normpath(cache_dir)
+        parent = os.path.dirname(norm_dir)
         if parent:
             os.makedirs(parent, exist_ok=True)
         try:
-            os.mkdir(cache_dir, 0o700)
+            os.mkdir(norm_dir, 0o700)
         except FileExistsError:
             pass
-        st = os.lstat(cache_dir)
-        if not stat.S_ISDIR(st.st_mode):
-            return None
-        if st.st_uid != os.getuid():
-            return None
-        if (st.st_mode & 0o077) != 0:
-            os.chmod(cache_dir, 0o700)
-            st = os.lstat(cache_dir)
-            if not stat.S_ISDIR(st.st_mode) or (st.st_mode & 0o077) != 0:
+        o_cloexec = getattr(os, "O_CLOEXEC", 0)
+        o_dir = getattr(os, "O_DIRECTORY", 0)
+        dfd = os.open(norm_dir, os.O_RDONLY | o_dir | os.O_NOFOLLOW | o_cloexec)
+        try:
+            st = os.fstat(dfd)
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
                 return None
-        return cache_dir
+            if (st.st_mode & 0o077) != 0:
+                os.fchmod(dfd, 0o700)
+                st = os.fstat(dfd)
+                if not stat.S_ISDIR(st.st_mode) or (st.st_mode & 0o077) != 0:
+                    return None
+            return norm_dir
+        finally:
+            os.close(dfd)
     except OSError:
         return None
+
+
+def _wait_for_previous_hud(lock_fd, wait_secs=0.5):
+    """If a previous lock holder died (e.g. SIGKILL) while its HUD was still
+    exiting on pipe EOF, wait briefly for that PID so two HUD cards never overlap."""
+    try:
+        os.lseek(lock_fd, 0, os.SEEK_SET)
+        raw = os.read(lock_fd, 64).decode("ascii", "replace").strip()
+    except OSError:
+        return
+    if raw.startswith("hud_pid="):
+        try:
+            prev_pid = int(raw.split("=", 1)[1].strip())
+        except ValueError:
+            prev_pid = 0
+        if prev_pid > 1 and prev_pid != os.getpid():
+            end = time.monotonic() + wait_secs
+            while time.monotonic() < end:
+                try:
+                    os.kill(prev_pid, 0)
+                    time.sleep(0.025)
+                except ProcessLookupError:
+                    break
+                except PermissionError:
+                    break
+    _clear_lock_hud_pid(lock_fd)
+
+
+def _write_lock_hud_pid(lock_fd, hud_pid):
+    if lock_fd is None or not hud_pid:
+        return
+    try:
+        os.lseek(lock_fd, 0, os.SEEK_SET)
+        os.ftruncate(lock_fd, 0)
+        os.write(lock_fd, ("hud_pid=%d\n" % int(hud_pid)).encode("ascii"))
+    except OSError:
+        pass
+
+
+def _clear_lock_hud_pid(lock_fd):
+    if lock_fd is None:
+        return
+    try:
+        os.lseek(lock_fd, 0, os.SEEK_SET)
+        os.ftruncate(lock_fd, 0)
+    except OSError:
+        pass
 
 
 def _acquire_prompt_lock(cache_dir, timeout_secs=LOCK_TIMEOUT_SECS):
@@ -1004,7 +1172,7 @@ def _acquire_prompt_lock(cache_dir, timeout_secs=LOCK_TIMEOUT_SECS):
     if not verified_dir:
         return None, "unavailable"
     lock_path = os.path.join(verified_dir, "prompt.lock")
-    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
     try:
         fd = os.open(lock_path, flags, 0o600)
     except OSError:
@@ -1014,10 +1182,13 @@ def _acquire_prompt_lock(cache_dir, timeout_secs=LOCK_TIMEOUT_SECS):
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
             os.close(fd)
             return None, "unavailable"
+        if (st.st_mode & 0o077) != 0:
+            os.fchmod(fd, 0o600)
         deadline = time.monotonic() + max(0.0, float(timeout_secs))
         while True:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _wait_for_previous_hud(fd)
                 return fd, "locked"
             except BlockingIOError:
                 if time.monotonic() >= deadline:
@@ -1035,6 +1206,7 @@ def _acquire_prompt_lock(cache_dir, timeout_secs=LOCK_TIMEOUT_SECS):
 def _release_prompt_lock(fd):
     if fd is None:
         return
+    _clear_lock_hud_pid(fd)
     try:
         fcntl.flock(fd, fcntl.LOCK_UN)
     except OSError:
@@ -1045,19 +1217,51 @@ def _release_prompt_lock(fd):
         pass
 
 
-def _hud_source_sha256(source_path=HUD_SOURCE_PATH):
+def _read_regular_bounded(path, max_bytes, *, nofollow=False):
+    """Read a regular file non-blockingly up to `max_bytes`; returns None on
+    FIFO/non-regular/error/oversize."""
+    flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    if nofollow:
+        flags |= os.O_NOFOLLOW
     try:
-        with open(source_path, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
+        fd = os.open(path, flags)
     except OSError:
         return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > max_bytes:
+            return None
+        data = _read_fd_exact(fd, max_bytes + 1)
+        if len(data) > max_bytes:
+            return None
+        return data
+    except OSError:
+        return None
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _hud_source_bytes_and_sha256(source_path=HUD_SOURCE_PATH):
+    raw = _read_regular_bounded(source_path, HUD_SOURCE_MAX_BYTES, nofollow=False)
+    if raw is None:
+        return None, None
+    return raw, hashlib.sha256(raw).hexdigest()
+
+
+def _hud_source_sha256(source_path=HUD_SOURCE_PATH):
+    _, digest = _hud_source_bytes_and_sha256(source_path)
+    return digest
 
 
 def _hud_binary_ready(cache_dir, source_path=HUD_SOURCE_PATH, bin_override=None):
     """Check whether the cached HUD binary exists, has safe ownership/mode,
-    and matches the SHA-256 of the Swift source. Never invokes swiftc."""
-    expected_hash = _hud_source_sha256(source_path)
-    if not expected_hash:
+    is a regular file (non-blocking), and matches both the Swift source SHA-256
+    and the binary SHA-256 recorded at build time. Never invokes swiftc."""
+    expected_src_hash = _hud_source_sha256(source_path)
+    if not expected_src_hash:
         return None, "missing_source"
     if bin_override is not None:
         bin_path = bin_override
@@ -1068,29 +1272,57 @@ def _hud_binary_ready(cache_dir, source_path=HUD_SOURCE_PATH, bin_override=None)
             return None, "unsafe_cache_dir"
         bin_path = os.path.join(verified_dir, "hud")
         hash_path = os.path.join(verified_dir, "hud.sha256")
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+    # Open binary non-blockingly to verify type, owner, mode, and compute digest
     try:
-        st = os.lstat(bin_path)
+        bfd = os.open(bin_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | o_cloexec)
     except OSError:
         return None, "missing_binary"
-    if not stat.S_ISREG(st.st_mode):
-        return None, "not_regular"
-    if st.st_uid != os.getuid():
-        return None, "wrong_owner"
-    if (st.st_mode & 0o022) != 0 or (st.st_mode & 0o100) == 0:
-        return None, "bad_mode"
     try:
-        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        hfd = os.open(hash_path, flags)
-        try:
-            hst = os.fstat(hfd)
-            if not stat.S_ISREG(hst.st_mode) or hst.st_uid != os.getuid():
-                return None, "bad_hash_file"
-            stored_hash = os.read(hfd, 128).decode("ascii", "replace").strip()
-        finally:
-            os.close(hfd)
+        st = os.fstat(bfd)
+        if not stat.S_ISREG(st.st_mode):
+            return None, "not_regular"
+        if st.st_uid != os.getuid():
+            return None, "wrong_owner"
+        if (st.st_mode & 0o022) != 0 or (st.st_mode & 0o100) == 0:
+            return None, "bad_mode"
+        if st.st_size > HUD_BIN_MAX_BYTES:
+            return None, "bad_binary_size"
+        h = hashlib.sha256()
+        remaining = HUD_BIN_MAX_BYTES + 1
+        while remaining > 0:
+            chunk = os.read(bfd, min(65536, remaining))
+            if not chunk:
+                break
+            h.update(chunk)
+            remaining -= len(chunk)
+        if remaining <= 0:
+            return None, "bad_binary_size"
+        actual_bin_hash = h.hexdigest()
+    except OSError:
+        return None, "unreadable_binary"
+    finally:
+        os.close(bfd)
+
+    try:
+        hfd = os.open(hash_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | o_cloexec)
     except OSError:
         return None, "missing_hash"
-    if stored_hash != expected_hash:
+    try:
+        hst = os.fstat(hfd)
+        if not stat.S_ISREG(hst.st_mode) or hst.st_uid != os.getuid() or (hst.st_mode & 0o022) != 0:
+            return None, "bad_hash_file"
+        stored = os.read(hfd, 256).decode("ascii", "replace").strip()
+    except OSError:
+        return None, "bad_hash_file"
+    finally:
+        os.close(hfd)
+
+    if ":" in stored:
+        stored_src, stored_bin = stored.split(":", 1)
+        if stored_src != expected_src_hash or stored_bin != actual_bin_hash:
+            return None, "stale_hash"
+    elif stored != expected_src_hash:
         return None, "stale_hash"
     return bin_path, "ok"
 
@@ -1099,7 +1331,6 @@ def _hud_payload_json(ctx):
     """Build strictly non-secret JSON payload for the HUD."""
     payload = {k: ctx.get(k) for k in _HUD_PAYLOAD_FIELDS if k in ctx}
     return (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
-
 
 def _stop_hud(proc):
     """Close stdin, signal SIGTERM, and reap the HUD process cleanly."""
@@ -1157,6 +1388,7 @@ def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            env=_minimal_child_env(),
             close_fds=True,
         )
     except OSError:
@@ -1206,37 +1438,73 @@ def _start_hud(ctx, *, cache_dir=DEFAULT_CACHE_DIR, source_path=HUD_SOURCE_PATH,
 
 
 def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=None):
-    """Idempotently compile keyring-hud.swift into ~/.cache/cp-keyring/hud."""
+    """Idempotently compile keyring-hud.swift into ~/.cache/cp-keyring/hud.
+
+    Serializes concurrent builds via `hud.build.lock`, compiles a temp snapshot
+    of the exact hashed Swift source, and records `source_sha256:binary_sha256`
+    so torn binary/hash pairs are rejected.
+    """
     cache_dir = DEFAULT_CACHE_DIR if _cache_dir is None else _cache_dir
     source_path = HUD_SOURCE_PATH if _source_path is None else _source_path
     compiler = DEFAULT_SWIFTC if _compiler is None else _compiler
 
-    source_hash = _hud_source_sha256(source_path)
-    if not source_hash:
-        sys.stderr.write("keyring: HUD source missing: %s\n" % source_path)
+    source_bytes, source_hash = _hud_source_bytes_and_sha256(source_path)
+    if source_bytes is None or not source_hash:
+        sys.stderr.write("keyring: HUD source missing or unreadable: %s\n" % source_path)
         return 1
     verified_dir = _ensure_cache_dir(cache_dir)
     if not verified_dir:
         sys.stderr.write("keyring: cannot prepare safe cache dir: %s\n" % cache_dir)
         return 1
 
+    build_lock_path = os.path.join(verified_dir, "hud.build.lock")
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+    blfd = None
+    try:
+        blfd = os.open(
+            build_lock_path,
+            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | o_cloexec,
+            0o600,
+        )
+        st = os.fstat(blfd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            sys.stderr.write("keyring: unsafe build lock: %s\n" % build_lock_path)
+            return 1
+        fcntl.flock(blfd, fcntl.LOCK_EX)
+    except OSError as exc:
+        if blfd is not None:
+            try:
+                os.close(blfd)
+            except OSError:
+                pass
+        sys.stderr.write("keyring: cannot acquire HUD build lock: %s\n" % exc)
+        return 1
+
     bin_path = os.path.join(verified_dir, "hud")
     hash_path = os.path.join(verified_dir, "hud.sha256")
-    if not force:
-        existing, status = _hud_binary_ready(verified_dir, source_path=source_path)
-        if status == "ok" and existing:
-            sys.stdout.write("keyring: HUD is up to date (%s)\n" % bin_path)
-            return 0
-
+    tmp_src = None
     tmp_bin = None
     tmp_hash = None
     try:
+        if not force:
+            existing, status = _hud_binary_ready(verified_dir, source_path=source_path)
+            if status == "ok" and existing:
+                sys.stdout.write("keyring: HUD is up to date (%s)\n" % bin_path)
+                return 0
+
+        fd_src, tmp_src = tempfile.mkstemp(prefix=".hud.src.", suffix=".swift", dir=verified_dir)
+        with os.fdopen(fd_src, "wb") as sfh:
+            sfh.write(source_bytes)
+        os.chmod(tmp_src, 0o600)
+
         fd_bin, tmp_bin = tempfile.mkstemp(prefix=".hud.tmp.", dir=verified_dir)
         os.close(fd_bin)
         res = subprocess.run(
-            [compiler, "-O", "-framework", "AppKit", "-o", tmp_bin, source_path],
+            [compiler, "-O", "-framework", "AppKit", "-o", tmp_bin, tmp_src],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            timeout=HUD_BUILD_TIMEOUT_SECS,
             close_fds=True,
         )
         if res.returncode != 0:
@@ -1246,9 +1514,15 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
             ))
             return 1
         os.chmod(tmp_bin, 0o700)
+        bin_bytes = _read_regular_bounded(tmp_bin, HUD_BIN_MAX_BYTES, nofollow=True)
+        if bin_bytes is None:
+            sys.stderr.write("keyring: compiled HUD binary unreadable or oversized\n")
+            return 1
+        bin_hash = hashlib.sha256(bin_bytes).hexdigest()
+
         fd_hash, tmp_hash = tempfile.mkstemp(prefix=".hud.sha256.tmp.", dir=verified_dir)
         with os.fdopen(fd_hash, "w", encoding="ascii") as hfh:
-            hfh.write(source_hash + "\n")
+            hfh.write("%s:%s\n" % (source_hash, bin_hash))
         os.chmod(tmp_hash, 0o600)
         os.replace(tmp_bin, bin_path)
         tmp_bin = None
@@ -1256,16 +1530,52 @@ def cmd_hud_build(force=False, *, _cache_dir=None, _source_path=None, _compiler=
         tmp_hash = None
         sys.stdout.write("keyring: built HUD (%s)\n" % bin_path)
         return 0
-    except OSError as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         sys.stderr.write("keyring: HUD compile failed: %s\n" % exc)
         return 1
     finally:
-        for leftover in (tmp_bin, tmp_hash):
+        for leftover in (tmp_src, tmp_bin, tmp_hash):
             if leftover and os.path.exists(leftover):
                 try:
                     os.unlink(leftover)
                 except OSError:
                     pass
+        try:
+            fcntl.flock(blfd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        try:
+            os.close(blfd)
+        except OSError:
+            pass
+
+
+def _fallback_ctx(service, reason, log_file=None):
+    """Minimal attribution record used if `_request_context` raises unexpectedly,
+    ensuring stderr and the audit log still record the request."""
+    key_name = service[len("cp.keyring."):] if service.startswith("cp.keyring.") else service
+    clean_reason = _clean(reason, 200) if reason else _clean(os.environ.get("KEYRING_REASON", ""), 200)
+    return {
+        "title": "",
+        "harness": "shell",
+        "model": "",
+        "agent_tty": "",
+        "time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "key": _clean(key_name, 80),
+        "is_approval": service == APPROVAL_SERVICE,
+        "reason": clean_reason or "(no reason given)",
+        "session": "shell · %d" % os.getppid(),
+        "branch": "?",
+        "repo": "",
+        "worktree": "",
+        "cwd": "?",
+        "caller": "?",
+        "ancestry": "?",
+        "pid": os.getpid(),
+        "ppid": os.getppid(),
+        "tty": "?",
+        "_log_path": log_file,
+    }
 
 
 def _serialized_lookup(service, reason, *, _lookup=None, _cache_dir=None,
@@ -1282,21 +1592,24 @@ def _serialized_lookup(service, reason, *, _lookup=None, _cache_dir=None,
     notify_fn = _send_osascript_notification if _notify_fn is None else _notify_fn
     ring_fn = _ring_tab if _ring_fn is None else _ring_fn
 
-    ctx = None
     try:
         ctx = _ctx_override if _ctx_override is not None else _request_context(
             service, reason, _log_file=_log_file
         )
+    except Exception:
+        ctx = _fallback_ctx(service, reason, log_file=_log_file)
+    try:
         _announce_stderr_and_log(ctx, log_path=_log_file)
     except Exception:
         # Never let attribution block the read it is describing.
         pass
 
     # Pre-flight existence check (never decrypts, never prompts): avoid
-    # acquiring the lock or flashing the HUD for unenrolled/nonexistent keys.
+    # acquiring the lock or flashing the HUD for unenrolled keys or
+    # non-interactive keychain errors.
     pre_st, _, _, _ = lookup(service, want_password=False)
-    if pre_st == ERR_ITEM_NOT_FOUND:
-        return ERR_ITEM_NOT_FOUND, None, None, None
+    if pre_st in (ERR_ITEM_NOT_FOUND, ERR_INTERACTION_NOT_ALLOWED):
+        return pre_st, None, None, None
 
     lock_fd, lock_status = _acquire_prompt_lock(cache_dir, timeout_secs=lock_timeout)
     if lock_status != "locked":
@@ -1314,40 +1627,51 @@ def _serialized_lookup(service, reason, *, _lookup=None, _cache_dir=None,
             sys.stderr.flush()
         except Exception:
             pass
-        if ctx is not None:
-            try:
-                ring_fn(ctx.get("agent_tty", ""))
-                notify_fn(ctx)
-            except Exception:
-                pass
+        try:
+            ring_fn(ctx.get("agent_tty", ""))
+            notify_fn(ctx)
+        except Exception:
+            pass
         return lookup(service, want_password=True)
 
     hud_proc = None
+    prev_sigterm = None
     try:
-        if ctx is not None:
+        def _on_sigterm(_signum, _frame):
+            raise SystemExit(143)
+        try:
+            prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+        except (ValueError, OSError):
+            prev_sigterm = None
+
+        try:
+            ring_fn(ctx.get("agent_tty", ""))
+        except Exception:
+            pass
+        hud_proc = _start_hud(
+            ctx,
+            cache_dir=cache_dir,
+            source_path=hud_source,
+            ready_timeout=hud_ready_timeout,
+            bin_override=_hud_bin,
+        )
+        if hud_proc is not None:
+            _write_lock_hud_pid(lock_fd, hud_proc.pid)
+        else:
             try:
-                ring_fn(ctx.get("agent_tty", ""))
+                notify_fn(ctx)
             except Exception:
                 pass
-            hud_proc = _start_hud(
-                ctx,
-                cache_dir=cache_dir,
-                source_path=hud_source,
-                ready_timeout=hud_ready_timeout,
-                bin_override=_hud_bin,
-            )
-            if hud_proc is None:
-                try:
-                    notify_fn(ctx)
-                except Exception:
-                    pass
         return lookup(service, want_password=True)
     finally:
         # Reap HUD completely BEFORE releasing the prompt lock.
         _stop_hud(hud_proc)
         _release_prompt_lock(lock_fd)
-
-
+        if prev_sigterm is not None:
+            try:
+                signal.signal(signal.SIGTERM, prev_sigterm)
+            except (ValueError, OSError):
+                pass
 def cmd_get(service, reason=None, *, _lookup=None, _cache_dir=None,
             _lock_timeout=None, _hud_source=None, _hud_ready_timeout=None,
             _hud_bin=None, _notify_fn=None, _ring_fn=None, _log_file=None,

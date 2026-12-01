@@ -112,6 +112,9 @@ def format_requests(lines):
             f.get("harness", ""),
             f.get("model", ""),
             f.get("branch", ""),
+            f.get("cwd", ""),
+            f.get("caller", ""),
+            f.get("ancestry", ""),
             full_why,
         )
         when = age(stamp)
@@ -134,6 +137,9 @@ def format_requests(lines):
 
 
 def main(path, limit):
+    if limit <= 0:
+        print("No credential requests requested (limit=%d)." % limit)
+        return 0
     if not os.path.isfile(path):
         print("No credential requests recorded yet.")
         return 0
@@ -145,4 +151,11 @@ def main(path, limit):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10))
+    lim = 10
+    if len(sys.argv) > 2:
+        try:
+            lim = int(sys.argv[2])
+        except ValueError:
+            sys.stderr.write("usage: keyring-requests.py <log-path> [limit]\n")
+            sys.exit(2)
+    sys.exit(main(sys.argv[1], lim))

@@ -287,7 +287,7 @@ _keyring_live_requests() {
          | awk '$2 ~ /[Pp]ython/ {print $1}')
   [ -n "$pids" ] || return 0
   echo
-  echo "ASKING RIGHT NOW — a dialog is open:"
+  echo "ASKING RIGHT NOW — dialog open or queued:"
   for pid in $pids; do
     line=$(ps -o command= -p "$pid" 2>/dev/null) || continue
     key=$(echo "$line" | sed -n -e 's/.*keychain\.py get cp\.keyring\.\([^ ]*\).*/\1/p' \

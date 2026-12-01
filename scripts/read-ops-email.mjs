@@ -49,12 +49,18 @@ const markRead = args.includes('--mark-read');
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const envPath = join(__dir, '../.env.local');
+let envRaw;
+try {
+  envRaw = readFileSync(envPath, 'utf8');
+} catch (err) {
+  process.stderr.write(`Error: cannot read ${envPath} (${err.code || err.message})\n`);
+  process.exit(1);
+}
 const env = Object.fromEntries(
-  readFileSync(envPath, 'utf8').split('\n')
+  envRaw.split('\n')
     .filter(l => l && !l.startsWith('#') && l.includes('='))
     .map(l => { const i = l.indexOf('='); return [l.slice(0,i).trim(), l.slice(i+1).trim()]; })
 );
-
 const HOST = 'w00dd4f1.kasserver.com';
 const PORT = 993;
 const USER = env.OPS_EMAIL;
