@@ -211,6 +211,7 @@ function hikeArrivalCardLine(event: EventWithHost): string {
 function prepCalendarEvent(event: EventWithHost, atDoors: boolean) {
   return {
     id: event.id,
+    eventId: event.id,
     title: event.title,
     description: event.description,
     location: event.location,

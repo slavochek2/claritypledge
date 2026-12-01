@@ -47,16 +47,16 @@ export function eventLocationState(
   return { locationInfo, isVirtual, isOnlineCp, isOnlineEvent, locationGated };
 }
 
-function resolveDisplayRoomUrl(slug: string): string {
+function resolveDisplayRoomUrl(slug: string, eventId?: string): string {
   if (typeof getEventRoomUrl === 'function') {
-    return getEventRoomUrl(slug);
+    return getEventRoomUrl(slug, undefined, eventId);
   }
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://claritypledge.com';
   return `${origin}/events/${slug}/room`;
 }
 
 interface EventLocationRowProps {
-  event: Pick<EventWithHost, 'slug' | 'location' | 'meetingMode'>;
+  event: Pick<EventWithHost, 'slug' | 'location' | 'meetingMode'> & { id?: string };
   locationInfo: LocationClassification;
   locationGated: boolean;
   hikeMeetName?: string;
@@ -79,7 +79,7 @@ export function EventLocationRow({
   }
 
   if (event.meetingMode === 'online_cp') {
-    const roomUrl = resolveDisplayRoomUrl(event.slug);
+    const roomUrl = resolveDisplayRoomUrl(event.slug, event.id);
     return (
       <Link
         to={`/events/${event.slug}/room`}

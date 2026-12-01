@@ -101,6 +101,7 @@ import {
   computeMeetingWindow,
   meetingRefusalMessage,
 } from '@/app/prototypes/events/components/EventMeetingRoom';
+import { meetingGridRows } from '@/app/prototypes/events/components/meeting-room-model';
 import { EventRoomGate, EventRoomGateScreen } from '@/app/prototypes/events/components/EventRoomGate';
 import { EventRoomReady } from '@/app/prototypes/events/components/EventRoomReady';
 import { EventRoomMeet } from '@/app/prototypes/events/components/EventRoomMeet';
@@ -387,7 +388,7 @@ describe('P1746: Pre-join lobby, denied mic, refusal messages, and roster-write 
     },
   );
 
-  it('opens Prepare first inline and returns without writing useEventRoomSelf', async () => {
+  it('shows "No one has joined yet" in the lobby without Prepare first or Open event chat buttons', async () => {
     const fakeCall = makeFakeCall({ status: 'idle' });
     renderWithRouter(
       <EventMeetingRoom
@@ -399,11 +400,29 @@ describe('P1746: Pre-join lobby, denied mic, refusal messages, and roster-write 
       />,
     );
     await act(async () => {});
+    expect(screen.getByTestId('meeting-who-is-in').textContent).toBe('No one has joined yet');
+    expect(screen.queryByTestId('meeting-prepare-first')).toBeNull();
+    expect(screen.queryByTestId('meeting-chat-link')).toBeNull();
+    expect(mocks.selfCalls.every((c) => c.granted === false)).toBe(true);
+  });
+
+  it('opens Prepare first inline from too-early state and returns without writing useEventRoomSelf', async () => {
+    const fakeCall = makeFakeCall({ status: 'idle' });
+    renderWithRouter(
+      <EventMeetingRoom
+        event={makeEvent()}
+        now={BASE_START - 45 * 60_000}
+        conversationIdOverride="conv-1"
+        isIosOverride={false}
+        callOverride={fakeCall}
+      />,
+    );
+    await act(async () => {});
     fireEvent.click(screen.getByTestId('meeting-prepare-first'));
     expect(screen.getByTestId('meeting-inline-prep')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('meeting-prep-back'));
-    expect(screen.getByTestId('meeting-lobby')).toBeTruthy();
+    expect(screen.getByTestId('meeting-too-early')).toBeTruthy();
     await act(async () => {});
     expect(mocks.selfCalls.every((c) => c.granted === false)).toBe(true);
   });
@@ -423,8 +442,8 @@ describe('P1746: Pre-join lobby, denied mic, refusal messages, and roster-write 
   });
 });
 
-describe('P1746: Inside meeting — paged tiles, pinned-pair slot, and chat layout', () => {
-  it('pages >4 participants on mobile with Next/Previous controls and swipe, plus Meeting/Chat tabs', () => {
+describe('P1746: Inside meeting — unified CallStage paged tiles, Google Meet rows, and pinned-pair slot', () => {
+  it('pages >4 participants on mobile with Next/Previous controls and swipe', () => {
     const tiles = makeTiles(6);
     const inCall = makeFakeCall({ status: 'in-call', tiles });
     renderWithRouter(
@@ -438,16 +457,18 @@ describe('P1746: Inside meeting — paged tiles, pinned-pair slot, and chat layo
       />,
     );
 
-    const grid = screen.getByTestId('meeting-tile-grid');
+    const grid = screen.getByTestId('call-group-grid');
     expect(within(grid).getAllByTestId('call-tile')).toHaveLength(MOBILE_PAGE_SIZE);
+    expect(grid.getAttribute('data-rows')).toBe('2,2');
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 1 of 2');
     expect(within(grid).getByText('Participant 1')).toBeTruthy();
     expect(within(grid).queryByText('Participant 5')).toBeNull();
 
     // Next page
     fireEvent.click(screen.getByTestId('meeting-page-next'));
-    expect(within(screen.getByTestId('meeting-tile-grid')).getAllByTestId('call-tile')).toHaveLength(2);
-    expect(within(screen.getByTestId('meeting-tile-grid')).getByText('Participant 5')).toBeTruthy();
+    expect(within(screen.getByTestId('call-group-grid')).getAllByTestId('call-tile')).toHaveLength(2);
+    expect(screen.getByTestId('call-group-grid').getAttribute('data-rows')).toBe('1,1');
+    expect(within(screen.getByTestId('call-group-grid')).getByText('Participant 5')).toBeTruthy();
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 2 of 2');
 
     // Previous page
@@ -455,18 +476,13 @@ describe('P1746: Inside meeting — paged tiles, pinned-pair slot, and chat layo
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 1 of 2');
 
     // Horizontal swipe left → page 2
-    const stage = screen.getByTestId('meeting-tile-grid').parentElement!;
+    const stage = screen.getByTestId('call-group-grid').parentElement!;
     fireEvent.touchStart(stage, { touches: [{ clientX: 250 }] });
     fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 120 }] });
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 2 of 2');
-
-    // Mobile Chat tab
-    expect(screen.getByTestId('meeting-mobile-tabs')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('meeting-tab-chat'));
-    expect(screen.getByTestId('meeting-chat-tab-panel')).toBeTruthy();
   });
 
-  it('pages >9 participants on desktop and renders chat as a side panel', () => {
+  it('pages >9 participants on desktop with Google Meet centered rows', () => {
     const tiles = makeTiles(11);
     const inCall = makeFakeCall({ status: 'in-call', tiles });
     renderWithRouter(
@@ -480,9 +496,10 @@ describe('P1746: Inside meeting — paged tiles, pinned-pair slot, and chat layo
       />,
     );
 
-    expect(within(screen.getByTestId('meeting-tile-grid')).getAllByTestId('call-tile')).toHaveLength(DESKTOP_PAGE_SIZE);
+    const grid = screen.getByTestId('call-group-grid');
+    expect(within(grid).getAllByTestId('call-tile')).toHaveLength(DESKTOP_PAGE_SIZE);
+    expect(grid.getAttribute('data-rows')).toBe('3,3,3');
     expect(screen.getByTestId('meeting-page-indicator').textContent).toBe('Page 1 of 2');
-    expect(screen.getByTestId('meeting-chat-panel')).toBeTruthy();
   });
 
   it('renders pinnedParticipantIds in the pinned-pair slot above the paged grid', () => {
@@ -506,7 +523,7 @@ describe('P1746: Inside meeting — paged tiles, pinned-pair slot, and chat layo
     expect(within(pinned).getByText('Participant 5')).toBeTruthy();
 
     // Remaining 4 participants stay in the grid (1 page of 4 on mobile)
-    const grid = screen.getByTestId('meeting-tile-grid');
+    const grid = screen.getByTestId('call-group-grid');
     expect(within(grid).getAllByTestId('call-tile')).toHaveLength(4);
     expect(within(grid).queryByText('Participant 2')).toBeNull();
     expect(within(grid).queryByText('Participant 5')).toBeNull();
@@ -655,5 +672,21 @@ describe('P1746: EventRoomGate, EventRoomReady, and EventRoomMeet online routing
     });
     expect(screen.getByTestId('meeting-ended')).toBeTruthy();
     expect(screen.queryByTestId('meeting-join')).toBeNull();
+  });
+
+  it('arranges 1-9 desktop tiles and 1-4 mobile tiles in balanced Google Meet-style centered rows', () => {
+    expect(meetingGridRows(1, true)).toEqual([1]);
+    expect(meetingGridRows(2, true)).toEqual([2]);
+    expect(meetingGridRows(3, true)).toEqual([2, 1]);
+    expect(meetingGridRows(4, true)).toEqual([2, 2]);
+    expect(meetingGridRows(5, true)).toEqual([3, 2]);
+    expect(meetingGridRows(6, true)).toEqual([3, 3]);
+    expect(meetingGridRows(7, true)).toEqual([3, 2, 2]);
+    expect(meetingGridRows(8, true)).toEqual([3, 3, 2]);
+    expect(meetingGridRows(9, true)).toEqual([3, 3, 3]);
+    expect(meetingGridRows(1, false)).toEqual([1]);
+    expect(meetingGridRows(2, false)).toEqual([1, 1]);
+    expect(meetingGridRows(3, false)).toEqual([2, 1]);
+    expect(meetingGridRows(4, false)).toEqual([2, 2]);
   });
 });

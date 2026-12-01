@@ -37,7 +37,7 @@ function RsvpConfirmLocation({
       }
       {event.meetingMode === 'online_cp' ? (
         <Link to={`/events/${event.slug}/room`} className="hover:underline truncate min-w-0">
-          {typeof getEventRoomUrl === 'function' ? getEventRoomUrl(event.slug) : `/events/${event.slug}/room`}
+          {typeof getEventRoomUrl === 'function' ? getEventRoomUrl(event.slug, undefined, event.id) : `/events/${event.slug}/room`}
         </Link>
       ) : (
         <a
@@ -186,6 +186,7 @@ export function RsvpConfirm() {
   // Event data for calendar download
   const calendarEventData = {
     id: event.id,
+    eventId: event.id,
     title: event.title,
     description: event.description,
     location: event.location,

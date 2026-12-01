@@ -312,11 +312,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // with nobody, or ringing on). The direct flow's own connect goes through start, never through this.
   // Review round 5n (Opus 3): nor during a sign-out from this tab, as Call and Accept: its pass would be issued in a login
   // about to be deleted.
-  const startRoom = useCallback(async (id: string) => {
+  const startRoom = useCallback(async (id: string, opts?: JoinOptions) => {
     if (!account || signOutUnderWay()) return;
     closeOutgoing();
     hangUpDirect();
-    await start(id);
+    await start(id, opts);
   }, [account, closeOutgoing, hangUpDirect, start]);
 
   const leave = useCallback(async () => {

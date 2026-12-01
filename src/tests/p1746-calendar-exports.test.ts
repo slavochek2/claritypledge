@@ -52,6 +52,29 @@ describe('P1746 getEventRoomUrl', () => {
       'https://claritypledge.com/events/fishbowl-2026/room',
     );
   });
+
+  it('builds a short /m/:code URL when eventId is provided', () => {
+    expect(
+      getEventRoomUrl('long-slug', 'https://claritypledge.com', 'd5adf0da-c1f6-4f60-b100-83c943aa75b4'),
+    ).toBe('https://claritypledge.com/m/d5adf0da');
+  });
+
+  it('uses the short /m/:code URL in buildICSContent and getGoogleCalendarUrl when eventId is provided', () => {
+    const evt: ICSEventData = {
+      ...BASE_EVENT,
+      eventId: 'd5adf0da-c1f6-4f60-b100-83c943aa75b4',
+      meetingMode: 'online_cp',
+      location: 'Ignored Physical Address',
+    };
+
+    const ics = buildICSContent(evt, FIXED_NOW);
+    expect(getICSProp(ics, 'LOCATION')).toMatch(/\/m\/d5adf0da$/);
+    expect(getICSProp(ics, 'DESCRIPTION')).toContain('/m/d5adf0da');
+
+    const google = new URL(getGoogleCalendarUrl(evt));
+    expect(google.searchParams.get('location')).toMatch(/\/m\/d5adf0da$/);
+    expect(google.searchParams.get('details')).toContain('/m/d5adf0da');
+  });
 });
 
 describe('P1746 buildICSContent for online_cp events', () => {

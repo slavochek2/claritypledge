@@ -132,6 +132,7 @@ function formatICSDate(date: Date): string {
 
 export interface ICSEventData {
   id: string;
+  eventId?: string;
   title: string;
   description: string;
   location: string;
@@ -145,9 +146,13 @@ export interface ICSEventData {
 /**
  * P1746: build the absolute Clarity Pledge meeting room URL for an event.
  */
-export function getEventRoomUrl(slug: string, origin?: string): string {
-  const base = origin || (typeof window !== 'undefined' ? window.location.origin : 'https://claritypledge.com');
-  return `${base.replace(/\/+$/, '')}/events/${slug}/room`;
+export function getEventRoomUrl(slug: string, origin?: string, eventId?: string): string {
+  const base = (origin || (typeof window !== 'undefined' ? window.location.origin : 'https://claritypledge.com')).replace(/\/+$/, '');
+  if (eventId) {
+    const code = eventId.replace(/-/g, '').slice(0, 8).toLowerCase();
+    if (code) return `${base}/m/${code}`;
+  }
+  return `${base}/events/${slug}/room`;
 }
 
 /**
@@ -218,7 +223,7 @@ export function foldICSLine(line: string, maxOctets = 75): string {
 
 function resolveOnlineCpRoomUrl(event: ICSEventData): string | null {
   if (event.meetingMode !== 'online_cp') return null;
-  return event.roomUrl || getEventRoomUrl(event.slug);
+  return event.roomUrl || getEventRoomUrl(event.slug, undefined, event.eventId);
 }
 
 function buildCalendarDescription(event: ICSEventData, maxLength: number): string {

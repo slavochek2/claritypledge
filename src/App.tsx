@@ -95,14 +95,14 @@ const LetterOverviewPage = lazy(() => import("@/app/pages/letter-overview-page")
 // Dev/prototype pages
 // P955 fast-state harness: machine-owned gate fixtures under /tree/_gate/* (DEV-only, permanent render substrate — not throwaway).
 const EventsPrototype = lazy(() => import("@/app/prototypes/events").then(m => ({ default: m.EventsPrototype })));
+import { renderEventRoomRoutes } from "@/app/prototypes/events/event-routes";
 const EventRoomGate = lazy(() => import("@/app/prototypes/events/components/EventRoomGate").then(m => ({ default: m.EventRoomGate })));
 const EventRoomReady = lazy(() => import("@/app/prototypes/events/components/EventRoomReady").then(m => ({ default: m.EventRoomReady })));
-const EventPrepPage = lazy(() => import("@/app/prototypes/events/prep/EventPrepPage").then(m => ({ default: m.EventPrepPage })));
-const PreparePage = lazy(() => import("@/app/prototypes/events/prep/PreparePage").then(m => ({ default: m.PreparePage })));
-const EventClosePage = lazy(() => import("@/app/prototypes/events/close/EventClosePage").then(m => ({ default: m.EventClosePage })));
-const EventArrivingPage = lazy(() => import("@/app/prototypes/events/arrival/EventArrivingPage").then(m => ({ default: m.EventArrivingPage })));
 const EventRoomMeet = lazy(() => import("@/app/prototypes/events/components/EventRoomMeet").then(m => ({ default: m.EventRoomMeet })));
+const EventPrepPage = lazy(() => import("@/app/prototypes/events/prep/EventPrepPage").then(m => ({ default: m.EventPrepPage })));
+const EventClosePage = lazy(() => import("@/app/prototypes/events/close/EventClosePage").then(m => ({ default: m.EventClosePage })));
 const EventHostPage = lazy(() => import("@/app/prototypes/events/rounds/EventHostPage").then(m => ({ default: m.EventHostPage })));
+const PreparePage = lazy(() => import("@/app/prototypes/events/prep/PreparePage").then(m => ({ default: m.PreparePage })));
 const NotFoundPage = lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundPage })));
 const VideoSummaryPage = lazy(() => import("@/app/pages/video-summary-page").then(m => ({ default: m.VideoSummaryPage })));
 const AdminUsersPage = lazy(() => import("@/app/pages/admin-users-page").then(m => ({ default: m.AdminUsersPage })));
@@ -1098,16 +1098,11 @@ export default function ClarityPledgeApp() {
             adjacent to the routes they hoist out of documents the relationship. */}
         <Route path="/events/:slug/room" element={<ClarityLandingLayout surface="product" compact roomShell><LazyRoute><EventRoomGate /></LazyRoute></ClarityLandingLayout>} />
         <Route path="/events/:slug/ready" element={<ClarityLandingLayout surface="product" compact roomShell><LazyRoute><EventRoomReady /></LazyRoute></ClarityLandingLayout>} />
-        {/* P1336: the preparation carries its own header and bars, like a letter: immersive while
-            in progress (immersive-letter-route.ts), app menus back on the end screen (?done=1). */}
-        <Route path="/events/:slug/prepare" element={<ClarityLandingLayout surface="product"><LazyRoute><EventPrepPage /></LazyRoute></ClarityLandingLayout>} />
-        {/* P1389: the evening close — QR on the projector after the last round, and a link for anyone who left early. */}
-        <Route path="/events/:slug/close" element={<ClarityLandingLayout surface="product"><LazyRoute><EventClosePage /></LazyRoute></ClarityLandingLayout>} />
-        {/* P1380: "See you soon" — behind Not yet in the starting-soon email and the room's arrival question. */}
-        <Route path="/events/:slug/arriving" element={<ClarityLandingLayout surface="product" compact roomShell><LazyRoute><EventArrivingPage /></LazyRoute></ClarityLandingLayout>} />
         <Route path="/events/:slug/meet" element={<ClarityLandingLayout surface="product" compact roomShell><LazyRoute><EventRoomMeet /></LazyRoute></ClarityLandingLayout>} />
-        {/* P1337: the host panel — rounds, the round grid, who's here. ?view=screen is the projector. Host-gated in the page and in every RPC. */}
+        <Route path="/events/:slug/prepare" element={<ClarityLandingLayout surface="product"><LazyRoute><EventPrepPage /></LazyRoute></ClarityLandingLayout>} />
+        <Route path="/events/:slug/close" element={<ClarityLandingLayout surface="product"><LazyRoute><EventClosePage /></LazyRoute></ClarityLandingLayout>} />
         <Route path="/events/:slug/host" element={<ClarityLandingLayout surface="product" compact><LazyRoute><EventHostPage /></LazyRoute></ClarityLandingLayout>} />
+        {renderEventRoomRoutes(LazyRoute)}
         {/* PROD-REACHABLE: /events is a live, nav-linked production feature (events list + RSVP), not a prototype — never dev-gate it. */}
         <Route path="/events/*" element={<ClarityLandingLayout surface="product"><LazyRoute><EventsPrototype /></LazyRoute></ClarityLandingLayout>} />
         {/* P909: chromeFree — the calendar IS the page; the page's own slim row is the only chrome */}

@@ -4,7 +4,7 @@
  * for the context object keeps Fast Refresh working).
  */
 import { createContext, useContext } from 'react';
-import type { UseCall } from '@/lib/calls/use-call';
+import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
 import type { ChatCall, ChatCallEndReason } from '@/app/data/chat-calls';
 import type { ChatLiveTranscription } from '@/app/data/chat-live-transcription';
 import type { DirectFlow } from './use-direct-call-flow';
@@ -28,7 +28,7 @@ export interface CallContextValue {
   /** Re-reads one chat's running call now (a chat was opened). */
   readChat: (conversationId: string) => void;
   /** Starts or joins this chat's call; in a call elsewhere, leaves that one first ("switch to this call"). */
-  start: (conversationId: string) => Promise<void>;
+  start: (conversationId: string, opts?: JoinOptions) => Promise<void>;
   leave: () => Promise<void>;
   /** The chat whose call panel is on screen now (its pane is shown, not hidden behind a thread on a narrow screen); the
    * bar hides for that chat only (review round 6, Opus M1: a path check hid the bar inside a thread, where no panel shows). */

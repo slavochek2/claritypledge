@@ -33,6 +33,7 @@ export interface MeetingWindow {
 export function isOnlineEvent(event: Pick<EventWithHost, 'meetingMode'> | null | undefined): boolean {
   return event?.meetingMode === 'online_cp' || event?.meetingMode === 'online_external';
 }
+export { meetingGridRows, sliceMeetingRows } from '@/app/components/calls/call-grid-layout';
 
 export function computeMeetingWindow(
   event: Pick<EventWithHost, 'status' | 'datetime' | 'durationMinutes'>,

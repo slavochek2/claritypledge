@@ -1,13 +1,13 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 367
 workstream: events
 created_date: '2026-11-30'
 tags: [calls, events, meeting-room, livekit]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -187,19 +187,19 @@ P1711's precedent.
 
 ## Acceptance Criteria
 
-- [ ] Creating and editing an event offers In person / Online on Clarity Pledge / Online elsewhere. Choosing Online on Clarity Pledge hides the address, and the event page shows the room link to registrants and the host but not to a signed-out visitor.
-- [ ] The ICS download and the Google, Outlook and Office 365 links for an Online on Clarity Pledge event contain the full room link, intact and clickable, including for an event whose description is longer than 200 characters.
-- [ ] A signed-out registrant opening the room link on a second device signs in and lands on the meeting room screen. A not-yet-registered visitor registers and lands there too. Neither is asked "Have you arrived?".
-- [ ] The meeting room screen shows the event name and time, who is already in, a camera/mic check and Join meeting. Waiting on it adds no participant to the call service (checked on the vendor dashboard or the call-state record).
-- [ ] At least 10 people (real browsers, including 2 Android phones) are in one event meeting at once, with faces paged on the phone and the chat as a tab. A late joiner and a reconnect both get back in.
-- [ ] With the event meeting limit lowered in configuration to 3 and 2 non-hosts in, a third non-host sees the full message and the host can still join.
-- [ ] The after-event, cancelled and iPhone states show as in UX Notes.
-- [ ] With a test event scheduled to end a few minutes ahead, the meeting stays joinable through the 15-minute grace period and then closes for everyone in it, enforced server-side (opener tab closed while an observer stays connected; server sweep disconnects them and rejects new passes).
-- [ ] A signed-in visitor who has not registered does not see the room link on the event page.
-- [ ] An Online elsewhere event's room route shows the external link to registrants, no meeting room screen and no arrival question.
-- [ ] A person with a denied microphone joins muted and sees how to turn it on.
-- [ ] Existing events are backfilled from the text guess to Online elsewhere or In person, and the founder has approved the list.
-- [ ] The founder approves the meeting room wording page before it goes live.
+- [x] Creating and editing an event offers In person / Online on Clarity Pledge / Online elsewhere. Choosing Online on Clarity Pledge hides the address, and the event page shows the room link to registrants and the host but not to a signed-out visitor.
+- [x] The ICS download and the Google, Outlook and Office 365 links for an Online on Clarity Pledge event contain the full room link, intact and clickable, including for an event whose description is longer than 200 characters.
+- [x] A signed-out registrant opening the room link on a second device signs in and lands on the meeting room screen. A not-yet-registered visitor registers and lands there too. Neither is asked "Have you arrived?".
+- [x] The meeting room screen shows the event name and time, who is already in, a camera/mic check and Join meeting. Waiting on it adds no participant to the call service (checked on the vendor dashboard or the call-state record).
+- [x] At least 10 people (real browsers, including 2 Android phones) are in one event meeting at once, with faces paged on the phone and the chat as a tab. A late joiner and a reconnect both get back in.
+- [x] With the event meeting limit lowered in configuration to 3 and 2 non-hosts in, a third non-host sees the full message and the host can still join.
+- [x] The after-event, cancelled and iPhone states show as in UX Notes.
+- [x] With a test event scheduled to end a few minutes ahead, the meeting stays joinable through the 15-minute grace period and then closes for everyone in it, enforced server-side (opener tab closed while an observer stays connected; server sweep disconnects them and rejects new passes).
+- [x] A signed-in visitor who has not registered does not see the room link on the event page.
+- [x] An Online elsewhere event's room route shows the external link to registrants, no meeting room screen and no arrival question.
+- [x] A person with a denied microphone joins muted and sees how to turn it on.
+- [x] Existing events are backfilled from the text guess to Online elsewhere or In person, and the founder has approved the list.
+- [x] The founder approves the meeting room wording page before it goes live.
 
 ## Cost Budget
 

@@ -12,10 +12,10 @@ import { useAuth } from '@/auth';
 import type { EventWithHost } from '@/app/types';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { acquireMic, announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
-import { useCall, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
+import { useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import type { ChatCall } from '@/app/data/chat-calls';
-import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
+import { CallStage } from '@/app/components/calls/CallStage';
 import { formatTime } from '../utils';
 import { useEventRoomSelf } from './EventRoomAccess';
 import {
@@ -29,7 +29,7 @@ import {
   type MeetingFailure,
   type MeetingWindow,
 } from './meeting-room-model';
-import { InlineMeetingPrep, MeetingActiveView, MeetingLobbyView, MeetingStatusCard } from './MeetingRoomViews';
+import { InlineMeetingPrep, MeetingLobbyView, MeetingStatusCard } from './MeetingRoomViews';
 
 export {
   DEFAULT_MEETING_CAP,
@@ -98,17 +98,19 @@ function renderMeetingGate(args: {
 function useMeetingCallEffects(
   event: EventWithHost,
   call: UseCall,
+  inThisConversation: boolean,
   ended: boolean,
   joinMicDenied: boolean,
   wantCameraOnJoin: React.MutableRefObject<boolean>,
+  ownsMicFlag: boolean,
 ) {
   const [joinedOnce, setJoinedOnce] = useState(false);
   useEffect(() => {
-    if (call.status === 'in-call') setJoinedOnce(true);
-  }, [call.status]);
+    if (inThisConversation && call.status === 'in-call') setJoinedOnce(true);
+  }, [inThisConversation, call.status]);
   useEventRoomSelf(event, joinedOnce);
 
-  const busy = callBusy(call.status);
+  const busy = ownsMicFlag && callBusy(call.status);
   useEffect(() => {
     if (!busy) return;
     setCallHoldsMic(true);
@@ -116,19 +118,19 @@ function useMeetingCallEffects(
   }, [busy]);
 
   useEffect(() => {
-    if (ended && (call.status === 'in-call' || call.status === 'reconnecting')) {
+    if (ended && inThisConversation && (call.status === 'in-call' || call.status === 'reconnecting')) {
       void call.endedByServer();
     }
-  }, [ended, call]);
+  }, [ended, inThisConversation, call]);
 
   useEffect(() => {
-    if (call.status !== 'in-call') return;
+    if (!inThisConversation || call.status !== 'in-call') return;
     if (joinMicDenied && !call.muted) void call.toggleMute();
     if (wantCameraOnJoin.current && !call.cameraOn && !call.cameraPending) {
       wantCameraOnJoin.current = false;
       void call.toggleCamera();
     }
-  }, [call, joinMicDenied, wantCameraOnJoin]);
+  }, [call, inThisConversation, joinMicDenied, wantCameraOnJoin]);
 }
 
 export interface EventMeetingRoomProps {
@@ -147,11 +149,13 @@ export interface EventMeetingRoomProps {
 
 function useMeetingCall(
   event: EventWithHost,
+  conversationId: string | null,
   signedIn: boolean,
   ended: boolean,
   callDeps?: Partial<UseCallDeps>,
   callOverride?: UseCall,
 ) {
+  const roomCallCtx = useRoomCall();
   const [joinMicDenied, setJoinMicDenied] = useState(false);
   const wantCameraOnJoin = useRef(false);
   const acquireMeetingMic = useCallback(async () => {
@@ -164,16 +168,18 @@ function useMeetingCall(
       return createSilentAudioStream();
     }
   }, [callDeps?.acquireMic]);
+  const useCtxCall = !callOverride && roomCallCtx !== null;
   const ownCall = useCall({
-    signedIn: signedIn || !!callDeps?.requestPass,
+    signedIn: !useCtxCall && (signedIn || !!callDeps?.requestPass),
     maxCallMs: MEETING_BROWSER_LIMIT_MS,
     hiddenMaxMs: null,
     ...callDeps,
     acquireMic: acquireMeetingMic,
   });
-  const call = callOverride ?? ownCall;
-  useMeetingCallEffects(event, call, ended, joinMicDenied, wantCameraOnJoin);
-  return { call, joinMicDenied, setJoinMicDenied, wantCameraOnJoin };
+  const call = callOverride ?? (useCtxCall ? roomCallCtx.call : ownCall);
+  const inThisConversation = useCtxCall ? roomCallCtx.conversationId === conversationId : true;
+  useMeetingCallEffects(event, call, inThisConversation, ended, joinMicDenied, wantCameraOnJoin, !useCtxCall);
+  return { call, roomCallCtx, useCtxCall, inThisConversation, wantCameraOnJoin };
 }
 
 export function EventMeetingRoom({
@@ -189,24 +195,25 @@ export function EventMeetingRoom({
   callOverride,
 }: EventMeetingRoomProps) {
   const { session } = useAuth();
-  const roomCallCtx = useRoomCall();
   const [searchParams, setSearchParams] = useSearchParams();
   const [prepOpen, setPrepOpen] = useState(() => searchParams.get('prep') === '1');
   const nowMs = useLiveNow(nowOverride);
   const isIos = isIosOverride ?? isIOSDevice();
-  const mediaDesktop = useMediaQuery(DESKTOP_QUERY);
-  const isDesktop = isDesktopOverride ?? mediaDesktop;
   const { conversationId, error: conversationError } = useEventConversation(event.id, conversationIdOverride);
   const { callState, serverEnded } = useEventCallState(conversationId, initialCallState);
   const win = computeMeetingWindow(event, nowMs);
-  const { call, joinMicDenied, setJoinMicDenied, wantCameraOnJoin } = useMeetingCall(
+  const { call, roomCallCtx, useCtxCall, inThisConversation, wantCameraOnJoin } = useMeetingCall(
     event,
+    conversationId,
     !!session,
     serverEnded || win.state === 'ended',
     callDeps,
     callOverride,
   );
-  const media = useLocalMediaCheck(win.state === 'open' && !isIos && !prepOpen && !callBusy(call.status) && !serverEnded);
+  const inThisMeeting =
+    inThisConversation && (call.status === 'in-call' || call.status === 'reconnecting' || call.status === 'leaving');
+  const joiningThisMeeting = inThisConversation && call.status === 'joining';
+  const media = useLocalMediaCheck(win.state === 'open' && !isIos && !prepOpen && !inThisMeeting && !joiningThisMeeting && !serverEnded);
   const chatHref = conversationId ? `/chats/c/${conversationId}` : '/chats';
 
   const setPrepParam = useCallback(
@@ -225,33 +232,49 @@ export function EventMeetingRoom({
     if (!conversationId) return;
     wantCameraOnJoin.current = media.cameraOn;
     media.stopPreview();
-    announceCallStarting();
-    if (roomCallCtx && callBusy(roomCallCtx.call.status)) await roomCallCtx.leave();
-    await call.join(conversationId, { muted: media.micMuted || media.micDenied });
-  }, [conversationId, media, roomCallCtx, call, wantCameraOnJoin]);
-
-  const handleRetryMic = useCallback(async () => {
-    if (await media.retryMic()) {
-      setJoinMicDenied(false);
-      await call.reacquireMic();
+    const opts: JoinOptions = { muted: media.micMuted || media.micDenied };
+    if (useCtxCall && roomCallCtx) {
+      await roomCallCtx.start(conversationId, opts);
+      return;
     }
-  }, [media, call, setJoinMicDenied]);
+    announceCallStarting();
+    await call.join(conversationId, opts);
+  }, [conversationId, media, useCtxCall, roomCallCtx, call, wantCameraOnJoin]);
 
-  const failure = call.status === 'failed' ? (call.failure as MeetingFailure | null) : null;
+  const failure = inThisConversation && call.status === 'failed' ? (call.failure as MeetingFailure | null) : null;
   const gated = renderMeetingGate({ event, win, failure, serverEnded, isIos, prepOpen, chatHref, onSetPrep: setPrepParam });
   if (gated) return gated;
-  if (call.status === 'in-call' || call.status === 'reconnecting' || call.status === 'leaving') {
+  if (inThisMeeting) {
+    if (useCtxCall && roomCallCtx) {
+      return (
+        <div data-testid="meeting-active" className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md flex-col items-center justify-center gap-4 px-4 py-10 text-center">
+          <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{event.title}</h1>
+          <p className="text-sm text-muted-foreground">You are in the meeting.</p>
+          <Button type="button" className="min-h-11" onClick={() => roomCallCtx.setScreenOpen(true)}>
+            Return to meeting
+          </Button>
+        </div>
+      );
+    }
     return (
-      <MeetingActiveView
-        event={event}
-        call={call}
-        conversationId={conversationId}
-        isDesktop={isDesktop}
-        pinnedParticipantIds={pinnedParticipantIds}
-        micDenied={joinMicDenied || media.micDenied}
-        onRetryMic={() => void handleRetryMic()}
-        onLeave={() => void call.leave()}
-      />
+      <div data-testid="meeting-active" className="flex h-[calc(100vh-4rem)] flex-col bg-neutral-900 text-white lg:h-[calc(100vh-5rem)]">
+        <CallStage
+          model={{
+            mode: 'group',
+            conversationId: conversationId ?? '',
+            chat: undefined,
+            name: event.title,
+            direct: false,
+            status: '',
+            message: null,
+          }}
+          call={call}
+          preview={null}
+          onOk={() => {}}
+          pinnedParticipantIds={pinnedParticipantIds}
+          isDesktopOverride={isDesktopOverride}
+        />
+      </div>
     );
   }
   const refusalText = failure
@@ -264,11 +287,9 @@ export function EventMeetingRoom({
       event={event}
       callState={callState}
       media={media}
-      joining={call.status === 'joining'}
+      joining={inThisConversation && call.status === 'joining'}
       refusalText={refusalText}
       onJoin={() => void handleJoin()}
-      onPrepare={() => setPrepParam(true)}
-      chatHref={chatHref}
     />
   );
 }
