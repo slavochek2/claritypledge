@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 365
 severity: medium
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [clarify, polling, metered-services, retry]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1744-clarify-thread-poll-backoff.test.tsx
@@ -22,6 +21,7 @@ reproduce_artifact:
   reproduced_at: 2026-11-30
 spec_review_hash: 28c52ab2131976349d9b250ed567e6a3906e7a4ec3af0207e232400eb45e8efa
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-01
 ---
 
 # P1744: The Clarify thread poll has no backoff or bound when reads fail
