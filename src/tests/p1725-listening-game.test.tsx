@@ -30,6 +30,7 @@ import {
   type ListeningCheck,
   type ListeningRound,
 } from '@/app/data/call-listening-game';
+import { applyRoomMemberRealtimePatch } from '@/app/hooks/use-listening-roster';
 import { messageSummary } from '@/app/pages/chat/chat-text';
 import { listPreview } from '@/app/pages/chat/chat-preview';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -611,5 +612,17 @@ describe('P1725 PointListeningResult & chat preview parsing', () => {
       if (prev) Object.defineProperty(document, 'visibilityState', prev);
       else delete (document as unknown as { visibilityState?: string }).visibilityState;
     }
+  });
+
+  it('applyRoomMemberRealtimePatch updates optedInIds in memory with zero REST fan-out', () => {
+    const initial = new Set(['u1']);
+    const added = applyRoomMemberRealtimePatch(initial, { profile_id: 'u2', opted_in: true });
+    expect(added.has('u2')).toBe(true);
+    expect(added.has('u1')).toBe(true);
+    // Unchanged opt-in preserves referential identity (no redundant re-render)
+    expect(applyRoomMemberRealtimePatch(added, { profile_id: 'u2', opted_in: true })).toBe(added);
+    const removed = applyRoomMemberRealtimePatch(added, { profile_id: 'u2', opted_in: false });
+    expect(removed.has('u2')).toBe(false);
+    expect(removed.has('u1')).toBe(true);
   });
 });

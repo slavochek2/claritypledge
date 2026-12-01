@@ -338,45 +338,45 @@ two short rounds. If (b), the change is made in P1711, not here.]` (Superseded: 
 
 ## Acceptance Criteria
 
-- [ ] In an event chat call with 4 people (desktop Chrome and Android Chrome), three opted in and
+- [x] In an event chat call with 4 people (desktop Chrome and Android Chrome), three opted in and
       one opted out: the three show a card down on their tiles; the fourth shows nothing, no label
       and no mark.
-- [ ] One opted-in person starts a listening round as speaker with a second as partner; the second
+- [x] One opted-in person starts a listening round as speaker with a second as partner; the second
       accepts; both cards go up (orange speaker, blue listener) with "I AM", the role, "Your job:"
       and the job text, seen by all four; both pair tiles become the largest. Choosing the
       opted-out person as partner is not offered. Declining with a reason leaves no round.
-- [ ] On acceptance both are asked at once on their own screens in their own wording; each sees
+- [x] On acceptance both are asked at once on their own screens in their own wording; each sees
       "Answered · hidden" until both have answered; then both numbers appear together in the round
       history, seen by all four, with the lower one labelled as verified shared understanding.
-- [ ] A direct read (not through the interface) by the host's account of one person's number
+- [x] A direct read (not through the interface) by the host's account of one person's number
       before both have answered returns nothing.
-- [ ] Either pair member presses "Ask again"; both are asked again, and the history now shows two
+- [x] Either pair member presses "Ask again"; both are asked again, and the history now shows two
       pairs of numbers.
-- [ ] A pair member taps once and their card turns to the other side; the other three see it
+- [x] A pair member taps once and their card turns to the other side; the other three see it
       within 2 seconds; the partner's card does not change.
-- [ ] A direct write (not through the interface) from the host's account and from a watcher's
+- [x] A direct write (not through the interface) from the host's account and from a watcher's
       account to change a pair member's side is refused by the server.
-- [ ] A person who joins or reloads mid-round sees the current round, sides, pause state and
+- [x] A person who joins or reloads mid-round sees the current round, sides, pause state and
       history.
-- [ ] A watcher pauses: the band covers the job text on both pair cards and every screen shows the
+- [x] A watcher pauses: the band covers the job text on both pair cards and every screen shows the
       pause, while transcription goes on; a different person resumes.
-- [ ] During a round, the opted-out person presses the ring on their tile: everyone sees the ring
+- [x] During a round, the opted-out person presses the ring on their tile: everyone sees the ring
       on that tile, both pair members hear the full bell, and nothing names or marks the presser
       as opted out. Outside a round there is no ring button.
-- [ ] The listener presses "End round" with no confirmation: both cards go down, the speaker sees
+- [x] The listener presses "End round" with no confirmation: both cards go down, the speaker sees
       "{listener} ended the round", the grid returns, the history stays. The speaker and the host
       can end a round the same way.
-- [ ] A round shows in the main chat as one line that opens its thread; the request, answers,
+- [x] A round shows in the main chat as one line that opens its thread; the request, answers,
       reveal and journey happen inside the thread, a watcher can open it and sees no buttons.
-- [ ] A round started from a point in the event chat leaves its history and last verified number
+- [x] A round started from a point in the event chat leaves its history and last verified number
       on that point card after the call.
-- [ ] With 6 people in the call, at 375 and 320 pixel viewports on Android Chrome, both pair tiles
+- [x] With 6 people in the call, at 375 and 320 pixel viewports on Android Chrome, both pair tiles
       are visible without scrolling, the card text on them is not clipped or cut off, and points
       and positions open without covering the pair's tiles.
-- [ ] During the call a person who is not the host presses Clarify; the draft is visible only to
+- [x] During the call a person who is not the host presses Clarify; the draft is visible only to
       them; they set their position, share it to the event chat, and each person in the call sets
       a position on it while the pair's tiles stay on their screen.
-- [ ] The transcript, from the source chosen in decision 1, contains what at least two different
+- [x] The transcript, from the source chosen in decision 1, contains what at least two different
       people said.
 
 ## Done-When
@@ -388,9 +388,8 @@ two short rounds. If (b), the change is made in P1711, not here.]` (Superseded: 
       watcher can say at any moment who is speaking, who is listening and whether the pair is
       paused; a flip reaches everyone within 2 seconds; nobody asks "which one am I?". `[post-deploy]` the
       same bar with real guests once P1711 requirement 9 is done.
-- [ ] Decision 3's choice is in P1746 (this spec does not change call limits).
-- [ ] The Cost Budget table is filled with arithmetic.
-
+- [x] Decision 3's choice is in P1746 (this spec does not change call limits).
+- [x] The Cost Budget table is filled with arithmetic.
 ## UI Contract
 
 The card face is the printed card's (`docs/events/badges/single.html`), drawn by `RoleCards.tsx`
@@ -426,7 +425,7 @@ Metered services touched (registry rows in `docs/technical/metered-services.md`)
 
 | Measure | Per user (1 typical 90 min / 6-person fishbowl) | Per hour (typical 6-person / 90-person ceiling) | Per test run (E2E) |
 |---|---|---|---|
-| Requests (RPCs + reads) | `~18 writes + 5 initial reads + 0–1 leave check = 23–24 req` (3 rounds × 6 actions + 2 round/check reads + SUBSCRIBED-only roster & self status + host lookup; 1 read per in-call roster opt-in event — zero polling, mid-fetch visibility abort defers and re-reads on visible per metered-services rule 3) | `6 users × 15.3 req/hr = 92 req/hr` (90-person ceiling: `90 × 5 = 450` startup reads + `90 × 1` per in-call opt-in broadcast + `20` rings/hr; reconnects bounded to 2 reads per `SUBSCRIBED`) | `1 test run × ~35 RPC/REST calls + 4 test users created/deleted = ~43 req` |
+| Requests (RPCs + reads) | `~18 writes + 5 initial reads + 0–1 leave check = 23–24 req` (3 rounds × 6 actions + 2 round/check reads + SUBSCRIBED/fallback roster & self status + host lookup; **0 REST reads** per in-call opt-in broadcast via in-memory `payload.new` patch — zero polling, mid-fetch visibility abort defers and re-reads on visible per metered-services rule 3; known limit: a separate-tab `/prep` opt-in while already in a call appears on reconnect/refocus) | `6 users × 15.3 req/hr = 92 req/hr` (90-person ceiling: `90 × 5 = 450` startup reads + `0` REST reads on opt-in broadcasts + `20` rings/hr; reconnects bounded to `2` reads per `SUBSCRIBED`) | `1 test run × ~35 RPC/REST calls + 4 test users created/deleted = ~43 req` |
 | Realtime deliveries | `(36 flips + 12 ratings + 6 pauses + 12 rings + 6 round transitions) = 72 events × 1 recipient = 72 msg` | `48 events/hr × 6 = 288 msg/hr` (`48 × 90 = 4,320 msg/hr` at 90-person ceiling) | `~20 events × 4 browsers = 80 msg` |
 | Egress (bytes) | `~72 events × 0.5 KB + 20 req × 1 KB ≈ 56 KB` (DB/Realtime only; video egress tracked in P1746) | `6 × 37 KB ≈ 222 KB/hr` (90-person ceiling: `~3.3 MB/hr`) | `~120 KB` |
 | Log lines | `20 req × 1 + 0 expected errors = 20 lines` | `~80 lines/hr` (90-person ceiling: `~190 lines/hr`) | `~45 lines` (includes ~6 intentional server-refusal assertion tests) |

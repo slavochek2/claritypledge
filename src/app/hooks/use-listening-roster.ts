@@ -1,9 +1,9 @@
 /**
  * @file use-listening-roster.ts
  * @description P1725: event host lookup, unified opt-in roster (reading BOTH event_room_members
- * and event_preparations via lg_get_opted_in_users), filtered Realtime updates on both tables
- * with re-read on SUBSCRIBED, ZERO periodic polling, strict visibility-state gating, and
- * compare-and-set in-call opt-in + comprehension rating mutation.
+ * and event_preparations via lg_get_opted_in_users), zero-REST in-memory Realtime patching on
+ * event_room_members broadcasts, fallback REST load on channel error/timeout, ZERO periodic
+ * polling, strict visibility-state gating, and compare-and-set in-call opt-in + rating mutation.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -27,6 +27,31 @@ export interface ListeningRosterState {
 
 const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
+/**
+ * Pure in-memory Realtime patch for an event_room_members INSERT/UPDATE payload.
+ * Keeps 90-person opt-in fan-out at ZERO REST reads (only the single Realtime broadcast).
+ */
+export function applyRoomMemberRealtimePatch(
+  prev: Set<string>,
+  row: { profile_id?: unknown; opted_in?: unknown } | null | undefined,
+): Set<string> {
+  if (!row || typeof row.profile_id !== 'string' || typeof row.opted_in !== 'boolean') {
+    return prev;
+  }
+  const has = prev.has(row.profile_id);
+  if (row.opted_in && !has) {
+    const next = new Set(prev);
+    next.add(row.profile_id);
+    return next;
+  }
+  if (!row.opted_in && has) {
+    const next = new Set(prev);
+    next.delete(row.profile_id);
+    return next;
+  }
+  return prev;
+}
+
 export function useListeningRoster(
   enabled: boolean,
   eventId: string | null,
@@ -49,11 +74,12 @@ export function useListeningRoster(
 
     let alive = true;
     let hostLoaded = false;
+    let initialDone = false;
     let staleWhileHidden = false;
     let inFlight = false;
     let dirty = false;
 
-    const loadRoster = async (includeSelfStatus: boolean) => {
+    const loadRoster = async () => {
       if (!alive) return;
       if (inFlight) { dirty = true; return; }
       if (isHidden()) { staleWhileHidden = true; return; }
@@ -63,10 +89,12 @@ export function useListeningRoster(
           dirty = false;
           if (isHidden()) { staleWhileHidden = true; return; }
           staleWhileHidden = false;
-          const idsPromise = getEventOptedInUserIds(eventId);
-          const statusPromise = includeSelfStatus ? getMyRoomStatus(eventId).catch(() => null) : Promise.resolve(null);
-          const [ids, myStatus] = await Promise.all([idsPromise, statusPromise]);
+          const [ids, myStatus] = await Promise.all([
+            getEventOptedInUserIds(eventId),
+            getMyRoomStatus(eventId).catch(() => null),
+          ]);
           if (!alive) return;
+          initialDone = true;
           setOptedInIds(ids);
           if (myStatus?.id) setSelfRoomMemberId(myStatus.id);
           setRosterLoaded(true);
@@ -96,23 +124,35 @@ export function useListeningRoster(
 
     loadHost();
 
-    // Event-driven Realtime on event_room_members (ZERO periodic polling).
-    // Initial + reconnect reads run inside SUBSCRIBED (no duplicate startup fetch);
-    // incremental roster updates re-read only lg_get_opted_in_users (1 read, not 2).
+    // Event-driven Realtime on event_room_members (ZERO periodic polling, ZERO REST fan-out):
+    // - Initial + reconnect snapshot runs on SUBSCRIBED (2 reads: lg_get_opted_in_users + getMyRoomStatus).
+    // - If the channel fails/times out before initial load completes, falls back to REST immediately.
+    // - Live INSERT/UPDATE broadcasts patch optedInIds in memory with 0 REST reads.
     const channel = supabase
       .channel(`lg_optin:${eventId}:${Math.random().toString(36).slice(2)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'event_room_members', filter: `event_id=eq.${eventId}` },
-        () => { void loadRoster(false); },
+        (payload) => {
+          if (!alive || payload.eventType === 'DELETE') return;
+          const row = payload.new as { id?: unknown; profile_id?: unknown; opted_in?: unknown } | null;
+          setOptedInIds((prev) => applyRoomMemberRealtimePatch(prev, row));
+          if (row && row.profile_id === userId && typeof row.id === 'string') {
+            setSelfRoomMemberId(row.id);
+          }
+        },
       )
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') void loadRoster(true);
+        if (status === 'SUBSCRIBED') {
+          void loadRoster();
+        } else if (!initialDone && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+          void loadRoster();
+        }
       });
 
     const onVisibility = () => {
       if (isHidden()) return;
-      if (staleWhileHidden) void loadRoster(true);
+      if (staleWhileHidden) void loadRoster();
       if (!hostLoaded) loadHost();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
@@ -127,7 +167,7 @@ export function useListeningRoster(
   const selfOptedIn = Boolean(userId && optedInIds.has(userId));
   const isHost = Boolean(userId && hostId && userId === hostId);
 
-  // Two-step P1114 contract (Codex R2 #1):
+  // Two-step P1114 contract:
   // - comprehensionRating === null: confirm opt-in via setRoomOptIn(memberId, true, null)
   // - comprehensionRating !== null: attach rating ONLY via compare-and-set setRoomRating(memberId, true, rating)
   const optInFromCall = useCallback(
