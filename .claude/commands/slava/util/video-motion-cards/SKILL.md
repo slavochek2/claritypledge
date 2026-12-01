@@ -1,7 +1,7 @@
 ---
 name: video-motion-cards
 description: Add restrained on-screen cards to a finished ClarityPledge talk clip — quote cards that land a story beat, a build-up list for named concepts, an end card — timed to the spoken words, placed off the speaker and off the projected slide, rendered from the design system via headless Chrome and composited with ffmpeg.
-when_to_use: A short talk clip (onboarding, explainer, social cut) that is already trimmed, synced and loudness-normalized (/video-edit-talk) and where the founder wants key words or concepts to stick on a phone screen. NOT for branding intro/outro + logo bug (/video-brand-pass), NOT for interview question cards (/video-question-beats), NOT for slide overlays (/video-slide-overlay). End-card ownership: if this skill adds an end card, do NOT also run /video-brand-pass's outro on the same clip (its outro carries a CTA; this one must not) — pick one with the founder.
+when_to_use: "A short talk clip (onboarding, explainer, social cut) that is already trimmed, synced and loudness-normalized (/video-edit-talk) and where the founder wants key words or concepts to stick on a phone screen. NOT for branding intro/outro + logo bug (/video-brand-pass), NOT for interview question cards (/video-question-beats), NOT for slide overlays (/video-slide-overlay). End-card ownership: if this skill adds an end card, do NOT also run /video-brand-pass's outro on the same clip (its outro carries a CTA; this one must not) — pick one with the founder."
 version: 1.0.0
 ---
 

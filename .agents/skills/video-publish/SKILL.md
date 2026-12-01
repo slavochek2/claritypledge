@@ -1,6 +1,6 @@
 ---
 name: video-publish
-description: One-command orchestrator that takes a raw talk recording all the way to a published YouTube video — chains /video-edit-talk → /video-brand-pass → ingest → /video-slide-overlay → /gen-thumbnail → /youtube-upload. Runs autonomously between two human gates: (1) what-to-cut, (2) final-watch before upload. Does NOT reimplement the stages; it invokes each one as-is.
+description: "One-command orchestrator that takes a raw talk recording all the way to a published YouTube video — chains /video-edit-talk → /video-brand-pass → ingest → /video-slide-overlay → /gen-thumbnail → /youtube-upload. Runs autonomously between two human gates: (1) what-to-cut, (2) final-watch before upload. Does NOT reimplement the stages; it invokes each one as-is."
 when_to_use: A raw single-take talk/interview recording that should become a fully-branded, public ClarityPledge YouTube video in one pass. "publish this talk", "take this recording all the way to YouTube". Use the individual skills instead when you only want one stage (just trim, just a thumbnail, re-upload).
 version: 1.0.0
 ---

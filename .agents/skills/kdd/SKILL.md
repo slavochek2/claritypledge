@@ -1,6 +1,6 @@
 ---
 name: kdd
-description: Record decisions + meta-reflection. Run after features with trade-offs, architectural choices, or any session worth learning from. Captures what was built (why); presents session friction in chat, then persists it — confirmed items to decisions.md as (Status: proposed), gate-dropped items to the suppression log.
+description: "Record decisions + meta-reflection. Run after features with trade-offs, architectural choices, or any session worth learning from. Captures what was built (why); presents session friction in chat, then persists it — confirmed items to decisions.md as (Status: proposed), gate-dropped items to the suppression log."
 when_to_use: "After features with trade-offs, architectural choices, or sessions worth learning from."
 version: 1.0.0
 ---
