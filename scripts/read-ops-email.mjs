@@ -16,6 +16,37 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { keyringGet } from './lib/keyring.mjs';
 
+const USAGE = `Usage: node scripts/read-ops-email.mjs [options]
+
+Read emails from ops@claritypledge.com via IMAP.
+
+Options:
+  --latest     Show full body of latest email
+  --unread     List all unread emails (headers)
+  --body       Include full bodies (with --unread)
+  --mark-read  Mark fetched unread emails as read
+  -h, --help   Show this help message and exit
+`;
+
+const ALLOWED_FLAGS = new Set(['--latest', '--unread', '--body', '--mark-read', '--help', '-h']);
+const args = process.argv.slice(2);
+
+if (args.includes('--help') || args.includes('-h')) {
+  process.stdout.write(USAGE);
+  process.exit(0);
+}
+
+const unknownArgs = args.filter(a => !ALLOWED_FLAGS.has(a));
+if (unknownArgs.length > 0) {
+  process.stderr.write(`Unknown option: ${unknownArgs[0]}\n\n${USAGE}`);
+  process.exit(2);
+}
+
+const showLatest = args.includes('--latest');
+const showUnread = args.includes('--unread');
+const withBody = args.includes('--body');
+const markRead = args.includes('--mark-read');
+
 const __dir = dirname(fileURLToPath(import.meta.url));
 const envPath = join(__dir, '../.env.local');
 const env = Object.fromEntries(
@@ -30,14 +61,8 @@ const USER = env.OPS_EMAIL;
 // P1239: the mailbox password is a critical credential. It comes from the
 // keychain behind a per-access authorization dialog, never from .env.local —
 // and if that read is declined this throws rather than continuing unauthenticated.
-const PASS = keyringGet('OPS_EMAIL_PASSWORD');
-
-const args = process.argv.slice(2);
-const showLatest = args.includes('--latest');
-const showUnread = args.includes('--unread');
-const withBody = args.includes('--body');
-const markRead = args.includes('--mark-read');
-
+const reason = process.env.KEYRING_REASON || 'read ops mailbox via read-ops-email.mjs';
+const PASS = keyringGet('OPS_EMAIL_PASSWORD', reason);
 async function main() {
   const socket = tls.connect({ host: HOST, port: PORT });
   let buf = '', seq = 0;

@@ -38,57 +38,109 @@ def spec_of(branch, cwd):
     return branch or "?"
 
 
+def _parse_line(line):
+    f = {}
+    parts = line.strip().split(" | ")
+    stamp = parts[0] if parts else ""
+    for part in parts[1:]:
+        if "=" in part:
+            k, v = part.split("=", 1)
+            f[k.strip()] = v.strip()
+    return stamp, f
+
+
+def _display_why(f):
+    why = f.get("reason", "")
+    if why in ("(no reason given)", ""):
+        # Fall back to the PROGRAM, not the tail of its arguments. Taking the
+        # last token printed fragments of inline scripts ("FormData()",
+        # "Authorizatio") — noise where the answer should be.
+        caller = f.get("caller", "").split()
+        prog = os.path.basename(caller[0]) if caller else ""
+        script = ""
+        for tok in caller[1:4]:
+            # An inline script arrives as one long argument; keep only a
+            # filename-shaped fragment, never the code around it.
+            m = re.search(r"([\w.-]+\.(?:mjs|js|sh|py|ts))", tok)
+            if m:
+                script = os.path.basename(m.group(1))
+                break
+        return ("(no reason) " + " ".join(x for x in (prog, script) if x)) if prog \
+               else "(no reason given)"
+    return why
+
+
+def _display_session(f):
+    """Render harness/session title cleanly across legacy and P1754 log rows."""
+    title = f.get("title", "")
+    harness = f.get("harness", "")
+    work = spec_of(f.get("branch"), f.get("cwd"))
+    if title and harness:
+        return "%s: %s" % (harness, title)
+    if title:
+        return title
+    if harness:
+        return "%s · %s" % (harness, work)
+    return work
+
+
+def _trunc(text, width):
+    if len(text) <= width:
+        return text
+    return text[:width - 1] + "…"
+
+
+def format_requests(lines):
+    """Format parsed request log lines into summary rows.
+
+    Groups consecutive identical requests by FULL identity BEFORE truncating
+    display columns, so distinct keys/sessions/reasons sharing a prefix are
+    never collapsed together (P1754).
+    """
+    if not lines:
+        return ["No credential requests recorded yet."]
+    grouped = []
+    for line in lines:
+        stamp, f = _parse_line(line)
+        full_key = f.get("key", "?")
+        full_session_display = _display_session(f)
+        full_why = _display_why(f)
+        identity = (
+            full_key,
+            f.get("session", ""),
+            f.get("title", ""),
+            f.get("harness", ""),
+            f.get("model", ""),
+            f.get("branch", ""),
+            full_why,
+        )
+        when = age(stamp)
+        if grouped and grouped[-1][0] == identity:
+            grouped[-1][5] += 1
+            grouped[-1][1] = when
+        else:
+            grouped.append([identity, when, full_key, full_session_display, full_why, 1])
+
+    out_lines = ["%-10s %-26s %-28s %s" % ("WHEN", "KEY", "SESSION", "WHY")]
+    for _, when, full_key, full_session_display, full_why, n in grouped:
+        out_lines.append("%-10s %-26s %-28s %s%s" % (
+            when,
+            _trunc(full_key, 26),
+            _trunc(full_session_display, 28),
+            _trunc(full_why, 52),
+            ("   [x%d]" % n) if n > 1 else "",
+        ))
+    return out_lines
+
+
 def main(path, limit):
     if not os.path.isfile(path):
         print("No credential requests recorded yet.")
         return 0
     with open(path) as fh:
         lines = [l for l in fh if l.strip()][-limit:]
-    if not lines:
-        print("No credential requests recorded yet.")
-        return 0
-    print("%-10s %-26s %-24s %s" % ("WHEN", "KEY", "SESSION", "WHY"))
-    rows = []
-    for line in lines:
-        f = {}
-        parts = line.strip().split(" | ")
-        stamp = parts[0] if parts else ""
-        for part in parts[1:]:
-            if "=" in part:
-                k, v = part.split("=", 1)
-                f[k.strip()] = v.strip()
-        why = f.get("reason", "")
-        if why in ("(no reason given)", ""):
-            # Fall back to the PROGRAM, not the tail of its arguments. Taking the
-            # last token printed fragments of inline scripts ("FormData()",
-            # "Authorizatio") — noise where the answer should be.
-            caller = f.get("caller", "").split()
-            prog = os.path.basename(caller[0]) if caller else ""
-            script = ""
-            for tok in caller[1:4]:
-                # An inline script arrives as one long argument; keep only a
-                # filename-shaped fragment, never the code around it.
-                m = re.search(r"([\w.-]+\.(?:mjs|js|sh|py|ts))", tok)
-                if m:
-                    script = os.path.basename(m.group(1))
-                    break
-            why = "(no reason) " + " ".join(x for x in (prog, script) if x) if prog \
-                  else "(no reason given)"
-        rows.append((age(stamp), f.get("key", "?")[:26],
-                     (f.get("title") or spec_of(f.get("branch"), f.get("cwd")))[:24], why[:52]))
-
-    # Collapse a run of identical requests. Five prompts in five minutes for one
-    # key is the thing worth seeing, and five near-identical lines hide it.
-    out = []
-    for row in rows:
-        if out and out[-1][1:4] == list(row[1:]):
-            out[-1][4] += 1
-            out[-1][0] = row[0]
-        else:
-            out.append([row[0], row[1], row[2], row[3], 1])
-    for when, key, work, why, n in out:
-        print("%-10s %-26s %-24s %s%s" % (
-            when, key, work, why, ("   [x%d]" % n) if n > 1 else ""))
+    for out_line in format_requests(lines):
+        print(out_line)
     return 0
 
 

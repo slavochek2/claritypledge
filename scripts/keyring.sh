@@ -26,6 +26,7 @@
 #     ./scripts/keyring.sh withdraw KEY      remove a key from the keychain (rollback)
 #     ./scripts/keyring.sh approve-enroll    create the override-approval item (P1444, once)
 #     ./scripts/keyring.sh approve-verify    is the approval item still gated? (no dialog)
+#     ./scripts/keyring.sh hud-build         build/refresh the cached macOS context HUD (P1754)
 #
 # Every read announces itself BEFORE the dialog appears: a line in the request
 # log, a line on stderr, and a macOS notification naming the key, the reason, the
@@ -335,6 +336,10 @@ _keyring_cmd_withdraw() {
   python3 "$KEYRING_PY" delete "$(keyring_service_name "$1")"
 }
 
+_keyring_cmd_hud_build() {
+  python3 "$KEYRING_PY" hud-build "$@"
+}
+
 # Only run the CLI when executed, not when sourced by a consumer.
 # `:-` because zsh leaves BASH_SOURCE unset: under `set -u` the bare form printed
 # "parameter not set" every time a skill sourced this file (independent review, P1214).
@@ -349,6 +354,7 @@ if [[ "${BASH_SOURCE[0]:-}" == "${0}" ]]; then
     withdraw) shift; _keyring_cmd_withdraw "$@" ;;
     approve-enroll) _keyring_cmd_approve_enroll ;;
     approve-verify) _keyring_cmd_approve_verify ;;
+    hud-build) shift; _keyring_cmd_hud_build "$@" ;;
     *) sed -n '2,32p' "${BASH_SOURCE[0]:-$0}" | sed 's/^# \{0,1\}//'; exit 1 ;;
   esac
 fi
