@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 367
 workstream: events
 created_date: '2026-11-30'
 tags: [calls, events, meeting-room, livekit]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -20,6 +19,7 @@ related:
   - p1114
 spec_review_hash: 8772dea05017cee299f73174da9bc6eb393e9bf2d9d1f9883eaa3b62406f4aff
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-01
 ---
 
 # P1746: Meeting rooms for online events
