@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 370
 workstream: clarity-chat
 created_date: '2026-12-01'
 tags: [chat, search, discovery, handles]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: gemini
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 10260968b7ef138df97597ae2cfd49b107a9535fad416cd88ffdeec655d4ef44
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-01
 ---
 
 # P1751: Unified chat search and direct messaging by exact handle (plus admin)
@@ -225,8 +225,8 @@ Log-line convention used across every column: **1 PostgREST access log line per 
 
 ## Related
 
-- [P1556](done/2026-06-10/p1556_find_and_message_a_person.md) (personal contact codes and exact-handle search — handle-messaging non-goal reversed here; contact codes kept intact)
-- [P1512](done/2026-06-10/p1512_clarity_chat_v1_real_release.md) (Clarity Chat D1 shared-connection rule, D2 block & 20/day rate limit)
-- [P1651](p1651_readable_handles.md) (readable/changeable handles — exact & current-only handle search preserved; "grants no messaging" superseded here)
-- [P878](done/2026-04-22/p878_relationship_scoped_people_picker.md) & [P1650](done/2026-06-10/p1650_sharing_reaches_people.md) (`search_profiles` single-admin `unique_admin` pattern; `_chat_dm_for_share`; `decisions.md` 2026-06-06)
+- [P1556](p1556_find_and_message_a_person.md) (personal contact codes and exact-handle search — handle-messaging non-goal reversed here; contact codes kept intact)
+- [P1512](p1512_clarity_chat_v1_real_release.md) (Clarity Chat D1 shared-connection rule, D2 block & 20/day rate limit)
+- [P1651](../../p1651_readable_handles.md) (readable/changeable handles — exact & current-only handle search preserved; "grants no messaging" superseded here)
+- [P878](../2026-04-22/p878_relationship_scoped_people_picker.md) & [P1650](p1650_sharing_reaches_people.md) (`search_profiles` single-admin `unique_admin` pattern; `_chat_dm_for_share`; `decisions.md` 2026-06-06)
 - `decisions.md` 2026-11-06 (P1556) · `decisions.md` 2026-06-06 (P878) · `decisions.md` 2026-06-30 (`sd-guard-completeness`)
