@@ -8,6 +8,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-01 [process]: A review-round STOP printed to stderr was hidden by a filtered snapshot call, and P1744 ran 50 rounds (P1744)
+
+**Context:** P1744 (back off and bound the Clarify thread poll when reads fail) went through 50 review rounds. The code stopped changing at round 17; rounds 18 to 50 reworded the spec's Cost Budget, each round finding new wording defects in the last fix. `review_receipt.py snapshot` printed `STOP: review round N` from round 10 (P1743), but the loop captured snapshot output through a filter that kept only the snapshot path, so no stop reached the founder. The 2026-10-14 stopping rule (at most one re-review after fixes; record exotic findings as Known Limitations) was found only at round 50.
+**Decision:** Read `review_receipt.py snapshot` stderr whole on every round, never through a path-only filter: the same class as the git-ops rule "never filter output through a keyword grep" (P1279). At the STOP, ask the founder before any reviewer runs. The founder closed P1744 at round 50 ("ship as is"); four rare cases are Known Limitations in the spec.
+**Alternatives rejected:** Making the STOP a non-zero exit. That would also stop "continue" rounds the founder approved, and the founder decision was a printed ask. Re-opening review after the late discovery: the code had been stable for 33 rounds.
+**Consequences:** A Cost Budget reviewed by several models does not converge on its own. Each pass adds precision that the next pass attacks. Bound it by the stopping rule, not by reviewer silence. Receipts are keyed per worktree, so after a cherry-pick ship, identical content on main needs the same founder waiver recorded under the main path before the Stop gate clears.
+**Falsifier:** A later loop on a single change passes round 10 without the founder being asked.
+
+---
+
 ## 2026-11-30 [technical]: The call engine loads at join, never in the app shell, and the shell has a size gate (P1749)
 
 **Context:** The prod build failed: the Workbox precache guard refused a 2,189 kB entry chunk (limit 2 MiB). livekit-client reached the shell statically through the app-wide call provider. Local builds stayed under the limit because the Sentry DSN, which keeps tracing and replay in the entry, is set only for Vercel Production.
