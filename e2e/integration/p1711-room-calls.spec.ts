@@ -77,6 +77,8 @@ async function sweepState() {
   return data as { last_ok_at: string | null; last_run_at: string | null };
 }
 
+/** P1750: the server's founder_only value before this file set it to true; null until read. */
+let priorFounderOnly: boolean | null = null;
 let heldLease: string | null = null;
 /** Test 5's month counter, owed back once it is set to the line (review round 20, Codex 4): afterAll puts it back first. */
 let meterOwed: { month: string; minutes: number } | null = null;
@@ -137,6 +139,13 @@ test.beforeAll(async () => {
   if (!SUPABASE_URL || SUPABASE_URL.includes(PROD_REF) || !isTestProjectUrl(SUPABASE_URL)) {
     throw new Error('p1711-room-calls: VITE_SUPABASE_URL is not the TEST server; refusing to run');
   }
+  // P1750: calls are open to everyone on the server (founder_only = false), but test 1 covers the founder-only period.
+  // The prior value is read first and put back in afterAll.
+  const { data: gate, error: gateErr } = await supabaseAdmin.from('chat_call_settings').select('founder_only').eq('id', true).single();
+  if (gateErr || !gate) throw new Error(`read founder_only: ${gateErr?.message}`);
+  priorFounderOnly = (gate as { founder_only: boolean }).founder_only;
+  const { error: setErr } = await supabaseAdmin.from('chat_call_settings').update({ founder_only: true }).eq('id', true);
+  if (setErr) throw new Error(`set founder_only: ${setErr.message}`);
   A = await createTestUser({ name: `RoomCallA ${RUN}` });
   B = await createTestUser({ name: `RoomCallB ${RUN}` });
   // A direct chat needs a shared reason; a shared organisation is one.
@@ -227,6 +236,9 @@ test.afterAll(async () => {
   }
   for (const [i, u] of [A, B].entries()) {
     if (u) await step(`user ${i + 1}`, () => deleteTestUser(u.user.id));
+  }
+  if (priorFounderOnly !== null) {
+    await step('founder_only', () => supabaseAdmin.from('chat_call_settings').update({ founder_only: priorFounderOnly }).eq('id', true));
   }
   if (failures.length) throw new Error(`p1711-room-calls cleanup failed at: ${failures.join(', ')}`);
 });

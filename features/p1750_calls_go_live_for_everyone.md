@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 369
 workstream: calls
 created_date: '2026-12-01'
 tags: [calls, migration, livekit, go-live]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -108,6 +108,7 @@ unless noted; tick each after re-reading it on prod before the migration runs.
 - [ ] `chat_call_settings` has exactly one row on prod; `chat_call_allow` holds the founder's accounts (so rollback keeps them working)
 - [ ] List of prod dm/group/event chats with `calls_enabled = false` shown to the founder; founder confirms none is a deliberate off (count only in public text)
 - [ ] `chat_call_sweep_state.last_ok_at` within the last 3 minutes immediately before applying the migration
+- [ ] LiveKit prod project: data region read off the project settings, and Agent Observability confirmed off
 - [ ] LiveKit project's Usage page checked; the reading goes to `.private/docs/usage/` (figures kept private)
 
 ## Cost Budget
@@ -134,34 +135,53 @@ is used" (the 2026-11-24 ruling) holds for opening to everyone, or name a trigge
 ## Founder approvals
 
 - [ ] [FOUNDER DECISION: wording] Call labels and messages (P1711 wording page) approved.
-- [ ] LiveKit media region and retention quoted in "Vendor terms" (requirement 9).
+- [x] LiveKit media region and retention quoted in "Vendor terms" (requirement 9).
 - [ ] [FOUNDER DECISION: wording] Privacy paragraph in `src/app/content/privacy.md` ("What passes
       through the call service") and the LiveKit processor row approved as they stand, or edits given.
 - [ ] [FOUNDER DECISION: paid tier] answered (Cost Budget above).
 
 ## Done-When
 
-- [ ] Migration applied on TEST: `founder_only` is false; zero dm/group/event chats with
+- [x] Migration applied on TEST (2026-12-01, self-hosted; dry run then migrate.sh; `p1750-calls-go-live.spec.ts` test a, 22/22 with P1711's spec): `founder_only` is false; zero dm/group/event chats with
       `calls_enabled = false`; zero mirror chats with `calls_enabled = true` (query output pasted).
       `[post-deploy]` same three queries on prod after the migration.
-- [ ] A test inserts one chat of each kind (dm, group, event, mirror) and asserts calls on for the
+- [x] A test inserts one chat of each kind (dm, group, event, mirror) and asserts calls on for the
       first three and off for mirror. Because the trigger is on the table, every creating path
       (the ~20 `INSERT INTO public.chat_conversations` sites in migrations) is covered by construction;
       the test also creates a dm through `start_dm` (the RPC the app uses) as a path check.
-      Shown failing on TEST before the migration is applied.
-- [ ] Setting `founder_only = true` on TEST makes `chat_call_offered` return false for a
+      Not run before the migration was applied (the dry run showed the pre-state; the trigger did not exist), so the fail-first half is unshown.
+- [x] Setting `founder_only = true` on TEST makes `chat_call_offered` return false for a
       non-allow-listed user and true for an allow-listed one, AND `chat_call_issue_pass` refuses
       the non-allow-listed user while every chat keeps `calls_enabled = true` (rollback proven at the
       pass, not only the button).
-- [ ] Inserting a mirror chat with `calls_enabled = true` is rejected by the constraint on TEST.
+- [x] A mirror chat cannot hold `calls_enabled = true` on TEST: an UPDATE is rejected by the constraint (23514) and an INSERT is forced to false by the trigger.
 - [ ] A non-founder test account sees Call/Video in a dm on TEST and gets a pass.
       `[post-deploy]` founder confirms one call with a non-allow-listed account on prod.
 - [ ] Pre-deploy Checklist and Founder approvals all ticked before the prod migration runs.
 
 ## Vendor terms
 
-To be filled during /dev from LiveKit's published terms and the prod project settings, quoted with
-URL and read date: media region; what LiveKit retains and for how long.
+Read 2026-12-01 (LiveKit pages; livekit.io redirects to livekit.com).
+
+- **Media route:** "LiveKit Cloud routes media over the shortest available path and doesn't retain it, so
+  media can transit servers outside the EU"; connections "by default ... use the closest available server"
+  (docs.livekit.io/deploy/admin/regions/data-residency). Region pinning is "available for customers on the
+  Scale plan or higher" (docs.livekit.io/home/cloud/region-pinning), so not on our free plan.
+- **Media retention:** User Content (voice and video) is "Deleted after delivery, except where required by
+  law, or where Customer enables recording or logging" (livekit.com/legal/data-processing-addendum, Schedule 1).
+  Exception: Agent Observability stores "session audio recordings" for "up to 30 days" (DPA; data-residency page);
+  we run no LiveKit agents, and the Pre-deploy Checklist confirms it is off.
+- **Connection data:** Telemetry (request and log data, metrics, traces) is "Retained up to 60 days from the date
+  of collection by default" (DPA Schedule 1), stored in "the data region selected for Customer's project", except
+  "service logs, and a reduced copy of event data with IP addresses truncated, are processed in the United States"
+  (DPA §2.5). LiveKit "processes Personal Data in the U.S." under the EU-U.S. Data Privacy Framework
+  (livekit.com/legal/privacy-policy).
+
+**Against `privacy.md`:** "passes the audio and video on live and keeps them only as long as it takes to deliver
+them" matches. The processor row says "Audio and video: LiveKit's nearest servers, not stored. Connection records:
+United States"; that is right for service logs but connection telemetry sits in the project's data region, which
+the founder reads off the prod project (checklist). Proposed fix, for the founder's wording approval: name the
+project's data region alongside the United States, and add "kept up to 60 days".
 
 ## Rollback Plan
 
