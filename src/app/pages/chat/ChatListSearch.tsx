@@ -179,9 +179,12 @@ export function ChatListSearch({
         </p>
       )}
       {remote.failed && (
-        <p role="alert" className="px-3 py-3 text-sm text-muted-foreground">
-          Search could not finish. Check your connection and try again.
-        </p>
+        <div role="alert" className="flex items-center justify-between gap-2 px-3 py-3 text-sm text-muted-foreground">
+          <span>Search could not finish. Check your connection and try again.</span>
+          <Button type="button" variant="outline" size="sm" className="min-h-10 shrink-0" onClick={remote.retry}>
+            Retry
+          </Button>
+        </div>
       )}
       {nothing && (
         <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" data-testid="search-empty">

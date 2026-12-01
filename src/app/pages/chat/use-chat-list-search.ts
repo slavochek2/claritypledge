@@ -1,7 +1,8 @@
 /**
  * @file use-chat-list-search.ts
  * @description P1751: debounced remote search for the main chat list — people (connected + admin),
- * message text, and exact @handle lookup (including bare 1-char handles), with hidden-tab gating.
+ * message text, and exact @handle lookup (including bare 1-char handles), with hidden-tab gating
+ * and same-query retry.
  */
 import { useEffect, useRef, useState } from 'react';
 import { searchMessages, searchPeople, type ChatPerson, type ChatSearchHit } from '@/app/data/chat-service';
@@ -17,9 +18,10 @@ export interface RemoteSearchResults {
   handleHit: HandleMatch | null;
   /** Any applicable request failed: say so rather than show a half-empty list as if it were complete. */
   failed: boolean;
+  retry: () => void;
 }
 
-const IDLE: RemoteSearchResults = { status: 'idle', people: [], messages: [], handleHit: null, failed: false };
+const IDLE = { status: 'idle' as const, people: [] as ChatPerson[], messages: [] as ChatSearchHit[], handleHit: null as HandleMatch | null, failed: false };
 
 /**
  * Runs people + message search when `query.length >= 2` and exact-handle lookup whenever
@@ -27,51 +29,71 @@ const IDLE: RemoteSearchResults = { status: 'idle', people: [], messages: [], ha
  * `revision` bumps when a message was edited or deleted: the same search re-reads quietly when visible.
  */
 export function useChatListSearch(query: string, revision: number): RemoteSearchResults {
-  const [state, setState] = useState<RemoteSearchResults>(IDLE);
+  const [state, setState] = useState(IDLE);
+  const [attempt, setAttempt] = useState(0);
   const searched = useRef('');
+  const retryNow = useRef(false);
+  const lastHandle = useRef<{ query: string; hit: HandleMatch | null } | null>(null);
 
   useEffect(() => {
     const wantList = query.length >= SEARCH_MIN_CHARS;
     const wantHandle = normalizeHandleQuery(query) !== '';
     if (!wantList && !wantHandle) {
       searched.current = '';
+      retryNow.current = false;
+      lastHandle.current = null;
       setState(IDLE);
       return;
     }
 
     let live = true;
+    let dispatched = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const same = searched.current === query;
+    const immediate = retryNow.current || searched.current === query;
+    const same = searched.current === query && !retryNow.current;
+    retryNow.current = false;
     searched.current = query;
-    // Clear prior remote rows, handleHit, and error flag immediately on query change so stale results are never clickable.
-    if (!same) setState({ status: 'loading', people: [], messages: [], handleHit: null, failed: false });
+    // Clear prior remote rows, handleHit, and error flag immediately on query change or retry so stale results are never clickable.
+    if (!same) {
+      lastHandle.current = null;
+      setState({ status: 'loading', people: [], messages: [], handleHit: null, failed: false });
+    }
 
     const dispatch = () => {
-      if (!live || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      if (!live || dispatched || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      dispatched = true;
       const peopleReq = wantList ? searchPeople(query) : Promise.resolve<ChatPerson[]>([]);
       const messagesReq = wantList ? searchMessages(query) : Promise.resolve<ChatSearchHit[]>([]);
-      const handleReq = wantHandle ? findProfileByHandle(query) : Promise.resolve<HandleMatch | null>(null);
+      const reuseHandle = same && lastHandle.current?.query === query;
+      const handleReq = !wantHandle
+        ? Promise.resolve<HandleMatch | null>(null)
+        : reuseHandle
+          ? Promise.resolve(lastHandle.current?.hit ?? null)
+          : findProfileByHandle(query);
       Promise.allSettled([peopleReq, messagesReq, handleReq]).then(([people, messages, handle]) => {
         if (!live) return;
+        const handleHit = handle.status === 'fulfilled' ? handle.value : null;
+        if (handle.status === 'fulfilled' && wantHandle) lastHandle.current = { query, hit: handleHit };
         setState({
           status: 'ready',
           people: people.status === 'fulfilled' ? people.value : [],
           messages: messages.status === 'fulfilled' ? messages.value : [],
-          handleHit: handle.status === 'fulfilled' ? handle.value : null,
+          handleHit,
           failed: people.status === 'rejected' || messages.status === 'rejected' || handle.status === 'rejected',
         });
       });
     };
 
     const schedule = () => {
+      if (dispatched) return;
       clearTimeout(timer);
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      timer = setTimeout(dispatch, same ? 0 : SEARCH_DEBOUNCE_MS);
+      timer = setTimeout(dispatch, immediate ? 0 : SEARCH_DEBOUNCE_MS);
     };
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') clearTimeout(timer);
-      else schedule();
+      else if (!dispatched) schedule();
     };
 
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
@@ -82,7 +104,12 @@ export function useChatListSearch(query: string, revision: number): RemoteSearch
       clearTimeout(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [query, revision]);
+  }, [query, revision, attempt]);
 
-  return state;
+  const retry = () => {
+    retryNow.current = true;
+    setAttempt((n) => n + 1);
+  };
+
+  return { ...state, retry };
 }

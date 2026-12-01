@@ -197,17 +197,22 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
     expect(screen.queryByTestId('chat-search-handle-result')).not.toBeInTheDocument();
   });
 
-  it('shows search error alert and never false empty state when findProfileByHandle rejects', async () => {
-    codeSvc.findProfileByHandle.mockRejectedValue(new Error('network down'));
+  it('shows search error alert with Retry and never false empty state when findProfileByHandle rejects', async () => {
+    codeSvc.findProfileByHandle.mockRejectedValueOnce(new Error('network down'));
     renderList([]);
     const input = await screen.findByPlaceholderText('Search, @handle');
     fireEvent.change(input, { target: { value: '@karl-deutsch' } });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Search could not finish');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Search could not finish');
     expect(screen.queryByTestId('search-empty')).not.toBeInTheDocument();
+
+    codeSvc.findProfileByHandle.mockResolvedValueOnce(karl);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('chat-search-handle-result')).toHaveTextContent('Karl Deutsch');
   });
 
-  it('does not dispatch debounced search while tab is hidden and runs once visible again', async () => {
+  it('does not dispatch debounced search while tab is hidden, runs once visible again, and does not re-fetch on subsequent refocus', async () => {
     vi.useFakeTimers();
     codeSvc.findProfileByHandle.mockResolvedValue(karl);
     renderList([]);
@@ -228,7 +233,17 @@ describe('P1751: main chat Search exact-handle lookup & DM start', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(codeSvc.findProfileByHandle).toHaveBeenCalledWith('@karl-deutsch');
+    expect(codeSvc.findProfileByHandle).toHaveBeenCalledTimes(1);
+
+    // Subsequent hide -> visible refocus must NOT re-dispatch a completed search.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(codeSvc.findProfileByHandle).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -298,7 +313,17 @@ describe('P1751: New message dialog exact handle & error state', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(chatSvc.searchPeople).toHaveBeenCalledWith('');
+    expect(chatSvc.searchPeople).toHaveBeenCalledTimes(1);
+
+    // Subsequent hide -> visible refocus must NOT re-dispatch a completed picker search.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(chatSvc.searchPeople).toHaveBeenCalledTimes(1);
   });
 });
 

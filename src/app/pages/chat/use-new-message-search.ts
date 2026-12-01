@@ -26,6 +26,7 @@ export function useNewMessageSearch(q: string) {
 
   useEffect(() => {
     let live = true;
+    let dispatched = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     const delay = retryNow.current || !q ? 0 : DEBOUNCE_MS;
@@ -41,19 +42,21 @@ export function useNewMessageSearch(q: string) {
     );
 
     const dispatch = () => {
-      if (!live || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      if (!live || dispatched || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      dispatched = true;
       setPeopleState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
       if (wantHandle) setHandleState({ status: 'loading', hit: null, forQuery: q });
-      giveUp = setTimeout(() => {
+      const batchTimeout = setTimeout(() => {
         if (!live) return;
         setPeopleState({ status: 'error' });
         if (wantHandle) setHandleState({ status: 'error', hit: null, forQuery: q });
       }, PICKER_TIMEOUT_MS);
+      giveUp = batchTimeout;
 
       const pReq = searchPeople(q);
       const hReq = wantHandle ? findProfileByHandle(q) : Promise.resolve<HandleMatch | null>(null);
       Promise.allSettled([pReq, hReq]).then(([pRes, hRes]) => {
-        clearTimeout(giveUp);
+        clearTimeout(batchTimeout);
         if (!live) return;
         if (pRes.status === 'fulfilled') setPeopleState({ status: 'ready', people: pRes.value, forQuery: q });
         else setPeopleState({ status: 'error' });
@@ -65,6 +68,7 @@ export function useNewMessageSearch(q: string) {
     };
 
     const schedule = () => {
+      if (dispatched) return;
       clearTimeout(timer);
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       timer = setTimeout(dispatch, delay);
@@ -72,7 +76,7 @@ export function useNewMessageSearch(q: string) {
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') clearTimeout(timer);
-      else schedule();
+      else if (!dispatched) schedule();
     };
 
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);

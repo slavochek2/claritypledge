@@ -308,12 +308,16 @@ test('P1751: shared 20/24h cap applies across start_dm_by_handle and ACLs block 
 
   // Case-variant slug collision (count > 1 on lower(btrim(slug))) fails closed on all three handle RPCs.
   const dupSlug = `p1751-dup-${RUN}`;
-  await supabaseAdmin.from('profiles').update({ slug: dupSlug }).eq('id', T1.user.id);
-  await supabaseAdmin.from('profiles').update({ slug: dupSlug.toUpperCase() }).eq('id', T2.user.id);
+  const { error: u1Err } = await supabaseAdmin.from('profiles').update({ slug: dupSlug }).eq('id', T1.user.id);
+  const { error: u2Err } = await supabaseAdmin.from('profiles').update({ slug: dupSlug.toUpperCase() }).eq('id', T2.user.id);
+  expect(u1Err).toBeNull();
+  expect(u2Err).toBeNull();
   try {
     expect(await ok<unknown[]>(sCap.client.rpc('find_profile_by_handle', { p_handle: dupSlug }), 'ambiguous find_profile_by_handle')).toHaveLength(0);
-    expect(await ok<boolean>(sCap.client.rpc('can_message_by_handle', { p_handle: dupSlug, p_expected: T1.user.id }), 'ambiguous can_message_by_handle')).toBe(false);
-    await refused(sCap.client.rpc('start_dm_by_handle', { p_handle: dupSlug, p_expected: T1.user.id }), 'ambiguous start_dm_by_handle');
+    expect(await ok<boolean>(sCap.client.rpc('can_message_by_handle', { p_handle: dupSlug, p_expected: T1.user.id }), 'ambiguous can_message_by_handle T1')).toBe(false);
+    expect(await ok<boolean>(sCap.client.rpc('can_message_by_handle', { p_handle: dupSlug, p_expected: T2.user.id }), 'ambiguous can_message_by_handle T2')).toBe(false);
+    await refused(sCap.client.rpc('start_dm_by_handle', { p_handle: dupSlug, p_expected: T1.user.id }), 'ambiguous start_dm_by_handle T1');
+    await refused(sCap.client.rpc('start_dm_by_handle', { p_handle: dupSlug, p_expected: T2.user.id }), 'ambiguous start_dm_by_handle T2');
   } finally {
     await supabaseAdmin.from('profiles').update({ slug: T1.slug }).eq('id', T1.user.id);
     await supabaseAdmin.from('profiles').update({ slug: T2.slug }).eq('id', T2.user.id);

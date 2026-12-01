@@ -100,9 +100,8 @@ function PeopleResultsList({ people, disabled, onPick }: { people: ChatPerson[];
 function resolveResultsView(query: string, peopleState: PeopleSearchState, handleState: HandleSearchState) {
   const people = peopleState.status === 'ready' ? peopleState.people : [];
   const peopleCurrent = peopleState.status === 'ready' && peopleState.forQuery === query;
-  const currentPeople = peopleCurrent ? people : [];
   const candidateHit = handleState.status === 'ready' && handleState.forQuery === query ? handleState.hit : null;
-  const handleHit = candidateHit && !currentPeople.some((p) => p.id === candidateHit.id) ? candidateHit : null;
+  const handleHit = candidateHit && !people.some((p) => p.id === candidateHit.id) ? candidateHit : null;
   const handleFailed = handleState.status === 'error' && handleState.forQuery === query;
   const hasError = peopleState.status === 'error' || handleFailed;
   const showEmpty = peopleCurrent && people.length === 0 && !handleHit && handleState.status !== 'loading' && !hasError;
@@ -133,7 +132,7 @@ export function NewMessageResults({
   return (
     <div className="relative min-h-0 flex-1 overflow-y-auto py-2" data-testid="new-message-people" aria-busy={busy || undefined}>
       {busy && <div role="status" aria-label="Searching" className="absolute inset-x-0 top-0 h-0.5 animate-pulse bg-blue-500" />}
-      {handleHit && <HandleHitRow hit={handleHit} disabled={disabled} onOpen={() => onPickHandle(handleHit)} />}
+      {handleHit && <HandleHitRow hit={handleHit} disabled={disabled || busy} onOpen={() => onPickHandle(handleHit)} />}
       {peopleState.status === 'loading' && (
         <p role="status" className="px-4 py-6 text-center text-sm text-muted-foreground">
           Loading…
