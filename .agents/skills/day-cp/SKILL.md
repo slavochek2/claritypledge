@@ -966,21 +966,22 @@ BODY
 
 LiveKit Cloud has no free-plan usage API or CLI command (P1747 RQ1, verified 2026-12-01 against
 `beta-api.livekit.cloud/v0/openapi`, Analytics API docs, and `lk` CLI docs), so the figures come
-from the dashboard's **Usage and limits** page through the signed-in Chrome session (same Chrome
-tools as Wave 2q). **Never type credentials and never sign in for the founder.**
+from the dashboard's **Billing** page (`https://cloud.livekit.io/projects/p_/billing` — monthly usage
+table; `/settings/quotas` only lists static concurrency caps) through the signed-in Chrome session
+(same Chrome tools as Wave 2q). **Never type credentials and never sign in for the founder.**
 
-1. Open `https://cloud.livekit.io/projects/p_/settings/quotas` in a new tab (redirects to the
-   signed-in project's Usage and limits page), wait about 3 seconds for metered rows to populate,
-   and check the project switcher ("My projects"): free allowances are shared across all free
-   projects on the account. If more than one free project exists and this page shows per-project
-   figures (not an account-wide aggregate), **do not record `ok`** — a second project's usage could
-   push the shared allowance past 80%; record `not-run` naming the uncounted free projects unless
-   the read project is already `>= 80%` (in which case keep `problem` and name the extra free
-   projects in the detail). Then `get_page_text`, write the text to a `600` temp file `$TMP`, and
-   run the parser (exit `0` ok, `1` problem, `2` not-run), keeping its output in a `600` file for
-   Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present in this checkout
-   (before P1747 ships), record `cp.livekit` as `not-run` (`"livekit-usage-parse.py not yet on main"`)
-   and skip to step 4:
+1. Open `https://cloud.livekit.io/projects/p_/billing` in a new tab (redirects to the
+   signed-in project's Billing page showing `<Month YYYY> Usage`), wait about 3 seconds for metered
+   rows to populate, and check the project switcher ("My projects"): free allowances are shared
+   across all free projects on the account. If more than one free project exists and this page shows
+   per-project figures (not an account-wide aggregate), **do not record `ok`** — a second project's
+   usage could push the shared allowance past 80%; record `not-run` naming the uncounted free
+   projects unless the read project is already `>= 80%` (in which case keep `problem` and name the
+   extra free projects in the detail). Then `get_page_text`, write the text to a `600` temp file
+   `$TMP`, and run the parser (exit `0` ok, `1` problem, `2` not-run), keeping its output in a `600`
+   file for Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present in this
+   checkout (before P1747 ships), record `cp.livekit` as `not-run`
+   (`"livekit-usage-parse.py not yet on main"`) and skip to step 4:
    ```bash
    PARSER="$(git rev-parse --show-toplevel)/scripts/livekit-usage-parse.py"
    MULTI_FREE_PROJECT_SCOPED=0  # set to 1 if "My projects" shows >1 free project on a project-scoped page
