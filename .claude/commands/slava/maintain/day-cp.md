@@ -971,24 +971,29 @@ tools as Wave 2q). **Never type credentials and never sign in for the founder.**
 
 1. Open `https://cloud.livekit.io/projects/p_/settings/quotas` in a new tab (redirects to the
    signed-in project's Usage and limits page), wait about 3 seconds for metered rows to populate,
-   then `get_page_text`, write the text to a `600` temp file `$TMP`, and run the parser (exit `0` ok,
-   `1` problem, `2` not-run), keeping its output for Monitoring (Step 9d). If `scripts/livekit-usage-parse.py`
-   is not yet present in this checkout (before P1747 ships), record `cp.livekit` as `not-run`
+   and check the project switcher ("My projects"): if more than one free project exists on the
+   account and the page is project-scoped, note that in the check detail and attest evidence so a
+   second project's usage is never silently missed. Then `get_page_text`, write the text to a `600`
+   temp file `$TMP`, and run the parser (exit `0` ok, `1` problem, `2` not-run), keeping its output
+   in a `600` file for Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present
+   in this checkout (before P1747 ships), record `cp.livekit` as `not-run`
    (`"livekit-usage-parse.py not yet on main"`) and skip to step 4:
    ```bash
    PARSER="$(git rev-parse --show-toplevel)/scripts/livekit-usage-parse.py"
+   rm -f /tmp/day-livekit-usage.txt
    if [ -f "$PARSER" ]; then
-     python3 "$PARSER" --units "$TMP" > /tmp/day-livekit-usage.txt
+     (umask 077 && python3 "$PARSER" --units "$TMP" > /tmp/day-livekit-usage.txt)
      LK_EXIT=$?
      rm -f "$TMP"
      cat /tmp/day-livekit-usage.txt
    else
      rm -f "$TMP"
      LK_EXIT=2
-     printf 'USAGE: not-run livekit-usage-parse.py not yet on main\n' > /tmp/day-livekit-usage.txt
+     (umask 077 && printf 'USAGE: not-run livekit-usage-parse.py not yet on main\n' > /tmp/day-livekit-usage.txt)
    fi
    ```
-   Output lines: `ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>`, `UNITS`, optional
+   Output lines: `ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>`,
+   `READING <label> <canonical_number>` (comma-free minutes or GB for `--reading`), `UNITS`, optional
    `INFO Peak_Concurrent_Connections` (shown in Monitoring, never warned on), `PLAN <free|paid>`,
    `RESET <YYYY-MM-DD> <page|calendar-month>`, and `USAGE: <ok|problem|not-run> <detail>`.
 2. Record the check **only after** `/tmp/day-livekit-usage.txt` is written (otherwise `day-render.ts`
@@ -997,11 +1002,12 @@ tools as Wave 2q). **Never type credentials and never sign in for the founder.**
    "$DAY_STEP" check cp.livekit <ok|problem|not-run> --detail "<the USAGE: detail>" --step cp.w2l
    ```
 3. File one private finding per `ROW` line ending `over <low|high>` (never for `INFO Peak_Concurrent_Connections`;
-   never re-decide from the truncated percentage; `--reading` passes the plain `used` amount so an
-   accepted verdict with `--threshold` hides the card until usage grows):
+   never re-decide from the truncated percentage; pass the matching `READING <label> <canonical_number>`
+   value to `--reading` so an accepted verdict with `--threshold` compares monotonic numbers without
+   comma or MB/GB jumps):
    ```bash
    "$DAY_STEP" finding --check cp.livekit --severity <low|high> --store private \
-     --fault-key livekit:<metric-slug> --reading <the ROW line's used amount without commas> \
+     --fault-key livekit:<metric-slug> --reading <the READING line's canonical number> \
      --title "LiveKit: <metric> is near or over its monthly allowance" \
      --point-a "<metric> is at N% of the monthly allowance (resets <YYYY-MM-DD>)" \
      --obstacle "<free plan hard cap: new connections fail at 100% — or paid plan billed overage>" \
