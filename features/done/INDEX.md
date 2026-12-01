@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ---
 
@@ -475,6 +475,8 @@ Last updated: 2026-12-01
 - **P160** (Feb 5) Private Session Mode — new session mode; DB columns + RLS policy isolation
 
 ## Infrastructure / Process
+
+- **P1755** (Dec 02) Elevate all failing `/day` health checks into main decision deck — retiring `AgentList`/`isAgentOnly` split makes every failing check actionable while keeping `Start fixing` auto-dispatch and P1609 broken-connection grouping
 
 - **P1747** (Dec 01) `/day` warns at 80% of LiveKit Cloud monthly minutes/data (`cp.livekit`) + Monitoring tab source — no free usage API; live `/settings/quotas` shows concurrency caps only, actual monthly rows (`incl.` + `Additional` above `Statements`) live on `/projects/p_/billing`
 - **P1734** (Nov 27) Review tally: every reviewer's outcome and defects per round, receipt and stamp refuse an untallied round — a refusal test run against an untallied snapshot passes with its own rule deleted, because the tally refusal answers first; tag which refusal fired.
