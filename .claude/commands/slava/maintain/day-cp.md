@@ -962,6 +962,66 @@ BODY
 "$DAY_STEP" attest cp.w2q --evidence "organisations read, metrics parsed, and the worst percentage, or why not-run"
 ```
 
+#### Wave 2l: LiveKit Cloud monthly usage (Claude in Chrome, P1747)
+
+LiveKit Cloud has no free-plan usage API or CLI command (P1747 RQ1, verified 2026-12-01 against
+`beta-api.livekit.cloud/v0/openapi`, Analytics API docs, and `lk` CLI docs), so the figures come
+from the dashboard's **Usage and limits** page through the signed-in Chrome session (same Chrome
+tools as Wave 2q). **Never type credentials and never sign in for the founder.**
+
+1. Open `https://cloud.livekit.io/projects/p_/settings/quotas` in a new tab (redirects to the
+   signed-in project's Usage and limits page), wait about 3 seconds for metered rows to populate,
+   then `get_page_text`, write the text to a `600` temp file `$TMP`, and run the parser (exit `0` ok,
+   `1` problem, `2` not-run), keeping its output for Monitoring (Step 9d). If `scripts/livekit-usage-parse.py`
+   is not yet present in this checkout (before P1747 ships), record `cp.livekit` as `not-run`
+   (`"livekit-usage-parse.py not yet on main"`) and skip to step 4:
+   ```bash
+   PARSER="$(git rev-parse --show-toplevel)/scripts/livekit-usage-parse.py"
+   if [ -f "$PARSER" ]; then
+     python3 "$PARSER" --units "$TMP" > /tmp/day-livekit-usage.txt
+     LK_EXIT=$?
+     rm -f "$TMP"
+     cat /tmp/day-livekit-usage.txt
+   else
+     rm -f "$TMP"
+     LK_EXIT=2
+     printf 'USAGE: not-run livekit-usage-parse.py not yet on main\n' > /tmp/day-livekit-usage.txt
+   fi
+   ```
+   Output lines: `ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>`, `UNITS`, optional
+   `INFO Peak_Concurrent_Connections` (shown in Monitoring, never warned on), `PLAN <free|paid>`,
+   `RESET <YYYY-MM-DD> <page|calendar-month>`, and `USAGE: <ok|problem|not-run> <detail>`.
+2. Record the check **only after** `/tmp/day-livekit-usage.txt` is written (otherwise `day-render.ts`
+   downgrades `cp.livekit` to `not-run` so the check and Monitoring card never contradict):
+   ```bash
+   "$DAY_STEP" check cp.livekit <ok|problem|not-run> --detail "<the USAGE: detail>" --step cp.w2l
+   ```
+3. File one private finding per `ROW` line ending `over <low|high>` (never for `INFO Peak_Concurrent_Connections`;
+   never re-decide from the truncated percentage; `--reading` passes the plain `used` amount so an
+   accepted verdict with `--threshold` hides the card until usage grows):
+   ```bash
+   "$DAY_STEP" finding --check cp.livekit --severity <low|high> --store private \
+     --fault-key livekit:<metric-slug> --reading <the ROW line's used amount without commas> \
+     --title "LiveKit: <metric> is near or over its monthly allowance" \
+     --point-a "<metric> is at N% of the monthly allowance (resets <YYYY-MM-DD>)" \
+     --obstacle "<free plan hard cap: new connections fail at 100% — or paid plan billed overage>" \
+     --point-b "<switch to the Ship plan before an event, or accept the cap for this month>" <<'BODY'
+   <the ROW line, PLAN line, and RESET line — kept private>
+   BODY
+   ```
+   Metric slug is the `ROW` label lowercased with `_` turned into `-`
+   (`WebRTC_Participant_Minutes` → `livekit:webrtc-participant-minutes`;
+   `Downstream_Data_Transfer` → `livekit:downstream-data-transfer`).
+   Severity comes from the `ROW` line's last token: `low` at 80–99% (or `>= 100%` on a paid plan,
+   worded as billed overage rather than a cut-off), `high` at `>= 100%` on the free plan.
+4. Close the tab you opened. Chrome tools unavailable, signed out, or `not-run`: record `not-run`,
+   and the REPORT block gets `livekit: not-connected — <why>`; otherwise `livekit: ok`.
+
+**Record it:**
+```bash
+"$DAY_STEP" attest cp.w2l --evidence "LiveKit metrics parsed, plan, reset date, and worst percentage, or why not-run"
+```
+
 #### Wave 2b: User Intelligence (Mixpanel MCP — after Wave 2)
 
 Three-phase per-user intelligence. Enriches the Supabase data from Wave 2 with behavioral narratives.
@@ -1522,6 +1582,8 @@ REPORT FOR THE DISPATCHER
   sentry: <ok|not-used|not-connected|failed> — <why, when not ok>
   mixpanel: <ok|not-used|not-connected|failed> — <why, when not ok>
   gcloud: <ok|not-used|not-connected> — <not-connected when Wave 1 printed GCLOUD_NOT_AUTHENTICATED>
+  supabase: <ok|not-used|not-connected|failed> — <why, when not ok>
+  livekit: <ok|not-used|not-connected|failed> — <why, when not ok>
   reviews: <weekly|monthly|none — the review Step 5 ran inside this pass>
   unpushed_commits: <N, from Wave 1's unpushed_commits= line>
   unconfirmed_signups: <N, from Wave 2's unconfirmed_signups= line>
