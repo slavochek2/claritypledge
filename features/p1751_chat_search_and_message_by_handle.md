@@ -6,8 +6,8 @@ workstream: clarity-chat
 created_date: '2026-12-01'
 tags: [chat, search, discovery, handles]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: gemini
 exec_model: opus
 exec_effort: high
