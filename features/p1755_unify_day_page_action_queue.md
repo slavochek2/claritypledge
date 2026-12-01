@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 374
 workstream: kanban
@@ -73,3 +73,8 @@ spec_review_vendors: [gemini, openrouter]
 - [x] Every promoted failure card displays `Give to the agent` (pre-selected by default) and `Park: stop asking until I bring it back`.
 - [x] Clicking any non-passing check in the bottom checklist (`Checklist.tsx`) opens its corresponding card in the main deck via `onJump(fp)`.
 - [x] Unit tests in `tools/kanban/src/components/day/__tests__/` or `tools/kanban/server/__tests__/day.test.ts` assert that problem/not-run checks are mapped into the primary actionable issues list.
+
+## Known Limitations
+
+- Legacy hand-crafted report JSON with `needs_yes: true` and Park-only `options` shows `Give to the agent` via the `toView` fallback (still blocked from auto-dispatch by `isAgentWork`'s `needs_yes` guard; `day-render.ts` emits `PROD_OPTIONS` for all newly rendered reports).
+- Rapidly failing a `Park` save and then succeeding on a different card's write before clicking `Start fixing` clears the single-slot `inFlightWrite` guard (the failed `Park` write still displays its `"Not saved"` toast).
