@@ -971,13 +971,16 @@ tools as Wave 2q). **Never type credentials and never sign in for the founder.**
 
 1. Open `https://cloud.livekit.io/projects/p_/settings/quotas` in a new tab (redirects to the
    signed-in project's Usage and limits page), wait about 3 seconds for metered rows to populate,
-   and check the project switcher ("My projects"): if more than one free project exists on the
-   account and the page is project-scoped, note that in the check detail and attest evidence so a
-   second project's usage is never silently missed. Then `get_page_text`, write the text to a `600`
-   temp file `$TMP`, and run the parser (exit `0` ok, `1` problem, `2` not-run), keeping its output
-   in a `600` file for Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present
-   in this checkout (before P1747 ships), record `cp.livekit` as `not-run`
-   (`"livekit-usage-parse.py not yet on main"`) and skip to step 4:
+   and check the project switcher ("My projects"): free allowances are shared across all free
+   projects on the account. If more than one free project exists and this page shows per-project
+   figures (not an account-wide aggregate), **do not record `ok`** — a second project's usage could
+   push the shared allowance past 80%; record `not-run` naming the uncounted free projects unless
+   the read project is already `>= 80%` (in which case keep `problem` and name the extra free
+   projects in the detail). Then `get_page_text`, write the text to a `600` temp file `$TMP`, and
+   run the parser (exit `0` ok, `1` problem, `2` not-run), keeping its output in a `600` file for
+   Monitoring (Step 9d). If `scripts/livekit-usage-parse.py` is not yet present in this checkout
+   (before P1747 ships), record `cp.livekit` as `not-run` (`"livekit-usage-parse.py not yet on main"`)
+   and skip to step 4:
    ```bash
    PARSER="$(git rev-parse --show-toplevel)/scripts/livekit-usage-parse.py"
    rm -f /tmp/day-livekit-usage.txt
@@ -991,15 +994,19 @@ tools as Wave 2q). **Never type credentials and never sign in for the founder.**
      LK_EXIT=2
      (umask 077 && printf 'USAGE: not-run livekit-usage-parse.py not yet on main\n' > /tmp/day-livekit-usage.txt)
    fi
+   case "$LK_EXIT" in 0) LK_STATUS=ok ;; 1) LK_STATUS=problem ;; *) LK_STATUS=not-run ;; esac
    ```
    Output lines: `ROW <label> <used> <limit> <pct> <over|under> <ok|low|high>`,
-   `READING <label> <canonical_number>` (comma-free minutes or GB for `--reading`), `UNITS`, optional
-   `INFO Peak_Concurrent_Connections` (shown in Monitoring, never warned on), `PLAN <free|paid>`,
-   `RESET <YYYY-MM-DD> <page|calendar-month>`, and `USAGE: <ok|problem|not-run> <detail>`.
+   `READING <label> <canonical_number>` (comma-free minutes or GB for `day-step.sh finding --reading`),
+   `UNITS`, optional `INFO Peak_Concurrent_Connections` (shown in Monitoring, never warned on),
+   `PLAN <free|paid>`, `RESET <YYYY-MM-DD> <page|calendar-month>`, and
+   `USAGE: <ok|problem|not-run> <detail>`.
 2. Record the check **only after** `/tmp/day-livekit-usage.txt` is written (otherwise `day-render.ts`
-   downgrades `cp.livekit` to `not-run` so the check and Monitoring card never contradict):
+   downgrades `cp.livekit` to `not-run` so the check and Monitoring card never contradict). Use
+   `$LK_STATUS` from step 1 (downgrading `ok` → `not-run` if multiple free projects exist on a
+   project-scoped page):
    ```bash
-   "$DAY_STEP" check cp.livekit <ok|problem|not-run> --detail "<the USAGE: detail>" --step cp.w2l
+   "$DAY_STEP" check cp.livekit "$LK_STATUS" --detail "<the USAGE: detail>" --step cp.w2l
    ```
 3. File one private finding per `ROW` line ending `over <low|high>` (never for `INFO Peak_Concurrent_Connections`;
    never re-decide from the truncated percentage; pass the matching `READING <label> <canonical_number>`
@@ -1020,8 +1027,10 @@ tools as Wave 2q). **Never type credentials and never sign in for the founder.**
    `Downstream_Data_Transfer` → `livekit:downstream-data-transfer`).
    Severity comes from the `ROW` line's last token: `low` at 80–99% (or `>= 100%` on a paid plan,
    worded as billed overage rather than a cut-off), `high` at `>= 100%` on the free plan.
-4. Close the tab you opened. Chrome tools unavailable, signed out, or `not-run`: record `not-run`,
-   and the REPORT block gets `livekit: not-connected — <why>`; otherwise `livekit: ok`.
+4. Close the tab you opened. Connection line in the REPORT block:
+   - Chrome tools unavailable or signed out at `cloud.livekit.io`: `livekit: not-connected — <why>`
+   - Signed in, but parser returned `not-run` (partial/stale/layout mismatch or multi-project gap): `livekit: failed — <why>`
+   - Otherwise (`ok` or `problem`): `livekit: ok`.
 
 **Record it:**
 ```bash
