@@ -1,5 +1,5 @@
 ---
-status: week
+status: all-done
 type: task
 rank: 370
 workstream: infrastructure
@@ -7,12 +7,12 @@ created_date: '2026-12-02'
 tags: [kanban, devbox, worktrees, security]
 disclosure: public
 related: [p1756]
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: sonnet
 exec_model: sonnet
 exec_effort: high
 driver: heuristic
+completed_at: 2026-12-02
 ---
 
 # P1759: Unified kanban: show cloud-devbox worktrees read-only
