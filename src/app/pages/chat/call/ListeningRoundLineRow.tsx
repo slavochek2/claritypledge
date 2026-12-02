@@ -3,6 +3,8 @@
  * @description P1725: single-line entry in the event chat for a listening round
  * ("{starter} started a listening round with {partner}"). Clicking opens its thread,
  * where the request, 0-10 answers, reveal and journey live.
+ * UAT round 2: a round about a point shows once in chat. While it is open the line stays (it is
+ * the way back in); once closed, its result on the point card is the record, so the line hides.
  */
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
@@ -30,15 +32,32 @@ function roundLineBadge(liveRound: ListeningRound | null, checks: ListeningCheck
   return lastRevealed?.verifiedUnderstanding != null ? `${lastRevealed.verifiedUnderstanding}/10` : null;
 }
 
-export function ListeningRoundLineRow({ id, body, authorId, authors, createdAt, onOpen }: Props) {
+type LiveGame = NonNullable<ReturnType<typeof useListeningGameContext>>['game'];
+
+/** What the line says, and whether it shows at all: a point round shows only while it is open (its card holds the result). */
+function resolveRoundLine(body: string | null, authorId: string | null, authors: Record<string, ChatAuthor>, game: LiveGame | null | undefined) {
   const parsed = parseListeningRoundLine(body);
-  const lgCtx = useListeningGameContext();
-  const liveRound = parsed ? lgCtx?.game?.rounds.find((r) => r.id === parsed.roundId) ?? null : null;
-  const checks = liveRound ? lgCtx?.game?.checksByRound.get(liveRound.id) ?? [] : [];
-  const starterId = parsed?.starterId ?? authorId;
-  const starterName = (starterId && authors[starterId]?.name) || 'Someone';
-  const partnerName = (parsed?.partnerId && authors[parsed.partnerId]?.name) || 'a participant';
-  const badge = roundLineBadge(liveRound, checks);
+  const liveRound = (parsed && game?.rounds.find((r) => r.id === parsed.roundId)) || null;
+  const checks = (liveRound && game?.checksByRound.get(liveRound.id)) || [];
+  const isOpen = liveRound?.status === 'pending' || liveRound?.status === 'active';
+  return {
+    hidden: Boolean(parsed?.pointId) && !isOpen,
+    ...lineNames(parsed?.starterId ?? authorId, parsed?.partnerId ?? null, authors),
+    badge: roundLineBadge(liveRound, checks),
+  };
+}
+
+function lineNames(starterId: string | null, partnerId: string | null, authors: Record<string, ChatAuthor>) {
+  return {
+    starterName: (starterId && authors[starterId]?.name) || 'Someone',
+    partnerName: (partnerId && authors[partnerId]?.name) || 'a participant',
+  };
+}
+
+export function ListeningRoundLineRow({ id, body, authorId, authors, createdAt, onOpen }: Props) {
+  const game = useListeningGameContext()?.game;
+  const { hidden, starterName, partnerName, badge } = resolveRoundLine(body, authorId, authors, game);
+  if (hidden) return null;
 
   return (
     <li data-msg={id} data-testid="listening-round-line" className="flex justify-center px-2 py-1.5">

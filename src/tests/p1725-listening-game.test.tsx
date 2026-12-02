@@ -2,9 +2,8 @@
  * @file p1725-listening-game.test.tsx
  * @description Unit & component tests for P1725 (2026-12-02 redesign):
  * - RoleCard 2-state matte-black `II` strap (showStrap, onStrapDown tap/drag, compact mode)
- * - CallTileView idle muted gray card, active RoleCard, Speaker Cancel on card, opted-out
- *   invisibility (zero card/label/dimming), partner highlight, pulsing Listener incoming card,
- *   and Ring badge (no per-tile bell button)
+ * - CallTileView (UAT round 2): own idle card "Pull up to speak", strap-only cancel, Listener pull-up /
+ *   Not now, opted-out invisibility, partner highlight, tile actions (principle, bell, notice)
  * - ListeningRoundThreadView mini-/live reuse (ComprehensionRatingCard, JourneyToUnderstanding,
  *   SliderTrack, call FreeModeSuccess at 10/10 with slider still accessible, read-only Watcher view,
  *   no Event room / redundant banner, top-right End/Cancel)
@@ -244,30 +243,39 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
     expect(container.textContent).not.toMatch(/opt/i);
   });
 
-  it('shows muted gray idle card with II strap down and triggers slideUp on tap', () => {
+  // Changed (UAT round 2): your own idle card is large, says "Pull up to speak", and only YOUR tile's card is interactive.
+  it('own idle card invites a pull up ("Pull up to speak") and fires slideUp on tap; another person\'s card is inert', () => {
     const onSlideUp = vi.fn();
     render(
-      <CallTileView
-        tile={makeTile('u1', 'Elif', { isLocal: true })}
-        speakingLabel="Speaking"
-        mutedLabel="Muted"
-        listening={{
-          hasCard: true,
-          cardSide: null,
-          canSlideUp: true,
-          onSlideUp,
-          canSlideDown: false,
-        }}
-      />,
+      <>
+        <CallTileView
+          tile={makeTile('u1', 'Elif', { isLocal: true })}
+          speakingLabel="Speaking"
+          mutedLabel="Muted"
+          listening={{ hasCard: true, cardSide: null, isSelf: true, canSlideUp: true, onSlideUp, canSlideDown: false }}
+        />
+        <CallTileView
+          tile={makeTile('u2', 'Tessa')}
+          speakingLabel="Speaking"
+          mutedLabel="Muted"
+          listening={{ hasCard: true, cardSide: null, canSlideUp: false, canSlideDown: false }}
+        />
+      </>,
     );
-    expect(screen.getByTestId('tile-card-idle-strap')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('tile-card-down'));
+    expect(screen.getByTestId('tile-pull-up-cue')).toHaveTextContent(LISTENING_GAME_UI.pullUpToSpeak);
+    const [own, other] = screen.getAllByTestId('tile-card-down');
+    expect(own!.tagName).toBe('BUTTON');
+    expect(other!.tagName).not.toBe('BUTTON');
+    fireEvent.click(own!);
     expect(onSlideUp).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByTestId('tile-card-idle-strap').length).toBe(2);
   });
 
-  it('shows pulsing Accept/Decline controls directly on Listener tile for incoming request', () => {
-    const onAccept = vi.fn();
-    const onDecline = vi.fn();
+  // Changed (UAT round 2): no Accept/Decline buttons; the Listener accepts by pulling their own card up, and a tiny
+  // "Not now" declines.
+  it('incoming request on the Listener tile: pull the card up to listen, or Not now', () => {
+    const onPullUp = vi.fn();
+    const onNotNow = vi.fn();
     render(
       <CallTileView
         tile={makeTile('u2', 'Tessa', { isLocal: true })}
@@ -276,27 +284,25 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
         listening={{
           hasCard: true,
           cardSide: null,
+          isSelf: true,
           canSlideUp: false,
           canSlideDown: false,
-          incomingRequest: {
-            speakerName: 'Elif',
-            busy: false,
-            onAccept,
-            onDecline,
-            onOpenRespond: vi.fn(),
-          },
+          incomingRequest: { speakerName: 'Elif', busy: false, onPullUp, onNotNow },
         }}
       />,
     );
-    expect(screen.getByTestId('tile-card-incoming')).toBeInTheDocument();
+    expect(screen.getByTestId('tile-card-incoming')).toHaveTextContent('Elif');
+    expect(screen.queryByRole('button', { name: /^accept$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^decline$/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-accept-round'));
-    expect(onAccept).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByTestId('tile-decline-round'));
-    expect(onDecline).toHaveBeenCalledTimes(1);
+    expect(onPullUp).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('tile-not-now'));
+    expect(onNotNow).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Cancel directly on Speaker card while drafting/pending and highlights opted-in partner tile', () => {
-    const onCardCancel = vi.fn();
+  // Changed (UAT round 2): no Cancel pill on the card; the raised strap pulled down is the cancel.
+  it('a raised Speaker card has no Cancel pill (the strap is the cancel) and the opted-in partner tile is selectable', () => {
+    const onSlideDown = vi.fn();
     const onSelectPartner = vi.fn();
     render(
       <>
@@ -304,15 +310,7 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
           tile={makeTile('u1', 'Elif', { isLocal: true })}
           speakingLabel="Speaking"
           mutedLabel="Muted"
-          listening={{
-            hasCard: true,
-            cardSide: 'speaker',
-            canSlideUp: false,
-            canSlideDown: true,
-            onSlideDown: onCardCancel,
-            showCardCancel: true,
-            onCardCancel,
-          }}
+          listening={{ hasCard: true, cardSide: 'speaker', isSelf: true, canSlideUp: false, canSlideDown: true, onSlideDown }}
         />
         <CallTileView
           tile={makeTile('u2', 'Tessa')}
@@ -330,11 +328,48 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
         />
       </>,
     );
-    fireEvent.click(screen.getByTestId('tile-card-cancel'));
-    expect(onCardCancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('tile-role-card-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('tile-card-cancel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('tile-select-partner-badge')).toHaveTextContent(LISTENING_GAME_UI.selectToListen);
     fireEvent.click(screen.getByRole('button', { name: /Select to listen: Tessa/i }));
     expect(onSelectPartner).toHaveBeenCalledTimes(1);
+  });
+
+  // New (UAT round 2): room actions live on the tiles. A non-opted-in person's own tile offers the principle; an
+  // observer's own tile carries the bell; a tile notice shows briefly.
+  it('tile actions: Review principle on a non-opted-in own tile, the bell on an observer tile, and a notice line', () => {
+    const onReviewPrinciple = vi.fn();
+    const onRing = vi.fn();
+    render(
+      <>
+        <CallTileView
+          tile={makeTile('u4', 'Noor', { isLocal: true })}
+          speakingLabel="Speaking"
+          mutedLabel="Muted"
+          listening={{ hasCard: false, cardSide: null, isSelf: true, canSlideUp: false, canSlideDown: false, onReviewPrinciple }}
+        />
+        <CallTileView
+          tile={makeTile('u3', 'Oskar')}
+          speakingLabel="Speaking"
+          mutedLabel="Muted"
+          listening={{
+            hasCard: true,
+            cardSide: null,
+            isSelf: true,
+            canSlideUp: false,
+            canSlideDown: false,
+            ringAction: { busy: false, onRing },
+            notice: LISTENING_GAME_UI.nobodyElseOptedIn,
+          }}
+        />
+      </>,
+    );
+    fireEvent.click(screen.getByTestId('tile-review-principle'));
+    expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('tile-ring'));
+    expect(onRing).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('tile-notice')).toHaveTextContent(LISTENING_GAME_UI.nobodyElseOptedIn);
   });
 });
 
@@ -366,7 +401,9 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     expect(submitRating).toHaveBeenCalledWith('r1', 7);
   });
 
-  it('renders JourneyToUnderstanding + SliderTrack + FreeModeSuccess at 10/10 with slider still accessible', () => {
+  // Changed (UAT round 2): one /live free-mode journey card (start numbers black, live row blue), only your own
+  // slider, and at 10 & 10 the success view with End round and Adjust (Adjust brings the slider back).
+  it('pair view: one journey card, only your own slider; at 10/10 success with End round and Adjust', () => {
     const endRound = vi.fn().mockResolvedValue(undefined);
     const round = makeRound({ status: 'active', speakerSlider: 10, listenerSlider: 10, verified10At: '2026-12-02T10:03:00Z' });
     const check1 = makeCheck({
@@ -390,14 +427,39 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
         <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u1" authors={AUTHORS} onBackToChat={vi.fn()} />
       </ListeningGameContext.Provider>,
     );
+    // The success view carries its own journey, so the panel's journey card steps aside (one journey on screen).
+    expect(screen.queryByTestId('listening-journey-section')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
-    expect(screen.getByTestId('listening-live-sliders')).toBeInTheDocument();
-    // Top-right End button works unilaterally
-    fireEvent.click(screen.getByTestId('listening-end-round-button'));
+    expect(screen.queryByTestId('listening-live-sliders')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.endRound }));
     expect(endRound).toHaveBeenCalledWith('r1');
+    fireEvent.click(screen.getByTestId('listening-adjust'));
+    expect(screen.queryByTestId('listening-verified-10')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('listening-journey-section')).toHaveLength(1);
+    expect(screen.getAllByTestId('journey-start-row')).toHaveLength(2);
+    expect(screen.getAllByTestId('journey-live-row')).toHaveLength(2);
+    expect(screen.getAllByRole('slider')).toHaveLength(1);
   });
 
-  it('shows read-only Journey and slider scores to watchers with zero interactive round buttons', () => {
+  it('pair view below 10/10: only your own slider, the live row carries the partner\'s value, no End in the panel', () => {
+    const round = makeRound({ status: 'active', speakerSlider: 7, listenerSlider: 6 });
+    const check1 = makeCheck({ speakerRating: 8, listenerRating: 4, verifiedUnderstanding: 4, ratingGap: 4, revealedAt: '2026-12-02T10:01:00Z' });
+    const game = makeGame({ openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [check1]]]) });
+    render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u2" authors={AUTHORS} onBackToChat={vi.fn()} />
+      </ListeningGameContext.Provider>,
+    );
+    expect(screen.getAllByRole('slider')).toHaveLength(1);
+    const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
+    expect(live[0]).toMatch(/6$/);
+    expect(live[1]).toMatch(/7$/);
+    expect(screen.queryByRole('button', { name: LISTENING_GAME_UI.endRound })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('listening-end-round-button')).not.toBeInTheDocument();
+  });
+
+  // Changed (UAT round 2): watchers see the same journey card (live row from the server), no slider, no round buttons.
+  it('watcher view: the same journey card with live values, no slider and no round buttons', () => {
     const round = makeRound({ status: 'active', speakerSlider: 9, listenerSlider: 7 });
     const check1 = makeCheck({
       speakerAnswered: true,
@@ -421,10 +483,55 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     );
     const thread = screen.getByTestId('listening-round-thread');
     expect(thread).toHaveAttribute('data-viewer-role', 'watcher');
-    expect(screen.getByTestId('listening-watcher-journey')).toBeInTheDocument();
-    expect(screen.getByTestId('listening-readonly-sliders')).toBeInTheDocument();
-    expect(screen.queryByTestId('listening-live-sliders')).not.toBeInTheDocument();
+    const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
+    expect(live[0]).toMatch(/7$/);
+    expect(live[1]).toMatch(/9$/);
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(screen.queryByTestId('listening-end-round-button')).not.toBeInTheDocument();
+  });
+
+  // New (UAT round 2): waiting states. The waiting Speaker has a visible Cancel under the line; the asked Listener has
+  // a small Not now that declines with the fixed reason (no text field, no Accept button in the panel).
+  it('pending: Speaker gets Cancel under the waiting line; the Listener gets Not now (fixed reason), no text field', () => {
+    const cancelRound = vi.fn().mockResolvedValue(undefined);
+    const decline = vi.fn().mockResolvedValue(undefined);
+    const round = makeRound({ status: 'pending', acceptedAt: null });
+    const game = makeGame({ openRound: round, rounds: [round], cancelRound, decline });
+    const view = render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u1" authors={AUTHORS} onBackToChat={vi.fn()} />
+      </ListeningGameContext.Provider>,
+    );
+    fireEvent.click(screen.getByTestId('listening-waiting-cancel'));
+    expect(cancelRound).toHaveBeenCalledWith('r1');
+    view.unmount();
+    render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u2" authors={AUTHORS} onBackToChat={vi.fn()} />
+      </ListeningGameContext.Provider>,
+    );
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('listening-waiting-cancel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-not-now'));
+    expect(decline).toHaveBeenCalledWith('r1', LISTENING_GAME_UI.notNowReason);
+  });
+
+  // New (UAT round 2, P955): Submit is always enabled; pressing it with no number asks for one and sends nothing.
+  it('Submit without a number says "Pick a number first" and submits nothing', () => {
+    const submitRating = vi.fn().mockResolvedValue(undefined);
+    const round = makeRound({ status: 'active' });
+    const check1 = makeCheck({ speakerAnswered: true, listenerAnswered: false, revealedAt: null });
+    const game = makeGame({ openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [check1]]]), submitRating });
+    render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u2" authors={AUTHORS} onBackToChat={vi.fn()} />
+      </ListeningGameContext.Provider>,
+    );
+    const submit = screen.getByRole('button', { name: LISTENING_GAME_UI.submitRating });
+    expect(submit).not.toBeDisabled();
+    fireEvent.click(submit);
+    expect(screen.getByTestId('rating-empty-hint')).toHaveTextContent(LISTENING_GAME_UI.pickNumberFirst);
+    expect(submitRating).not.toHaveBeenCalled();
   });
 });
 
@@ -459,7 +566,9 @@ describe('P1725 EventRoomPrincipleOverlay (reused Clarity Meeting Principle in-p
 });
 
 describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic mergers & visibility', () => {
-  it('renders initial -> final slider progression on point card', () => {
+  // Changed (UAT round 2): the point card carries one compact line, "Listening round · {n}/10", n the lower final.
+  it('shows the compact "Listening round · n/10" result on the point card', () => {
+    const verified = makeCheck({ speakerRating: 8, listenerRating: 3, verifiedUnderstanding: 3, ratingGap: 5, revealedAt: '2026-12-02T10:01:00Z' });
     render(
       <PointListeningResult
         pointId="pt1"
@@ -472,31 +581,16 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
             status: 'ended',
             speakerId: 'u1',
             listenerId: 'u2',
-            checks: [
-              makeCheck({
-                speakerRating: 8,
-                listenerRating: 3,
-                verifiedUnderstanding: 3,
-                ratingGap: 5,
-                revealedAt: '2026-12-02T10:01:00Z',
-              }),
-            ],
-            lastVerified: makeCheck({
-              speakerRating: 8,
-              listenerRating: 3,
-              verifiedUnderstanding: 3,
-              ratingGap: 5,
-              revealedAt: '2026-12-02T10:01:00Z',
-            }),
+            checks: [verified],
+            lastVerified: verified,
             speakerSlider: 9,
-            listenerSlider: 9,
+            listenerSlider: 8,
             verified10At: null,
           },
         ]}
       />,
     );
-    expect(screen.getByTestId('point-listening-result')).toHaveTextContent('8 · 3 → 9 · 9');
-    expect(screen.getByTestId('point-listening-result')).toHaveTextContent('Verified shared understanding 9 · aligned');
+    expect(screen.getByTestId('point-listening-result')).toHaveTextContent(`${LISTENING_GAME_UI.pointResultHeading} · 8/10`);
   });
 
   it('never allows two SPEAKER cards in getParticipantCardSide and requires coherent round+check for reveal', () => {
@@ -564,13 +658,16 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
       </ListeningGameContext.Provider>,
     );
     expect(screen.getByTestId('listening-legacy-checks')).toBeInTheDocument();
-    const readonlyBox = screen.getByTestId('listening-readonly-sliders');
-    expect(readonlyBox).toBeInTheDocument();
-    expect(readonlyBox.textContent).toContain('Elif9');
-    expect(readonlyBox.textContent).toContain('Tessa9');
+    // Changed (UAT round 2): the final numbers are the journey's live row (no separate read-only box); a legacy round
+    // with no sliders falls back to its last revealed check.
+    const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
+    expect(live).toHaveLength(2);
+    expect(live.every((t) => /9$/.test(t ?? ''))).toBe(true);
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
   });
 
-  it('keeps Back and Close header visible when listening round is missing', () => {
+  // Changed (UAT round 2): the header is "Listening round" + X; X goes back to chat.
+  it('keeps the header and its X (back to chat) when the listening round is missing', () => {
     const onBack = vi.fn();
     const game = makeGame({ rounds: [], openRound: null, activeRound: null });
     render(
@@ -578,8 +675,8 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
         <ListeningRoundThreadView conversationId="conv1" rootId="missing-root" viewerId="u1" authors={AUTHORS} onBackToChat={onBack} />
       </ListeningGameContext.Provider>,
     );
-    expect(screen.getByTestId('listening-back-to-chat')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('listening-back-to-chat'));
+    expect(screen.getByTestId('listening-panel-header')).toHaveTextContent(LISTENING_GAME_UI.roundThreadTitle);
+    fireEvent.click(screen.getByTestId('listening-panel-close'));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

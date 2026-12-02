@@ -49,19 +49,83 @@ export interface ComprehensionRatingCardProps {
   wrapScale?: boolean;
   /** P955 / P1725: hide Submit until a rating is selected (avoids rendering a disabled primary control). */
   hideSubmitUntilSelected?: boolean;
+  /**
+   * P1725 UAT 2: Submit stays enabled with no number picked; pressing it shows this hint under the
+   * scale and outlines the numbers, instead of a disabled button that says nothing (P955).
+   */
+  emptySubmitHint?: string;
 }
 
-export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false }: ComprehensionRatingCardProps) {
+
+/** The 0-10 scale with its end labels; with `emptyHint`, the scale is ringed and the hint says why Submit did nothing. */
+function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRating, onSelect, disabled, wrap }: {
+  lowLabel: string;
+  highLabel: string;
+  emptyHint: string | null;
+  marked: boolean;
+  selectedRating: number | null;
+  onSelect: (rating: number) => void;
+  disabled: boolean;
+  wrap: boolean;
+}) {
+  return (
+    <>
+      <div className="flex items-end justify-between gap-2 text-xs text-muted-foreground w-full max-w-sm">
+        <span className="shrink-0 whitespace-nowrap">{lowLabel}</span>
+        <span className="text-right">{highLabel}</span>
+      </div>
+      <div className={`flex w-full justify-center rounded-lg ${emptyHint ? 'ring-2 ring-blue-500 ring-offset-2' : ''}`} data-testid={marked ? 'rating-scale' : undefined}>
+        <RatingButtons selectedValue={selectedRating} onSelect={onSelect} disabled={disabled} wrap={wrap} />
+      </div>
+      {emptyHint && (
+        <p role="alert" data-testid="rating-empty-hint" className="text-xs font-medium text-blue-700">{emptyHint}</p>
+      )}
+    </>
+  );
+}
+
+function RatingCardSecondary({ onSkip, skipLabel, onBack }: { onSkip?: () => void; skipLabel: string; onBack?: () => void }) {
+  return (
+    <>
+      {onSkip && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onSkip}
+          className="text-muted-foreground min-h-11"
+        >
+          {skipLabel}
+        </Button>
+      )}
+      {onBack && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="text-muted-foreground"
+        >
+          Back
+        </Button>
+      )}
+    </>
+  );
+}
+
+export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint }: ComprehensionRatingCardProps) {
   const [selectedRating, setSelectedRating] = useState<number | null>(initialValue);
+  const [showEmptyHint, setShowEmptyHint] = useState(false);
 
   const handleSelect = (rating: number) => {
     setSelectedRating(rating);
+    setShowEmptyHint(false);
     onSelectionChange?.(rating);
   };
 
   const handleSubmit = () => {
     if (selectedRating !== null) {
       onSelect(selectedRating);
+    } else if (emptySubmitHint) {
+      setShowEmptyHint(true);
     }
   };
 
@@ -74,41 +138,27 @@ export function ComprehensionRatingCard({ question, onSelect, className = '', on
       )}
 
       <div className={`flex flex-col items-center space-y-3 ${question ? 'pt-3 border-t' : ''}`}>
-        <div className="flex items-end justify-between gap-2 text-xs text-muted-foreground w-full max-w-sm">
-          <span className="shrink-0 whitespace-nowrap">{lowLabel}</span>
-          <span className="text-right">{highLabel}</span>
-        </div>
-        <RatingButtons selectedValue={selectedRating} onSelect={handleSelect} disabled={disabled} wrap={wrapScale} />
+        <RatingScaleBlock
+          lowLabel={lowLabel}
+          highLabel={highLabel}
+          emptyHint={showEmptyHint ? emptySubmitHint ?? null : null}
+          marked={Boolean(emptySubmitHint)}
+          selectedRating={selectedRating}
+          onSelect={handleSelect}
+          disabled={disabled}
+          wrap={wrapScale}
+        />
         {(!hideSubmitUntilSelected || selectedRating !== null) && (
           <Button
             size="sm"
             className={ctaClassName ?? 'w-full max-w-[200px] mt-2'}
-            disabled={selectedRating === null || disabled}
+            disabled={(selectedRating === null && !emptySubmitHint) || disabled}
             onClick={handleSubmit}
           >
             {submitLabel}
           </Button>
         )}
-        {onSkip && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onSkip}
-            className="text-muted-foreground min-h-11"
-          >
-            {skipLabel}
-          </Button>
-        )}
-        {onBack && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="text-muted-foreground"
-          >
-            Back
-          </Button>
-        )}
+        <RatingCardSecondary onSkip={onSkip} skipLabel={skipLabel} onBack={onBack} />
       </div>
     </div>
   );

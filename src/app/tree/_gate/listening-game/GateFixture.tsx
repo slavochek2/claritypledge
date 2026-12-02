@@ -6,18 +6,18 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { CallStage } from '@/app/components/calls/CallStage';
 import { CallControls } from '@/app/components/calls/CallControls';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
+import { CallTranscribePill } from '@/app/components/calls/CallTranscribePill';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-game';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
-import { MirrorMark } from '@/app/pages/chat/chat-kit';
 
 const FAKE_AUTHORS: Record<string, ChatAuthor> = {
   'user-id-1': { id: 'user-id-1', name: 'Test Speaker', slug: 'test-speaker', avatarUrl: null, avatarColor: null, hasPledged: true },
@@ -30,13 +30,13 @@ const FAKE_AUTHORS: Record<string, ChatAuthor> = {
 
 const AUTHOR_NAMES = Object.fromEntries(Object.entries(FAKE_AUTHORS).map(([k, v]) => [k, v.name]));
 
-function makeTiles(count: number, speakingId?: string): CallTile[] {
+function makeTiles(count: number, localId: string, speakingId?: string): CallTile[] {
   return Object.keys(FAKE_AUTHORS)
     .slice(0, count)
     .map((id, idx) => ({
       identity: id,
       name: FAKE_AUTHORS[id]?.name ?? id,
-      isLocal: idx === 0,
+      isLocal: id === localId,
       isSpeaking: id === speakingId,
       micMuted: idx === 3,
       video: null,
@@ -191,7 +191,7 @@ export function GateFixture() {
       : phase === 'incoming-request'
         ? 'user-id-2'
         : 'user-id-1';
-  const tiles = useMemo(() => makeTiles(Math.max(1, Math.min(6, tileCount)), 'user-id-2'), [tileCount]);
+  const tiles = useMemo(() => makeTiles(Math.max(1, Math.min(6, tileCount)), viewerId, 'user-id-2'), [tileCount, viewerId]);
   const fakeCall = useMemo(() => makeFakeCall(tiles), [tiles]);
   const openRound = useMemo(() => buildFixtureRound(phase), [phase]);
   const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);
@@ -224,7 +224,6 @@ export function GateFixture() {
         game={game}
         tiles={tiles}
         authorNames={AUTHOR_NAMES}
-        onBackToChat={() => {}}
       />
     ) : (
       <ListeningRoundThreadView
@@ -257,6 +256,7 @@ export function GateFixture() {
               userId={viewerId}
               authorNames={AUTHOR_NAMES}
               compactStage={mobileDrawer && Boolean(game.activeRound)}
+              listeningExtras={{ onReviewPrinciple: () => {} }}
             />
           </main>
 
@@ -278,13 +278,7 @@ export function GateFixture() {
             onChat={() => {}}
             onEnd={() => {}}
             transcribe={showTranscribe ? { on: true, starting: false, start: () => {}, stop: () => {} } : null}
-            listeningBar={{
-              showRing: Boolean(game.activeRound),
-              ringBusy: false,
-              selfOptedIn: true,
-              onRing: () => {},
-              onReviewPrinciple: () => {},
-            }}
+            listeningBar={{ hideTranscribeWhileOn: true }}
           />
         </div>
 
@@ -315,33 +309,7 @@ function FixtureTopChrome({ showTranscribe }: { showTranscribe: boolean }) {
         <ChevronDown className="h-5 w-5" aria-hidden="true" />
         <span className="hidden sm:inline">Minimise</span>
       </button>
-      {showTranscribe && (
-        <div
-          data-testid="call-transcribe-pill"
-          className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-neutral-800/95 px-2.5 py-1 text-xs text-white shadow-lg"
-        >
-          <span className="inline-flex items-center gap-1.5 pl-1">
-            <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
-            <span className="hidden font-medium text-white/90 sm:inline">Transcribing</span>
-          </span>
-          <button
-            type="button"
-            data-testid="call-transcribe-clarify"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-blue-600 px-3 text-xs font-semibold text-white"
-          >
-            <MirrorMark size="xs" />
-            <span>Clarify</span>
-          </button>
-          <button
-            type="button"
-            data-testid="call-transcribe-open-room"
-            className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-medium text-white/90"
-          >
-            <span className="hidden sm:inline">Open room</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      {showTranscribe && <CallTranscribePill onOpenRoom={() => {}} onStop={() => {}} />}
       <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
     </div>
   );

@@ -1,18 +1,18 @@
 /**
  * @file call-tile.tsx
  * @description One person's tile in a call: their video or avatar, name, speaking/muted marks,
- * and P1725 (2026-12-02 redesign) 2-state Listening Game card overlays:
- * - Opted out / undecided: nothing (no card, no label, no dimming, no mark).
- * - Opted in, idle: small muted neutral-gray card at right edge with matte-black `II` strap DOWN
- *   (drag UP or tap to open local Speaker draft).
- * - Local Speaker draft / pending Speaker / active pair: full `RoleCard` with `II` strap parked UP
- *   (drag DOWN or tap strap to end/cancel when allowed; Cancel pill on drafting/pending Speaker card).
- * - Incoming request on Listener's own tile: gray card pulses with direct Accept (lifts strap ↑)
- *   and Decline controls on > 480px, or single >= 44px Respond target on <= 480px.
- * - Ring indicator badge on presser's tile when rung (Ring button itself lives in CallBar).
+ * and the P1725 Listening Game overlays (UAT round 2: the room acts on the stage):
+ * - Opted out / undecided: nothing, except `Review principle` on the person's OWN tile.
+ * - Opted in, idle: your own card is a large, inviting card with a black `II` strap and a
+ *   "Pull up to speak" cue; other people's idle cards are small and static.
+ * - Draft / pending Speaker / active pair: full `RoleCard`, black strap parked UP, rising in.
+ *   Pulling the strap down cancels (Speaker) or ends (once allowed). No Cancel pill.
+ * - Incoming request on the Listener's own tile: the card pulses; pulling the strap up accepts,
+ *   a small `Not now` link declines. No Accept / Decline / Respond buttons.
+ * - Observers (3+ people, active round) get a small bell on their own tile.
  */
-import { useEffect, useRef, type PointerEvent, type RefObject } from 'react';
-import { ArrowUp, Bell, Check, X } from 'lucide-react';
+import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { Bell, Check, ChevronUp, FileText } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -25,29 +25,33 @@ const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-wh
 export interface CallTileListeningProps {
   hasCard: boolean;
   cardSide: CardSide | null;
-  /** True when the wearer can slide their own idle card strap UP to start a Speaker draft. */
+  /** The viewer's own tile: only here are cards interactive and cues shown. */
+  isSelf?: boolean;
+  /** True when the wearer can pull their own idle card strap UP to start a Speaker draft. */
   canSlideUp: boolean;
   onSlideUp?: () => void;
-  /** True when the wearer can slide their active card strap DOWN to end/cancel. */
+  /** True when the wearer can pull their raised strap DOWN to cancel or end. */
   canSlideDown: boolean;
   onSlideDown?: () => void;
-  /** Compact Cancel button shown directly on Speaker's card while drafting or pending. */
-  showCardCancel?: boolean;
-  onCardCancel?: () => void;
   /** Valid opted-in partner target while local Speaker is drafting (non-opted-in tiles untouched). */
   canSelectAsPartner?: boolean;
   isSelectedPartner?: boolean;
   onSelectPartner?: () => void;
-  /** Incoming pending request on Listener's own tile (never auto-expanded to blue). */
+  /** Incoming pending request on the Listener's own tile (never auto-expanded until they pull up). */
   incomingRequest?: {
     speakerName: string;
     busy: boolean;
-    onAccept: () => void;
-    onDecline: () => void;
-    onOpenRespond: () => void;
+    onPullUp: () => void;
+    onNotNow: () => void;
   } | null;
-  /** Presser's tile highlights briefly when Ring is pressed from CallBar. */
+  /** Presser's tile highlights briefly when the bell is rung. */
   isRinging?: boolean;
+  /** Observer's own bell (3+ people, active round, not in the pair). */
+  ringAction?: { busy: boolean; onRing: () => void } | null;
+  /** Own tile of a person who has not opted in: open the principle. */
+  onReviewPrinciple?: (() => void) | null;
+  /** Short transient line on this tile ("Say why out loud", "No one else has opted in yet"). */
+  notice?: string | null;
   compactPinned?: boolean;
 }
 
@@ -70,145 +74,168 @@ function TileRingBadge() {
   );
 }
 
-/** Idle opted-in card: muted neutral-gray miniature card with black `II` strap DOWN across middle/lower band. */
-function TileCardIdle({
-  canSlideUp,
-  onSlideUp,
-}: {
-  canSlideUp: boolean;
-  onSlideUp?: () => void;
-}) {
-  const startY = useRef<number | null>(null);
-  const dragged = useRef(false);
-
-  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
-    if (!canSlideUp) return;
-    e.stopPropagation();
-    startY.current = e.clientY;
-    dragged.current = false;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
-    if (!canSlideUp || startY.current === null || dragged.current) return;
-    if (e.clientY - startY.current <= -18) {
-      dragged.current = true;
-      startY.current = null;
-      onSlideUp?.();
-    }
-  };
-  const onPointerUp = (e: PointerEvent<HTMLButtonElement>) => {
-    startY.current = null;
-    e.stopPropagation();
-  };
-
-  const inner = (
-    <span className="relative flex aspect-[54/85] w-11 flex-col items-center justify-between overflow-hidden rounded-lg border border-white/25 bg-neutral-400/85 p-1 shadow-md sm:w-12">
-      <span aria-hidden="true" className="mt-1 h-1 w-6 rounded-full bg-neutral-700/35" />
-      <CardStrapBar className="h-4 rounded-[2px]" testId="tile-card-idle-strap" />
-      <span aria-hidden="true" className="mb-1 h-1 w-5 rounded-full bg-neutral-700/25" />
+function TileNotice({ text }: { text: string }) {
+  return (
+    <span
+      role="status"
+      data-testid="tile-notice"
+      className="pointer-events-none absolute inset-x-2 top-2 z-30 mx-auto w-fit max-w-[calc(100%-1rem)] rounded-full bg-black/80 px-3 py-1 text-center text-xs font-medium text-white shadow-lg animate-in fade-in slide-in-from-top-1 duration-300"
+    >
+      {text}
     </span>
   );
+}
 
-  if (canSlideUp) {
-    return (
-      <button
-        type="button"
-        data-testid="tile-card-down"
-        aria-label={LISTENING_GAME_UI.cardIdleLabel}
-        title={LISTENING_GAME_UI.slideStrapUp}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (dragged.current) {
-            dragged.current = false;
-            return;
-          }
-          onSlideUp?.();
-        }}
-        className="group absolute right-2 bottom-2 z-10 flex min-h-11 min-w-11 cursor-grab items-center justify-center rounded-lg transition-transform hover:scale-105 active:scale-95 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
-      >
-        {inner}
-      </button>
-    );
-  }
+/** Pointer handling for "pull the strap up": a short upward drag, or a tap, fires once. */
+function usePullUp(enabled: boolean, onPull?: () => void) {
+  const startY = useRef<number | null>(null);
+  const dragged = useRef(false);
+  return {
+    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      if (!enabled) return;
+      e.stopPropagation();
+      startY.current = e.clientY;
+      dragged.current = false;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    },
+    onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
+      if (!enabled || startY.current === null || dragged.current) return;
+      if (e.clientY - startY.current <= -18) {
+        dragged.current = true;
+        startY.current = null;
+        onPull?.();
+      }
+    },
+    onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
+      startY.current = null;
+      e.stopPropagation();
+    },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (dragged.current) {
+        dragged.current = false;
+        return;
+      }
+      if (enabled) onPull?.();
+    },
+  };
+}
 
+/** The miniature card face: light card, black `II` strap across the lower band. */
+function MiniCard({ size, highlight = false }: { size: 'own' | 'other'; highlight?: boolean }) {
   return (
-    <div
+    <span
+      className={cn(
+        'relative flex aspect-[54/85] flex-col items-center justify-between overflow-hidden rounded-lg border shadow-lg',
+        size === 'own' ? 'w-14 border-white/70 bg-neutral-100 sm:w-16' : 'w-8 border-white/30 bg-neutral-300/85 sm:w-9',
+        highlight && 'ring-4 ring-blue-500',
+      )}
+    >
+      <span aria-hidden="true" className={cn('mt-[18%] h-1 rounded-full bg-neutral-400', size === 'own' ? 'w-8' : 'w-4')} />
+      <CardStrapBar className={cn('rounded-[2px]', size === 'own' ? 'h-5' : 'h-3')} testId="tile-card-idle-strap" />
+      <span aria-hidden="true" className={cn('mb-[14%] h-1 rounded-full bg-neutral-300', size === 'own' ? 'w-6' : 'w-3')} />
+    </span>
+  );
+}
+
+/** Your own idle card: the main thing to do in the room. Pull (or tap) the strap up to speak. */
+function OwnIdleCard({ onSlideUp }: { onSlideUp?: () => void }) {
+  const pull = usePullUp(true, onSlideUp);
+  return (
+    <button
+      type="button"
       data-testid="tile-card-down"
       aria-label={LISTENING_GAME_UI.cardIdleLabel}
-      className="pointer-events-none absolute right-2 bottom-2 z-10"
+      title={LISTENING_GAME_UI.slideStrapUp}
+      {...pull}
+      className="group flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 transition-transform hover:-translate-y-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
     >
-      {inner}
+      <span
+        data-testid="tile-pull-up-cue"
+        className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white shadow"
+      >
+        <ChevronUp className="h-3.5 w-3.5 animate-bounce" style={{ animationIterationCount: 4 }} aria-hidden="true" />
+        <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUpToSpeak}</span>
+      </span>
+      <MiniCard size="own" />
+    </button>
+  );
+}
+
+/** Incoming request on the Listener's own tile: pull up to listen, or say Not now. */
+function TileCardIncoming({ incoming }: { incoming: NonNullable<CallTileListeningProps['incomingRequest']> }) {
+  const pull = usePullUp(!incoming.busy, incoming.onPullUp);
+  return (
+    <div data-testid="tile-card-incoming" className="flex flex-col items-end gap-1">
+      <span className="max-w-[11rem] rounded-lg bg-black/80 px-2 py-1 text-right text-[11px] font-semibold leading-tight text-white shadow">
+        {LISTENING_GAME_UI.incomingAsk(incoming.speakerName)}
+      </span>
+      <div className="flex items-end gap-1.5">
+        <button
+          type="button"
+          data-testid="tile-not-now"
+          disabled={incoming.busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            incoming.onNotNow();
+          }}
+          className="min-h-9 rounded-md px-1.5 text-[11px] font-medium text-white/85 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+        >
+          {LISTENING_GAME_UI.notNow}
+        </button>
+        <button
+          type="button"
+          data-testid="tile-accept-round"
+          aria-label={LISTENING_GAME_UI.pullUpToListen}
+          title={LISTENING_GAME_UI.pullUpToListen}
+          disabled={incoming.busy}
+          {...pull}
+          className="flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none disabled:opacity-60"
+        >
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+            <ChevronUp className="h-3.5 w-3.5 animate-bounce" aria-hidden="true" />
+            <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUp}</span>
+          </span>
+          <MiniCard size="own" highlight />
+        </button>
+      </div>
     </div>
   );
 }
 
-/** Pending request on Listener's own tile: gray card pulses with direct Accept/Decline (> 480px) or Respond (<= 480px). */
-function TileCardIncoming({
-  incoming,
-}: {
-  incoming: NonNullable<CallTileListeningProps['incomingRequest']>;
-}) {
+function TileRingButton({ action }: { action: NonNullable<CallTileListeningProps['ringAction']> }) {
   return (
-    <div
-      data-testid="tile-card-incoming"
-      className="absolute right-2 bottom-2 z-20 flex flex-col items-end gap-1.5"
+    <button
+      type="button"
+      data-testid="tile-ring"
+      aria-label={LISTENING_GAME_UI.ringBellAction}
+      title={LISTENING_GAME_UI.ringBellAction}
+      disabled={action.busy}
+      onClick={(e) => {
+        e.stopPropagation();
+        action.onRing();
+      }}
+      className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-400 bg-neutral-900/80 text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
     >
-      <div className="flex flex-col items-center gap-1.5 rounded-xl border-2 border-blue-400 bg-neutral-900/95 p-2 text-white shadow-xl ring-2 ring-blue-500/40">
-        <div className="flex items-center gap-1.5">
-          <span className="relative flex aspect-[54/85] w-8 flex-col justify-center overflow-hidden rounded border border-white/30 bg-neutral-400/85">
-            <CardStrapBar className="h-3" />
-          </span>
-          <span className="max-w-[9rem] text-[11px] font-semibold leading-tight text-white">
-            {incoming.speakerName} asks you to listen
-          </span>
-        </div>
-        {/* Desktop (> 480px): direct Accept (lift strap) & Decline on the card */}
-        <div className="hidden min-[481px]:flex w-full gap-1.5">
-          <button
-            type="button"
-            data-testid="tile-accept-round"
-            disabled={incoming.busy}
-            onClick={(e) => {
-              e.stopPropagation();
-              incoming.onAccept();
-            }}
-            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
-          >
-            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-            {LISTENING_GAME_UI.accept}
-          </button>
-          <button
-            type="button"
-            data-testid="tile-decline-round"
-            disabled={incoming.busy}
-            onClick={(e) => {
-              e.stopPropagation();
-              incoming.onDecline();
-            }}
-            className="inline-flex min-h-10 items-center justify-center rounded-md px-2.5 text-xs font-medium text-white/85 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
-          >
-            {LISTENING_GAME_UI.decline}
-          </button>
-        </div>
-        {/* Narrow mobile (<= 480px): single >= 44px tap target synced with auto-opened bottom drawer */}
-        <button
-          type="button"
-          data-testid="tile-respond-mobile"
-          disabled={incoming.busy}
-          onClick={(e) => {
-            e.stopPropagation();
-            incoming.onOpenRespond();
-          }}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[481px]:hidden"
-        >
-          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-          {LISTENING_GAME_UI.respond}
-        </button>
-      </div>
-    </div>
+      <Bell className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+function TileReviewPrinciple({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="tile-review-principle"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-blue-600 px-3 text-xs font-semibold text-white shadow-md hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    >
+      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+      {LISTENING_GAME_UI.reviewPrinciple}
+    </button>
   );
 }
 
@@ -216,46 +243,26 @@ function TileCardActive({
   side,
   canSlideDown,
   onSlideDown,
-  showCardCancel,
-  onCardCancel,
 }: {
   side: RoleCardSide;
   canSlideDown: boolean;
   onSlideDown?: () => void;
-  showCardCancel?: boolean;
-  onCardCancel?: () => void;
 }) {
   return (
-    <>
-      {showCardCancel && onCardCancel && (
-        <button
-          type="button"
-          data-testid="tile-card-cancel"
-          onClick={(e) => {
-            e.stopPropagation();
-            onCardCancel();
-          }}
-          className="absolute top-2 left-2 z-20 inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-neutral-950/90 px-3 text-xs font-semibold text-white shadow-md ring-1 ring-white/20 hover:bg-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-          {LISTENING_GAME_UI.cancel}
-        </button>
-      )}
-      <div className="pointer-events-none absolute inset-y-2 right-2 z-10 flex max-w-[38%] flex-col items-end justify-center gap-1">
-        <div
-          data-testid="tile-role-card-view"
-          className="pointer-events-auto relative h-full max-h-[15rem] aspect-[54/85] max-w-full"
-        >
-          <RoleCard
-            side={side}
-            showStrap
-            onStrapDown={canSlideDown ? onSlideDown : undefined}
-            strapLabel={LISTENING_GAME_UI.slideStrapDown}
-            className="h-full w-full"
-          />
-        </div>
+    <div className="pointer-events-none absolute inset-y-2 right-2 z-10 flex max-w-[38%] flex-col items-end justify-center gap-1">
+      <div
+        data-testid="tile-role-card-view"
+        className="pointer-events-auto relative h-full max-h-[15rem] aspect-[54/85] max-w-full animate-in fade-in slide-in-from-bottom-10 duration-500"
+      >
+        <RoleCard
+          side={side}
+          showStrap
+          onStrapDown={canSlideDown ? onSlideDown : undefined}
+          strapLabel={LISTENING_GAME_UI.slideStrapDown}
+          className="h-full w-full"
+        />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -324,6 +331,31 @@ function getSpeakingRingClass(isSpeaking: boolean, cardSide: CardSide | null | u
   return 'ring-2 ring-blue-500';
 }
 
+function TileBottomRight({ children }: { children: ReactNode }) {
+  return <div className="absolute right-2 bottom-2 z-20 flex items-end gap-2">{children}</div>;
+}
+
+function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
+  const { hasCard, isSelf, incomingRequest, canSlideUp, onSlideUp, ringAction, onReviewPrinciple } = listening;
+  let main: ReactNode = null;
+  if (hasCard && incomingRequest) main = <TileCardIncoming incoming={incomingRequest} />;
+  else if (hasCard && isSelf && canSlideUp) main = <OwnIdleCard onSlideUp={onSlideUp} />;
+  else if (hasCard) {
+    main = (
+      <div data-testid="tile-card-down" aria-label={LISTENING_GAME_UI.cardIdleLabel} className="pointer-events-none">
+        <MiniCard size={isSelf ? 'own' : 'other'} />
+      </div>
+    );
+  } else if (onReviewPrinciple) main = <TileReviewPrinciple onClick={onReviewPrinciple} />;
+  if (!main && !ringAction) return null;
+  return (
+    <TileBottomRight>
+      {ringAction && <TileRingButton action={ringAction} />}
+      {main}
+    </TileBottomRight>
+  );
+}
+
 function TileListeningOverlays({
   listening,
   sideSpec,
@@ -334,20 +366,10 @@ function TileListeningOverlays({
   return (
     <>
       {listening.isRinging && <TileRingBadge />}
-      {listening.hasCard && !sideSpec && listening.incomingRequest && (
-        <TileCardIncoming incoming={listening.incomingRequest} />
-      )}
-      {listening.hasCard && !sideSpec && !listening.incomingRequest && (
-        <TileCardIdle canSlideUp={listening.canSlideUp} onSlideUp={listening.onSlideUp} />
-      )}
+      {listening.notice && <TileNotice text={listening.notice} />}
+      {!(listening.hasCard && sideSpec) && <TileIdleArea listening={listening} />}
       {listening.hasCard && sideSpec && (
-        <TileCardActive
-          side={sideSpec}
-          canSlideDown={listening.canSlideDown}
-          onSlideDown={listening.onSlideDown}
-          showCardCancel={listening.showCardCancel}
-          onCardCancel={listening.onCardCancel}
-        />
+        <TileCardActive side={sideSpec} canSlideDown={listening.canSlideDown} onSlideDown={listening.onSlideDown} />
       )}
       {listening.canSelectAsPartner && (
         <span

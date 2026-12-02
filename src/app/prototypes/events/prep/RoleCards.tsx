@@ -74,7 +74,7 @@ export function CardStrapBar({
         aria-hidden="true"
         data-testid={testId}
         className={cn(
-          'flex w-full items-center justify-center bg-neutral-950/92 shadow-sm',
+          'flex w-full items-center justify-center bg-neutral-950 shadow-sm',
           className,
         )}
       >
@@ -101,7 +101,7 @@ export function CardStrapBar({
         onTrigger?.();
       }}
       className={cn(
-        'flex w-full cursor-grab items-center justify-center bg-neutral-950/92 text-white shadow-sm transition-colors hover:bg-neutral-900 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none',
+        'flex w-full cursor-grab items-center justify-center bg-neutral-950 text-white shadow-sm transition-colors hover:bg-neutral-900 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none',
         className,
       )}
     >

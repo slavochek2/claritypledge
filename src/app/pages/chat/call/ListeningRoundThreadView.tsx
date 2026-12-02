@@ -1,9 +1,11 @@
 /**
  * @file ListeningRoundThreadView.tsx
- * @description P1725 (2026-12-02 redesign): true mini-/live panel inside the call side panel.
+ * @description P1725: the listening-round panel inside the call side panel (and a round thread
+ * opened from chat). UAT round 2: header is "Listening round" + X only (X goes back to chat);
+ * cancelling and ending happen on your card's strap, plus Cancel under a waiting line, End round
+ * on the 10/10 view, and a host-only End round for a host outside the pair.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, LogOut, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -31,6 +33,8 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { useListeningGameContext } from './ListeningGameContext';
 import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from './ListeningRoundSections';
+import { ListeningPanelHeader } from './ListeningPanelHeader';
+import { ListeningRoundPointCard } from './ListeningRoundPointCard';
 
 interface Props {
   conversationId: string;
@@ -184,12 +188,18 @@ function useThreadHandlers(
         standalone.setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
       });
     },
-    onDecline: (reason: string) => {
-      const trimmed = reason.trim();
-      if (!trimmed) return void toast.error('Please enter a brief reason to decline.');
-      if (liveGame) return void liveGame.decline(id, trimmed);
+    onNotNow: () => {
+      const reason = LISTENING_GAME_UI.notNowReason;
+      if (liveGame) return void liveGame.decline(id, reason);
       void runDirect('decline', async () => {
-        const updated = await declineListeningRound(id, trimmed);
+        const updated = await declineListeningRound(id, reason);
+        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
+      });
+    },
+    onCancel: () => {
+      if (liveGame) return void liveGame.cancelRound(id);
+      void runDirect('cancel', async () => {
+        const updated = await cancelListeningRound(id);
         standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
       });
     },
@@ -203,44 +213,6 @@ function useThreadHandlers(
     },
     onCommitSlider,
   };
-}
-
-function RoundHeader({
-  canEndOrCancel, topRightLabel, busy, onBackToChat, onEndOrCancel, onClose,
-}: {
-  canEndOrCancel: boolean;
-  topRightLabel: string;
-  busy: string | null;
-  onBackToChat?: () => void;
-  onEndOrCancel: () => void;
-  onClose?: () => void;
-}) {
-  return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-white/95 px-2.5">
-      {onBackToChat ? (
-        <button type="button" data-testid="listening-back-to-chat" onClick={onBackToChat} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>{LISTENING_GAME_UI.backToChat}</span>
-        </button>
-      ) : (
-        <span aria-hidden="true" className="w-8" />
-      )}
-      <span className="truncate text-sm font-semibold text-foreground">{LISTENING_GAME_UI.roundThreadTitle}</span>
-      <div className="flex items-center gap-1">
-        {canEndOrCancel && (
-          <button type="button" data-testid="listening-end-round-button" disabled={busy !== null} onClick={onEndOrCancel} className="inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50">
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{topRightLabel}</span>
-          </button>
-        )}
-        {onClose && (
-          <button type="button" aria-label="Close panel" onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
-      </div>
-    </header>
-  );
 }
 
 function RoundTerminalBanner({
@@ -274,8 +246,34 @@ function canViewerEndRound(round: ListeningRound, viewerId: string, isHost: bool
   return round.status === 'active' && round.listenerId === viewerId && revealed;
 }
 
+function RoundTopic({ round, viewerId, topicPreview }: {
+  round: ListeningRound;
+  viewerId: string;
+  topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
+}) {
+  if (round.pointId) {
+    const partnerId = round.speakerId === viewerId ? round.listenerId : round.listenerId === viewerId ? round.speakerId : null;
+    return <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} partnerId={partnerId} fallbackText={topicPreview?.text ?? null} />;
+  }
+  if (!topicPreview) return null;
+  return (
+    <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
+      <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{topicPreview.kind}</span>
+      <span className="text-foreground">{topicPreview.text}</span>
+    </div>
+  );
+}
+
+function HostEndLink({ busy, onEnd }: { busy: string | null; onEnd: () => void }) {
+  return (
+    <button type="button" data-testid="listening-end-round-button" disabled={busy !== null} onClick={onEnd} className="mx-auto min-h-10 px-3 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50">
+      {LISTENING_GAME_UI.endRound}
+    </button>
+  );
+}
+
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineOpen, declineReason, onCloseDecline, onQueueSlider, topicPreview,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, hostCanEnd,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -284,30 +282,26 @@ function RoundBodyContent({
   viewerId: string;
   nameOf: (id: string) => string;
   handlers: ReturnType<typeof useThreadHandlers>;
-  declineOpen: boolean;
   declineReason: string | null;
-  onCloseDecline: () => void;
   onQueueSlider: (v: number) => void;
   topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
+  hostCanEnd: boolean;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
+  const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      {topicPreview && (
-        <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
-          <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{topicPreview.kind}</span>
-          <span className="text-foreground">{topicPreview.text}</span>
-        </div>
-      )}
+      {!showPostReveal && topic}
       {round.status === 'pending' && (
-        <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} declineOpen={declineOpen} onCloseDecline={onCloseDecline} nameOf={nameOf} onAccept={handlers.onAccept} onDecline={handlers.onDecline} />
+        <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} />
       )}
       {round.status === 'active' && !revealed && (
-        <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
+        <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} onCancel={handlers.onCancel} />
       )}
       {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={handlers.onEndOrCancel} />
+        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={handlers.onEndOrCancel} topic={topic} />
       )}
+      {hostCanEnd && <HostEndLink busy={handlers.busy} onEnd={handlers.onEndOrCancel} />}
       <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />
     </div>
   );
@@ -333,9 +327,10 @@ function ThreadShell({
   onClose?: () => void;
   children: React.ReactNode;
 }) {
+  const close = onBackToChat ?? onClose;
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      <RoundHeader canEndOrCancel={false} topRightLabel="" busy={null} onBackToChat={onBackToChat} onEndOrCancel={() => {}} onClose={onClose} />
+      {close && <ListeningPanelHeader onClose={close} closeLabel={LISTENING_GAME_UI.backToChat} />}
       {children}
     </div>
   );
@@ -377,18 +372,12 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   }
 
   const nameOf = (id: string) => authors[id]?.name || 'Participant';
-  const canEndOrCancel = canViewerEndRound(round, viewerId, Boolean(liveGame?.isHost), revealed);
+  const hostCanEnd = Boolean(liveGame?.isHost) && !isInRoundPair(round, viewerId) && canViewerEndRound(round, viewerId, true, revealed);
+  const close = onBackToChat ?? onClose;
 
   return (
     <div data-testid="listening-round-thread" data-round-status={round.status} data-viewer-role={isInRoundPair(round, viewerId) ? 'pair' : 'watcher'} className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      <RoundHeader
-        canEndOrCancel={canEndOrCancel}
-        topRightLabel={revealed ? LISTENING_GAME_UI.endShort : LISTENING_GAME_UI.cancel}
-        busy={handlers.busy}
-        onBackToChat={onBackToChat}
-        onEndOrCancel={handlers.onEndOrCancel}
-        onClose={onClose}
-      />
+      {close && <ListeningPanelHeader onClose={close} closeLabel={LISTENING_GAME_UI.backToChat} />}
       <RoundBodyContent
         round={round}
         check1={check1}
@@ -397,9 +386,8 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
         viewerId={viewerId}
         nameOf={nameOf}
         handlers={handlers}
-        declineOpen={Boolean(liveGame?.declineFormOpen)}
         declineReason={declineReason}
-        onCloseDecline={() => liveGame?.closeDeclineForm()}
+        hostCanEnd={hostCanEnd}
         onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
         topicPreview={topicPreview}
       />

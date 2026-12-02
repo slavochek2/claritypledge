@@ -335,16 +335,24 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
   });
   // New (review round 85, Gemini 3): an event chat whose transcript runs from the event page (the capture knows the event,
   // not the chat): the call screen shows it as on, and the line is gone.
+  // Changed (P1725 live UAT round 2, founder): in an event call the bar holds Transcribe only while it is off; "Stop
+  // transcribing" moved to the transcribing banner at the top, so it is looked for there.
   it('an event chat recorded from the event page: "Stop transcribing" and no "is transcribing" line', async () => {
     const ev = { ...dm, kind: 'event', event: { id: 'e1' } } as unknown as ChatSummary;
     // Someone else's start as the server last said, before it has seen this person's capture (review round 86, Gemini 3,
     // Codex 2), so the line is gone only because this person's own capture is on.
     h.ctx.value = connected({ live: live(false) as never });
-    h.capture.value = capturing(null, 'e1');
-    render(withChat(<CallScreen />, [ev]));
-    const btn = await screen.findByTestId('call-transcribe');
+    h.capture.value = { ...capturing(null, 'e1'), barVisible: true, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
+    const view = render(withChat(<CallScreen />, [ev]));
+    const btn = await screen.findByTestId('call-transcribe-stop');
     expect(btn.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
+    expect(screen.queryByTestId('call-transcribe')).toBeNull();
     expect(screen.queryByTestId('call-live-session')).toBeNull();
+    // With the banner hidden (an automatic pause), Stop must not vanish: the bar keeps it.
+    h.capture.value = capturing(null, 'e1');
+    view.rerender(withChat(<CallScreen />, [ev]));
+    expect(screen.queryByTestId('call-transcribe-stop')).toBeNull();
+    expect(screen.getByTestId('call-transcribe').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
   });
   // New (review round 15, Codex 5): the line appearing during the call is said to a screen reader, inside the call's dialog
   // (a region outside a modal dialog can go unread): the same status element, empty before, then holds the line.

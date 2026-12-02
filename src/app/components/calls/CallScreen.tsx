@@ -147,7 +147,7 @@ function CallScreenTopChrome({
           <MinimiseButton onClick={minimise} />
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
-          {barVisible && <CallTranscribePill onOpenRoom={minimise} />}
+          {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : undefined} />}
           {!barVisible && tr.otherName && (
             <div className="pointer-events-auto rounded-full bg-neutral-800/90 px-3 py-0.5 shadow backdrop-blur">
               <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />
@@ -198,8 +198,12 @@ function CallScreenMainColumn({
           listening={game.listening.enabled ? game.listening : undefined}
           userId={userId}
           authorNames={game.authorNames}
-          onOpenRoundThread={game.openThreadInCall}
           compactStage={mobileDrawer && Boolean(game.listening.activeRound)}
+          listeningExtras={game.listening.enabled ? {
+            onReviewPrinciple: () => game.setPrincipleOpen(true),
+            notices: game.tileNotices,
+            showNotice: game.showTileNotice,
+          } : undefined}
         />
       </main>
       {mobileDrawer && <CallChatPanel {...panelProps} mobileDrawer />}
@@ -220,15 +224,11 @@ function CallScreenMainColumn({
   );
 }
 
-function buildListeningBarActions(isEventCall: boolean, game: ReturnType<typeof useCallListeningWiring>): ListeningBarActions | null {
-  if (!isEventCall) return null;
-  return {
-    showRing: Boolean(game.listening.activeRound),
-    ringBusy: game.listening.busyAction === 'ring',
-    onRing: () => void game.listening.ring(),
-    onReviewPrinciple: () => game.setPrincipleOpen(true),
-    selfOptedIn: game.listening.selfOptedIn,
-  };
+/** Event calls: the room actions (bell, principle) live on the tiles; the bar keeps call controls only. */
+/** UAT round 2: in an event call Stop lives on the transcribing banner, so the bar drops its Transcribe while that
+ *  banner (and so its Stop) is on screen; with the banner hidden (an automatic pause) the bar keeps it. */
+function buildListeningBarActions(isEventCall: boolean, bannerVisible: boolean): ListeningBarActions | null {
+  return isEventCall ? { hideTranscribeWhileOn: bannerVisible } : null;
 }
 
 function getIncomingRequesterName(game: ReturnType<typeof useCallListeningWiring>, userId: string): string | null {
@@ -294,6 +294,7 @@ function ScreenSideOverlays({
           optedInIds={game.listening.optedInIds}
           rosterLoaded={game.listening.rosterLoaded}
           incomingRequestFrom={getIncomingRequesterName(game, userId)}
+          callName={model.name}
           onClose={() => game.setPrincipleOpen(false)}
           onSelectChoice={game.listening.setOptInChoice}
           onJumpToRequest={() => { game.setPrincipleOpen(false); if (game.openRoundThreadId) game.openThreadInCall(game.openRoundThreadId); }}
@@ -361,7 +362,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
           barVisible={barVisible} topHeader={top.header} model={model} tr={tr} minimise={minimise}
           isEventCall={isEventCall} inCall={inCall} ctx={ctx} userId={userId} game={game}
           panel={panel} mobileDrawer={mobileDrawer} panelProps={panelProps}
-          listeningBar={buildListeningBarActions(isEventCall, game)} onChat={onChat} onEnd={handleEnd}
+          listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={onChat} onEnd={handleEnd}
         />
         <ScreenSideOverlays inCall={inCall} model={model} callCount={callCount} callStatus={ctx.call.status} onTranscribeAction={tr.onAction} panel={panel} panelProps={panelProps} isEventCall={isEventCall} game={game} userId={userId} />
       </div>

@@ -6,14 +6,17 @@
  * Verifies:
  * 1. ZERO vertical scrollbar (scrollHeight <= clientHeight) and zero horizontal overflow across
  *    1, 3, and 6 tiles with the dark compact Transcribe pill active.
- * 2. Floating top-left Minimise + dark Transcribe pill (solid blue Clarify + Open room, no Stop/Pause),
- *    zero ListeningRoundBar, zero title/timer header bar, zero per-tile bell icons.
- * 3. Idle muted gray card with black II strap down; opted-out tile carries zero card/label/mark.
- * 4. Drafting Speaker card with Cancel + highlighted opted-in partner tiles; Listener incoming card.
- * 5. Active round with mini-/live JourneyToUnderstanding + SliderTrack + 10/10 FreeModeSuccess
- *    + read-only Watcher view (zero round buttons).
+ * 2. Floating top-left Minimise + transcribing banner (Clarify, icon Open room, Stop), zero
+ *    ListeningRoundBar, zero title/timer header bar.
+ * 3. UAT round 2: own idle card invites "Pull up to speak"; opted-out tile carries zero card/label/mark.
+ * 4. Drafting Speaker card with no Cancel pill (the strap is the cancel) + highlighted partner tiles;
+ *    Listener incoming card with pull-up and Not now; panel header "Listening round" + X.
+ * 5. Active round: one /live journey card + only your own slider; 10/10 success with End round and
+ *    Adjust (no slider under it); Watcher sees the same journey, no slider, no round buttons, and
+ *    the bell on their own tile; no Ring button in the bottom bar.
  * 6. Real two-party browser test against self-hosted TEST Supabase: Speaker submits sealed rating
- *    -> Listener accepts on thread -> submits sealed rating -> simultaneous reveal -> live slider -> End.
+ *    -> the asked Listener sees Not now (accepting is the tile strap in a call, so it is done through
+ *    the RPC here) -> Listener submits sealed rating -> reveal -> sliders to 10 -> End round.
  */
 import { test, expect, type BrowserContext } from '@playwright/test';
 import fs from 'node:fs';
@@ -37,10 +40,12 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
       await page.goto(`/tree/_gate/listening-game?phase=cards-down&tiles=${n}`);
       await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
       await expect(page.getByTestId('call-transcribe-pill')).toBeVisible();
-      await expect(page.getByTestId('call-transcribe-clarify')).toBeVisible();
+      // Clarify shows only while a real capture runs (useRoomCapture); the fixture has none, so it is absent here.
       await expect(page.getByTestId('call-transcribe-open-room')).toBeVisible();
+      await expect(page.getByTestId('call-transcribe-stop')).toBeVisible();
       await expect(page.getByTestId('listening-round-bar')).toHaveCount(0);
-      await expect(page.getByTestId('tile-ring-button')).toHaveCount(0);
+      await expect(page.getByTestId('tile-ring')).toHaveCount(0);
+      await expect(page.getByTestId('tile-pull-up-cue')).toBeVisible();
       const stageScroll = await page.getByTestId('call-stage-viewport').evaluate((el) => ({
         vOverflow: el.scrollHeight > el.clientHeight + 1,
         hOverflow: el.scrollWidth > el.clientWidth + 1,
@@ -54,37 +59,49 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     await expect(optedOutTile).toHaveAttribute('data-card-state', 'none');
     await expect(optedOutTile).not.toContainText(/opt/i);
 
-    // 2. Drafting Speaker: orange card with Cancel + highlighted opted-in partners + mini-/live draft panel
+    // 2. Drafting Speaker: raised card with no Cancel pill (strap down cancels) + the draft panel
     await page.goto('/tree/_gate/listening-game?phase=drafting&tiles=4');
     await expect(page.getByTestId('role-card-speaker')).toBeVisible();
-    await expect(page.getByTestId('tile-card-cancel')).toBeVisible();
+    await expect(page.getByTestId('tile-card-cancel')).toHaveCount(0);
     await expect(page.getByTestId('listening-draft-panel')).toBeVisible();
+    await expect(page.getByTestId('listening-panel-header')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/desktop-1280-drafting.png` });
 
     // 3. Incoming request on Listener tile
     await page.goto('/tree/_gate/listening-game?phase=incoming-request&tiles=4');
     await expect(page.getByTestId('tile-card-incoming')).toBeVisible();
     await expect(page.getByTestId('tile-accept-round')).toBeVisible();
+    await expect(page.getByTestId('tile-not-now')).toBeVisible();
+    await expect(page.getByTestId('listening-not-now')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/desktop-1280-incoming.png` });
 
-    // 4. Active round: pinned pair + mini-/live JourneyToUnderstanding + SliderTrack + Ring in CallBar
+    // 4. Active round: pinned pair + one journey card + only your own slider; no Ring in the bottom bar
     await page.goto('/tree/_gate/listening-game?phase=active-round&tiles=6');
     await expect(page.getByTestId('meeting-pinned-tile')).toHaveCount(2);
     await expect(page.getByTestId('role-card-speaker')).toBeVisible();
     await expect(page.getByTestId('role-card-listener')).toBeVisible();
-    await expect(page.getByTestId('call-bar-ring')).toBeVisible();
-    await expect(page.getByTestId('listening-journey-section')).toBeVisible();
+    await expect(page.getByTestId('call-bar-ring')).toHaveCount(0);
+    await expect(page.getByTestId('listening-journey-section')).toHaveCount(1);
     await expect(page.getByTestId('listening-live-sliders')).toBeVisible();
-    await expect(page.getByTestId('listening-end-round-button')).toBeVisible();
+    await expect(page.getByRole('slider')).toHaveCount(1);
+    await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
     const activeOverflow = await page.getByTestId('call-stage-viewport').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
     expect(activeOverflow).toBe(false);
     await page.screenshot({ path: `${SHOTS}/desktop-1280-active-round.png` });
 
-    // 5. Verified 10/10: FreeModeSuccess cleanly ABOVE still-accessible live sliders
+    // 5. Verified 10/10: success with End round and Adjust; the slider gives way until Adjust
     await page.goto('/tree/_gate/listening-game?phase=verified-10&tiles=4');
     await expect(page.getByTestId('listening-verified-10')).toBeVisible();
-    await expect(page.getByTestId('listening-live-sliders')).toBeVisible();
+    await expect(page.getByTestId('listening-live-sliders')).toHaveCount(0);
+    await expect(page.getByTestId('listening-adjust')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/desktop-1280-verified-10.png` });
+
+    // Watcher (3+ people, not in the pair): the bell is on their own tile; the panel holds no round buttons
+    await page.goto('/tree/_gate/listening-game?phase=watcher-thread&tiles=6');
+    await expect(page.getByTestId('tile-ring')).toHaveCount(1);
+    await expect(page.getByTestId('tile-ring')).toBeVisible();
+    await expect(page.getByRole('slider')).toHaveCount(0);
+    await page.screenshot({ path: `${SHOTS}/desktop-1280-watcher.png` });
 
     // 6. Tablet 768x1024 with drawer
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -129,10 +146,10 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
 
       await page.screenshot({ path: `${SHOTS}/${vp.name}-drawer.png` });
 
-      // Watcher view: zero interactive buttons inside round thread (except optional back arrow if provided)
+      // Watcher view: the same journey card, no slider, no round buttons; the bell on their own tile
       await page.goto('/tree/_gate/listening-game?phase=watcher-thread&tiles=6');
-      await expect(page.getByTestId('listening-watcher-journey')).toBeVisible();
-      await expect(page.getByTestId('listening-readonly-sliders')).toBeVisible();
+      await expect(page.getByTestId('listening-journey-section')).toBeVisible();
+      await expect(page.getByRole('slider')).toHaveCount(0);
       await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
       if (vp.width === 375) {
         await page.screenshot({ path: `${SHOTS}/mobile-375-watcher-thread.png` });
@@ -221,7 +238,7 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
     if (listener?.user?.id) await deleteTestUser(listener.user.id).catch(() => {});
   });
 
-  test('two real browser sessions accept, submit sealed Check 1, reveal JourneyToUnderstanding + live sliders, and end round', async ({ browser }) => {
+  test('two real browser sessions: pending (Not now / Cancel), sealed Check 1, reveal into the journey + own slider, 10/10 End round', async ({ browser }) => {
     let ctxA: BrowserContext | null = null;
     let ctxB: BrowserContext | null = null;
     try {
@@ -233,12 +250,23 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       const threadUrl = `/chats/c/${conversationId}/t/${threadRootId}`;
       await Promise.all([pageA.goto(threadUrl), pageB.goto(threadUrl)]);
 
-      // Speaker sees waiting for accept; Listener sees Accept / Decline
+      // Speaker sees the waiting line with Cancel under it; the asked Listener sees Not now and no
+      // Accept, text field or End (accepting is pulling the tile strap up in a call).
       await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: 15_000 });
-      await expect(pageB.getByTestId('listening-accept-button')).toBeVisible({ timeout: 15_000 });
+      await expect(pageA.getByTestId('listening-waiting-cancel')).toBeVisible();
+      await expect(pageB.getByTestId('listening-not-now')).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('listening-round-thread').getByRole('textbox')).toHaveCount(0);
 
-      // Listener accepts -> Listener sees 0-10 Check 1 question (and NO End button yet!)
-      await pageB.getByTestId('listening-accept-button').click();
+      // The strap pull is the call tile's gesture; this thread page is outside a call, so accept via the RPC.
+      const liClient = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+      const { error: liSignErr } = await liClient.auth.signInWithPassword({ email: listener.email, password: TEST_PASSWORD });
+      if (liSignErr) throw liSignErr;
+      const { data: roundRow } = await supabaseAdmin.from('call_listening_rounds').select('id').eq('thread_root_id', threadRootId).single();
+      const roundId = (roundRow as { id: string }).id;
+      const { error: accErr } = await liClient.rpc('lg_accept_round', { p_round_id: roundId });
+      if (accErr) throw accErr;
+
+      // Listener sees the 0-10 Check 1 question (and NO End button yet!)
       await expect(pageB.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-end-round-button')).toHaveCount(0);
       await expect(pageA.getByTestId('listening-answered-hidden')).toBeVisible({ timeout: 15_000 });
@@ -250,8 +278,15 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       await expect(pageA.getByTestId('listening-live-sliders')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-live-sliders')).toBeVisible({ timeout: 15_000 });
 
-      // Post-reveal unilateral End by Listener (top-right End button)
-      await pageB.getByTestId('listening-end-round-button').click();
+      // Both sliders reach 10 -> the success view offers End round (ending otherwise is the strap)
+      const spClient2 = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+      await spClient2.auth.signInWithPassword({ email: speaker.email, password: TEST_PASSWORD });
+      const { error: s1 } = await spClient2.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
+      if (s1) throw s1;
+      const { error: s2 } = await liClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
+      if (s2) throw s2;
+      await expect(pageB.getByTestId('listening-verified-10')).toBeVisible({ timeout: 15_000 });
+      await pageB.getByRole('button', { name: 'End round' }).click();
       await expect(pageA.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
     } finally {

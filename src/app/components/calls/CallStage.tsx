@@ -15,7 +15,7 @@ import { StreamVideo, TrackVideo } from './CallVideo';
 import type { ScreenModel } from './call-screen-model';
 import { sliceMeetingRows } from './call-grid-layout';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
-import { buildTileListeningProps, computeGroupStageLayout } from './call-stage-listening';
+import { buildTileListeningProps, computeGroupStageLayout, type StageListeningExtras } from './call-stage-listening';
 
 function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
   const other = model.chat?.kind === 'dm' ? model.chat.other : null;
@@ -91,17 +91,24 @@ const MOBILE_PAGE_SIZE = 4;
 const DESKTOP_PAGE_SIZE = 9;
 const SWIPE_THRESHOLD_PX = 40;
 
+/** Your own tile always comes first (UAT round 2), in the grid and in the pinned pair. */
+function selfFirst(tiles: CallTile[]): CallTile[] {
+  const self = tiles.find((t) => t.isLocal);
+  return self ? [self, ...tiles.filter((t) => t !== self)] : tiles;
+}
+
 function splitPinnedTiles(tiles: CallTile[], pinnedIds?: string[]): { pinnedTiles: CallTile[]; gridTiles: CallTile[] } {
+  const ordered = selfFirst(tiles);
   const pinnedSet = new Set(pinnedIds ?? []);
-  if (pinnedSet.size === 0) return { pinnedTiles: [], gridTiles: tiles };
-  const byId = new Map(tiles.map((t) => [t.identity, t]));
-  const pinnedTiles = (pinnedIds ?? []).map((id) => byId.get(id)).filter((t): t is CallTile => !!t);
-  return { pinnedTiles, gridTiles: tiles.filter((t) => !pinnedSet.has(t.identity)) };
+  if (pinnedSet.size === 0) return { pinnedTiles: [], gridTiles: ordered };
+  const pinnedTiles = ordered.filter((t) => pinnedSet.has(t.identity));
+  return { pinnedTiles, gridTiles: ordered.filter((t) => !pinnedSet.has(t.identity)) };
 }
 
 function PinnedPairBand({
-  pinnedTiles, compactPinned, isDesktop, pinnedDim, listening, userId, authorNames, onOpenRoundThread,
+  pinnedTiles, compactPinned, isDesktop, pinnedDim, listening, userId, authorNames, extras,
 }: {
+  extras?: StageListeningExtras;
   pinnedTiles: CallTile[];
   compactPinned: boolean;
   isDesktop: boolean;
@@ -109,7 +116,6 @@ function PinnedPairBand({
   listening?: ListeningGameState;
   userId?: string | null;
   authorNames: Record<string, string>;
-  onOpenRoundThread?: (rootId: string) => void;
 }) {
   if (pinnedTiles.length === 0) return null;
   return (
@@ -132,7 +138,7 @@ function PinnedPairBand({
             tile={t}
             speakingLabel={ROOM_CALL_COPY.speaking}
             mutedLabel={ROOM_CALL_COPY.mutedMark}
-            listening={buildTileListeningProps(t, listening, userId, authorNames, onOpenRoundThread, compactPinned)}
+            listening={buildTileListeningProps(t, listening, userId, authorNames, compactPinned, extras)}
           />
         </div>
       ))}
@@ -165,15 +171,15 @@ function GridPagination({
 }
 
 function GroupStage({
-  call, pinnedParticipantIds, isDesktopOverride, listening, userId, authorNames = {}, onOpenRoundThread, compactStage = false,
+  call, pinnedParticipantIds, isDesktopOverride, listening, userId, authorNames = {}, compactStage = false, listeningExtras,
 }: {
+  listeningExtras?: Omit<StageListeningExtras, 'participantIds'>;
   call: UseCall;
   pinnedParticipantIds?: string[];
   isDesktopOverride?: boolean;
   listening?: ListeningGameState;
   userId?: string | null;
   authorNames?: Record<string, string>;
-  onOpenRoundThread?: (rootId: string) => void;
   compactStage?: boolean;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -214,6 +220,8 @@ function GroupStage({
     else if (dx > SWIPE_THRESHOLD_PX) setPage((p) => Math.max(0, p - 1));
   };
   const compactPinned = !isDesktop && Boolean(listening?.activeRound) && compactStage;
+  const participantIds = useMemo(() => call.tiles.map((t) => t.identity), [call.tiles]);
+  const stageExtras: StageListeningExtras = { ...listeningExtras, participantIds };
 
   return (
     <div
@@ -223,14 +231,14 @@ function GroupStage({
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} onOpenRoundThread={onOpenRoundThread} />
+      <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />
       {visibleTiles.length > 0 && (
         <div data-testid="call-group-grid" data-rows={rows.map((r) => r.length).join(',')} className="flex w-full shrink-0 flex-col items-center justify-center gap-2 sm:gap-3">
           {rows.map((row, rowIdx) => (
             <div key={rowIdx} className="flex w-full justify-center gap-2 sm:gap-3">
               {row.map((t) => (
                 <div key={t.identity} style={gridDim ? { width: `${gridDim.width}px`, height: `${gridDim.height}px` } : undefined} className="min-w-0 shrink-0">
-                  <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t, listening, userId, authorNames, onOpenRoundThread, false)} />
+                  <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t, listening, userId, authorNames, false, stageExtras)} />
                 </div>
               ))}
             </div>
@@ -252,8 +260,8 @@ export function CallStage(props: {
   listening?: ListeningGameState;
   userId?: string | null;
   authorNames?: Record<string, string>;
-  onOpenRoundThread?: (rootId: string) => void;
   compactStage?: boolean;
+  listeningExtras?: Omit<StageListeningExtras, 'participantIds'>;
 }) {
   const { model, call, preview, onOk } = props;
   if (model.mode === 'direct') return <DirectStage model={model} call={call} />;

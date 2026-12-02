@@ -3,7 +3,7 @@
  * @description P1725 (2026-12-02 redesign): bundles Listening Game state, side-panel thread/draft
  * routing, Review principle overlay state, and ListeningGameContext value for CallScreen.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
@@ -28,6 +28,7 @@ export function useCallListeningWiring({
 }) {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [principleOpen, setPrincipleOpen] = useState(false);
+  const { tileNotices, showTileNotice } = useTileNotices();
 
   const authorNames = useMemo(() => {
     const map: Record<string, string> = {};
@@ -94,6 +95,7 @@ export function useCallListeningWiring({
   );
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
+  useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
 
   return {
     listening,
@@ -103,8 +105,46 @@ export function useCallListeningWiring({
     openRoundThreadId,
     principleOpen,
     setPrincipleOpen,
+    tileNotices,
+    showTileNotice,
     openThreadInCall,
     listeningCtxValue,
     pinnedIds,
   };
+}
+
+const TILE_NOTICE_MS = 4000;
+
+/** One short line per tile that fades after a few seconds ("Say why out loud", "No one else has opted in yet"). */
+function useTileNotices() {
+  const [tileNotices, setTileNotices] = useState<Record<string, string>>({});
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const map = timers.current;
+    return () => { for (const t of map.values()) clearTimeout(t); };
+  }, []);
+  const showTileNotice = useCallback((identity: string, text: string) => {
+    setTileNotices((prev) => ({ ...prev, [identity]: text }));
+    const prior = timers.current.get(identity);
+    if (prior) clearTimeout(prior);
+    timers.current.set(identity, setTimeout(() => {
+      timers.current.delete(identity);
+      setTileNotices((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== identity)));
+    }, TILE_NOTICE_MS));
+  }, []);
+  return { tileNotices, showTileNotice };
+}
+
+/** UAT round 2: when the open round closes (ended, cancelled, declined), its panel gives way to chat. */
+function useReturnToChatWhenRoundCloses(
+  openRoundThreadId: string | null,
+  activeThreadId: string | null,
+  setActiveThreadId: (id: string | null) => void,
+) {
+  const prev = useRef(openRoundThreadId);
+  useEffect(() => {
+    const closed = prev.current;
+    prev.current = openRoundThreadId;
+    if (closed && !openRoundThreadId && activeThreadId === closed) setActiveThreadId(null);
+  }, [openRoundThreadId, activeThreadId, setActiveThreadId]);
 }

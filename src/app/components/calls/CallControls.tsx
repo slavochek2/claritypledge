@@ -3,23 +3,16 @@
  * @description P1711 D24 + P1725 (2026-12-02 redesign): control table at the bottom centre
  * of the call screen.
  * - ringing (caller): Mute, Camera, Cancel
- * - connecting / connected: Mute, Camera, Transcribe, [Ring (active round only)],
- *   [Review principle (inline sm+, inside ⋯ menu on <= 480px)], Chat, Leave/End call
+ * - connecting / connected: Mute, Camera, Transcribe (event calls: only while off, the top
+ *   banner stops it), Chat, Leave/End call. Ring and Review principle live on the tiles (P1725 UAT 2).
  * - outcomes: Call again and Close; refusal: Close.
  */
-import { Bell, Captions, FileText, MessageSquare, Mic, MicOff, MoreHorizontal, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { Captions, MessageSquare, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
-import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { RoundButton } from './RoundButton';
 import type { ScreenModel } from './call-screen-model';
 
@@ -41,11 +34,8 @@ export interface TranscribeAction {
 }
 
 export interface ListeningBarActions {
-  showRing: boolean;
-  ringBusy: boolean;
-  onRing: () => void;
-  onReviewPrinciple: () => void;
-  selfOptedIn: boolean;
+  /** Event calls stop transcription from the top banner, so the bar shows Transcribe only while it is off. */
+  hideTranscribeWhileOn: boolean;
 }
 
 interface Props {
@@ -104,56 +94,6 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
   );
 }
 
-function MobilePrincipleOverflow({
-  onReviewPrinciple,
-  transcribe,
-}: {
-  onReviewPrinciple: () => void;
-  transcribe?: TranscribeAction | null;
-}) {
-  const transcribeLabel = transcribe
-    ? transcribe.on ? CALL_SCREEN_COPY.stopTranscribing : transcribe.starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL
-    : null;
-  return (
-    <div className="min-[481px]:hidden">
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            data-testid="call-more-controls"
-            aria-label={LISTENING_GAME_UI.moreControls}
-            title={LISTENING_GAME_UI.moreControls}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="top" className="z-[70]">
-          {transcribe && transcribeLabel && (
-            <DropdownMenuItem
-              data-testid="call-more-transcribe"
-              className="min-h-10 gap-2"
-              disabled={transcribe.starting}
-              onSelect={() => { if (transcribe.on) transcribe.stop(); else transcribe.start(); }}
-            >
-              <Captions className="h-4 w-4" aria-hidden="true" />
-              <span>{transcribeLabel}</span>
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            data-testid="call-more-review-principle"
-            className="min-h-10 gap-2"
-            onSelect={onReviewPrinciple}
-          >
-            <FileText className="h-4 w-4" aria-hidden="true" />
-            <span>{LISTENING_GAME_UI.reviewPrinciple}</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  );
-}
-
 function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe, listeningBar }: Props) {
   const { call } = ctx;
   const leaving = call.status === 'leaving';
@@ -172,41 +112,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
         icon={call.cameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />}
         onClick={() => void call.toggleCamera()}
       />
-      {listeningBar ? (
-        <div className="hidden min-[481px]:block">
-          <TranscribeControl transcribe={transcribe} />
-        </div>
-      ) : (
-        <TranscribeControl transcribe={transcribe} />
-      )}
-      {listeningBar?.showRing && (
-        <RoundButton
-          testId="call-bar-ring"
-          narrow
-          showLabel="sm"
-          busy={listeningBar.ringBusy}
-          label={LISTENING_GAME_UI.ring}
-          tone="neutral"
-          icon={<Bell className={ICON} />}
-          onClick={listeningBar.onRing}
-        />
-      )}
-      {listeningBar && (
-        <>
-          <div className="hidden min-[481px]:block">
-            <RoundButton
-              testId="call-review-principle"
-              narrow
-              showLabel="sm"
-              label={LISTENING_GAME_UI.reviewPrinciple}
-              tone="neutral"
-              icon={<FileText className={ICON} />}
-              onClick={listeningBar.onReviewPrinciple}
-            />
-          </div>
-          <MobilePrincipleOverflow onReviewPrinciple={listeningBar.onReviewPrinciple} transcribe={transcribe} />
-        </>
-      )}
+      {!(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />}
       <RoundButton testId="call-chat" narrow showLabel="sm" label={chatOpen ? CALL_SCREEN_COPY.closeChat : CALL_SCREEN_COPY.chat} tone={chatOpen ? 'active' : 'neutral'} dot={chatDot && !chatOpen} dotLabel={CALL_SCREEN_COPY.newMessage} icon={<MessageSquare className={ICON} />} onClick={onChat} />
       <Gap />
       <RoundButton testId="chat-call-leave" narrow showLabel="sm" label={model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />

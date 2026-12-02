@@ -4,10 +4,11 @@
  * CallScreen (no route change, keeping LiveKit audio/video live underneath).
  * Reuses EventRoomMeet's exact CertificateFrame + CertificateOathBody + Opt in / Opt out
  * buttons + Opted in / Opted out / Undecided roster, omitting the 0-10 principle rating step.
+ * UAT round 2: the way back is the green call strip (as a minimised call); no status label in a header.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Bell } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,7 @@ import { PersonRow } from '@/app/components/shared/PersonRow';
 import { tryRoomRoster } from '@/app/data/event-room-service';
 import type { EventRoomMember } from '@/app/types';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { useFocusTrap } from './use-focus-trap';
 
 const PRINCIPLE_LEVEL: MeetingTermsLevel = 3;
@@ -30,6 +32,8 @@ interface Props {
   optedInIds?: ReadonlySet<string>;
   rosterLoaded?: boolean;
   incomingRequestFrom?: string | null;
+  /** The call's name for the green strip that returns to it (as the minimised call bar). */
+  callName?: string;
   onClose: () => void;
   onSelectChoice: (optedIn: boolean) => Promise<boolean>;
   onJumpToRequest?: () => void;
@@ -69,6 +73,7 @@ function OverlayBody({
   optedInIds,
   rosterLoaded = false,
   incomingRequestFrom,
+  callName,
   onClose,
   onSelectChoice,
   onJumpToRequest,
@@ -165,35 +170,27 @@ function OverlayBody({
       data-testid="in-call-principle-overlay"
       className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground outline-none"
     >
-      <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur">
-        <button
-          type="button"
-          data-testid="principle-back-to-call"
-          onClick={onClose}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-blue-600 px-3.5 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>{LISTENING_GAME_UI.backToCall}</span>
-        </button>
-        <span className="truncate text-sm font-semibold text-foreground">{PRINCIPLE_TITLE}</span>
-        <span className="text-xs font-medium text-muted-foreground" data-testid="principle-current-status">
-          {selfOptedIn ? 'Opted in' : 'Not opted in'}
-        </span>
-      </header>
+      {/* UAT round 2: back to the call through the same green strip as a minimised call, not a blue button. */}
+      <button
+        type="button"
+        data-testid="principle-back-to-call"
+        onClick={onClose}
+        className="flex min-h-12 w-full shrink-0 flex-col items-start justify-center bg-green-700 px-4 py-1 text-left text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+      >
+        <span className="w-full truncate font-medium">{callName || LISTENING_GAME_UI.backToCall}</span>
+        <span className="text-xs text-white/80">{CALL_SCREEN_COPY.tapToReturn}</span>
+      </button>
 
       {incomingRequestFrom && onJumpToRequest && (
-        <div
+        <button
+          type="button"
           data-testid="principle-incoming-request-banner"
-          className="flex items-center justify-between gap-2 border-b bg-blue-50 px-4 py-2 text-sm text-blue-950"
+          onClick={onJumpToRequest}
+          className="flex min-h-11 w-full items-center gap-1.5 border-b bg-blue-50 px-4 py-2 text-left text-sm font-medium text-blue-950 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
         >
-          <span className="flex min-w-0 items-center gap-1.5 truncate font-medium">
-            <Bell className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-            <span className="truncate">{LISTENING_GAME_UI.requestPrompt(incomingRequestFrom)}</span>
-          </span>
-          <Button type="button" size="sm" className="min-h-9 shrink-0" onClick={onJumpToRequest}>
-            {LISTENING_GAME_UI.respond}
-          </Button>
-        </div>
+          <Bell className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+          <span className="truncate">{LISTENING_GAME_UI.requestPrompt(incomingRequestFrom)}</span>
+        </button>
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6">

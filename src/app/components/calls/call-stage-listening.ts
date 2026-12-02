@@ -7,6 +7,7 @@ import type { CallTile } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { getParticipantCardSide, isRoundCheckRevealed } from '@/app/data/call-listening-game';
 import type { CallTileListeningProps } from './call-tile';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 function resolveTileCardSide(
   listening: ListeningGameState,
@@ -20,30 +21,37 @@ function resolveTileCardSide(
   return null;
 }
 
+/** Stage-wide inputs that a single tile cannot derive on its own. */
+export interface StageListeningExtras {
+  /** Identities of everyone currently in the call (for the 3+ bell rule and "no one else opted in"). */
+  participantIds: readonly string[];
+  onReviewPrinciple?: () => void;
+  /** Transient one-line notices keyed by tile identity. */
+  notices?: Readonly<Record<string, string>>;
+  showNotice?: (identity: string, text: string) => void;
+}
+
 function buildSlideDownAction(
   listening: ListeningGameState,
   userId: string | null | undefined,
   isSelf: boolean,
-): { canSlideDown: boolean; onSlideDown?: () => void; showCardCancel: boolean; onCardCancel?: () => void } {
+): { canSlideDown: boolean; onSlideDown?: () => void } {
   const open = listening.openRound;
   const active = listening.activeRound;
-  const isDraftSpeaker = Boolean(!open && listening.drafting && isSelf);
-  const isPendingSpeaker = Boolean(open?.status === 'pending' && isSelf && open.speakerId === userId);
-  if (isDraftSpeaker) {
-    return { canSlideDown: true, onSlideDown: listening.cancelDraft, showCardCancel: true, onCardCancel: listening.cancelDraft };
+  if (!open && listening.drafting && isSelf) {
+    return { canSlideDown: true, onSlideDown: listening.cancelDraft };
   }
-  if (isPendingSpeaker && open) {
-    const cancel = () => void listening.cancelRound(open.id);
-    return { canSlideDown: true, onSlideDown: cancel, showCardCancel: true, onCardCancel: cancel };
+  if (open?.status === 'pending' && isSelf && open.speakerId === userId) {
+    return { canSlideDown: true, onSlideDown: () => void listening.cancelRound(open.id) };
   }
   const openRevealed = open ? isRoundCheckRevealed(open, listening.checksByRound.get(open.id) ?? []) : false;
   const canActiveSlideDown = Boolean(
     active && isSelf && (active.speakerId === userId || (active.listenerId === userId && (openRevealed || listening.isHost))),
   );
   if (canActiveSlideDown && active) {
-    return { canSlideDown: true, onSlideDown: () => void listening.endRound(active.id), showCardCancel: false };
+    return { canSlideDown: true, onSlideDown: () => void listening.endRound(active.id) };
   }
-  return { canSlideDown: false, showCardCancel: false };
+  return { canSlideDown: false };
 }
 
 function buildIncomingRequest(
@@ -51,21 +59,63 @@ function buildIncomingRequest(
   userId: string | null | undefined,
   isSelf: boolean,
   authorNames: Record<string, string>,
-  onOpenRoundThread?: (rootId: string) => void,
+  showNotice?: (identity: string, text: string) => void,
 ): CallTileListeningProps['incomingRequest'] {
   const open = listening.openRound;
   if (!open || open.status !== 'pending' || !isSelf || open.partnerId !== userId) return null;
   return {
     speakerName: authorNames[open.speakerId] || 'Speaker',
     busy: listening.busyAction !== null,
-    onAccept: () => void listening.accept(open.id),
-    onDecline: () => {
-      listening.openDeclineForm();
-      if (open.threadRootId) onOpenRoundThread?.(open.threadRootId);
+    onPullUp: () => void listening.accept(open.id),
+    onNotNow: () => {
+      void listening.decline(open.id, LISTENING_GAME_UI.notNowReason).then(() => {
+        if (userId) showNotice?.(userId, LISTENING_GAME_UI.sayWhyOutLoud);
+      });
     },
-    onOpenRespond: () => {
-      if (open.threadRootId) onOpenRoundThread?.(open.threadRootId);
-    },
+  };
+}
+
+function buildRingAction(
+  listening: ListeningGameState,
+  identity: string,
+  isSelf: boolean,
+  participantCount: number,
+): CallTileListeningProps['ringAction'] {
+  const active = listening.activeRound;
+  if (!active || !isSelf || participantCount < 3) return null;
+  if (identity === active.speakerId || identity === active.listenerId) return null;
+  return { busy: listening.busyAction === 'ring', onRing: () => void listening.ring() };
+}
+
+function othersOptedInHere(listening: ListeningGameState, selfId: string, participantIds: readonly string[]): boolean {
+  return participantIds.some((id) => id !== selfId && listening.optedInIds.has(id));
+}
+
+/** Pull your own card up: start a draft, or say no one else here has opted in. */
+function buildStartAction(listening: ListeningGameState, identity: string, extras: StageListeningExtras | undefined) {
+  const participantIds = extras?.participantIds ?? [];
+  return () => {
+    if (participantIds.length > 0 && !othersOptedInHere(listening, identity, participantIds)) {
+      extras?.showNotice?.(identity, LISTENING_GAME_UI.nobodyElseOptedIn);
+      return;
+    }
+    listening.openDraft();
+  };
+}
+
+function buildPartnerSelection(listening: ListeningGameState, identity: string, canSelectAsPartner: boolean) {
+  return {
+    canSelectAsPartner,
+    isSelectedPartner: canSelectAsPartner && listening.draftPartnerId === identity,
+    onSelectPartner: canSelectAsPartner ? () => listening.selectDraftPartner(identity) : undefined,
+  };
+}
+
+/** The room actions a tile carries (UAT round 2): the principle on a non-opted-in own tile, a short notice. */
+function buildRoomTileExtras(identity: string, isSelf: boolean, hasCard: boolean, extras: StageListeningExtras | undefined) {
+  return {
+    onReviewPrinciple: isSelf && !hasCard ? extras?.onReviewPrinciple ?? null : null,
+    notice: extras?.notices?.[identity] ?? null,
   };
 }
 
@@ -74,28 +124,26 @@ export function buildTileListeningProps(
   listening: ListeningGameState | undefined,
   userId: string | null | undefined,
   authorNames: Record<string, string>,
-  onOpenRoundThread: ((rootId: string) => void) | undefined,
   compactPinned: boolean,
+  extras?: StageListeningExtras,
 ): CallTileListeningProps | undefined {
   if (!listening?.enabled) return undefined;
   const hasCard = listening.optedInIds.has(tile.identity);
   const isSelf = Boolean(userId && tile.identity === userId);
-  const cardSide = resolveTileCardSide(listening, tile.identity, isSelf, hasCard);
   const canSlideUp = Boolean(!listening.openRound && !listening.drafting && isSelf && hasCard);
-  const slideDown = buildSlideDownAction(listening, userId, isSelf);
   const canSelectAsPartner = Boolean(!listening.openRound && listening.drafting && !isSelf && hasCard);
-
   return {
     hasCard,
-    cardSide,
+    cardSide: resolveTileCardSide(listening, tile.identity, isSelf, hasCard),
+    isSelf,
     canSlideUp,
-    onSlideUp: canSlideUp ? () => listening.openDraft() : undefined,
-    ...slideDown,
-    canSelectAsPartner,
-    isSelectedPartner: Boolean(canSelectAsPartner && listening.draftPartnerId === tile.identity),
-    onSelectPartner: canSelectAsPartner ? () => listening.selectDraftPartner(tile.identity) : undefined,
-    incomingRequest: buildIncomingRequest(listening, userId, isSelf, authorNames, onOpenRoundThread),
+    onSlideUp: canSlideUp ? buildStartAction(listening, tile.identity, extras) : undefined,
+    ...buildSlideDownAction(listening, userId, isSelf),
+    ...buildPartnerSelection(listening, tile.identity, canSelectAsPartner),
+    incomingRequest: buildIncomingRequest(listening, userId, isSelf, authorNames, extras?.showNotice),
     isRinging: Boolean(listening.activeRound && listening.ringingUserId === tile.identity),
+    ringAction: buildRingAction(listening, tile.identity, isSelf, extras?.participantIds.length ?? 0),
+    ...buildRoomTileExtras(tile.identity, isSelf, hasCard, extras),
     compactPinned,
   };
 }

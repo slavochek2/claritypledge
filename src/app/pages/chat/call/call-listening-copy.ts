@@ -45,6 +45,27 @@ export const LISTENING_GAME_UI = {
   decline: 'Decline', // [copy]
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
+  pullUpToSpeak: 'Pull up to speak', // [copy]
+  pullUp: 'Pull up', // [copy]
+  pullUpToListen: 'Pull your strap up to listen', // [copy]
+  incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
+  notNow: 'Not now', // [copy]
+  /** Sent as the pair-only decline reason, which the server requires to be non-empty. */
+  notNowReason: 'Not now',
+  sayWhyOutLoud: 'Say why out loud', // [copy]
+  nobodyElseOptedIn: 'No one else has opted in yet', // [copy]
+  pickNumberFirst: 'Pick a number first', // [copy]
+  chooseListenerHint: 'Tap the person you want to listen', // [copy]
+  listenerLabel: 'Listener', // [copy]
+  addTopic: 'Add a point or story', // [copy]
+  changeTopic: 'Change', // [copy]
+  removeTopic: 'Remove', // [copy]
+  searchTopics: 'Search points and stories', // [copy]
+  noTopicsFound: 'Nothing matches', // [copy]
+  adjust: 'Adjust', // [copy]
+  waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to pull up their card…`, // [copy]
+  waitingAsListener: (speakerName: string) => `${who(speakerName)} asks you to listen. Pull your card up to answer.`, // [copy]
+  journeyNow: 'Now', // [copy]
 
   // Mini-/live panel
   roundThreadTitle: 'Listening round', // [copy]
@@ -62,7 +83,9 @@ export const LISTENING_GAME_UI = {
   declineReasonLabel: 'Why are you declining?', // [copy]
   declineReasonPlaceholder: 'Briefly explain why…', // [copy]
   declinedNotice: (partnerName: string, reason?: string | null) =>
-    reason?.trim() ? `${who(partnerName)} declined: ${reason.trim()}` : `${who(partnerName)} declined the request`, // [copy]
+    reason?.trim() === 'Not now'
+      ? `${who(partnerName)}: not now`
+      : reason?.trim() ? `${who(partnerName)} declined: ${reason.trim()}` : `${who(partnerName)} declined the request`, // [copy]
   cancelledNotice: 'Listening round cancelled.', // [copy]
   roundAlreadyOpenNotice: (starterName?: string | null) =>
     starterName?.trim() ? `${starterName.trim()} started a listening round` : 'A listening round is already open', // [copy]
@@ -70,7 +93,7 @@ export const LISTENING_GAME_UI = {
     name?.trim() ? `${name.trim()} ended the round` : 'The listening round ended', // [copy]
   mainChatLine: (starterName: string, partnerName: string) =>
     `${who(starterName)} started a listening round with ${who(partnerName)}`, // [copy]
-  pointResultHeading: 'Listening round result', // [copy]
+  pointResultHeading: 'Listening round', // [copy]
   roundActiveBadge: 'Live', // [copy]
   roundPendingBadge: 'Requested', // [copy]
   roundEndedBadge: 'Ended', // [copy]

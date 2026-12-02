@@ -103,8 +103,6 @@ function PanelBodyContent({
         game={listening}
         tiles={tiles}
         authorNames={authorNames}
-        onBackToChat={() => { listening.cancelDraft(); }}
-        onClose={onClose}
       />
     );
   }
