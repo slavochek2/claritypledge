@@ -25,6 +25,7 @@ import { ListeningRoundPointCard } from '@/app/pages/chat/call/ListeningRoundPoi
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { ActivePreRevealSection } from '@/app/pages/chat/call/ListeningRoundSections';
 import { roundPointOwnerId } from '@/app/pages/chat/call/listening-round-point-owner';
+import { readRoundPoint } from '@/app/pages/chat/call/listening-round-point-read';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -370,6 +371,18 @@ describe('P1725 review fixes — the round point card', () => {
     await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledTimes(1));
   });
 
+  it('closing the card while a request is out makes no further request', async () => {
+    let releaseCounts: (c: unknown) => void = () => undefined;
+    pointsMock.getPoint.mockResolvedValue({ statement: 'Point pt1' });
+    pointsMock.getPositionCounts.mockImplementation(() => new Promise((r) => { releaseCounts = r; }));
+    const view = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId="u1" fallbackText={null} />);
+    await waitFor(() => expect(pointsMock.getPositionCounts).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => { releaseCounts({ agree: 1 }); });
+    expect(pointsMock.getMyPosition).not.toHaveBeenCalled();
+    expect(pointsMock.getPositionsForPoint).not.toHaveBeenCalled();
+  });
+
   it('closing the card while the tab is hidden mid-way makes no further request when it is shown again', async () => {
     let releasePoint: (p: unknown) => void = () => undefined;
     pointsMock.getPoint.mockImplementation(() => new Promise((r) => { releasePoint = r; }));
@@ -390,6 +403,24 @@ describe('P1725 review fixes — the round point card', () => {
     pointsMock.getPositionCounts.mockRejectedValue(new Error('flaky'));
     render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
     expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('Point pt1');
+  });
+
+  it('a read abandoned while a gate waits rejects and makes no further request, at every step', async () => {
+    const steps = ['getPoint', 'getPositionCounts', 'getMyPosition', 'getPositionsForPoint'] as const;
+    for (let hideAfter = 0; hideAfter < steps.length - 1; hideAfter++) {
+      Object.values(pointsMock).forEach((m) => m.mockReset());
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      const hide = () => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      const values: Record<(typeof steps)[number], unknown> = { getPoint: { statement: 'p' }, getPositionCounts: { agree: 1 }, getMyPosition: null, getPositionsForPoint: [] };
+      steps.forEach((name, i) => pointsMock[name].mockImplementation(() => { if (i === hideAfter) hide(); return Promise.resolve(values[name]); }));
+      const ctrl = new AbortController();
+      const read = readRoundPoint('pt1', 'u3', 'u1', ctrl.signal);
+      await waitFor(() => expect(pointsMock[steps[hideAfter]!]).toHaveBeenCalled());
+      await Promise.resolve();
+      ctrl.abort();
+      await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+      for (const later of steps.slice(hideAfter + 1)) expect(pointsMock[later]).not.toHaveBeenCalled();
+    }
   });
 
   it('owner row: your partner when you are in the pair, the Speaker for a watcher', () => {
