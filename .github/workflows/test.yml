@@ -28,13 +28,23 @@ jobs:
 
       # P1563: no lifecycle scripts and no persisted checkout credential. The root postinstall
       # (git hooks, Playwright browser) is not needed here; tsc, eslint and vitest need none of the dependency install scripts.
+      # Retries: 2026-12-02 a registry idle timeout (EIDLETIMEOUT) failed main's run with no code at fault;
+      # a required check must not fail on a network blip.
       - name: Install dependencies
-        run: npm ci --ignore-scripts --include=optional
+        run: |
+          for i in 1 2 3; do
+            npm ci --ignore-scripts --include=optional --fetch-retries=5 --fetch-timeout=120000 && exit 0
+            echo "npm ci attempt $i failed; retrying"; sleep $((i * 15))
+          done
+          exit 1
 
       - name: TypeScript check (undeclared-identifier gate — P861)
         # Bare `npx tsc --noEmit` resolves the empty root solution tsconfig and
         # checks nothing (P861). Use the same gate as pre-commit so a green CI
         # check means "no undeclared identifiers (TS2304/2552/2582) in app code".
+        # 2026-12-01 tsc ran out of its default ~2 GB heap (exit 134) on main; the runner has 16 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: bash scripts/typecheck-gate.sh
 
       - name: Lint

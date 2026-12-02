@@ -35,7 +35,8 @@ const payloadOf = (r: ClarifyRun, limit?: number) => {
   const text = built.request.contents[0]!.parts[0]!.text;
   return { p: JSON.parse(text.slice(text.indexOf('\n') + 1)) as Payload, head: text.slice(0, text.indexOf('\n')), kept: built.kept, dropped: built.dropped };
 };
-const gem = (obj: unknown) => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(obj) }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 } });
+const gemText = (text: string) => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 } });
+const gem = (obj: unknown) => gemText(JSON.stringify(obj));
 
 describe('P1733 request', () => {
   it('a press asks for topics; a refine of the same thread does not (CONTROL)', () => {
@@ -424,10 +425,10 @@ describe('P1733 jsonbSafe and NUL', () => {
   });
 
   it('a deeply nested target becomes the refused string, so jsonbSafe never recurses into it (Opus r15 F3); controls: a string and an absent target', () => {
-    let deep: unknown = 'x';
-    for (let i = 0; i < 5000; i += 1) deep = [deep];
+    // built as text: JSON.stringify of a 5000-deep value overflows Node 20's stack in CI (INBOX-436), the parser under test must still see that depth
+    const deep = '['.repeat(5000) + '"x"' + ']'.repeat(5000);
     const point = { statement: 's', side_a: { row_ids: [R1] }, side_b: { row_ids: [] } };
-    const d = parseClarifyResponse(gem({ decision: 'draft', point, target: deep }));
+    const d = parseClarifyResponse(gemText(JSON.stringify({ decision: 'draft', point, target: '__DEEP__' }).replace('"__DEEP__"', deep)));
     expect(d.ok && d.result.decision === 'draft' && d.result.target).toBe('invalid');
     expect(() => jsonbSafe(d.ok ? d.result : null)).not.toThrow();
     const s = parseClarifyResponse(gem({ decision: 'draft', point, target: 'new' }));
