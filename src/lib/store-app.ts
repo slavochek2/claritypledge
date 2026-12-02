@@ -8,12 +8,28 @@
  * doing it.
  */
 
-const STORE_APP_PACKAGE: string = import.meta.env.VITE_STORE_APP_PACKAGE || 'com.claritypledge.app';
+export const STORE_APP_PACKAGE: string = import.meta.env.VITE_STORE_APP_PACKAGE || 'com.claritypledge.app';
 const STORAGE_KEY = 'cp_store_app';
 
 export type StoreAppInfo = { shell: 'twa' | 'capacitor'; version: string | null };
 
 const VERSION_RE = /^[0-9]+(\.[0-9]+){0,3}$/;
+
+/** P1738 Solution 7: the oldest shell the site supports. Bump VITE_STORE_APP_MIN_VERSION to force an update. */
+export const MIN_STORE_APP_VERSION: string = VERSION_RE.test(import.meta.env.VITE_STORE_APP_MIN_VERSION ?? '')
+  ? (import.meta.env.VITE_STORE_APP_MIN_VERSION as string)
+  : '1';
+
+/** Numeric per-part compare; a missing part is 0 ("1.2" equals "1.2.0"). Returns -1, 0 or 1. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,4 +98,17 @@ export function isStoreApp(): boolean {
 
 export function __resetStoreAppForTests(): void {
   cached = undefined;
+}
+
+/** True only in the store app with a reported version below the minimum. No version (proof builds) is never blocked. */
+export function isStoreAppTooOld(
+  info: StoreAppInfo | null = getStoreAppInfo(),
+  min: string = MIN_STORE_APP_VERSION,
+): boolean {
+  if (!info || info.version === null) return false;
+  return compareVersions(info.version, min) < 0;
+}
+
+export function storeListingUrl(): string {
+  return `https://play.google.com/store/apps/details?id=${STORE_APP_PACKAGE}`;
 }

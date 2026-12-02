@@ -20,6 +20,7 @@ import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
 import { startAppUpdateWatcher } from '@/lib/app-update-check';
+import { useCallPresent } from '@/app/contexts/call-presence';
 
 /** [FOUNDER DECISION 2026-10-05] copy approved verbatim. */
 export const APP_UPDATE_MESSAGE = 'New version available, tap to refresh.';
@@ -79,6 +80,9 @@ export function AppUpdatePrompt({ enabled = import.meta.env.PROD }: { enabled?: 
   const active = enabled && !isEmbedded();
   const pathRef = useRef(pathname);
   const pendingRef = useRef(false);
+  const inCall = useCallPresent();
+  const inCallRef = useRef(inCall);
+  inCallRef.current = inCall;
   const offerSoonRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -93,7 +97,7 @@ export function AppUpdatePrompt({ enabled = import.meta.env.PROD }: { enabled?: 
       clearTimer();
       timer = setTimeout(() => {
         timer = undefined;
-        if (!pendingRef.current || navigator.onLine === false || isLiveRoute(pathRef.current)) return;
+        if (!pendingRef.current || navigator.onLine === false || isLiveRoute(pathRef.current) || inCallRef.current) return;
         showToast();
       }, APP_UPDATE_OFFER_DELAY_MS);
     };
@@ -120,6 +124,13 @@ export function AppUpdatePrompt({ enabled = import.meta.env.PROD }: { enabled?: 
     if (isLiveRoute(pathname)) toast.dismiss(APP_UPDATE_TOAST_ID);
     else if (wasLive && pendingRef.current) offerSoonRef.current?.();
   }, [pathname, active]);
+
+  // A call taking over takes the offer down; the pending flag lets it be offered again after the call.
+  useEffect(() => {
+    if (!active) return;
+    if (inCall) toast.dismiss(APP_UPDATE_TOAST_ID);
+    else if (pendingRef.current) offerSoonRef.current?.();
+  }, [inCall, active]);
 
   if (!active) return null;
   // The shared wrapper gives the styling hooks; its toast classNames are replaced because the button

@@ -24,7 +24,7 @@ import { PwaInstallProvider } from "@/hooks/use-pwa-install";
 import { OfflineStatusProvider, useConnectivity } from "@/app/contexts/offline-status-context";
 import { letterCodeRead } from "@/app/data/offline-reads-letters";
 import { AppRouteEffects } from "@/app/components/layout/app-route-effects";
-import { AppUpdatePrompt } from "@/app/components/pwa/app-update-prompt";
+import { AppPrompts } from "@/app/components/pwa/app-prompts";
 import { readThrough } from "@/lib/offline-read-cache";
 import { NeedsConnection } from "@/app/components/offline/needs-connection";
 import { TermsAcceptanceGate } from "@/app/components/auth/terms-acceptance-gate";
@@ -302,8 +302,8 @@ export default function ClarityPledgeApp() {
       <RoomCaptureBarFallback />
       <ListReturnCacheAuthReset />
       <AppRouteEffects />
-      {/* P1416: a resumed PWA never navigates; offer the new build when one is live. */}
-      <AppUpdatePrompt />
+      {/* P1416: a resumed PWA never navigates; offer the new build when one is live. P1738: the store app's "please update". */}
+      <AppPrompts />
       <AgentAccountsProvider>
       {/* P1512: one chat subscription for the signed-in user, so the Home badge works on every page; P1711: the call on it. */}
       <ChatLayer>
