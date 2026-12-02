@@ -16,7 +16,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 **Consequences:** The Stop hook and catalog tests are evidence for their own checks. A receipt refusal after scoped content changes requires current review evidence. Reviewer failures stay visible in the tally, and the review roster follows the planner introduced by P1753.
 
-**References:** [P1752](../features/p1752_codex_build_skill_adaptation.md) · [P1753](../features/done/2026-06-10/p1753_tiered_builder_aware_review_roster_and_hard_round_stop.md)
+**References:** [P1752](../features/done/2026-06-10/p1752_codex_build_skill_adaptation.md) · [P1753](../features/done/2026-06-10/p1753_tiered_builder_aware_review_roster_and_hard_round_stop.md)
 
 ---
 
