@@ -337,6 +337,20 @@ describe('P1725 review fixes — the round point card', () => {
     expect(await screen.findByText('recovered')).toBeInTheDocument();
   });
 
+  it('a retry that fails again leaves no box, and a point read after the other one finished is fresh', async () => {
+    let n = 0;
+    pointsMock.getPoint.mockImplementation((id: string) => (id === 'pt2' ? Promise.resolve({ statement: 'pt2' }) : Promise.reject(new Error(`offline ${++n}`))));
+    const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(screen.queryByTestId('listening-round-point-loading')).not.toBeInTheDocument());
+    rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
+    expect(await screen.findByText('pt2')).toBeInTheDocument();
+    rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    expect(screen.getByTestId('listening-round-point-loading')).toBeInTheDocument();
+    await waitFor(() => expect(n).toBe(2));
+    await waitFor(() => expect(screen.queryByTestId('listening-round-point-loading')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('feed-point-card')).not.toBeInTheDocument();
+  });
+
   it('closing the card while the tab is hidden mid-way makes no further request when it is shown again', async () => {
     let releasePoint: (p: unknown) => void = () => undefined;
     pointsMock.getPoint.mockImplementation(() => new Promise((r) => { releasePoint = r; }));

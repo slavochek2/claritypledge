@@ -23,7 +23,8 @@ function useTabVisible(): boolean {
   return visible;
 }
 
-type PointRead = { key: string; point: PointWithUserPosition | null; owner: FeedPointCardOwner | null; failed: boolean };
+/** One settled read; `visit` counts arrivals at a key, so a read from an earlier visit to the same point is told apart. */
+type PointRead = { key: string; visit: number; point: PointWithUserPosition | null; owner: FeedPointCardOwner | null; failed: boolean };
 
 const tabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
@@ -83,46 +84,47 @@ async function readRoundPoint(pointId: string, viewerId: string, ownerId: string
 }
 
 /**
- * Reads once per point, viewer and owner: the point with your position, and the owner row's position. Keyed, so a
- * new point (or person) reads again and an earlier one coming back reads again too; a read in flight keeps going
- * when the tab hides (it waits between requests) and is abandoned when the key changes or the card unmounts.
+ * Reads once per visit to a point, viewer and owner: the point with your position, and the owner row's position.
+ * Each arrival at a key is a new visit, so coming back to a point always reads it again; meanwhile an earlier
+ * visit's successful read stays on screen, and a failed one shows the loading placeholder rather than nothing.
+ * A read in flight keeps going when the tab hides (it waits between requests) and is abandoned when the key
+ * changes or the card unmounts.
  */
 function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null) {
   const visible = useTabVisible();
   const key = `${pointId}|${viewerId}|${ownerId ?? ''}`;
+  // Adjusting state during render (React's pattern for state derived from props): a new key is a new visit.
+  const [visit, setVisit] = useState({ key, n: 0 });
+  if (visit.key !== key) setVisit({ key, n: visit.n + 1 });
   const [read, setRead] = useState<PointRead | null>(null);
-  const readKey = useRef<string | null>(null);
   const inflight = useRef(new Map<string, AbortController>());
   useEffect(() => {
     const running = inflight.current;
     return () => { for (const c of running.values()) c.abort(); running.clear(); };
   }, []);
+  const readThisVisit = read?.key === key && read.visit === visit.n;
   useEffect(() => {
     for (const [k, c] of inflight.current) {
       if (k !== key) { c.abort(); inflight.current.delete(k); }
     }
-    // Leaving a point forgets that it was read, so coming back to it always reads again (what it shows meanwhile
-    // stays on screen until the new read settles).
-    if (readKey.current !== key) readKey.current = null;
-    if (!visible || readKey.current === key || inflight.current.has(key)) return;
+    if (!visible || readThisVisit || inflight.current.has(key)) return;
     const ctrl = new AbortController();
     inflight.current.set(key, ctrl);
-    const settle = (next: PointRead) => {
+    const n = visit.n;
+    const settle = (next: Omit<PointRead, 'key' | 'visit'>) => {
       if (inflight.current.get(key) !== ctrl) return;
       inflight.current.delete(key);
-      readKey.current = key;
-      setRead(next);
+      setRead({ key, visit: n, ...next });
     };
     void readRoundPoint(pointId, viewerId, ownerId, ctrl.signal).then(
-      ({ point, owner }) => settle({ key, point, owner, failed: point === null }),
-      () => { if (!ctrl.signal.aborted) settle({ key, point: null, owner: null, failed: true }); },
+      ({ point, owner }) => settle({ point, owner, failed: point === null }),
+      () => { if (!ctrl.signal.aborted) settle({ point: null, owner: null, failed: true }); },
     );
-  }, [key, visible, pointId, viewerId, ownerId]);
-  const current = read?.key === key ? read : null;
-  // A failure counts only once this key's own read has settled: coming back to a point that failed shows the
-  // loading placeholder while it reads again, rather than nothing.
-  const settled = readKey.current === key;
-  return { point: current?.point ?? null, owner: current?.owner ?? null, failed: settled && (current?.failed ?? false) };
+  }, [key, visible, readThisVisit, visit.n, pointId, viewerId, ownerId]);
+  const fresh = readThisVisit ? read : null;
+  const earlierSuccess = read?.key === key && !read.failed ? read : null;
+  const shown = fresh ?? earlierSuccess;
+  return { point: shown?.point ?? null, owner: shown?.owner ?? null, failed: fresh?.failed ?? false };
 }
 
 export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackText }: {
