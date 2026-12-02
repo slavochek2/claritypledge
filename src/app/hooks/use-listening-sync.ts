@@ -109,14 +109,14 @@ export function useListeningLoader(opts: {
   const flushPendingSlider = useCallback(async () => {
     const pending = pendingSliderRef.current;
     if (!pending) return;
-    lastFlushedSliderRef.current = pending;
     try {
       const updated = await updateListeningSlider(pending.roundId, pending.value);
+      lastFlushedSliderRef.current = pending;
       if (pendingSliderRef.current?.roundId === pending.roundId && pendingSliderRef.current.value === pending.value) {
         pendingSliderRef.current = null;
       }
       setRounds((prev) => upsertListeningRound(prev, updated));
-    } catch { /* non-blocking background flush */ }
+    } catch { /* non-blocking background flush; pendingSliderRef stays set so debounce/End retries */ }
   }, [pendingSliderRef, lastFlushedSliderRef, setRounds]);
 
   return { loadState, flushPendingSlider };

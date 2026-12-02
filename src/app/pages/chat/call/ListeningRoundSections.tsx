@@ -72,7 +72,7 @@ export function PendingSection({
           <Button type="button" className="min-h-11 flex-1" disabled={busy !== null} data-testid="listening-accept-button" onClick={onAccept}>
             {LISTENING_GAME_UI.accept}
           </Button>
-          <Button type="button" variant="ghost" className="min-h-11 flex-1 text-muted-foreground hover:bg-muted" disabled={busy !== null} data-testid="listening-decline-open" onClick={() => setShowReason(true)}>
+          <Button type="button" variant="outline" className="min-h-11 flex-1" disabled={busy !== null} data-testid="listening-decline-open" onClick={() => setShowReason(true)}>
             {LISTENING_GAME_UI.decline}
           </Button>
         </div>
@@ -197,11 +197,7 @@ export function PostRevealLiveSliders({
   const speakerName = nameOf(round.speakerId);
   const listenerName = nameOf(round.listenerId);
   const partnerName = isSpeaker ? listenerName : speakerName;
-
-  const serverSp = round.speakerSlider ?? check1.speakerRating ?? 0;
-  const serverLi = round.listenerSlider ?? check1.listenerRating ?? 0;
-  const serverMine = isSpeaker ? serverSp : serverLi;
-  const serverOther = isSpeaker ? serverLi : serverSp;
+  const { serverSp, serverLi, serverMine, serverOther } = resolveServerScores(round, check1, checks, isSpeaker);
 
   const [localSlider, setLocalSlider] = useState(serverMine);
   const lastServerRef = useRef(serverMine);
@@ -239,7 +235,7 @@ export function PostRevealLiveSliders({
         />
       )}
 
-      <LegacyExtraChecksCard checks={extraChecks} speakerName={speakerName} listenerName={listenerName} />
+      <LegacyExtraChecksCard checks={extraChecks} nameOf={nameOf} />
 
       {showCelebration && (
         <div className="rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
@@ -275,12 +271,10 @@ export function PostRevealLiveSliders({
 
 function LegacyExtraChecksCard({
   checks,
-  speakerName,
-  listenerName,
+  nameOf,
 }: {
   checks: readonly ListeningCheck[];
-  speakerName: string;
-  listenerName: string;
+  nameOf: (id: string) => string;
 }) {
   if (checks.length === 0) return null;
   return (
@@ -288,8 +282,8 @@ function LegacyExtraChecksCard({
       {checks.map((c) => (
         <div key={c.id} className="space-y-1 border-t pt-2 first:border-t-0 first:pt-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Check {c.checkIndex}</p>
-          <ScoreBarRow label={`${speakerName} (speaker)`} value={c.speakerRating ?? 0} />
-          <ScoreBarRow label={`${listenerName} (listener)`} value={c.listenerRating ?? 0} />
+          <ScoreBarRow label={`${nameOf(c.speakerId)} (speaker)`} value={c.speakerRating ?? 0} />
+          <ScoreBarRow label={`${nameOf(c.listenerId)} (listener)`} value={c.listenerRating ?? 0} />
         </div>
       ))}
     </div>
@@ -343,4 +337,22 @@ function SliderBottomPanel(props: {
       </div>
     </div>
   );
+}
+
+function resolveServerScores(
+  round: ListeningRound,
+  check1: ListeningCheck,
+  checks: readonly ListeningCheck[],
+  isSpeaker: boolean,
+) {
+  const revealedChecks = checks.filter((c) => c.revealedAt !== null);
+  const lastRevealed = revealedChecks[revealedChecks.length - 1] ?? check1;
+  const serverSp = round.speakerSlider ?? lastRevealed.speakerRating ?? check1.speakerRating ?? 0;
+  const serverLi = round.listenerSlider ?? lastRevealed.listenerRating ?? check1.listenerRating ?? 0;
+  return {
+    serverSp,
+    serverLi,
+    serverMine: isSpeaker ? serverSp : serverLi,
+    serverOther: isSpeaker ? serverLi : serverSp,
+  };
 }

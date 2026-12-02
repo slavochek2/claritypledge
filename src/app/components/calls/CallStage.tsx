@@ -118,7 +118,7 @@ function PinnedPairBand({
       aria-label="Pinned participants"
       className={cn(
         'flex shrink-0 items-center justify-center',
-        compactPinned ? 'grid w-full grid-cols-1 gap-1.5' : isDesktop ? 'flex-row gap-3' : 'flex-col gap-2',
+        compactPinned ? 'grid w-full grid-cols-1 gap-1.5 [@media(max-height:500px)]:grid-cols-2' : isDesktop ? 'flex-row gap-3' : 'flex-col gap-2',
       )}
     >
       {pinnedTiles.map((t) => (

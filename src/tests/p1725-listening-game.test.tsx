@@ -40,8 +40,8 @@ import { getConversationListeningState, isHiddenTabDeferredError } from '@/app/d
 import { listPreview } from '@/app/pages/chat/chat-preview';
 import type { ChatSummary } from '@/app/data/chat-service';
 
-vi.mock('@/app/data/event-room-service', () => ({
-  getRoomRoster: vi.fn().mockResolvedValue([
+vi.mock('@/app/data/event-room-service', () => {
+  const rosterRows = [
     {
       id: 'm1',
       eventId: 'e1',
@@ -72,12 +72,16 @@ vi.mock('@/app/data/event-room-service', () => ({
       profileHasPledged: false,
       profileEarCount: 0,
     },
-  ]),
-  getMyRoomStatus: vi.fn().mockResolvedValue(null),
-  joinEventRoom: vi.fn(),
-  setRoomOptIn: vi.fn(),
-  setRoomRating: vi.fn(),
-}));
+  ];
+  return {
+    getRoomRoster: vi.fn().mockResolvedValue(rosterRows),
+    tryRoomRoster: vi.fn().mockResolvedValue(rosterRows),
+    joinEventRoom: vi.fn().mockResolvedValue({ id: 'm1' }),
+    setRoomOptIn: vi.fn().mockResolvedValue(undefined),
+    setRoomRating: vi.fn().mockResolvedValue(undefined),
+    getMyRoomStatus: vi.fn().mockResolvedValue(null),
+  };
+});
 
 afterEach(() => {
   cleanup();
@@ -560,7 +564,10 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
       </ListeningGameContext.Provider>,
     );
     expect(screen.getByTestId('listening-legacy-checks')).toBeInTheDocument();
-    expect(screen.getByTestId('listening-readonly-sliders')).toBeInTheDocument();
+    const readonlyBox = screen.getByTestId('listening-readonly-sliders');
+    expect(readonlyBox).toBeInTheDocument();
+    expect(readonlyBox.textContent).toContain('Elif9');
+    expect(readonlyBox.textContent).toContain('Tessa9');
   });
 
   it('keeps Back and Close header visible when listening round is missing', () => {

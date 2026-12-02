@@ -4,7 +4,7 @@
  * (mobile event calls). Drops Chat|Points tabs; hosts Draft, mini-/live Round, Mirror, or Chat.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { ArrowRight, MoreVertical, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MoreVertical, Sparkles, X } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -115,8 +115,20 @@ function PanelBodyContent({
   }
   if (showPoints) {
     return (
-      <div className="flex min-h-0 flex-1" data-testid="call-points-frame">
-        <PointsPanel conversationId={model.conversationId} onClose={onClosePoints} embedded />
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="call-points-frame">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5">
+          <button type="button" data-testid="call-points-back" onClick={onClosePoints} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{LISTENING_GAME_UI.backToChat}</span>
+          </button>
+          <span className="truncate text-sm font-semibold">Points</span>
+          <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <PointsPanel conversationId={model.conversationId} onClose={onClosePoints} embedded />
+        </div>
       </div>
     );
   }
@@ -170,6 +182,8 @@ export function CallChatPanel({
 }) {
   const aside = useRef<HTMLElement>(null);
   const [showPoints, setShowPoints] = useState(false);
+  useEffect(() => { setShowPoints(false); }, [model.conversationId]);
+  const handleClose = () => { setShowPoints(false); onClose(); };
   useFocusAfterMirror(aside, mirror);
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = resolvePanelViewFlags(
     isEventCall, mirror, activeThreadId, listening,
@@ -183,7 +197,7 @@ export function CallChatPanel({
   return (
     <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'} className={containerClass}>
       {!mirror && !showingDraft && !showingRoundThread && !activePoints && (
-        <ChatPanelHead model={model} showPointsMenu={isEventCall} onOpenPoints={() => setShowPoints(true)} onClose={onClose} />
+        <ChatPanelHead model={model} showPointsMenu={isEventCall} onOpenPoints={() => setShowPoints(true)} onClose={handleClose} />
       )}
       {returnStatus && openRootId && (
         <ReturnToRoundStrip status={returnStatus} onReturn={() => { setShowPoints(false); onOpenRoundThread(openRootId); }} />
@@ -205,7 +219,7 @@ export function CallChatPanel({
                 authorNames={authorNames}
                 activeThreadId={activeThreadId}
                 onCloseThread={onCloseThread}
-                onClose={onClose}
+                onClose={handleClose}
               />
             </Suspense>
           </CallPartBoundary>

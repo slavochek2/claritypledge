@@ -179,6 +179,9 @@ export function useListeningActions(opts: {
   const commitSliderValue = useCallback(async (roundId: string, value: number) => {
     if (lastFlushedSliderRef.current?.roundId === roundId && lastFlushedSliderRef.current.value === value) {
       lastFlushedSliderRef.current = null;
+      if (pendingSliderRef.current?.roundId === roundId && pendingSliderRef.current.value === value) {
+        pendingSliderRef.current = null;
+      }
       return;
     }
     try {
@@ -202,9 +205,9 @@ export function useListeningActions(opts: {
         return;
       }
       const pending = pendingSliderRef.current?.roundId === roundId ? pendingSliderRef.current.value : null;
-      if (pending !== null) lastFlushedSliderRef.current = { roundId, value: pending };
       const updated = await runAction('end', () => endListeningRound(roundId, 'ended', pending));
       if (updated) {
+        if (pending !== null) lastFlushedSliderRef.current = { roundId, value: pending };
         if (pendingSliderRef.current?.roundId === roundId) pendingSliderRef.current = null;
         prevRoundStatus.current.set(updated.id, updated.status);
         setRounds((prev) => upsertListeningRound(prev, updated));
@@ -214,19 +217,29 @@ export function useListeningActions(opts: {
   );
 
   const endOnLeave = useCallback(async () => {
-    if (!openRound || !userId || !isInRoundPair(openRound, userId)) return;
+    if (!openRound || !userId) return;
     const revealed = isRoundCheckRevealed(openRound, checksByRound.get(openRound.id) ?? []);
-    if (!revealed) return;
+    if (!revealed) {
+      if (openRound.speakerId !== userId && !isHost) return;
+      try {
+        const updated = await cancelListeningRound(openRound.id);
+        setRounds((prev) => upsertListeningRound(prev, updated));
+      } catch {
+        // Non-blocking on leave; server trigger enforces cleanup once chat_call_seen.gone_at is written.
+      }
+      return;
+    }
+    if (!isInRoundPair(openRound, userId)) return;
     const pending = pendingSliderRef.current?.roundId === openRound.id ? pendingSliderRef.current.value : null;
-    if (pending !== null) lastFlushedSliderRef.current = { roundId: openRound.id, value: pending };
     try {
       const updated = await endListeningRound(openRound.id, 'ended', pending);
+      if (pending !== null) lastFlushedSliderRef.current = { roundId: openRound.id, value: pending };
       if (pendingSliderRef.current?.roundId === openRound.id) pendingSliderRef.current = null;
       setRounds((prev) => upsertListeningRound(prev, updated));
     } catch {
       // Non-blocking on leave; server trigger enforces cleanup once chat_call_seen.gone_at is written.
     }
-  }, [openRound, userId, checksByRound, pendingSliderRef, lastFlushedSliderRef, setRounds]);
+  }, [openRound, userId, isHost, checksByRound, pendingSliderRef, lastFlushedSliderRef, setRounds]);
 
   return { busyAction, submitDraftStart, accept, decline, cancelRound, ring, submitRating, queueSliderValue, commitSliderValue, endRound, endOnLeave };
 }

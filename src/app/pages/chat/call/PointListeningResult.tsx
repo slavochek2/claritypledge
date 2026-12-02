@@ -80,11 +80,11 @@ export function PointListeningResult({
       {canStartRound && onStartRound && (
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           data-testid={`point-start-listening-${pointId}`}
           onClick={onStartRound}
-          className="min-h-9 w-full gap-1.5 border border-blue-600 text-xs text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+          className="min-h-9 w-full gap-1.5 text-xs"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           {LISTENING_GAME_UI.startRound}

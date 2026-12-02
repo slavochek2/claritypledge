@@ -363,7 +363,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
       <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
         <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
           <p>Could not load this listening round.</p>
-          <Button type="button" variant="ghost" size="sm" className="border border-blue-600 text-blue-600 hover:bg-blue-50" onClick={() => void standalone.retry()}>Try again</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}>Try again</Button>
         </div>
       </ThreadShell>
     );

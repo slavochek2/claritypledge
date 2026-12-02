@@ -291,7 +291,7 @@ function ScreenSideOverlays({
           open={game.principleOpen}
           eventId={model.chat?.event?.id ?? null}
           selfOptedIn={game.listening.selfOptedIn}
-          optedInKey={Array.from(game.listening.optedInIds).sort().join(',')}
+          optedInIds={game.listening.optedInIds}
           incomingRequestFrom={getIncomingRequesterName(game, userId)}
           onClose={() => game.setPrincipleOpen(false)}
           onSelectChoice={game.listening.setOptInChoice}
@@ -325,6 +325,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   const isEventCall = Boolean(inCall && model.chat?.kind === 'event' && model.chat.event?.id);
   const mirror = useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepInCallOnMobile: isEventCall });
   const root = useRef<HTMLDivElement>(null);
+  const leavingRef = useRef(false);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(root, returnTo);
   const tr = useCallTranscribe(ctx, model, inCall);
@@ -345,11 +346,22 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
   };
   const handleEnd = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      void ctx.leave().finally(() => { leavingRef.current = false; });
+    };
     if (game.listening.openRound) {
-      void game.listening.endOnLeave().finally(() => { void ctx.leave(); });
+      timer = setTimeout(finish, 1500);
+      void game.listening.endOnLeave().finally(finish);
       return;
     }
-    void ctx.leave();
+    finish();
   };
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const panelProps = {

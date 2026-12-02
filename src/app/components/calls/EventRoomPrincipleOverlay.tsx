@@ -15,7 +15,7 @@ import { CertificateFrame, CertificateOathBody } from '@/app/components/agreemen
 import { PRIMARY_BUTTON_CLASS } from '@/app/components/agreements/meeting-principle-view';
 import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
 import { PersonRow } from '@/app/components/shared/PersonRow';
-import { getRoomRoster } from '@/app/data/event-room-service';
+import { tryRoomRoster } from '@/app/data/event-room-service';
 import type { EventRoomMember } from '@/app/types';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { useFocusTrap } from './use-focus-trap';
@@ -27,7 +27,7 @@ interface Props {
   open: boolean;
   eventId: string | null;
   selfOptedIn: boolean;
-  optedInKey?: string;
+  optedInIds?: ReadonlySet<string>;
   incomingRequestFrom?: string | null;
   onClose: () => void;
   onSelectChoice: (optedIn: boolean) => Promise<boolean>;
@@ -65,7 +65,7 @@ function RosterSection({ title, testId, members }: { title: string; testId: stri
 function OverlayBody({
   eventId,
   selfOptedIn,
-  optedInKey,
+  optedInIds,
   incomingRequestFrom,
   onClose,
   onSelectChoice,
@@ -81,25 +81,26 @@ function OverlayBody({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadRoster = useCallback(async () => {
+  const loadRoster = useCallback(async (showSpinner = false) => {
     if (!eventId) {
       setLoading(false);
       return;
     }
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (showSpinner) setLoading(true);
     setRosterError(false);
-    try {
-      const list = await getRoomRoster(eventId);
-      setRoster(list);
-    } catch {
+    const list = await tryRoomRoster(eventId);
+    if (list === null) {
       setRosterError(true);
-    } finally {
-      setLoading(false);
+    } else {
+      setRoster(list);
     }
+    setLoading(false);
   }, [eventId]);
 
   useEffect(() => {
     void loadRoster();
-  }, [loadRoster, optedInKey]);
+  }, [loadRoster]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -129,10 +130,18 @@ function OverlayBody({
     }
   };
 
-  const inMembers = roster.filter((m) => m.optedIn === true);
-  const outMembers = roster.filter((m) => m.optedIn === false);
-  const undecidedMembers = roster.filter((m) => m.optedIn === null);
-
+  // Zero-REST live projection: reflect in-memory Realtime opt-in changes without re-fetching roster.
+  const projectedRoster = optedInIds
+    ? roster.map((m) => {
+        if (!m.profileId) return m;
+        if (optedInIds.has(m.profileId) && m.optedIn !== true) return { ...m, optedIn: true };
+        if (!optedInIds.has(m.profileId) && m.optedIn === true) return { ...m, optedIn: false };
+        return m;
+      })
+    : roster;
+  const inMembers = projectedRoster.filter((m) => m.optedIn === true);
+  const outMembers = projectedRoster.filter((m) => m.optedIn === false);
+  const undecidedMembers = projectedRoster.filter((m) => m.optedIn === null);
   return (
     <div
       ref={containerRef}
@@ -194,18 +203,14 @@ function OverlayBody({
             <h2 className="text-sm font-semibold text-foreground">Who opted in</h2>
             {loading ? (
               <div className="space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-5 w-24" /></div>
-            ) : rosterError ? (
+            ) : rosterError && projectedRoster.length === 0 ? (
               <div className="space-y-2" data-testid="principle-roster-error">
                 <p className="text-sm text-muted-foreground">Could not load who opted in.</p>
-                <button
-                  type="button"
-                  onClick={() => void loadRoster()}
-                  className="inline-flex min-h-9 items-center rounded-md border border-blue-600 px-3 text-xs font-medium text-blue-600 hover:bg-blue-50"
-                >
+                <Button type="button" variant="outline" size="sm" onClick={() => void loadRoster(true)}>
                   Try again
-                </button>
+                </Button>
               </div>
-            ) : roster.length === 0 ? (
+            ) : projectedRoster.length === 0 ? (
               <p className="text-sm text-muted-foreground">No answers recorded yet.</p>
             ) : (
               <>
@@ -238,12 +243,12 @@ function OverlayBody({
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               data-testid="principle-opt-in-no"
               onClick={() => void handleChoose(false)}
               disabled={saving}
               size="lg"
-              className="min-h-12 flex-1 border border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+              className="min-h-12 flex-1"
             >
               {saving && selfOptedIn ? 'Saving…' : 'Opt out'}
             </Button>
