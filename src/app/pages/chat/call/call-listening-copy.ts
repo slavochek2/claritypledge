@@ -45,7 +45,7 @@ export const LISTENING_GAME_UI = {
   decline: 'Decline', // [copy]
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
-  pullUpToSpeak: 'Pull up to speak', // [copy]
+  pullUpToSpeak: 'Request to listen', // founder UAT 3
   pullUp: 'Pull up', // [copy]
   pullUpToListen: 'Pull your strap up to listen', // [copy]
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
@@ -53,7 +53,7 @@ export const LISTENING_GAME_UI = {
   /** Sent as the pair-only decline reason, which the server requires to be non-empty. */
   notNowReason: 'Not now',
   sayWhyOutLoud: 'Say why out loud', // [copy]
-  nobodyElseOptedIn: 'No one else has opted in yet', // [copy]
+  nobodyElseOptedIn: 'Only you opted in so far.', // founder UAT 3
   pickNumberFirst: 'Pick a number first', // [copy]
   chooseListenerHint: 'Tap the person you want to listen', // [copy]
   listenerLabel: 'Listener', // [copy]
@@ -103,7 +103,7 @@ export const LISTENING_GAME_UI = {
   yourSliderLabel: (isSpeaker: boolean, partnerName: string) =>
     isSpeaker
       ? `How well do you believe ${who(partnerName)} understands you?`
-      : `How well do you believe you understand ${who(partnerName)}?`,
+      : `How well do you believe you understand the experience or reasoning that led ${who(partnerName)} to their position?`, // founder UAT 3
   partnerSliderLabel: (isSpeaker: boolean, partnerName: string) =>
     isSpeaker ? `${who(partnerName)}'s confidence` : `${who(partnerName)}'s belief`,
   watcherSliderHeading: 'Current understanding', // [copy]

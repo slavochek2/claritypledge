@@ -143,12 +143,21 @@ function useStartInChat(chat: ChatSummary) {
   return { start, busy, enabled: !!user };
 }
 
+/** P1725 (founder, 2026-12-02): while a call runs in a group or event chat the header's "Join call" is the one join; the
+ *  live-session line stays as information. Outside a call (a transcription-only chat) its Join is the way in. */
+function useCallRunsHere(chat: ChatSummary): boolean {
+  const ctx = useRoomCall();
+  if (chat.kind === 'dm' || chat.kind === 'mirror') return false;
+  return Boolean(ctx?.running.has(chat.conversationId));
+}
+
 /** Wraps the chat's header: gives it the transcribe action and its busy state, and renders the live-session line.
  *  `paused`: the chat is covered (a phone thread over it), so its line is not read; the call bar reads it then (P1711 review
  *  round 12, Codex 6). It reads once when uncovered. */
 export function ChatTranscribe({ chat, children, paused = false }: { chat: ChatSummary; children: (onTranscribe: (() => void) | undefined, busy: boolean) => ReactNode; paused?: boolean }) {
   const capture = useRoomCapture();
   const { start, busy, enabled } = useStartInChat(chat);
+  const callRunning = useCallRunsHere(chat);
   const { live, preparing } = useChatTranscribeState(chat.conversationId, enabled && !paused, capture.phase, capture.roomId);
 
   const stoppedHere = useStoppedHere(live?.roomId);   // no Join for a transcript this person just stopped (my-stops.ts)
@@ -160,9 +169,11 @@ export function ChatTranscribe({ chat, children, paused = false }: { chat: ChatS
       {showLine && (
         <div className="flex min-h-11 shrink-0 items-center gap-3 border-b bg-muted/40 px-3 text-sm" data-testid="chat-live-session">
           <LiveSessionText name={live.starterName} className="flex-1" />
-          <Button variant="outline" className="min-h-11" disabled={busy} aria-busy={busy || undefined} onClick={() => void start()}>
-            {busy ? TRANSCRIBE_STARTING : LIVE_SESSION_JOIN}
-          </Button>
+          {!callRunning && (
+            <Button variant="outline" className="min-h-11" disabled={busy} aria-busy={busy || undefined} onClick={() => void start()}>
+              {busy ? TRANSCRIBE_STARTING : LIVE_SESSION_JOIN}
+            </Button>
+          )}
         </div>
       )}
       {preparing && (

@@ -44,12 +44,13 @@ function AgentTurn({ name, children, testId }: { name: string; children: ReactNo
   );
 }
 
-function Refused({ draft, onPick, latest }: { draft: ClarifyDraft; onPick: (text: string) => void; latest: boolean }) {
+function Refused({ draft, onPick, latest, listShown }: { draft: ClarifyDraft; onPick: (text: string) => void; latest: boolean; listShown: boolean }) {
   return (
     <div data-testid={`clarify-refused-${draft.id}`} className="space-y-2">
       <p className="text-sm text-foreground">{NO_SPLIT_TEXT}</p>
       <div className="flex flex-wrap gap-2">
-        {draft.suggestions.slice(0, 3).map((s) => (
+        {/* one list at a time: while "Topics the Mirror found" shows, the refusal's own suggestions stay hidden */}
+        {!listShown && draft.suggestions.slice(0, 3).map((s) => (
           <Button key={s} type="button" variant="outline" className="h-auto min-h-11 whitespace-normal rounded-2xl px-3 py-2 text-left text-sm font-normal" onClick={() => onPick(s)} data-testid="clarify-suggestion">
             {s}
           </Button>
@@ -237,10 +238,10 @@ export interface ClarifyDraftsViewProps {
   topics?: ClarifyTopicsControl;
 }
 
-function DraftTurn({ draft, props, earlier }: { draft: ClarifyDraft; props: ClarifyDraftsViewProps; earlier: ReadonlySet<string> }) {
+function DraftTurn({ draft, props, earlier, listShown }: { draft: ClarifyDraft; props: ClarifyDraftsViewProps; earlier: ReadonlySet<string>; listShown: boolean }) {
   const { name, userId, actions, all, mentionedId, onMention } = props;
   if (draft.state === 'queued' || draft.state === 'running') return <AgentTurn name={name}><MirrorThinking name={name} testId="clarify-thinking" className="" /></AgentTurn>;
-  if (draft.state === 'refused') return <AgentTurn name={name}><Refused draft={draft} onPick={actions.onPick} latest={all[all.length - 1]?.id === draft.id} /></AgentTurn>;
+  if (draft.state === 'refused') return <AgentTurn name={name}><Refused draft={draft} onPick={actions.onPick} latest={all[all.length - 1]?.id === draft.id} listShown={listShown} /></AgentTurn>;
   if (draft.state !== 'done') return <AgentTurn name={name}><Failed draft={draft} onRetry={() => actions.onRetry(draft)} /></AgentTurn>;
   const refines = !!draft.refineTargetId && all.some((d) => d.id === draft.refineTargetId);
   return (
@@ -281,27 +282,45 @@ function useTopicsOpen(setId: string | undefined): [boolean, () => void] {
   return [id !== null && openFor === id, () => setOpenFor((o) => (o === id ? null : id))];
 }
 
-/** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
-export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
-  const { drafts, all, loaded, failed, onReload, first, last, actions } = props;
-  const [topicsOpen, toggleTopics] = useTopicsOpen(props.topics?.set?.id);
-  if (!loaded) {
-    return first ? (
-      <div role="status" aria-label="Drafts" className="px-3 py-2" data-testid="clarify-drafts-loading">
-        <Skeleton className="h-20 w-full rounded-lg" />
-        <span className="sr-only">Loading drafts</span>
-      </div>
-    ) : null;
-  }
-  const earlier = earlierDraftIds(all);
-  const another = last && !props.awaitingFirstReply && mayAddAnother(all);
-  // Publish sits right under the card it publishes, wherever that card is drawn (a newer run that is thinking, failed or found nothing comes
-  // after it). Another point sits at the end of the thread; when the current card is the last thing drawn, the two share one row.
+/** Publish sits right under the card it publishes, wherever that card is drawn (a newer run that is thinking, failed or found nothing comes
+ *  after it). Another point sits at the end of the thread; when the current card is the last thing drawn, the two share one row. */
+function rowPlacement({ drafts, all, last, awaitingFirstReply }: ClarifyDraftsViewProps) {
+  const another = Boolean(last && !awaitingFirstReply && mayAddAnother(all));
   const current = publishable(all);
   const here = current && drafts.some((d) => d.id === current.id) ? current : null;
   const shared = another && here !== null && drafts[drafts.length - 1]?.id === here.id;
+  return { another, here, shared };
+}
+
+function DraftsLoading() {
+  return (
+    <div role="status" aria-label="Drafts" className="px-3 py-2" data-testid="clarify-drafts-loading">
+      <Skeleton className="h-20 w-full rounded-lg" />
+      <span className="sr-only">Loading drafts</span>
+    </div>
+  );
+}
+
+/** P1733 (founder, 2026-12-02): one list at a time; true when "Topics the Mirror found" is on screen, so a refusal's own suggestions hide. */
+function topicListShown(
+  forced: { set: ClarifyTopicSet } | null,
+  slot: TopicsSlot | undefined,
+  topicSet: ClarifyTopicSet | null | undefined,
+): boolean {
+  if (forced !== null) return true;
+  return Boolean(slot && slot.open && !slot.waitOnly && topicSet && showsList(topicSet));
+}
+
+/** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
+export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
+  const { drafts, all, loaded, failed, onReload, first, actions } = props;
+  const [topicsOpen, toggleTopics] = useTopicsOpen(props.topics?.set?.id);
+  if (!loaded) return first ? <DraftsLoading /> : null;
+  const earlier = earlierDraftIds(all);
+  const { another, here, shared } = rowPlacement(props);
   if (drafts.length === 0 && !another && !(first && failed)) return null;
   const { forced, slot } = topicsPlan(props, topicsOpen, toggleTopics);
+  const listShown = topicListShown(forced, slot, props.topics?.set);
   const standalone = another && !shared; // that row has Another point and alone carries the slot, so the list never shows twice; else the Publish row carries it (list only, no toggle)
   return (
     <div className="min-w-0 max-w-full space-y-1" data-testid="clarify-drafts">
@@ -313,7 +332,7 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
       )}
       {drafts.map((d) => (
         <Fragment key={d.id}>
-          <DraftTurn draft={d} props={props} earlier={earlier} />
+          <DraftTurn draft={d} props={props} earlier={earlier} listShown={listShown} />
           {forced?.set.pressDraftId === d.id && <TopicList set={forced.set} control={forced.control} name={props.name} forced />}
           {here?.id === d.id && <LatestRow latest={here} onAnother={shared ? actions.onAnother : undefined} onPublished={actions.onPublished} onReload={onReload} sourceName={warningSourceName(here.sourceKind, props.sourceTitle ?? null)} topics={standalone ? undefined : slot} />}
         </Fragment>
