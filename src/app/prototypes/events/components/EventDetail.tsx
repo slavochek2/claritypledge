@@ -17,6 +17,7 @@ import {
   Download,
   Pencil,
   Ban,
+  Copy,
   Ear,
   RefreshCw,
   Share2,
@@ -968,9 +969,9 @@ export function EventDetail() {
                   finished event emails every attendee. */}
               {isHost && !hasEnded && !isCancelled && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-medium text-blue-900">You're hosting this event</span>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
                         size="sm"
@@ -990,7 +991,34 @@ export function EventDetail() {
                         <Ban className="w-3.5 h-3.5" />
                         Cancel Event
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate(`/events/new?from=${slug}`)}
+                        className="gap-1.5 bg-white"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Duplicate
+                      </Button>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* P1757: an ended event keeps only the non-destructive host control. */}
+              {isHost && hasEnded && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-blue-900">You hosted this event</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate(`/events/new?from=${slug}`)}
+                      className="gap-1.5 bg-white"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Duplicate
+                    </Button>
                   </div>
                 </div>
               )}

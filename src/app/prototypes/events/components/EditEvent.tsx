@@ -57,6 +57,8 @@ export function EditEvent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
+  // P1757: the date/time as loaded, parsed the same way the form parses them on save.
+  const [originalStart, setOriginalStart] = useState<{ date: string; time: string } | null>(null);
 
   // Fetch event data
   useEffect(() => {
@@ -71,8 +73,14 @@ export function EditEvent() {
       if (eventData) {
         const eventDate = new Date(eventData.datetime);
         setTitle(eventData.title);
-        setDate(eventDate.toISOString().split('T')[0]);
-        setTime(eventDate.toTimeString().slice(0, 5));
+        // Local calendar date, matching the local time below and how save parses them
+        // (toISOString gave the UTC date: a 00:30 start showed as the previous day).
+        const p2 = (n: number) => String(n).padStart(2, '0');
+        const loadedDate = `${eventDate.getFullYear()}-${p2(eventDate.getMonth() + 1)}-${p2(eventDate.getDate())}`;
+        const loadedTime = eventDate.toTimeString().slice(0, 5);
+        setDate(loadedDate);
+        setTime(loadedTime);
+        setOriginalStart({ date: loadedDate, time: loadedTime });
         setTimezone(eventData.timezone);
         setDurationMinutes(eventData.durationMinutes);
         setMeetingMode(meetingModeOf(eventData.meetingMode));
@@ -153,10 +161,24 @@ export function EditEvent() {
     return <ClarityPageLoader />;
   }
 
-  // Get tomorrow's date for min date attribute
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const minDate = tomorrow.toISOString().split('T')[0];
+  // P1757: an ended event is not editable; Duplicate replaces it.
+  if (event && Date.now() >= new Date(event.datetime).getTime() + event.durationMinutes * 60 * 1000) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center px-4">
+          <h1 className="text-2xl font-bold mb-2">This event has ended and can't be edited.</h1>
+          <Button asChild className="bg-blue-500 hover:bg-blue-700 text-white">
+            <Link to={`/events/new?from=${slug}`}>Duplicate as new event</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // P1757: today's LOCAL calendar date (toISOString would give the UTC date).
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const minDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -169,9 +191,14 @@ export function EditEvent() {
     if (!date) {
       newErrors.date = 'Please select a date';
     } else {
-      const selectedDate = new Date(date + 'T' + time);
-      if (selectedDate <= new Date()) {
-        newErrors.date = 'Event must be in the future';
+      if (!time) {
+        newErrors.date = 'Please select a time';
+      } else {
+        // P1757: an unchanged start always saves (fixing a link mid-event); a moved start must be in the future.
+        const startUnchanged = originalStart?.date === date && originalStart?.time === time;
+        if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() <= Date.now()) {
+          newErrors.date = 'Event must be now or in the future';
+        }
       }
     }
     const locationProblem = locationValidationError(meetingMode, location);

@@ -17,6 +17,7 @@ import { eventsService } from '@/app/data/events-service';
 import { organizationsService } from '@/app/data/organizations-service';
 import type { Organization } from '@/app/data/organizations-service.interface';
 import type { EventMeetingMode } from '@/app/types';
+import { meetingModeOf } from '@/app/types/event-fields';
 import { DURATIONS, TIMEZONES } from '../utils';
 import { HiddenEventField } from './HiddenEventField';
 import { PrepSettingsFields, defaultPreparation, normalizeStatementTag, validateStatementTag } from '../prep/PrepSettingsFields';
@@ -100,6 +101,55 @@ export function CreateEvent() {
     return () => { cancelled = true; };
   }, [orgSlugParam]);
 
+  /**
+   * P1757: `/events/new?from=<slug>` prefills the form from an event the caller hosts
+   * (Duplicate). Date stays empty. A non-host, a missing event or a failed load all fall
+   * back to the normal empty form. Nothing is created until the host submits.
+   */
+  const fromSlug = searchParams.get('from');
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (!fromSlug || !userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const src = await eventsService.getEventBySlug(fromSlug);
+        if (cancelled || !src || src.hostId !== userId) return;
+        setTitle(src.title);
+        setDescription(src.description);
+        setMeetingMode(meetingModeOf(src.meetingMode));
+        setLocation(src.location ?? '');
+        setDurationMinutes(src.durationMinutes);
+        setTimezone(src.timezone);
+        setMaxAttendees(src.maxAttendees ? String(src.maxAttendees) : '');
+        setTime(new Date(src.datetime).toTimeString().slice(0, 5));
+        setPreparationTouched(true);
+        setPreparationEnabled(src.preparationEnabled ?? false);
+        setStatementTag(src.statementTag ?? '');
+        setIsHidden(src.isHidden === true);
+        if (src.hasGroupChat) {
+          try {
+            const url = await eventsService.getEventGroupChatUrl(src.id);
+            if (!cancelled && url) setGroupChatUrl(url);
+          } catch (err) {
+            console.error('[CreateEvent] Failed to load group chat link for duplicate:', err);
+          }
+        }
+        // Group: only when the caller still organizes it; otherwise dropped silently.
+        // The service has no by-id read, so resolve through the public directory.
+        if (src.orgId && !orgSlugParam) {
+          const org = (await organizationsService.listPublicOrganizations()).find((o) => o.id === src.orgId);
+          if (!org || cancelled) return;
+          const membership = await organizationsService.getMyMembership(org.id);
+          if (!cancelled && membership?.role === 'organizer') setHostingOrg(org);
+        }
+      } catch (err) {
+        console.error('[CreateEvent] Failed to load event to duplicate:', err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [fromSlug, userId, orgSlugParam]);
+
   // Show the page loader while checking auth
   if (isLoading) return <ClarityPageLoader />;
 
@@ -129,9 +179,14 @@ export function CreateEvent() {
     if (!date) {
       newErrors.date = 'Please select a date';
     } else {
-      const selectedDate = new Date(date + 'T' + time);
-      if (selectedDate <= new Date()) {
-        newErrors.date = 'Event must be in the future';
+      if (!time) {
+        newErrors.date = 'Please select a time';
+      } else {
+        // P1757: same-day allowed; a start up to 5 minutes ago still counts as "now".
+        const selectedDate = new Date(`${date}T${time}:00`);
+        if (selectedDate.getTime() < Date.now() - 5 * 60 * 1000) {
+          newErrors.date = 'Event must be now or in the future';
+        }
       }
     }
     const locationProblem = locationValidationError(meetingMode, location);
@@ -202,10 +257,10 @@ export function CreateEvent() {
     }
   };
 
-  // Get tomorrow's date for min date attribute
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const minDate = tomorrow.toISOString().split('T')[0];
+  // P1757: today's LOCAL calendar date (toISOString would give the UTC date).
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const minDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
   return (
     <div className="min-h-screen bg-background">
