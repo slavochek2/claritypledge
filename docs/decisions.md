@@ -8,6 +8,18 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-02 [process]: Typecheck, lint, unit tests and the secret scan are required on main, for every harness
+
+**Context:** Main's unit-test job was red for two days (1 to 2 Dec) and pushes from Claude and Codex went through, because the `test` job was not a required check; the 2026-11-11 inbox item to propose the flip (INBOX-322) never reached a decision. The three red runs had three causes: one real test-helper stack overflow under CI's Node 20 (INBOX-436), a tsc heap OOM, and an npm registry idle timeout.
+
+**Decision:** The server ruleset is the gate for every harness and model (Claude Code, Codex, DeepSeek, Pi): all of them end in the same push, while harness hooks and local git hooks each cover one harness or machine and stay early warnings. The required set on `main` adds `test` (typecheck, lint, unit tests), `gitleaks`, `ui-gate`, `closure-gate` and `goal-gate` to `audit-privacy`, `disclosure`, `schema-ready` and `quality-ratchet`. Before requiring them, flake causes were removed: `npm ci` retries, tsc gets a 6 GB heap, and Secret Scan runs on `staging/**` over privacy-scan's range so the staging hop can satisfy it. `plugin-eval` stays advisory.
+
+**Alternatives rejected:** Requiring `plugin-eval`: it is path-filtered, and a required check that never reports blocks every other push; it also spends a paid model per run. Adopting the Claude Security GitHub Action now: it reviews pull requests, and this repo lands through staging-branch pushes with no PR, so as described it would not run; reconsider on a move to PRs or if it can run on pushes (unverified).
+
+**Consequences:** A flaky test now blocks every push, so flakes are fixed at the cause, never retried until green. `push-docs` derives its wait-list from the live ruleset, so it needs no change. CI still runs Node 20, out of support since April 2026, while a dependency asks for Node 22.
+
+**References:** `.github/workflows/test.yml`, `.github/workflows/secret-scan.yml`, [git-workflow.md](technical/git-workflow.md) § Server-side push boundary, `scripts/lib-required-checks.sh`
+
 ## 2026-12-02 [process]: Codex build skills verify review evidence before stamping (P1752)
 
 **Context:** P1157 established native lifecycle verification. The P1752 exercise ran the three build skills in Codex and found that successful command verification and review artifact validation needed explicit, separate steps.
