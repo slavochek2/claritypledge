@@ -338,7 +338,13 @@ function CompactPinnedTile({
             <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="md" />
           )}
         </div>
-        <span className={`absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate ${TILE_TEXT}`}>{tile.name}</span>
+        {/* With the principle icon in the bottom-right corner, the name stops short of it (40px icon + gap). */}
+        <span
+          data-testid="compact-tile-name"
+          className={cn('absolute bottom-1 left-1 truncate', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-3.25rem)]' : 'max-w-[calc(100%-0.5rem)]')}
+        >
+          {tile.name}
+        </span>
         {tile.isSpeaking && <span className={`absolute right-1 top-1 ${TILE_TEXT}`}>{speakingLabel}</span>}
         {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-1 top-1 ${TILE_TEXT}`}>{mutedLabel}</span>}
         {listening.onReviewPrinciple && <TilePrincipleIcon onClick={listening.onReviewPrinciple} className="absolute bottom-1 right-1" />}

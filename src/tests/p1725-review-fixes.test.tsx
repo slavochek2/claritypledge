@@ -146,8 +146,13 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
       const props = buildTileListeningProps(self, game, 'u2', {}, compact, extras)!;
       const v = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
       expect(screen.getByTestId('tile-review-principle-icon')).toBeInTheDocument();
+      // The compact tile's name stops short of the icon in the same corner row.
+      if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-3.25rem)]');
       v.unmount();
     }
+    // A Speaker waiting on their own request still has it.
+    const pendingMine = makeRound({ status: 'pending', speakerId: 'u2', listenerId: 'u1', partnerId: 'u1', starterId: 'u2' });
+    expect(buildTileListeningProps(self, makeGame({ openRound: pendingMine }), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
   });
 });
 
@@ -277,6 +282,46 @@ describe('P1725 review fixes — the round point card', () => {
     rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId="u1" fallbackText={null} />);
     expect(await screen.findByText('Point pt2')).toBeInTheDocument();
     expect(pointsMock.getPoint).toHaveBeenCalledWith('pt2');
+  });
+
+  it('an earlier read finishing last never overwrites the current point (A, then B, then A again)', async () => {
+    // Each read is held at its last request (your position), so the abandoned A read is past every visibility wait.
+    let n = 0;
+    pointsMock.getPoint.mockImplementation((id: string) => Promise.resolve({ statement: `${id} read ${++n}` }));
+    const held: ((v: unknown) => void)[] = [];
+    pointsMock.getMyPosition.mockImplementation(() => new Promise((r) => { held.push(r); }));
+    const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(held.length).toBe(1));
+    rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(held.length).toBe(2));
+    rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(held.length).toBe(3));
+    await act(async () => { held[2]!(null); });
+    expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('pt1 read 3');
+    await act(async () => { held[0]!(null); held[1]!(null); });
+    expect(screen.getByTestId('feed-point-card')).toHaveTextContent('pt1 read 3');
+  });
+
+  it('closing the card while the tab is hidden mid-way makes no further request when it is shown again', async () => {
+    let releasePoint: (p: unknown) => void = () => undefined;
+    pointsMock.getPoint.mockImplementation(() => new Promise((r) => { releasePoint = r; }));
+    const view = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId="u1" fallbackText={null} />);
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledTimes(1));
+    setVisibility('hidden');
+    await act(async () => { releasePoint({ statement: 'Point pt1' }); });
+    view.unmount();
+    setVisibility('visible');
+    await act(async () => { await Promise.resolve(); });
+    expect(pointsMock.getPositionCounts).not.toHaveBeenCalled();
+    expect(pointsMock.getMyPosition).not.toHaveBeenCalled();
+    expect(pointsMock.getPositionsForPoint).not.toHaveBeenCalled();
+  });
+
+  it('a failed position-count read still shows the point', async () => {
+    pointsMock.getPoint.mockResolvedValue({ statement: 'Point pt1' });
+    pointsMock.getPositionCounts.mockRejectedValue(new Error('flaky'));
+    render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('Point pt1');
   });
 
   it('owner row: your partner when you are in the pair, the Speaker for a watcher', () => {
