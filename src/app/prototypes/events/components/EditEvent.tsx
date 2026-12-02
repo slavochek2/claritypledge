@@ -168,7 +168,7 @@ export function EditEvent() {
         <div className="text-center px-4">
           <h1 className="text-2xl font-bold mb-2">This event has ended and can't be edited.</h1>
           <Button asChild className="bg-blue-500 hover:bg-blue-700 text-white">
-            <Link to={`/events/new?from=${slug}`}>Duplicate as new event</Link>
+            <Link to={`/events/new?from=${encodeURIComponent(slug ?? '')}`}>Duplicate as new event</Link>
           </Button>
         </div>
       </div>
@@ -196,7 +196,7 @@ export function EditEvent() {
       } else {
         // P1757: an unchanged start always saves (fixing a link mid-event); a moved start must be in the future.
         const startUnchanged = originalStart?.date === date && originalStart?.time === time;
-        if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() <= Date.now()) {
+        if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() < Date.now() - 60_000) {
           newErrors.date = 'Event must be now or in the future';
         }
       }

@@ -45,7 +45,9 @@ test.describe('P1757: same-day events and Duplicate', () => {
   test('host creates an event for later today', async ({ page }) => {
     await setTestSession(page, host.email);
     await page.goto('/events/new');
-    const start = new Date(Date.now() + 90 * 60_000);
+    // Later TODAY: 20 minutes ahead, and skip within 25 minutes of midnight so it never rolls to tomorrow.
+    const start = new Date(Date.now() + 20 * 60_000);
+    if (localDate(start) !== localDate(new Date())) test.skip(true, 'too close to midnight for a same-day start');
     await expect(page.locator('#date')).toHaveAttribute('min', localDate(new Date()));
     await page.locator('#title').fill('P1757 same-day walk');
     await page.locator('#date').fill(localDate(start));

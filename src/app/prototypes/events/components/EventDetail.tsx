@@ -994,7 +994,7 @@ export function EventDetail() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => navigate(`/events/new?from=${slug}`)}
+                        onClick={() => navigate(`/events/new?from=${encodeURIComponent(slug ?? '')}`)}
                         className="gap-1.5 bg-white"
                       >
                         <Copy className="w-3.5 h-3.5" />
@@ -1013,7 +1013,7 @@ export function EventDetail() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => navigate(`/events/new?from=${slug}`)}
+                      onClick={() => navigate(`/events/new?from=${encodeURIComponent(slug ?? '')}`)}
                       className="gap-1.5 bg-white"
                     >
                       <Copy className="w-3.5 h-3.5" />

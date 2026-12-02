@@ -156,6 +156,12 @@ describe('P1757 Duplicate prefill', () => {
     expect((document.getElementById('maxAttendees') as HTMLInputElement).value).toBe('12');
     expect((document.getElementById('date') as HTMLInputElement).value).toBe('');
     expect(document.querySelectorAll('select')[1]).toHaveProperty('value', '180');
+    // Remaining Create fields: timezone, time of day (local), meeting mode.
+    expect(document.querySelectorAll('select')[0]).toHaveProperty('value', 'Asia/Bangkok');
+    expect((document.getElementById('time') as HTMLInputElement).value).toBe(
+      new Date('2099-01-01T11:00:00Z').toTimeString().slice(0, 5),
+    );
+    expect(screen.getByTestId('meeting-mode-in_person')).toBeChecked();
     expect(screen.getByTestId('prep-enabled').getAttribute('data-state')).toBe('checked');
     expect(svc.createEvent).not.toHaveBeenCalled();
   });
