@@ -53,19 +53,19 @@ allow-list.
 
 | Measure | Per user (one join) | Per hour (one 2-person call, P1711's 60-minute cap) | Per test run |
 |---|---|---|---|
-| Requests | success path 5 (call-pass invocation + auth check + `chat_call_issue_pass` + engine room + name lookup) vs P1746's refusal 3 (invocation + auth + RPC): **+2 per join** | 2 joins x +2 = +4; sweep ticks as P1711 (unchanged by this fix) | integration tests 2, 3, 12: 7 pass requests (1 + 1 + 5); browser smoke + accepts: 2 passes; total 9 |
-| Egress (bytes) | one pass response, under 1 KB: 1 x <1 KB | 2 x <1 KB = <2 KB (media egress is P1711's, restored, below) | 9 x <1 KB = <9 KB |
-| Log lines | refusal logged 2 (invocation + error) vs success 1: **-1 per join** | 2 x -1 = -2 | 9 invocation lines + 3 deliberate refusals in tests 3 and 12 x 1 error line = 12 |
-| Service unit x price | LiveKit participant-minutes restored: 1 person x call minutes; Build plan $0 within 5,000/month, hard cap | 2 people x 60 min = 120 participant-minutes; $0 on Build | browser accepts: 2 people x ~1 min = ~2 participant-minutes; users created and deleted: 2 (browser) + 3 (integration: 2 fixtures + 1 outsider) = 5 |
+| Requests | success path 5 (call-pass invocation + auth check + `chat_call_issue_pass` + engine room + name lookup) vs P1746's refusal 3 (invocation + auth + RPC): **+2 per join** | 2 joins x +2 = +4; sweep ticks as P1711 (unchanged by this fix) | 0: this fix adds no test. The evidence reran existing P1711 specs (`e2e/p1711-chat-calls.spec.ts`, `e2e/integration/p1711-room-calls.spec.ts`), whose whole-run cost (setup, sign-in, ring, reads, cleanup) is in P1711's Cost Budget |
+| Egress (bytes) | one pass response, under 1 KB: 1 x <1 KB | 2 x <1 KB = <2 KB (media egress is P1711's, restored, below) | 0 (as above) |
+| Log lines | one invocation line either way (a known refusal returns 403 with no handler error log, `call-pass/handler.ts:215`): **0 per join** | 2 x 0 = 0 | 0 (as above) |
+| Service unit x price | LiveKit participant-minutes restored: 1 person x call minutes; Build plan $0 within 5,000/month, hard cap | 2 people x 60 min = 120 participant-minutes; $0 on Build | 0 (as above) |
 
-1. **Fits the plan limit today?** Fits. Supabase Free: (joins/month x 5) against 500,000 edge function invocations;
+1. **Fits the plan limit today?** Fits. Supabase Free: (joins/month x 1 call-pass invocation) against 500,000 edge function invocations;
    LiveKit Build: (call minutes/month x 2) against 5,000 participant-minutes, which fails closed (new requests fail,
    no overage). The fix restores the founder-only usage P1711 budgeted; it adds no traffic beyond that.
-2. **Fits at 10x?** Supabase: fits (10 x joins/month x 5 stays far under 500,000 at founder-only scale). LiveKit: P1711's
+2. **Fits at 10x?** Supabase: fits (10 x joins/month x 1 invocation, compared with 500,000, at founder-only scale). LiveKit: P1711's
    own budget says 10x does not fit Build; this fix does not change that figure.
 3. **Upgrade:** LiveKit Ship, from $50/month (registry), owned by P1750 before calls open beyond the founder. Not
-   needed for this fix. TEST (rule 6): 5 users and 9 passes per run fit TEST's separate free organisation (50,000 MAU,
-   500,000 invocations).
+   needed for this fix. TEST (rule 6): no new test traffic; the reruns cost what P1711's budget
+   already states.
 
 ## Risks / Non-Goals
 
