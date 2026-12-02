@@ -101,6 +101,9 @@ function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null
     for (const [k, c] of inflight.current) {
       if (k !== key) { c.abort(); inflight.current.delete(k); }
     }
+    // Leaving a point forgets that it was read, so coming back to it always reads again (what it shows meanwhile
+    // stays on screen until the new read settles).
+    if (readKey.current !== key) readKey.current = null;
     if (!visible || readKey.current === key || inflight.current.has(key)) return;
     const ctrl = new AbortController();
     inflight.current.set(key, ctrl);

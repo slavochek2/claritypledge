@@ -150,6 +150,12 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
       if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-3.25rem)]');
       v.unmount();
     }
+    // Without the icon the compact name keeps its full width.
+    const noIcon = buildTileListeningProps(self, game, 'u2', {}, true, { participantIds: ['u1', 'u2'] })!;
+    const plain = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={noIcon} />);
+    expect(screen.queryByTestId('tile-review-principle-icon')).not.toBeInTheDocument();
+    expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-0.5rem)]');
+    plain.unmount();
     // A Speaker waiting on their own request still has it.
     const pendingMine = makeRound({ status: 'pending', speakerId: 'u2', listenerId: 'u1', partnerId: 'u1', starterId: 'u2' });
     expect(buildTileListeningProps(self, makeGame({ openRound: pendingMine }), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
@@ -300,6 +306,28 @@ describe('P1725 review fixes — the round point card', () => {
     expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('pt1 read 3');
     await act(async () => { held[0]!(null); held[1]!(null); });
     expect(screen.getByTestId('feed-point-card')).toHaveTextContent('pt1 read 3');
+  });
+
+  it('coming back to a point while another is still loading reads it again', async () => {
+    let n = 0;
+    pointsMock.getPoint.mockImplementation((id: string) => (id === 'pt2' ? new Promise(() => undefined) : Promise.resolve({ statement: `${id} read ${++n}` })));
+    const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('pt1 read 1');
+    rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
+    rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(screen.getByTestId('feed-point-card')).toHaveTextContent('pt1 read 2'));
+  });
+
+  it('a point whose read failed reads again when you come back to it', async () => {
+    let fail = true;
+    pointsMock.getPoint.mockImplementation((id: string) =>
+      id === 'pt2' ? new Promise(() => undefined) : fail ? Promise.reject(new Error('offline')) : Promise.resolve({ statement: 'recovered' }));
+    const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(screen.queryByTestId('listening-round-point-loading')).not.toBeInTheDocument());
+    fail = false;
+    rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
+    rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    expect(await screen.findByText('recovered')).toBeInTheDocument();
   });
 
   it('closing the card while the tab is hidden mid-way makes no further request when it is shown again', async () => {
