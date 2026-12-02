@@ -477,6 +477,7 @@ Last updated: 2026-12-02
 
 ## Infrastructure / Process
 
+- **P1753** (Dec 02) Tiered builder-aware review roster, freshness-round diet, and hard round-5 stop — `review_receipt.py plan` owns Tier×Round×Builder routing + fail-closed P1630 symlink/repo GLM check; `snapshot` exits 3 with zero writes at round 5 under session+repo `flock`; `By builder` yield split + 30-day falsifier (`INBOX-445`)
 - **P1754** (Dec 02) Persistent advisory OS Context HUD and harness-agnostic attribution for Keychain prompts — `isFloatingPanel = true` after `panel.level = .popUpMenu` silently reset AppKit window layer back to `.floating` (3), caught only by live `CGWindowListCopyWindowInfo`; isolate child subprocess envs and open cache/log files with `O_NOFOLLOW | O_NONBLOCK`
 
 - **P1755** (Dec 02) Elevate all failing `/day` health checks into main decision deck — retiring `AgentList`/`isAgentOnly` split makes every failing check actionable while keeping `Start fixing` auto-dispatch and P1609 broken-connection grouping
