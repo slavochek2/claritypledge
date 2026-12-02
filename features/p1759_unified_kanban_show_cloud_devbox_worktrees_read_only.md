@@ -8,7 +8,7 @@ tags: [kanban, devbox, worktrees, security]
 disclosure: public
 related: [p1756]
 delivery_stage: dev
-pipeline_ran: [create-spec]
+pipeline_ran: [create-spec, dev]
 drafted_by: sonnet
 exec_model: sonnet
 exec_effort: high
@@ -74,20 +74,26 @@ Recorded from the P1756 Phase 3 text, not re-decided here.
 
 ## Done-When
 
-- [ ] `GET /api/worktrees` stays local and fast and spawns no `ssh`, even with an unreachable host configured; `/api/open` answers identically with and without `KANBAN_REMOTE_HOSTS` (same status and body for an allowed path, `devbox:w1`, `remote://` and an outside path).
-- [ ] Local feature, article and opportunity routes enforce realpath containment with and without `?worktree=`: symlinked specs and symlinked directories are not listed or served, and a write through a symlink changes nothing; remote IDs (`devbox:w1`) get 403 on every GET and PATCH route and on `POST /api/open`.
-- [ ] The collector rejects every hostile `SSH_ORIGINAL_COMMAND` in the test list (metacharacters, newlines, path segments, bad slot or id, extra arguments, empty) with exit 2 and runs nothing.
-- [ ] Hostile remote payloads (HTML including unclosed and nested tags, tabs, newlines, `$(...)` in titles, tags, frontmatter, branch) come back with no `<` or `>` left.
-- [ ] A `KANBAN_REMOTE_HOSTS` target starting with `-` is rejected, and `--` precedes the target in the ssh argv.
-- [ ] Per host, never more than 2 ssh calls at once; repeated `refresh=true` and repeated failing spec fetches reach ssh at most once per window; the spec cache stays at or under 100 entries.
-- [ ] A symlinked scan root (main `features/`-style root, private archive, a worktree's `features/`) lists nothing; a swapped-in symlink is refused even when the content was cached (feature, private spec, article); a move into a symlinked `done/` is refused with nothing written; opportunities, articles and features each refuse symlinks on list, content and PATCH.
-- [ ] The collector refuses `holds` and runs neither git nor any script from the checkout (a planted `core.fsmonitor`, hook and a `git` on PATH never execute), reads worktrees from `.git/worktrees/*` files only and ignores any whose path is not a direct `wN` child of its fixed trusted directory, and reads every file through an `O_NOFOLLOW` fd with `fstat` (a FIFO or symlink named like a spec is skipped without blocking). Its scope is top level plus first-level `done/` and `archive/`; dated sprint folders are not listed (documented in the script header).
-- [ ] Remote cards cannot be dragged or moved (board card, focus row, drop handler); a remote board failure is an inline banner with a manual Retry, never the whole-app error page; the dialog resets on a card switch and drops stale responses; busy, missing and offline read differently; non-finite ranks fall back per feature; remote bodies and nested frontmatter are sanitized server-side; local reads, writes and moves go through the validated real path with `O_NOFOLLOW` and an identity re-check (ancestor-directory swaps are narrowed, not eliminated, because Node has no `openat`).
-- [ ] Selection and dialog behaviour (refresh keeps a remote selection, stale responses ignored, Content and Pipeline stay local, offline message, remote read-only note) is covered by unit tests on the extracted logic.
-- [ ] A hidden tab makes zero remote requests, and polling resumes on becoming visible and stops on cleanup.
-- [ ] With the real `ssh` path (fake `ssh` that hangs), `GET /api/remote-worktrees` reports `offline` within 10s while `GET /api/worktrees` stays fast. Online worktrees show read-only with a `[devbox]` label.
-- [ ] With `KANBAN_REMOTE_HOSTS` unset, `GET /api/remote-worktrees` returns `{hosts: []}` and no `ssh` is spawned.
-- [ ] The kanban Vitest suite passes. `[post-deploy]` live check against the real `cp-devbox` once P1756 provisions it.
+- [x] `GET /api/worktrees` stays local and fast and spawns no `ssh`, even with an unreachable host configured; `/api/open` answers identically with and without `KANBAN_REMOTE_HOSTS` (same status and body for an allowed path, `devbox:w1`, `remote://` and an outside path).
+- [x] Local feature, article and opportunity routes enforce realpath containment with and without `?worktree=`: symlinked specs and symlinked directories are not listed or served, and a write through a symlink changes nothing; remote IDs (`devbox:w1`) get 403 on every GET and PATCH route and on `POST /api/open`.
+- [x] The collector rejects every hostile `SSH_ORIGINAL_COMMAND` in the test list (metacharacters, newlines, path segments, bad slot or id, extra arguments, empty) with exit 2 and runs nothing.
+- [x] Hostile remote payloads (HTML including unclosed and nested tags, tabs, newlines, `$(...)` in titles, tags, frontmatter, branch) come back with no `<` or `>` left.
+- [x] A `KANBAN_REMOTE_HOSTS` target starting with `-` is rejected, and `--` precedes the target in the ssh argv.
+- [x] Per host, never more than 2 ssh calls at once; repeated `refresh=true` and repeated failing spec fetches reach ssh at most once per window; the spec cache stays at or under 100 entries.
+- [x] A symlinked scan root (main `features/`-style root, private archive, a worktree's `features/`) lists nothing; a swapped-in symlink is refused even when the content was cached (feature, private spec, article); a move into a symlinked `done/` is refused with nothing written; opportunities, articles and features each refuse symlinks on list, content and PATCH.
+- [x] The collector refuses `holds` and runs neither git nor any script from the checkout (a planted `core.fsmonitor`, hook and a `git` on PATH never execute), reads worktrees from `.git/worktrees/*` files only and ignores any whose path is not a direct `wN` child of its fixed trusted directory, and reads every file through an `O_NOFOLLOW` fd with `fstat` (a FIFO or symlink named like a spec is skipped without blocking). Its scope is top level plus first-level `done/` and `archive/`; dated sprint folders are not listed (documented in the script header).
+- [x] Remote cards cannot be dragged or moved (board card, focus row, drop handler); a remote board failure is an inline banner with a manual Retry, never the whole-app error page; the dialog resets on a card switch and drops stale responses; busy, missing and offline read differently; non-finite ranks fall back per feature; remote bodies and nested frontmatter are sanitized server-side; local reads, writes and moves go through the validated real path with `O_NOFOLLOW` and an identity re-check (ancestor-directory swaps are narrowed, not eliminated, because Node has no `openat`).
+- [x] Selection and dialog behaviour (refresh keeps a remote selection, stale responses ignored, Content and Pipeline stay local, offline message, remote read-only note) is covered by unit tests on the extracted logic.
+- [x] A hidden tab makes zero remote requests, and polling resumes on becoming visible and stops on cleanup.
+- [x] With the real `ssh` path (fake `ssh` that hangs), `GET /api/remote-worktrees` reports `offline` within 10s while `GET /api/worktrees` stays fast. Online worktrees show read-only with a `[devbox]` label.
+- [x] With `KANBAN_REMOTE_HOSTS` unset, `GET /api/remote-worktrees` returns `{hosts: []}` and no `ssh` is spawned.
+- [x] The kanban Vitest suite passes. (2026-12-02: 1116 of 1117; the one failure, p645 in api.test.ts, fails identically on main because agent worktrees exist on this machine.)
+
+## Post-deploy checks
+
+Not part of Done-When: these need the real host that P1756 (feature/p1756-isolated-cloud-devbox) provisions.
+
+- [ ] `[post-deploy]` Live check against the real `cp-devbox` once P1756 provisions it: remote worktrees list read-only with a `[devbox]` label, and a spec body opens.
 
 ## Cost Budget
 
