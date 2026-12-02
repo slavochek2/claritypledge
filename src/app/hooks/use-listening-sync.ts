@@ -28,7 +28,8 @@ import {
 export interface ListeningRefs {
   roundsRef: React.MutableRefObject<ListeningRound[]>;
   pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
+  sliderWriteSeqRef: React.MutableRefObject<number>;
   prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
   staleWhileHiddenRef: React.MutableRefObject<boolean>;
   authorNamesRef: React.MutableRefObject<Record<string, string>>;
@@ -42,7 +43,8 @@ export function useListeningRefs(
 ): ListeningRefs {
   const prevRoundStatus = useRef<Map<string, ListeningRound['status']>>(new Map());
   const pendingSliderRef = useRef<{ roundId: string; value: number } | null>(null);
-  const lastFlushedSliderRef = useRef<{ roundId: string; value: number } | null>(null);
+  const lastFlushedSliderRef = useRef<{ roundId: string; value: number; seq: number } | null>(null);
+  const sliderWriteSeqRef = useRef(0);
   const roundsRef = useRef<ListeningRound[]>(rounds);
   roundsRef.current = rounds;
   const staleWhileHiddenRef = useRef(false);
@@ -50,7 +52,7 @@ export function useListeningRefs(
   authorNamesRef.current = authorNames;
   const onOpenThreadRef = useRef(onOpenThread);
   onOpenThreadRef.current = onOpenThread;
-  return { roundsRef, pendingSliderRef, lastFlushedSliderRef, prevRoundStatus, staleWhileHiddenRef, authorNamesRef, onOpenThreadRef };
+  return { roundsRef, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, prevRoundStatus, staleWhileHiddenRef, authorNamesRef, onOpenThreadRef };
 }
 
 const RING_HIGHLIGHT_MS = 3500;
@@ -80,13 +82,14 @@ export function useListeningLoader(opts: {
   prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
   staleWhileHiddenRef: React.MutableRefObject<boolean>;
   pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
+  sliderWriteSeqRef: React.MutableRefObject<number>;
   setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
 }) {
   const {
     enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
-    pendingSliderRef, lastFlushedSliderRef, setRounds, setChecksByRound,
+    pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound,
   } = opts;
   const loadState = useCallback(async () => {
     if (!enabled || !conversationId) return;
@@ -109,15 +112,18 @@ export function useListeningLoader(opts: {
   const flushPendingSlider = useCallback(async () => {
     const pending = pendingSliderRef.current;
     if (!pending) return;
+    const seq = ++sliderWriteSeqRef.current;
     try {
       const updated = await updateListeningSlider(pending.roundId, pending.value);
-      lastFlushedSliderRef.current = pending;
+      if (sliderWriteSeqRef.current === seq) {
+        lastFlushedSliderRef.current = { ...pending, seq };
+      }
       if (pendingSliderRef.current?.roundId === pending.roundId && pendingSliderRef.current.value === pending.value) {
         pendingSliderRef.current = null;
       }
       setRounds((prev) => upsertListeningRound(prev, updated));
     } catch { /* non-blocking background flush; pendingSliderRef stays set so debounce/End retries */ }
-  }, [pendingSliderRef, lastFlushedSliderRef, setRounds]);
+  }, [pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds]);
 
   return { loadState, flushPendingSlider };
 }
@@ -135,7 +141,7 @@ export function useListeningRealtimeSync(opts: {
   setDeclineFormOpen: (open: boolean) => void;
   roundsRef: React.MutableRefObject<ListeningRound[]>;
   pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
   seenRingSeq: React.MutableRefObject<Map<string, number>>;
   prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
   staleWhileHiddenRef: React.MutableRefObject<boolean>;

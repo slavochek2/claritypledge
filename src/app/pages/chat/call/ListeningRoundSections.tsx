@@ -347,8 +347,16 @@ function resolveServerScores(
 ) {
   const revealedChecks = checks.filter((c) => c.revealedAt !== null);
   const lastRevealed = revealedChecks[revealedChecks.length - 1] ?? check1;
-  const serverSp = round.speakerSlider ?? lastRevealed.speakerRating ?? check1.speakerRating ?? 0;
-  const serverLi = round.listenerSlider ?? lastRevealed.listenerRating ?? check1.listenerRating ?? 0;
+  const lastForSpeaker =
+    lastRevealed.speakerId === round.speakerId ? lastRevealed.speakerRating
+      : lastRevealed.listenerId === round.speakerId ? lastRevealed.listenerRating
+        : lastRevealed.speakerRating;
+  const lastForListener =
+    lastRevealed.listenerId === round.listenerId ? lastRevealed.listenerRating
+      : lastRevealed.speakerId === round.listenerId ? lastRevealed.speakerRating
+        : lastRevealed.listenerRating;
+  const serverSp = round.speakerSlider ?? lastForSpeaker ?? check1.speakerRating ?? 0;
+  const serverLi = round.listenerSlider ?? lastForListener ?? check1.listenerRating ?? 0;
   return {
     serverSp,
     serverLi,

@@ -292,6 +292,7 @@ function ScreenSideOverlays({
           eventId={model.chat?.event?.id ?? null}
           selfOptedIn={game.listening.selfOptedIn}
           optedInIds={game.listening.optedInIds}
+          rosterLoaded={game.listening.rosterLoaded}
           incomingRequestFrom={getIncomingRequesterName(game, userId)}
           onClose={() => game.setPrincipleOpen(false)}
           onSelectChoice={game.listening.setOptInChoice}
@@ -325,7 +326,6 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   const isEventCall = Boolean(inCall && model.chat?.kind === 'event' && model.chat.event?.id);
   const mirror = useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepInCallOnMobile: isEventCall });
   const root = useRef<HTMLDivElement>(null);
-  const leavingRef = useRef(false);
   const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   useFocusTrap(root, returnTo);
   const tr = useCallTranscribe(ctx, model, inCall);
@@ -345,24 +345,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     game.setActiveThreadId(null);
     root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
   };
-  const handleEnd = () => {
-    if (leavingRef.current) return;
-    leavingRef.current = true;
-    let settled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      void ctx.leave().finally(() => { leavingRef.current = false; });
-    };
-    if (game.listening.openRound) {
-      timer = setTimeout(finish, 1500);
-      void game.listening.endOnLeave().finally(finish);
-      return;
-    }
-    finish();
-  };
+  const handleEnd = useBoundedCallLeave(ctx, model.conversationId, game.listening);
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const panelProps = {
     model, callCount, mirror, isEventCall, userId, listening: game.listening, tiles: ctx.call.tiles,
@@ -397,4 +380,29 @@ export function CallScreen() {
   const recordingOff = useRecordingOff(open);
   if (!open || !ctx || !chat || !model || !recordingOff) return null;
   return createPortal(<Screen ctx={ctx} model={model} userId={chat.userId} authors={chat.authors} goToChat={chat.goToChat} />, document.body);
+}
+
+function useBoundedCallLeave(
+  ctx: CallContextValue,
+  originConvId: string,
+  listening: ReturnType<typeof useCallListeningWiring>['listening'],
+) {
+  const leavingRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+  return useCallback(() => {
+    if (!listening.openRound) { void ctx.leave(); return; }
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      if (ctx.call.conversationId && ctx.call.conversationId !== originConvId) { leavingRef.current = false; return; }
+      void Promise.resolve(ctx.leave()).finally(() => { leavingRef.current = false; });
+    };
+    timerRef.current = setTimeout(finish, 1500);
+    void listening.endOnLeave().finally(finish);
+  }, [ctx, originConvId, listening]);
 }

@@ -430,7 +430,7 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     callId = '';
     const { data: rCAfter } = await supabaseAdmin.from('call_listening_rounds').select('status, call_id').eq('id', rCId).single();
-    expect(rCAfter?.status).toBe('ended');
+    expect(rCAfter?.status).toBe('cancelled');
     expect(rCAfter?.call_id).toBeNull();
     const { data: sC, error: sCErr } = await supabaseAdmin.from('call_listening_sealed_ratings').select('check_id, round_id').eq('round_id', rCId);
     expect(sCErr).toBeNull();

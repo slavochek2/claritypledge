@@ -28,6 +28,7 @@ interface Props {
   eventId: string | null;
   selfOptedIn: boolean;
   optedInIds?: ReadonlySet<string>;
+  rosterLoaded?: boolean;
   incomingRequestFrom?: string | null;
   onClose: () => void;
   onSelectChoice: (optedIn: boolean) => Promise<boolean>;
@@ -66,6 +67,7 @@ function OverlayBody({
   eventId,
   selfOptedIn,
   optedInIds,
+  rosterLoaded = false,
   incomingRequestFrom,
   onClose,
   onSelectChoice,
@@ -80,13 +82,19 @@ function OverlayBody({
   const [rosterError, setRosterError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const deferredHiddenRef = useRef(false);
 
   const loadRoster = useCallback(async (showSpinner = false) => {
     if (!eventId) {
+      setRoster([]);
       setLoading(false);
       return;
     }
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      deferredHiddenRef.current = true;
+      return;
+    }
+    deferredHiddenRef.current = false;
     if (showSpinner) setLoading(true);
     setRosterError(false);
     const list = await tryRoomRoster(eventId);
@@ -100,6 +108,11 @@ function OverlayBody({
 
   useEffect(() => {
     void loadRoster();
+    const onVis = () => {
+      if (document.visibilityState !== 'hidden' && deferredHiddenRef.current) void loadRoster();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
+    return () => { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); };
   }, [loadRoster]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -130,8 +143,8 @@ function OverlayBody({
     }
   };
 
-  // Zero-REST live projection: reflect in-memory Realtime opt-in changes without re-fetching roster.
-  const projectedRoster = optedInIds
+  // Zero-REST live projection: only apply once rosterLoaded is true so an uninitialized set never fabricates opt-out.
+  const projectedRoster = optedInIds && rosterLoaded
     ? roster.map((m) => {
         if (!m.profileId) return m;
         if (optedInIds.has(m.profileId) && m.optedIn !== true) return { ...m, optedIn: true };

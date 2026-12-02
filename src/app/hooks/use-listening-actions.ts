@@ -45,14 +45,15 @@ export function useListeningActions(opts: {
   setDeclineFormOpen: (open: boolean) => void;
   prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
   pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
+  sliderWriteSeqRef: React.MutableRefObject<number>;
   onOpenThreadRef: React.MutableRefObject<((rootId: string) => void) | undefined>;
   triggerRingFeedback: (round: ListeningRound, uid: string) => void;
   loadState: () => Promise<void>;
 }) {
   const {
     conversationId, userId, isHost, rounds, openRound, activeRound, checksByRound, draft,
-    setRounds, setChecksByRound, setDeclineFormOpen, prevRoundStatus, pendingSliderRef, lastFlushedSliderRef,
+    setRounds, setChecksByRound, setDeclineFormOpen, prevRoundStatus, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef,
     onOpenThreadRef, triggerRingFeedback, loadState,
   } = opts;
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -170,11 +171,10 @@ export function useListeningActions(opts: {
   );
 
   const queueSliderValue = useCallback((roundId: string, value: number) => {
+    sliderWriteSeqRef.current += 1;
     pendingSliderRef.current = { roundId, value };
-    if (lastFlushedSliderRef.current?.roundId === roundId && lastFlushedSliderRef.current.value !== value) {
-      lastFlushedSliderRef.current = null;
-    }
-  }, [pendingSliderRef, lastFlushedSliderRef]);
+    lastFlushedSliderRef.current = null;
+  }, [pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef]);
 
   const commitSliderValue = useCallback(async (roundId: string, value: number) => {
     if (lastFlushedSliderRef.current?.roundId === roundId && lastFlushedSliderRef.current.value === value) {
@@ -184,6 +184,8 @@ export function useListeningActions(opts: {
       }
       return;
     }
+    sliderWriteSeqRef.current += 1;
+    lastFlushedSliderRef.current = null;
     try {
       const updated = await updateListeningSlider(roundId, value);
       if (pendingSliderRef.current?.roundId === roundId && pendingSliderRef.current.value === value) {
@@ -194,7 +196,7 @@ export function useListeningActions(opts: {
       const msg = (err instanceof Error ? err.message : 'Could not update slider').replace(/^listening_game:\s*/i, '');
       if (!/not active|has ended|already closed|call ending/i.test(msg)) toast.error(msg);
     }
-  }, [pendingSliderRef, lastFlushedSliderRef, setRounds]);
+  }, [pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds]);
 
   const endRound = useCallback(
     async (roundId: string) => {
@@ -205,22 +207,25 @@ export function useListeningActions(opts: {
         return;
       }
       const pending = pendingSliderRef.current?.roundId === roundId ? pendingSliderRef.current.value : null;
+      const seq = ++sliderWriteSeqRef.current;
       const updated = await runAction('end', () => endListeningRound(roundId, 'ended', pending));
       if (updated) {
-        if (pending !== null) lastFlushedSliderRef.current = { roundId, value: pending };
+        if (pending !== null && sliderWriteSeqRef.current === seq) {
+          lastFlushedSliderRef.current = { roundId, value: pending, seq };
+        }
         if (pendingSliderRef.current?.roundId === roundId) pendingSliderRef.current = null;
         prevRoundStatus.current.set(updated.id, updated.status);
         setRounds((prev) => upsertListeningRound(prev, updated));
       }
     },
-    [rounds, openRound, checksByRound, userId, isHost, cancelRound, pendingSliderRef, lastFlushedSliderRef, runAction, prevRoundStatus, setRounds],
+    [rounds, openRound, checksByRound, userId, isHost, cancelRound, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, runAction, prevRoundStatus, setRounds],
   );
 
   const endOnLeave = useCallback(async () => {
     if (!openRound || !userId) return;
     const revealed = isRoundCheckRevealed(openRound, checksByRound.get(openRound.id) ?? []);
     if (!revealed) {
-      if (openRound.speakerId !== userId && !isHost) return;
+      if (openRound.starterId !== userId) return;
       try {
         const updated = await cancelListeningRound(openRound.id);
         setRounds((prev) => upsertListeningRound(prev, updated));
@@ -231,15 +236,18 @@ export function useListeningActions(opts: {
     }
     if (!isInRoundPair(openRound, userId)) return;
     const pending = pendingSliderRef.current?.roundId === openRound.id ? pendingSliderRef.current.value : null;
+    const seq = ++sliderWriteSeqRef.current;
     try {
       const updated = await endListeningRound(openRound.id, 'ended', pending);
-      if (pending !== null) lastFlushedSliderRef.current = { roundId: openRound.id, value: pending };
+      if (pending !== null && sliderWriteSeqRef.current === seq) {
+        lastFlushedSliderRef.current = { roundId: openRound.id, value: pending, seq };
+      }
       if (pendingSliderRef.current?.roundId === openRound.id) pendingSliderRef.current = null;
       setRounds((prev) => upsertListeningRound(prev, updated));
     } catch {
       // Non-blocking on leave; server trigger enforces cleanup once chat_call_seen.gone_at is written.
     }
-  }, [openRound, userId, isHost, checksByRound, pendingSliderRef, lastFlushedSliderRef, setRounds]);
+  }, [openRound, userId, checksByRound, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds]);
 
   return { busyAction, submitDraftStart, accept, decline, cancelRound, ring, submitRating, queueSliderValue, commitSliderValue, endRound, endOnLeave };
 }
