@@ -116,21 +116,28 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
   }, [tiles, userId, game.optedInIds, authorNames]);
   const selectedPartner = partners.find((p) => p.id === game.draftPartnerId) ?? null;
   const selectedTopic = topics.find((t) => (t.kind === 'point' ? t.id === game.draftPointId : t.id === game.draftStoryId)) ?? null;
+  // While the topic sheet covers the draft, what it covers is inert: no focus, no clicks, skipped by Tab.
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
+      <div inert={pickerOpen}>
+        <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
+      </div>
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-        <ListenerSection partners={partners} selected={selectedPartner} game={game} someOffPage={tiles.length > TILES_ON_ONE_PAGE} />
+        <div inert={pickerOpen}>
+          <ListenerSection partners={partners} selected={selectedPartner} game={game} someOffPage={tiles.length > TILES_ON_ONE_PAGE} />
+        </div>
         <ListeningTopicPicker
           topics={topics}
           loading={loading}
           selected={selectedTopic}
           onSelect={(t) => game.selectDraftTopic(t?.kind === 'point' ? t.id : null, t?.kind === 'story' ? t.id : null)}
+          onOpenChange={setPickerOpen}
         />
         {selectedPartner && (
-          <div data-testid="listening-draft-rating">
+          <div data-testid="listening-draft-rating" inert={pickerOpen}>
             <ComprehensionRatingCard
               key={selectedPartner.id}
               question={LISTENING_GAME_UI.speakerQuestion(selectedPartner.name, Boolean(game.draftPointId))}

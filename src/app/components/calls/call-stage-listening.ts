@@ -99,6 +99,13 @@ function buildStartAction(listening: ListeningGameState, identity: string, extra
   };
 }
 
+/** Opted in: the principle icon shows unless you are drafting or answering an incoming request (Not now is there). */
+function principleBesideCard(listening: ListeningGameState, userId: string | null | undefined): boolean {
+  if (listening.drafting) return false;
+  const open = listening.openRound;
+  return !(open && open.status === 'pending' && open.partnerId === userId);
+}
+
 function buildPartnerSelection(listening: ListeningGameState, identity: string, canSelectAsPartner: boolean) {
   return {
     canSelectAsPartner,
@@ -109,12 +116,13 @@ function buildPartnerSelection(listening: ListeningGameState, identity: string, 
 
 /**
  * The room actions a tile carries (UAT round 2): the principle on your own tile, a short notice. Not opted in: the
- * principle is the tile's main action. Opted in: a small icon beside your idle card, so you can still review it or
- * opt out during the call (consent withdrawal); hidden while a round is open or drafting, when the card is busy.
+ * principle is the tile's main action. Opted in: a small icon in your tile's corner at every moment except your own
+ * draft, so you can review it or opt out during the call, a round you are in included (opting out ends it; a
+ * Listener who has not yet answered cannot end it any other way). An incoming request has Not now instead.
  */
-function buildRoomTileExtras(identity: string, isSelf: boolean, hasCard: boolean, cardIdle: boolean, extras: StageListeningExtras | undefined) {
+function buildRoomTileExtras(identity: string, isSelf: boolean, principleOpen: boolean, extras: StageListeningExtras | undefined) {
   return {
-    onReviewPrinciple: isSelf && (!hasCard || cardIdle) ? extras?.onReviewPrinciple ?? null : null,
+    onReviewPrinciple: isSelf && principleOpen ? extras?.onReviewPrinciple ?? null : null,
     notice: extras?.notices?.[identity] ?? null,
   };
 }
@@ -143,7 +151,7 @@ export function buildTileListeningProps(
     incomingRequest: buildIncomingRequest(listening, userId, isSelf, authorNames),
     isRinging: Boolean(listening.activeRound && listening.ringingUserId === tile.identity),
     ringAction: buildRingAction(listening, tile.identity, isSelf, extras?.participantIds.length ?? 0),
-    ...buildRoomTileExtras(tile.identity, isSelf, hasCard, canSlideUp, extras),
+    ...buildRoomTileExtras(tile.identity, isSelf, !hasCard || principleBesideCard(listening, userId), extras),
     compactPinned,
   };
 }

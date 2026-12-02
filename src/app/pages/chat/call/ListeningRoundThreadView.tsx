@@ -35,6 +35,7 @@ import { useListeningGameContext } from './ListeningGameContext';
 import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from './ListeningRoundSections';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
+import { roundPointOwnerId } from './listening-round-point-owner';
 
 interface Props {
   conversationId: string;
@@ -252,9 +253,7 @@ function RoundTopic({ round, viewerId, topicPreview }: {
   topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
 }) {
   if (round.pointId) {
-    // Your partner's position in the owner row; a watcher sees the Speaker's.
-    const ownerId = round.speakerId === viewerId ? round.listenerId : round.speakerId;
-    return <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={ownerId} fallbackText={topicPreview?.text ?? null} />;
+    return <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={roundPointOwnerId(round, viewerId)} fallbackText={topicPreview?.text ?? null} />;
   }
   if (!topicPreview) return null;
   return (

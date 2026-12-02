@@ -18,33 +18,20 @@ function KindBadge({ kind }: { kind: EligibleRoundTopic['kind'] }) {
   );
 }
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** The sheet covers the draft: Escape closes it (and goes no further, so the call panel stays open), Tab stays inside it. */
-function useSheetKeys(sheet: RefObject<HTMLDivElement | null>, onClose: () => void) {
+/**
+ * Escape, from inside the sheet, closes it and goes no further (so the call panel stays open). Tab is not trapped:
+ * the draft under the sheet is inert (ListeningDraftPanel), and the call's own controls stay reachable by keyboard.
+ */
+function useSheetEscape(sheet: RefObject<HTMLDivElement | null>, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!first || !last) return;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close.current();
     };
     el.addEventListener('keydown', onKey);
     return () => el.removeEventListener('keydown', onKey);
@@ -64,7 +51,7 @@ function PickerSheet({
 }) {
   const [query, setQuery] = useState('');
   const sheet = useRef<HTMLDivElement>(null);
-  useSheetKeys(sheet, onClose);
+  useSheetEscape(sheet, onClose);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? topics.filter((t) => t.label.toLowerCase().includes(q)) : topics;
@@ -73,7 +60,6 @@ function PickerSheet({
     <div
       data-testid="listening-topic-sheet"
       role="dialog"
-      aria-modal="true"
       aria-label={LISTENING_GAME_UI.searchTopics}
       ref={sheet}
       className="absolute inset-0 z-20 flex flex-col bg-white"
@@ -130,13 +116,20 @@ export function ListeningTopicPicker({
   loading,
   selected,
   onSelect,
+  onOpenChange,
 }: {
   topics: readonly EligibleRoundTopic[];
   loading: boolean;
   selected: EligibleRoundTopic | null;
   onSelect: (topic: EligibleRoundTopic | null) => void;
+  /** The sheet covers the draft; the panel makes what it covers inert while it is open. */
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   // When the sheet closes, focus goes back to the button that opened it (Add, or Change).
   const trigger = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);

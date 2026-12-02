@@ -244,8 +244,11 @@ function TileReviewPrinciple({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** Opted in: the principle as a small icon beside your idle card (review it, or opt out, during the call). */
-function TilePrincipleIcon({ onClick }: { onClick: () => void }) {
+/**
+ * Opted in: the principle as a small icon in your tile's bottom-left corner, above your name (review it, or opt out,
+ * during the call, a round included). Same place in every card state, clear of the card on the right.
+ */
+function TilePrincipleIcon({ onClick, className }: { onClick: () => void; className: string }) {
   return (
     <button
       type="button"
@@ -256,7 +259,10 @@ function TilePrincipleIcon({ onClick }: { onClick: () => void }) {
         e.stopPropagation();
         onClick();
       }}
-      className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-400 bg-neutral-900/80 text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      className={cn(
+        'z-20 flex h-10 w-10 items-center justify-center rounded-full border border-blue-400 bg-neutral-900/80 text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+        className,
+      )}
     >
       <FileText className="h-4 w-4" aria-hidden="true" />
     </button>
@@ -335,6 +341,7 @@ function CompactPinnedTile({
         <span className={`absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate ${TILE_TEXT}`}>{tile.name}</span>
         {tile.isSpeaking && <span className={`absolute right-1 top-1 ${TILE_TEXT}`}>{speakingLabel}</span>}
         {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-1 top-1 ${TILE_TEXT}`}>{mutedLabel}</span>}
+        {listening.onReviewPrinciple && <TilePrincipleIcon onClick={listening.onReviewPrinciple} className="absolute bottom-1 right-1" />}
       </div>
       <div className="flex w-[44%] max-w-[9.5rem] shrink-0 items-center">
         <RoleCard
@@ -372,12 +379,10 @@ function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
       </div>
     );
   } else if (onReviewPrinciple) main = <TileReviewPrinciple onClick={onReviewPrinciple} />;
-  const principleIcon = hasCard && onReviewPrinciple ? <TilePrincipleIcon onClick={onReviewPrinciple} /> : null;
   if (!main && !ringAction) return null;
   return (
     <TileBottomRight>
       {ringAction && <TileRingButton action={ringAction} />}
-      {principleIcon}
       {main}
     </TileBottomRight>
   );
@@ -395,6 +400,9 @@ function TileListeningOverlays({
     <div className="absolute inset-0 [container-type:size]">
       {listening.isRinging && <TileRingBadge />}
       {listening.notice && <TileNotice text={listening.notice} />}
+      {listening.hasCard && listening.onReviewPrinciple && (
+        <TilePrincipleIcon onClick={listening.onReviewPrinciple} className="absolute bottom-9 left-2" />
+      )}
       {!(listening.hasCard && sideSpec) && <TileIdleArea listening={listening} />}
       {listening.hasCard && sideSpec && (
         <TileCardActive side={sideSpec} canSlideDown={listening.canSlideDown} onSlideDown={listening.onSlideDown} />

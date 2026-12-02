@@ -1,13 +1,15 @@
 /**
  * @file p1725-review-fixes.test.tsx
  * @description P1725 UAT round 2, fixes from the end-of-build review (Gemini + Codex):
- * - an opted-in person keeps a way to the principle (and so to opting out) from their own idle tile
+ * - an opted-in person keeps a way to the principle (and so to opting out) from their own tile, in a round too
  * - a point round's chat line hides only once its point card carries the round's result
  * - a Listener outside the expanded call is told where the card is
  * - "Say why out loud" follows a decline that landed, never a failed one
  * - the topic picker: loading line, Escape closes it (and goes no further), focus returns to its button
- * - the round's point card makes no request from a hidden tab and holds its place while loading
- * - the draft lists partner chips when someone may be on another stage page; empty Submit asks for a number
+ * - the round's point card makes no request from a hidden tab, holds its place while loading, keeps a late owner
+ *   position, reads again for a new point; the owner row is your partner's, or the Speaker's for a watcher
+ * - the draft lists partner chips when someone may be on another stage page; the sheet makes the draft inert;
+ *   empty Submit asks for a number; a waiting Speaker can cancel before the reveal
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, renderHook, act } from '@testing-library/react';
@@ -20,6 +22,8 @@ import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningTopicPicker } from '@/app/pages/chat/call/ListeningTopicPicker';
 import { ListeningRoundPointCard } from '@/app/pages/chat/call/ListeningRoundPointCard';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
+import { ActivePreRevealSection } from '@/app/pages/chat/call/ListeningRoundSections';
+import { roundPointOwnerId } from '@/app/pages/chat/call/listening-round-point-owner';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -27,10 +31,17 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { ListeningRound, PointListeningSummary } from '@/app/data/call-listening-types';
 
 const pointsMock = vi.hoisted(() => ({
-  getPointWithUserPosition: vi.fn(),
+  getPoint: vi.fn(),
+  getPositionCounts: vi.fn(),
+  getMyPosition: vi.fn(),
   getPositionsForPoint: vi.fn(),
 }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: pointsMock }));
+vi.mock('@/app/components/feed/feed-point-card', () => ({
+  FeedPointCard: ({ point, owner }: { point: { statement: string }; owner?: { name: string; position: string } }) => (
+    <div data-testid="feed-point-card">{point.statement}{owner ? ` · ${owner.name}: ${owner.position}` : ''}</div>
+  ),
+}));
 
 const topicsMock = vi.hoisted(() => ({ listEligibleRoundTopics: vi.fn() }));
 vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
@@ -40,7 +51,9 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
 
 beforeEach(() => {
   topicsMock.listEligibleRoundTopics.mockResolvedValue([]);
-  pointsMock.getPointWithUserPosition.mockReturnValue(new Promise(() => undefined));
+  pointsMock.getPoint.mockReturnValue(new Promise(() => undefined));
+  pointsMock.getPositionCounts.mockResolvedValue({ agree: 1, disagree: 0 });
+  pointsMock.getMyPosition.mockResolvedValue(null);
   pointsMock.getPositionsForPoint.mockResolvedValue([]);
 });
 
@@ -105,22 +118,36 @@ function summary(roundId: string): PointListeningSummary {
 }
 
 describe('P1725 review fixes — principle stays reachable when opted in', () => {
-  it('own idle opted-in tile offers the principle as an icon; not while a round is open', () => {
-    const onReviewPrinciple = vi.fn();
-    const self = makeTile('u1', 'Elif', { isLocal: true });
-    const extras = { participantIds: ['u1', 'u2'], onReviewPrinciple };
-    const idle = buildTileListeningProps(self, makeGame(), 'u1', {}, false, extras);
-    expect(idle?.onReviewPrinciple).toBe(onReviewPrinciple);
-    const busy = buildTileListeningProps(self, makeGame({ openRound: makeRound() }), 'u1', {}, false, extras);
-    expect(busy?.onReviewPrinciple).toBeNull();
-    const other = buildTileListeningProps(makeTile('u2', 'Tessa'), makeGame(), 'u1', {}, false, extras);
-    expect(other?.onReviewPrinciple).toBeNull();
+  const self = makeTile('u2', 'Tessa', { isLocal: true });
+  const onReviewPrinciple = vi.fn();
+  const extras = { participantIds: ['u1', 'u2'], onReviewPrinciple };
 
-    render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={idle!} />);
+  it('idle and during a round you are in (opting out is the Listener\'s way out before answering); not while drafting or asked', () => {
+    expect(buildTileListeningProps(self, makeGame(), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+    const active = makeRound({ status: 'active' });
+    expect(buildTileListeningProps(self, makeGame({ openRound: active, activeRound: active }), 'u2', {}, false, extras)?.onReviewPrinciple).toBe(onReviewPrinciple);
+    expect(buildTileListeningProps(self, makeGame({ drafting: true }), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
+    expect(buildTileListeningProps(self, makeGame({ openRound: makeRound({ status: 'pending' }) }), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
+    expect(buildTileListeningProps(makeTile('u1', 'Elif'), makeGame(), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
+  });
+
+  it('renders as an icon on the idle tile, on a raised card, and on the compact pinned tile', () => {
+    const idle = buildTileListeningProps(self, makeGame(), 'u2', {}, false, extras)!;
+    const view = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={idle} />);
     expect(screen.getByTestId('tile-pull-up-cue')).toBeInTheDocument();
     expect(screen.queryByTestId('tile-review-principle')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-review-principle-icon'));
     expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    const active = makeRound({ status: 'active' });
+    const game = makeGame({ openRound: active, activeRound: active });
+    for (const compact of [false, true]) {
+      const props = buildTileListeningProps(self, game, 'u2', {}, compact, extras)!;
+      const v = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
+      expect(screen.getByTestId('tile-review-principle-icon')).toBeInTheDocument();
+      v.unmount();
+    }
   });
 });
 
@@ -200,22 +227,74 @@ describe('P1725 review fixes — topic picker', () => {
 });
 
 describe('P1725 review fixes — the round point card', () => {
+  const setVisibility = (state: 'hidden' | 'visible') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  };
+
   it('makes no request from a hidden tab, then loads when the tab is shown, holding its place meanwhile', async () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId="u1" fallbackText={null} />);
-    expect(pointsMock.getPointWithUserPosition).not.toHaveBeenCalled();
+    expect(pointsMock.getPoint).not.toHaveBeenCalled();
     expect(pointsMock.getPositionsForPoint).not.toHaveBeenCalled();
     expect(screen.getByTestId('listening-round-point-loading')).toBeInTheDocument();
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
-    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-    await waitFor(() => expect(pointsMock.getPointWithUserPosition).toHaveBeenCalledWith('pt1', 'u3'));
-    expect(pointsMock.getPositionsForPoint).toHaveBeenCalledWith('pt1');
+    setVisibility('visible');
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledWith('pt1'));
+  });
+
+  it('a tab hidden between reads makes no further request until it is shown again', async () => {
+    let releasePoint: (p: unknown) => void = () => undefined;
+    pointsMock.getPoint.mockImplementation(() => new Promise((r) => { releasePoint = r; }));
+    render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId="u1" fallbackText={null} />);
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledTimes(1));
+    setVisibility('hidden');
+    await act(async () => { releasePoint({ statement: 'Point pt1' }); });
+    expect(pointsMock.getPositionCounts).not.toHaveBeenCalled();
+    expect(pointsMock.getMyPosition).not.toHaveBeenCalled();
+    setVisibility('visible');
+    await waitFor(() => expect(pointsMock.getPositionsForPoint).toHaveBeenCalledWith('pt1'));
+    expect(pointsMock.getMyPosition).toHaveBeenCalledWith('pt1', 'u3');
+    expect(pointsMock.getPoint).toHaveBeenCalledTimes(1);
   });
 
   it('a failed read leaves no empty box', async () => {
-    pointsMock.getPointWithUserPosition.mockRejectedValue(new Error('offline'));
+    pointsMock.getPoint.mockRejectedValue(new Error('offline'));
     render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
     await waitFor(() => expect(screen.queryByTestId('listening-round-point-loading')).not.toBeInTheDocument());
+  });
+
+  it('keeps the owner position when it arrives last, and reads again for a new point', async () => {
+    let releaseOwner: (rows: unknown[]) => void = () => undefined;
+    pointsMock.getPoint.mockImplementation((id: string) => Promise.resolve({ statement: `Point ${id}` }));
+    pointsMock.getPositionsForPoint.mockImplementation(() => new Promise((r) => { releaseOwner = r; }));
+    const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId="u1" fallbackText={null} />);
+    await waitFor(() => expect(pointsMock.getPositionsForPoint).toHaveBeenCalled());
+    await act(async () => {
+      releaseOwner([{ userId: 'u1', userName: 'Elif', userAvatarUrl: null, userAvatarColor: null, userHasPledged: true, position: 'agree' }]);
+    });
+    expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('Point pt1 · Elif: agree');
+    pointsMock.getPositionsForPoint.mockResolvedValue([]);
+    rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId="u1" fallbackText={null} />);
+    expect(await screen.findByText('Point pt2')).toBeInTheDocument();
+    expect(pointsMock.getPoint).toHaveBeenCalledWith('pt2');
+  });
+
+  it('owner row: your partner when you are in the pair, the Speaker for a watcher', () => {
+    const round = makeRound();
+    expect(roundPointOwnerId(round, 'u1')).toBe('u2');
+    expect(roundPointOwnerId(round, 'u2')).toBe('u1');
+    expect(roundPointOwnerId(round, 'u9')).toBe('u1');
+  });
+});
+
+describe('P1725 review fixes — the Speaker waiting for the Listener\'s answer can cancel', () => {
+  it('pre-reveal waiting card has Cancel', () => {
+    const onCancel = vi.fn();
+    render(
+      <ActivePreRevealSection round={makeRound({ status: 'active' })} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} onCancel={onCancel} />,
+    );
+    fireEvent.click(screen.getByTestId('listening-waiting-cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -233,6 +312,18 @@ describe('P1725 review fixes — the draft panel', () => {
     render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 3)} authorNames={{ u2: 'Tessa' }} />);
     await waitFor(() => expect(topicsMock.listEligibleRoundTopics).toHaveBeenCalled());
     expect(screen.queryByTestId('listening-draft-partners')).not.toBeInTheDocument();
+  });
+
+  it('while the topic sheet is open, the draft it covers is inert', async () => {
+    const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
+    render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} />);
+    const rating = await screen.findByTestId('listening-draft-rating');
+    expect(rating).not.toHaveAttribute('inert');
+    fireEvent.click(screen.getByTestId('listening-topic-open'));
+    expect(screen.getByTestId('listening-draft-rating')).toHaveAttribute('inert');
+    expect(screen.getByTestId('listening-draft-listener').closest('[inert]')).not.toBeNull();
+    fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
+    expect(screen.getByTestId('listening-draft-rating')).not.toHaveAttribute('inert');
   });
 
   it('the Speaker\'s Submit without a number asks for one and starts nothing', async () => {
