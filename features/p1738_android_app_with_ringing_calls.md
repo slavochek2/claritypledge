@@ -412,10 +412,22 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 | Criterion | TWA | Capacitor |
 |---|---|---|
 | 1. The call survives the lock | not run: needs P1688's call page on main | not run |
-| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | not run |
+| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes (2026-12-02): same Gmail tap of the Brevo link opened inside the Capacitor app, signed in (TWA link handling switched off for the run, then restored) |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
 | 5. One ring end to end | passes | passes |
+
+**Criterion 2, started in Chrome (2026-12-02):** sign-in requested in Chrome on the phone, link
+tapped in Gmail, opened in the Capacitor app: the server logged the link verified (200). The
+site's `/auth/verify` uses the email's token hash, not a code saved by the requesting browser, so
+where sign-in started does not matter. For the TWA this case cannot fail: it shares Chrome's
+storage. A second verify 10 s later got `otp_expired` (harmless, the first had signed in).
+
+**Risk found on the phone:** with many test-site tabs open in Chrome, one tab held the sign-in lock
+and "Send Me a Magic Link" hung on "Sending…" (Web Locks: 1 held, 8 queued). This is the known
+auth-js lock with no timeout, left in place on purpose (`docs/decisions.md`, OfflineStrip entry).
+The TWA runs inside Chrome and shares that lock, so a stale Chrome tab can freeze sign-in inside
+the app too; the Capacitor app has its own storage and lock. Closing the tabs cleared it.
 
 A criterion not run counts as not passed, so the pick rule cannot be applied yet. Only criterion 1
 or 2 can change the outcome: if the TWA passes both, it wins under rule 1 or 2.
