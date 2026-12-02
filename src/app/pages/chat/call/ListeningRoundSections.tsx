@@ -218,10 +218,16 @@ function Celebration({ partnerName, isSpeaker, check1, belief, confidence, onEnd
   onEnd: () => void;
   onAdjust: () => void;
 }) {
+  // On a short drawer the success view scrolls; open it at its end, so End round and Adjust are on screen.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+  }, []);
   const reachedOnInitialCheck = check1.speakerRating === 10 && check1.listenerRating === 10;
   const rounds = reachedOnInitialCheck ? [] : [{ label: '1', listenerConfidence: check1.listenerRating ?? 0, speakerBelief: check1.speakerRating ?? 0 }];
   return (
-    <div className="min-h-0 shrink overflow-y-auto rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
+    <div ref={scrollRef} className="min-h-0 shrink overflow-y-auto rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
       <FreeModeSuccess
         partnerName={getFirstName(partnerName)}
         isChecker={isSpeaker}

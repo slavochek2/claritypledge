@@ -127,7 +127,10 @@ function MiniCard({ size, highlight = false }: { size: 'own' | 'other'; highligh
     <span
       className={cn(
         'relative flex aspect-[54/85] flex-col items-center justify-between overflow-hidden rounded-lg border shadow-lg',
-        size === 'own' ? 'w-14 border-white/70 bg-neutral-100 sm:w-16' : 'w-8 border-white/30 bg-neutral-300/85 sm:w-9',
+        // Sized to the TILE (the overlay wrapper is a size container), not the window: a 6-person grid has small tiles on a desktop too.
+        size === 'own'
+          ? 'w-9 border-white/70 bg-neutral-100 [@container_(min-height:150px)]:w-14 [@container_(min-height:210px)]:w-16'
+          : 'w-8 border-white/30 bg-neutral-300/85 [@container_(min-height:150px)]:w-9',
         highlight && 'ring-4 ring-blue-500',
       )}
     >
@@ -167,10 +170,12 @@ function TileCardIncoming({ incoming }: { incoming: NonNullable<CallTileListenin
   const pull = usePullUp(!incoming.busy, incoming.onPullUp);
   return (
     <div data-testid="tile-card-incoming" className="flex flex-col items-end gap-1">
-      <span className="max-w-[11rem] rounded-lg bg-black/80 px-2 py-1 text-right text-[11px] font-semibold leading-tight text-white shadow">
+      {/* A small tile has no room for the ask; "Pull up" and "Not now" still say it. */}
+      <span className="hidden max-w-[11rem] rounded-lg bg-black/80 px-2 py-1 text-right text-[11px] font-semibold leading-tight text-white shadow [@container_(min-height:180px)]:block">
         {LISTENING_GAME_UI.incomingAsk(incoming.speakerName)}
       </span>
-      <div className="flex items-end gap-1.5">
+      {/* "Not now" sits beside the middle of the card on a small tile, clear of the name label (bottom-left) and the Speaking badge (top-right). */}
+      <div className="flex items-center gap-1.5 [@container_(min-height:180px)]:items-end">
         <button
           type="button"
           data-testid="tile-not-now"
@@ -343,7 +348,8 @@ function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
   else if (hasCard) {
     main = (
       <div data-testid="tile-card-down" aria-label={LISTENING_GAME_UI.cardIdleLabel} className="pointer-events-none">
-        <MiniCard size={isSelf ? 'own' : 'other'} />
+        {/* The large card is the invitation to pull; a card that cannot be pulled right now stays small. */}
+        <MiniCard size="other" />
       </div>
     );
   } else if (onReviewPrinciple) main = <TileReviewPrinciple onClick={onReviewPrinciple} />;
@@ -364,7 +370,8 @@ function TileListeningOverlays({
   sideSpec: RoleCardSide | null;
 }) {
   return (
-    <>
+    // A size container the size of the tile, so the cards can be sized to the tile ([@container_...] above).
+    <div className="absolute inset-0 [container-type:size]">
       {listening.isRinging && <TileRingBadge />}
       {listening.notice && <TileNotice text={listening.notice} />}
       {!(listening.hasCard && sideSpec) && <TileIdleArea listening={listening} />}
@@ -383,7 +390,7 @@ function TileListeningOverlays({
           {listening.isSelectedPartner ? LISTENING_GAME_UI.selectedPartner : LISTENING_GAME_UI.selectToListen}
         </span>
       )}
-    </>
+    </div>
   );
 }
 

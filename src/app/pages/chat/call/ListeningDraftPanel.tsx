@@ -116,7 +116,8 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
       <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 px-3 py-3">
+      {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
         <ListenerSection partners={partners} selected={selectedPartner} game={game} />
         <ListeningTopicPicker
           topics={topics}
@@ -134,7 +135,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
               submitLabel={game.busyAction === 'start' ? 'Sending…' : LISTENING_GAME_UI.submitRating}
               emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
               wrapScale
-              className="border p-3.5 shadow-sm"
+              className="border p-3 shadow-sm sm:p-3.5"
               questionClassName="text-sm font-semibold leading-snug text-foreground text-left"
             />
           </div>
