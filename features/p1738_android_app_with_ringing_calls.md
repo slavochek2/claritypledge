@@ -820,7 +820,7 @@ These are not checkboxes, because no merge can tick them. They are recorded so n
 
 ### Part A drafts for the store and the privacy policy (A4, 2026-11-28)
 
-Drafts only. Nothing here is live: `src/app/content/privacy.md` is unchanged, and no store form is
+Drafts only. Nothing here is live. The privacy text below is in `src/app/content/privacy.md` on this branch (2026-12-02) and ships with the branch; no store form is
 filled in. The founder approved these drafts on 2026-11-30 (decision D16); the deletion page text is still to come. The listing text itself
 waits on P1711's call wording page, because D13 approves the two together.
 
@@ -880,54 +880,27 @@ Checked against the code by the agent: the button labels (`settings-page.tsx:445
 deleting the sign-in row so phone registrations cascade (`DELETE FROM auth.users`, erasure
 migrations; `push_registrations.user_id` CASCADE), the kept and not-reached items
 (`privacy.md:611-627`), the contact and the 30-day answer (`privacy.md:19`, `:646`). Where it is
-served from is not decided yet. Note: `privacy.md:343` still says "We use no push service"; the
-D16 paragraph replaces it when Part B ships, before the listing goes live.
+served from is not decided yet. The privacy policy's "We use no push service" line is corrected on this branch, with the D16 additions (2026-12-02).
 
 > # Delete your Clarity Pledge account
 >
-> You can delete your account and your data yourself, at any time.
+> In the app or on claritypledge.com, open **Settings**, tap **Delete my account** and type your
+> name to confirm. It happens at once and cannot be undone.
 >
-> **Delete your account**
-> 1. Sign in at claritypledge.com, or in the app.
-> 2. Open Settings.
-> 3. In the "Danger zone" box, tap "Delete my account".
-> 4. Read what will be erased and what stays, then type your name exactly as shown.
-> 5. Tap "Delete my account" again to confirm.
+> Can't sign in? Email privacy AT claritypledge DOT com from your account's address. We answer
+> within 30 days.
 >
-> It happens right away and cannot be undone. You can sign up again later with the same email.
+> **Deleted:** your profile and sign-in, stories, letters, recordings, transcripts, voice profile,
+> consent records, the words of your messages, and your phones' push tokens.
 >
-> **If you can't sign in**
-> Email privacy AT claritypledge DOT com from the address on your account and ask for your account
-> to be deleted. We answer within 30 days.
+> **Kept without your name:** points and events other people use, sessions and direct messages
+> shared with someone (direct messages until they delete their account too), public points, your
+> agent's portrait image, and one record that the deletion happened.
 >
-> **What is deleted**
-> - Your profile and your sign-in.
-> - Your stories, and the positions and history behind them.
-> - Letters you sent, and your recordings explaining a letter back.
-> - Transcripts of sessions you took part in, and sessions nobody else joined.
-> - Your voice profile, partner agreements, and records of terms and consent.
-> - Your mirror agent chat.
-> - The words and attachments of your chat messages, including copies others forwarded.
-> - Your read markers and blocks.
-> - If you use the Android app, the push tokens of your phones.
+> **Deleted when you ask by email:** audio files, and our analytics and error-tracking data about
+> you. Call connection records are deleted 35 days after the call.
 >
-> **What is kept, and why**
-> - Points that someone else took a position on, and events you hosted, stay for the people who use
->   them. Your name is removed and shown as "Deleted user".
-> - Sessions and agreements you shared with someone stay for that person, without your name and
->   without your transcript.
-> - Direct messages stay for the other person, without your words. They are deleted once both
->   people have deleted their accounts.
-> - A public point you created stays, without your name.
-> - Your mirror agent's portrait stays at a public link that does not carry your identifier.
-> - One record with your account identifier and nothing else, so we can show the deletion happened.
->
-> **Not removed automatically**
-> - Audio files in file storage, and the profiles our analytics and error-tracking providers hold
->   about you. Email us and we delete them.
-> - Call connection records are cleared by our regular clean-up 35 days after the call ends.
->
-> Read the full [privacy policy](https://claritypledge.com/privacy-policy).
+> Details: [privacy policy](https://claritypledge.com/privacy-policy).
 
 ## Cost Budget
 

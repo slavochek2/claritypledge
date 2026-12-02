@@ -362,8 +362,8 @@ the Clarity tab is in the background, naming the caller if their name has arrive
 also vibrates while the tab is in view, and a background tab's title switches to a calling message that can name the
 caller. On an iPhone
 or iPad the open page shows a notice instead, with no ringtone, vibration, title change or notification. We ask for that
-permission only when you press Turn on, never when a page loads. We use no push service, so a call
-can only reach you while a Clarity page is open.
+permission only when you press Turn on, never when a page loads. In a browser, a call
+can only reach you while a Clarity page is open. Our Android app can ring your phone (see The Android app, under Technical data).
 
 **Transcribing during a call.** A call itself is not transcribed. Anyone in the chat can start
 transcribing from the chat or from the call screen, in any chat that can be transcribed. When someone in the call starts
@@ -507,6 +507,13 @@ When someone asks us to email a sign-in link, we record a salted one-way hash of
 requesting IP address and of the email address, only to limit how many such emails can be
 requested. These records are deleted automatically within about 75 minutes.
 
+**The Android app.** If you install our Android app and sign in, the app registers a push token
+for your phone with your account, so that a call to you can ring the phone. We store the token,
+which version of the app you use, and which sign-in session it belongs to. Signing out on the phone
+removes it, and so does deleting your account. A token also stops being used when your sign-in
+session ends or another account signs in on that phone. We delete tokens not refreshed for 90 days.
+The token is sent to Google's Firebase Cloud Messaging only to ring that phone.
+
 ## Legal Bases
 
 | Purpose | Basis |
@@ -561,6 +568,7 @@ by the person's name, never the bare name on its own.
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
 | Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, images, transcription service we run | Recordings, transcripts, voice profiles, images | United States |
 | Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas | Google's global infrastructure |
+| Google Firebase Cloud Messaging | Rings the Android app when someone calls you | The app's push token for your phone, and a ring message (an opaque call id and the caller's display name and photo address) | Google's global infrastructure |
 | Mailgun | Letters, agreement, event, newsletter and sign-in emails | Email address, sender name, links | European Union |
 | Ghost (self-hosted) | Blog and newsletter | Subscriber name and email | United States (Google Cloud) |
 | Mixpanel | Analytics and session recording | User ID, email, name, events, session replays | European Union |
@@ -706,6 +714,8 @@ any of it whenever you want, and all of it by deleting your account.
 - **Error data (Sentry)**, **analytics and session recordings (Mixpanel)** — kept for as long
   as each provider retains it under our plan with them; we have not set a shorter period. Ask
   us and we will delete what carries your identifiers.
+- **Push tokens of the Android app** — until you sign out on that phone, delete your account, or
+  90 days after the app last opened.
 - **Server logs** — per our hosting providers' standard retention.
 
 ## Automated Decision-Making

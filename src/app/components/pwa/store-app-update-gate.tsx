@@ -20,10 +20,10 @@ export function StoreAppUpdateGate() {
       className="fixed inset-0 z-[10000] flex flex-col items-center justify-center gap-6 bg-white px-6 text-center"
     >
       <h1 id="store-app-update-title" className="text-2xl font-semibold text-gray-900">
-        Please update the app
+        Update the app
       </h1>
       <p className="max-w-sm text-base text-gray-700">
-        This version of Clarity Pledge is too old for the site. Update it in Google Play to keep using it.
+        This version no longer works.
       </p>
       <Button asChild size="lg" className="min-h-10">
         <a href={storeListingUrl()}>Update in Google Play</a>
