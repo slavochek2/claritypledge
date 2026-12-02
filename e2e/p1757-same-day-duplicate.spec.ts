@@ -74,7 +74,8 @@ test.describe('P1757: same-day events and Duplicate', () => {
   });
 
   test('upcoming hosted event: banner has Edit, Cancel, Duplicate; Duplicate prefills', async ({ page }) => {
-    const ev: TestEvent = await createTestEvent(host.user.id, new Date(Date.now() + 3 * 24 * 3600_000), {
+    const srcStart = new Date(Date.now() + 3 * 24 * 3600_000);
+    const ev: TestEvent = await createTestEvent(host.user.id, srcStart, {
       title: 'P1757 source event',
     });
     await setTestSession(page, host.email);
@@ -90,6 +91,20 @@ test.describe('P1757: same-day events and Duplicate', () => {
     await expect(page.locator('#title')).toHaveValue('P1757 source event');
     await expect(page.locator('#date')).toHaveValue('');
     await shoot(page, 'duplicate-form');
+
+    // Submitting the duplicate makes a NEW event with zero attendees; the source is unchanged.
+    const when = new Date(Date.now() + 5 * 24 * 3600_000);
+    await page.locator('#date').fill(localDate(when));
+    await page.getByRole('button', { name: 'Publish Event' }).click();
+    await expect(page).toHaveURL(/\/events\/(?!new)[^/?]+(\?created=true)?$/);
+    const newSlug = new URL(page.url()).pathname.split('/').pop();
+    expect(newSlug).not.toBe(ev.slug);
+    const { data: created } = await supabaseAdmin.from('events').select('id').eq('slug', newSlug!).single();
+    const { count } = await supabaseAdmin.from('event_rsvps').select('*', { count: 'exact', head: true }).eq('event_id', created!.id);
+    expect(count).toBe(0);
+    const { data: src } = await supabaseAdmin.from('events').select('title, datetime').eq('slug', ev.slug).single();
+    expect(src!.title).toBe('P1757 source event');
+    expect(new Date(src!.datetime).getTime()).toBe(srcStart.getTime());
   });
 
   test('ended hosted event: banner shows Duplicate only; edit URL refuses', async ({ page }) => {

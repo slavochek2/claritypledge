@@ -1,12 +1,12 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 370
 workstream: events
 created_date: '2026-12-02'
 tags: [events, host, scheduling]
 disclosure: public
-delivery_stage: dev
+delivery_stage: qa
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -69,16 +69,16 @@ Blast radius: one flow (event create/edit + host banner). Reversibility: git rev
 
 ## Acceptance Criteria
 
-- [ ] Host can create an event for later today, and for a start within the last 5 minutes; a start 10 minutes ago is rejected with the error message.
-- [ ] Host can edit an upcoming event and move it to later today; moving a start into the past is rejected.
-- [ ] During an in-progress event, the host can edit the location/description without touching the start, and it saves.
-- [ ] Opening the edit URL of an ended event does not show the edit form.
-- [ ] On an upcoming hosted event, the banner shows Edit, Cancel and Duplicate.
-- [ ] On an ended hosted event (cancelled or not), the banner shows only Duplicate (no Edit/Cancel/Uncancel).
-- [ ] Non-hosts never see Duplicate.
-- [ ] Duplicate opens Create with every field the Create form has prefilled from the source (preparation setting kept as the source had it) and the date empty. Creating it yields a new event with zero attendees, and the source event is unchanged.
-- [ ] Unit/e2e tests cover the above; existing p1256 end-gating test still passes.
-- [ ] Verified at 375px, 320px and desktop.
+- [x] Host can create an event for later today, and for a start within the last 5 minutes; a start 10 minutes ago is rejected with the error message.
+- [x] Host can edit an upcoming event and move it to later today; moving a start into the past is rejected.
+- [x] During an in-progress event, the host can edit the location/description without touching the start, and it saves.
+- [x] Opening the edit URL of an ended event does not show the edit form.
+- [x] On an upcoming hosted event, the banner shows Edit, Cancel and Duplicate.
+- [x] On an ended hosted event (cancelled or not), the banner shows only Duplicate (no Edit/Cancel/Uncancel).
+- [x] Non-hosts never see Duplicate.
+- [x] Duplicate opens Create with every field the Create form has prefilled from the source (preparation setting kept as the source had it) and the date empty. Creating it yields a new event with zero attendees, and the source event is unchanged.
+- [x] Unit/e2e tests cover the above; existing p1256 end-gating test still passes.
+- [x] Verified at 375px, 320px and desktop.
 
 ## Related
 
