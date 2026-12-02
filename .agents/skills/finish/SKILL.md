@@ -162,8 +162,7 @@ Report what was skipped: "Skipping uat — UAT scorecard p621.md exists (5/5 pas
 
 ### Subagent reviews (spawn in parallel — single message, multiple Agent calls)
 
-For each review type that needs a subagent:
-
+For each review type that needs a subagent (**skip the `code` criteria subagent when Step 4b external reviewers run** — `review_receipt.py plan` returns `code_criteria_subagent: "skip"` because external prompts already carry `criteria/code.md`; **preserve** non-code criteria subagents `migrations`, `skills`, `rules`, `docs`, `specs` on mixed changesets):
 1. **Read the criteria file:** `.claude/commands/slava/build/finish/criteria/{type}.md`
 2. **Read the changed files** (or their diffs if files are large)
 3. **If feature spec exists:** read it for context
@@ -206,25 +205,29 @@ Founder ruling 2026-10-16: start with the cheapest, add as stakes rise, and keep
 low. Under-reviewing costs the founder's attention later, and that costs more than reviews do.
 
 **The main session runs this step, never a subagent.** It needs several background Bash calls and,
-for Opus, an `Agent`. When `/dev` or `/fix` dispatch `/finish code` as a subagent, that subagent does
-the criteria review only. The caller runs Step 4b and Step 6b in parallel with it.
+for Opus, an `Agent` (or `claude -p --model opus` in non-Claude harnesses).
 
-**0. Snapshot first.** Before any reviewer starts, run
-`python3 scripts/review_receipt.py snapshot -- <CHANGED_FILES>` and keep the printed path. At the same moment run
-`echo "REVIEWED_SHA=$(git rev-parse HEAD) REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)"` and keep both
-printed values: the stamp copies them literally (a shell variable does not survive to a later tool call), so it
-describes the tree the reviewers read, not the tree when the stamp is written (P1662). The receipt
-records exactly what the reviewers saw, and nothing written later.
+**0. Plan, capture tree state, and snapshot first.**
+1. Capture `REVIEWED_SHA` and `REVIEWED_CLEAN` **independently** (never gated on `snapshot &&`, so they remain available on a Round STOP waiver):
+   ```bash
+   echo "REVIEWED_SHA=$(git rev-parse HEAD) REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)"
+   ```
+   Keep both printed values literally (a shell variable does not survive to a later tool call, P1662).
+2. Ask the single authoritative planner for the roster (P1753):
+   ```bash
+   python3 scripts/review_receipt.py plan --kind finish [--round first|freshness] \
+     [--after <previous snapshot>] [--high-finders <csv>] [--builder <id>] --json -- <CHANGED_FILES>
+   ```
+   Pass `--builder` from build-session provenance when known; omit to auto-detect (`CODEX_*` → `DSH_*` → `CLAUDE_CODE_SESSION_ID` → `unknown`).
+3. Take the snapshot:
+   ```bash
+   python3 scripts/review_receipt.py snapshot [--continued-to M] -- <CHANGED_FILES>
+   ```
+   **Hard prerequisite:** `snapshot` MUST exit `0` and print a non-empty path before launching any reviewer. The receipt records exactly what the reviewers saw, and nothing written later.
 
-**Round STOP (P1743).** `snapshot` prints `review round N on these files (7 days)` to stderr. From round 10 it also
-prints `STOP: review round N on these files — ask the founder before running reviewers`, on every round, whoever runs
-the loop: a skill, a fix round, or a hand-run loop. On a `STOP:` line (with the colon; `STOP held until ...` is not
-a stop):
-1. Launch none of this step's reviewers (Gemini, GLM, Codex, Opus) for this snapshot. A criteria subagent already
-   running may finish; it does not stand in for them.
-2. Close it: `python3 scripts/review_receipt.py tally --abandoned <snapshot> --reason "STOP: awaiting founder"`,
-   so it cannot block a later receipt.
-3. Ask the founder, giving the round count and the open findings, with three choices, before any findings
+**Round STOP (P1743, P1753).** `snapshot` prints `review round N on these files (7 days)` to stderr. From **round 5** on (unless covered by `--continued-to M`), `snapshot` writes **nothing** (no `snap_dir`, no snapshot file, no session-index entry), prints nothing to stdout, emits `STOP: review round N on these files — ask the founder before running reviewers` to stderr, and **exits `3`**. On exit `3` (or any `STOP:` line; `STOP held until ...` is not a stop):
+1. Launch none of this step's reviewers (Gemini, GLM, Codex, Opus). Do **not** run `tally --abandoned` for the refused round — exit `3` wrote no snapshot to abandon.
+2. Ask the founder, giving the round count and the open findings, with three choices, before any findings
    question. Open findings are this conversation's verified ones not yet fixed; for rounds from an earlier
    session, `python3 scripts/review_receipt.py tally --show --last 10` lists recent tallies with their triage
    states but no fixed/unfixed state and rounds from other work mixed in, so name those as "recorded, status
@@ -232,19 +235,20 @@ a stop):
    Only the founder's answer in this session picks one; never choose it yourself. Until the answer, the calling skill
    pauses: no fix, stamp, receipt or status change runs, and a Stop-hook block is answered by saying the founder's
    answer is pending, not by another snapshot.
-   - **continue:** take a new snapshot with `snapshot --continued-to M -- <files>`, where M is the smallest multiple
-     of 10 that is at least N + 10 (N = 10 → 20, N = 19 → 30, N = 20 → 30); stderr then says
+   - **continue:** take a new snapshot with `snapshot --continued-to M -- <files>`, where M is **the smallest multiple
+     of 5 that is at least N + 5** (`N=5 → 10`, `N=9 → 15`, `N=10 → 15`, `N=12 → 20`); stderr then says
      `STOP held until round M (founder continued)`. Pass the same `--continued-to M` on **every** later snapshot of
      this loop, or the next one stops again. A freshness tally's `--after` names the last snapshot that was
-     reviewed, never the abandoned one (`tally` refuses it); with no reviewed round yet, leave `--after` out.
+     reviewed, never an abandoned one; with no reviewed round yet, leave `--after` out.
      M lives only in this conversation: after a new session, or a compaction that lost it, the next STOP asks again;
    - **ship as is** with known limitations: the edits since the last reviewed round stay unreviewed, and no further
      fix, findings question, re-review or `write` runs. Instead:
-     - record the founder's word for every file this review covers (all the files of this work, not only the fix
-       round's): `python3 scripts/review_receipt.py waive --reason "founder: ship as is at review round N" -- <files>`.
+     - check for and resolve any *earlier* interrupted untallied snapshot (if `waive` reports one), then record the
+       founder's word for every file this review covers (all the files of this work, not only the fix round's):
+       `python3 scripts/review_receipt.py waive --reason "founder: ship as is at review round N" -- <files>`.
        The waiver stands in for the Step 6b receipt;
-     - write the `.finish-reviewed` stamp (Step 6, `/dev` 9.5a, `/fix` 1a) with the STOP snapshot's printed
-       REVIEWED_SHA, `clean` false, and `"waived":"founder at round N"` as its last field, so it never reads as a
+     - write the `.finish-reviewed` stamp (Step 6, `/dev` 9.5a, `/fix` 1a) with the independently captured
+       `REVIEWED_SHA`, `clean` false, and `"waived":"founder at round N"` as its last field, so it never reads as a
        full review;
      - for a spec review there is no waiver: the spec keeps whatever stamp it has, and this answer is the founder
        instruction that lets `/dev` and `/fix` skip their step 0.5 spec re-review in this session;
@@ -253,13 +257,14 @@ a stop):
 An unattended batch stops this item and moves to the next one. Criteria subagents are not counted. A
 `review round count unavailable (...)` line means counting failed: go on, and report the line.
 
-| Reviewer | Runs when | How |
-|---|---|---|
-| Gemini (review model) | **every run** | write a prompt file (the `criteria/code.md` text plus the diffs), then run `~/.agents/bin/delegate-gemini --model "$(sed -n 's/^REVIEW_GEMINI_MODEL=//p' ~/.agents/model-defaults.env)" --file <prompt file>` |
-| Codex | more than one file changed, OR the diff is over 50 lines, OR a long run (more than one fix round, or the work spanned over 30 minutes), OR GLM was skipped for embargo or unknown disclosure (below) | `~/.agents/bin/codex-review --prompt-file <prompt file>` (same prompt; Codex also reads the repo) |
-| GLM (extra reviewer, advisory) | **every run, except the skip conditions below** | same prompt file as Gemini: `~/.agents/bin/ask-model openrouter --timeout 600 --prompt-file <prompt file>` (model id: `OPENROUTER_MODEL` in `~/.agents/model-defaults.env`) |
-| Opus adversary | the change touches `supabase/migrations/`, `supabase/functions/`, an auth path (`**/auth*`, `**/*session*`, RLS), `.claude/hooks/`, `.claude/settings.json`, `scripts/git-ops.sh`, `scripts/ship-gates.sh`, `scripts/pre-commit-checks.sh` or another gate | an `Agent` with `model: "opus"` and a hostile prompt that writes its report to a file. For security, data or ship tooling, escalate to `/slava:think:adversarial-review` |
+**Roster summary (owned by `scripts/review_receipt.py plan` — always run `plan`, never hand-compute):**
 
+| Reviewer | Runs when (`plan --json` `run` list) | How |
+|---|---|---|
+| Gemini (review model) | **every run** (Round 1 and freshness) | write a prompt file (`criteria/code.md` + diffs), then run `~/.agents/bin/delegate-gemini --model "$(sed -n 's/^REVIEW_GEMINI_MODEL=//p' ~/.agents/model-defaults.env)" --file <prompt file>` |
+| GLM (extra reviewer, advisory) | Round 1 on all tiers when disclosure is `allowed`; freshness only if in `--high-finders` and `allowed` | same prompt file as Gemini: `~/.agents/bin/ask-model openrouter --timeout 600 --prompt-file <prompt file>` (`OPENROUTER_MODEL` in `~/.agents/model-defaults.env`) |
+| Codex | Round 1 on Tier 2/3 (non-Codex builder), or promoted on Tier 1/2/3 when GLM is `skipped-embargo`/`skipped-unknown`; freshness only if in `--high-finders`; or Gemini-failure evidence fallback | `~/.agents/bin/codex-review --prompt-file <prompt file>` (same prompt; Codex also reads the repo) |
+| Opus adversary | Round 1 on Tier 3 (sensitive paths: migrations, functions, auth/session/RLS, hooks, settings, gates, receipt/stamp scripts); **never auto-re-runs on freshness** | Claude Code: `Agent(model="opus")` writing its report to a file. Non-Claude harnesses: `claude -p --model opus` if available and authenticated, else record `opus=missing (unavailable)` or `opus=failed (...)` without blocking |
 The model ids live only in `~/.agents/model-defaults.env` (`REVIEW_GEMINI_MODEL`, watched by
 `model-watch`; `OPENROUTER_MODEL` for GLM). Never write one into this file.
 
@@ -326,8 +331,8 @@ independent review of this content ran, not that the code is clean.
   snapshot has none:
   ```bash
   python3 scripts/review_receipt.py tally --snapshot <path from 0.> --kind finish [--after <previous snapshot>] \
-    --prompt-file <prompt file> \
-    --reviewer gemini=ok --reviewer glm='failed (exit 3)' --reviewer codex='skipped (one file)' --reviewer opus='not triggered' \
+    --builder <builder from plan> --tier <tier from plan> --prompt-file <prompt file> \
+    --reviewer gemini=ok --reviewer glm='skipped (freshness diet)' --reviewer codex='not triggered' --reviewer opus='not triggered' \
     --evidence <each successful ask-model output> --failed-run <each failed one that has an ASK-MODEL header> \
     --defects <defects.json>        # or --no-defects when nobody found anything
   ```
@@ -367,13 +372,9 @@ independent review of this content ran, not that the code is clean.
   Every `ok` reviewer carries `N findings, M verified, K unverified`; anything else was dropped. A failed run reads
   `GLM failed (exit 3)`, a missing one `Codex missing (out of quota)`, a skip `GLM skipped (embargo)`. Whoever ran
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
-- **Freshness:** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
-  - Re-snapshot and re-review the changed files, and tally the new snapshot with `--after` the previous reviewed one.
-    A `STOP:` line on the new snapshot follows the Round STOP rule in step 0, not this one.
-    Every new snapshot needs **at least one fresh Gemini or Codex
-    run**, or no receipt can be written: `write` refuses a re-review by GLM alone. The reviewer that found the fixed
-    issue re-runs too, one attempt per snapshot; if that fails, report it missing, and nothing blocks. GLM runs on a
-    new snapshot only as such a finder, and its skip conditions still apply.
+- **Freshness (P1753 freshness-round diet):** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
+  - Re-plan with `review_receipt.py plan --kind finish --round freshness --after <previous snapshot> --high-finders <comma-list of external HIGH finders> -- <changed files>` (pass `non_run_outcomes` from `plan` straight into `tally`), re-snapshot (following Round STOP on exit `3`), re-review, and tally with `--after` the previous reviewed snapshot.
+  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). Fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
   - Stopping rule (decisions.md 2026-10-14 [process], "Overnight autonomous batch — when to stop review rounds"):
     fix every finding a reviewer reproduces on a shape this repo actually produces, or one that falsely blocks
     a legitimate workflow. Record exotic shapes as "Known limitations" in the spec. "Zero findings" is not
