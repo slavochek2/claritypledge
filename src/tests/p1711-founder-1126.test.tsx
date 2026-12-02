@@ -234,7 +234,8 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     // Changed (review round 40, Codex 4): "not on" is read from its name now that it has no pressed state.
     const btn = await screen.findByTestId('call-transcribe');
     expect(btn.getAttribute('aria-label')).toBe(TRANSCRIBE_MENU_LABEL);
-    expect(btn.className).not.toContain('bg-blue-600');
+    // P1725 UAT 3: off is a filled blue action now (was: not blue); the aria-label above still tells it from "running".
+    expect(btn.className).toContain('bg-blue-600');
   });
   it('all five controls take the narrow size under sm, so they fit a 320 px phone', async () => {
     h.ctx.value = connected();

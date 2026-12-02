@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-type Tone = 'neutral' | 'active' | 'on' | 'accept' | 'end';
+type Tone = 'neutral' | 'active' | 'on' | 'start' | 'accept' | 'end';
 
 /** Each tone's colours, and its hover change apart, so a busy control can show no hover change. */
 const TONES: Record<Tone, readonly [string, string]> = {
@@ -15,6 +15,8 @@ const TONES: Record<Tone, readonly [string, string]> = {
   active: ['bg-white text-neutral-900', 'hover:bg-white/90'],
   // P1711: a feature that is running (Transcribe), filled blue, the action colour.
   on: ['bg-blue-600 text-white', 'hover:bg-blue-700'],
+  // P1725 UAT 3: Transcribe while nobody transcribes is an action, filled blue (design system: blue = action).
+  start: ['bg-blue-600 text-white', 'hover:bg-blue-700'],
   accept: ['bg-green-600 text-white', 'hover:bg-green-700'],
   end: ['bg-red-600 text-white', 'hover:bg-red-700'],
 };

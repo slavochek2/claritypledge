@@ -59,9 +59,10 @@ function MinimiseButton({ onClick }: { onClick: () => void }) {
       aria-label={CALL_SCREEN_COPY.minimise}
       title={CALL_SCREEN_COPY.minimise}
       onClick={onClick}
-      className="pointer-events-auto flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2.5 text-sm font-medium text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-4"
+      className="pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3"
     >
-      <ChevronDown className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+      {/* P1725 UAT 3: no larger than the pill's Clarify (40px, text-xs; the 40px touch-target floor). */}
+      <ChevronDown className="h-4 w-4" aria-hidden="true" />
       <span className="hidden sm:inline">{CALL_SCREEN_COPY.minimise}</span>
     </button>
   );

@@ -87,7 +87,7 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
       showLabel="sm"
       busy={starting || (on && stopping)}
       label={label}
-      tone={on ? 'on' : 'neutral'}
+      tone={on ? 'on' : 'start'}
       icon={<Captions className={ICON} />}
       onClick={on ? stop : starting ? () => {} : start}
     />

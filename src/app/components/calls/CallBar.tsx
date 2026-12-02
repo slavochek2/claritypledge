@@ -7,7 +7,7 @@
  * happened while minimised.
  */
 import { Mic, MicOff, PhoneOff } from 'lucide-react';
-import { useContext } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { ChatContext } from '@/app/pages/chat/chat-state';
@@ -23,12 +23,9 @@ import { chatName, useNow } from './call-ui-kit';
 const ROW = 'flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 bg-green-700 px-4 py-1 text-sm text-white';
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
-function Strip({ ctx, chats }: { ctx: CallContextValue; chats: readonly ChatSummary[] }) {
-  const now = useNow(true);
-  const model = screenModel(ctx, chats, now);
-  if (!model || model.mode === 'ended' || model.mode === 'refused') return null;
+/** Mute and Leave/End/Cancel on the strip. */
+function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: NonNullable<ReturnType<typeof screenModel>>; ringing: boolean }) {
   const { call, direct } = ctx;
-  const ringing = model.mode === 'ringing' || model.mode === 'outcome';
   const muted = ringing ? direct.preMuted : call.muted;
   const toggleMute = ringing ? direct.togglePreMute : () => void call.toggleMute();
   const leaveCall = () => {
@@ -38,13 +35,34 @@ function Strip({ ctx, chats }: { ctx: CallContextValue; chats: readonly ChatSumm
   const end = ringing ? direct.closeOutgoing : leaveCall;
   const endLabel = ringing ? CALL_SCREEN_COPY.cancel : model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave;
   return (
+    <div className="ml-auto flex shrink-0 gap-2">
+      {!(call.micLost && !ringing) && model.mode !== 'outcome' && (
+        <button type="button" data-testid="call-bar-mute" aria-label={muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} onClick={toggleMute} className={`${ICON_BTN} ${muted ? 'bg-white text-green-800' : 'bg-white/20 hover:bg-white/30'}`}>
+          {muted ? <MicOff className="h-5 w-5" aria-hidden="true" /> : <Mic className="h-5 w-5" aria-hidden="true" />}
+        </button>
+      )}
+      <button type="button" data-testid="call-bar-end" aria-label={endLabel} onClick={end} className={`${ICON_BTN} bg-red-600 hover:bg-red-700`}>
+        <PhoneOff className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/** `onReturn`: what tapping the name does; the bar returns to the call screen, the principle overlay closes itself.
+ *  `fallback`: drawn where the strip has nothing to show (a call that ended), so the overlay keeps a way back. */
+function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValue; chats: readonly ChatSummary[]; onReturn?: () => void; fallback?: ReactNode }) {
+  const now = useNow(true);
+  const model = screenModel(ctx, chats, now);
+  if (!model || model.mode === 'ended' || model.mode === 'refused') return <>{fallback}</>;
+  const ringing = model.mode === 'ringing' || model.mode === 'outcome';
+  return (
     <div data-testid="call-bar">
       <div className={ROW}>
         <button
           type="button"
           data-testid="call-bar-return"
           aria-label={`${model.name} · ${CALL_SCREEN_COPY.tapToReturn}`}
-          onClick={() => ctx.setScreenOpen(true)}
+          onClick={onReturn ?? (() => ctx.setScreenOpen(true))}
           className="flex min-h-11 min-w-32 flex-1 flex-col items-start justify-center rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           {/* Review round 4 (visual QA): the name gives way at narrow widths, the timer never does. */}
@@ -54,16 +72,7 @@ function Strip({ ctx, chats }: { ctx: CallContextValue; chats: readonly ChatSumm
           </span>
           <span className="text-xs text-white/80">{CALL_SCREEN_COPY.tapToReturn}</span>
         </button>
-        <div className="ml-auto flex shrink-0 gap-2">
-          {!(call.micLost && !ringing) && model.mode !== 'outcome' && (
-            <button type="button" data-testid="call-bar-mute" aria-label={muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} onClick={toggleMute} className={`${ICON_BTN} ${muted ? 'bg-white text-green-800' : 'bg-white/20 hover:bg-white/30'}`}>
-              {muted ? <MicOff className="h-5 w-5" aria-hidden="true" /> : <Mic className="h-5 w-5" aria-hidden="true" />}
-            </button>
-          )}
-          <button type="button" data-testid="call-bar-end" aria-label={endLabel} onClick={end} className={`${ICON_BTN} bg-red-600 hover:bg-red-700`}>
-            <PhoneOff className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+        <StripControls ctx={ctx} model={model} ringing={ringing} />
       </div>
       <BarLiveLine name={!ringing ? ctx.live?.starterName ?? null : null} />
     </div>
@@ -83,6 +92,15 @@ function BarLiveLine({ name }: { name: string | null }) {
       )}
     </>
   );
+}
+
+/** The same green strip (timer, Mute, Leave) for a full-screen layer that sits over the call screen (P1725 UAT 3).
+ *  Renders `fallback` where there is no call context (a bare render) or nothing to show. */
+export function CallStrip({ onReturn, fallback = null }: { onReturn: () => void; fallback?: ReactNode }) {
+  const ctx = useRoomCall();
+  const chat = useContext(ChatContext);
+  if (!ctx || !chat) return <>{fallback}</>;
+  return <Strip ctx={ctx} chats={chat.chats} onReturn={onReturn} fallback={fallback} />;
 }
 
 export function CallBar() {
