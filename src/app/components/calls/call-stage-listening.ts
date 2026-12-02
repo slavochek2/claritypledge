@@ -59,7 +59,6 @@ function buildIncomingRequest(
   userId: string | null | undefined,
   isSelf: boolean,
   authorNames: Record<string, string>,
-  showNotice?: (identity: string, text: string) => void,
 ): CallTileListeningProps['incomingRequest'] {
   const open = listening.openRound;
   if (!open || open.status !== 'pending' || !isSelf || open.partnerId !== userId) return null;
@@ -67,11 +66,8 @@ function buildIncomingRequest(
     speakerName: authorNames[open.speakerId] || 'Speaker',
     busy: listening.busyAction !== null,
     onPullUp: () => void listening.accept(open.id),
-    onNotNow: () => {
-      void listening.decline(open.id, LISTENING_GAME_UI.notNowReason).then(() => {
-        if (userId) showNotice?.(userId, LISTENING_GAME_UI.sayWhyOutLoud);
-      });
-    },
+    // "Say why out loud" follows the round actually becoming declined (use-call-listening-wiring), not this click.
+    onNotNow: () => void listening.decline(open.id, LISTENING_GAME_UI.notNowReason),
   };
 }
 
@@ -111,10 +107,14 @@ function buildPartnerSelection(listening: ListeningGameState, identity: string, 
   };
 }
 
-/** The room actions a tile carries (UAT round 2): the principle on a non-opted-in own tile, a short notice. */
-function buildRoomTileExtras(identity: string, isSelf: boolean, hasCard: boolean, extras: StageListeningExtras | undefined) {
+/**
+ * The room actions a tile carries (UAT round 2): the principle on your own tile, a short notice. Not opted in: the
+ * principle is the tile's main action. Opted in: a small icon beside your idle card, so you can still review it or
+ * opt out during the call (consent withdrawal); hidden while a round is open or drafting, when the card is busy.
+ */
+function buildRoomTileExtras(identity: string, isSelf: boolean, hasCard: boolean, cardIdle: boolean, extras: StageListeningExtras | undefined) {
   return {
-    onReviewPrinciple: isSelf && !hasCard ? extras?.onReviewPrinciple ?? null : null,
+    onReviewPrinciple: isSelf && (!hasCard || cardIdle) ? extras?.onReviewPrinciple ?? null : null,
     notice: extras?.notices?.[identity] ?? null,
   };
 }
@@ -140,10 +140,10 @@ export function buildTileListeningProps(
     onSlideUp: canSlideUp ? buildStartAction(listening, tile.identity, extras) : undefined,
     ...buildSlideDownAction(listening, userId, isSelf),
     ...buildPartnerSelection(listening, tile.identity, canSelectAsPartner),
-    incomingRequest: buildIncomingRequest(listening, userId, isSelf, authorNames, extras?.showNotice),
+    incomingRequest: buildIncomingRequest(listening, userId, isSelf, authorNames),
     isRinging: Boolean(listening.activeRound && listening.ringingUserId === tile.identity),
     ringAction: buildRingAction(listening, tile.identity, isSelf, extras?.participantIds.length ?? 0),
-    ...buildRoomTileExtras(tile.identity, isSelf, hasCard, extras),
+    ...buildRoomTileExtras(tile.identity, isSelf, hasCard, canSlideUp, extras),
     compactPinned,
   };
 }

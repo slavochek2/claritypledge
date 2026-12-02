@@ -77,7 +77,8 @@ function WaitingCard({ testId, children, onCancel, cancelBusy }: { testId: strin
     <div className="space-y-3 rounded-xl border bg-white p-4 text-center shadow-sm" data-testid={testId}>
       {children}
       {onCancel && (
-        <Button type="button" variant="outline" className="min-h-11 w-full" disabled={cancelBusy} data-testid="listening-waiting-cancel" onClick={onCancel}>
+        // Design system rule 3: backing out is a ghost action, muted, right under the waiting line.
+        <Button type="button" variant="ghost" className="min-h-10 text-muted-foreground" disabled={cancelBusy} data-testid="listening-waiting-cancel" onClick={onCancel}>
           {LISTENING_GAME_UI.cancel}
         </Button>
       )}
@@ -85,18 +86,21 @@ function WaitingCard({ testId, children, onCancel, cancelBusy }: { testId: strin
   );
 }
 
-export function PendingSection({ round, viewerId, busy, nameOf, onCancel, onNotNow }: {
+export function PendingSection({ round, viewerId, busy, nameOf, onCancel, onNotNow, inCall = true }: {
   round: ListeningRound;
   viewerId: string;
   busy: string | null;
   nameOf: (id: string) => string;
   onCancel: () => void;
   onNotNow: () => void;
+  /** False outside the expanded call: no card on screen to pull, so the ask says where it is. */
+  inCall?: boolean;
 }) {
   if (round.partnerId === viewerId) {
+    const ask = inCall ? LISTENING_GAME_UI.waitingAsListener : LISTENING_GAME_UI.waitingAsListenerOutsideCall;
     return (
       <WaitingCard testId="listening-pending-partner">
-        <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.waitingAsListener(nameOf(round.speakerId))}</p>
+        <p className="text-sm font-medium text-foreground">{ask(nameOf(round.speakerId))}</p>
         <button
           type="button"
           data-testid="listening-not-now"

@@ -4,12 +4,13 @@
  * Container-measured zero-scroll group/event stage (`h-full w-full overflow-hidden`).
  */
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CallTileView } from './call-tile';
 import { StreamVideo, TrackVideo } from './CallVideo';
 import type { ScreenModel } from './call-screen-model';
@@ -146,6 +147,34 @@ function PinnedPairBand({
   );
 }
 
+/**
+ * The phone drawer's compact stage shows only the pair, so an observer's own tile (and its bell) is out of sight:
+ * the bell moves under the pair as one small button.
+ */
+function CompactRingButton({ tiles, listening, userId, authorNames, extras }: {
+  tiles: CallTile[];
+  listening?: ListeningGameState;
+  userId?: string | null;
+  authorNames: Record<string, string>;
+  extras: StageListeningExtras;
+}) {
+  const self = tiles.find((t) => t.identity === userId);
+  const ring = self ? buildTileListeningProps(self, listening, userId, authorNames, false, extras)?.ringAction : null;
+  if (!ring) return null;
+  return (
+    <button
+      type="button"
+      data-testid="compact-ring"
+      disabled={ring.busy}
+      onClick={ring.onRing}
+      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-blue-400 bg-neutral-900/80 px-3 text-xs font-semibold text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+    >
+      <Bell className="h-4 w-4" aria-hidden="true" />
+      {LISTENING_GAME_UI.ringBellAction}
+    </button>
+  );
+}
+
 function GridPagination({
   safePage, totalPages, setPage,
 }: {
@@ -232,6 +261,7 @@ function GroupStage({
       onTouchEnd={onTouchEnd}
     >
       <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />
+      {compactStage && <CompactRingButton tiles={gridTiles} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />}
       {visibleTiles.length > 0 && (
         <div data-testid="call-group-grid" data-rows={rows.map((r) => r.length).join(',')} className="flex w-full shrink-0 flex-col items-center justify-center gap-2 sm:gap-3">
           {rows.map((row, rowIdx) => (

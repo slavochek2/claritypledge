@@ -161,6 +161,8 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
       await expect(page.getByTestId('listening-journey-section')).toBeVisible();
       await expect(page.getByRole('slider')).toHaveCount(0);
       await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
+      // Review fix: the compact drawer stage shows only the pair, so the observer's bell sits under it
+      await expect(page.getByTestId('compact-ring')).toBeVisible();
       if (vp.width === 375) {
         await page.screenshot({ path: `${SHOTS}/mobile-375-watcher-thread.png` });
       }

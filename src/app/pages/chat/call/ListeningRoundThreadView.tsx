@@ -252,8 +252,9 @@ function RoundTopic({ round, viewerId, topicPreview }: {
   topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
 }) {
   if (round.pointId) {
-    const partnerId = round.speakerId === viewerId ? round.listenerId : round.listenerId === viewerId ? round.speakerId : null;
-    return <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} partnerId={partnerId} fallbackText={topicPreview?.text ?? null} />;
+    // Your partner's position in the owner row; a watcher sees the Speaker's.
+    const ownerId = round.speakerId === viewerId ? round.listenerId : round.speakerId;
+    return <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={ownerId} fallbackText={topicPreview?.text ?? null} />;
   }
   if (!topicPreview) return null;
   return (
@@ -273,7 +274,7 @@ function HostEndLink({ busy, onEnd }: { busy: string | null; onEnd: () => void }
 }
 
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, hostCanEnd,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, hostCanEnd, inCall,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -286,6 +287,8 @@ function RoundBodyContent({
   onQueueSlider: (v: number) => void;
   topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
   hostCanEnd: boolean;
+  /** Inside the expanded call (the tiles, and so the strap, are on screen). */
+  inCall: boolean;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
@@ -293,7 +296,7 @@ function RoundBodyContent({
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {!showPostReveal && topic}
       {round.status === 'pending' && (
-        <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} />
+        <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} inCall={inCall} />
       )}
       {round.status === 'active' && !revealed && (
         <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} onCancel={handlers.onCancel} />
@@ -389,6 +392,7 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
         declineReason={declineReason}
         hostCanEnd={hostCanEnd}
         onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
+        inCall={liveGame !== null}
         topicPreview={topicPreview}
       />
     </div>

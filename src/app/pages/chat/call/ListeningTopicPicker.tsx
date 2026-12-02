@@ -5,7 +5,7 @@
  * picker does), so the panel itself never lists every story and never scrolls. Once a topic is
  * chosen the button becomes a compact row with Change and Remove.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowLeft, Plus, Search } from 'lucide-react';
 import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
@@ -16,6 +16,39 @@ function KindBadge({ kind }: { kind: EligibleRoundTopic['kind'] }) {
       {kind}
     </span>
   );
+}
+
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The sheet covers the draft: Escape closes it (and goes no further, so the call panel stays open), Tab stays inside it. */
+function useSheetKeys(sheet: RefObject<HTMLDivElement | null>, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => el.removeEventListener('keydown', onKey);
+  }, [sheet]);
 }
 
 function PickerSheet({
@@ -30,12 +63,21 @@ function PickerSheet({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const sheet = useRef<HTMLDivElement>(null);
+  useSheetKeys(sheet, onClose);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? topics.filter((t) => t.label.toLowerCase().includes(q)) : topics;
   }, [topics, query]);
   return (
-    <div data-testid="listening-topic-sheet" className="absolute inset-0 z-20 flex flex-col bg-white">
+    <div
+      data-testid="listening-topic-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label={LISTENING_GAME_UI.searchTopics}
+      ref={sheet}
+      className="absolute inset-0 z-20 flex flex-col bg-white"
+    >
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2">
         <button
           type="button"
@@ -59,6 +101,9 @@ function PickerSheet({
         </label>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto p-2">
+        {loading && filtered.length === 0 && (
+          <li className="p-3 text-sm text-muted-foreground" data-testid="listening-topic-loading">{LISTENING_GAME_UI.loadingTopics}</li>
+        )}
         {!loading && filtered.length === 0 && (
           <li className="p-3 text-sm text-muted-foreground">{LISTENING_GAME_UI.noTopicsFound}</li>
         )}
@@ -92,15 +137,28 @@ export function ListeningTopicPicker({
   onSelect: (topic: EligibleRoundTopic | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // When the sheet closes, focus goes back to the button that opened it (Add, or Change).
+  const trigger = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!open && refocus.current) {
+      refocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [open]);
+  const close = () => {
+    refocus.current = true;
+    setOpen(false);
+  };
   if (open) {
     return (
       <PickerSheet
         topics={topics}
         loading={loading}
-        onClose={() => setOpen(false)}
+        onClose={close}
         onPick={(t) => {
           onSelect(t);
-          setOpen(false);
+          close();
         }}
       />
     );
@@ -112,7 +170,7 @@ export function ListeningTopicPicker({
           <KindBadge kind={selected.kind} />
           <span className="line-clamp-2 min-w-0">{selected.label}</span>
         </span>
-        <button type="button" onClick={() => setOpen(true)} className="min-h-9 shrink-0 rounded-md px-2 text-xs font-medium text-blue-700 hover:bg-blue-50">
+        <button ref={trigger} type="button" onClick={() => setOpen(true)} className="min-h-9 shrink-0 rounded-md px-2 text-xs font-medium text-blue-700 hover:bg-blue-50">
           {LISTENING_GAME_UI.changeTopic}
         </button>
         <button type="button" data-testid="listening-topic-remove" onClick={() => onSelect(null)} className="min-h-9 shrink-0 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted">
@@ -123,6 +181,7 @@ export function ListeningTopicPicker({
   }
   return (
     <button
+      ref={trigger}
       type="button"
       data-testid="listening-topic-open"
       onClick={() => setOpen(true)}

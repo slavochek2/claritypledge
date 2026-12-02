@@ -244,6 +244,25 @@ function TileReviewPrinciple({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** Opted in: the principle as a small icon beside your idle card (review it, or opt out, during the call). */
+function TilePrincipleIcon({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="tile-review-principle-icon"
+      aria-label={LISTENING_GAME_UI.reviewPrinciple}
+      title={LISTENING_GAME_UI.reviewPrinciple}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-400 bg-neutral-900/80 text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    >
+      <FileText className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
 function TileCardActive({
   side,
   canSlideDown,
@@ -353,10 +372,12 @@ function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
       </div>
     );
   } else if (onReviewPrinciple) main = <TileReviewPrinciple onClick={onReviewPrinciple} />;
+  const principleIcon = hasCard && onReviewPrinciple ? <TilePrincipleIcon onClick={onReviewPrinciple} /> : null;
   if (!main && !ringAction) return null;
   return (
     <TileBottomRight>
       {ringAction && <TileRingButton action={ringAction} />}
+      {principleIcon}
       {main}
     </TileBottomRight>
   );

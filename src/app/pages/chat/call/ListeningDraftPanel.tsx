@@ -19,6 +19,8 @@ import { ListeningTopicPicker } from './ListeningTopicPicker';
 
 /** Above this many candidates some may sit on another grid page (mobile shows 4 tiles a page). */
 const LIST_PARTNERS_ABOVE = 3;
+/** A phone's stage page holds 4 tiles (CallStage MOBILE_PAGE_SIZE): with more people, a partner may be on another page, so list them. */
+const TILES_ON_ONE_PAGE = 4;
 
 interface Props {
   conversationId: string;
@@ -73,8 +75,10 @@ function PartnerChips({ partners, selectedId, onSelect }: {
   );
 }
 
-function ListenerSection({ partners, selected, game }: {
+function ListenerSection({ partners, selected, game, someOffPage }: {
   partners: { id: string; name: string }[];
+  /** More people than one stage page shows: some partner tiles may be out of sight. */
+  someOffPage: boolean;
   selected: { id: string; name: string } | null;
   game: ListeningGameState;
 }) {
@@ -94,7 +98,7 @@ function ListenerSection({ partners, selected, game }: {
           {LISTENING_GAME_UI.chooseListenerHint}
         </p>
       )}
-      {partners.length > LIST_PARTNERS_ABOVE && (
+      {partners.length > 0 && (partners.length > LIST_PARTNERS_ABOVE || someOffPage) && (
         <PartnerChips partners={partners} selectedId={game.draftPartnerId} onSelect={game.selectDraftPartner} />
       )}
     </section>
@@ -118,7 +122,7 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
       <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-        <ListenerSection partners={partners} selected={selectedPartner} game={game} />
+        <ListenerSection partners={partners} selected={selectedPartner} game={game} someOffPage={tiles.length > TILES_ON_ONE_PAGE} />
         <ListeningTopicPicker
           topics={topics}
           loading={loading}

@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
+import type { ListeningRound } from '@/app/data/call-listening-game';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { ScreenModel } from './call-screen-model';
 
 export function useCallListeningWiring({
@@ -96,6 +98,7 @@ export function useCallListeningWiring({
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
+  useSayWhyAfterOwnDecline(listening.rounds, userId, showTileNotice);
 
   return {
     listening,
@@ -114,6 +117,27 @@ export function useCallListeningWiring({
 }
 
 const TILE_NOTICE_MS = 4000;
+
+/**
+ * UAT round 2: after you say Not now, your tile shows "Say why out loud". Driven by the round actually moving from
+ * pending to declined, so it shows only when the decline landed, whether it was said on the tile or in the panel.
+ */
+export function useSayWhyAfterOwnDecline(
+  rounds: readonly ListeningRound[],
+  userId: string,
+  showTileNotice: (identity: string, text: string) => void,
+) {
+  const seen = useRef(new Map<string, ListeningRound['status']>());
+  useEffect(() => {
+    for (const r of rounds) {
+      const before = seen.current.get(r.id);
+      seen.current.set(r.id, r.status);
+      if (userId && r.partnerId === userId && before === 'pending' && r.status === 'declined') {
+        showTileNotice(userId, LISTENING_GAME_UI.sayWhyOutLoud);
+      }
+    }
+  }, [rounds, userId, showTileNotice]);
+}
 
 /** One short line per tile that fades after a few seconds ("Say why out loud", "No one else has opted in yet"). */
 function useTileNotices() {

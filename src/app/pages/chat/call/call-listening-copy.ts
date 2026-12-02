@@ -62,9 +62,11 @@ export const LISTENING_GAME_UI = {
   removeTopic: 'Remove', // [copy]
   searchTopics: 'Search points and stories', // [copy]
   noTopicsFound: 'Nothing matches', // [copy]
+  loadingTopics: 'Loading points and stories…', // [copy]
   adjust: 'Adjust', // [copy]
   waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to pull up their card…`, // [copy]
   waitingAsListener: (speakerName: string) => `${who(speakerName)} asks you to listen. Pull your card up to answer.`, // [copy]
+  waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call and pull your card up to answer.`, // [copy]
   journeyNow: 'Now', // [copy]
 
   // Mini-/live panel

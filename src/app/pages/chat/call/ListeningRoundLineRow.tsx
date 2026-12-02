@@ -3,15 +3,17 @@
  * @description P1725: single-line entry in the event chat for a listening round
  * ("{starter} started a listening round with {partner}"). Clicking opens its thread,
  * where the request, 0-10 answers, reveal and journey live.
- * UAT round 2: a round about a point shows once in chat. While it is open the line stays (it is
- * the way back in); once closed, its result on the point card is the record, so the line hides.
+ * UAT round 2: a round about a point shows once in chat. The line hides only once the point card
+ * carries this round's result (the card then has the score and its own Open); until then (pending,
+ * before the reveal, declined or cancelled, or the point not loaded) the line is the record.
  */
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
-import { parseListeningRoundLine, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
+import { parseListeningRoundLine, type ListeningCheck, type ListeningRound, type PointListeningSummary } from '@/app/data/call-listening-game';
 import { messageTime } from '../chat-view-model';
 import { LISTENING_GAME_UI } from './call-listening-copy';
-import { useListeningGameContext } from './ListeningGameContext';
+import { useContext } from 'react';
+import { PointListeningSummariesContext, useListeningGameContext } from './ListeningGameContext';
 
 interface Props {
   id: string;
@@ -34,14 +36,16 @@ function roundLineBadge(liveRound: ListeningRound | null, checks: ListeningCheck
 
 type LiveGame = NonNullable<ReturnType<typeof useListeningGameContext>>['game'];
 
-/** What the line says, and whether it shows at all: a point round shows only while it is open (its card holds the result). */
-function resolveRoundLine(body: string | null, authorId: string | null, authors: Record<string, ChatAuthor>, game: LiveGame | null | undefined) {
+type PointSummaries = Record<string, PointListeningSummary[]> | undefined;
+
+/** What the line says, and whether it shows at all: a point round hides once its point card shows this round's result. */
+function resolveRoundLine(body: string | null, authorId: string | null, authors: Record<string, ChatAuthor>, game: LiveGame | null | undefined, summariesByPoint: PointSummaries) {
   const parsed = parseListeningRoundLine(body);
   const liveRound = (parsed && game?.rounds.find((r) => r.id === parsed.roundId)) || null;
   const checks = (liveRound && game?.checksByRound.get(liveRound.id)) || [];
-  const isOpen = liveRound?.status === 'pending' || liveRound?.status === 'active';
+  const onPointCard = Boolean(parsed?.pointId && summariesByPoint?.[parsed.pointId]?.some((s) => s.roundId === parsed.roundId));
   return {
-    hidden: Boolean(parsed?.pointId) && !isOpen,
+    hidden: onPointCard,
     ...lineNames(parsed?.starterId ?? authorId, parsed?.partnerId ?? null, authors),
     badge: roundLineBadge(liveRound, checks),
   };
@@ -56,7 +60,8 @@ function lineNames(starterId: string | null, partnerId: string | null, authors: 
 
 export function ListeningRoundLineRow({ id, body, authorId, authors, createdAt, onOpen }: Props) {
   const game = useListeningGameContext()?.game;
-  const { hidden, starterName, partnerName, badge } = resolveRoundLine(body, authorId, authors, game);
+  const summariesByPoint = useContext(PointListeningSummariesContext)?.summariesByPoint;
+  const { hidden, starterName, partnerName, badge } = resolveRoundLine(body, authorId, authors, game, summariesByPoint);
   if (hidden) return null;
 
   return (
