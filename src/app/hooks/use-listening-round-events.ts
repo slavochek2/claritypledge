@@ -73,7 +73,7 @@ function notifyTerminalTransition(
     return;
   }
   if (incoming.status === 'cancelled' && prevStatus && prevStatus !== 'cancelled') {
-    if (incoming.partnerId === userId && incoming.endedBy !== userId) {
+    if (isInRoundPair(incoming, userId) && incoming.endedBy !== userId) {
       toast(LISTENING_GAME_UI.cancelledNotice);
     }
     clearDraft();

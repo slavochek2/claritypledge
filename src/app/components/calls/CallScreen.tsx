@@ -382,27 +382,29 @@ export function CallScreen() {
   return createPortal(<Screen ctx={ctx} model={model} userId={chat.userId} authors={chat.authors} goToChat={chat.goToChat} />, document.body);
 }
 
+let latestActiveCallConvId: string | null = null;
+
 function useBoundedCallLeave(
   ctx: CallContextValue,
   originConvId: string,
   listening: ReturnType<typeof useCallListeningWiring>['listening'],
 ) {
   const leavingRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+  latestActiveCallConvId = ctx.conversationId ?? originConvId;
   return useCallback(() => {
     if (!listening.openRound) { void ctx.leave(); return; }
     if (leavingRef.current) return;
     leavingRef.current = true;
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       if (settled) return;
       settled = true;
-      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-      if (ctx.call.conversationId && ctx.call.conversationId !== originConvId) { leavingRef.current = false; return; }
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (latestActiveCallConvId && latestActiveCallConvId !== originConvId) { leavingRef.current = false; return; }
       void Promise.resolve(ctx.leave()).finally(() => { leavingRef.current = false; });
     };
-    timerRef.current = setTimeout(finish, 1500);
+    timer = setTimeout(finish, 1500);
     void listening.endOnLeave().finally(finish);
   }, [ctx, originConvId, listening]);
 }
