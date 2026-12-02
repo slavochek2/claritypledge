@@ -1,12 +1,12 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 371
 created_date: '2026-12-01'
 tags: [codex, skills, review]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+pipeline_ran: [create-spec, dev, ship]
+completed_at: 2026-12-02
 ---
 
 # Run the build skills from Codex
@@ -61,4 +61,4 @@ spend or quota are unverified.
 
 ## Related
 
-- [P1157](done/2026-06-10/p1157_make_multi_harness_projection_runtime_correct.md)
+- [P1157](p1157_make_multi_harness_projection_runtime_correct.md)
