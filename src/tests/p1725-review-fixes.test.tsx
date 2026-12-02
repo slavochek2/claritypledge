@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 /**
  * @file p1725-review-fixes.test.tsx
  * @description P1725 UAT round 2, fixes from the end-of-build review (Gemini + Codex):
@@ -316,6 +317,8 @@ describe('P1725 review fixes — the round point card', () => {
     rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
     await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledWith('pt2'));
     rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    // The earlier read stays on screen while it reads again, then the fresh one replaces it.
+    expect(screen.getByTestId('feed-point-card')).toHaveTextContent('pt1 read 1');
     await waitFor(() => expect(screen.getByTestId('feed-point-card')).toHaveTextContent('pt1 read 2'));
   });
 
@@ -349,6 +352,22 @@ describe('P1725 review fixes — the round point card', () => {
     await waitFor(() => expect(n).toBe(2));
     await waitFor(() => expect(screen.queryByTestId('listening-round-point-loading')).not.toBeInTheDocument());
     expect(screen.queryByTestId('feed-point-card')).not.toBeInTheDocument();
+  });
+
+  it('StrictMode mounts the card twice but reads the point once', async () => {
+    pointsMock.getPoint.mockResolvedValue({ statement: 'Point pt1' });
+    render(<StrictMode><ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} /></StrictMode>);
+    expect(await screen.findByText('Point pt1')).toBeInTheDocument();
+    expect(pointsMock.getPoint).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tab hidden right after the read starts makes no request', async () => {
+    render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    await act(async () => { await Promise.resolve(); });
+    expect(pointsMock.getPoint).not.toHaveBeenCalled();
+    setVisibility('visible');
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledTimes(1));
   });
 
   it('closing the card while the tab is hidden mid-way makes no further request when it is shown again', async () => {
