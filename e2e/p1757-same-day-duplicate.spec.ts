@@ -27,7 +27,6 @@ async function shoot(page: Page, name: string) {
 test.describe('P1757: same-day events and Duplicate', () => {
   let host: TestUser;
   let other: TestUser;
-  const cleanup: string[] = [];
 
   test.beforeEach(async () => {
     host = await createTestUser({ name: 'P1757 Host' });
@@ -35,11 +34,12 @@ test.describe('P1757: same-day events and Duplicate', () => {
   });
 
   test.afterEach(async () => {
-    const { data } = await supabaseAdmin.from('events').select('id').eq('host_id', host.user.id);
-    for (const e of data ?? []) await deleteTestEvent(e.id);
-    for (const id of cleanup.splice(0)) await deleteTestEvent(id);
-    await deleteTestUser(host.user.id);
-    await deleteTestUser(other.user.id);
+    if (host?.user?.id) {
+      const { data } = await supabaseAdmin.from('events').select('id').eq('host_id', host.user.id);
+      for (const e of data ?? []) await deleteTestEvent(e.id);
+      await deleteTestUser(host.user.id);
+    }
+    if (other?.user?.id) await deleteTestUser(other.user.id);
   });
 
   test('host creates an event for later today', async ({ page }) => {
@@ -69,6 +69,8 @@ test.describe('P1757: same-day events and Duplicate', () => {
     await page.locator('#title').fill('P1757 past start');
     await page.locator('#date').fill(localDate(past));
     await page.locator('#time').fill(localTime(past));
+    await page.locator('#location').fill('Test Park');
+    await page.locator('#description').fill('Every other field is valid so only the time rule can reject.');
     await page.getByRole('button', { name: 'Publish Event' }).click();
     await expect(page.getByText('Event must be now or in the future')).toBeVisible();
   });
@@ -78,6 +80,9 @@ test.describe('P1757: same-day events and Duplicate', () => {
     const ev: TestEvent = await createTestEvent(host.user.id, srcStart, {
       title: 'P1757 source event',
     });
+    // The source has an attendee, so "the duplicate has zero" can actually fail.
+    const { error: rsvpErr } = await supabaseAdmin.from('event_rsvps').insert({ event_id: ev.id, profile_id: other.user.id });
+    expect(rsvpErr).toBeNull();
     await setTestSession(page, host.email);
     await page.goto(`/events/${ev.slug}`);
     await expect(page.getByText("You're hosting this event")).toBeVisible();
@@ -96,7 +101,7 @@ test.describe('P1757: same-day events and Duplicate', () => {
     const when = new Date(Date.now() + 5 * 24 * 3600_000);
     await page.locator('#date').fill(localDate(when));
     await page.getByRole('button', { name: 'Publish Event' }).click();
-    await expect(page).toHaveURL(/\/events\/(?!new)[^/?]+(\?created=true)?$/);
+    await expect(page).toHaveURL(/\/events\/(?!new)[^/?]+(\?created=true)?$/, { timeout: 15_000 });
     const newSlug = new URL(page.url()).pathname.split('/').pop();
     expect(newSlug).not.toBe(ev.slug);
     const { data: created } = await supabaseAdmin.from('events').select('id').eq('slug', newSlug!).single();
@@ -133,8 +138,11 @@ test.describe('P1757: same-day events and Duplicate', () => {
     await page.goto(`/events/${ev.slug}`);
     await expect(page.getByText('P1757 not yours').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^duplicate$/i })).toHaveCount(0);
+    // Wait for the source-event fetch itself, so an empty title is the result, not the start state.
+    const fetched = page.waitForResponse((res) => res.url().includes('/rest/v1/events') && res.url().includes(ev.slug));
     await page.goto(`/events/new?from=${ev.slug}`);
-    await page.waitForLoadState('networkidle');
+    await fetched;
+    await page.waitForTimeout(500);
     await expect(page.locator('#title')).toHaveValue('');
   });
 });
