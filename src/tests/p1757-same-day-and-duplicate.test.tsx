@@ -124,6 +124,17 @@ describe('P1757 Edit', () => {
     await waitFor(() => expect(svc.updateEvent).toHaveBeenCalledTimes(1));
   });
 
+  it("an in-progress event that started yesterday keeps its own date valid for the browser's min", async () => {
+    // Started 1500 minutes ago (yesterday), 1600 minutes long: still running.
+    const start = minutesFromNow(-1500);
+    svc.getEventBySlug.mockResolvedValue(source({ datetime: start.toISOString(), durationMinutes: 1600 }));
+    mountEdit();
+    await screen.findByRole('button', { name: 'Save Changes' });
+    const input = document.getElementById('date') as HTMLInputElement;
+    expect(input.value).toBe(localDate(start));
+    expect(input.getAttribute('min')).toBe(localDate(start));
+  });
+
   it('moving the start into the past is rejected', async () => {
     svc.getEventBySlug.mockResolvedValue(source({ datetime: minutesFromNow(600).toISOString(), durationMinutes: 120 }));
     mountEdit();
@@ -132,7 +143,7 @@ describe('P1757 Edit', () => {
     setValue('date', localDate(past));
     setValue('time', localTime(past));
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
-    expect(await screen.findByText('Event must be now or in the future')).toBeInTheDocument();
+    expect(await screen.findByText('Event must start in the future')).toBeInTheDocument();
     expect(svc.updateEvent).not.toHaveBeenCalled();
   });
 

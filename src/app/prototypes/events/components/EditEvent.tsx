@@ -178,7 +178,10 @@ export function EditEvent() {
   // P1757: today's LOCAL calendar date (toISOString would give the UTC date).
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  const minDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  // An in-progress event that started yesterday keeps its own date valid, or the browser's
+  // own min check blocks saving a link fix (the form has no noValidate).
+  const minDate = originalStart && originalStart.date < today ? originalStart.date : today;
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -196,8 +199,10 @@ export function EditEvent() {
       } else {
         // P1757: an unchanged start always saves (fixing a link mid-event); a moved start must be in the future.
         const startUnchanged = originalStart?.date === date && originalStart?.time === time;
-        if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() < Date.now() - 60_000) {
-          newErrors.date = 'Event must be now or in the future';
+        // Strictly future: a start already passed makes the update email path cancel the
+        // scheduled emails and then stop without rescheduling them (send-event-emails handleUpdate).
+        if (!startUnchanged && new Date(`${date}T${time}:00`).getTime() <= Date.now()) {
+          newErrors.date = 'Event must start in the future';
         }
       }
     }
