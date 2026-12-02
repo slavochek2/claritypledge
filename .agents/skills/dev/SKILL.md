@@ -11,6 +11,42 @@ Execute a development task with TDD discipline and production thinking.
 
 > **Principle:** Write code you'd be proud to debug at 3am. Today's shortcut is tomorrow's incident.
 
+## Codex execution
+
+Apply this section only when Codex is the main agent.
+
+Read the repo rules referenced by this workflow directly. In particular, read
+`.claude/rules/git.md`, `.claude/rules/features.md`, and the rules for any
+paths you plan to edit before making changes.
+
+In Who Builds and the later dispatch steps, use a native Codex subagent with
+the same brief and role where available. Choose the model using Codex routing
+guidance in place of Claude model names and the Claude routing file. Use
+`apply_patch` in place of Edit and Write, including in builder briefs. If
+dispatch is unavailable, implement inline and rerun the checks
+yourself. For review, report whether a separate reviewer actually ran. If
+criteria dispatch is unavailable, run only the criteria review inline and
+produce the same counts. Steps 9.5 and 9.5a own the snapshot, external
+review, approval, tally, stamp and receipt in either case. On shared main,
+record the pre-edit base and exact task paths. After the scoped commit,
+review the path-filtered diff from that base to the current files. Pass
+the same paths and patch to both review lanes and exclude concurrent work.
+Compare that patch to the task-owned edits and commits. If another writer
+changed a scoped path and ownership is unclear, stop for scope resolution
+before submitting a review.
+Apply the Codex execution section of `finish` to Steps 9.5 and 9.5a,
+including its reviewed-tally and receipt-before-stamp requirements.
+Keep Step 9.5's founder approval
+gate and wait in chat if no question tool is available. Route command-based
+verification through `.codex/hooks/run-verified.sh` for the Codex lifecycle
+hook. Attribute work to the actual author when committing.
+
+For visual QA, use an available browser tool to exercise the intended route
+and capture the three required viewports. Use a separate screenshot reviewer
+when available. If you review the screenshots yourself, report that scope.
+Use the existing browser-unavailable fallback when you cannot capture the
+rendered UI. The deterministic checks and UAT criteria still apply.
+
 ## Who Builds (P1634)
 
 The main session plans, dispatches, verifies and commits. It does not write mechanical code itself. An explicit founder instruction in the session wins over this default. Where this file says the agent implements, fills in tests or iterates on failures, read that as this section's split: the main session hands failures back to the subagent or fixes them inline under the same rule.

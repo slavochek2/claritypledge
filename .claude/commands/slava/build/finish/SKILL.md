@@ -26,6 +26,51 @@ restates them — point here. The Stop hook (`.claude/hooks/verify-before-stop.p
 
 ---
 
+## Codex execution
+
+Apply this section only when Codex is the main agent.
+
+Read the applicable repo rules and criteria files directly. Resolve
+`criteria/` under `.claude/commands/slava/build/finish/` when running the
+generated Codex skill. Use native reviewers in place of Step 4's Claude
+Agent calls. Set `fork_turns: "none"` and pass only the scoped files and
+brief. In standalone mode on shared main, establish the exact task paths
+before Step 1. Use file-argument mode and establish a review base. For
+uncommitted tracked edits use `git diff HEAD -- <paths>`, including staged
+and unstaged changes. If task commits are already on main, use the known
+pre-task base and path-filtered diff through the current files. Give both
+review lanes the same patch and include complete new-file content. Compare
+the scoped patch with the task-owned edits and commits to catch overlapping
+changes. If scope, the base or ownership is ambiguous, ask before
+submitting a review prompt.
+If dispatch is unavailable, apply those criteria inline and report that
+the criteria review was a self-review.
+
+Run Step 4b in the main session. Use shell jobs and separate output files
+for reviewer runs. Wait for each job and retain its exit status before
+checking its output. Apply external routing and disclosure gates to every
+payload. If Gemini delegation fails, await any in-flight Codex review and
+reuse valid same-round Codex evidence. If Codex has not been attempted and
+the payload is eligible, run the Step 4b Codex route once. Do not retry
+Gemini or Codex in that round. If an Opus review is called for and
+unavailable, record it as missing. A supplemental native review can run
+under its actual identity.
+
+Run the same snapshot, tally, stamp and receipt steps. The tally's
+session-based enforcement depends on `CLAUDE_CODE_SESSION_ID`. In Codex,
+inspect the record for the exact snapshot with
+`review_receipt.py tally --show --snapshot <path>`. Before normal closeout,
+require `status: reviewed` and confirm the evidence is recorded in that tally.
+An empty or missing record blocks closeout even if the command exits zero.
+Write the receipt successfully before appending a normal stamp, including
+when `dev` runs Step 9.5a. The Round STOP waiver requires the abandoned
+tally and the founder's explicit decision. Preserve Round STOP and founder approval
+for fixes or waivers. Apply approved fixes with `apply_patch` and run
+command checks through `.codex/hooks/run-verified.sh`. Ask in chat and wait if no
+question tool is available. The repo's Codex lifecycle Stop hook checks
+verification after a tracked edit. It does not enforce Claude's review
+receipt gate. Complete the receipt steps in the main session.
+
 ## Step 1: Gather Context
 
 Run in parallel:
@@ -260,11 +305,11 @@ independent review of this content ran, not that the code is clean.
   with `exit=0`.
 - **Failures:** a non-zero exit, a model MISMATCH, an empty file, or a missing `REVIEW_GEMINI_MODEL` key all
   mean **that review did not run**, whatever else the output says.
-  - Re-run it once by a different route (for example without `--model`, falling back to the default
+  - In Claude Code, re-run it once by a different route (for example without `--model`, falling back to the default
     `GEMINI_MODEL`, and say so). On exit 4 or 5 (a `MAX_TOKENS` stop is exit 5), re-run **without
     `--model` and with `ASK_MODEL_GEMINI_MODEL` unset**: only a run whose model came from
     `model-defaults.env` retries by itself on `GEMINI_FALLBACK_MODEL`, and a named model never falls back.
-  - If `delegate-gemini` exits 2 (its credential-shape scan refused the payload), or Gemini still has no valid
+  - In Claude Code, if `delegate-gemini` exits 2 (its credential-shape scan refused the payload), or Gemini still has no valid
     output after that re-run, run `codex-review` as the evidence reviewer instead, whatever the size. Never edit the
     payload to get past the scan.
   - If neither Gemini nor Codex produced a valid run, `write` will refuse, even with a good GLM run. Stop and tell the

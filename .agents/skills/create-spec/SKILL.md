@@ -15,6 +15,35 @@ version: 2.1.0
 
 ---
 
+## Codex execution
+
+Apply this section only when Codex is the main agent.
+
+Read the linked repo rules directly, including `.claude/rules/features.md` and
+`.claude/rules/git.md`, before drafting. Use Codex's native routing guidance in
+`~/.agents/model-routing.md` and `~/.codex/model-routing.md` in place of the
+Claude execution recommendation below. Omit optional
+`drafted_by` when the actual drafter has no supported value. Omit `exec_model`
+and `exec_effort` together if the native recommendation cannot be represented.
+Give the actual recommendation in the handoff.
+
+Edit with `apply_patch`. Use shell jobs with separate output files for the
+Spec Review background Bash calls. Wait for each job and capture its exit
+status before tallying. If Gemini fails, await any in-flight Codex review
+and reuse valid same-round evidence. Run the listed `codex-review` route
+only if Codex has yet to be attempted and the payload is eligible under
+the routing and disclosure gates. Run the same snapshot,
+tally and stamp commands. In Codex, confirm the exact snapshot's tally
+with `review_receipt.py tally --show --snapshot <path>` before stamping.
+Require `status: reviewed` in the record and confirm it includes every
+successful output used as evidence. An empty record blocks the stamp.
+Present founder decisions in chat if no question tool is available,
+and wait for the answer at the same gate.
+Apply the external routing and disclosure gates before sending each prompt.
+If the roster calls for Opus and it is unavailable, record it as missing.
+A separate native reviewer can supplement the review when available. Report
+its actual identity and keep it out of the Opus tally entry.
+
 ## Worktree guard
 
 Before creating any file: `git worktree list | head -1 | awk '{print $1}'`. Compare to `pwd`. If they differ you are in a worktree — **stop immediately**:
