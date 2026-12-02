@@ -6,7 +6,8 @@ import { Feature, Status, FeatureType, Size, DeliveryStage } from '../lib/types'
 import { readPref, STORAGE_KEYS } from '../lib/kanbanStorage'
 import { PrivateTag } from './PrivateTag'
 import { ReadOnlyNote } from './ReadOnlyNote'
-import { isReadOnlyFeature } from '../lib/readOnly'
+import { isReadOnlyFeature, contentLoadMessage } from '../lib/readOnly'
+import { createLatestGuard } from '../lib/remoteSelection'
 import vscodeIcon from '../assets/vscode.svg'
 
 interface CardDialogProps {
@@ -82,6 +83,9 @@ export function CardDialog({
   const [feature, setFeature] = useState(initialFeature)
   const [content, setContent] = useState<string | null>(null)
   const [loadingContent, setLoadingContent] = useState(true)
+  const [contentError, setContentError] = useState<string | null>(null)
+  // A response for a card the dialog has since switched away from is dropped.
+  const contentGuard = useRef(createLatestGuard()).current
   const [editingField, setEditingField] = useState<EditingField>(null)
   const [textInputValue, setTextInputValue] = useState('')
   const [tagInputValue, setTagInputValue] = useState('')
@@ -96,26 +100,52 @@ export function CardDialog({
 
   // Fetch markdown content
   useEffect(() => {
+    const ticket = contentGuard.begin()
+    // Switching cards must not show the previous card's body or error while the new one loads.
+    setContent('')
+    setContentError(null)
+    setLoadingContent(true)
     const fetchContent = async () => {
       try {
-        const isArticle = /^a\d/.test(feature.id)
-        const apiBase = isArticle ? '/api/articles' : '/api/features'
-        const url = effectiveWorktreePath
-          ? `${apiBase}/${encodeURIComponent(feature.id)}/content?worktree=${encodeURIComponent(effectiveWorktreePath)}`
-          : `${apiBase}/${encodeURIComponent(feature.id)}/content`
+        const isRemote =
+          feature.remoteReadOnly === true ||
+          (typeof effectiveWorktreePath === 'string' && /^[a-z0-9][a-z0-9_-]{0,31}:(main|w[0-9]+)$/.test(effectiveWorktreePath))
+        let url: string
+        if (isRemote) {
+          const remoteWt =
+            feature.remoteHost && feature.remoteSlot
+              ? `${feature.remoteHost}:${feature.remoteSlot}`
+              : (effectiveWorktreePath ?? '')
+          url = `/api/remote-features/${encodeURIComponent(feature.id)}/content?worktree=${encodeURIComponent(remoteWt)}`
+        } else {
+          const isArticle = /^a\d/.test(feature.id)
+          const apiBase = isArticle ? '/api/articles' : '/api/features'
+          url = effectiveWorktreePath
+            ? `${apiBase}/${encodeURIComponent(feature.id)}/content?worktree=${encodeURIComponent(effectiveWorktreePath)}`
+            : `${apiBase}/${encodeURIComponent(feature.id)}/content`
+        }
         const res = await fetch(url)
+        if (!contentGuard.isLatest(ticket)) return
         if (res.ok) {
           const data = await res.json()
+          if (!contentGuard.isLatest(ticket)) return
           setContent(data.content)
+          setContentError(null)
+        } else {
+          const body = await res.json().catch(() => ({}))
+          if (!contentGuard.isLatest(ticket)) return
+          setContentError(contentLoadMessage(res.status, isRemote, body))
         }
       } catch (e) {
+        if (!contentGuard.isLatest(ticket)) return
         console.error('Failed to fetch content:', e)
+        setContentError('Could not load content (network error)')
       } finally {
-        setLoadingContent(false)
+        if (contentGuard.isLatest(ticket)) setLoadingContent(false)
       }
     }
     fetchContent()
-  }, [feature.id, effectiveWorktreePath])
+  }, [contentGuard, feature.id, feature.remoteReadOnly, feature.remoteHost, feature.remoteSlot, effectiveWorktreePath])
 
   // Handle escape key and click outside
   useEffect(() => {
@@ -547,7 +577,7 @@ export function CardDialog({
                 body: JSON.stringify({ path: feature.path }),
               })
             }}
-            title={readOnly ? 'Not available for private specs' : 'Open in VS Code'}
+            title={readOnly ? 'Not available for read-only specs' : 'Open in VS Code'}
             className="kb-icon"
             style={{ fontSize: 14, ...(readOnly ? { opacity: 0.4, cursor: 'not-allowed' } : {}) }}
           >
@@ -598,7 +628,7 @@ export function CardDialog({
             </div>
           )}
 
-          {readOnly && <ReadOnlyNote />}
+          {readOnly && <ReadOnlyNote feature={feature} />}
 
           {/* Editable Properties */}
           <div
@@ -687,6 +717,11 @@ export function CardDialog({
           >
             {loadingContent ? (
               <div style={{ color: 'var(--text-tertiary)' }}>Loading...</div>
+            ) : contentError ? (
+              <div role="alert" style={{ color: 'var(--text-tertiary)' }}>{contentError}</div>
+            ) : content && feature.remoteReadOnly ? (
+              // Remote text is untrusted: plain text only (no Markdown links or images that could beacon out).
+              <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0, font: 'inherit' }}>{content}</pre>
             ) : content ? (
               <div className="markdown-content">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>

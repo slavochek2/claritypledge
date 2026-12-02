@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Feature, FeatureType } from '../lib/types'
+import { isDraggableFeature } from '../lib/readOnly'
 import { CardDialog } from './CardDialog'
 import { PrivateTag } from './PrivateTag'
 import vscodeIcon from '../assets/vscode.svg'
@@ -43,7 +44,7 @@ export function Card({ feature, onFeatureUpdate }: CardProps) {
     id: feature.id,
     data: { status: feature.status },
     // P1507: private cards are read-only on this board (the API refuses writes too)
-    disabled: feature.private === true,
+    disabled: !isDraggableFeature(feature),
   })
 
   // dnd-kit's attributes also carry role and tabIndex, with the same values as the literals
@@ -136,7 +137,7 @@ export function Card({ feature, onFeatureUpdate }: CardProps) {
       </div>
 
       {/* Open button - only visible on hover, solid bg to cover text */}
-      {isHovered && (
+      {isHovered && feature.remoteReadOnly !== true && (
         <button
           onClick={(e) => {
             e.stopPropagation()

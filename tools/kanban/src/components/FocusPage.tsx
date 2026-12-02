@@ -3,6 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { CardDialog } from './CardDialog'
 import { Feature, FeatureType, Status } from '../lib/types'
+import { isDraggableFeature } from '../lib/readOnly'
 import type { FocusDropIndicator } from '../App'
 
 const TYPE_PREFIX: Record<FeatureType, string> = {
@@ -120,6 +121,8 @@ function FocusRow({ feature, onFeatureUpdate }: FocusRowProps) {
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: feature.id,
+    // Private and remote (cloud devbox) rows are read-only: no drag, and the drop handler refuses them too.
+    disabled: !isDraggableFeature(feature),
   })
 
   // dnd-kit's attributes also carry role and tabIndex, with the same values as the literals

@@ -1,8 +1,8 @@
 import express from 'express'
 import cors from 'cors'
-import { readdir, readFile, rename, mkdir } from 'fs/promises'
-import { writeFileSync, readFileSync, realpathSync } from 'fs'
-import { join, basename, extname, sep, resolve } from 'path'
+import { readdir, rename, mkdir } from 'fs/promises'
+import { writeFileSync, readFileSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, ftruncateSync, constants as fsConstants } from 'fs'
+import { join, basename, extname, sep, resolve, dirname } from 'path'
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter'
 import { execFile, execSync, spawnSync } from 'child_process'
 import type { Feature, Status, FeatureType, Size, Article, ArticleStatus, Opportunity, OpportunityStage, OpportunityType } from '../src/lib/types'
@@ -11,6 +11,7 @@ import { KANBAN_CONFIG } from '../config'
 import { inboxEnabled, registerInboxRoutes } from './inbox'
 import { dayEnabled, registerDayRoutes } from './day'
 import { registerMixpanelBoardRoutes } from './mixpanelBoards'
+import { isRemoteWorktreeId, registerRemoteWorktreeRoutes } from './remoteWorktrees'
 
 const app = express()
 // CORS is an ORIGIN ALLOWLIST, not a wildcard. Restored here after being lost:
@@ -85,6 +86,221 @@ function getFeaturesDir(worktreePath?: string): string {
     return join(worktreePath, FEATURES_DIR_NAME)
   }
   return DEFAULT_FEATURES_DIR
+}
+
+// P1756: Validate ?worktree= against allowlisted local checkouts from getWorktrees()
+// and enforce realpath containment of roots and regular files (with or without ?worktree=).
+// Test seam only (never reachable from env or HTTP): fixture directories that are not real git
+// worktrees but must be accepted by ?worktree=. Matched by realpath prefix.
+let testWorktreeBases: string[] = []
+export function allowWorktreeBasesForTests(bases: string[]): void {
+  testWorktreeBases = bases
+}
+
+function resolveAllowedLocalWorktree(
+  worktreeParam?: string
+): { ok: true; root: string; worktreePath?: string } | { ok: false; status: number; error: string } {
+  if (!worktreeParam) {
+    try {
+      return { ok: true, root: realpathSync(DEFAULT_PROJECT_ROOT), worktreePath: undefined }
+    } catch {
+      return { ok: true, root: resolve(DEFAULT_PROJECT_ROOT), worktreePath: undefined }
+    }
+  }
+  if (isRemoteWorktreeId(worktreeParam)) {
+    return { ok: false, status: 403, error: 'Remote worktrees are read-only; use /api/remote-features' }
+  }
+  const resolvedParam = resolve(worktreeParam)
+  let realParam: string | null = null
+  try {
+    realParam = realpathSync(worktreeParam)
+  } catch {
+    realParam = null
+  }
+  for (const base of testWorktreeBases) {
+    // Existing fixture dirs match by realpath; a deliberately nonexistent one matches lexically.
+    const candidate = realParam ?? resolvedParam
+    let realBase: string
+    try {
+      realBase = realpathSync(base)
+    } catch {
+      realBase = resolve(base)
+    }
+    if (candidate.startsWith(realBase + sep) || (!realParam && candidate.startsWith(resolve(base) + sep))) {
+      return { ok: true, root: candidate, worktreePath: worktreeParam }
+    }
+  }
+  const worktrees = getWorktrees()
+  for (const wt of worktrees) {
+    const rawMatch = resolve(wt.path) === resolvedParam
+    let realWt: string | null = null
+    try {
+      realWt = realpathSync(wt.path)
+    } catch {
+      realWt = null
+    }
+    if (rawMatch || (realParam && realWt && realParam === realWt)) {
+      return { ok: true, root: realWt ?? resolve(wt.path), worktreePath: wt.path }
+    }
+  }
+  return { ok: false, status: 403, error: 'Worktree not allowed' }
+}
+
+function isContainedRegularFile(rootDir: string, subDir: string, candidateFile: string): boolean {
+  try {
+    const realRoot = realpathSync(rootDir)
+    const realSub = realpathSync(subDir)
+    if (realSub !== realRoot && !realSub.startsWith(realRoot + sep)) return false
+    const st = lstatSync(candidateFile)
+    if (st.isSymbolicLink() || !st.isFile()) return false
+    const realFile = realpathSync(candidateFile)
+    return realFile.startsWith(realSub + sep)
+  } catch {
+    return false
+  }
+}
+
+// A scan root (features/, .private/features/, ...) must itself resolve inside its checkout. A scan
+// root that is a symlink pointing out would otherwise make every file under it look "contained".
+function scanRootContained(scanRoot: string, checkoutRoot: string): boolean {
+  try {
+    const r = realpathSync(scanRoot)
+    const c = realpathSync(checkoutRoot)
+    return r === c || r.startsWith(c + sep)
+  } catch {
+    return false
+  }
+}
+
+// A private spec comes from the private archive (<main>/.private/features) or from the features/ dir of a live
+// worktree. Serving one requires a regular, non-symlink file whose real path is inside one of exactly those
+// subtrees, not merely somewhere inside a checkout.
+function privateFeatureRoots(): string[] {
+  const roots = [join(DEFAULT_PROJECT_ROOT, '.private', 'features')]
+  for (const w of getWorktrees()) roots.push(join(w.path, FEATURES_DIR_NAME))
+  const out: string[] = []
+  for (const r of roots) {
+    try {
+      out.push(realpathSync(r))
+    } catch {
+      /* absent */
+    }
+  }
+  return out
+}
+
+function isContainedPrivateFile(file: string): boolean {
+  try {
+    const st = lstatSync(file)
+    if (st.isSymbolicLink() || !st.isFile()) return false
+    const real = realpathSync(file)
+    return privateFeatureRoots().some((r) => real.startsWith(r + sep))
+  } catch {
+    return false
+  }
+}
+
+function readPrivateFile(file: string): string {
+  if (!isContainedPrivateFile(file)) throw new Error('path not allowed')
+  const real = realpathSync(file)
+  const fd = openSync(real, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK)
+  try {
+    const st = fstatSync(fd)
+    const again = lstatSync(real)
+    if (!st.isFile() || again.isSymbolicLink() || again.ino !== st.ino || again.dev !== st.dev) {
+      throw new Error('path changed during access')
+    }
+    return readFileSync(fd, 'utf-8')
+  } finally {
+    closeSync(fd)
+  }
+}
+
+// A move target dir (features/done, features/archive, or features/ itself) must not be a symlink and
+// must resolve inside the checkout. A target that does not exist yet is fine (it is created inside).
+function isContainedMoveDir(checkoutRoot: string, dir: string): boolean {
+  try {
+    let st
+    try {
+      st = lstatSync(dir)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return true
+      return false
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) return false
+    const rr = realpathSync(checkoutRoot)
+    const rd = realpathSync(dir)
+    return rd === rr || rd.startsWith(rr + sep)
+  } catch {
+    return false
+  }
+}
+
+// Final fs operations go through the validated REAL path, opened O_NOFOLLOW, with the opened fd's identity
+// compared to an lstat of that path, so a file swapped for a symlink (or another file) between the
+// validation and the use is refused. Node has no openat: a swapped ANCESTOR directory is narrowed by the
+// realpath step but not eliminated.
+export const containedIo = {
+  // test seam: runs between validation and open
+  afterValidate: null as (() => void) | null,
+  isPrivateFile: (file: string): boolean => isContainedPrivateFile(file),
+
+  _open(rootDir: string, subDir: string, file: string, flags: number): { fd: number; real: string } {
+    if (!isContainedRegularFile(rootDir, subDir, file)) throw new Error('path not allowed')
+    const real = realpathSync(file)
+    containedIo.afterValidate?.()
+    const fd = openSync(real, flags | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK)
+    try {
+      const st = fstatSync(fd)
+      const again = lstatSync(real)
+      if (!st.isFile() || again.isSymbolicLink() || again.ino !== st.ino || again.dev !== st.dev) {
+        throw new Error('path changed during access')
+      }
+      // The real path must still be inside the validated sub directory.
+      const realSub = realpathSync(subDir)
+      if (!realpathSync(real).startsWith(realSub + sep)) throw new Error('path not allowed')
+    } catch (e) {
+      closeSync(fd)
+      throw e
+    }
+    return { fd, real }
+  },
+
+  read(rootDir: string, subDir: string, file: string): string {
+    const { fd } = containedIo._open(rootDir, subDir, file, fsConstants.O_RDONLY)
+    try {
+      return readFileSync(fd, 'utf-8')
+    } finally {
+      closeSync(fd)
+    }
+  },
+
+  write(rootDir: string, subDir: string, file: string, data: string): void {
+    // No O_CREAT: only an existing, validated file can be written. Truncate only after the checks passed.
+    const { fd } = containedIo._open(rootDir, subDir, file, fsConstants.O_WRONLY)
+    try {
+      ftruncateSync(fd, 0)
+      writeFileSync(fd, data)
+    } finally {
+      closeSync(fd)
+    }
+  },
+
+  // Rename the resolved real source to a destination inside the resolved real destination directory.
+  async move(rootDir: string, subDir: string, oldPath: string, newPath: string): Promise<string> {
+    if (!isContainedRegularFile(rootDir, subDir, oldPath)) throw new Error('path not allowed')
+    const realOld = realpathSync(oldPath)
+    const destDir = dirname(newPath)
+    const lst = lstatSync(destDir)
+    if (lst.isSymbolicLink() || !lst.isDirectory()) throw new Error('destination not allowed')
+    const realDest = realpathSync(destDir)
+    const rr = realpathSync(rootDir)
+    if (!(realDest === rr || realDest.startsWith(rr + sep))) throw new Error('destination not allowed')
+    containedIo.afterValidate?.()
+    const realNew = join(realDest, basename(newPath))
+    await rename(realOld, realNew)
+    return realNew
+  },
 }
 
 // Get list of git worktrees
@@ -281,8 +497,9 @@ async function parseFeatureFile(filePath: string, isPrivate = false): Promise<Fe
 }
 
 // Recursively collect feature spec files under a directory (shared scanner rules).
-async function collectFeatureFiles(rootDir: string): Promise<string[]> {
+async function collectFeatureFiles(rootDir: string, checkoutRoot: string): Promise<string[]> {
   const files: string[] = []
+  if (!scanRootContained(rootDir, checkoutRoot)) return files
   async function scanDir(dir: string) {
     try {
       const entries = await readdir(dir, { withFileTypes: true })
@@ -291,7 +508,9 @@ async function collectFeatureFiles(rootDir: string): Promise<string[]> {
         if (entry.isDirectory()) {
           // Skip folders using shared scanner-rules logic (P147: prevents drift like P137)
           if (!shouldSkipFolder(entry.name)) await scanDir(fullPath)
-        } else if (isFeatureFile(entry.name)) {
+        } else if (entry.isFile() && !entry.isSymbolicLink() && isFeatureFile(entry.name)) {
+          // Dirent reports a symlink as neither file nor directory, so a symlinked spec or a
+          // symlinked subdirectory never reaches here: every file pushed is a real file under rootDir.
           files.push(fullPath)
         }
       }
@@ -343,7 +562,7 @@ async function getPrivateFeatures(publicFeatures: Feature[]): Promise<Feature[]>
   // done/ is finished by definition. The file itself is left untouched.
   const archiveRoot = join(DEFAULT_PROJECT_ROOT, '.private', 'features')
   const doneRoot = join(archiveRoot, 'done') + sep
-  for (const file of await collectFeatureFiles(archiveRoot)) {
+  for (const file of await collectFeatureFiles(archiveRoot, DEFAULT_PROJECT_ROOT)) {
     const f = await parseFeatureFile(file, true)
     if (!f) continue
     if (file.startsWith(doneRoot)) f.status = 'all-done'
@@ -354,7 +573,7 @@ async function getPrivateFeatures(publicFeatures: Feature[]): Promise<Feature[]>
   if (!WORKTREES_DISABLED) {
     for (const wt of getWorktrees()) {
       if (wt.path === DEFAULT_PROJECT_ROOT) continue
-      for (const file of await collectFeatureFiles(getFeaturesDir(wt.path))) {
+      for (const file of await collectFeatureFiles(getFeaturesDir(wt.path), wt.path)) {
         try {
           const { data } = parseFrontmatter(readFileSync(file, 'utf-8'))
           if (String(data.disclosure ?? '').trim().toLowerCase() !== 'embargo') continue
@@ -383,7 +602,7 @@ async function getPrivateFeatures(publicFeatures: Feature[]): Promise<Feature[]>
 
 async function getFeatures(worktreePath?: string): Promise<Feature[]> {
   const features: Feature[] = []
-  for (const file of await collectFeatureFiles(getFeaturesDir(worktreePath))) {
+  for (const file of await collectFeatureFiles(getFeaturesDir(worktreePath), worktreePath || DEFAULT_PROJECT_ROOT)) {
     const feature = await parseFeatureFile(file)
     if (feature) features.push(feature)
   }
@@ -431,9 +650,13 @@ async function getArticles(worktreePath?: string): Promise<Article[]> {
   try {
     const entries = await readdir(articlesDir, { withFileTypes: true })
     for (const entry of entries) {
-      if (entry.isFile() && entry.name.endsWith('.md') && /\ba\d+/.test(entry.name)) {
-        const article = await parseArticleFile(join(articlesDir, entry.name))
-        if (article) articles.push(article)
+      if (entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.md') && /\ba\d+/.test(entry.name)) {
+        const fullPath = join(articlesDir, entry.name)
+        const rootDir = worktreePath || DEFAULT_PROJECT_ROOT
+        if (isContainedRegularFile(rootDir, articlesDir, fullPath)) {
+          const article = await parseArticleFile(fullPath)
+          if (article) articles.push(article)
+        }
       }
     }
   } catch {
@@ -456,7 +679,9 @@ async function getCachedArticles(worktreePath?: string): Promise<Article[]> {
 app.get('/api/articles', async (req, res) => {
   if (HIDDEN_PAGES.has('content')) return res.status(404).json({ error: 'Content page is hidden' })
   try {
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
     if (req.query.refresh === 'true') {
       articlesCacheByWorktree.delete(worktreePath || DEFAULT_PROJECT_ROOT)
     }
@@ -474,7 +699,9 @@ app.patch('/api/articles/:id', async (req, res) => {
   try {
     const { id } = req.params
     const { status, rank } = req.body
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
 
     if (status !== undefined && !VALID_ARTICLE_STATUS.includes(status)) {
       return res.status(400).json({ error: 'Invalid article status value' })
@@ -486,8 +713,10 @@ app.patch('/api/articles/:id', async (req, res) => {
     const articles = await getArticles(worktreePath)
     const article = articles.find((a) => a.id === id)
     if (!article) return res.status(404).json({ error: 'Article not found' })
-
-    const content = await readFile(article.path, 'utf-8')
+    if (!isContainedRegularFile(wtCheck.root, getArticlesDir(worktreePath), article.path)) {
+      return res.status(403).json({ error: 'Path not allowed' })
+    }
+    const content = containedIo.read(wtCheck.root, getArticlesDir(worktreePath), article.path)
     const { data, content: body } = parseFrontmatter(content)
 
     if (status !== undefined) data.status = status
@@ -496,7 +725,7 @@ app.patch('/api/articles/:id', async (req, res) => {
       data.published_at = new Date().toISOString().split('T')[0]
     }
 
-    writeFileSync(article.path, stringifyFrontmatter(body, data))
+    containedIo.write(wtCheck.root, getArticlesDir(worktreePath), article.path, stringifyFrontmatter(body, data))
 
     // Invalidate cache
     articlesCacheByWorktree.delete(worktreePath || DEFAULT_PROJECT_ROOT)
@@ -573,9 +802,13 @@ async function getOpportunities(worktreePath?: string): Promise<Opportunity[]> {
   try {
     const entries = await readdir(opportunitiesDir, { withFileTypes: true })
     for (const entry of entries) {
-      if (entry.isFile() && entry.name.endsWith('.md')) {
-        const opp = await parseOpportunityFile(join(opportunitiesDir, entry.name))
-        if (opp) opportunities.push(opp)
+      if (entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.md')) {
+        const fullPath = join(opportunitiesDir, entry.name)
+        const rootDir = worktreePath || DEFAULT_PROJECT_ROOT
+        if (isContainedRegularFile(rootDir, opportunitiesDir, fullPath)) {
+          const opp = await parseOpportunityFile(fullPath)
+          if (opp) opportunities.push(opp)
+        }
       }
     }
   } catch {
@@ -597,7 +830,9 @@ async function getCachedOpportunities(worktreePath?: string): Promise<Opportunit
 // GET /api/opportunities — list all CRM opportunities
 app.get('/api/opportunities', async (req, res) => {
   try {
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
     if (req.query.refresh === 'true') {
       opportunitiesCacheByWorktree.delete(worktreePath || DEFAULT_PROJECT_ROOT)
     }
@@ -614,7 +849,9 @@ app.patch('/api/opportunities/:id', async (req, res) => {
   try {
     const { id } = req.params
     const { stage } = req.body
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
 
     if (stage !== undefined && !VALID_OPPORTUNITY_STAGE.includes(stage)) {
       return res.status(400).json({ error: 'Invalid stage value' })
@@ -626,12 +863,15 @@ app.patch('/api/opportunities/:id', async (req, res) => {
     const opp = opportunities.find((o) => o.id === id)
     if (!opp) return res.status(404).json({ error: 'Opportunity not found' })
 
-    const content = await readFile(opp.path, 'utf-8')
+    if (!isContainedRegularFile(wtCheck.root, getOpportunitiesDir(worktreePath), opp.path)) {
+      return res.status(403).json({ error: 'Path not allowed' })
+    }
+    const content = containedIo.read(wtCheck.root, getOpportunitiesDir(worktreePath), opp.path)
     const { data, content: body } = parseFrontmatter(content)
 
     if (stage !== undefined) data.stage = stage
 
-    writeFileSync(opp.path, stringifyFrontmatter(body, data))
+    containedIo.write(wtCheck.root, getOpportunitiesDir(worktreePath), opp.path, stringifyFrontmatter(body, data))
 
     // Invalidate cache so the next GET rescans disk and reflects all field
     // changes (not just stage) — mirrors the article PATCH endpoint.
@@ -649,7 +889,9 @@ app.patch('/api/opportunities/:id', async (req, res) => {
 app.get('/api/opportunities/:id/content', async (req, res) => {
   try {
     const { id } = req.params
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
     const opportunities = await getOpportunities(worktreePath)
     const opp = opportunities.find((o) => o.id === id)
 
@@ -657,7 +899,10 @@ app.get('/api/opportunities/:id/content', async (req, res) => {
       return res.status(404).json({ error: 'Opportunity not found' })
     }
 
-    const rawContent = await readFile(opp.path, 'utf-8')
+    if (!isContainedRegularFile(wtCheck.root, getOpportunitiesDir(worktreePath), opp.path)) {
+      return res.status(403).json({ error: 'Path not allowed' })
+    }
+    const rawContent = containedIo.read(wtCheck.root, getOpportunitiesDir(worktreePath), opp.path)
     const { data: frontmatter, content } = parseFrontmatter(rawContent)
     res.json({ frontmatter, content })
   } catch (error) {
@@ -700,7 +945,9 @@ app.get('/api/config', (_req, res) => {
 // Query param: ?refresh=true - clear cache before fetching
 app.get('/api/features', async (req, res) => {
   try {
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
     const refresh = req.query.refresh === 'true'
 
     // Clear cache if refresh requested
@@ -736,7 +983,9 @@ app.patch('/api/features/:id', async (req, res) => {
       delivery_stage,
       lock,
     } = req.body
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
 
     // Validate enum fields
     if (status && !VALID_STATUS.includes(status)) {
@@ -775,8 +1024,24 @@ app.patch('/api/features/:id', async (req, res) => {
       })
     }
 
+    if (!isContainedRegularFile(wtCheck.root, getFeaturesDir(worktreePath), feature.path)) {
+      return res.status(403).json({ error: 'Path not allowed' })
+    }
+    // Destination containment, before anything is written (frontmatter or move).
+    {
+      const fDir = getFeaturesDir(worktreePath)
+      const inDone = feature.path.includes('/done/')
+      const inArchive = feature.path.includes('/archive/')
+      let destDir: string | null = null
+      if (status === 'done' && !inDone) destDir = join(fDir, 'done')
+      else if (status === 'rejected' && !inArchive) destDir = join(fDir, 'archive')
+      else if (status && status !== 'done' && status !== 'rejected' && (inDone || inArchive)) destDir = fDir
+      if (destDir && !isContainedMoveDir(wtCheck.root, destDir)) {
+        return res.status(403).json({ error: 'Move destination not allowed' })
+      }
+    }
     // Read current file
-    const content = await readFile(feature.path, 'utf-8')
+    const content = containedIo.read(wtCheck.root, getFeaturesDir(worktreePath), feature.path)
     const { data, content: body } = parseFrontmatter(content)
 
     const oldStatus = data.status
@@ -841,7 +1106,7 @@ app.patch('/api/features/:id', async (req, res) => {
 
     // Write to file
     const newContent = stringifyFrontmatter(body, data)
-    writeFileSync(feature.path, newContent)
+    containedIo.write(wtCheck.root, getFeaturesDir(worktreePath), feature.path, newContent)
 
     // Invalidate content cache for this file
     contentCache.delete(feature.path)
@@ -884,9 +1149,10 @@ app.patch('/api/features/:id', async (req, res) => {
     // Without git staging, HEAD retains both old and new paths; any git
     // checkout/pull restores the old copy, making the card appear to revert.
     const moveAndStage = async (oldPath: string, newPath: string) => {
-      await rename(oldPath, newPath)
+      // Rename the resolved real paths (validated source, validated destination dir), then stage that.
+      const movedTo = await containedIo.move(wtCheck.root, getFeaturesDir(worktreePath), oldPath, newPath)
       // Best-effort: if git staging fails the file move still succeeded
-      spawnSync('git', ['add', '--', newPath], { cwd: DEFAULT_PROJECT_ROOT, stdio: 'ignore' })
+      spawnSync('git', ['add', '--', movedTo], { cwd: DEFAULT_PROJECT_ROOT, stdio: 'ignore' })
       spawnSync('git', ['rm', '--cached', '--', oldPath], { cwd: DEFAULT_PROJECT_ROOT, stdio: 'ignore' })
     }
 
@@ -938,7 +1204,9 @@ app.patch('/api/features/:id', async (req, res) => {
 app.get('/api/features/:id/content', async (req, res) => {
   try {
     const { id } = req.params
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
     const features = await getCachedFeatures(worktreePath)
     const feature = features.find((f) => f.id === id)
 
@@ -946,14 +1214,23 @@ app.get('/api/features/:id/content', async (req, res) => {
       return res.status(404).json({ error: 'Feature not found' })
     }
 
-    // Check content cache first
+    // Containment first, on every request: the file may have been swapped for a symlink since it
+    // was cached, and a cache hit must not skip the check.
+    const contained = feature.private
+      ? isContainedPrivateFile(feature.path)
+      : isContainedRegularFile(wtCheck.root, getFeaturesDir(worktreePath), feature.path)
+    if (!contained) {
+      return res.status(403).json({ error: 'Path not allowed' })
+    }
     const cached = contentCache.get(feature.path)
     if (cached) {
       return res.json(cached)
     }
 
     // Parse and cache
-    const rawContent = await readFile(feature.path, 'utf-8')
+    const rawContent = feature.private
+      ? readPrivateFile(feature.path)
+      : containedIo.read(wtCheck.root, getFeaturesDir(worktreePath), feature.path)
     const { data: frontmatter, content } = parseFrontmatter(rawContent)
     const result = { frontmatter, content }
     contentCache.set(feature.path, result)
@@ -968,7 +1245,9 @@ app.get('/api/articles/:id/content', async (req, res) => {
   if (HIDDEN_PAGES.has('content')) return res.status(404).json({ error: 'Content page is hidden' })
   try {
     const { id } = req.params
-    const worktreePath = req.query.worktree as string | undefined
+    const wtCheck = resolveAllowedLocalWorktree(req.query.worktree as string | undefined)
+    if (!wtCheck.ok) return res.status(wtCheck.status).json({ error: wtCheck.error })
+    const worktreePath = wtCheck.worktreePath
     const articles = await getArticles(worktreePath)
     const article = articles.find((a) => a.id === id)
 
@@ -976,10 +1255,13 @@ app.get('/api/articles/:id/content', async (req, res) => {
       return res.status(404).json({ error: 'Article not found' })
     }
 
+    if (!isContainedRegularFile(wtCheck.root, getArticlesDir(worktreePath), article.path)) {
+      return res.status(403).json({ error: 'Path not allowed' })
+    }
     const cached = contentCache.get(article.path)
     if (cached) return res.json(cached)
 
-    const rawContent = await readFile(article.path, 'utf-8')
+    const rawContent = containedIo.read(wtCheck.root, getArticlesDir(worktreePath), article.path)
     const { data: frontmatter, content } = parseFrontmatter(rawContent)
     const result = { frontmatter, content }
     contentCache.set(article.path, result)
@@ -1096,6 +1378,8 @@ registerInboxRoutes(app, DEFAULT_PROJECT_ROOT, (target, res) => openInVSCode(['-
 registerDayRoutes(app)
 // P1669: the Analytics tab's public Mixpanel boards, links read from .env.local per request.
 registerMixpanelBoardRoutes(app)
+// P1756: opt-in read-only remote worktrees (e.g. cp-devbox) via forced-command SSH.
+registerRemoteWorktreeRoutes(app)
 
 // GET /api/weekly - read weekly commitment from ~/.claude_weekly_last_run
 app.get('/api/weekly', (_req, res) => {

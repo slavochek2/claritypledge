@@ -1,5 +1,5 @@
 import { describe, it, beforeAll, beforeEach, afterEach, afterAll, expect } from 'vitest';
-import { app } from '../api';
+import { app, allowWorktreeBasesForTests } from '../api';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { mkdir, writeFile, rm, readFile } from 'fs/promises';
@@ -31,6 +31,7 @@ let server: ReturnType<typeof createServer>;
 let API_BASE_URL: string;
 
 beforeAll(async () => {
+  allowWorktreeBasesForTests([join(tmpdir(), 'kanban-test-fixtures'), join(tmpdir(), 'kanban-opp-test-fixtures')]);
   server = app.listen(0);
   const port = (server.address() as AddressInfo).port;
   API_BASE_URL = `http://localhost:${port}`;
@@ -156,7 +157,9 @@ describe('P962: GET /api/opportunities — basic scanning', () => {
 
   it('returns an empty array when the scan dir does not exist (no error)', async () => {
     // Point at a path that has no .private/crm/opportunities dir
-    const nonexistentRoot = join(tmpdir(), `kanban-opp-nodir-${Date.now()}`);
+    // P1759: the root must be an allowlisted checkout; it exists but has no .private/ dir.
+    const nonexistentRoot = join(TEST_FIXTURES_BASE, `nodir-${Date.now()}`);
+    await mkdir(nonexistentRoot, { recursive: true });
 
     const { status, data } = await fetchOpportunities(nonexistentRoot, true);
 

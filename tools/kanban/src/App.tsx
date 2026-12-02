@@ -19,6 +19,9 @@ import { PipelinePage } from './components/PipelinePage'
 import { DayPage } from './components/day/DayPage'
 import { Feature, FeatureType, Status } from './lib/types'
 import { resolveStoredPage } from './lib/pages'
+import { pollRemoteHostsOnce, startRemotePolling } from './lib/remotePolling'
+import { isDraggableFeature } from './lib/readOnly'
+import { keepSelectionOnRefresh, localScopeWorktree, createLatestGuard, isRemoteWorktreeId, featuresErrorScope } from './lib/remoteSelection'
 import {
   STORAGE_KEYS,
   setStorageApiPort,
@@ -134,6 +137,10 @@ export default function App() {
   const [features, setFeatures] = useState<Feature[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Remote (cloud devbox) board failure: shown inline above the board, with its own manual Retry.
+  const [remoteError, setRemoteError] = useState<string | null>(null)
+  // Board-local loading for remote selections: the global `loading` early-returns and would unmount the selector and nav.
+  const [boardLoading, setBoardLoading] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null)
   const [focusDropIndicator, setFocusDropIndicator] = useState<FocusDropIndicator | null>(null)
@@ -143,6 +150,13 @@ export default function App() {
   // taking it as a dep (a changing fetchWorktrees identity would re-fire effect 3).
   const selectedWorktreeRef = useRef<string | null>(null)
   useEffect(() => { selectedWorktreeRef.current = selectedWorktree }, [selectedWorktree])
+  const [remoteHosts, setRemoteHosts] = useState<Array<{
+    host: string
+    status: 'online' | 'offline' | 'busy'
+    error?: string
+    worktrees: Array<{ id: string; host: string; slot: string; branch: string; label: string; readOnly: true; truncated?: boolean }>
+  }>>([])
+  const isRemoteSelected = isRemoteWorktreeId(selectedWorktree)
 
   // Require 5px movement before drag starts - allows clicks to work
   const sensors = useSensors(
@@ -183,22 +197,50 @@ export default function App() {
     return path
   }, [selectedWorktree, config?.disableWorktrees])
 
+  // Latest-request-wins: a slow response for a previous selection must not overwrite the board.
+  const featuresGuard = useRef(createLatestGuard()).current
   const fetchFeatures = useCallback(async (refresh = false) => {
+    const ticket = featuresGuard.begin()
     try {
-      const url = buildUrl('/api/features')
+      const url = isRemoteSelected && selectedWorktree
+        ? `/api/remote-features?worktree=${encodeURIComponent(selectedWorktree)}`
+        : buildUrl('/api/features')
       const separator = url.includes('?') ? '&' : '?'
       const finalUrl = refresh ? `${url}${separator}refresh=true` : url
       const res = await fetch(finalUrl)
-      if (!res.ok) throw new Error('Failed to fetch features')
+      if (!res.ok) {
+        // Surface the server's reason (busy vs offline vs missing) for remote boards.
+        let reason = 'Failed to fetch features'
+        if (isRemoteSelected) {
+          try {
+            const body = await res.json()
+            if (body && typeof body.error === 'string' && body.error) reason = body.error
+          } catch { /* keep the generic reason */ }
+        }
+        throw new Error(reason)
+      }
       const data = await res.json()
+      if (!featuresGuard.isLatest(ticket)) return
       setFeatures(data)
       setError(null)
+      setRemoteError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unknown error')
+      if (!featuresGuard.isLatest(ticket)) return
+      const message = e instanceof Error ? e.message : 'Unknown error'
+      if (featuresErrorScope(isRemoteSelected) === 'inline') {
+        // A remote host being down must not replace the app (selector, nav) with an error page.
+        setFeatures([])
+        setRemoteError(message)
+      } else {
+        setError(message)
+      }
     } finally {
-      setLoading(false)
+      if (featuresGuard.isLatest(ticket)) {
+        setLoading(false)
+        setBoardLoading(false)
+      }
     }
-  }, [buildUrl])
+  }, [buildUrl, isRemoteSelected, selectedWorktree, featuresGuard])
 
   // P1317: inbox cards. Always read from the main checkout by the server, so no
   // worktree param. Kept in React state only — never persisted (private titles).
@@ -230,8 +272,8 @@ export default function App() {
       const data: Worktree[] = await res.json()
       setWorktrees(data)
       const selected = selectedWorktreeRef.current
-      const stillExists =
-        mode === 'refresh' && !!selected && data.some((wt) => wt.path === selected)
+      // A remote selection (devbox:w1) is never in this local list, so it must not count as "gone".
+      const stillExists = keepSelectionOnRefresh(mode, selected, data.map((wt) => wt.path))
       if (stillExists) return
       const current = data.find((wt) => wt.isCurrent)
       if (current) {
@@ -241,6 +283,17 @@ export default function App() {
     } catch {
       // Ignore - worktree selection will just be disabled
     }
+  }, [])
+
+  // P1756: opt-in remote worktrees (separate endpoint, never blocks local /api/worktrees).
+  // Metered-services Rule 3: zero requests while document.visibilityState === 'hidden'.
+  const fetchRemoteWorktrees = useCallback(async (refresh = false) => {
+    const hosts = await pollRemoteHostsOnce<(typeof remoteHosts)[number]>(
+      typeof document !== 'undefined' ? document : undefined,
+      fetch,
+      refresh
+    )
+    if (hosts) setRemoteHosts(hosts)
   }, [])
 
   // 1. Fetch /api/config on mount. This gates all other effects.
@@ -310,6 +363,15 @@ export default function App() {
     fetchWorktrees('mount')
   }, [config, fetchWorktrees])
 
+  // 3b. Fetch remote worktrees (Rule 3: paused while tab is hidden)
+  useEffect(() => {
+    if (!config || config.disableWorktrees) return
+    const stop = startRemotePolling({ doc: document, poll: () => void fetchRemoteWorktrees(false) })
+    return () => {
+      stop()
+    }
+  }, [config, fetchRemoteWorktrees])
+
   // 4. Fetch features once config is loaded AND hydration committed. Gating on
   // `hydrated` prevents a stale-closure double-fetch: the captured buildUrl would
   // see `selectedWorktree=null` if this effect fired in the same commit as the
@@ -328,7 +390,16 @@ export default function App() {
   const changeWorktree = (path: string) => {
     setSelectedWorktree(path)
     writePref(STORAGE_KEYS.worktree, path)
-    setLoading(true)
+    if (isRemoteWorktreeId(path)) {
+      // Never leave the previous worktree's cards interactive while the new selection loads.
+      setFeatures([])
+      setRemoteError(null)
+      setBoardLoading(true)
+    } else {
+      setBoardLoading(false)
+      setRemoteError(null)
+      setLoading(true)
+    }
   }
 
   const changeViewMode = (mode: ViewMode) => {
@@ -350,6 +421,22 @@ export default function App() {
     setCurrentPage(page)
     writePref(STORAGE_KEYS.page, page)
   }
+
+  // Remote selection is a Board/Focus concept only. On any other page the selection is reset to the local
+  // current worktree, so the select, the banners and Refresh all describe the same (local) scope.
+  const remoteScopePage = currentPage === 'board' || currentPage === 'focus'
+  const localFallbackWorktree = worktrees.find((w) => w.isCurrent)?.path ?? worktrees[0]?.path
+  useEffect(() => {
+    if (isRemoteSelected && !remoteScopePage && localFallbackWorktree) {
+      // No global full-screen loading here (it would unmount the whole app); the local fetch effect refills the board.
+      setSelectedWorktree(localFallbackWorktree)
+      writePref(STORAGE_KEYS.worktree, localFallbackWorktree)
+      setFeatures([])
+      setRemoteError(null)
+      setBoardLoading(false)
+    }
+     
+  }, [isRemoteSelected, remoteScopePage, localFallbackWorktree])
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -437,6 +524,8 @@ export default function App() {
     const overId = over.id as string
     const feature = features.find((f) => f.id === featureId)
     if (!feature) return
+    // Read-only (remote or private) cards never move, whatever the sensor did.
+    if (!isDraggableFeature(feature) || isRemoteSelected) return
 
     // Focus page: flat list reorder
     if (currentPage === 'focus') {
@@ -719,11 +808,18 @@ export default function App() {
 
             {/* Refresh button */}
             <button
-              onClick={() => {
-                setLoading(true)
-                fetchFeatures(true)
-                if (config.inboxEnabled) fetchInbox()
-                if (!config.disableWorktrees) fetchWorktrees('refresh')
+              onClick={async () => {
+                if (isRemoteSelected) setBoardLoading(true)
+                else setLoading(true)
+                // Sequenced: the features request carries refresh=true and must reach the host first;
+                // a parallel remote-worktrees refresh would consume the per-host throttle window.
+                await fetchFeatures(true)
+                // The local inbox is not part of a remote board.
+                if (config.inboxEnabled && !isRemoteSelected) fetchInbox()
+                if (!config.disableWorktrees) {
+                  fetchWorktrees('refresh')
+                  fetchRemoteWorktrees(true)
+                }
               }}
               title="Refresh"
               className="kb-icon"
@@ -734,7 +830,7 @@ export default function App() {
           </div>
 
           {/* Worktree selector — hidden when worktrees are disabled by config */}
-          {!config.disableWorktrees && worktrees.length > 1 && (
+          {!config.disableWorktrees && (worktrees.length > 1 || isRemoteSelected || remoteHosts.some((h) => h.worktrees.length > 0)) && (
             <select
               value={selectedWorktree || ''}
               onChange={(e) => changeWorktree(e.target.value)}
@@ -751,10 +847,78 @@ export default function App() {
                   </option>
                 )
               })}
+              {remoteScopePage && (isRemoteSelected || remoteHosts.some((h) => h.worktrees.length > 0)) && (
+                <optgroup label="Remote (read-only)">
+                  {remoteHosts.flatMap((h) =>
+                    h.worktrees.map((rwt) => (
+                      <option key={rwt.id} value={rwt.id}>
+                        {rwt.label}
+                      </option>
+                    ))
+                  )}
+                  {/* Keep the current remote selection as an option when its host is offline or has no slots,
+                      so the select always has a value and the user can switch back to local. */}
+                  {isRemoteSelected && selectedWorktree &&
+                    !remoteHosts.some((h) => h.worktrees.some((r) => r.id === selectedWorktree)) && (
+                      <option key={selectedWorktree} value={selectedWorktree}>
+                        {selectedWorktree} (unavailable)
+                      </option>
+                    )}
+                </optgroup>
+              )}
             </select>
           )}
+          {remoteHosts.filter((h) => h.status === 'offline').map((h) => (
+            <span
+              key={h.host}
+              title={h.error || 'Remote host offline'}
+              style={{
+                fontSize: 'var(--font-size-12)',
+                padding: '2px 8px',
+                borderRadius: 99,
+                background: 'var(--bg-hover)',
+                color: 'var(--text-secondary)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              [{h.host}] offline
+            </span>
+          ))}
         </div>
       </div>
+
+      {isRemoteSelected && remoteScopePage && remoteError && (
+        <div
+          role="alert"
+          style={{
+            padding: '8px var(--spacing-16)',
+            background: 'var(--bg-hover)',
+            color: 'var(--text-secondary)',
+            fontSize: 'var(--font-size-12)',
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+          }}
+        >
+          <span>Remote worktree unavailable ({remoteError}). Showing no cards.</span>
+          <button onClick={() => { setBoardLoading(true); fetchFeatures(true) }} className="kb-btn primary">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {isRemoteSelected && remoteScopePage && !remoteError && !boardLoading &&
+        remoteHosts.some((h) => h.worktrees.some((r) => r.id === selectedWorktree && r.truncated)) && (
+        <div role="status" data-testid="remote-truncated-note" style={{ padding: '8px var(--spacing-16)', color: 'var(--text-secondary)', fontSize: 'var(--font-size-12)' }}>
+          This remote worktree has more specs than could be listed. Showing a truncated list.
+        </div>
+      )}
+
+      {isRemoteSelected && remoteScopePage && boardLoading && (
+        <div role="status" style={{ padding: '8px var(--spacing-16)', color: 'var(--text-tertiary)', fontSize: 'var(--font-size-12)' }}>
+          Loading remote worktree...
+        </div>
+      )}
 
       {/* Sidebar + Content */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
@@ -840,7 +1004,7 @@ export default function App() {
                   }}
                 >
                   {/* P1317: Inbox first — the main board only, and only when enabled */}
-                  {viewMode === 'active' && config.inboxEnabled && (
+                  {viewMode === 'active' && config.inboxEnabled && !isRemoteSelected && (
                     <InboxColumn inbox={inbox} error={inboxError} searchQuery={searchQuery} />
                   )}
                   {visibleColumns.map((col) => (
@@ -900,11 +1064,11 @@ export default function App() {
           )}
 
           {currentPage === 'content' && (
-            <ContentPage currentWorktree={selectedWorktree || undefined} />
+            <ContentPage currentWorktree={localScopeWorktree(selectedWorktree)} />
           )}
 
           {currentPage === 'pipeline' && (
-            <PipelinePage currentWorktree={selectedWorktree || undefined} />
+            <PipelinePage currentWorktree={localScopeWorktree(selectedWorktree)} />
           )}
         </div>
         </DndContext>

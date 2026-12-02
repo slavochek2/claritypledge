@@ -1,5 +1,5 @@
 import { describe, it, beforeAll, beforeEach, afterEach, afterAll, expect } from 'vitest';
-import { app } from '../api';
+import { app, allowWorktreeBasesForTests } from '../api';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { mkdir, writeFile, rm, readFile } from 'fs/promises';
@@ -28,6 +28,7 @@ let server: ReturnType<typeof createServer>;
 let API_BASE_URL: string;
 
 beforeAll(async () => {
+  allowWorktreeBasesForTests([join(tmpdir(), 'kanban-test-fixtures'), join(tmpdir(), 'kanban-opp-test-fixtures')]);
   server = app.listen(0); // port 0 = OS picks a random free port
   const port = (server.address() as AddressInfo).port;
   API_BASE_URL = `http://localhost:${port}`;
@@ -387,11 +388,10 @@ describe('P147: Query Parameters', () => {
   it('handles invalid worktree path gracefully', async () => {
     const nonexistentPath = '/nonexistent/path/to/worktree';
 
-    const { status, data } = await fetchFeatures(nonexistentPath, true);
+    // P1759: a ?worktree= outside the allowlisted checkouts is refused (403), not scanned.
+    const { status } = await fetchFeatures(nonexistentPath, true);
 
-    expect(status).toBe(200);
-    expect(Array.isArray(data)).toBe(true);
-    expect(data.length).toBe(0);
+    expect(status).toBe(403);
   });
 });
 
@@ -516,13 +516,21 @@ describe('P147: Error Handling', () => {
   useTestWorktree();
 
   it('handles filesystem errors gracefully', async () => {
+    // P1759: a non-allowlisted path is refused (403); an allowlisted worktree with no features/
+    // dir at all still returns an empty list.
     const nonexistentPath = '/nonexistent/directory/that/does/not/exist';
+    expect((await fetchFeatures(nonexistentPath, true)).status).toBe(403);
 
-    const { status, data } = await fetchFeatures(nonexistentPath, true);
-
-    expect(status).toBe(200);
-    expect(Array.isArray(data)).toBe(true);
-    expect(data.length).toBe(0);
+    const bare = join(TEST_FIXTURES_BASE, `bare-${Date.now()}`);
+    await mkdir(bare, { recursive: true });
+    try {
+      const { status, data } = await fetchFeatures(bare, true);
+      expect(status).toBe(200);
+      expect(Array.isArray(data)).toBe(true);
+      expect(data.length).toBe(0);
+    } finally {
+      await rm(bare, { recursive: true, force: true });
+    }
   });
 
   it('handles concurrent requests correctly', async () => {

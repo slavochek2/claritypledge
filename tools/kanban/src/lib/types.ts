@@ -70,6 +70,10 @@ export interface Feature {
   flow?: 'fix' | 'dev' | 'inline' | 'quick-feature'
   // P1507: embargoed spec shown on the main board from .private/ or a worktree; read-only
   private?: boolean
+  // P1756: read-only spec fetched from a remote devbox host (e.g. devbox:w1)
+  remoteReadOnly?: boolean
+  remoteHost?: string
+  remoteSlot?: string
 }
 
 // Article — content pipeline item (P449: content kanban)

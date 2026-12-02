@@ -1,9 +1,14 @@
-import { PRIVATE_READONLY_NOTE } from '../lib/readOnly'
+import { readOnlyNote } from '../lib/readOnly'
 
-export function ReadOnlyNote() {
+// No feature given means the original P1507 meaning: a private spec.
+export function ReadOnlyNote({
+  feature = { private: true },
+}: {
+  feature?: { private?: boolean; remoteReadOnly?: boolean; remoteHost?: string }
+}) {
   return (
     <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
-      {PRIVATE_READONLY_NOTE}
+      {readOnlyNote(feature)}
     </div>
   )
 }
