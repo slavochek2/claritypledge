@@ -117,12 +117,12 @@ else
     # Comparing the served files proves nothing if GoTrue is configured to fetch something else.
     report templates warn "the auth service does not fetch the served templates (got: $(tag TPLURL))"
   elif [ "$fetched" = 0 ]; then report templates unknown "could not fetch the VM's templates"
-  elif ! { source "$ROOT/scripts/keyring.sh" && KEYRING_REASON="weekly: compare TEST e-mail templates with prod (read-only)" keyring_require PROD_SUPABASE_ACCESS_TOKEN; }; then
+  elif ! { source "$ROOT/scripts/keyring.sh" && KEYRING_REASON="weekly: compare TEST e-mail templates with prod (read-only)" keyring_require PROD_AUTH_CONFIG_READ_TOKEN; }; then
     report templates unknown "prod token not unlocked"
   else
     code="$(curl -s -m 20 -o "$TMP/prod.json" -w '%{http_code}' "https://api.supabase.com/v1/projects/$PROD_REF/config/auth" \
-      -H @<(printf 'Authorization: Bearer %s\n' "$PROD_SUPABASE_ACCESS_TOKEN"))"
-    unset PROD_SUPABASE_ACCESS_TOKEN
+      -H @<(printf 'Authorization: Bearer %s\n' "$PROD_AUTH_CONFIG_READ_TOKEN"))"
+    unset PROD_AUTH_CONFIG_READ_TOKEN
     if [ "$code" != 200 ]; then
       # The API's own message (a missing permission, a revoked token) is what tells you the fix; it
       # never contains the token. Cut short and stripped of shell-unsafe characters (shell-safety.md).
