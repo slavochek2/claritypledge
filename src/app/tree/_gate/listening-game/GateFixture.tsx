@@ -6,8 +6,10 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowRight, Bell, Captions, ChevronDown, FileText, MessageSquare, Mic, PhoneOff, Video } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { CallStage } from '@/app/components/calls/CallStage';
+import { CallControls } from '@/app/components/calls/CallControls';
+import type { CallContextValue } from '@/app/contexts/call-context';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -242,52 +244,11 @@ export function GateFixture() {
         className="fixed inset-0 flex overflow-hidden bg-neutral-900 text-white"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Floating top-left Minimise + optional dark compact Transcribe pill */}
-          <div
-            data-testid="call-floating-top-row"
-            className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 pt-2 sm:px-3"
-          >
-            <button
-              type="button"
-              data-testid="call-minimise"
-              className="pointer-events-auto flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full bg-neutral-800/85 px-2.5 text-sm font-medium text-white shadow backdrop-blur sm:pr-4"
-            >
-              <ChevronDown className="h-5 w-5" aria-hidden="true" />
-              <span className="hidden sm:inline">Minimise</span>
-            </button>
-            {showTranscribe && (
-              <div
-                data-testid="call-transcribe-pill"
-                className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-neutral-800/95 px-2.5 py-1 text-xs text-white shadow-lg"
-              >
-                <span className="inline-flex items-center gap-1.5 pl-1">
-                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
-                  <span className="hidden font-medium text-white/90 sm:inline">Transcribing</span>
-                </span>
-                <button
-                  type="button"
-                  data-testid="call-transcribe-clarify"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-blue-600 px-3 text-xs font-semibold text-white"
-                >
-                  <MirrorMark size="xs" />
-                  <span>Clarify</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="call-transcribe-open-room"
-                  className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-medium text-white/90"
-                >
-                  <span className="hidden sm:inline">Open room</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-            <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
-          </div>
+          <FixtureTopChrome showTranscribe={showTranscribe} />
 
-          <main className={mobileDrawer ? 'relative shrink-0 overflow-hidden pt-14' : 'relative min-h-0 flex-1 overflow-hidden pt-14'}>
+          <main className={mobileDrawer ? 'relative shrink-0 overflow-hidden pt-14 [@media(max-height:500px)]:max-h-[42dvh]' : 'relative min-h-0 flex-1 overflow-hidden pt-14'}>
             <CallStage
-              model={{ mode: 'group', conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false }}
+              model={{ mode: 'group', conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false, chat: undefined, message: null }}
               call={fakeCall}
               preview={null}
               onOk={() => {}}
@@ -308,21 +269,23 @@ export function GateFixture() {
             </aside>
           )}
 
-          {/* Static fixture CallBar preview for 320px/1280px layout verification */}
-          <div
-            data-testid="call-controls-bar"
-            className="flex shrink-0 items-center justify-center gap-1.5 px-2 pb-2 pt-1.5 sm:gap-5 sm:px-4 sm:py-3"
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15"><Mic className="h-5 w-5" /></span>
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15"><Video className="h-5 w-5" /></span>
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-600"><Captions className="h-5 w-5" /></span>
-            {game.activeRound && (
-              <span data-testid="call-bar-ring" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15"><Bell className="h-5 w-5" /></span>
-            )}
-            <span data-testid="call-review-principle" className="hidden h-11 w-11 items-center justify-center rounded-full bg-white/15 sm:flex"><FileText className="h-5 w-5" /></span>
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-neutral-900"><MessageSquare className="h-5 w-5" /></span>
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-red-600"><PhoneOff className="h-5 w-5" /></span>
-          </div>
+          {/* Real production CallControls bar so 320px/375px/1280px layout checks verify production overflow behavior */}
+          <CallControls
+            model={{ mode: 'group', conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false, chat: undefined, message: null }}
+            ctx={{ call: fakeCall, direct: { preview: null, cameraRefused: false, preMuted: false, preCameraOn: false, togglePreMute: () => {}, togglePreCamera: () => {}, accept: () => {}, decline: () => {}, closeOutgoing: () => {} } } as unknown as CallContextValue}
+            chatOpen={showSidePanel}
+            chatDot={false}
+            onChat={() => {}}
+            onEnd={() => {}}
+            transcribe={showTranscribe ? { on: true, starting: false, start: () => {}, stop: () => {} } : null}
+            listeningBar={{
+              showRing: Boolean(game.activeRound),
+              ringBusy: false,
+              selfOptedIn: true,
+              onRing: () => {},
+              onReviewPrinciple: () => {},
+            }}
+          />
         </div>
 
         {isDesktop && showSidePanel && (
@@ -335,5 +298,51 @@ export function GateFixture() {
         )}
       </div>
     </ListeningGameContext.Provider>
+  );
+}
+
+function FixtureTopChrome({ showTranscribe }: { showTranscribe: boolean }) {
+  return (
+    <div
+      data-testid="call-floating-top-row"
+      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 pt-2 sm:px-3"
+    >
+      <button
+        type="button"
+        data-testid="call-minimise"
+        className="pointer-events-auto flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full bg-neutral-800/85 px-2.5 text-sm font-medium text-white shadow backdrop-blur sm:pr-4"
+      >
+        <ChevronDown className="h-5 w-5" aria-hidden="true" />
+        <span className="hidden sm:inline">Minimise</span>
+      </button>
+      {showTranscribe && (
+        <div
+          data-testid="call-transcribe-pill"
+          className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-neutral-800/95 px-2.5 py-1 text-xs text-white shadow-lg"
+        >
+          <span className="inline-flex items-center gap-1.5 pl-1">
+            <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+            <span className="hidden font-medium text-white/90 sm:inline">Transcribing</span>
+          </span>
+          <button
+            type="button"
+            data-testid="call-transcribe-clarify"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-blue-600 px-3 text-xs font-semibold text-white"
+          >
+            <MirrorMark size="xs" />
+            <span>Clarify</span>
+          </button>
+          <button
+            type="button"
+            data-testid="call-transcribe-open-room"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-medium text-white/90"
+          >
+            <span className="hidden sm:inline">Open room</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
+    </div>
   );
 }

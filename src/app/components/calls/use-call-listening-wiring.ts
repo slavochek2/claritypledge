@@ -16,6 +16,7 @@ export function useCallListeningWiring({
   userId,
   authors,
   setChatOpen,
+  closeMirror,
 }: {
   ctx: CallContextValue;
   model: ScreenModel;
@@ -23,6 +24,7 @@ export function useCallListeningWiring({
   userId: string;
   authors?: Record<string, ChatAuthor>;
   setChatOpen: (open: boolean) => void;
+  closeMirror?: () => void;
 }) {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [principleOpen, setPrincipleOpen] = useState(false);
@@ -51,7 +53,7 @@ export function useCallListeningWiring({
   const listening = useListeningGame({
     conversationId: isEventCall ? model.conversationId : null,
     eventId: isEventCall ? model.chat?.event?.id ?? null : null,
-    inCall: isEventCall,
+    inCall: isEventCall && ctx.call.status !== 'leaving',
     userId: userId || null,
     userName: (userId && authorNames[userId]) || 'Participant',
     authorNames,
@@ -71,18 +73,19 @@ export function useCallListeningWiring({
   );
 
   const handlePublishedInCall = useCallback(() => {
+    closeMirror?.();
     setActiveThreadId(null);
     setChatOpen(true);
-  }, [setChatOpen]);
+  }, [closeMirror, setChatOpen]);
 
   const listeningCtxValue = useMemo(
     () => ({
       game: listening,
       openThreadInCall,
       startFromPoint: handleStartFromPoint,
-      onPublishedInCall: handlePublishedInCall,
+      onPublishedInCall: isEventCall ? handlePublishedInCall : undefined,
     }),
-    [listening, openThreadInCall, handleStartFromPoint, handlePublishedInCall],
+    [listening, openThreadInCall, handleStartFromPoint, isEventCall, handlePublishedInCall],
   );
 
   const pinnedIds = useMemo(

@@ -1,0 +1,209 @@
+/**
+ * @file use-listening-sync.ts
+ * @description P1725: Realtime sync, snapshot loader, tab-hide slider flush, and ring bell
+ * highlight hook extracted from use-listening-game.ts for quality-ratchet limits.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getConversationListeningState,
+  isHiddenTabDeferredError,
+  isInRoundPair,
+  isRoundUpdateApplied,
+  onListeningCheck,
+  onListeningRound,
+  updateListeningSlider,
+  upsertListeningRound,
+  type ListeningCheck,
+  type ListeningRound,
+} from '@/app/data/call-listening-game';
+import { onChatResync } from '@/app/data/chat-calls';
+import { playListeningBell } from '@/lib/calls/listening-bell';
+import {
+  applyRoundSideEffects,
+  mergeCheckSnapshot,
+  mergeRoundSnapshot,
+  upsertCheckInMap,
+} from './use-listening-round-events';
+
+export interface ListeningRefs {
+  roundsRef: React.MutableRefObject<ListeningRound[]>;
+  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
+  staleWhileHiddenRef: React.MutableRefObject<boolean>;
+  authorNamesRef: React.MutableRefObject<Record<string, string>>;
+  onOpenThreadRef: React.MutableRefObject<((rootId: string) => void) | undefined>;
+}
+
+export function useListeningRefs(
+  rounds: ListeningRound[],
+  authorNames: Record<string, string>,
+  onOpenThread?: (rootId: string) => void,
+): ListeningRefs {
+  const prevRoundStatus = useRef<Map<string, ListeningRound['status']>>(new Map());
+  const pendingSliderRef = useRef<{ roundId: string; value: number } | null>(null);
+  const lastFlushedSliderRef = useRef<{ roundId: string; value: number } | null>(null);
+  const roundsRef = useRef<ListeningRound[]>(rounds);
+  roundsRef.current = rounds;
+  const staleWhileHiddenRef = useRef(false);
+  const authorNamesRef = useRef(authorNames);
+  authorNamesRef.current = authorNames;
+  const onOpenThreadRef = useRef(onOpenThread);
+  onOpenThreadRef.current = onOpenThread;
+  return { roundsRef, pendingSliderRef, lastFlushedSliderRef, prevRoundStatus, staleWhileHiddenRef, authorNamesRef, onOpenThreadRef };
+}
+
+const RING_HIGHLIGHT_MS = 3500;
+const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+export function useRingFeedback() {
+  const [ringingUserId, setRingingUserId] = useState<string | null>(null);
+  const ringTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenRingSeq = useRef<Map<string, number>>(new Map());
+  useEffect(() => () => { if (ringTimer.current) clearTimeout(ringTimer.current); }, []);
+  const triggerRingFeedback = useCallback((round: ListeningRound, uid: string) => {
+    const lastSeq = seenRingSeq.current.get(round.id) ?? 0;
+    if (round.ringSeq <= lastSeq || !round.lastRingBy) return;
+    seenRingSeq.current.set(round.id, round.ringSeq);
+    setRingingUserId(round.lastRingBy);
+    if (ringTimer.current) clearTimeout(ringTimer.current);
+    ringTimer.current = setTimeout(() => setRingingUserId(null), RING_HIGHLIGHT_MS);
+    if (round.status === 'active' && isInRoundPair(round, uid)) playListeningBell();
+  }, []);
+  return { ringingUserId, seenRingSeq, triggerRingFeedback };
+}
+
+export function useListeningLoader(opts: {
+  enabled: boolean;
+  conversationId: string | null;
+  seenRingSeq: React.MutableRefObject<Map<string, number>>;
+  prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
+  staleWhileHiddenRef: React.MutableRefObject<boolean>;
+  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
+  setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
+}) {
+  const {
+    enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
+    pendingSliderRef, lastFlushedSliderRef, setRounds, setChecksByRound,
+  } = opts;
+  const loadState = useCallback(async () => {
+    if (!enabled || !conversationId) return;
+    if (isHidden()) { staleWhileHiddenRef.current = true; return; }
+    staleWhileHiddenRef.current = false;
+    try {
+      const state = await getConversationListeningState(conversationId);
+      for (const r of state.rounds) {
+        if (!seenRingSeq.current.has(r.id)) seenRingSeq.current.set(r.id, r.ringSeq);
+        if (!prevRoundStatus.current.has(r.id)) prevRoundStatus.current.set(r.id, r.status);
+      }
+      setRounds((prev) => mergeRoundSnapshot(prev, state.rounds));
+      setChecksByRound((prev) => mergeCheckSnapshot(prev, state.checksByRound));
+    } catch (err) {
+      if (isHiddenTabDeferredError(err)) staleWhileHiddenRef.current = true;
+      else console.error('[listening-game] loadState failed:', err);
+    }
+  }, [enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef, setRounds, setChecksByRound]);
+
+  const flushPendingSlider = useCallback(async () => {
+    const pending = pendingSliderRef.current;
+    if (!pending) return;
+    lastFlushedSliderRef.current = pending;
+    try {
+      const updated = await updateListeningSlider(pending.roundId, pending.value);
+      if (pendingSliderRef.current?.roundId === pending.roundId && pendingSliderRef.current.value === pending.value) {
+        pendingSliderRef.current = null;
+      }
+      setRounds((prev) => upsertListeningRound(prev, updated));
+    } catch { /* non-blocking background flush */ }
+  }, [pendingSliderRef, lastFlushedSliderRef, setRounds]);
+
+  return { loadState, flushPendingSlider };
+}
+
+export function useListeningRealtimeSync(opts: {
+  enabled: boolean;
+  conversationId: string | null;
+  userId: string | null;
+  loadState: () => Promise<void>;
+  flushPendingSlider: () => Promise<void>;
+  triggerRingFeedback: (round: ListeningRound, uid: string) => void;
+  clearDraft: () => void;
+  setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
+  setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
+  setDeclineFormOpen: (open: boolean) => void;
+  roundsRef: React.MutableRefObject<ListeningRound[]>;
+  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
+  seenRingSeq: React.MutableRefObject<Map<string, number>>;
+  prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
+  staleWhileHiddenRef: React.MutableRefObject<boolean>;
+  authorNamesRef: React.MutableRefObject<Record<string, string>>;
+  onOpenThreadRef: React.MutableRefObject<((rootId: string) => void) | undefined>;
+}) {
+  const {
+    enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
+    setRounds, setChecksByRound, setDeclineFormOpen,
+    roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
+    authorNamesRef, onOpenThreadRef,
+  } = opts;
+  useEffect(() => {
+    if (!enabled || !conversationId || !userId) {
+      setRounds([]);
+      setChecksByRound(new Map());
+      clearDraft();
+      setDeclineFormOpen(false);
+      pendingSliderRef.current = null;
+      lastFlushedSliderRef.current = null;
+      seenRingSeq.current.clear();
+      prevRoundStatus.current.clear();
+      staleWhileHiddenRef.current = false;
+      return;
+    }
+    const refreshIfVisible = () => {
+      if (isHidden()) { staleWhileHiddenRef.current = true; return; }
+      void loadState();
+    };
+    refreshIfVisible();
+    const unsubRound = onListeningRound((incoming) => {
+      if (incoming.conversationId !== conversationId) return;
+      const existing = roundsRef.current.find((r) => r.id === incoming.id);
+      if (!isRoundUpdateApplied(existing, incoming)) return;
+      const prevStatus = prevRoundStatus.current.get(incoming.id);
+      prevRoundStatus.current.set(incoming.id, incoming.status);
+      setRounds((prev) => upsertListeningRound(prev, incoming));
+      triggerRingFeedback(incoming, userId);
+      applyRoundSideEffects({
+        incoming, prevStatus, userId,
+        authorNames: authorNamesRef.current,
+        onOpenThread: onOpenThreadRef.current,
+        clearDraft,
+        closeDeclineForm: () => setDeclineFormOpen(false),
+        clearPendingSlider: (endedRoundId) => {
+          if (pendingSliderRef.current?.roundId === endedRoundId) pendingSliderRef.current = null;
+        },
+      });
+    });
+    const unsubCheck = onListeningCheck((incoming) => {
+      if (incoming.conversationId === conversationId) setChecksByRound((prev) => upsertCheckInMap(prev, incoming));
+    });
+    const unsubResync = onChatResync(refreshIfVisible);
+    const onVisibility = () => {
+      if (isHidden()) void flushPendingSlider();
+      else if (staleWhileHiddenRef.current) refreshIfVisible();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubRound();
+      unsubCheck();
+      unsubResync();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
+    setRounds, setChecksByRound, setDeclineFormOpen,
+    roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
+    authorNamesRef, onOpenThreadRef,
+  ]);
+}

@@ -67,6 +67,10 @@ const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
   // rounds always start as Speaker (p_starter_role parameter removed so two SPEAKER cards cannot occur).
   // All auth, opt-in, call-presence, topic-visibility, and rating-range guards remain enforced.
   'lg_start_round:listening_game: invalid role',
+  // P1725 review hardening (20261202060207_p1725_p952_guard_strings.sql), 2026-12-02:
+  // restored original canonical wording from 20261201181407 / 20261202040544 after temporary rewording in 20261202055528.
+  'lg_start_round:listening_game: choose at most one topic (point or story)',
+  'lg_decline_round:listening_game: decline reason required (1 to 200 characters)',
   // P1529 (20261111180000_p1529_owner_without_canvas_always_allowed.sql), founder 2026-11-11 (decision (b), "the host is never blocked"):
   // a person without a canvas can be the Clarity Canvas owner of a business idea at any canvas count, so the host's role swap always works.
   // A product rule, not an access guard: the registration guard (unregistered people are never seated) is a different function and stays.

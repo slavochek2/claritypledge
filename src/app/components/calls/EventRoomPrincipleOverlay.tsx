@@ -6,12 +6,13 @@
  * buttons + Opted in / Opted out / Undecided roster, omitting the 0-10 principle rating step.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { CertificateFrame, CertificateOathBody } from '@/app/components/agreements/certificate-frame';
-import { ANSWER_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '@/app/components/agreements/meeting-principle-view';
+import { PRIMARY_BUTTON_CLASS } from '@/app/components/agreements/meeting-principle-view';
 import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
 import { PersonRow } from '@/app/components/shared/PersonRow';
 import { getRoomRoster } from '@/app/data/event-room-service';
@@ -26,6 +27,7 @@ interface Props {
   open: boolean;
   eventId: string | null;
   selfOptedIn: boolean;
+  optedInKey?: string;
   incomingRequestFrom?: string | null;
   onClose: () => void;
   onSelectChoice: (optedIn: boolean) => Promise<boolean>;
@@ -63,6 +65,7 @@ function RosterSection({ title, testId, members }: { title: string; testId: stri
 function OverlayBody({
   eventId,
   selfOptedIn,
+  optedInKey,
   incomingRequestFrom,
   onClose,
   onSelectChoice,
@@ -74,6 +77,7 @@ function OverlayBody({
 
   const [roster, setRoster] = useState<EventRoomMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [rosterError, setRosterError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,11 +86,12 @@ function OverlayBody({
       setLoading(false);
       return;
     }
+    setRosterError(false);
     try {
       const list = await getRoomRoster(eventId);
       setRoster(list);
     } catch {
-      // Non-blocking: certificate and Opt in / Opt out stay usable even if roster read fails.
+      setRosterError(true);
     } finally {
       setLoading(false);
     }
@@ -94,8 +99,7 @@ function OverlayBody({
 
   useEffect(() => {
     void loadRoster();
-  }, [loadRoster]);
-
+  }, [loadRoster, optedInKey]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -190,6 +194,17 @@ function OverlayBody({
             <h2 className="text-sm font-semibold text-foreground">Who opted in</h2>
             {loading ? (
               <div className="space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-5 w-24" /></div>
+            ) : rosterError ? (
+              <div className="space-y-2" data-testid="principle-roster-error">
+                <p className="text-sm text-muted-foreground">Could not load who opted in.</p>
+                <button
+                  type="button"
+                  onClick={() => void loadRoster()}
+                  className="inline-flex min-h-9 items-center rounded-md border border-blue-600 px-3 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                >
+                  Try again
+                </button>
+              </div>
             ) : roster.length === 0 ? (
               <p className="text-sm text-muted-foreground">No answers recorded yet.</p>
             ) : (
@@ -223,11 +238,12 @@ function OverlayBody({
             </Button>
             <Button
               type="button"
+              variant="ghost"
               data-testid="principle-opt-in-no"
               onClick={() => void handleChoose(false)}
               disabled={saving}
               size="lg"
-              className={cn(ANSWER_BUTTON_CLASS, 'min-h-12 flex-1')}
+              className="min-h-12 flex-1 border border-blue-600 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
             >
               {saving && selfOptedIn ? 'Saving…' : 'Opt out'}
             </Button>
@@ -240,5 +256,6 @@ function OverlayBody({
 
 export function EventRoomPrincipleOverlay(props: Props) {
   if (!props.open) return null;
-  return <OverlayBody {...props} />;
+  const body = <OverlayBody {...props} />;
+  return typeof document !== 'undefined' ? createPortal(body, document.body) : body;
 }

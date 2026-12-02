@@ -3,8 +3,9 @@
  * @description P1711 / P1725 (2026-12-02 redesign): call side panel (desktop) and bottom drawer
  * (mobile event calls). Drops Chat|Points tabs; hosts Draft, mini-/live Round, Mirror, or Chat.
  */
-import { Suspense, lazy, useEffect, useRef } from 'react';
-import { ArrowRight, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { ArrowRight, MoreVertical, Sparkles, X } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { NarrowColumn } from '@/app/components/shared/presentational/narrow-column';
@@ -17,12 +18,38 @@ import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 
 const ConversationPane = lazy(() => import('@/app/pages/chat/ConversationPane').then((m) => ({ default: m.ConversationPane })));
 const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) => ({ default: m.ThreadPanel })));
+const PointsPanel = lazy(() => import('@/app/pages/chat/PointsPanel').then((m) => ({ default: m.PointsPanel })));
 const HEAD_BTN = 'flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-function ChatPanelHead({ model, onClose }: { model: ScreenModel; onClose: () => void }) {
+function ChatPanelHead({
+  model,
+  showPointsMenu,
+  onOpenPoints,
+  onClose,
+}: {
+  model: ScreenModel;
+  showPointsMenu: boolean;
+  onOpenPoints: () => void;
+  onClose: () => void;
+}) {
   return (
     <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{model.name}</span>
+      {showPointsMenu && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <button type="button" data-testid="call-panel-more" aria-label="Chat options" title="Chat options" className={HEAD_BTN}>
+              <MoreVertical className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="z-[70]">
+            <DropdownMenuItem data-testid="call-panel-points-item" className="min-h-10 gap-2" onSelect={onOpenPoints}>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>Points</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -45,12 +72,14 @@ function ReturnToRoundStrip({ status, onReturn }: { status: 'pending' | 'active'
 }
 
 function PanelBodyContent({
-  model, mirror, showingDraft, showingRoundThread, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose,
+  model, mirror, showingDraft, showingRoundThread, showPoints, onClosePoints, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose,
 }: {
   model: ScreenModel;
   mirror: CallMirror | null;
   showingDraft: boolean;
   showingRoundThread: boolean;
+  showPoints: boolean;
+  onClosePoints: () => void;
   userId: string;
   listening?: ListeningGameState;
   tiles: readonly CallTile[];
@@ -82,6 +111,13 @@ function PanelBodyContent({
   if (showingRoundThread && model.chat && activeThreadId) {
     return (
       <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill />
+    );
+  }
+  if (showPoints) {
+    return (
+      <div className="flex min-h-0 flex-1" data-testid="call-points-frame">
+        <PointsPanel conversationId={model.conversationId} onClose={onClosePoints} embedded />
+      </div>
     );
   }
   return <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible embedded />;
@@ -133,6 +169,7 @@ export function CallChatPanel({
   mobileDrawer?: boolean;
 }) {
   const aside = useRef<HTMLElement>(null);
+  const [showPoints, setShowPoints] = useState(false);
   useFocusAfterMirror(aside, mirror);
   const { showingDraft, showingRoundThread, openRootId, returnStatus } = resolvePanelViewFlags(
     isEventCall, mirror, activeThreadId, listening,
@@ -140,13 +177,16 @@ export function CallChatPanel({
   const containerClass = mobileDrawer
     ? 'flex min-h-0 flex-1 flex-col border-t border-white/15 bg-background text-foreground outline-none shadow-2xl'
     : 'flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]';
-  const boundaryKey = `${model.conversationId}:${callCount}:${mirror?.rootId ?? activeThreadId ?? 'chat'}`;
+  const activePoints = showPoints && !mirror && !showingDraft && !showingRoundThread;
+  const boundaryKey = `${model.conversationId}:${callCount}:${mirror?.rootId ?? activeThreadId ?? (activePoints ? 'points' : 'chat')}`;
 
   return (
     <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'} className={containerClass}>
-      {!mirror && !showingDraft && !showingRoundThread && <ChatPanelHead model={model} onClose={onClose} />}
+      {!mirror && !showingDraft && !showingRoundThread && !activePoints && (
+        <ChatPanelHead model={model} showPointsMenu={isEventCall} onOpenPoints={() => setShowPoints(true)} onClose={onClose} />
+      )}
       {returnStatus && openRootId && (
-        <ReturnToRoundStrip status={returnStatus} onReturn={() => onOpenRoundThread(openRootId)} />
+        <ReturnToRoundStrip status={returnStatus} onReturn={() => { setShowPoints(false); onOpenRoundThread(openRootId); }} />
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <NarrowColumn value={true}>
@@ -157,6 +197,8 @@ export function CallChatPanel({
                 mirror={mirror}
                 showingDraft={showingDraft}
                 showingRoundThread={showingRoundThread}
+                showPoints={activePoints}
+                onClosePoints={() => setShowPoints(false)}
                 userId={userId}
                 listening={listening}
                 tiles={tiles}

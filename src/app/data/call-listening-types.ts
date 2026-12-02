@@ -245,6 +245,11 @@ export function upsertListeningRound(list: ListeningRound[], incoming: Listening
   return list.map((r, i) => (i === idx ? merged : r));
 }
 
+export function isRoundUpdateApplied(prev: ListeningRound | undefined, incoming: ListeningRound): boolean {
+  if (!prev) return true;
+  return mergeListeningRound(prev, incoming) !== prev;
+}
+
 export function upsertListeningCheck(list: ListeningCheck[], incoming: ListeningCheck): ListeningCheck[] {
   const idx = list.findIndex((c) => c.id === incoming.id || c.checkIndex === incoming.checkIndex);
   if (idx === -1) return [...list, incoming].sort((a, b) => a.checkIndex - b.checkIndex);
@@ -307,16 +312,15 @@ export function getParticipantCardSide(round: ListeningRound | null, userId: str
   return null;
 }
 
-/** Coherent reveal snapshot check (prevents out-of-order Realtime flicker between rounds & checks). */
+/** Coherent reveal snapshot check (prevents out-of-order Realtime flicker on active rounds while preserving legacy ended rounds). */
 export function isRoundCheckRevealed(round: ListeningRound | null, checks: readonly ListeningCheck[]): boolean {
   if (!round) return false;
-  const check1 = checks.find((c) => c.checkIndex === 1) ?? checks[0] ?? null;
-  return Boolean(
-    check1 &&
-      check1.revealedAt !== null &&
-      round.speakerSlider !== null &&
-      round.listenerSlider !== null,
-  );
+  const check1 = checks.find((c) => c.checkIndex === 1) ?? null;
+  if (!check1 || check1.revealedAt === null) return false;
+  if (round.status === 'active') {
+    return round.speakerSlider !== null && round.listenerSlider !== null;
+  }
+  return check1.speakerRating !== null && check1.listenerRating !== null;
 }
 
 export function isInRoundPair(round: ListeningRound | null, userId: string | null): boolean {

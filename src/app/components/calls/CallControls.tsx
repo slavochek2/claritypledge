@@ -26,7 +26,7 @@ import type { ScreenModel } from './call-screen-model';
 const ICON = 'h-5 w-5 sm:h-6 sm:w-6';
 const ROW = 'flex items-end justify-center gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:gap-6';
 /** Fits up to 6 compact 44px controls cleanly inside 320px without wrapping or clipping; sm+ widens to 56px with labels. */
-const IN_CALL_ROW = 'flex items-end justify-center gap-1.5 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:gap-5 sm:px-4 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-3';
+const IN_CALL_ROW = 'flex items-end justify-center gap-1 px-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:gap-5 sm:px-4 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-3';
 
 function Gap() {
   return <span aria-hidden="true" className="hidden w-1 sm:inline-block sm:w-4" />;
@@ -104,9 +104,18 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
   );
 }
 
-function MobilePrincipleOverflow({ onReviewPrinciple }: { onReviewPrinciple: () => void }) {
+function MobilePrincipleOverflow({
+  onReviewPrinciple,
+  transcribe,
+}: {
+  onReviewPrinciple: () => void;
+  transcribe?: TranscribeAction | null;
+}) {
+  const transcribeLabel = transcribe
+    ? transcribe.on ? CALL_SCREEN_COPY.stopTranscribing : transcribe.starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL
+    : null;
   return (
-    <div className="sm:hidden">
+    <div className="min-[481px]:hidden">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
@@ -120,6 +129,17 @@ function MobilePrincipleOverflow({ onReviewPrinciple }: { onReviewPrinciple: () 
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="top" className="z-[70]">
+          {transcribe && transcribeLabel && (
+            <DropdownMenuItem
+              data-testid="call-more-transcribe"
+              className="min-h-10 gap-2"
+              disabled={transcribe.starting}
+              onSelect={() => { if (transcribe.on) transcribe.stop(); else transcribe.start(); }}
+            >
+              <Captions className="h-4 w-4" aria-hidden="true" />
+              <span>{transcribeLabel}</span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             data-testid="call-more-review-principle"
             className="min-h-10 gap-2"
@@ -152,7 +172,13 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
         icon={call.cameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />}
         onClick={() => void call.toggleCamera()}
       />
-      <TranscribeControl transcribe={transcribe} />
+      {listeningBar ? (
+        <div className="hidden min-[481px]:block">
+          <TranscribeControl transcribe={transcribe} />
+        </div>
+      ) : (
+        <TranscribeControl transcribe={transcribe} />
+      )}
       {listeningBar?.showRing && (
         <RoundButton
           testId="call-bar-ring"
@@ -167,7 +193,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
       )}
       {listeningBar && (
         <>
-          <div className="hidden sm:block">
+          <div className="hidden min-[481px]:block">
             <RoundButton
               testId="call-review-principle"
               narrow
@@ -178,7 +204,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
               onClick={listeningBar.onReviewPrinciple}
             />
           </div>
-          <MobilePrincipleOverflow onReviewPrinciple={listeningBar.onReviewPrinciple} />
+          <MobilePrincipleOverflow onReviewPrinciple={listeningBar.onReviewPrinciple} transcribe={transcribe} />
         </>
       )}
       <RoundButton testId="call-chat" narrow showLabel="sm" label={chatOpen ? CALL_SCREEN_COPY.closeChat : CALL_SCREEN_COPY.chat} tone={chatOpen ? 'active' : 'neutral'} dot={chatDot && !chatOpen} dotLabel={CALL_SCREEN_COPY.newMessage} icon={<MessageSquare className={ICON} />} onClick={onChat} />

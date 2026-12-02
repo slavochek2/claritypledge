@@ -72,7 +72,7 @@ export function PendingSection({
           <Button type="button" className="min-h-11 flex-1" disabled={busy !== null} data-testid="listening-accept-button" onClick={onAccept}>
             {LISTENING_GAME_UI.accept}
           </Button>
-          <Button type="button" variant="outline" className="min-h-11 flex-1" disabled={busy !== null} data-testid="listening-decline-open" onClick={() => setShowReason(true)}>
+          <Button type="button" variant="ghost" className="min-h-11 flex-1 text-muted-foreground hover:bg-muted" disabled={busy !== null} data-testid="listening-decline-open" onClick={() => setShowReason(true)}>
             {LISTENING_GAME_UI.decline}
           </Button>
         </div>
@@ -92,7 +92,7 @@ export function PendingSection({
             className="w-full rounded-md border bg-background px-2.5 py-2 text-base md:text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex gap-2">
-            <Button type="button" variant="outline" className="min-h-10 flex-1" disabled={busy !== null} onClick={() => { setShowReason(false); onCloseDecline(); }}>
+            <Button type="button" variant="ghost" className="min-h-10 flex-1 text-muted-foreground hover:bg-muted" disabled={busy !== null} onClick={() => { setShowReason(false); onCloseDecline(); }}>
               {LISTENING_GAME_UI.cancel}
             </Button>
             <Button type="button" className="min-h-10 flex-1" disabled={busy !== null || reason.trim().length === 0} data-testid="listening-decline-submit" onClick={() => onDecline(reason)}>
@@ -181,10 +181,11 @@ function JourneyHeaderCard({
 }
 
 export function PostRevealLiveSliders({
-  round, check1, viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd,
+  round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd,
 }: {
   round: ListeningRound;
   check1: ListeningCheck;
+  checks?: readonly ListeningCheck[];
   viewerId: string;
   nameOf: (id: string) => string;
   onQueueSlider: (value: number) => void;
@@ -211,12 +212,18 @@ export function PostRevealLiveSliders({
     }
   }, [serverMine]);
 
-  const effectiveSp = isPair && isSpeaker ? localSlider : serverSp;
-  const effectiveLi = isPair && !isSpeaker ? localSlider : serverLi;
-  const showCelebration = effectiveSp === 10 && effectiveLi === 10 && isPair && round.status === 'active';
+  const isLivePair = round.status === 'active' && isPair;
+  const effectiveSp = isLivePair && isSpeaker ? localSlider : serverSp;
+  const effectiveLi = isLivePair && !isSpeaker ? localSlider : serverLi;
+  const showCelebration = effectiveSp === 10 && effectiveLi === 10 && isLivePair;
+  const reachedOnInitialCheck = check1.speakerRating === 10 && check1.listenerRating === 10;
   const check1Rounds = useMemo(
-    () => [{ label: '1', listenerConfidence: check1.listenerRating ?? 0, speakerBelief: check1.speakerRating ?? 0 }],
-    [check1.listenerRating, check1.speakerRating],
+    () => (reachedOnInitialCheck ? [] : [{ label: '1', listenerConfidence: check1.listenerRating ?? 0, speakerBelief: check1.speakerRating ?? 0 }]),
+    [reachedOnInitialCheck, check1.listenerRating, check1.speakerRating],
+  );
+  const extraChecks = useMemo(
+    () => checks.filter((c) => c.checkIndex > 1 && c.revealedAt !== null),
+    [checks],
   );
 
   return (
@@ -232,6 +239,8 @@ export function PostRevealLiveSliders({
         />
       )}
 
+      <LegacyExtraChecksCard checks={extraChecks} speakerName={speakerName} listenerName={listenerName} />
+
       {showCelebration && (
         <div className="rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
           <FreeModeSuccess
@@ -246,36 +255,92 @@ export function PostRevealLiveSliders({
         </div>
       )}
 
-      {round.status === 'active' && isPair ? (
-        <div data-testid="listening-live-sliders" className="mt-auto space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-          <div className="space-y-1.5 border-b pb-2.5">
-            <p className="text-xs font-medium text-muted-foreground">
-              {LISTENING_GAME_UI.partnerSliderLabel(isSpeaker, getFirstName(partnerName))}
-            </p>
-            <ScoreBarRow label={getFirstName(partnerName)} value={serverOther} />
-          </div>
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-foreground">
-              {LISTENING_GAME_UI.yourSliderLabel(isSpeaker, getFirstName(partnerName))}
-            </p>
-            <SliderTrack
-              value={localSlider}
-              onChange={(val) => { setLocalSlider(val); onQueueSlider(val); }}
-              onDebouncedChange={onCommitSlider}
-              debounceMs={300}
-              ariaLabel="Live understanding slider"
-            />
-          </div>
+      <SliderBottomPanel
+        isLivePair={isLivePair}
+        isEnded={round.status === 'ended'}
+        isSpeaker={isSpeaker}
+        partnerName={partnerName}
+        speakerName={speakerName}
+        listenerName={listenerName}
+        serverOther={serverOther}
+        localSlider={localSlider}
+        effectiveSp={effectiveSp}
+        effectiveLi={effectiveLi}
+        onLocalChange={(val) => { setLocalSlider(val); onQueueSlider(val); }}
+        onCommitSlider={onCommitSlider}
+      />
+    </div>
+  );
+}
+
+function LegacyExtraChecksCard({
+  checks,
+  speakerName,
+  listenerName,
+}: {
+  checks: readonly ListeningCheck[];
+  speakerName: string;
+  listenerName: string;
+}) {
+  if (checks.length === 0) return null;
+  return (
+    <div className="space-y-2 rounded-xl border bg-white p-3.5 shadow-sm" data-testid="listening-legacy-checks">
+      {checks.map((c) => (
+        <div key={c.id} className="space-y-1 border-t pt-2 first:border-t-0 first:pt-0">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Check {c.checkIndex}</p>
+          <ScoreBarRow label={`${speakerName} (speaker)`} value={c.speakerRating ?? 0} />
+          <ScoreBarRow label={`${listenerName} (listener)`} value={c.listenerRating ?? 0} />
         </div>
-      ) : (
-        <div data-testid="listening-readonly-sliders" className="space-y-2 rounded-xl border bg-white p-3.5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {round.status === 'ended' ? 'Final understanding' : LISTENING_GAME_UI.watcherSliderHeading}
-          </p>
-          <ScoreBarRow label={speakerName} value={effectiveSp} />
-          <ScoreBarRow label={listenerName} value={effectiveLi} />
-        </div>
-      )}
+      ))}
+    </div>
+  );
+}
+
+function SliderBottomPanel(props: {
+  isLivePair: boolean;
+  isEnded: boolean;
+  isSpeaker: boolean;
+  partnerName: string;
+  speakerName: string;
+  listenerName: string;
+  serverOther: number;
+  localSlider: number;
+  effectiveSp: number;
+  effectiveLi: number;
+  onLocalChange: (val: number) => void;
+  onCommitSlider: (val: number) => void;
+}) {
+  if (!props.isLivePair) {
+    return (
+      <div data-testid="listening-readonly-sliders" className="space-y-2 rounded-xl border bg-white p-3.5 shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {props.isEnded ? 'Final understanding' : LISTENING_GAME_UI.watcherSliderHeading}
+        </p>
+        <ScoreBarRow label={props.speakerName} value={props.effectiveSp} />
+        <ScoreBarRow label={props.listenerName} value={props.effectiveLi} />
+      </div>
+    );
+  }
+  return (
+    <div data-testid="listening-live-sliders" className="mt-auto space-y-3 rounded-xl border bg-white p-4 shadow-sm">
+      <div className="space-y-1.5 border-b pb-2.5">
+        <p className="text-xs font-medium text-muted-foreground">
+          {LISTENING_GAME_UI.partnerSliderLabel(props.isSpeaker, getFirstName(props.partnerName))}
+        </p>
+        <ScoreBarRow label={getFirstName(props.partnerName)} value={props.serverOther} />
+      </div>
+      <div className="space-y-1">
+        <p className="text-xs font-semibold text-foreground">
+          {LISTENING_GAME_UI.yourSliderLabel(props.isSpeaker, getFirstName(props.partnerName))}
+        </p>
+        <SliderTrack
+          value={props.localSlider}
+          onChange={props.onLocalChange}
+          onDebouncedChange={props.onCommitSlider}
+          debounceMs={300}
+          ariaLabel="Live understanding slider"
+        />
+      </div>
     </div>
   );
 }

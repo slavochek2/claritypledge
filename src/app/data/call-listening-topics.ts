@@ -19,6 +19,7 @@ interface TopicQueryChain {
 }
 interface TopicDbClient {
   from: (table: string) => TopicQueryChain;
+  rpc: (fn: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 }
 const untypedSupabase = supabase as unknown as TopicDbClient;
 
@@ -113,4 +114,22 @@ export async function getTopicPreview(
     return row ? { kind: 'story', id: row.id, text: row.content } : null;
   }
   return null;
+}
+
+export async function getRoundTopicPreview(
+  roundId: string | null | undefined,
+  pointId: string | null,
+  storyId: string | null,
+): Promise<{ kind: 'point' | 'story'; id: string; text: string } | null> {
+  if (!pointId && !storyId) return null;
+  if (roundId) {
+    const { data, error } = await untypedSupabase.rpc('lg_get_round_topic_preview', { p_round_id: roundId });
+    if (!error && data && typeof data === 'object') {
+      const row = data as { kind?: unknown; id?: unknown; text?: unknown };
+      if ((row.kind === 'point' || row.kind === 'story') && typeof row.id === 'string' && typeof row.text === 'string') {
+        return { kind: row.kind, id: row.id, text: row.text };
+      }
+    }
+  }
+  return getTopicPreview(pointId, storyId);
 }

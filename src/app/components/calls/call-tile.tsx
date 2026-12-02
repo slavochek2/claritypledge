@@ -188,7 +188,7 @@ function TileCardIncoming({
               e.stopPropagation();
               incoming.onDecline();
             }}
-            className="inline-flex min-h-10 items-center justify-center rounded-md border border-white/25 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+            className="inline-flex min-h-10 items-center justify-center rounded-md px-2.5 text-xs font-medium text-white/85 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
           >
             {LISTENING_GAME_UI.decline}
           </button>
@@ -280,8 +280,11 @@ function CompactPinnedTile({
     <div
       data-testid="call-tile"
       data-identity={tile.identity}
+      data-participant-id={tile.identity}
+      data-local={tile.isLocal ? 'true' : undefined}
       data-speaking={tile.isSpeaking ? 'true' : undefined}
       data-muted={tile.micMuted ? 'true' : undefined}
+      data-ringing={listening.isRinging ? 'true' : undefined}
       data-card-state={listening.cardSide ?? 'none'}
       className={cn(
         'relative flex h-full w-full items-stretch gap-1.5 overflow-hidden rounded-xl bg-muted/20 p-1.5 transition-shadow',
@@ -394,21 +397,41 @@ function TileMediaAndStatus({
     </>
   );
 }
+function buildTileDataAttrs(tile: CallTile, listening: CallTileListeningProps | undefined) {
+  return {
+    'data-testid': 'call-tile',
+    'data-identity': tile.identity,
+    'data-participant-id': tile.identity,
+    'data-local': tile.isLocal ? 'true' : undefined,
+    'data-speaking': tile.isSpeaking ? 'true' : undefined,
+    'data-muted': tile.micMuted ? 'true' : undefined,
+    'data-ringing': listening?.isRinging ? 'true' : undefined,
+    'data-card-state': resolveCardStateAttr(listening),
+  };
+}
+
+function resolvePartnerRing(listening: CallTileListeningProps | undefined): string {
+  if (!listening?.canSelectAsPartner) return '';
+  return listening.isSelectedPartner
+    ? 'ring-3 ring-blue-500 ring-offset-2 ring-offset-neutral-900'
+    : 'ring-2 ring-blue-400/90 hover:ring-blue-400';
+}
 
 export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: CallTileViewProps) {
   const ref = useRef<HTMLVideoElement>(null);
+  const sideSpec = listening?.hasCard && listening.cardSide ? getRoleCardSide(listening.cardSide) : null;
+  const isCompactPinned = Boolean(listening?.compactPinned && sideSpec);
   useEffect(() => {
     const el = ref.current;
     const track = tile.video;
     if (!el || !track) return;
     track.attach(el);
     return () => { track.detach(el); };
-  }, [tile.video]);
+  }, [tile.video, isCompactPinned]);
 
-  const sideSpec = listening?.hasCard && listening.cardSide ? getRoleCardSide(listening.cardSide) : null;
   const speakingRing = getSpeakingRingClass(tile.isSpeaking, listening?.cardSide);
 
-  if (listening?.compactPinned && sideSpec) {
+  if (isCompactPinned && listening && sideSpec) {
     return (
       <CompactPinnedTile
         tile={tile}
@@ -422,23 +445,12 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
     );
   }
   const partnerInteractive = Boolean(listening?.canSelectAsPartner && listening.onSelectPartner);
-  const partnerRing = listening?.canSelectAsPartner
-    ? listening.isSelectedPartner
-      ? 'ring-3 ring-blue-500 ring-offset-2 ring-offset-neutral-900'
-      : 'ring-2 ring-blue-400/90 hover:ring-blue-400'
-    : '';
   const rootClass = cn(
     'relative flex h-full w-full items-center justify-center overflow-hidden rounded-xl bg-muted/30 transition-shadow',
     speakingRing,
-    partnerRing,
+    resolvePartnerRing(listening),
   );
-  const dataAttrs = {
-    'data-testid': 'call-tile',
-    'data-identity': tile.identity,
-    'data-speaking': tile.isSpeaking ? 'true' : undefined,
-    'data-muted': tile.micMuted ? 'true' : undefined,
-    'data-card-state': resolveCardStateAttr(listening),
-  };
+  const dataAttrs = buildTileDataAttrs(tile, listening);
   const body = (
     <>
       <TileMediaAndStatus tile={tile} videoRef={ref} speakingLabel={speakingLabel} mutedLabel={mutedLabel} />

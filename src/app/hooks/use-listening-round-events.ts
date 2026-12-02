@@ -61,12 +61,14 @@ function notifyTerminalTransition(
   userId: string,
   authorNames: Record<string, string>,
   clearDraft: () => void,
-  clearPendingSlider: () => void,
+  clearPendingSlider: (roundId: string) => void,
 ): void {
   if (incoming.status === 'declined' && prevStatus !== 'declined' && incoming.speakerId === userId) {
-    void getListeningDeclineReason(incoming.id).then((reason) => {
-      toast(LISTENING_GAME_UI.declinedNotice(authorNames[incoming.partnerId] ?? 'Your partner', reason));
-    });
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+      void getListeningDeclineReason(incoming.id).then((reason) => {
+        toast(LISTENING_GAME_UI.declinedNotice(authorNames[incoming.partnerId] ?? 'Your partner', reason));
+      });
+    }
     clearDraft();
     return;
   }
@@ -78,7 +80,7 @@ function notifyTerminalTransition(
     return;
   }
   if (incoming.status === 'ended' && prevStatus && prevStatus !== 'ended') {
-    clearPendingSlider();
+    clearPendingSlider(incoming.id);
     if (isInRoundPair(incoming, userId) && incoming.endedBy && incoming.endedBy !== userId) {
       toast(LISTENING_GAME_UI.endedNotice(authorNames[incoming.endedBy]));
     }
@@ -94,7 +96,7 @@ export function applyRoundSideEffects(opts: {
   onOpenThread?: (rootId: string) => void;
   clearDraft: () => void;
   closeDeclineForm: () => void;
-  clearPendingSlider: () => void;
+  clearPendingSlider: (roundId: string) => void;
 }): void {
   const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider } = opts;
   if (incoming.status === 'pending' || incoming.status === 'active') clearDraft();

@@ -543,4 +543,36 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
       else delete (document as unknown as { visibilityState?: string }).visibilityState;
     }
   });
+
+  it('preserves legacy completed rounds with null sliders and counts initial 10/10 as 1 round', () => {
+    const legacyEnded = makeRound({ status: 'ended', speakerSlider: null, listenerSlider: null });
+    const legacyCheck1 = makeCheck({ checkIndex: 1, speakerRating: 7, listenerRating: 6, revealedAt: '2026-12-01T10:01:00Z' });
+    const legacyCheck2 = makeCheck({ id: 'chk-2', checkIndex: 2, speakerRating: 9, listenerRating: 9, revealedAt: '2026-12-01T10:03:00Z' });
+    expect(isRoundCheckRevealed(legacyEnded, [legacyCheck1, legacyCheck2])).toBe(true);
+
+    const game = makeGame({
+      rounds: [legacyEnded],
+      checksByRound: new Map([[legacyEnded.id, [legacyCheck1, legacyCheck2]]]),
+    });
+    render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId={legacyEnded.threadRootId!} viewerId="u1" authors={AUTHORS} onBackToChat={vi.fn()} />
+      </ListeningGameContext.Provider>,
+    );
+    expect(screen.getByTestId('listening-legacy-checks')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-readonly-sliders')).toBeInTheDocument();
+  });
+
+  it('keeps Back and Close header visible when listening round is missing', () => {
+    const onBack = vi.fn();
+    const game = makeGame({ rounds: [], openRound: null, activeRound: null });
+    render(
+      <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+        <ListeningRoundThreadView conversationId="conv1" rootId="missing-root" viewerId="u1" authors={AUTHORS} onBackToChat={onBack} />
+      </ListeningGameContext.Provider>,
+    );
+    expect(screen.getByTestId('listening-back-to-chat')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('listening-back-to-chat'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
 });

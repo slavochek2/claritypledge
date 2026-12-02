@@ -12,8 +12,9 @@ import {
   cancelListeningRound,
   declineListeningRound,
   endListeningRound,
+  getListeningDeclineReason,
   getListeningRoundByRoot,
-  getTopicPreview,
+  getRoundTopicPreview,
   isHiddenTabDeferredError,
   isInRoundPair,
   isRoundCheckRevealed,
@@ -108,15 +109,32 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
   return { fetchedRound, setFetchedRound, fetchedChecks, setFetchedChecks, loading, failed, retry: load };
 }
 
-function useTopicPreview(pointId: string | null | undefined, storyId: string | null | undefined) {
+function useTopicPreview(
+  roundId: string | null | undefined,
+  pointId: string | null | undefined,
+  storyId: string | null | undefined,
+) {
   const [preview, setPreview] = useState<{ kind: 'point' | 'story'; id: string; text: string } | null>(null);
   useEffect(() => {
     if (!pointId && !storyId) { setPreview(null); return; }
     let alive = true;
-    void getTopicPreview(pointId ?? null, storyId ?? null).then((p) => { if (alive) setPreview(p); });
+    void getRoundTopicPreview(roundId, pointId ?? null, storyId ?? null).then((p) => { if (alive) setPreview(p); });
     return () => { alive = false; };
-  }, [pointId, storyId]);
+  }, [roundId, pointId, storyId]);
   return preview;
+}
+
+function useDeclineReason(round: ListeningRound | null, viewerId: string) {
+  const [reason, setReason] = useState<string | null>(null);
+  const isDeclinedPair = Boolean(round && round.status === 'declined' && isInRoundPair(round, viewerId));
+  const roundId = isDeclinedPair ? round?.id ?? null : null;
+  useEffect(() => {
+    if (!roundId) { setReason(null); return; }
+    let alive = true;
+    void getListeningDeclineReason(roundId).then((r) => { if (alive) setReason(r); });
+    return () => { alive = false; };
+  }, [roundId]);
+  return reason;
 }
 
 function useThreadHandlers(
@@ -126,17 +144,29 @@ function useThreadHandlers(
   standalone: ReturnType<typeof useStandaloneListeningRound>,
 ) {
   const [localBusy, setLocalBusy] = useState<string | null>(null);
-  const runDirect = async (key: string, fn: () => Promise<void>) => {
+  const runDirect = useCallback(async (key: string, fn: () => Promise<void>) => {
     setLocalBusy(key);
     try {
       await fn();
     } catch (err) {
-      toast.error((err instanceof Error ? err.message : 'Action failed').replace(/^listening_game:\s*/i, ''));
+      const msg = (err instanceof Error ? err.message : 'Action failed').replace(/^listening_game:\s*/i, '');
+      if (key !== 'slider' || !/not active|has ended|already closed|call ending/i.test(msg)) toast.error(msg);
     } finally {
       setLocalBusy(null);
     }
-  };
+  }, []);
   const id = round?.id ?? '';
+  const commitRef = useRef<(val: number) => void>(() => {});
+  commitRef.current = (val: number) => {
+    if (!id) return;
+    if (liveGame) return void liveGame.commitSliderValue(id, val);
+    void runDirect('slider', async () => {
+      const updated = await updateListeningSlider(id, val);
+      standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
+    });
+  };
+  const onCommitSlider = useCallback((val: number) => commitRef.current(val), []);
+
   return {
     busy: liveGame?.busyAction ?? localBusy,
     onEndOrCancel: () => {
@@ -171,13 +201,7 @@ function useThreadHandlers(
         standalone.setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
       });
     },
-    onCommitSlider: (val: number) => {
-      if (liveGame) return void liveGame.commitSliderValue(id, val);
-      void runDirect('slider', async () => {
-        const updated = await updateListeningSlider(id, val);
-        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
-      });
-    },
+    onCommitSlider,
   };
 }
 
@@ -219,9 +243,21 @@ function RoundHeader({
   );
 }
 
-function RoundTerminalBanner({ round, nameOf }: { round: ListeningRound; nameOf: (id: string) => string }) {
+function RoundTerminalBanner({
+  round,
+  nameOf,
+  declineReason,
+}: {
+  round: ListeningRound;
+  nameOf: (id: string) => string;
+  declineReason: string | null;
+}) {
   if (round.status === 'declined') {
-    return <p data-testid="listening-declined-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{nameOf(round.partnerId)} declined this request.</p>;
+    return (
+      <p data-testid="listening-declined-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">
+        {LISTENING_GAME_UI.declinedNotice(nameOf(round.partnerId), declineReason)}
+      </p>
+    );
   }
   if (round.status === 'cancelled') {
     return <p data-testid="listening-cancelled-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{LISTENING_GAME_UI.cancelledNotice}</p>;
@@ -239,15 +275,17 @@ function canViewerEndRound(round: ListeningRound, viewerId: string, isHost: bool
 }
 
 function RoundBodyContent({
-  round, check1, revealed, viewerId, nameOf, handlers, declineOpen, onCloseDecline, onQueueSlider, topicPreview,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineOpen, declineReason, onCloseDecline, onQueueSlider, topicPreview,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
+  checks: readonly ListeningCheck[];
   revealed: boolean;
   viewerId: string;
   nameOf: (id: string) => string;
   handlers: ReturnType<typeof useThreadHandlers>;
   declineOpen: boolean;
+  declineReason: string | null;
   onCloseDecline: () => void;
   onQueueSlider: (v: number) => void;
   topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
@@ -268,9 +306,9 @@ function RoundBodyContent({
         <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
       )}
       {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={handlers.onEndOrCancel} />
+        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={handlers.onEndOrCancel} />
       )}
-      <RoundTerminalBanner round={round} nameOf={nameOf} />
+      <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />
     </div>
   );
 }
@@ -283,7 +321,24 @@ function resolveRoundAndChecks(
   const liveRound = liveGame?.rounds.find((r) => r.threadRootId === rootId) ?? null;
   const round = liveRound ?? standalone.fetchedRound;
   const checks = liveRound && liveGame ? (liveGame.checksByRound.get(liveRound.id) ?? []) : standalone.fetchedChecks;
-  return { round, checks, check1: checks.find((c) => c.checkIndex === 1) ?? checks[0] ?? null };
+  return { round, checks, check1: checks.find((c) => c.checkIndex === 1) ?? null };
+}
+
+function ThreadShell({
+  onBackToChat,
+  onClose,
+  children,
+}: {
+  onBackToChat?: () => void;
+  onClose?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
+      <RoundHeader canEndOrCancel={false} topRightLabel="" busy={null} onBackToChat={onBackToChat} onEndOrCancel={() => {}} onClose={onClose} />
+      {children}
+    </div>
+  );
 }
 
 export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose }: Props) {
@@ -292,19 +347,34 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
   const standalone = useStandaloneListeningRound(conversationId, rootId, hasLive);
   const { round, checks, check1 } = resolveRoundAndChecks(liveGame, rootId, standalone);
   const revealed = isRoundCheckRevealed(round, checks);
-  const topicPreview = useTopicPreview(round?.pointId, round?.storyId);
+  const topicPreview = useTopicPreview(round?.id, round?.pointId, round?.storyId);
+  const declineReason = useDeclineReason(round, viewerId);
   const handlers = useThreadHandlers(round, revealed, liveGame, standalone);
 
-  if (standalone.loading) return <div className="space-y-2 p-4" data-testid="listening-round-loading"><Skeleton className="h-5 w-40" /><Skeleton className="h-24 w-full" /></div>;
-  if (standalone.failed) {
+  if (standalone.loading) {
     return (
-      <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
-        <p>Could not load this listening round.</p>
-        <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}>Try again</Button>
-      </div>
+      <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
+        <div className="space-y-2 p-4" data-testid="listening-round-loading"><Skeleton className="h-5 w-40" /><Skeleton className="h-24 w-full" /></div>
+      </ThreadShell>
     );
   }
-  if (!round) return <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty">This listening round is no longer open.</div>;
+  if (standalone.failed) {
+    return (
+      <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
+        <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
+          <p>Could not load this listening round.</p>
+          <Button type="button" variant="ghost" size="sm" className="border border-blue-600 text-blue-600 hover:bg-blue-50" onClick={() => void standalone.retry()}>Try again</Button>
+        </div>
+      </ThreadShell>
+    );
+  }
+  if (!round) {
+    return (
+      <ThreadShell onBackToChat={onBackToChat} onClose={onClose}>
+        <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty">This listening round is no longer open.</div>
+      </ThreadShell>
+    );
+  }
 
   const nameOf = (id: string) => authors[id]?.name || 'Participant';
   const canEndOrCancel = canViewerEndRound(round, viewerId, Boolean(liveGame?.isHost), revealed);
@@ -322,11 +392,13 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
       <RoundBodyContent
         round={round}
         check1={check1}
+        checks={checks}
         revealed={revealed}
         viewerId={viewerId}
         nameOf={nameOf}
         handlers={handlers}
         declineOpen={Boolean(liveGame?.declineFormOpen)}
+        declineReason={declineReason}
         onCloseDecline={() => liveGame?.closeDeclineForm()}
         onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
         topicPreview={topicPreview}

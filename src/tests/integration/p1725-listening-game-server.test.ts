@@ -228,10 +228,13 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     expect(declOk.error).toBeNull();
     expect((declOk.data as { status: string }).status).toBe('declined');
 
-    // Sealed ratings purged on decline
-    const { data: sealedAfterDecl } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', declRoundId);
-    expect(sealedAfterDecl ?? []).toHaveLength(0);
-
+    // Sealed ratings purged on decline (real column check_id + assert error is null!)
+    const { data: sealedAfterDecl, error: sealedAfterDeclErr } = await supabaseAdmin
+      .from('call_listening_sealed_ratings')
+      .select('check_id, round_id')
+      .eq('round_id', declRoundId);
+    expect(sealedAfterDeclErr).toBeNull();
+    expect(sealedAfterDecl).toHaveLength(0);
     // Pair-only decline reason: Speaker reads it, Host/watcher reads 0 rows
     const { data: spDecl } = await speakerClient.from('call_listening_declines').select('reason').eq('round_id', declRoundId);
     expect(spDecl?.[0]?.reason).toBe('Need a minute');
@@ -268,11 +271,18 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     expect(preChecks?.[0]?.listener_rating).toBeNull();
     expect(preChecks?.[0]?.revealed_at).toBeNull();
 
-    // Non-host Listener CANNOT end before submitting Check 1!
+    // Non-host Listener CANNOT end before submitting Check 1 (including NULL or spoofed 'left' while still in call!)
     const lockedEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended' });
     expect(lockedEnd.error?.message).toMatch(/submit your 0 to 10 rating before ending/i);
+    const nullReasonEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: null });
+    expect(nullReasonEnd.error?.message).toMatch(/invalid end reason/i);
+    const spoofLeftEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'left' });
+    expect(spoofLeftEnd.error?.message).toMatch(/submit your 0 to 10 rating before ending/i);
 
-    // Pre-reveal slider update rejected
+    // Listener can fetch attached topic preview via lg_get_round_topic_preview RPC
+    const topicPrev = await listenerClient.rpc('lg_get_round_topic_preview', { p_round_id: roundId });
+    expect(topicPrev.error).toBeNull();
+    expect((topicPrev.data as { kind: string; id: string } | null)?.id).toBe(pointId);
     const earlySlider = await speakerClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 9 });
     expect(earlySlider.error?.message).toMatch(/not yet revealed/i);
 
@@ -291,9 +301,12 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     expect(revPayload.round.listener_slider).toBe(4);
     expect(revPayload.round.verified_10_at).toBeNull();
 
-    const { data: sealedAfterRev } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', roundId);
-    expect(sealedAfterRev ?? []).toHaveLength(0);
-
+    const { data: sealedAfterRev, error: sealedAfterRevErr } = await supabaseAdmin
+      .from('call_listening_sealed_ratings')
+      .select('check_id, round_id')
+      .eq('round_id', roundId);
+    expect(sealedAfterRevErr).toBeNull();
+    expect(sealedAfterRev).toHaveLength(0);
     // Live sliders: watcher refused; pair reaches 10 & 10 -> verified_10_at set -> drag back to 9 clears verified_10_at
     const watcherSlider = await hostClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
     expect(watcherSlider.error?.message).toMatch(/only the pair/i);
@@ -318,18 +331,23 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     expect((ring1.data as { ring_seq: number }).ring_seq).toBe(1);
     const ring2 = await hostClient.rpc('lg_ring_bell', { p_round_id: roundId });
     expect(ring2.error?.message).toMatch(/cooldown/i);
-    // Root message protected from edit/delete
-    const editRoot = await speakerClient.rpc('edit_chat_message', { p_message_id: threadRootId, p_body: 'tampered' });
-    expect(editRoot.error).not.toBeNull();
-    const delRoot = await speakerClient.rpc('delete_chat_message', { p_message_id: threadRootId });
-    expect(delRoot.error).not.toBeNull();
+    // Root message protected from edit/delete (canonical p_message param!)
+    const editRoot = await speakerClient.rpc('edit_chat_message', { p_message: threadRootId, p_body: 'tampered' });
+    expect(editRoot.error?.message).toMatch(/cannot be changed|cannot be edited|listening/i);
+    const delRoot = await speakerClient.rpc('delete_chat_message', { p_message: threadRootId });
+    expect(delRoot.error?.message).toMatch(/cannot be deleted|cannot be changed|cannot be removed|listening/i);
 
-    // Unilateral post-reveal End by Listener flushing final_slider = 10
-    const endRes = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended', p_final_slider: 10 });
+    // Reach 10 & 10 again, then unilateral End flushing final_slider = 9 MUST clear verified_10_at!
+    const li10Again = await listenerClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
+    expect(li10Again.error).toBeNull();
+    expect((li10Again.data as { verified_10_at: string | null }).verified_10_at).not.toBeNull();
+
+    const endRes = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended', p_final_slider: 9 });
     expect(endRes.error).toBeNull();
-    expect((endRes.data as { status: string; listener_slider: number }).status).toBe('ended');
-    expect((endRes.data as { listener_slider: number }).listener_slider).toBe(10);
-
+    const endedRow = endRes.data as { status: string; listener_slider: number; verified_10_at: string | null };
+    expect(endedRow.status).toBe('ended');
+    expect(endedRow.listener_slider).toBe(9);
+    expect(endedRow.verified_10_at).toBeNull();
     // Unauthorized watcher call on terminal round STILL fails (auth before row return!)
     const unauthEnd = await optedOutClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended' });
     expect(unauthEnd.error?.message).toMatch(/only a pair member or the host/i);
@@ -348,8 +366,9 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     const cancelRes = await speakerClient.rpc('lg_cancel_round', { p_round_id: rAId });
     expect(cancelRes.error).toBeNull();
     expect((cancelRes.data as { status: string }).status).toBe('cancelled');
-    const { data: sA } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', rAId);
-    expect(sA ?? []).toHaveLength(0);
+    const { data: sA, error: sAErr } = await supabaseAdmin.from('call_listening_sealed_ratings').select('check_id, round_id').eq('round_id', rAId);
+    expect(sAErr).toBeNull();
+    expect(sA).toHaveLength(0);
 
     // B. Opt-out trigger ends open round and purges sealed rows
     const rB = await speakerClient.rpc('lg_start_round', {
@@ -363,12 +382,44 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     const { data: rBAfter } = await supabaseAdmin.from('call_listening_rounds').select('status, end_reason').eq('id', rBId).single();
     expect(rBAfter?.status).toBe('ended');
     expect(rBAfter?.end_reason).toBe('opt_out');
-    const { data: sB } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', rBId);
-    expect(sB ?? []).toHaveLength(0);
-    // Restore listener opt-in
+    const { data: sB, error: sBErr } = await supabaseAdmin.from('call_listening_sealed_ratings').select('check_id, round_id').eq('round_id', rBId);
+    expect(sBErr).toBeNull();
+    expect(sB).toHaveLength(0);
     await supabaseAdmin.from('event_room_members').update({ opted_in: true }).eq('event_id', eventId).eq('profile_id', listener.user.id);
 
-    // C. 35-day call sweep DELETE closes open round, purges sealed rows, preserves historical round with call_id = NULL
+    // C. Confirmed disconnect trigger (chat_call_seen.gone_at) ends open round and purges sealed rows
+    const nowIso = new Date().toISOString();
+    const { error: seenInsErr } = await supabaseAdmin.from('chat_call_seen').insert({
+      call_id: callId,
+      sid: `test-sid-${listener.user.id}`,
+      user_id: listener.user.id,
+      joined_at: nowIso,
+      last_seen: nowIso,
+      gone_at: null,
+    });
+    expect(seenInsErr).toBeNull();
+    const rDisc = await speakerClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: listener.user.id,
+      p_speaker_rating: 8,
+    });
+    expect(rDisc.error).toBeNull();
+    const rDiscId = (rDisc.data as { round: { id: string } }).round.id;
+    const { error: goneErr } = await supabaseAdmin
+      .from('chat_call_seen')
+      .update({ gone_at: new Date().toISOString() })
+      .eq('call_id', callId)
+      .eq('sid', `test-sid-${listener.user.id}`);
+    expect(goneErr).toBeNull();
+    const { data: rDiscAfter } = await supabaseAdmin.from('call_listening_rounds').select('status, end_reason').eq('id', rDiscId).single();
+    expect(rDiscAfter?.status).toBe('cancelled');
+    expect(rDiscAfter?.end_reason).toBe('left');
+    const { data: sDisc, error: sDiscErr } = await supabaseAdmin.from('call_listening_sealed_ratings').select('check_id, round_id').eq('round_id', rDiscId);
+    expect(sDiscErr).toBeNull();
+    expect(sDisc).toHaveLength(0);
+    // Restore listener call presence for sweep test
+    await supabaseAdmin.from('chat_call_seen').update({ gone_at: null }).eq('call_id', callId).eq('sid', `test-sid-${listener.user.id}`);
+    // D. 35-day call sweep DELETE closes open round, purges sealed rows, preserves historical round with call_id = NULL
     const rC = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: listener.user.id,
@@ -381,7 +432,8 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     const { data: rCAfter } = await supabaseAdmin.from('call_listening_rounds').select('status, call_id').eq('id', rCId).single();
     expect(rCAfter?.status).toBe('ended');
     expect(rCAfter?.call_id).toBeNull();
-    const { data: sC } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', rCId);
-    expect(sC ?? []).toHaveLength(0);
+    const { data: sC, error: sCErr } = await supabaseAdmin.from('call_listening_sealed_ratings').select('check_id, round_id').eq('round_id', rCId);
+    expect(sCErr).toBeNull();
+    expect(sC).toHaveLength(0);
   }, 60_000);
 });

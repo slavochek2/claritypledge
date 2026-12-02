@@ -15,7 +15,7 @@ import {
 } from './call-listening-types';
 
 export * from './call-listening-types';
-export { getListeningDeclineReason, getTopicPreview, listEligibleRoundTopics } from './call-listening-topics';
+export { getListeningDeclineReason, getRoundTopicPreview, getTopicPreview, listEligibleRoundTopics } from './call-listening-topics';
 
 interface ListeningQueryChain {
   select: (cols: string) => ListeningQueryChain;

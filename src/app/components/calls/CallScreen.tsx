@@ -182,7 +182,9 @@ function CallScreenMainColumn({
   onEnd: () => void;
 }) {
   const mainPad = isEventCall ? 'pt-14' : '';
-  const mainClass = mobileDrawer ? `relative shrink-0 overflow-hidden ${mainPad}` : `relative min-h-0 flex-1 overflow-hidden ${mainPad}`;
+  const mainClass = mobileDrawer
+    ? `relative shrink-0 overflow-hidden [@media(max-height:500px)]:max-h-[42dvh] ${mainPad}`
+    : `relative min-h-0 flex-1 overflow-hidden ${mainPad}`;
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <CallScreenTopChrome isEventCall={isEventCall} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} />
@@ -289,6 +291,7 @@ function ScreenSideOverlays({
           open={game.principleOpen}
           eventId={model.chat?.event?.id ?? null}
           selfOptedIn={game.listening.selfOptedIn}
+          optedInKey={Array.from(game.listening.optedInIds).sort().join(',')}
           incomingRequestFrom={getIncomingRequesterName(game, userId)}
           onClose={() => game.setPrincipleOpen(false)}
           onSelectChoice={game.listening.setOptInChoice}
@@ -326,7 +329,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   useFocusTrap(root, returnTo);
   const tr = useCallTranscribe(ctx, model, inCall);
   const callCount = useCallCount(ctx.call.status);
-  const game = useCallListeningWiring({ ctx, model, isEventCall, userId, authors, setChatOpen });
+  const game = useCallListeningWiring({ ctx, model, isEventCall, userId, authors, setChatOpen, closeMirror: mirror?.close });
   useEscapeMinimises(minimise, mirror, chatOpen, game.principleOpen);
 
   const panel = inCall && chatOpen && isDesktop;
@@ -342,7 +345,10 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
   };
   const handleEnd = () => {
-    if (game.listening.openRound) void game.listening.endOnLeave();
+    if (game.listening.openRound) {
+      void game.listening.endOnLeave().finally(() => { void ctx.leave(); });
+      return;
+    }
     void ctx.leave();
   };
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
