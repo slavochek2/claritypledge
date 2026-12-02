@@ -412,7 +412,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 | Criterion | TWA | Capacitor |
 |---|---|---|
 | 1. The call survives the lock | not run: needs P1688's call page on main | not run |
-| 2. Email sign-in lands in the app | not run: needs the mail-sending key for the test host | not run |
+| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | not run |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
 | 5. One ring end to end | passes | passes |
