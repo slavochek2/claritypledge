@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 370
 workstream: events
 created_date: '2026-12-02'
 tags: [events, host, scheduling]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: 89d06fb3e67087777e544add05a42f6cca1eccb7a2e73e38c7742b853672813a
 spec_review_vendors: [gemini]
+completed_at: 2026-12-02
 ---
 
 # P1757: Same-day events and "Duplicate as new event" for hosts
