@@ -46,7 +46,7 @@ function whenVisible(signal: AbortSignal): Promise<void> {
  * load-bearing: it lets a synchronous effect cleanup (StrictMode's mount, cleanup, remount) abort the first read
  * before it requests anything, so never short-cut it with a check-and-call ahead of the loop.
  */
-async function gated<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
+export async function gated<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
   for (;;) {
     await whenVisible(signal);
     if (signal.aborted) throw new DOMException('abandoned', 'AbortError');
@@ -65,7 +65,7 @@ async function gated<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T>
  * one call) so a tab hidden mid-way makes no further request until it is shown again, and an abandoned read (the
  * card closed, or another point) makes none at all. Only a missing point fails the card; the rest degrade.
  */
-export async function readRoundPoint(pointId: string, viewerId: string, ownerId: string | null, signal: AbortSignal) {
+async function readSteps(pointId: string, viewerId: string, ownerId: string | null, signal: AbortSignal) {
   // Each fallback sits inside its request, so a service error degrades while an abandoned read rejects at once.
   const base = await gated(signal, () => pointsService.getPoint(pointId).catch(() => null));
   if (!base) return { point: null, owner: null };
@@ -80,4 +80,15 @@ export async function readRoundPoint(pointId: string, viewerId: string, ownerId:
     ? { id: ownerId, name: row.userName, avatarUrl: row.userAvatarUrl, avatarColor: row.userAvatarColor, hasPledged: row.userHasPledged, position: row.position, isAgent: false }
     : null;
   return { point, owner };
+}
+
+/**
+ * Reads the round point. Rejects with an AbortError when the read is abandoned at any point before it
+ * settles: the gates stop it between requests, and this final check covers every return (a missing point, no
+ * owner row, or the owner row) once the last request is back.
+ */
+export async function readRoundPoint(pointId: string, viewerId: string, ownerId: string | null, signal: AbortSignal) {
+  const result = await readSteps(pointId, viewerId, ownerId, signal);
+  if (signal.aborted) throw new DOMException('abandoned', 'AbortError');
+  return result;
 }

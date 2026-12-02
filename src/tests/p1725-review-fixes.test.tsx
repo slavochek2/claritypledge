@@ -25,7 +25,7 @@ import { ListeningRoundPointCard } from '@/app/pages/chat/call/ListeningRoundPoi
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { ActivePreRevealSection } from '@/app/pages/chat/call/ListeningRoundSections';
 import { roundPointOwnerId } from '@/app/pages/chat/call/listening-round-point-owner';
-import { readRoundPoint } from '@/app/pages/chat/call/listening-round-point-read';
+import { gated, readRoundPoint } from '@/app/pages/chat/call/listening-round-point-read';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -421,6 +421,78 @@ describe('P1725 review fixes — the round point card', () => {
       await expect(read).rejects.toMatchObject({ name: 'AbortError' });
       for (const later of steps.slice(hideAfter + 1)) expect(pointsMock[later]).not.toHaveBeenCalled();
     }
+  });
+
+  it('a read abandoned before its first request, or while any request is out, rejects and makes no later request', async () => {
+    const steps = ['getPoint', 'getPositionCounts', 'getMyPosition', 'getPositionsForPoint'] as const;
+    // Waiting at the very first gate: the tab is hidden from the start.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    const first = new AbortController();
+    const waiting = readRoundPoint('pt1', 'u3', 'u1', first.signal);
+    await Promise.resolve();
+    first.abort();
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    steps.forEach((name) => expect(pointsMock[name]).not.toHaveBeenCalled());
+    // Abandoned while each request is out.
+    for (let held = 0; held < steps.length; held++) {
+      Object.values(pointsMock).forEach((m) => m.mockReset());
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      const values: Record<(typeof steps)[number], unknown> = { getPoint: { statement: 'p' }, getPositionCounts: { agree: 1 }, getMyPosition: null, getPositionsForPoint: [] };
+      let release: () => void = () => undefined;
+      steps.forEach((name, i) => pointsMock[name].mockImplementation(() =>
+        i === held ? new Promise((r) => { release = () => r(values[name]); }) : Promise.resolve(values[name])));
+      const ctrl = new AbortController();
+      const read = readRoundPoint('pt1', 'u3', 'u1', ctrl.signal);
+      await waitFor(() => expect(pointsMock[steps[held]!]).toHaveBeenCalled());
+      ctrl.abort();
+      release();
+      await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+      for (const later of steps.slice(held + 1)) expect(pointsMock[later]).not.toHaveBeenCalled();
+    }
+  });
+
+  it('without an owner row, a read abandoned during its last request (your position) rejects', async () => {
+    let release: () => void = () => undefined;
+    pointsMock.getPoint.mockResolvedValue({ statement: 'p' });
+    pointsMock.getMyPosition.mockImplementation(() => new Promise((r) => { release = () => r(null); }));
+    const ctrl = new AbortController();
+    const read = readRoundPoint('pt1', 'u3', null, ctrl.signal);
+    await waitFor(() => expect(pointsMock.getMyPosition).toHaveBeenCalled());
+    ctrl.abort();
+    release();
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('a missing point abandoned while its request is out rejects too', async () => {
+    let release: () => void = () => undefined;
+    pointsMock.getPoint.mockImplementation(() => new Promise((r) => { release = () => r(null); }));
+    const ctrl = new AbortController();
+    const read = readRoundPoint('pt1', 'u3', 'u1', ctrl.signal);
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalled());
+    ctrl.abort();
+    release();
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('the gate on its own: rejects before calling when abandoned while waiting, and after the call when abandoned during it', async () => {
+    const call = vi.fn(() => Promise.resolve('ok'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    const waitCtrl = new AbortController();
+    const waiting = gated(waitCtrl.signal, call);
+    await Promise.resolve();
+    waitCtrl.abort();
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    expect(call).not.toHaveBeenCalled();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    let release: () => void = () => undefined;
+    const slow = vi.fn(() => new Promise<string>((r) => { release = () => r('late'); }));
+    const outCtrl = new AbortController();
+    const out = gated(outCtrl.signal, slow);
+    await waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
+    outCtrl.abort();
+    release();
+    await expect(out).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(gated(new AbortController().signal, call)).resolves.toBe('ok');
   });
 
   it('owner row: your partner when you are in the pair, the Speaker for a watcher', () => {
