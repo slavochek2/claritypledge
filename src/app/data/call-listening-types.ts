@@ -1,7 +1,7 @@
 /**
  * @file call-listening-types.ts
- * @description P1725: pure types, row mappers, monotonic merge helpers, and chat-line parsers
- * for the Listening Game inside event calls.
+ * @description P1725 (2026-12-02 redesign): pure types, row mappers, monotonic merge helpers,
+ * coherent round+check snapshot helpers, and chat-line parsers for the Listening Game.
  */
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
@@ -16,6 +16,7 @@ export interface ListeningRoundRow {
   event_id: string;
   thread_root_id: string | null;
   point_id: string | null;
+  story_id?: string | null;
   starter_id: string;
   partner_id: string;
   speaker_id: string;
@@ -23,11 +24,10 @@ export interface ListeningRoundRow {
   speaker_card: CardSide;
   listener_card: CardSide;
   status: ListeningRoundStatus;
-  decline_reason: string | null;
-  paused: boolean;
-  paused_by: string | null;
-  paused_at: string | null;
   current_check_index: number;
+  speaker_slider?: number | null;
+  listener_slider?: number | null;
+  verified_10_at?: string | null;
   last_ring_by: string | null;
   last_ring_at: string | null;
   state_version?: number;
@@ -46,6 +46,7 @@ export interface ListeningRound {
   eventId: string;
   threadRootId: string | null;
   pointId: string | null;
+  storyId: string | null;
   starterId: string;
   partnerId: string;
   speakerId: string;
@@ -53,14 +54,13 @@ export interface ListeningRound {
   speakerCard: CardSide;
   listenerCard: CardSide;
   status: ListeningRoundStatus;
-  declineReason: string | null;
-  paused: boolean;
-  pausedBy: string | null;
-  pausedAt: string | null;
   currentCheckIndex: number;
+  speakerSlider: number | null;
+  listenerSlider: number | null;
+  verified10At: string | null;
   lastRingBy: string | null;
   lastRingAt: string | null;
-  stateVersion?: number;
+  stateVersion: number;
   ringSeq: number;
   endedBy: string | null;
   endReason: ListeningRoundEndReason | null;
@@ -113,6 +113,7 @@ export interface ListeningRoundLinePayload {
   speakerId: string;
   listenerId: string;
   pointId: string | null;
+  storyId: string | null;
 }
 
 export interface PointListeningSummary {
@@ -124,6 +125,15 @@ export interface PointListeningSummary {
   listenerId: string;
   checks: ListeningCheck[];
   lastVerified: ListeningCheck | null;
+  speakerSlider: number | null;
+  listenerSlider: number | null;
+  verified10At: string | null;
+}
+
+export interface EligibleRoundTopic {
+  kind: 'point' | 'story';
+  id: string;
+  label: string;
 }
 
 export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
@@ -134,6 +144,7 @@ export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
     eventId: r.event_id,
     threadRootId: r.thread_root_id,
     pointId: r.point_id,
+    storyId: r.story_id ?? null,
     starterId: r.starter_id,
     partnerId: r.partner_id,
     speakerId: r.speaker_id,
@@ -141,11 +152,10 @@ export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
     speakerCard: r.speaker_card,
     listenerCard: r.listener_card,
     status: r.status,
-    declineReason: r.decline_reason,
-    paused: Boolean(r.paused),
-    pausedBy: r.paused_by,
-    pausedAt: r.paused_at,
-    currentCheckIndex: r.current_check_index ?? 0,
+    currentCheckIndex: r.current_check_index ?? 1,
+    speakerSlider: typeof r.speaker_slider === 'number' ? r.speaker_slider : null,
+    listenerSlider: typeof r.listener_slider === 'number' ? r.listener_slider : null,
+    verified10At: r.verified_10_at ?? null,
     lastRingBy: r.last_ring_by,
     lastRingAt: r.last_ring_at,
     ringSeq: r.ring_seq ?? 0,
@@ -188,7 +198,7 @@ const ROUND_STATUS_RANK: Record<ListeningRoundStatus, number> = {
 
 /**
  * Monotonic merge for a single ListeningRound: never lets an older HTTP snapshot or
- * delayed response regress a terminal status, a higher check index, or a newer ringSeq.
+ * delayed response regress a terminal status, a higher stateVersion, or a newer ringSeq.
  */
 export function mergeListeningRound(prev: ListeningRound | undefined, incoming: ListeningRound): ListeningRound {
   if (!prev) return incoming;
@@ -198,10 +208,8 @@ export function mergeListeningRound(prev: ListeningRound | undefined, incoming: 
   const prevVer = prev.stateVersion ?? 0;
   const nextVer = incoming.stateVersion ?? 0;
   if (prevRank === nextRank && prevVer > nextVer) return prev;
-  // Terminal states are sticky once reached when versions tie (GLM R2 #8)
   if (prevRank === 2 && nextRank === 2 && prevVer >= nextVer) return prev;
-  if (prevRank === nextRank && prev.currentCheckIndex > incoming.currentCheckIndex) return prev;
-  if (prevRank === nextRank && prev.ringSeq > incoming.ringSeq && prev.currentCheckIndex === incoming.currentCheckIndex) {
+  if (prevRank === nextRank && prev.ringSeq > incoming.ringSeq) {
     return {
       ...incoming,
       ringSeq: prev.ringSeq,
@@ -214,7 +222,7 @@ export function mergeListeningRound(prev: ListeningRound | undefined, incoming: 
 
 /**
  * Monotonic merge for a single ListeningCheck: never lets a delayed pre-reveal RPC response
- * overwrite a revealed check or regress answered flags back to false (Codex #7, Opus #9).
+ * overwrite a revealed check or regress answered flags back to false.
  */
 export function mergeListeningCheck(prev: ListeningCheck | undefined, incoming: ListeningCheck): ListeningCheck {
   if (!prev) return incoming;
@@ -245,8 +253,8 @@ export function upsertListeningCheck(list: ListeningCheck[], incoming: Listening
   return list.map((c, i) => (i === idx ? merged : c)).sort((a, b) => a.checkIndex - b.checkIndex);
 }
 
-export function isListeningRoundSystemKind(k: string | null | undefined): boolean {
-  return k === 'listening_round';
+export function isListeningRoundSystemKind(kind: string | null | undefined): boolean {
+  return kind === 'listening_round';
 }
 
 export function parseListeningRoundLine(body: string | null | undefined): ListeningRoundLinePayload | null {
@@ -254,7 +262,7 @@ export function parseListeningRoundLine(body: string | null | undefined): Listen
   try {
     const o = JSON.parse(body) as Record<string, unknown>;
     if (!o || typeof o !== 'object') return null;
-    const str = (a: unknown, b: unknown) => (typeof a === 'string' ? a : typeof b === 'string' ? b : null);
+    const str = (a: unknown, b?: unknown) => (typeof a === 'string' ? a : typeof b === 'string' ? b : null);
     const roundId = str(o.round_id, o.roundId);
     const starterId = str(o.starter_id, o.starterId);
     const partnerId = str(o.partner_id, o.partnerId);
@@ -262,7 +270,8 @@ export function parseListeningRoundLine(body: string | null | undefined): Listen
     const speakerId = str(o.speaker_id, o.speakerId) ?? starterId;
     const listenerId = str(o.listener_id, o.listenerId) ?? partnerId;
     const pointId = str(o.point_id, o.pointId);
-    return { v: 1, roundId, starterId, partnerId, speakerId, listenerId, pointId };
+    const storyId = str(o.story_id, o.storyId);
+    return { v: 1, roundId, starterId, partnerId, speakerId, listenerId, pointId, storyId };
   } catch {
     return null;
   }
@@ -280,18 +289,34 @@ export function listeningRoundPreviewText(
   return `${s} started a listening round`;
 }
 
+/**
+ * Fixed-role card side resolution (2026-12-02 redesign):
+ * - Pending: ONLY Speaker's card is UP ('speaker'); Listener stays down/pulsing until they accept.
+ * - Active: Speaker is 'speaker', Listener is 'listener' (two SPEAKER cards structurally impossible).
+ */
 export function getParticipantCardSide(round: ListeningRound | null, userId: string): CardSide | null {
   if (!round) return null;
   if (round.status === 'active') {
-    if (round.speakerId === userId) return round.speakerCard;
-    if (round.listenerId === userId) return round.listenerCard;
+    if (round.speakerId === userId) return 'speaker';
+    if (round.listenerId === userId) return 'listener';
     return null;
   }
-  // Keep starter's chosen card UP while waiting for partner's decision (Solution 2; Codex #12, Opus #14).
-  if (round.status === 'pending' && round.starterId === userId) {
-    return round.speakerId === userId ? 'speaker' : 'listener';
+  if (round.status === 'pending' && round.speakerId === userId) {
+    return 'speaker';
   }
   return null;
+}
+
+/** Coherent reveal snapshot check (prevents out-of-order Realtime flicker between rounds & checks). */
+export function isRoundCheckRevealed(round: ListeningRound | null, checks: readonly ListeningCheck[]): boolean {
+  if (!round) return false;
+  const check1 = checks.find((c) => c.checkIndex === 1) ?? checks[0] ?? null;
+  return Boolean(
+    check1 &&
+      check1.revealedAt !== null &&
+      round.speakerSlider !== null &&
+      round.listenerSlider !== null,
+  );
 }
 
 export function isInRoundPair(round: ListeningRound | null, userId: string | null): boolean {

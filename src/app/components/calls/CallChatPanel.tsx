@@ -1,68 +1,90 @@
 /**
  * @file CallChatPanel.tsx
- * @description P1711 / P1725: the call screen's chat/points/thread/mirror side panel (desktop)
- * and bottom drawer (mobile event calls).
+ * @description P1711 / P1725 (2026-12-02 redesign): call side panel (desktop) and bottom drawer
+ * (mobile event calls). Drops Chat|Points tabs; hosts Draft, mini-/live Round, Mirror, or Chat.
  */
 import { Suspense, lazy, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
-import { NarrowColumn } from '@/app/components/shared/presentational/narrow-column';
+import { ArrowRight, X } from 'lucide-react';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { NarrowColumn } from '@/app/components/shared/presentational/narrow-column';
 import type { ScreenModel } from './call-screen-model';
 import type { CallMirror } from './use-call-mirror';
 import { CallPanelFailed, CallPanelWait, CallPartBoundary } from './call-part-boundary';
+import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import type { CallTile } from '@/lib/calls/use-call';
+import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 
 const ConversationPane = lazy(() => import('@/app/pages/chat/ConversationPane').then((m) => ({ default: m.ConversationPane })));
 const ThreadPanel = lazy(() => import('@/app/pages/chat/ThreadPanel').then((m) => ({ default: m.ThreadPanel })));
-const PointsPanel = lazy(() => import('@/app/pages/chat/PointsPanel').then((m) => ({ default: m.PointsPanel })));
-
 const HEAD_BTN = 'flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-function PanelHead({
-  model,
-  isEventCall,
-  panelTab,
-  onSelectTab,
-  onClose,
-}: {
-  model: ScreenModel;
-  isEventCall: boolean;
-  panelTab: 'chat' | 'points';
-  onSelectTab: (tab: 'chat' | 'points') => void;
-  onClose: () => void;
-}) {
+function ChatPanelHead({ model, onClose }: { model: ScreenModel; onClose: () => void }) {
   return (
     <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{model.name}</span>
-      {isEventCall && (
-        <div className="flex items-center gap-1" role="tablist" aria-label="Meeting panel">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={panelTab === 'chat'}
-            data-testid="call-panel-tab-chat"
-            onClick={() => onSelectTab('chat')}
-            className={`min-h-8 rounded-full px-2.5 text-xs font-medium transition-colors ${panelTab === 'chat' ? 'bg-blue-600 text-white' : 'text-muted-foreground hover:bg-muted'}`}
-          >
-            {LISTENING_GAME_UI.chatButton}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={panelTab === 'points'}
-            data-testid="call-panel-tab-points"
-            onClick={() => onSelectTab('points')}
-            className={`min-h-8 rounded-full px-2.5 text-xs font-medium transition-colors ${panelTab === 'points' ? 'bg-blue-600 text-white' : 'text-muted-foreground hover:bg-muted'}`}
-          >
-            {LISTENING_GAME_UI.pointsButton}
-          </button>
-        </div>
-      )}
       <button type="button" aria-label={CALL_SCREEN_COPY.closeChat} title={CALL_SCREEN_COPY.closeChat} onClick={onClose} className={HEAD_BTN}>
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
   );
+}
+
+function ReturnToRoundStrip({ status, onReturn }: { status: 'pending' | 'active'; onReturn: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="call-return-to-round"
+      onClick={onReturn}
+      className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+    >
+      <span>{status === 'pending' ? LISTENING_GAME_UI.pendingRoundReturn : LISTENING_GAME_UI.activeRoundReturn}</span>
+      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  );
+}
+
+function PanelBodyContent({
+  model, mirror, showingDraft, showingRoundThread, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose,
+}: {
+  model: ScreenModel;
+  mirror: CallMirror | null;
+  showingDraft: boolean;
+  showingRoundThread: boolean;
+  userId: string;
+  listening?: ListeningGameState;
+  tiles: readonly CallTile[];
+  authorNames: Record<string, string>;
+  activeThreadId: string | null;
+  onCloseThread: () => void;
+  onClose: () => void;
+}) {
+  if (mirror) {
+    return (
+      <div className="flex min-h-0 flex-1" data-testid="call-mirror-frame">
+        <ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel fill />
+      </div>
+    );
+  }
+  if (showingDraft && listening) {
+    return (
+      <ListeningDraftPanel
+        conversationId={model.conversationId}
+        userId={userId}
+        game={listening}
+        tiles={tiles}
+        authorNames={authorNames}
+        onBackToChat={() => { listening.cancelDraft(); }}
+        onClose={onClose}
+      />
+    );
+  }
+  if (showingRoundThread && model.chat && activeThreadId) {
+    return (
+      <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onBackToChat={onCloseThread} onClose={onClose} fill />
+    );
+  }
+  return <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible embedded />;
 }
 
 function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror: CallMirror | null) {
@@ -74,101 +96,79 @@ function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror:
   }, [aside, mirror]);
 }
 
-function CallChatPanelBody({
-  model,
-  mirror,
-  activeThreadId,
-  panelTab,
-  onSelectTab,
-  onCloseThread,
-}: {
-  model: ScreenModel;
-  mirror: CallMirror | null;
-  activeThreadId: string | null;
-  panelTab: 'chat' | 'points';
-  onSelectTab: (tab: 'chat' | 'points') => void;
-  onCloseThread: () => void;
-}) {
-  if (mirror) {
-    return (
-      <div className="flex min-h-0 flex-1" data-testid="call-mirror-frame">
-        <ThreadPanel key={`clarify:${mirror.rootId}`} summary={mirror.summary} rootId={mirror.rootId} highlightId={null} onClose={mirror.close} clarifyPanel />
-      </div>
-    );
-  }
-  if (activeThreadId && model.chat) {
-    return (
-      <div className="flex min-h-0 flex-1" data-testid="call-thread-frame">
-        <ThreadPanel key={`thread:${activeThreadId}`} summary={model.chat} rootId={activeThreadId} highlightId={null} onClose={onCloseThread} onBackToChat={onCloseThread} fill />
-      </div>
-    );
-  }
-  if (panelTab === 'points') {
-    return (
-      <div className="flex min-h-0 flex-1" data-testid="call-points-frame">
-        <PointsPanel conversationId={model.conversationId} onClose={() => onSelectTab('chat')} embedded />
-      </div>
-    );
-  }
-  return <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible embedded />;
+function resolvePanelViewFlags(
+  isEventCall: boolean,
+  mirror: CallMirror | null,
+  activeThreadId: string | null,
+  listening?: ListeningGameState,
+) {
+  const showingDraft = Boolean(isEventCall && !mirror && !activeThreadId && listening?.drafting && !listening.openRound);
+  const showingRoundThread = Boolean(!mirror && activeThreadId);
+  const openRound = listening?.openRound ?? null;
+  const openRootId = openRound?.threadRootId ?? null;
+  const returnStatus =
+    isEventCall && !mirror && !showingDraft && !showingRoundThread && openRootId &&
+    (openRound?.status === 'pending' || openRound?.status === 'active')
+      ? openRound.status
+      : null;
+  return { showingDraft, showingRoundThread, openRootId, returnStatus };
 }
 
 export function CallChatPanel({
-  model,
-  callCount,
-  mirror,
-  isEventCall,
-  panelTab,
-  onSelectTab,
-  activeThreadId,
-  onCloseThread,
-  onClose,
-  mobileDrawer = false,
+  model, callCount, mirror, isEventCall, userId, listening, tiles, authorNames,
+  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false,
 }: {
   model: ScreenModel;
   callCount: number;
   mirror: CallMirror | null;
   isEventCall: boolean;
-  panelTab: 'chat' | 'points';
-  onSelectTab: (tab: 'chat' | 'points') => void;
+  userId: string;
+  listening?: ListeningGameState;
+  tiles: readonly CallTile[];
+  authorNames: Record<string, string>;
   activeThreadId: string | null;
+  onOpenRoundThread: (rootId: string) => void;
   onCloseThread: () => void;
   onClose: () => void;
   mobileDrawer?: boolean;
 }) {
   const aside = useRef<HTMLElement>(null);
   useFocusAfterMirror(aside, mirror);
-  const showInPanelThread = !mirror && Boolean(activeThreadId && model.chat);
-  const boundaryKey = `${model.conversationId}:${callCount}:${mirror?.rootId ?? activeThreadId ?? panelTab}`;
+  const { showingDraft, showingRoundThread, openRootId, returnStatus } = resolvePanelViewFlags(
+    isEventCall, mirror, activeThreadId, listening,
+  );
+  const containerClass = mobileDrawer
+    ? 'flex min-h-0 flex-1 flex-col border-t border-white/15 bg-background text-foreground outline-none shadow-2xl'
+    : 'flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]';
+  const boundaryKey = `${model.conversationId}:${callCount}:${mirror?.rootId ?? activeThreadId ?? 'chat'}`;
+
   return (
-    <aside
-      ref={aside}
-      tabIndex={-1}
-      data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'}
-      aria-label={CALL_SCREEN_COPY.chat}
-      className={
-        mobileDrawer
-          ? 'flex min-h-0 flex-1 flex-col border-t border-white/15 bg-background text-foreground outline-none'
-          : 'flex w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]'
-      }
-    >
-      {!mirror && !showInPanelThread && (
-        <PanelHead model={model} isEventCall={isEventCall} panelTab={panelTab} onSelectTab={onSelectTab} onClose={onClose} />
+    <aside ref={aside} tabIndex={-1} aria-label={CALL_SCREEN_COPY.chat} data-testid={mobileDrawer ? 'call-mobile-drawer' : 'call-chat-panel'} className={containerClass}>
+      {!mirror && !showingDraft && !showingRoundThread && <ChatPanelHead model={model} onClose={onClose} />}
+      {returnStatus && openRootId && (
+        <ReturnToRoundStrip status={returnStatus} onReturn={() => onOpenRoundThread(openRootId)} />
       )}
-      <CallPartBoundary key={boundaryKey} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
-        <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
-          <NarrowColumn.Provider value>
-            <CallChatPanelBody
-              model={model}
-              mirror={mirror}
-              activeThreadId={activeThreadId}
-              panelTab={panelTab}
-              onSelectTab={onSelectTab}
-              onCloseThread={onCloseThread}
-            />
-          </NarrowColumn.Provider>
-        </Suspense>
-      </CallPartBoundary>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <NarrowColumn value={true}>
+          <CallPartBoundary key={boundaryKey} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
+            <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
+              <PanelBodyContent
+                model={model}
+                mirror={mirror}
+                showingDraft={showingDraft}
+                showingRoundThread={showingRoundThread}
+                userId={userId}
+                listening={listening}
+                tiles={tiles}
+                authorNames={authorNames}
+                activeThreadId={activeThreadId}
+                onCloseThread={onCloseThread}
+                onClose={onClose}
+              />
+            </Suspense>
+          </CallPartBoundary>
+        </NarrowColumn>
+      </div>
     </aside>
   );
 }

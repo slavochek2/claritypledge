@@ -231,16 +231,25 @@ function ThreadPanelShell({
   const label = isListeningRound ? LISTENING_GAME_UI.roundThreadTitle : 'Thread';
   return (
     <section aria-label={label} data-testid="thread-panel" className={panelClass}>
-      <ThreadHeader onClose={close} onBackToChat={onBackToChat} clarifyPanel={asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
-        {headerTitle ?? (
-          <>
-            <h2 className="truncate text-base font-semibold text-foreground">{label}</h2>
-            <p className="truncate text-xs text-muted-foreground">{chatTitle(summary)}</p>
-          </>
-        )}
-      </ThreadHeader>
+      {!isListeningRound && (
+        <ThreadHeader onClose={close} onBackToChat={onBackToChat} clarifyPanel={asClarify} menu={<><EventRoomLink chat={summary} />{headerActions}</>} workspace={fill ? 'draft' : undefined}>
+          {headerTitle ?? (
+            <>
+              <h2 className="truncate text-base font-semibold text-foreground">{label}</h2>
+              <p className="truncate text-xs text-muted-foreground">{chatTitle(summary)}</p>
+            </>
+          )}
+        </ThreadHeader>
+      )}
       {isListeningRound ? (
-        <ListeningRoundThreadView conversationId={conversationId} rootId={rootId} viewerId={viewerId} authors={authors} />
+        <ListeningRoundThreadView
+          conversationId={conversationId}
+          rootId={rootId}
+          viewerId={viewerId}
+          authors={authors}
+          onBackToChat={onBackToChat}
+          onClose={close}
+        />
       ) : (
         <>
           <MessageList

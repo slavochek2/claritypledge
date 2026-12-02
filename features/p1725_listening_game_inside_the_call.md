@@ -19,402 +19,230 @@ related:
   - p1685
   - p1631
   - p1337
-spec_review_hash: cd353aaedb74dea5b1aa633708551aa92269eb26b9a8269d99d94a9b9624023b
-spec_review_vendors: [gemini, openrouter]
+spec_review_hash: 22ac0f1ffee0f780b784bab8b8d829051838165d3f9b76b6eaeb50952107fbce
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1725: The Listening Game inside our own call
 
 ## Problem
 
-> Founder framing, verbatim, 2026-11-24: *"It needs each person's card on their own video tile (orange "I am speaker" / blue "I am listener" with each side's job wording from docs/events/badges/), flipped by the person with one tap and seen by the partner, a pause state, and the live transcript and points in the same call."*
+> Founder framing, verbatim, 2026-11-24: *"It needs each person's card on their own video tile (orange "I am speaker" / blue "I am listener" with each side's job wording from docs/events/badges/), flipped by the person with one tap and seen by the partner, a pause state, and the live transcript and points in the same call."* *(Note: Pause state and mid-round card flip were superseded by the 2026-12-02 founder UAT redesign below.)*
 
 > Founder direction, verbatim, 2026-11-19 (recorded in P1711): *"our goal is having video calls like a mixture of how Telegram calls video calls ... and then parallel develop our idea that to integrate listening game"*
 
-**Situation:** P1711 is building audio and video calls inside chat rooms, event chats included,
-on its branch. It states the Listening Game is out of its scope and "needs its own spec". The
-game exists today as a printed two-sided lanyard card (orange "I am speaker", blue "I am
-listener", each side's job written for the partner, a pause band), as its rules and card on
-`/game` (P1706); the game's step is in preparation (P1685), which does not show the cards yet
-(decisions.md 2026-11-18). Nothing shows a role inside a call.
+**Situation:** P1711 + P1746 now provide audio and video meeting rooms inside event chats (up to 90 participants / 150 minutes). The Listening Game exists as a printed two-sided lanyard card (`docs/events/badges/single.html`, `/game` P1706) with a movable black `II` strap, and its understanding-check UI lives in Clarity Live (`/live`, `src/app/components/partners/`). Nothing brings both together cleanly inside the meeting call.
 
-**Complication:** The change-lead group session is the product demo, and it runs online as a
-fishbowl with no breakout rooms (decisions.md 2026-11-17 [product]). Sending the invitations waits
-for this build: *"Sending waits until the group session can run on our own call with the Listening
-Game inside it: P1711 (calls in the room), plus a game-in-the-call build that is not specced yet"*
-(decisions.md 2026-11-24 [product], item 4). Every workaround (roles said aloud, a card held to
-the camera, Meet backgrounds, only the founder wearing a card, a Meet add-on) was rejected on the
-founder's principle that the session shows an experience the lead will have to run with their own
-team, so they will feel every friction point (2026-11-17 item 4). The demo film that the invitation
-carries (private film brief, version 4.7) already shows cards on call tiles, a ring, and the 0 to
-10 question answered hidden and then revealed, none of which is built.
+**Complication:** The change-lead group session runs online as a fishbowl with no breakout rooms (`decisions.md` 2026-11-17 [product]). The initial P1725 build introduced extra stacked top bars, vertical scrolling at 1–3+ tiles, a custom opt-in modal, independent card flips that let two `SPEAKER` cards appear simultaneously, and a parallel sidebar UI instead of reusing `/live`.
 
-**Question:** What does a person in a call see and press so that the pair in the middle of a
-fishbowl plays the Listening Game exactly as they would with the lanyard card, while everyone
-watching sees the roles, and the transcript and points run in the same call?
+**Question:** What does a person in an event call see and press so the pair plays the Listening Game with the lanyard card's exact physical strap metaphor and `/live`'s sealed-check-to-slider flow, while everyone watching sees the roles and zero clutter, and transcript + Clarify points stay in the same call?
 
 ## Appetite
 
-Blast radius: medium to high. It adds shared state to every call that plays the game, state that
-must be enforced on the server (only the wearer flips), and it decides where a call's transcript
-comes from, which touches consent and a metered service. The call engine stays P1711's; two
-decisions below (transcript source, call duration) need a change there, routed to P1711.
-Reversibility: high for the card, flip, pause and bell (additive); medium for the transcript
-source. Decision density: none open (founder decisions 1 and 3 are both answered below). The rest are settled below with a
-recorded recommendation, following P1711's precedent: the founder delegated design to the agent on
-2026-11-24 (*"it would be good if i am not in the loop"*) and approves the wording page before
-calls open.
+Blast radius: medium to high. Adds shared Listening Game state enforced on the server via `SECURITY DEFINER` RPCs + Realtime, reuses `/live` and `EventRoomMeet` components inside `CallScreen`, and streamlines `CallScreen` / `CallStage` / `CallBar` chrome. Call engine and limits remain owned by P1711 / P1746. Reversibility: high for UI chrome and card states; medium for DB migrations (handled via one forward-only upgrade migration on top of the existing P1725 branch migrations). Decision density: low — core mechanics and chrome are settled by the 2026-12-02 UAT rulings; only two wording labels remain flagged `[FOUNDER DECISION]` below.
 
 ## Resolved Decisions
 
 Rulings already made that this spec carries, newest first:
 
-- **How a round runs, in the meeting room** (founder, 2026-11-30, in conversation). These replace
-  the open parts of items 2, 3 and 7:
-  - **Start:** you tap your own card. It opens as Speaker, and a second tap turns it to Listener
-    if that is the role you want. Then you tap the person you want to play with (only people with a
-    card can be chosen). Founder's words for the request: it asks the partner *"to step into the
-    role of"* the opposite role. Not "to listen": *"There are roles, and then they have
-    instructions on the other person's card."*
-  - **One speaker, one listener.** Several listeners was considered and deferred.
-  - **Where it happens:** the round is a **thread in the meeting's chat panel** (P1746), not a
-    panel stuck beside the tiles and not chat messages. The main chat shows "{speaker} started a
-    listening round with {partner}"; opening it shows the request (Accept / Decline), the hidden 0
-    to 10 answers, the reveal and the journey. Everyone can open it and watch; only the pair has
-    buttons. The founder's framing: *"if I go inside this round, then actions can live there"*.
-  - **Reuse Clarity Live's rating and journey** (the hidden simultaneous 0 to 10 rating and the
-    round history in `live-mode-view.tsx`), not a new design: *"this is the sliders coming into
-    Clarity meeting"*.
-  - **Ending:** either person in the pair ends the round, no confirmation and no veto, with a
-    notice to the other ("{name} ended the round"). Nobody can be held in a role, as with the
-    lanyard; the speaker can start a new round and ask again. The host can still end any round.
-  - **No overrun reminders** in the first release.
+- **Live UAT redesign (founder, 2026-12-02, after testing the initial build with annotated screenshots):**
+  Supersedes the earlier 2026-11-30 start/pause/flip/ask-again/top-bar details and unifies the game around one physical strap + `/live` model:
+  - **2 card states only — drop Pause completely.** You are either **in a round** (card full-size, `II` strap parked UP) or **not in a round** (card small and muted gray, `II` strap DOWN). There is no third "Game paused" state and watchers cannot pause.
+  - **Always start as Speaker; mid-round flip disabled.** A participant always initiates a round as **Speaker** (never as Listener, and never flipping mid-round — one fixed Speaker + one fixed Listener on one topic). Two `SPEAKER` cards simultaneously on the room state are structurally impossible.
+  - **Client-local drafting; Speaker request = Speaker's sealed 0–10 rating.** Lifting your own gray card's strap UP opens a **client-local** draft (your card turns full orange **`I AM SPEAKER`** with **`Cancel`** directly on your card; nobody else sees an orange card until `lg_start_round` commits). Eligible opted-in partner tiles highlight crisply (`Select to listen`), while non-opted-in tiles stay **visually untouched** (no dimming, no label, no mark — preserving the opt-out privacy invariant). Speaker selects **(a)** a partner (tile click or mobile drawer partner chip list), **(b)** an **optional Point or Story** (from this chat's Clarify/published points or visible stories — 0 clicks to skip), and **(c)** their own **sealed 0–10 rating**. Submitting that rating commits `lg_start_round` (`status = 'pending'`).
+  - **Listener acknowledges ON THEIR CARD (or declines with a reason).** The Listener's card does **not** auto-slide up without consent. Instead, the Listener's gray card highlights/pulses on their tile so they can **Accept** (lifting their strap ↑ to full blue **`I AM LISTENER`**) OR **Decline with a reason** (Clarity Meeting Principle exception; reason stored pair-only). While `pending`, **Speaker** (on their card) or **Host** can cancel.
+  - **Listener must submit Check 1 (0–10) before ending.** Once accepted (`status = 'active'`), the Listener immediately sees only their sealed **0–10 question** in the mini-`/live` panel and the server refuses `lg_end_round` from a non-host Listener until Check 1 is revealed (making gap reveal predictable; Speaker cancel/end, Host override, call disconnect, or explicit `Review principle → Opt out` consent withdrawal still unblock the room). Explaining back remains 100% optional and never prompted.
+  - **True mini-`/live` reuse — Sealed Check 1 → `JourneyToUnderstanding` → Unlocked Live Sliders (`FreeModeView`).** The instant Listener submits Check 1, both numbers reveal simultaneously (and sealed rows purge atomically) into `/live`'s **`JourneyToUnderstanding`** at the top of the panel, and **`SliderTrack`** (integer `0..10`, 300 ms debounce) unlocks at the bottom so both pair members can slide their understanding live during optional explain-back (no `"Ask again"` button). When both sliders are `10`, **`FreeModeSuccess`** (call variant with unilateral `End`) displays.
+  - **Unilateral end after Check 1 reveal:** Either pair member slides/taps their own card's **`II` strap DOWN** OR taps **`End`** at top-right of the mini-`/live` header (`LiveSessionBanner` pattern) — immediate unilateral exit with a quiet notice (`"{name} ended the round"`). Host can end any round.
+  - **Zero extra top bars, zero scrollbar, clean chrome:**
+    - Delete `ListeningRoundBar` and delete the top event title + duration header row completely.
+    - Top of `CallScreen`: floating top-left **`Minimise`** pill ONLY.
+    - **Dark compact Transcribe pill** (shown ONLY while transcribing, replacing `RoomCaptureBar` while `CallScreen` is expanded): dark surface matching the call stage, containing **`🔴 Transcribing`** · primary solid blue **`Clarify`** button · compact **`Open room →`** button (minimises call to strip and opens the transcript room without disconnecting; kept for founder testing/verification). **No `Stop`** (lives in `CallBar`), **no `Pause`**.
+    - **Stage (`CallStage`):** `h-full overflow-hidden` dynamic fit so 1–9 tiles **never** produce a vertical scrollbar or clip controls across desktop/tablet/mobile heights, even with the active Transcribe pill open.
+    - **Bottom `CallBar`:** `Mute` · `Camera` · `Transcribe` *(toggle start/stop; highlighted when active)* · `Ring` *(only during an active round; remove duplicate per-tile bell buttons)* · **`Review principle`** *(in-place overlay inside `CallScreen` — no route navigation, mic/LiveKit stay live — rendering the reused `EventRoomMeet` Clarity Meeting Principle + Opt in / Opt out + roster view behind `← Back to call`, with NO custom modal and NO 0–10 principle-comprehension rating step)* · `Chat` · `Leave`.
+    - **Side panel navigation & visual distinction:** Drop the **`Chat | Points`** tab switcher (`Points` stays in `⋯` menu + in the round's optional topic picker). Give the **Listening Round** panel a distinct tinted mini-`/live` surface (`bg-slate-50/70`) + compact header (`← Chat` top-left, **`End`** top-right when allowed; **no `Event room` button**; **no redundant `"X started a listening round..."` summary card**). Clicking **`Chat`** in `CallBar` during a `pending`/`active` round opens the Listening Round directly; tapping `← Chat` peeks at chat with a pinned **`Active round · Return →`** strip at top.
 
-- **The call does what the demo film shows** (founder, 2026-11-24, on this spec: *"does it take
-  into account what we learned from V4.6 ... where the card is and so on ... the bell ... take into
-  account all of that"*). The film's rulings live in the private film briefs (versions 4.3 to 4.7,
-  2026-11-19 to 2026-11-24); the ones this spec carries, each quoted from its brief:
-  - **Cards only for people who opted in.** "Tessa, Elif and Oskar opt in, and each gets a card.
-    Sofie and Noor take none: for them, it's a normal meeting." "No 'opted out' label anywhere"
-    (DECIDED: "this is like blaming … No card, normal meeting for them"; brief 4.6 item 3). The
-    brief left tying cards to opt-in in the product open (its O5); this spec takes the film's rule.
-  - **The speaker starts the round and the listener accepts.** "Elif claims the speaker role
-    (sliding the card up is the request); Tessa accepts and takes the listener role" (brief 4.3,
-    founder corrections round 2); Tessa "must accept, or decline with a reason".
-  - **The app asks the question, so nobody has to.** "The app prompts the numbers, so the speaker
-    is never in the awkward position of asking" (brief 4.3). "Now the app asks both of them the
-    question they opted in to answer … Neither sees the other's number until both have answered"
-    (brief 4.6 item 4), each on their own screen, equal size: "How well do you think Tessa
-    understands you?" and "How well do you think you understand Elif?"; both show "Answered ·
-    hidden" until the reveal. Numbers are entered, never spoken (brief 4.5 item 4).
-  - **Verified shared understanding is the lower number**, shown in the round history with both
-    numbers: "Verified shared understanding 3 · 5 points gap · the lower of 8 and 3" (brief 4.4,
-    decided 3 and 4); the product shows the gap in blue, not amber (brief 4.4, Fable finding).
-  - **The explain-back is optional and not prompted by the app**: the speaker names the gap and
-    asks whether it is worth bridging (brief 4.3 round 2; 4.5 item 2 "Tessa, is this gap worth
-    bridging?").
-  - **After each explain-back, both answer again**, hidden then revealed, and every pair of numbers
-    stays in the round's history (brief 4.7 item 6: 8 · 3, then 9 · 6, then 9 · 9).
-  - **The ring.** "During a listening round every tile in the meeting has a ring button; pressing
-    it shows on the presser's tile and reaches the two people in the round, with a soft ring sound.
-    It never names or marks anyone who opted out." Nobody says why they rang: "he doesn't say it.
-    He just presses the ring … Tessa herself knows what the ring means"; "anyone in the meeting
-    can press": yes (brief 4.7 item 5, DECIDED). The film rang the full bell sound, about 2.2 s
-    (as-built 4.7, review finding 7: cutting it at 1.3 s was a defect).
-  - **The round ends.** "Elif ends the listening round. The roles, and their rules, end with it,
-    and they talk normally again", over the app's "End round" button and both cards going down
-    (brief 4.6 item 5); name "listening round" (its O4).
-  - **The result stays on the point.** After the call, the round's result is kept on the point
-    card in the chat (brief 4.4, "After the call").
-  - **Clarify is anyone's.** The person who feels something is off presses Clarify; their Mirror
-    agent drafts the point privately; they must set their own position before they share it
-    "with the meeting participants" (brief 4.7 item 3; brief 4.5 item 1: "Your Mirror · Only you
-    see this", "Set your position first").
-- **Sending waits for this build and P1711** (decisions.md 2026-11-24 [product], item 4).
-- **The film shows interactions as the product does them**; the 0 to 10 question rises as a drawer
-  in the person's own screen, never as an overlay on someone's video; both people are asked, hidden
-  from each other, and the lower number is shown as their verified shared understanding
-  (decisions.md 2026-11-19 [product]). The invitation carries the film, so the session must do what
-  the film shows (settled in S2 below).
-- **The card on `/game`** pictures the printed card, both sides, with the printed wording; its
-  orange is allowed because it pictures the physical card (decisions.md 2026-11-18 [product],
-  P1706). Wording lives in the print files and in `ROLE_CARDS` plus `RoleCards.tsx` (which draws
-  "I AM" and "Your job:"); a change must update both.
-- **The online session needs our own call with the game inside it**: each person's card on their
-  own video tile, flipped by them, a pause, and the live transcript and points, all behind one
-  link. The card works because it is always visible, the partner acknowledges it, the wearer flips
-  it, and anyone can pause. A guest needs one device and records nothing (decisions.md 2026-11-17
-  [product], items 3 and 4).
-- **Card layout** (decisions.md 2026-11-09 [product]): "I am speaker" on top, "Your job" below, job
-  text addressed to the partner; the pause band is parked at the top in play and pushed down over
-  the instructions in pause.
-- **Online events run a fishbowl with an observer and no breakouts** (decisions.md 2026-09-28
-  [product]); the round rule of 2026-09-17 (no disagreeing while the lower number is under 8,
-  numbers only if the listener opted in) stays in force inside a round.
-- **The observer rings the bell** when the listener steps out of their role, or when one person
-  takes most of the speaking time (the game's rules as written for preparation,
-  `src/app/prototypes/events/prep/listening-game.ts`; copy, not code). The film widens who may
-  ring to anyone in the meeting (above).
-- **P1711 (branch, 2026-11-24 founder answers):** calls hold at most 8 people and end after 60
-  minutes, enforced by the server; no call on iPhone or iPad; consent reuses the transcribe banner;
-  calls stay founder-only until its privacy requirement (9) is done; the design is delegated to the
-  agent and the founder approves the wording page.
-- **Clarify drafts mid-conversation:** pressing Clarify during a recording drafts from the
-  conversation so far, and pressing again adds a draft to the same thread (P1631, shipped).
+- **Prior rulings retained from 2026-11-24 / 2026-11-30:**
+  - **One round at a time per call; one speaker, one listener.**
+  - **Cards only for people who opted in.** Opted-out or undecided participants carry zero card, zero label, and zero mark anywhere in the call, including when they ring and during partner selection.
+  - **The ring:** Anyone in the call (including opted-out participants) can press **Ring** in `CallBar` during an active round; everyone sees the ring highlight on the presser's tile, both pair members hear the full ~2.2 s bell sound, and nothing names or marks anyone as opted out.
+  - **The result stays on the point.** A round linked to a point persists its verified understanding & history on that point card in the chat after the call.
+  - **Clarify is anyone's** (P1631): private Mirror draft → set own position first → share to event chat without leaving or minimising the call.
+  - **Card face & wording:** reuses `RoleCards.tsx` (`ROLE_CARDS`, matching `docs/events/badges/single.html`); never creates a third copy of the wording. Design-system note: card orange `#C2410C` is an approved physical-card replica exception (`decisions.md` 2026-11-18); all non-card UI actions remain design-system blue.
+  - **No overrun reminders** in the first release; **no explain-back prompt** from the app; **no iPhone/iPad calls** (P1711); **one mic opening per tab** (P1711).
 
 ## Solution
 
-Built on P1711's call in an **event chat** (first release), on its tiles. The **host** is the
-event's host. Calls in direct and group chats get no game in this spec. **Dependency:** Both P1711
-and P1746 (meeting rooms: `CallScreen`'s `CallChatPanel`, `CallStage`'s `pinnedParticipantIds` slot,
-and up to 90 people / 150 minutes) are now on `main`. This spec consumes `pinnedParticipantIds` and
-`CallChatPanel` rather than replacing P1746's grid.
+Built on P1711 + P1746 inside **event chat calls** (`conversation.kind === 'event'`). The **host** is the event's host. Calls in direct and group chats get no Listening Game. This spec consumes P1746's `CallScreen`, `CallChatPanel`, and `CallStage` (`pinnedParticipantIds`) and cleans up the call chrome so tiles fit without scrolling at every viewport.
 
-1. **A card on your own tile, if you opted in.** Everyone who opted in to the Clarity Meeting
-   Principle for this event (preparation's Opt in answer, already stored per person and event)
-   carries the card on their own video tile. Outside a round it is **down**: small, at the tile's
-   edge, not covering the face. In a round it is **up**: the printed card's face, orange speaker
-   or blue listener, "I AM", the role, "Your job:" and the job text for the partner (UI Contract),
-   drawn by the `/game` card (`RoleCard`, which scales to its container), not the small S/L
-   `RoleBadge` of event rounds. Everyone in the call sees it. A person who opted out or did not
-   answer carries nothing: no card, no label, no mark. The tile's blue "speaking" ring must stay
-   distinguishable from a blue listener card. Opting in from inside the call is possible (the
-   event room's Opt in step), so nobody is stuck without a card for having skipped preparation.
-2. **Starting a round (2026-11-30 ruling).** A person with a card taps their own card: it opens as
-   Speaker (orange), and a second tap turns it to Listener (blue) if that is the role they want.
-   They then tap a partner who also has a card; the partner sees "{name} requests you to step into
-   the role of {other role}" on their own screen and accepts (their own card goes up in that role,
-   by their own action, so only the wearer ever changes a card) or declines with a reason (the round
-   rule of 2026-09-17). While the request is pending, the starter can cancel it; a decline or cancel
-   puts the starter's card back down and tells them. One speaker and one listener. One round runs at a time in a call.
-   When a round starts, both pair tiles become the largest tiles on every screen, visible without
-   scrolling; when it ends, the grid returns. In the fishbowl the host says aloud who goes next;
-   the host has no control to set a pair, and can end any round (item 7).
-3. **The app asks both of them at once.** When the listener accepts, the app asks both, each on
-   their own screen, never over anyone's video, in the person's own wording (UI Contract): the
-   speaker "How well do you think {listener} understands you?", the listener "How well do you think
-   you understand {speaker}?". Each enters a number from 0 to 10. Both see "Answered · hidden"
-   until both have answered, then both numbers are revealed together into the round's history,
-   which everyone in the call can see, with the lower number labelled as verified shared
-   understanding and the gap shown in blue. Nobody is asked to say a number aloud. The app does
-   not prompt an explain-back: whether a gap is worth bridging is the speaker's question, aloud.
-4. **Ask again after an explain-back.** Either person in the round can press "Ask again" after an
-   explain-back; the app asks both again, hidden then revealed as in item 3, and the new pair of
-   numbers is added to the round's history (8 · 3, then 9 · 6, then 9 · 9 in the film). Prompt roles
-   follow the pair's current cards when cleanly swapped (one speaker, one listener), and fall back
-   to the round's initial speaker/listener if both cards temporarily show the same side. (S6)
-5. **Flip with one tap.** Only the wearer can flip their own card. During a round, one tap on the
-   wearer's own card turns it to the other side; outside a round, tapping your own card starts the
-   role-pick / partner-pick flow (item 2). Everyone in the call sees the new side within 2 seconds.
-   The two cards are independent, as physical cards are: flipping one never flips the other. The
-   partner acknowledges aloud, as with the lanyard; there is no acknowledge tap.
-6. **The ring.** During a listening round every tile in the call has a ring button, including the
-   tiles of people without a card. Pressing it shows the ring on the presser's own tile, seen by
-   everyone, and plays the bell to the two people in the round through their own speakers, in
-   full (about 2 seconds; the film's cut-off bell was a defect). Nobody types or says why. The
-   sound reuses the projector's synthesized bell (`host-screen-parts.tsx`) unless it sounds clipped
-   in a call; the 2026-10-02 "no sound anywhere" ruling (P1337) was for phones in a loud room. Ring
-   buttons exist only during a round. (S2)
-7. **The round ends.** Either person in the pair presses "End round", with no veto and no
-   confirmation; the other sees "{name} ended the round". The host can end it too. If either pair
-   member leaves the call, the round ends the same way. Both cards go down, the
-   roles and their rules end, the grid returns, and a pause ends with it. The round's history is
-   kept.
-8. **Pause.** During a round anyone in the call can pause and anyone can resume (the lanyard rule:
-   anyone can pause). The game Pause/Resume control and the host's End round button sit on the call
-   stage's Listening Round bar (outside the round thread, so watchers opening the thread still see
-   no buttons). In pause, the band covers the job text on both pair cards and every person in the
-   call sees that the round is paused. This pause is the game's, not the recording's: transcription
-   goes on, and its label ("Pause game" / "Resume game") differs from the capture bar's Pause, which
-   the consent model rests on (decisions.md 2026-10-02 [product], P1388).
-9. **Transcript and points in the same call.** The call's transcript runs. Anyone in the call can
-   press Clarify (P1631); their Mirror agent drafts a point from the conversation so far, visible
-   only to them; they set their own position first, then share it to the event chat. Everyone in
-   the call sees the point and sets a position on it without leaving the call. On a phone, points
-   and positions open in a drawer from the bottom that leaves the two pair tiles visible. Where the
-   transcript comes from is decision 1.
-10. **The result stays on the point.** A round can be started from a point in the event chat
-    ("Start a listening round" on the point, by someone who set a position on it). Its history, and
-    the last verified shared understanding, is then kept on that point card after the call. A round
-    started without a point keeps its history in the call only. (S7)
+1. **A card on your own tile (2 states only), if you opted in.**
+   - Everyone whose effective event status is opted in carries a card on their video tile. Effective opt-in precedence: explicit `event_room_members.opted_in` (`true` or `false`) overrides `event_preparations`; if `event_room_members.opted_in IS NULL` (or no row), fall back to `event_preparations` opted-in. Thus opting out in-call immediately overrides an earlier `/prepare` opt-in across both snapshots and Realtime patches.
+   - **Idle (strap DOWN):** compact muted gray card at the tile edge with the horizontal black **`II` strap** across it, not covering the face.
+   - **Active / Pending Speaker (strap UP):** full-size printed card (`RoleCard` from `RoleCards.tsx`, orange `I AM SPEAKER` or blue `I AM LISTENER`) with the **`II` strap** parked at the top edge.
+   - **Opted out / undecided:** nothing — no card, no label, no mark anywhere, and never dimmed during partner selection.
+   - **In-place `Review principle` overlay:** tapping `Review principle` in `CallBar` opens an extracted embedded component (`EventRoomPrincipleView`, shared with `EventRoomMeet.tsx` — principle text, Opt in / Opt out buttons, and Opted in / Opted out roster, hiding route header, room-join CTAs, and the 0–10 principle-comprehension rating step) **in-place inside `CallScreen`** (no route change, so LiveKit media & mic stay uninterrupted). Includes `← Back to call` (plus Escape), surfaces a live incoming-request banner if someone requests you while reviewing, restores prior drawer state on close, and auto-closes if the call ends.
 
-**State.** Rounds (`call_listening_rounds`: speaker, listener, starter, partner, status, card sides,
-pause, ring counter, optional `point_id` and `thread_root_id`) and revealed checks
-(`call_listening_checks`: boolean `speaker_answered`/`listener_answered`, plus ratings populated
-atomically ONLY once both have answered) are stored on the server and readable by conversation
-members via RLS + Realtime. Unrevealed individual numbers live in a separate private table
-(`call_listening_sealed_ratings`, NOT in `supabase_realtime`, RLS `user_id = auth.uid()` only), so
-neither the host, the partner, nor any watcher can read an unanswered rating directly or via
-Realtime before reveal. All writes go through `SECURITY DEFINER` RPCs: only opted-in call members
-can start, be asked into, or accept a round; only the wearer sets their own card side; only a pair
-member or the host ends a round; only call members pause, resume or ring (with a 1 s ring cooldown).
-Card side, pause and bell ride on the chat's Supabase Realtime channel (not event rounds' 4 s poll
-and not LiveKit data messages, which P1711 closes with `canPublishData: false`).
+2. **Starting a round (Speaker-only local draft → `lg_start_round` with sealed 0–10).**
+   - An opted-in participant slides/taps their own gray card's **`II` strap UP**. This starts a **client-local draft** (nobody else sees an orange card yet):
+     - Starter's own card expands to orange **`I AM SPEAKER`** with a compact **`Cancel`** action directly on the card.
+     - Valid opted-in partner tiles (excluding self) highlight crisply with a blue ring + `Select to listen` badge; non-opted-in tiles remain untouched.
+     - The mini-`/live` panel opens (bottom drawer on `≤ 768px`) showing:
+       1. **Partner selector chips** (all opted-in participants currently in the call, excluding self, alphabetical — reachable on narrow mobile and when a partner is on another grid page on 90-person calls, synchronized with tapping a highlighted video tile).
+      2. Optional **Topic picker** (at most one: a live undeleted **Point** attached to this event chat where the speaker has set a position, OR a live undeleted **Story** that is either attached to this event chat or `visibility = 'public'` — 0 clicks to skip for a free round; pre-selected when launched from `"Start listening round"` on a point card; exact same eligibility rule enforced in both picker and RPC).
+       3. Speaker's sealed **0–10 rating** (`ComprehensionRatingCard`).
+   - Speaker selects a partner + submits their sealed 0–10 → calls `lg_start_round(...)`.
+   - **Simultaneous start arbitration:** Only one open round (`pending` or `active`) may exist per call (enforced under `pg_advisory_xact_lock` + partial unique index on `call_id WHERE call_id IS NOT NULL AND status IN ('pending','active')`). If another user's round commits first, incoming Realtime cancels any competing local draft immediately; if our `lg_start_round` fails with `23505`, our card snaps back to idle gray, draft rating is cleared, and a quiet notice `"{name} started a listening round"` appears.
+   - On commit, `lg_start_round` atomically inserts the `listening_round` root message in `chat_messages` (visible to conversation members), the `call_listening_rounds` row (`status = 'pending'`), the `call_listening_checks` row (`check_index = 1, speaker_answered = true, listener_answered = false`), and Speaker's row in `call_listening_sealed_ratings`.
+   - While `pending`, **Speaker** (via `Cancel` directly on their orange card or in the round header) or **Host** can cancel.
 
-**Decision 1 answered** (founder, 2026-12-01): use P1711's shipped automatic per-device
-transcription (`call-auto-transcribe.ts`: when one person starts Transcribe in a call, everyone
-else joins automatically with no extra guest click, exact per-speaker attribution, and no
-single-host failure point). Token/cost optimization (leading with silence gating) is tracked
-separately in P1742 (`features/p1742_cheaper_call_transcription.md`) and does not block P1725.
+3. **Listener acknowledges ON THEIR CARD (or declines with a reason).**
+   - On the requested Listener's tile, their gray card does **not** auto-expand; it highlights/pulses with direct actions:
+     - On desktop (`> 480px`): **`Accept`** (lifts strap ↑ to full blue `I AM LISTENER`) and **`Decline`** right on the pulsing card; clicking `Decline` opens the inline reason input inside the mini-`/live` panel (dismissing the reason input leaves the request `pending`).
+     - On narrow mobile (`≤ 480px`): the pulsing card acts as a single `≥ 44px` tap target (`Respond ↑`) AND the mini-`/live` bottom drawer opens automatically with full-size `≥ 44px` **`Accept`** and **`Decline`** buttons + inline reason input so touch targets are never cramped on small tiles.
+   - **Accept (`lg_accept_round`):** Listener-only wearer action; slides Listener's card UP to full blue `I AM LISTENER`, transitions `status = 'active'`, pins both pair tiles as largest on every screen, and opens the mini-`/live` panel directly to Listener's sealed **0–10 question** (`ComprehensionRatingCard`). If Speaker cancelled first, `lg_accept_round` returns a typed stale-state error and shows `"Round was cancelled"`.
+   - **Decline (`lg_decline_round`):** Listener-only while `pending`; requires trimmed non-empty reason (`1..200` chars). Marks round `declined`, stores reason in pair-only table `call_listening_declines` (RLS: `speaker_id = auth.uid() OR listener_id = auth.uid()`, excluded from `supabase_realtime` — never leaked to watchers), purges Speaker's sealed rating, returns Speaker's card to muted gray, and shows Speaker a quiet notice with the reason.
+   - **Pre-reveal lock & escape hatches:** Once `active` and before Check 1 is revealed:
+     - Non-host **Listener** cannot call `lg_end_round` (server rejects — guaranteeing predictable gap reveal).
+     - **Speaker** (via `Cancel` on their card or `End` top-right — calls `lg_cancel_round` while unrevealed so pre-reveal exits consistently produce `cancelled`) and **Host** (emergency unblock, even if Host is the Listener) can cancel/end at any time.
+     - **Explicit consent withdrawal (`Review principle → Opt out`):** triggers opt-out cleanup, ends/cancels the open round, removes the card, and purges sealed rows (consent withdrawal overrides the question lock).
+     - **Confirmed call departure:** `chat_call_seen.gone_at` (set on Leave or after P1711's heartbeat departure timeout — NOT on a quick page reload or secondary-tab close while another pass/heartbeat is active) auto-ends the round and purges sealed rows.
 
-`[ANSWERED — FOUNDER DECISION 1: where the transcript comes from. Options: (a) founder's phone beside laptop speaker (rejected: two-device friction); (b) each person's own tab transcribes their own microphone (chosen via P1711's shipped auto-join); (c) host's laptop mic only (echo cancellation / headphones); (d) host's tab transcribes received audio (tracked as cost/quality trade-off in P1742).]`
+4. **Simultaneous sealed reveal → `/live` Unlocked Live Sliders (`FreeModeView`).**
+   - Before Listener submits Check 1, **no** actor (not Listener, not Host, not watchers, not Realtime) can read Speaker's sealed number. (Speaker's own client shows `"Answered · hidden"` without displaying the stored row; direct `SELECT` on `call_listening_checks` returns `NULL` ratings until `revealed_at IS NOT NULL`, and `call_listening_sealed_ratings` is `REVOKE`d from direct client `SELECT` — accessed solely inside `SECURITY DEFINER` RPCs — closing even owner-read ambiguity!)
+   - When Listener submits Check 1 (`lg_submit_rating(round_id, 1, rating)`):
+     - Under shared lock (`status = 'active'`, `revealed_at IS NULL`), reads Speaker's sealed rating, writes both `speaker_rating` and `listener_rating` + `revealed_at = now()` atomically onto `call_listening_checks` (no dead-weight insert of Listener's rating into sealed table), initializes `speaker_slider = speaker_rating` and `listener_slider = listener_rating` on `call_listening_rounds`, sets `verified_10_at = now()` immediately if both are `10`, and **deletes** all `call_listening_sealed_ratings` rows for `round_id` in the same transaction.
+     - **Coherent UI snapshot:** Client gates slider unlock, post-reveal `End`, and `10/10` success on having BOTH the updated `round` (`speakerSlider !== null && listenerSlider !== null`) AND revealed Check 1 (`revealedAt !== null`), preventing out-of-order Realtime flicker between `rounds` and `checks`.
+    - **Pair view:** Top renders `/live`'s **`JourneyToUnderstanding`** (Check 1 revealed pair, gap in blue, verified shared understanding = lower number). Bottom sticky area renders `/live`'s **`SliderTrack`** (controlled integer `0..10`, 300 ms debounced `lg_update_slider`). Whenever both current sliders equal `10` (`speakerSlider === 10 && listenerSlider === 10`), the call variant of **`FreeModeSuccess`** (with unilateral **`End round`** button) renders cleanly **above** the still-accessible `SliderTrack` so either player can either end or drag back down to `9` (which clears `verified_10_at` while keeping Check 1 immutable in history).
+     - **Watcher view:** Watchers opening the Listening Round panel see a clean **read-only** view: before reveal, `"Waiting for {listener} to answer"` (no numbers, no buttons); after reveal, read-only **`JourneyToUnderstanding`** (Speaker & Listener names + Check 1 numbers) + read-only live slider score bars (zero interactive sliders or buttons).
+   - The app **never** prompts an explain-back.
 
-**Decision 3 answered** (founder, 2026-11-30): option (b), recorded and built in P1746 (an event
-meeting runs to the event's scheduled end plus 15 minutes, at most 150 minutes). The original
-question, kept for the record:
+5. **Ending a round & slider finalization.**
+   - **Unilateral post-reveal end:** Either pair member slides/taps their own card's **`II` strap DOWN** OR taps **`End`** at top-right of the mini-`/live` header (`LiveSessionBanner` pattern). No partner confirmation.
+   - **Debounce flush:** Before calling `lg_end_round` (or on `visibilitychange` to hidden), client flushes any pending debounced `lg_update_slider` value (or passes optional `p_final_slider` directly to `lg_end_round`, serialized on the same round row so the user's final slider value is never dropped in an End-vs-debounce race!).
+   - **Server authorization before row return:** Every mutation RPC (`lg_end_round`, `lg_cancel_round`, etc.) authorizes the caller **before** returning row data (never leaking terminal rows to unauthorized callers).
+   - Both cards slide down to muted gray, the grid returns, partner receives quiet notice `"{name} ended the round"`, and history (Check 1 + final slider ratings + verified understanding) stays in the round thread and on the linked point card (if `point_id` was set).
 
-`[ANSWERED — FOUNDER DECISION 3: the call's duration. P1711 ends every call at 60 minutes; the change-lead
-session is planned at 90 minutes (founder brief, 2026-11-24). Options: (a) the session is 60
-minutes; (b) a call in an event chat may run to the event's scheduled end, up to 120 minutes, a
-P1711 change that spends more of the monthly allowance; (c) a second call at minute 60.
-Recommended: (b), because (c) drops everyone mid-session in a demo of friction and (a) leaves about
-two short rounds. If (b), the change is made in P1711, not here.]` (Superseded: the owner is now P1746, and the value is the event's scheduled end plus 15 minutes, at most 150, per the answer above.)
+6. **The Ring (in `CallBar`, active rounds only).**
+   - During `status = 'active'`, **`Ring`** appears in bottom `CallBar` for every call participant (zero per-tile bell icons).
+   - Global 1 s per-round cooldown (`clock_timestamp()` after row lock); increments `ring_seq` globally per accepted ring; highlights presser's tile for all participants and plays full ~2.2 s bell sound to the pair (skipping bell replay on reconnect/snapshot via `seenRingSeq`). Never reveals opt-out status.
 
-**Settled by the agent (S1 to S7), overturnable at the wording review:**
-- **S1** (revised 2026-11-24 to match the film) The speaker starts the round and the listener
-  accepts; the host has no pair control and can only end a round. Why: the film's rule (brief 4.3);
-  the first draft had the host set the pair, which the film contradicts.
-- **S2** The ring and the 0 to 10 drawer are built. Why: the invitation's film shows both, and the
-  2026-11-19 ruling says the film shows what the product does.
-- **S3** Anyone pauses and anyone resumes. Why: the lanyard rule is that anyone can pause. The film
-  shows no pause; the founder's 2026-11-24 framing asks for one.
-- **S4** (revised 2026-11-24) Cards follow the per-event opt-in, not membership of the pair. Why:
-  the film's rule (brief 4.6 item 3); the first draft gave a card to anyone the host put in the
-  pair.
-- **S5** New labels (flip, pause, resume, paused, ring, start a listening round, accept, decline,
-  ask again, end round) are drafted in the site's style and listed on P1711's wording page.
-- **S6** "Ask again" is pressed by either person in the round, not by the app. Why: the film has
-  both answer again after each explain-back but never shows who triggers it; the app must not
-  prompt an explain-back (brief 4.3), so it cannot time the question itself.
-- **S7** A round links to a point only when started from that point. Why: the film keeps the
-  result on the point card (brief 4.4) but never shows how the round knew its point; starting from
-  the point is the one way that needs no guess.
+7. **Clean call chrome, dark Transcribe pill, and zero-scroll stage.**
+  - **Top of `CallScreen`:** Floating top-left **`Minimise`** pill ONLY (icon-only on `≤ 480px`). No event title/timer header bar, no `ListeningRoundBar`.
+  - **Dark compact Transcribe pill (only while transcribing):** Replaces `RoomCaptureBar` while `CallScreen` is expanded (keeping the screen-reader transcription announcer intact). Dark surface matching the call stage containing **`🔴 Transcribing`**, primary solid blue **`Clarify`**, and compact **`Open room →`** (which minimises `CallScreen` cleanly to the strip and navigates to the transcript room while keeping the call live). On `≤ 480px`, collapses to `🔴` · solid blue `Clarify` · `↗` right-aligned on the same top row as `Minimise` so the two pills never collide. No duplicate `Stop` (lives in `CallBar`) and no `Pause`.
+  - **Zero-scroll stage (`CallStage`):** `h-full overflow-hidden` flexbox/grid layout that measures real container height (accounting for `CallBar`, top floating pills, and mobile drawer) so 1–9 tiles (and pinned pair + paginated/hidden spectators when mobile drawer opens, plus short landscape and 90-person pagination) fit with `scrollHeight <= clientHeight` and unclipped tiles/controls at `1280×800`, `768×1024`, `390×844`, `375×667`, and `320×640`.
+  - **Bottom `CallBar`:** `Mute` · `Camera` · `Transcribe` · `Ring` *(active round only)* · `Review principle` · `Chat` · `Leave`. On `≤ 480px`, buttons are compact `44px` icon-only controls with `aria-label`, and `Review principle` moves into an accessible `⋯` overflow menu so all controls fit cleanly within `320px` without wrapping or clipping.
+   - **Mini-`/live` panel & Chat navigation:** Drop `Chat | Points` tabs (`Points` remains in `⋯` menu + optional round topic picker). Distinct tinted surface (`bg-slate-50/70`) + compact header (`← Chat` left, `End` top-right when allowed; no `Event room` button; no redundant `"X started a listening round..."` banner). Clicking `Chat` in `CallBar` during a `pending`/`active` round opens the round directly; `← Chat` shows chat with a compact pinned **`Active round · Return →`** strip at top.
+
+8. **State, Realtime, Lock Order & Forward-Only TEST Upgrade Migration.**
+   - **Tables & Realtime publication:**
+     - Published to `supabase_realtime`: `call_listening_rounds` (`INSERT`/`UPDATE`), `call_listening_checks` (`INSERT`/`UPDATE`), `chat_messages` (`INSERT` for thread root), `event_room_members` (`INSERT`/`UPDATE` in-memory roster patch — 0 REST reads).
+     - **Excluded** from `supabase_realtime`: `call_listening_sealed_ratings` (no client `SELECT` policy — RPC-only access), `call_listening_declines` (pair-only `SELECT` RLS: `speaker_id = auth.uid() OR listener_id = auth.uid()`).
+  - **Universal lock ordering (deadlock-free):** Every round-mutating RPC (`lg_start_round`, `lg_accept_round`, `lg_decline_round`, `lg_cancel_round`, `lg_submit_rating`, `lg_update_slider`, `lg_end_round`, `lg_ring_bell`) uses the existing one-argument advisory lock `pg_advisory_xact_lock(hashtext('p1725_lg_conv:' || v_conversation_id::text))`, then acquires `chat_calls FOR SHARE NOWAIT` (catching `lock_not_available` → typed `'listening_game: call ending'` so a concurrent `chat_calls` end/sweep trigger can never deadlock an RPC), then `call_listening_rounds FOR UPDATE`, re-validates status & authorization under lock, and **deletes from `call_listening_sealed_ratings WHERE round_id = v_round.id`** on **every** terminal transition (`declined`, `cancelled`, `ended`, call-end, disconnect, opt-out, sweep).
+  - **Topic authorization in `lg_start_round` (identical predicate to picker):**
+    - `CHECK (num_nonnulls(point_id, story_id) <= 1)` on `call_listening_rounds`.
+    - If `point_id IS NOT NULL`: verify the point is live (`points.deleted_at IS NULL`), exists as an active undeleted attachment in `p_conversation_id`, AND caller has a row in `point_positions` for that `point_id`.
+    - If `story_id IS NOT NULL`: verify the story is live (`stories.deleted_at IS NULL`) AND is EITHER attached (undeleted) in `p_conversation_id` OR `visibility = 'public'` — rejecting foreign or caller's own unshared private stories with `42501`.
+  - **35-day `chat_calls` sweep safety:** `BEFORE DELETE` trigger on `chat_calls` closes any `pending`/`active` rounds on that call (`status = 'ended'`, purging sealed rows) before `call_id ON DELETE SET NULL` preserves historical rounds/checks/point summaries; partial unique index enforces at most one open round per non-null `call_id`.
+  - **Forward-only TEST DB upgrade migration:** Because the feature branch already applied 6 initial P1725 migrations to TEST DB, one forward-only redesign migration must:
+    1. Close any existing `pending`/`active` rounds on TEST (`status = 'ended'`), backfill any non-null `call_listening_rounds.decline_reason` into pair-only `call_listening_declines`, `ALTER TABLE public.call_listening_rounds DROP COLUMN IF EXISTS decline_reason`, and purge any orphaned `call_listening_sealed_ratings`.
+    2. Drop ALL legacy RPC overloads and retired functions cleanly (`DROP FUNCTION IF EXISTS public.lg_start_round(uuid, uuid, text, uuid)`, `lg_end_round(uuid, text)`, `lg_set_paused(uuid, boolean)`, `lg_flip_card(uuid)`, `lg_ask_again(uuid)`), revoking grants so zero overload ambiguity remains; create canonical `lg_start_round(uuid, uuid, smallint, uuid, uuid)` and `lg_end_round(uuid, text, smallint)`.
+    3. Add `story_id uuid REFERENCES public.stories(id) ON DELETE SET NULL`, `speaker_slider smallint CHECK (speaker_slider BETWEEN 0 AND 10)`, `listener_slider smallint CHECK (listener_slider BETWEEN 0 AND 10)`, `verified_10_at timestamptz`, mutual-exclusivity `CHECK (num_nonnulls(point_id, story_id) <= 1)`, and pair-only table `call_listening_declines`; update `_lg_is_opted_in` & `lg_get_opted_in_users` so explicit `event_room_members.opted_in = false` overrides `event_preparations`; revoke direct client `SELECT` on `call_listening_sealed_ratings` (RPC-only); update all lifecycle triggers to use `hashtext('p1725_lg_conv:' || ...)`, stop writing `paused`, and always purge sealed rows.
+    4. Preserve completed historical rounds, checks, thread roots, and point summaries across both fresh schemas and upgraded TEST DB schemas.
+
+**Decision 1 answered** (founder, 2026-12-01): use P1711's shipped automatic per-device transcription (`call-auto-transcribe.ts`). Silence gating tracked in P1742.
+
+**Decision 3 answered** (founder, 2026-11-30): recorded and built in P1746 (event meeting runs to scheduled end + 15 min, max 150 min).
+
+**Open founder copy call (placeholder-safe — does not block implementation; signed off before prod ship):**
+- `[FOUNDER DECISION: exact question wording when a Point is attached — e.g. "How well do you believe {listener} understands your reasoning on this point?" vs default "intended meaning", and exact CallBar button label "Review principle" vs "Principle".]`
+
+## Visual Specification
+
+1. **Physical card & strap geometry:**
+   - Printed card face (`docs/events/badges/single.html` / `RoleCards.tsx`): orange `#C2410C` (`I AM SPEAKER / YOUR JOB: Explain back what I mean. Ask me open questions.`) and blue `#1864AB` (`I AM LISTENER / YOUR JOB: Ask me, “How well do you think you understand me, from 0 to 10?”`). Physical-card replica exception to design-system orange ban (`decisions.md` 2026-11-18).
+   - **Idle card (strap DOWN):** compact muted neutral-gray miniature card (`aspect-[54/85]`, low-contrast neutral border, docked at the tile's right edge) with a horizontal matte-black elastic **`II` strap** drawn across the middle/lower band; vertical upward drag or single tap slides the strap UP to activate.
+   - **Active / Pending Speaker card (strap UP):** full-size `RoleCard` with the horizontal black **`II` strap** parked cleanly along the top header margin; vertical downward drag or tap slides the strap DOWN to end (once allowed).
+2. **Visual hierarchy & layout invariants (from 2026-12-02 UAT screenshots):**
+   - **Call stage:** Pure dark full-height canvas (`h-full overflow-hidden`, zero scrollbar at 1, 2, 3, 6, or 9 tiles). Floating top-left `Minimise` pill only; dark compact Transcribe pill (`🔴 Transcribing` · solid blue `Clarify` · `Open room →`) centered at top ONLY when transcribing.
+   - **Partner selection state (local to drafting Speaker):** Opted-in partner tiles highlight with a crisp blue ring + `Select to listen` badge; non-opted-in tiles remain visually untouched (zero dimming/labels). Starter's own orange card carries a compact `Cancel` button.
+   - **Incoming request state (Listener's tile):** Listener's gray card pulses with direct `Accept` / `Decline` controls on desktop (`> 480px`), and a single `≥ 44px` `Respond ↑` tap target + auto-opened bottom drawer with full-size `Accept` / `Decline` & inline reason input on mobile (`≤ 480px`) — never auto-expanded to blue until Listener acts.
+   - **Mini-`/live` panel:** Subtle tinted surface (`bg-slate-50/70`) separating it visually from plain white Chat; compact header (`← Chat` left, `End` top-right when allowed; zero `Event room` button, zero `"X started a listening round..."` banner); optional Point/Story preview + `JourneyToUnderstanding` at top; sticky `ComprehensionRatingCard` (Check 1) → `SliderTrack` (post-reveal) → call-variant `FreeModeSuccess` (10/10) anchored at bottom.
+   - **Review principle overlay:** In-place overlay inside `CallScreen` rendering the reused `EventRoomPrincipleView` (principle text + Opt in / Opt out + Opted in / Opted out roster) behind `← Back to call`, with no 0–10 principle rating step.
 
 ## Invariants
 
-- The card face reuses what `/game` draws (`RoleCards.tsx` with `ROLE_CARDS`), which the print
-  files match; the tile adds no third copy of the wording.
-- Only the wearer changes their own card's side; nobody else can, the host included. Enforced on
-  the server, not only hidden in the interface.
-- A person who opted out or did not answer carries no card, no label and no mark, anywhere in the
-  call, including when they ring.
-- A guest needs one device. Nothing here asks a guest to install, download, upload or print
-  anything, or to open a second tab.
-- The 0 to 10 question appears in the person's own screen, never over someone's video.
-- The app asks the question; no flow requires a person to ask it aloud or to say a number. Neither
-  number is visible to anyone, the host included, until both have answered.
-- The app never prompts an explain-back.
-- The game's pause never pauses or stops transcription, and is never labelled like the capture
-  bar's Pause.
-- P1711's invariants hold: one microphone opening per tab; no call on iPhone or iPad; no one's
-  media reaches the engine except the founder's own accounts until P1711's requirement 9 is done.
+- The card face reuses `RoleCards.tsx` (`ROLE_CARDS`), matching `docs/events/badges/single.html`; no third copy of the wording.
+- Two `SPEAKER` cards or two `LISTENER` cards can never appear simultaneously on room state: drafting is strictly client-local, rounds always start as Speaker under server advisory lock, roles are fixed for the round, and Listener's card only goes up via Listener's own `lg_accept_round` action.
+- A person who opted out or did not answer carries no card, no label, no dimming, and no mark on their video tile, on the call stage, or when they ring (the `Review principle` overlay deliberately reuses `/meet`'s existing event roster per founder's 2026-12-02 directive so attendees can review the principle and see who opted in or out, identical to `/meet`).
+- Explicit `event_room_members.opted_in = false` always overrides an earlier `event_preparations` opt-in in both snapshots and live updates.
+- Neither Check 1 rating is readable by anyone (including partner, host, watchers, direct table `SELECT`, or Realtime) before reveal; `call_listening_sealed_ratings` is purged atomically in the same transaction on reveal AND on every terminal exit path (cancel, decline, end, call-end, disconnect, opt-out, sweep).
+- Decline reasons are stored pair-only (`call_listening_declines`) and never exposed to watchers or Realtime fan-out.
+- Every `SECURITY DEFINER` RPC authorizes the caller before returning row data and enforces deadlock-free lock ordering (`pg_advisory_xact_lock(hashtext('p1725_lg_conv:' || conv))` → `chat_calls FOR SHARE NOWAIT` → `call_listening_rounds FOR UPDATE`).
+- Once accepted, the server refuses `lg_end_round` from a non-host Listener until Check 1 is revealed.
+- Only one listening round (`pending` or `active`) can be open per call at any time (server-enforced).
+- The 0–10 question and live sliders appear inside the person's own mini-`/live` screen, never over anyone's video; the app never prompts an explain-back.
+- The call stage never produces a vertical scrollbar or clips tiles/controls across 1–9 tiles on desktop or mobile, even when the dark Transcribe pill is active.
+- P1711's invariants hold: one microphone opening per tab; no call on iPhone or iPad; calls stay founder-only until P1750 ships.
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| A guest arrives on an iPhone or iPad and cannot join | MITIGATE | P1711 offers no call there; the invitation names the devices that work (desktop Chrome, Android Chrome) and preparation checks the device before the day |
-| Calls stay founder-only until P1711's requirement 9 is done, so no guest can join | DEFER | Rehearsal uses the founder's own test accounts, which P1711's founder-only list allows; real guests wait for requirement 9 |
-| Echo cancellation removes other voices from the host's microphone | MITIGATE | Decision 1; P1688 Decision Criteria 4 measures it |
-| A guest presses the game's Pause expecting the recording to stop | MITIGATE | Distinct label; transcription state stays visible (Invariant) |
-| Option 1(d) records guests who pressed nothing | MITIGATE | Not recommended; needs the founder to lift P1688's ban and a P1711 consent change |
-| Per-person transcription multiplies a metered cost | MITIGATE | Cost Budget, filled before go-live |
-| Card text is unreadable on a phone's tile | MITIGATE | Pair tiles are the largest; checked at 375 and 320 pixel viewports |
-| A guest skipped preparation, so has no card and cannot be in a round | MITIGATE | The event room's Opt in step works from inside the call (item 1) |
-| Nobody presses "Ask again", so the history shows only the first numbers | ACCEPT | The film's rule is that the app never prompts; the host can remind aloud |
-| Orange on a tile the wearer taps goes beyond the "pictures the card" exceptions (RoleBadge 2026-10-04, P1706) | ACCEPT | It is still the card's face and colour; flagged on the wording page for the founder to overturn |
-| The session runs past the meeting's limit | MITIGATE | Decision 3 answered: P1746 runs event meetings to the scheduled end plus 15 minutes |
+| A guest arrives on an iPhone or iPad and cannot join | MITIGATE | P1711 offers no call there; invitation names desktop Chrome / Android Chrome |
+| Listener is AFK after Speaker submits a request | MITIGATE | Speaker (on their card) and Host can cancel an unanswered round; confirmed disconnect trigger auto-ends on leave |
+| Live slider drags create a write burst or race with `End` | MITIGATE | Controlled `SliderTrack` 300 ms debounce + flush-on-End (`p_final_slider`) and flush-on-tab-hide; Cost Budget models realistic 15 updates/round |
+| Card controls clip or stage scrolls at 3+ tiles / mobile 320px | MITIGATE | `overflow-hidden` stage with measured height; narrow-screen partner list + drawer Accept/Decline verified at 1280/768/390/375/320px |
+| Listener tries to skip Check 1 after accepting | MITIGATE | Server refuses non-host Listener `lg_end_round` while unrevealed; declining before accepting requires a pair-only reason; opting out withdraws consent and removes the card |
+| Caller tries to attach another user's private story/point via RPC | MITIGATE | `SECURITY DEFINER` ownership + conversation-visibility checks and `num_nonnulls(point_id, story_id) <= 1` enforced server-side |
+| Per-person transcription multiplies metered cost | MITIGATE | Cost Budget below; silence gating tracked in P1742 |
 
 **Non-Goals**
-- Do NOT change the call engine, its limits, its consent or its headers in this spec. Where
-  decision 1 needs such a change, it is made in P1711; decision 3's is made in P1746.
+- Do NOT add a Pause state or mid-round card flipping.
 - Do NOT add the game to direct or group chat calls.
-- Do NOT add breakout rooms or tables (2026-09-28, 2026-11-17).
-- Do NOT add a timer that swaps roles.
-- Do NOT build the parked ideas from 2026-11-17 item 7 (a bot that posts points, a shared canvas,
-  badges outside our call, breakouts the host observes).
-- Do NOT build the observer's own 0 to 10 calibration (2026-09-28); observers give feedback aloud.
-- Do NOT change the printed card or its wording.
+- Do NOT add breakout rooms, parallel rounds in one call, or role-swap timers.
+- Do NOT change the printed card or its wording (`docs/events/badges/single.html`).
+- Do NOT build the observer's own 0–10 calibration; observers ring or give feedback aloud.
+- Do NOT add a `Chat | Points` tab switcher to the call side panel.
 
 ## Acceptance Criteria
 
-- [x] In an event chat call with 4 people (desktop Chrome and Android Chrome), three opted in and
-      one opted out: the three show a card down on their tiles; the fourth shows nothing, no label
-      and no mark.
-- [x] One opted-in person starts a listening round as speaker with a second as partner; the second
-      accepts; both cards go up (orange speaker, blue listener) with "I AM", the role, "Your job:"
-      and the job text, seen by all four; both pair tiles become the largest. Choosing the
-      opted-out person as partner is not offered. Declining with a reason leaves no round.
-- [x] On acceptance both are asked at once on their own screens in their own wording; each sees
-      "Answered · hidden" until both have answered; then both numbers appear together in the round
-      history, seen by all four, with the lower one labelled as verified shared understanding.
-- [x] A direct read (not through the interface) by the host's account of one person's number
-      before both have answered returns nothing.
-- [x] Either pair member presses "Ask again"; both are asked again, and the history now shows two
-      pairs of numbers.
-- [x] A pair member taps once and their card turns to the other side; the other three see it
-      within 2 seconds; the partner's card does not change.
-- [x] A direct write (not through the interface) from the host's account and from a watcher's
-      account to change a pair member's side is refused by the server.
-- [x] A person who joins or reloads mid-round sees the current round, sides, pause state and
-      history.
-- [x] A watcher pauses: the band covers the job text on both pair cards and every screen shows the
-      pause, while transcription goes on; a different person resumes.
-- [x] During a round, the opted-out person presses the ring on their tile: everyone sees the ring
-      on that tile, both pair members hear the full bell, and nothing names or marks the presser
-      as opted out. Outside a round there is no ring button.
-- [x] The listener presses "End round" with no confirmation: both cards go down, the speaker sees
-      "{listener} ended the round", the grid returns, the history stays. The speaker and the host
-      can end a round the same way.
-- [x] A round shows in the main chat as one line that opens its thread; the request, answers,
-      reveal and journey happen inside the thread, a watcher can open it and sees no buttons.
-- [x] A round started from a point in the event chat leaves its history and last verified number
-      on that point card after the call.
-- [x] With 6 people in the call, at 375 and 320 pixel viewports on Android Chrome, both pair tiles
-      are visible without scrolling, the card text on them is not clipped or cut off, and points
-      and positions open without covering the pair's tiles.
-- [x] During the call a person who is not the host presses Clarify; the draft is visible only to
-      them; they set their position, share it to the event chat, and each person in the call sets
-      a position on it while the pair's tiles stay on their screen.
-- [x] The transcript, from the source chosen in decision 1, contains what at least two different
-      people said.
+- [ ] **Idle, opt-in visibility & zero-scroll chrome:** In an event call with 4 people (3 opted in, 1 opted out), the 3 opted-in tiles show the muted gray card with black `II` strap DOWN; the opted-out tile shows nothing (no card, no label, no mark). No `ListeningRoundBar`, no event title/timer header bar, only floating top-left `Minimise`, and `scrollHeight <= clientHeight` with unclipped tiles/controls at 1, 2, 3, 6, and 9 tiles (plus 90-person pagination and short landscape), including with the dark Transcribe pill active.
+- [ ] **In-place `Review principle` overlay & opt-out override:** Tapping `Review principle` in `CallBar` opens the reused `EventRoomPrincipleView` (principle + Opt in/out + roster, `← Back to call`, no 0–10 principle rating, no custom modal) in-place without unmounting `CallScreen` or interrupting LiveKit audio/mic. Opting in immediately shows the user's gray card via in-memory Realtime patch (0 REST fan-out). Opting out overrides any earlier `/prepare` opt-in, removes the card immediately, and closes any open round involving that user while purging sealed rows.
+- [ ] **Speaker local draft, partner highlight, topic auth & simultaneous start arbitration:** Sliding/tapping your gray card's strap UP starts a **client-local** draft (orange `I AM SPEAKER` with `Cancel` on card; invisible to others until submitted), highlights opted-in partner tiles (`Select to listen`) without dimming or marking non-opted-in tiles, and opens the mini-`/live` panel with an accessible partner chip list (reaching off-page partners & 320px mobile), optional Point/Story picker, and `ComprehensionRatingCard`. Submitting partner + sealed 0–10 creates one `pending` round. Simultaneous A→B and B→A submits result in exactly 1 round, 1 sealed row, and 1 thread root, with the loser's draft cleanly cleared (`"{name} started a listening round"`). A direct RPC call attaching a foreign private story, foreign room point, or deleted attachment is rejected with `42501`.
+- [ ] **Listener card Accept / Decline with pair-only reason (desktop & 320px mobile):** Listener's gray card does NOT auto-expand; on desktop (`> 480px`) it pulses with `Accept` and `Decline`; on mobile (`≤ 480px`) it exposes a `≥ 44px` tap target and auto-opens the bottom drawer with `≥ 44px` `Accept` / `Decline` and inline reason input (dismissing keeps round `pending`). Declining requires a trimmed reason (`1..200` chars), stores it in pair-only `call_listening_declines` (unreadable by watchers/Realtime), purges sealed rows, drops Speaker's card, and notifies Speaker. Accepting slides Listener's card UP to blue `I AM LISTENER`, pins both pair tiles as largest, and opens Listener's sealed 0–10 question. Concurrent Speaker cancel vs Listener accept resolves cleanly under shared lock with exactly one winner and typed stale notice for the loser.
+- [ ] **Server-enforced sealing, answer lock & universal sealed-row purge:** Before Listener submits Check 1, direct `SELECT` on `call_listening_checks` and `call_listening_sealed_ratings` by Host, Listener, Speaker, or watcher returns no unrevealed number; direct `lg_end_round` by a non-host Listener is refused; unauthorized terminal calls fail before returning row data. Speaker cancel (`lg_cancel_round`), Host cancel/end, Listener decline, opt-out, confirmed disconnect (`chat_call_seen.gone_at`), and call end/sweep all leave **zero** rows in `call_listening_sealed_ratings` for that round.
+- [ ] **Simultaneous reveal → `/live` Live Sliders → 10/10 & Watcher read-only view:** When Listener submits Check 1, both numbers reveal atomically into `JourneyToUnderstanding` and `SliderTrack` (integer `0..10`, 300 ms debounce) unlocks once a coherent round+check snapshot is present (testing check-before-round and round-before-check delivery order). Sliding updates both screens live (rejecting pre-reveal/post-end/other-user slider RPCs); reaching 10 & 10 (either at Check 1 reveal or via sliders) renders call-variant `FreeModeSuccess` with unilateral `End round`; dragging down from 10 clears `verified_10_at` and restores live sliders. Watchers see read-only status before reveal and read-only `JourneyToUnderstanding` + slider bars after reveal (zero interactive buttons). The app never prompts an explain-back.
+- [ ] **Unilateral post-reveal end & debounce flush:** Once Check 1 is revealed, either pair member slides their strap DOWN or taps `End` (top-right of mini-`/live` header) with no partner confirmation — flushing any pending debounced slider value into the same round lock so the final score is never lost. Partner sees `"{name} ended the round"`, cards return to muted gray, grid returns, and history stays in the thread (and on the linked point card if `point_id` was set).
+- [ ] **Ring in `CallBar`:** During an `active` round, `Ring` appears in `CallBar` for every participant (zero per-tile bell icons). Pressing `Ring` (including by an opted-out participant) highlights the presser's tile, plays the full ~2.2 s bell to the pair, obeys global 1 s cooldown, never replays on reconnect, and never reveals opt-out status. Outside an active round, `Ring` is absent.
+- [ ] **Dark compact Transcribe pill & Clarify:** Starting `Transcribe` in `CallBar` replaces `RoomCaptureBar` (while expanded) with a dark compact top pill containing `🔴 Transcribing`, primary solid blue `Clarify`, and `Open room →` (no duplicate `Stop`, no `Pause`). `Open room →` minimises the call to its strip and opens the transcript room without disconnecting. `Clarify` opens private Mirror draft → set position → share to chat without leaving the call.
+- [ ] **Mini-`/live` visual distinction & Chat navigation:** Side panel has no `Chat | Points` tabs, no `Event room` button, and no redundant `"X started a listening round..."` banner. Listening Round uses distinct tinted surface (`bg-slate-50/70`). Clicking `Chat` in `CallBar` during a `pending`/`active` round opens the round directly; `← Chat` shows chat with a pinned `Active round · Return →` bar at top.
+- [ ] **Reload / mid-round join, upgrade migration & multi-viewport QA:** Reloading mid-round restores current round, roles, sealed-wait state (never exposing unrevealed numbers), revealed Check 1, and slider values without falsely ending the round. Both a fresh schema and an upgraded TEST DB schema (upgrading from the 6 prior P1725 migrations) pass integration tests with zero legacy RPC overloads left behind. At `1280×800`, `768×1024`, `390×844`, `375×667`, and `320×640`, both pair tiles stay visible without scrolling or clipped card text, and mobile drawers never cover the pair tiles.
 
 ## Done-When
 
-- [ ] Decisions 1 and 3 are answered and recorded here and in decisions.md; S1 to S7 are on the
-      wording page and not overturned.
-- [ ] A rehearsal with the founder and two of the founder's test accounts on other networks and
-      devices passes this bar (agent-proposed in the 2026-11-16 journey note, unconfirmed): a
-      watcher can say at any moment who is speaking, who is listening and whether the pair is
-      paused; a flip reaches everyone within 2 seconds; nobody asks "which one am I?". `[post-deploy]` the
-      same bar with real guests once P1711 requirement 9 is done.
-- [x] Decision 3's choice is in P1746 (this spec does not change call limits).
-- [x] The Cost Budget table is filled with arithmetic.
+- [ ] Founder signs off on `[FOUNDER DECISION]` copy items (point-attached question phrasing and `Review principle` vs `Principle` label).
+- [ ] Live rehearsal with the founder and two test accounts on separate networks/devices (desktop Chrome + Android Chrome) passes visual & interaction QA with zero scrollbar, zero duplicate chrome, and clean `/live` slider feel. `[post-deploy]` repeat with real guests once P1750 ships.
+- [x] Decisions 1 and 3 are answered (Decision 3 built in P1746; Decision 1 uses P1711 auto-transcribe; KDD recorded in `docs/decisions.md`).
+- [x] The Cost Budget table is filled with row-level Realtime arithmetic (including debounced live sliders).
+
 ## UI Contract
 
-The card face is the printed card's (`docs/events/badges/single.html`), drawn by `RoleCards.tsx`
-from `ROLE_CARDS`:
+The card face is the printed card's (`docs/events/badges/single.html`), drawn by `RoleCards.tsx` from `ROLE_CARDS`:
 
 | Side | Header | Role | Label | Job (addressed to the partner) | Colour |
 |---|---|---|---|---|---|
 | Speaker | I AM | SPEAKER | Your job: | Explain back what I mean. / Ask me open questions. | #C2410C |
 | Listener | I AM | LISTENER | Your job: | Ask me, “How well do you think you understand me, from 0 to 10?” | #1864AB |
 
-The quotation marks are typographic, as in `ROLE_CARDS`. The listener card still says "Ask me…"
-because the printed card does (Non-Goal); in the call the app asks for them.
+**Reused `/live` & `/meet` component contract:**
 
-From the film, used as written:
-
-| Where | Text |
-|---|---|
-| Speaker's question | How well do you think {listener} understands you? |
-| Listener's question | How well do you think you understand {speaker}? |
-| Status of an answer before the reveal | Answered · hidden |
-| Round's result | Verified shared understanding {lower} · {gap} points gap · the lower of {a} and {b} |
-| End button | End round |
-| Name of the mode | listening round |
-
-Every other label follows S5.
+| Component | Path | Call mapping / adapter rule |
+|---|---|---|
+| `ComprehensionRatingCard` | `src/app/components/shared/comprehension-rating-card.tsx` | Used for Check 1 (Speaker draft & Listener answer). Pass `onSelect`, `wrapScale` on narrow widths, omit `onSkip`. |
+| `JourneyToUnderstanding` | `src/app/components/partners/live-mode-view.tsx` | Mounted only after Check 1 reveal (`hideUntilBothSubmitted = false`). Map `checkerRating = check1.speakerRating`, `responderRating = check1.listenerRating`, `isChecker = (viewerId === round.speakerId)`, `explainBackRatings = []`, `proverName = undefined`. Watchers see a read-only presentation using the same visual layout with Speaker/Listener names. |
+| `SliderTrack` | `src/app/components/partners/slider-track.tsx` | Controlled integer `0..10` post-reveal slider for Speaker & Listener (built-in 300 ms debounced commit → `lg_update_slider`; flushed before `lg_end_round` or tab hide). Hidden for watchers (read-only score bars shown instead). |
+| `FreeModeSuccess` | `src/app/components/partners/free-mode-success.tsx` | Call adapter passing single-element Check 1 `rounds`, final slider values, no partner badge props, and **unilateral `End round`** CTA replacing `/live`'s dual-ack `onContinue`. |
+| `EventRoomPrincipleView` | Extracted from `src/app/prototypes/events/components/EventRoomMeet.tsx` | Embedded in-place inside `CallScreen` behind `← Back to call`; shows Clarity Meeting Principle + Opt in / Opt out + roster; omits route header, join-call CTAs, and 0–10 principle rating step. |
 
 ## Cost Budget
 
@@ -423,25 +251,31 @@ Metered services touched (registry rows in `docs/technical/metered-services.md`)
 - **LiveKit Cloud** (Build free plan: 5,000 participant-minutes, 50 GB egress, 100 concurrent / month; Ship upgrade: $50/mo, 150k min).
 - **Transcription / Mirror LLM** (Gemini API paid tier per `docs/technical/metered-services.md`; silence gating tracked in P1742).
 
+**Row-event workload model (1 typical 90 min session = 3 rounds):**
+- Per round: `start` (3 row changes: `chat_messages` root insert + `rounds` insert + `checks` insert) + `accept` (1 `rounds` update) + `reveal` (2 row changes: `checks` update + `rounds` slider init) + live slider settles (~15 debounced `rounds` updates across the pair) + `end` (1 `rounds` update) = **22 row changes/round** × 3 rounds = **66 row changes** + 12 rings = **78 total room-broadcast row changes per 90-min session** (52 changes/hr).
+- Hidden tabs stay subscribed to the existing chat Realtime channel (no extra connection), defer all REST re-fetches via `HiddenTabDeferredError` until visible, and flush any pending slider debounce before hiding so no background writes fire. Reconnects are bounded to 2 coalesced reads per `SUBSCRIBED` (rounds+checks + roster).
+
 | Measure | Per user (1 typical 90 min / 6-person fishbowl) | Per hour (typical 6-person / 90-person ceiling) | Per test run (E2E) |
 |---|---|---|---|
-| Requests (RPCs + reads) | `~18 writes + 5 initial reads + 0–1 leave check = 23–24 req` (3 rounds × 6 actions + 2 round/check reads + SUBSCRIBED/fallback roster & self status + host lookup; **0 REST reads** per in-call opt-in broadcast via in-memory `payload.new` patch — zero polling, mid-fetch visibility abort defers and re-reads on visible per metered-services rule 3; known limit: a separate-tab `/prep` opt-in while already in a call appears on reconnect/refocus) | `6 users × 15.3 req/hr = 92 req/hr` (90-person ceiling: `90 × 5 = 450` startup reads + `0` REST reads on opt-in broadcasts + `20` rings/hr; reconnects bounded to `2` reads per `SUBSCRIBED`) | `1 test run × ~35 RPC/REST calls + 4 test users created/deleted = ~43 req` |
-| Realtime deliveries | `(36 flips + 12 ratings + 6 pauses + 12 rings + 6 round transitions) = 72 events × 1 recipient = 72 msg` | `48 events/hr × 6 = 288 msg/hr` (`48 × 90 = 4,320 msg/hr` at 90-person ceiling) | `~20 events × 4 browsers = 80 msg` |
-| Egress (bytes) | `~72 events × 0.5 KB + 20 req × 1 KB ≈ 56 KB` (DB/Realtime only; video egress tracked in P1746) | `6 × 37 KB ≈ 222 KB/hr` (90-person ceiling: `~3.3 MB/hr`) | `~120 KB` |
-| Log lines | `20 req × 1 + 0 expected errors = 20 lines` | `~80 lines/hr` (90-person ceiling: `~190 lines/hr`) | `~45 lines` (includes ~6 intentional server-refusal assertion tests) |
+| Requests (RPCs + reads) | Active pair member (in all 3 rounds): `~36 writes + 4 startup reads + 1 leave = 41 req`; watcher: `~4 startup reads + 2 rings = 6 req`; **0 REST reads** per in-call opt-in broadcast via in-memory `payload.new` patch | Typical 6-person (`2×41 + 4×6 = 106 req / 1.5 hr`): **`~71 req/hr`** (`8 rings/hr`). 90-person ceiling (`90×4 = 360` startup reads + `69` pair/ring writes over 1.5 hr = `429 req / 1.5 hr`): **`~286 req/hr`** (or `~422 req` in hour 1 including join burst; reconnects bounded to `2` reads per `SUBSCRIBED`) | `1 test run × ~42 RPC/REST calls + 4 test users created/deleted = ~46 req` |
+| Realtime deliveries | `78 row changes × 1 recipient = 78 msg` (`468 msg` total across 6 users per 90-min session) | `52 row changes/hr × 6 = 312 msg/hr` (`52 × 90 = 4,680 msg/hr` or `7,020 msg` per 90-min session at 90-person ceiling) | `~26 row changes × 4 browsers = 104 msg` |
+| Egress (bytes) | `~78 events × 0.6 KB + 41 req × 1 KB ≈ 88 KB` (DB/Realtime only; video egress tracked in P1746) | Typical 6-person: `~260 KB/hr`; 90-person ceiling: `~3.2 MB/hr` | `~140 KB` |
+| Log lines | `41 lines` (pair member) / `6 lines` (watcher) | Typical 6-person: `~71 lines/hr`; 90-person ceiling: `~286 lines/hr` (`~422` in hour 1 with join burst) | `~50 lines` |
 | LiveKit participant-minutes | `1 × 90 = 90 min` (up to `1 × 150 = 150 min` at P1746 ceiling) | `6 × 60 = 360 min/hr` (90-person ceiling: `90 × 60 = 5,400 min/hr`; 150 min max: `90 × 150 = 13,500 min`) | `4 browsers × 2 min = 8 min` |
 | Transcription stream-minutes (Decision 1, P1711 auto-transcribe) | `1 × 90 = 90 stream-min` (up to `150` at ceiling; reduced when P1742 silence gating lands) | `6 × 60 = 360 stream-min/hr` (90-person ceiling: `5,400 stream-min/hr`; 150 min max: `13,500 stream-min`) | `2 browsers × 1 min = 2 stream-min` |
 | Mirror Clarify LLM calls (P1631) | `~1 draft/session × ~$0.01 = ~$0.01` | `~2 drafts/hr × $0.01 = $0.02/hr` | `1 draft × $0.01 = $0.01` |
 
-1. **Fits the plan limit today?** Yes for Supabase DB/Realtime (typical 6-person fishbowl adds `432` Realtime messages and `~336 KB` egress, `< 0.03%` of 2M messages / 5 GB; even `active_sessions × 432` fits easily) and for typical 6-person LiveKit/transcription (`6 × 90 = 540` min/session → ~9 sessions/month inside LiveKit's 5,000-min free tier, matching P1746's accepted free-plan posture; actual live account figures kept private in `.private/docs/usage/`).
-2. **Fits at 10x?** Supabase DB/Realtime fits at 10x (`4,320` messages/session, `< 0.3%` of 2M). LiveKit Cloud does NOT fit at 10x (or at a single 90-person / 150-min max-capacity meeting of `13,500` participant-minutes) on the Build free plan (5,000 min hard cap).
+1. **Fits the plan limit today?** Yes for Supabase DB/Realtime (typical 6-person fishbowl adds `468` Realtime messages and `~522 KB` egress, `< 0.03%` of 2M messages / 5 GB; even 90-person ceiling adds `7,020` messages, `< 0.36%` of 2M) and for typical 6-person LiveKit/transcription (`6 × 90 = 540` min/session → ~9 sessions/month inside LiveKit's 5,000-min free tier; live account figures kept private in `.private/docs/usage/`).
+2. **Fits at 10x?** Supabase DB/Realtime fits at 10x (`4,680` messages/session, `< 0.25%` of 2M). LiveKit Cloud does NOT fit at 10x (or at a single 90-person / 150-min max-capacity meeting of `13,500` participant-minutes) on the Build free plan (5,000 min hard cap).
 3. **Upgrade if no:** LiveKit Cloud Ship plan (`$50/month`, 150,000 participant-minutes, 1,000 concurrent, 250 GB egress), already named in P1746 and P1750 before opening calls broadly; transcription cost optimization tracked in P1742.
+
 ## Related
 
 - P1711 (calls in the room; excludes the game; its limits, invariants and wording page)
+- P1746 (meeting rooms for online events: `CallScreen`, `CallChatPanel`, `pinnedParticipantIds`, 90-person / 150-min limits)
 - P1688 (step one; Decision Criteria 4, echo and bleed)
 - P1706 (the card on `/game`; `ROLE_CARDS`, `RoleCards.tsx`)
 - P1685 (the game in preparation)
 - P1631 (Clarify drafts points from a transcript, also mid-recording)
 - P1337 (event rounds: roles on each person's own screen, host panel)
-- decisions.md 2026-11-24, 2026-11-19, 2026-11-18, 2026-11-17, 2026-11-09, 2026-09-28 [product]
+- decisions.md 2026-12-02, 2026-11-24, 2026-11-19, 2026-11-18, 2026-11-17, 2026-11-09, 2026-09-28 [product/technical]

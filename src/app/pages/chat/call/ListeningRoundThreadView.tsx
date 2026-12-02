@@ -1,252 +1,43 @@
 /**
  * @file ListeningRoundThreadView.tsx
- * @description P1725: the listening round thread body inside ThreadPanel (works both in the
- * meeting's chat panel/mobile bottom drawer during the call and in the event chat afterward).
- * Watchers can open and watch everything, and see ZERO buttons (AC #12).
+ * @description P1725 (2026-12-02 redesign): true mini-/live panel inside the call side panel.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, LogOut, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { InlineError } from '@/app/pages/chat/chat-kit';
-import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
-import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { Button } from '@/components/ui/button';
 import {
   acceptListeningRound,
-  askAgainListeningRound,
   cancelListeningRound,
   declineListeningRound,
   endListeningRound,
   getListeningRoundByRoot,
+  getTopicPreview,
   isHiddenTabDeferredError,
   isInRoundPair,
+  isRoundCheckRevealed,
   mergeListeningRound,
   onListeningCheck,
   onListeningRound,
   submitListeningRating,
+  updateListeningSlider,
   upsertListeningCheck,
   type ListeningCheck,
   type ListeningRound,
 } from '@/app/data/call-listening-game';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { useListeningGameContext } from './ListeningGameContext';
+import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from './ListeningRoundSections';
 
 interface Props {
   conversationId: string;
   rootId: string;
   viewerId: string;
   authors: Record<string, ChatAuthor>;
-}
-
-function ScoreDots({ label, rating }: { label: string; rating: number }) {
-  return (
-    <div className="flex items-center justify-between gap-2 text-xs">
-      <span className="min-w-0 truncate font-medium text-foreground">{label}</span>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <div className="flex items-center gap-0.5" aria-hidden="true">
-          {Array.from({ length: 10 }, (_, idx) => (
-            <span key={idx} className={idx < rating ? 'h-2 w-2 rounded-full bg-blue-600' : 'h-2 w-2 rounded-full bg-muted'} />
-          ))}
-        </div>
-        <span className="w-5 text-right font-semibold tabular-nums text-foreground">{rating}</span>
-      </div>
-    </div>
-  );
-}
-
-function RevealedCheckCard({ check, nameOf }: { check: ListeningCheck; nameOf: (id: string) => string }) {
-  if (
-    check.revealedAt === null ||
-    check.speakerRating === null ||
-    check.listenerRating === null ||
-    check.verifiedUnderstanding === null ||
-    check.ratingGap === null
-  ) {
-    return null;
-  }
-  return (
-    <div data-testid={`listening-check-revealed-${check.checkIndex}`} className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
-      <p className="text-xs font-semibold text-foreground">{LISTENING_GAME_UI.checkLabel(check.checkIndex)}</p>
-      <div className="space-y-1.5">
-        <ScoreDots label={`${nameOf(check.speakerId)} (speaker)`} rating={check.speakerRating} />
-        <ScoreDots label={`${nameOf(check.listenerId)} (listener)`} rating={check.listenerRating} />
-      </div>
-      <p data-testid="listening-verified-line" className="rounded-md bg-blue-100/80 px-2.5 py-1.5 text-xs font-semibold text-blue-800">
-        {LISTENING_GAME_UI.verifiedResult(check.verifiedUnderstanding, check.ratingGap, check.speakerRating, check.listenerRating)}
-      </p>
-    </div>
-  );
-}
-
-function PendingRoundCard({
-  round,
-  viewerId,
-  busy,
-  nameOf,
-  onAccept,
-  onDecline,
-  onCancel,
-}: {
-  round: ListeningRound;
-  viewerId: string;
-  busy: string | null;
-  nameOf: (id: string) => string;
-  onAccept: () => void;
-  onDecline: (reason: string) => void;
-  onCancel: () => void;
-}) {
-  const [declineOpen, setDeclineOpen] = useState(false);
-  const [declineReason, setDeclineReason] = useState('');
-  const isStarter = round.starterId === viewerId;
-  const isPartner = round.partnerId === viewerId;
-  const partnerRole = round.speakerId === round.partnerId ? 'speaker' : 'listener';
-  return (
-    <div data-testid="listening-round-request" className="space-y-3 rounded-lg border p-3">
-      <p className="text-sm text-foreground">
-        {isPartner
-          ? LISTENING_GAME_UI.requestPrompt(nameOf(round.starterId), partnerRole)
-          : LISTENING_GAME_UI.waitingForPartner(nameOf(round.partnerId))}
-      </p>
-      {isPartner && !declineOpen && (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="button" className="min-h-10 sm:flex-1" disabled={busy !== null} data-testid="listening-accept-button" onClick={onAccept}>
-            {LISTENING_GAME_UI.accept}
-          </Button>
-          <Button type="button" variant="outline" className="min-h-10 sm:flex-1" disabled={busy !== null} data-testid="listening-decline-open-button" onClick={() => setDeclineOpen(true)}>
-            {LISTENING_GAME_UI.decline}
-          </Button>
-        </div>
-      )}
-      {isPartner && declineOpen && (
-        <div className="space-y-2" data-testid="listening-decline-form">
-          <label htmlFor="lg-decline-reason" className="block text-xs font-medium text-foreground">
-            {LISTENING_GAME_UI.declineReasonLabel}
-          </label>
-          <textarea
-            id="lg-decline-reason"
-            data-testid="listening-decline-reason-input"
-            rows={2}
-            value={declineReason}
-            onChange={(e) => setDeclineReason(e.target.value)}
-            placeholder={LISTENING_GAME_UI.declineReasonPlaceholder}
-            className="w-full rounded-md border bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
-          />
-          <div className="flex gap-2">
-            <Button type="button" variant="ghost" className="min-h-10" onClick={() => { setDeclineOpen(false); setDeclineReason(''); }}>
-              Back
-            </Button>
-            <Button
-              type="button"
-              className="min-h-10 flex-1"
-              disabled={busy !== null || declineReason.trim().length === 0}
-              data-testid="listening-decline-submit-button"
-              onClick={() => onDecline(declineReason)}
-            >
-              {LISTENING_GAME_UI.decline}
-            </Button>
-          </div>
-        </div>
-      )}
-      {isStarter && (
-        <Button type="button" variant="ghost" className="min-h-10 w-full" disabled={busy !== null} data-testid="listening-cancel-request-button" onClick={onCancel}>
-          {LISTENING_GAME_UI.cancelRequest}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function ActiveCheckCard({
-  check,
-  viewerId,
-  isPair,
-  busy,
-  nameOf,
-  onSubmit,
-}: {
-  check: ListeningCheck;
-  viewerId: string;
-  isPair: boolean;
-  busy: string | null;
-  nameOf: (id: string) => string;
-  onSubmit: (checkIndex: number, rating: number) => void;
-}) {
-  if (!isPair) {
-    return (
-      <div data-testid={`listening-check-pending-${check.checkIndex}`} className="space-y-3 rounded-lg border p-3">
-        <div className="space-y-1.5 text-xs" data-testid="listening-watcher-pending">
-          <p className="font-semibold text-foreground">{LISTENING_GAME_UI.checkLabel(check.checkIndex)}</p>
-          <p className="text-muted-foreground">
-            {nameOf(check.speakerId)}:{' '}
-            <span className="font-medium text-foreground">
-              {check.speakerAnswered ? LISTENING_GAME_UI.answeredHidden : LISTENING_GAME_UI.answeringNow}
-            </span>
-          </p>
-          <p className="text-muted-foreground">
-            {nameOf(check.listenerId)}:{' '}
-            <span className="font-medium text-foreground">
-              {check.listenerAnswered ? LISTENING_GAME_UI.answeredHidden : LISTENING_GAME_UI.answeringNow}
-            </span>
-          </p>
-        </div>
-      </div>
-    );
-  }
-  const viewerIsCheckSpeaker = check.speakerId === viewerId;
-  const viewerAnswered = viewerIsCheckSpeaker ? check.speakerAnswered : check.listenerAnswered;
-  const otherId = viewerIsCheckSpeaker ? check.listenerId : check.speakerId;
-  const question = viewerIsCheckSpeaker
-    ? LISTENING_GAME_UI.speakerQuestion(nameOf(check.listenerId))
-    : LISTENING_GAME_UI.listenerQuestion(nameOf(check.speakerId));
-  return (
-    <div data-testid={`listening-check-pending-${check.checkIndex}`} className="space-y-3 rounded-lg border p-3">
-      {viewerAnswered ? (
-        <div className="space-y-2 text-center" data-testid="listening-answered-hidden">
-          <span className="inline-block rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
-            {LISTENING_GAME_UI.answeredHidden}
-          </span>
-          <p className="text-xs text-muted-foreground">{LISTENING_GAME_UI.waitingForOtherAnswer(nameOf(otherId))}</p>
-        </div>
-      ) : (
-        <ComprehensionRatingCard
-          question={question}
-          onSelect={(val) => onSubmit(check.checkIndex, val)}
-          submitLabel={LISTENING_GAME_UI.submitRating}
-          disabled={busy !== null}
-          wrapScale
-          hideSubmitUntilSelected
-          ctaClassName="min-h-11 w-full max-w-[200px] mt-2"
-          className="p-0 shadow-none"
-          questionClassName="text-sm font-semibold text-foreground"
-        />
-      )}
-    </div>
-  );
-}
-
-function RoundTerminalNotice({ round, nameOf }: { round: ListeningRound; nameOf: (id: string) => string }) {
-  if (round.status === 'ended') {
-    return (
-      <p data-testid="listening-ended-notice" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-        {LISTENING_GAME_UI.endedNotice(round.endedBy ? nameOf(round.endedBy) : null)}
-      </p>
-    );
-  }
-  if (round.status === 'declined') {
-    return (
-      <p data-testid="listening-declined-notice" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-        {LISTENING_GAME_UI.declinedNotice(nameOf(round.partnerId), round.declineReason ?? '')}
-      </p>
-    );
-  }
-  if (round.status === 'cancelled') {
-    return (
-      <p data-testid="listening-cancelled-notice" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-        {LISTENING_GAME_UI.cancelledNotice}
-      </p>
-    );
-  }
-  return null;
+  onBackToChat?: () => void;
+  onClose?: () => void;
 }
 
 const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -261,10 +52,7 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
   const staleWhileHiddenRef = useRef(false);
 
   const load = useCallback(async () => {
-    if (isTabHidden()) {
-      staleWhileHiddenRef.current = true;
-      return;
-    }
+    if (isTabHidden()) { staleWhileHiddenRef.current = true; return; }
     staleWhileHiddenRef.current = false;
     setLoading(true);
     setFailed(false);
@@ -283,31 +71,19 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
         return next;
       });
     } catch (err) {
-      if (isHiddenTabDeferredError(err)) {
-        staleWhileHiddenRef.current = true;
-      } else {
-        console.error('[listening-round-thread] load failed:', err);
-        setFailed(true);
-      }
+      if (isHiddenTabDeferredError(err)) staleWhileHiddenRef.current = true;
+      else setFailed(true);
     } finally {
       setLoading(false);
     }
   }, [conversationId, rootId]);
 
   useEffect(() => {
-    if (hasLiveRound) {
-      setLoading(false);
-      setFailed(false);
-      return;
-    }
+    if (hasLiveRound) { setLoading(false); setFailed(false); return; }
     void load();
-    const onVisibility = () => {
-      if (!isTabHidden() && staleWhileHiddenRef.current) void load();
-    };
+    const onVisibility = () => { if (!isTabHidden() && staleWhileHiddenRef.current) void load(); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
-    };
+    return () => { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility); };
   }, [hasLiveRound, load]);
 
   useEffect(() => {
@@ -326,20 +102,28 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
         bufferedChecksRef.current.push(c);
       }
     });
-    return () => {
-      unsubRound();
-      unsubCheck();
-    };
+    return () => { unsubRound(); unsubCheck(); };
   }, [hasLiveRound, conversationId, rootId]);
 
   return { fetchedRound, setFetchedRound, fetchedChecks, setFetchedChecks, loading, failed, retry: load };
 }
 
-function useRoundThreadActions(
+function useTopicPreview(pointId: string | null | undefined, storyId: string | null | undefined) {
+  const [preview, setPreview] = useState<{ kind: 'point' | 'story'; id: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!pointId && !storyId) { setPreview(null); return; }
+    let alive = true;
+    void getTopicPreview(pointId ?? null, storyId ?? null).then((p) => { if (alive) setPreview(p); });
+    return () => { alive = false; };
+  }, [pointId, storyId]);
+  return preview;
+}
+
+function useThreadHandlers(
   round: ListeningRound | null,
+  revealed: boolean,
   liveGame: ReturnType<typeof useListeningGameContext> extends infer T ? (T extends { game: infer G } ? G : null) : null,
-  setFetchedRound: React.Dispatch<React.SetStateAction<ListeningRound | null>>,
-  setFetchedChecks: React.Dispatch<React.SetStateAction<ListeningCheck[]>>,
+  standalone: ReturnType<typeof useStandaloneListeningRound>,
 ) {
   const [localBusy, setLocalBusy] = useState<string | null>(null);
   const runDirect = async (key: string, fn: () => Promise<void>) => {
@@ -352,130 +136,201 @@ function useRoundThreadActions(
       setLocalBusy(null);
     }
   };
-  const roundId = round?.id ?? '';
+  const id = round?.id ?? '';
   return {
     busy: liveGame?.busyAction ?? localBusy,
-    onAccept: () => (liveGame ? void liveGame.accept(roundId) : void runDirect('accept', async () => {
-      const res = await acceptListeningRound(roundId);
-      setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, res.round));
-      setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
-    })),
+    onEndOrCancel: () => {
+      if (liveGame) return void liveGame.endRound(id);
+      void runDirect('end', async () => {
+        const updated = revealed ? await endListeningRound(id, 'ended') : await cancelListeningRound(id);
+        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
+      });
+    },
+    onAccept: () => {
+      if (liveGame) return void liveGame.accept(id);
+      void runDirect('accept', async () => {
+        const res = await acceptListeningRound(id);
+        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, res.round));
+        standalone.setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
+      });
+    },
     onDecline: (reason: string) => {
       const trimmed = reason.trim();
       if (!trimmed) return void toast.error('Please enter a brief reason to decline.');
-      if (liveGame) return void liveGame.decline(roundId, trimmed);
+      if (liveGame) return void liveGame.decline(id, trimmed);
       void runDirect('decline', async () => {
-        const updated = await declineListeningRound(roundId, trimmed);
-        setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
+        const updated = await declineListeningRound(id, trimmed);
+        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
       });
     },
-    onCancel: () => (liveGame ? void liveGame.cancelPending(roundId) : void runDirect('cancel', async () => {
-      const updated = await cancelListeningRound(roundId);
-      setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
-    })),
-    onSubmitRating: (checkIndex: number, rating: number) => (liveGame ? void liveGame.submitRating(roundId, checkIndex, rating) : void runDirect(`rate:${checkIndex}`, async () => {
-      const updated = await submitListeningRating(roundId, checkIndex, rating);
-      setFetchedChecks((prev) => upsertListeningCheck(prev, updated));
-    })),
-    onAskAgain: () => (liveGame ? void liveGame.askAgain(roundId) : void runDirect('ask-again', async () => {
-      const res = await askAgainListeningRound(roundId);
-      setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, res.round));
-      setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
-    })),
-    onEnd: () => (liveGame ? void liveGame.endRound(roundId) : void runDirect('end', async () => {
-      const updated = await endListeningRound(roundId);
-      setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
-    })),
+    onSubmitRating: (rating: number) => {
+      if (liveGame) return void liveGame.submitRating(id, rating);
+      void runDirect('rate:1', async () => {
+        const res = await submitListeningRating(id, 1, rating);
+        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, res.round));
+        standalone.setFetchedChecks((prev) => upsertListeningCheck(prev, res.check));
+      });
+    },
+    onCommitSlider: (val: number) => {
+      if (liveGame) return void liveGame.commitSliderValue(id, val);
+      void runDirect('slider', async () => {
+        const updated = await updateListeningSlider(id, val);
+        standalone.setFetchedRound((prev) => mergeListeningRound(prev ?? undefined, updated));
+      });
+    },
   };
 }
 
-function ListeningRoundThreadBody({
-  round,
-  checks,
-  viewerId,
-  authors,
-  actions,
+function RoundHeader({
+  canEndOrCancel, topRightLabel, busy, onBackToChat, onEndOrCancel, onClose,
+}: {
+  canEndOrCancel: boolean;
+  topRightLabel: string;
+  busy: string | null;
+  onBackToChat?: () => void;
+  onEndOrCancel: () => void;
+  onClose?: () => void;
+}) {
+  return (
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-white/95 px-2.5">
+      {onBackToChat ? (
+        <button type="button" data-testid="listening-back-to-chat" onClick={onBackToChat} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{LISTENING_GAME_UI.backToChat}</span>
+        </button>
+      ) : (
+        <span aria-hidden="true" className="w-8" />
+      )}
+      <span className="truncate text-sm font-semibold text-foreground">{LISTENING_GAME_UI.roundThreadTitle}</span>
+      <div className="flex items-center gap-1">
+        {canEndOrCancel && (
+          <button type="button" data-testid="listening-end-round-button" disabled={busy !== null} onClick={onEndOrCancel} className="inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50">
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{topRightLabel}</span>
+          </button>
+        )}
+        {onClose && (
+          <button type="button" aria-label="Close panel" onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function RoundTerminalBanner({ round, nameOf }: { round: ListeningRound; nameOf: (id: string) => string }) {
+  if (round.status === 'declined') {
+    return <p data-testid="listening-declined-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{nameOf(round.partnerId)} declined this request.</p>;
+  }
+  if (round.status === 'cancelled') {
+    return <p data-testid="listening-cancelled-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{LISTENING_GAME_UI.cancelledNotice}</p>;
+  }
+  if (round.status === 'ended') {
+    return <p data-testid="listening-ended-notice" className="rounded-lg border bg-white px-3 py-2 text-xs text-muted-foreground">{LISTENING_GAME_UI.endedNotice(round.endedBy ? nameOf(round.endedBy) : null)}</p>;
+  }
+  return null;
+}
+
+function canViewerEndRound(round: ListeningRound, viewerId: string, isHost: boolean, revealed: boolean): boolean {
+  if (round.status !== 'pending' && round.status !== 'active') return false;
+  if (round.speakerId === viewerId || isHost) return true;
+  return round.status === 'active' && round.listenerId === viewerId && revealed;
+}
+
+function RoundBodyContent({
+  round, check1, revealed, viewerId, nameOf, handlers, declineOpen, onCloseDecline, onQueueSlider, topicPreview,
 }: {
   round: ListeningRound;
-  checks: ListeningCheck[];
+  check1: ListeningCheck | null;
+  revealed: boolean;
   viewerId: string;
-  authors: Record<string, ChatAuthor>;
-  actions: ReturnType<typeof useRoundThreadActions>;
+  nameOf: (id: string) => string;
+  handlers: ReturnType<typeof useThreadHandlers>;
+  declineOpen: boolean;
+  onCloseDecline: () => void;
+  onQueueSlider: (v: number) => void;
+  topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
 }) {
-  const nameOf = (id: string) => authors[id]?.name || 'Participant';
-  const isPair = isInRoundPair(round, viewerId);
-  const latestCheck = checks.length > 0 ? checks[checks.length - 1] : null;
-  const revealedChecks = checks.filter((c) => c.revealedAt !== null);
-  const pendingCheck = latestCheck && latestCheck.revealedAt === null ? latestCheck : null;
+  const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
   return (
-    <div
-      data-testid="listening-round-thread"
-      data-round-status={round.status}
-      data-viewer-role={isPair ? 'pair' : 'watcher'}
-      className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2.5 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-3"
-    >
-      <div className="rounded-lg border bg-muted/40 px-2.5 py-1.5 text-xs">
-        <p className="break-words font-semibold text-foreground">{LISTENING_GAME_UI.mainChatLine(nameOf(round.starterId), nameOf(round.partnerId))}</p>
-        <p className="break-words text-muted-foreground">
-          Speaker: <span className="font-medium text-foreground">{nameOf(round.speakerId)}</span> · Listener:{' '}
-          <span className="font-medium text-foreground">{nameOf(round.listenerId)}</span>
-          {round.paused && round.status === 'active' ? ` · ${LISTENING_GAME_UI.gamePaused}` : ''}
-        </p>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {topicPreview && (
+        <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
+          <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{topicPreview.kind}</span>
+          <span className="text-foreground">{topicPreview.text}</span>
+        </div>
+      )}
       {round.status === 'pending' && (
-        <PendingRoundCard round={round} viewerId={viewerId} busy={actions.busy} nameOf={nameOf} onAccept={actions.onAccept} onDecline={actions.onDecline} onCancel={actions.onCancel} />
+        <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} declineOpen={declineOpen} onCloseDecline={onCloseDecline} nameOf={nameOf} onAccept={handlers.onAccept} onDecline={handlers.onDecline} />
       )}
-      {round.status === 'active' && pendingCheck && (
-        <ActiveCheckCard check={pendingCheck} viewerId={viewerId} isPair={isPair} busy={actions.busy} nameOf={nameOf} onSubmit={actions.onSubmitRating} />
+      {round.status === 'active' && !revealed && (
+        <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
       )}
-      {revealedChecks.length > 0 && (
-        <div className="space-y-2" data-testid="listening-round-history">
-          {revealedChecks.map((check) => <RevealedCheckCard key={check.id} check={check} nameOf={nameOf} />)}
-        </div>
+      {showPostReveal && (
+        <PostRevealLiveSliders round={round} check1={check1} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={handlers.onEndOrCancel} />
       )}
-      {round.status === 'active' && isPair && (
-        <div className="mt-auto flex flex-col gap-2 border-t pt-3" data-testid="listening-pair-actions">
-          {!pendingCheck && (
-            <Button type="button" className="min-h-10 w-full" disabled={actions.busy !== null} data-testid="listening-ask-again-button" onClick={actions.onAskAgain}>
-              {LISTENING_GAME_UI.askAgain}
-            </Button>
-          )}
-          <Button type="button" variant="outline" className="min-h-10 w-full" disabled={actions.busy !== null} data-testid="listening-end-round-button" onClick={actions.onEnd}>
-            {LISTENING_GAME_UI.endRound}
-          </Button>
-        </div>
-      )}
-      <RoundTerminalNotice round={round} nameOf={nameOf} />
+      <RoundTerminalBanner round={round} nameOf={nameOf} />
     </div>
   );
 }
 
-export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors }: Props) {
-  const liveGame = useListeningGameContext()?.game ?? null;
+function resolveRoundAndChecks(
+  liveGame: ReturnType<typeof useListeningGameContext> extends infer T ? (T extends { game: infer G } ? G : null) : null,
+  rootId: string,
+  standalone: ReturnType<typeof useStandaloneListeningRound>,
+) {
   const liveRound = liveGame?.rounds.find((r) => r.threadRootId === rootId) ?? null;
-  const { fetchedRound, setFetchedRound, fetchedChecks, setFetchedChecks, loading, failed, retry } =
-    useStandaloneListeningRound(conversationId, rootId, Boolean(liveRound));
-  const round = liveRound ?? fetchedRound;
-  const checks = liveRound ? liveGame?.checksByRound.get(liveRound.id) ?? fetchedChecks : fetchedChecks;
-  const actions = useRoundThreadActions(round, liveGame, setFetchedRound, setFetchedChecks);
+  const round = liveRound ?? standalone.fetchedRound;
+  const checks = liveRound && liveGame ? (liveGame.checksByRound.get(liveRound.id) ?? []) : standalone.fetchedChecks;
+  return { round, checks, check1: checks.find((c) => c.checkIndex === 1) ?? checks[0] ?? null };
+}
 
-  if (loading && !round) {
+export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose }: Props) {
+  const liveGame = useListeningGameContext()?.game ?? null;
+  const hasLive = Boolean(liveGame?.rounds.some((r) => r.threadRootId === rootId));
+  const standalone = useStandaloneListeningRound(conversationId, rootId, hasLive);
+  const { round, checks, check1 } = resolveRoundAndChecks(liveGame, rootId, standalone);
+  const revealed = isRoundCheckRevealed(round, checks);
+  const topicPreview = useTopicPreview(round?.pointId, round?.storyId);
+  const handlers = useThreadHandlers(round, revealed, liveGame, standalone);
+
+  if (standalone.loading) return <div className="space-y-2 p-4" data-testid="listening-round-loading"><Skeleton className="h-5 w-40" /><Skeleton className="h-24 w-full" /></div>;
+  if (standalone.failed) {
     return (
-      <div className="space-y-3 p-3" data-testid="listening-thread-loading" aria-busy="true">
-        <Skeleton className="h-14 w-full rounded-lg" />
-        <Skeleton className="h-24 w-full rounded-lg" />
+      <div className="space-y-2 p-4 text-sm text-muted-foreground" data-testid="listening-round-error">
+        <p>Could not load this listening round.</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => void standalone.retry()}>Try again</Button>
       </div>
     );
   }
-  if (failed && !round) {
-    return (
-      <div className="p-3" data-testid="listening-thread-error">
-        <InlineError what="this listening round" onRetry={() => void retry()} />
-      </div>
-    );
-  }
-  if (!round) {
-    return <div className="p-4 text-sm text-muted-foreground" data-testid="listening-thread-empty">Listening round details are not available.</div>;
-  }
-  return <ListeningRoundThreadBody round={round} checks={checks} viewerId={viewerId} authors={authors} actions={actions} />;
+  if (!round) return <div className="p-4 text-sm text-muted-foreground" data-testid="listening-round-empty">This listening round is no longer open.</div>;
+
+  const nameOf = (id: string) => authors[id]?.name || 'Participant';
+  const canEndOrCancel = canViewerEndRound(round, viewerId, Boolean(liveGame?.isHost), revealed);
+
+  return (
+    <div data-testid="listening-round-thread" data-round-status={round.status} data-viewer-role={isInRoundPair(round, viewerId) ? 'pair' : 'watcher'} className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
+      <RoundHeader
+        canEndOrCancel={canEndOrCancel}
+        topRightLabel={revealed ? LISTENING_GAME_UI.endShort : LISTENING_GAME_UI.cancel}
+        busy={handlers.busy}
+        onBackToChat={onBackToChat}
+        onEndOrCancel={handlers.onEndOrCancel}
+        onClose={onClose}
+      />
+      <RoundBodyContent
+        round={round}
+        check1={check1}
+        revealed={revealed}
+        viewerId={viewerId}
+        nameOf={nameOf}
+        handlers={handlers}
+        declineOpen={Boolean(liveGame?.declineFormOpen)}
+        onCloseDecline={() => liveGame?.closeDeclineForm()}
+        onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
+        topicPreview={topicPreview}
+      />
+    </div>
+  );
 }

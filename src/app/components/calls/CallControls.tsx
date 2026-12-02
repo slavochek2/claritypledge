@@ -1,39 +1,51 @@
 /**
  * @file CallControls.tsx
- * @description P1711 D24's control table, bottom centre of the call screen:
- * - ringing (caller): Mute, Camera, then the red Cancel;
- * - connecting and connected: Mute, Camera, Chat, then the red End call (direct) or Leave (group, event);
- * - outcomes: Call again and Close; a refusal: Close.
- * Mute and Camera while ringing act on the held microphone and camera and carry over to the call (use-direct-call-flow).
+ * @description P1711 D24 + P1725 (2026-12-02 redesign): control table at the bottom centre
+ * of the call screen.
+ * - ringing (caller): Mute, Camera, Cancel
+ * - connecting / connected: Mute, Camera, Transcribe, [Ring (active round only)],
+ *   [Review principle (inline sm+, inside ⋯ menu on <= 480px)], Chat, Leave/End call
+ * - outcomes: Call again and Close; refusal: Close.
  */
-import { Captions, MessageSquare, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { Bell, Captions, FileText, MessageSquare, Mic, MicOff, MoreHorizontal, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { RoundButton } from './RoundButton';
 import type { ScreenModel } from './call-screen-model';
 
-const ICON = 'h-6 w-6';
+const ICON = 'h-5 w-5 sm:h-6 sm:w-6';
 const ROW = 'flex items-end justify-center gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:gap-6';
-/** Five 48 px controls with 8 px between them fit a 320 px screen; from sm up they are 56 px with the wider gaps. */
-const IN_CALL_ROW = 'flex items-end justify-center gap-2 px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:gap-6 sm:px-4';
+/** Fits up to 6 compact 44px controls cleanly inside 320px without wrapping or clipping; sm+ widens to 56px with labels. */
+const IN_CALL_ROW = 'flex items-end justify-center gap-1.5 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:gap-5 sm:px-4 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-3';
 
 function Gap() {
-  return <span aria-hidden="true" className="w-1 sm:w-6" />;
+  return <span aria-hidden="true" className="hidden w-1 sm:inline-block sm:w-4" />;
 }
 
-/** The call's chat's transcript: whether this person is recording it, and how to start (or join) and stop it. */
 export interface TranscribeAction {
   on: boolean;
-  /** The microphone and room are opening for this chat: "Starting…", and a press does nothing (review, Codex 6). */
   starting: boolean;
-  /** Stop was pressed and the last audio is being saved: a press does nothing, as on the recording line (review round 8,
-   *  Codex 5). */
   stopping?: boolean;
   start: () => void;
   stop: () => void;
+}
+
+export interface ListeningBarActions {
+  showRing: boolean;
+  ringBusy: boolean;
+  onRing: () => void;
+  onReviewPrinciple: () => void;
+  selfOptedIn: boolean;
 }
 
 interface Props {
@@ -43,28 +55,26 @@ interface Props {
   chatDot: boolean;
   onChat: () => void;
   onEnd: () => void;
-  transcribe?: TranscribeAction;
+  transcribe: TranscribeAction | null;
+  listeningBar?: ListeningBarActions | null;
 }
 
-/** The outcomes (declined, busy, no answer): Call again and Close; a refusal: Close. */
 function OutcomeControls({ model, ctx }: Pick<Props, 'model' | 'ctx'>) {
   const { direct } = ctx;
   return (
     <div className={ROW}>
       {model.mode === 'outcome' && (
-        <Button data-testid="call-again" className="min-h-11 min-w-28" onClick={() => ctx.ring(model.conversationId, direct.outgoing?.video ?? false)}>
+        <Button type="button" data-testid="call-again" className="min-h-11 min-w-28" onClick={() => ctx.ring(model.conversationId, direct.outgoing?.video ?? false)}>
           {CALL_SCREEN_COPY.callAgain}
         </Button>
       )}
-      {/* Review round 2 (Codex 14): backing out is a ghost button (design-system button rule 3), light on the dark screen. */}
-      <Button data-testid="call-close" variant="ghost" className="min-h-11 min-w-28 text-white/85 hover:bg-white/10 hover:text-white" onClick={direct.closeOutgoing}>
+      <Button type="button" data-testid="call-close" variant="ghost" className="min-h-11 min-w-28 text-white/85 hover:bg-white/10 hover:text-white" onClick={direct.closeOutgoing}>
         {CALL_SCREEN_COPY.close}
       </Button>
     </div>
   );
 }
 
-/** The caller waits: Mute and Camera act on the held microphone and camera, then the red Cancel. */
 function RingingControls({ direct }: { direct: CallContextValue['direct'] }) {
   return (
     <div className={ROW}>
@@ -76,8 +86,6 @@ function RingingControls({ direct }: { direct: CallContextValue['direct'] }) {
   );
 }
 
-/** P1711 (founder, 2026-11-26): Transcribe is a main control. On, it is filled blue and stops the transcript when pressed
- *  (the recording line's Stop does the same). Absent until the chat's transcribe code has loaded, and for a chat with none. */
 function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) {
   if (!transcribe) return null;
   const { on, starting, stopping = false, start, stop } = transcribe;
@@ -87,8 +95,6 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
       testId="call-transcribe"
       narrow
       showLabel="sm"
-      // An action named for what it does, as Mute and Camera are: no pressed state, so a screen reader never meets a
-      // pressed "Stop transcribing" (review round 40, Codex 4). Its blue fill still shows it is on.
       busy={starting || (on && stopping)}
       label={label}
       tone={on ? 'on' : 'neutral'}
@@ -98,12 +104,41 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
   );
 }
 
-/** Connecting and in the call: Mute, Camera, Transcribe, Chat, then the red End call (direct) or Leave (group, event). */
-function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe }: Props) {
+function MobilePrincipleOverflow({ onReviewPrinciple }: { onReviewPrinciple: () => void }) {
+  return (
+    <div className="sm:hidden">
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            data-testid="call-more-controls"
+            aria-label={LISTENING_GAME_UI.moreControls}
+            title={LISTENING_GAME_UI.moreControls}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" side="top" className="z-[70]">
+          <DropdownMenuItem
+            data-testid="call-more-review-principle"
+            className="min-h-10 gap-2"
+            onSelect={onReviewPrinciple}
+          >
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            <span>{LISTENING_GAME_UI.reviewPrinciple}</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe, listeningBar }: Props) {
   const { call } = ctx;
   const leaving = call.status === 'leaving';
   return (
-    <div className={IN_CALL_ROW}>
+    <div className={IN_CALL_ROW} data-testid="call-controls-bar">
       {!call.micLost && (
         <RoundButton testId="chat-call-mute" narrow showLabel="sm" label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
       )}
@@ -118,6 +153,34 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
         onClick={() => void call.toggleCamera()}
       />
       <TranscribeControl transcribe={transcribe} />
+      {listeningBar?.showRing && (
+        <RoundButton
+          testId="call-bar-ring"
+          narrow
+          showLabel="sm"
+          busy={listeningBar.ringBusy}
+          label={LISTENING_GAME_UI.ring}
+          tone="neutral"
+          icon={<Bell className={ICON} />}
+          onClick={listeningBar.onRing}
+        />
+      )}
+      {listeningBar && (
+        <>
+          <div className="hidden sm:block">
+            <RoundButton
+              testId="call-review-principle"
+              narrow
+              showLabel="sm"
+              label={LISTENING_GAME_UI.reviewPrinciple}
+              tone="neutral"
+              icon={<FileText className={ICON} />}
+              onClick={listeningBar.onReviewPrinciple}
+            />
+          </div>
+          <MobilePrincipleOverflow onReviewPrinciple={listeningBar.onReviewPrinciple} />
+        </>
+      )}
       <RoundButton testId="call-chat" narrow showLabel="sm" label={chatOpen ? CALL_SCREEN_COPY.closeChat : CALL_SCREEN_COPY.chat} tone={chatOpen ? 'active' : 'neutral'} dot={chatDot && !chatOpen} dotLabel={CALL_SCREEN_COPY.newMessage} icon={<MessageSquare className={ICON} />} onClick={onChat} />
       <Gap />
       <RoundButton testId="chat-call-leave" narrow showLabel="sm" label={model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
@@ -125,7 +188,6 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
   );
 }
 
-// Review round 4 (quality ratchet): one component per mode, so no single one carries every branch.
 export function CallControls(props: Props) {
   const { model, ctx } = props;
   if (model.mode === 'outcome' || model.mode === 'refused') return <OutcomeControls model={model} ctx={ctx} />;

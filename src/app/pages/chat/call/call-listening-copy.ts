@@ -1,66 +1,85 @@
 /**
  * @file call-listening-copy.ts
- * @description P1725: all user-visible strings for the Listening Game inside an event call.
- * UI Contract strings are verbatim from features/p1725_listening_game_inside_the_call.md.
- * S5 draft labels carry `// [copy]` for founder wording-page sign-off.
+ * @description P1725 (2026-12-02 redesign): user-visible strings for the Listening Game inside
+ * event calls. Placeholder copy items awaiting founder sign-off carry `// [copy]`.
  */
 
 const who = (name: string | null | undefined) => name?.trim() || 'Someone';
 
 export const LISTENING_GAME_UI = {
-  // UI Contract (verbatim from P1725 spec / demo film)
-  speakerQuestion: (listenerName: string) => `How well do you think ${who(listenerName)} understands you?`,
-  listenerQuestion: (speakerName: string) => `How well do you think you understand ${who(speakerName)}?`,
+  // Core questions (matches /live & P1725 UI Contract)
+  speakerQuestion: (listenerName: string, hasPoint = false) =>
+    hasPoint
+      ? `How well do you believe ${who(listenerName)} understands your reasoning on this point?` // [copy]
+      : `How well do you think ${who(listenerName)} understands you?`,
+  listenerQuestion: (speakerName: string, hasPoint = false) =>
+    hasPoint
+      ? `How well do you believe you understand ${who(speakerName)}'s reasoning on this point?` // [copy]
+      : `How well do you think you understand ${who(speakerName)}?`,
   answeredHidden: 'Answered · hidden',
-  verifiedResult: (lower: number, gap: number, a: number, b: number) =>
-    `Verified shared understanding ${lower} · ${gap} points gap · the lower of ${a} and ${b}`,
   endRound: 'End round',
+  endShort: 'End', // [copy]
   modeName: 'listening round',
 
-  // S5 labels (drafted in site style; founder-reviewable on wording page)
-  flipCard: 'Flip card', // [copy]
-  tapToFlip: 'Tap your card to flip', // [copy]
-  pauseGame: 'Pause game', // [copy]
-  resumeGame: 'Resume game', // [copy]
-  gamePaused: 'Paused', // [copy]
-  gamePausedBand: 'Game paused', // [copy]
+  // CallBar & Chrome
   ring: 'Ring', // [copy]
   ringBellAction: 'Ring the bell', // [copy]
   ringLabel: (name: string) => `Ring bell from ${who(name)}`, // [copy]
   ringingNotice: 'Bell rung', // [copy]
+  reviewPrinciple: 'Review principle', // [copy]
+  backToCall: 'Back to call', // [copy]
+  openTranscriptRoom: 'Open room', // [copy]
+  transcribing: 'Transcribing', // [copy]
+  clarify: 'Clarify', // [copy]
+  moreControls: 'More', // [copy]
+
+  // Card states & drafting
   startRound: 'Start a listening round', // [copy]
+  cardIdleLabel: 'Role card — slide or tap strap up to start as Speaker', // [copy]
+  slideStrapUp: 'Start as Speaker', // [copy]
+  slideStrapDown: 'End round', // [copy]
+  selectToListen: 'Select to listen', // [copy]
+  selectedPartner: 'Selected listener', // [copy]
+  cancel: 'Cancel', // [copy]
   accept: 'Accept', // [copy]
   decline: 'Decline', // [copy]
-  cancelRequest: 'Cancel request', // [copy]
-  askAgain: 'Ask again', // [copy]
   submitRating: 'Submit', // [copy]
-  openRoundThread: 'Open round', // [copy]
-  pointsButton: 'Points', // [copy]
-  chatButton: 'Chat', // [copy]
-  optInForCard: 'Opt in for card', // [copy]
-  cardDownLabel: 'Role card', // [copy]
-  pickPartnerPrompt: (role: 'speaker' | 'listener') =>
-    `Starting as ${role === 'speaker' ? 'Speaker' : 'Listener'}. Tap your card to switch, or tap a partner with a card.`, // [copy]
-  pickPartnerHeading: 'Choose who to play with', // [copy]
+  respond: 'Respond', // [copy]
+
+  // Mini-/live panel
+  roundThreadTitle: 'Listening round', // [copy]
+  backToChat: 'Chat', // [copy]
+  activeRoundReturn: 'Active round · Return', // [copy]
+  pendingRoundReturn: 'Pending round · Return', // [copy]
+  choosePartnerHeading: 'Choose listener', // [copy]
   noOptedInPartners: 'No one else in the call has opted in yet.', // [copy]
-  requestPrompt: (starterName: string, otherRole: 'speaker' | 'listener') =>
-    `${who(starterName)} requests you to step into the role of ${otherRole === 'speaker' ? 'Speaker' : 'Listener'}`, // [copy]
-  waitingForPartner: (partnerName: string) => `Waiting for ${who(partnerName)} to accept…`, // [copy]
-  waitingForOtherAnswer: (otherName: string) => `Waiting for ${who(otherName)}…`, // [copy]
+  topicPickerHeading: 'Topic (optional)', // [copy]
+  freeRoundOption: 'Free conversation', // [copy]
+  requestPrompt: (speakerName: string) => `${who(speakerName)} asks you to step into the role of Listener`, // [copy]
+  waitingForAccept: (listenerName: string) => `Waiting for ${who(listenerName)} to accept…`, // [copy]
+  waitingForListenerRating: (listenerName: string) => `Waiting for ${who(listenerName)} to answer…`, // [copy]
   answeringNow: 'Answering…', // [copy]
-  declineReasonLabel: 'Reason for declining', // [copy]
-  declineReasonPlaceholder: 'Briefly say why you are declining…', // [copy]
-  declinedNotice: (partnerName: string, reason: string) => `${who(partnerName)} declined: ${reason}`, // [copy]
-  cancelledNotice: 'Listening round request cancelled.', // [copy]
+  declineReasonLabel: 'Why are you declining?', // [copy]
+  declineReasonPlaceholder: 'Briefly explain why…', // [copy]
+  declinedNotice: (partnerName: string, reason?: string | null) =>
+    reason?.trim() ? `${who(partnerName)} declined: ${reason.trim()}` : `${who(partnerName)} declined the request`, // [copy]
+  cancelledNotice: 'Listening round cancelled.', // [copy]
+  roundAlreadyOpenNotice: (starterName?: string | null) =>
+    starterName?.trim() ? `${starterName.trim()} started a listening round` : 'A listening round is already open', // [copy]
   endedNotice: (name: string | null | undefined) =>
     name?.trim() ? `${name.trim()} ended the round` : 'The listening round ended', // [copy]
   mainChatLine: (starterName: string, partnerName: string) =>
     `${who(starterName)} started a listening round with ${who(partnerName)}`, // [copy]
-  roundThreadTitle: 'Listening round', // [copy]
-  checkLabel: (index: number) => `Check ${index}`, // [copy]
   pointResultHeading: 'Listening round result', // [copy]
   roundActiveBadge: 'Live', // [copy]
   roundPendingBadge: 'Requested', // [copy]
-  roundPausedBadge: 'Paused', // [copy]
   roundEndedBadge: 'Ended', // [copy]
+  liveSlidersHeading: 'Live understanding', // [copy]
+  yourSliderLabel: (isSpeaker: boolean, partnerName: string) =>
+    isSpeaker
+      ? `How well do you believe ${who(partnerName)} understands you?`
+      : `How well do you believe you understand ${who(partnerName)}?`,
+  partnerSliderLabel: (isSpeaker: boolean, partnerName: string) =>
+    isSpeaker ? `${who(partnerName)}'s confidence` : `${who(partnerName)}'s belief`,
+  watcherSliderHeading: 'Current understanding', // [copy]
 } as const;

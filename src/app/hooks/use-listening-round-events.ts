@@ -1,0 +1,104 @@
+/**
+ * @file use-listening-round-events.ts
+ * @description P1725: pure merge helpers and Realtime side-effect handler extracted from
+ * use-listening-game.ts to keep hook complexity bounded under quality-ratchet limits.
+ */
+import { toast } from 'sonner';
+import {
+  getListeningDeclineReason,
+  isInRoundPair,
+  upsertListeningCheck,
+  upsertListeningRound,
+  type ListeningCheck,
+  type ListeningRound,
+} from '@/app/data/call-listening-game';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+
+export function upsertCheckInMap(
+  prev: Map<string, ListeningCheck[]>,
+  incoming: ListeningCheck,
+): Map<string, ListeningCheck[]> {
+  const next = new Map(prev);
+  const existing = next.get(incoming.roundId) ?? [];
+  next.set(incoming.roundId, upsertListeningCheck(existing, incoming));
+  return next;
+}
+
+export function mergeRoundSnapshot(prev: ListeningRound[], incoming: ListeningRound[]): ListeningRound[] {
+  let merged = [...prev];
+  for (const r of incoming) merged = upsertListeningRound(merged, r);
+  return merged.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+export function mergeCheckSnapshot(
+  prev: Map<string, ListeningCheck[]>,
+  incoming: Map<string, ListeningCheck[]>,
+): Map<string, ListeningCheck[]> {
+  const next = new Map(prev);
+  for (const [roundId, checks] of incoming.entries()) {
+    let list = next.get(roundId) ?? [];
+    for (const c of checks) list = upsertListeningCheck(list, c);
+    next.set(roundId, list);
+  }
+  return next;
+}
+
+function maybeAutoOpenThread(
+  incoming: ListeningRound,
+  prevStatus: ListeningRound['status'] | undefined,
+  userId: string,
+  onOpenThread: ((rootId: string) => void) | undefined,
+): void {
+  if (!incoming.threadRootId || !onOpenThread) return;
+  const incomingInvite = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.partnerId === userId;
+  const becameActive = incoming.status === 'active' && prevStatus !== 'active' && isInRoundPair(incoming, userId);
+  if (incomingInvite || becameActive) onOpenThread(incoming.threadRootId);
+}
+
+function notifyTerminalTransition(
+  incoming: ListeningRound,
+  prevStatus: ListeningRound['status'] | undefined,
+  userId: string,
+  authorNames: Record<string, string>,
+  clearDraft: () => void,
+  clearPendingSlider: () => void,
+): void {
+  if (incoming.status === 'declined' && prevStatus !== 'declined' && incoming.speakerId === userId) {
+    void getListeningDeclineReason(incoming.id).then((reason) => {
+      toast(LISTENING_GAME_UI.declinedNotice(authorNames[incoming.partnerId] ?? 'Your partner', reason));
+    });
+    clearDraft();
+    return;
+  }
+  if (incoming.status === 'cancelled' && prevStatus && prevStatus !== 'cancelled') {
+    if (incoming.partnerId === userId && incoming.endedBy !== userId) {
+      toast(LISTENING_GAME_UI.cancelledNotice);
+    }
+    clearDraft();
+    return;
+  }
+  if (incoming.status === 'ended' && prevStatus && prevStatus !== 'ended') {
+    clearPendingSlider();
+    if (isInRoundPair(incoming, userId) && incoming.endedBy && incoming.endedBy !== userId) {
+      toast(LISTENING_GAME_UI.endedNotice(authorNames[incoming.endedBy]));
+    }
+    clearDraft();
+  }
+}
+
+export function applyRoundSideEffects(opts: {
+  incoming: ListeningRound;
+  prevStatus: ListeningRound['status'] | undefined;
+  userId: string;
+  authorNames: Record<string, string>;
+  onOpenThread?: (rootId: string) => void;
+  clearDraft: () => void;
+  closeDeclineForm: () => void;
+  clearPendingSlider: () => void;
+}): void {
+  const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider } = opts;
+  if (incoming.status === 'pending' || incoming.status === 'active') clearDraft();
+  if (incoming.status !== 'pending') closeDeclineForm();
+  maybeAutoOpenThread(incoming, prevStatus, userId, onOpenThread);
+  notifyTerminalTransition(incoming, prevStatus, userId, authorNames, clearDraft, clearPendingSlider);
+}

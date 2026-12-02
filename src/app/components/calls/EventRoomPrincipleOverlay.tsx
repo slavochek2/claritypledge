@@ -1,0 +1,244 @@
+/**
+ * @file EventRoomPrincipleOverlay.tsx
+ * @description P1725 (2026-12-02 redesign): in-place Clarity Meeting Principle overlay inside
+ * CallScreen (no route change, keeping LiveKit audio/video live underneath).
+ * Reuses EventRoomMeet's exact CertificateFrame + CertificateOathBody + Opt in / Opt out
+ * buttons + Opted in / Opted out / Undecided roster, omitting the 0-10 principle rating step.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Bell } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
+import { CertificateFrame, CertificateOathBody } from '@/app/components/agreements/certificate-frame';
+import { ANSWER_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '@/app/components/agreements/meeting-principle-view';
+import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
+import { PersonRow } from '@/app/components/shared/PersonRow';
+import { getRoomRoster } from '@/app/data/event-room-service';
+import type { EventRoomMember } from '@/app/types';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { useFocusTrap } from './use-focus-trap';
+
+const PRINCIPLE_LEVEL: MeetingTermsLevel = 3;
+const PRINCIPLE_TITLE = 'Clarity Meeting Principle';
+
+interface Props {
+  open: boolean;
+  eventId: string | null;
+  selfOptedIn: boolean;
+  incomingRequestFrom?: string | null;
+  onClose: () => void;
+  onSelectChoice: (optedIn: boolean) => Promise<boolean>;
+  onJumpToRequest?: () => void;
+}
+
+function RosterSection({ title, testId, members }: { title: string; testId: string; members: EventRoomMember[] }) {
+  if (members.length === 0) return null;
+  return (
+    <div data-testid={testId} className="space-y-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {title} ({members.length})
+      </h3>
+      <ul className="space-y-1.5">
+        {members.map((m) => (
+          <li key={m.id}>
+            <PersonRow
+              profileId={m.profileId ?? m.id}
+              slug={m.profileSlug ?? ''}
+              name={m.displayName}
+              avatarUrl={m.profileAvatarUrl ?? undefined}
+              avatarColor={m.profileAvatarColor ?? '#3b82f6'}
+              isPledger={m.profileHasPledged}
+              earCount={m.profileEarCount}
+              linkToProfile={false}
+              size="sm"
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function OverlayBody({
+  eventId,
+  selfOptedIn,
+  incomingRequestFrom,
+  onClose,
+  onSelectChoice,
+  onJumpToRequest,
+}: Omit<Props, 'open'>) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useFocusTrap(containerRef, returnTo);
+
+  const [roster, setRoster] = useState<EventRoomMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadRoster = useCallback(async () => {
+    if (!eventId) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const list = await getRoomRoster(eventId);
+      setRoster(list);
+    } catch {
+      // Non-blocking: certificate and Opt in / Opt out stay usable even if roster read fails.
+    } finally {
+      setLoading(false);
+    }
+  }, [eventId]);
+
+  useEffect(() => {
+    void loadRoster();
+  }, [loadRoster]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
+
+  const handleChoose = async (optedIn: boolean) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const ok = await onSelectChoice(optedIn);
+      if (!ok) {
+        setError('Could not save your choice. Please try again.');
+        return;
+      }
+      await loadRoster();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your choice. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inMembers = roster.filter((m) => m.optedIn === true);
+  const outMembers = roster.filter((m) => m.optedIn === false);
+  const undecidedMembers = roster.filter((m) => m.optedIn === null);
+
+  return (
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={PRINCIPLE_TITLE}
+      data-testid="in-call-principle-overlay"
+      className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground outline-none"
+    >
+      <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur">
+        <button
+          type="button"
+          data-testid="principle-back-to-call"
+          onClick={onClose}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-blue-600 px-3.5 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{LISTENING_GAME_UI.backToCall}</span>
+        </button>
+        <span className="truncate text-sm font-semibold text-foreground">{PRINCIPLE_TITLE}</span>
+        <span className="text-xs font-medium text-muted-foreground" data-testid="principle-current-status">
+          {selfOptedIn ? 'Opted in' : 'Not opted in'}
+        </span>
+      </header>
+
+      {incomingRequestFrom && onJumpToRequest && (
+        <div
+          data-testid="principle-incoming-request-banner"
+          className="flex items-center justify-between gap-2 border-b bg-blue-50 px-4 py-2 text-sm text-blue-950"
+        >
+          <span className="flex min-w-0 items-center gap-1.5 truncate font-medium">
+            <Bell className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+            <span className="truncate">{LISTENING_GAME_UI.requestPrompt(incomingRequestFrom)}</span>
+          </span>
+          <Button type="button" size="sm" className="min-h-9 shrink-0" onClick={onJumpToRequest}>
+            {LISTENING_GAME_UI.respond}
+          </Button>
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+          <div className="space-y-4">
+            <CertificateFrame
+              ariaLabel={PRINCIPLE_TITLE}
+              title={PRINCIPLE_TITLE}
+              kicker="Event agreement"
+              epigraph="We all crave being understood. Let's commit to listen."
+            >
+              <CertificateOathBody sections={sectionsForLevel(PRINCIPLE_LEVEL)} />
+            </CertificateFrame>
+          </div>
+
+          <aside
+            data-testid="in-call-principle-roster"
+            className="space-y-5 rounded-xl border border-border bg-card p-5 shadow-sm"
+          >
+            <h2 className="text-sm font-semibold text-foreground">Who opted in</h2>
+            {loading ? (
+              <div className="space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-5 w-24" /></div>
+            ) : roster.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No answers recorded yet.</p>
+            ) : (
+              <>
+                <RosterSection title="Opted in" testId="principle-roster-in" members={inMembers} />
+                <RosterSection title="Opted out" testId="principle-roster-out" members={outMembers} />
+                <RosterSection title="Undecided" testId="principle-roster-undecided" members={undecidedMembers} />
+              </>
+            )}
+          </aside>
+        </div>
+      </div>
+
+      <footer className="shrink-0 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-xl space-y-2">
+          {error && (
+            <p role="alert" data-testid="principle-overlay-error" className="text-center text-xs font-medium text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex w-full gap-2">
+            <Button
+              type="button"
+              data-testid="principle-opt-in-yes"
+              onClick={() => void handleChoose(true)}
+              disabled={saving}
+              size="lg"
+              className={cn(PRIMARY_BUTTON_CLASS, 'min-h-12 flex-1')}
+            >
+              {saving && !selfOptedIn ? 'Saving…' : selfOptedIn ? 'Opted in ✓' : 'Opt in'}
+            </Button>
+            <Button
+              type="button"
+              data-testid="principle-opt-in-no"
+              onClick={() => void handleChoose(false)}
+              disabled={saving}
+              size="lg"
+              className={cn(ANSWER_BUTTON_CLASS, 'min-h-12 flex-1')}
+            >
+              {saving && selfOptedIn ? 'Saving…' : 'Opt out'}
+            </Button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export function EventRoomPrincipleOverlay(props: Props) {
+  if (!props.open) return null;
+  return <OverlayBody {...props} />;
+}

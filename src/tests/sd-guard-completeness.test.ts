@@ -63,6 +63,10 @@ const CRITICAL_TOKENS: ReadonlyArray<string> = ['p878_relationship_scope'];
  *             "<functionName>:token:<tokenString>" for token guards.
  */
 const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
+  // P1725 UAT redesign (20261202040544_p1725_listening_game_redesign.sql), founder 2026-12-02:
+  // rounds always start as Speaker (p_starter_role parameter removed so two SPEAKER cards cannot occur).
+  // All auth, opt-in, call-presence, topic-visibility, and rating-range guards remain enforced.
+  'lg_start_round:listening_game: invalid role',
   // P1529 (20261111180000_p1529_owner_without_canvas_always_allowed.sql), founder 2026-11-11 (decision (b), "the host is never blocked"):
   // a person without a canvas can be the Clarity Canvas owner of a business idea at any canvas count, so the host's role swap always works.
   // A product rule, not an access guard: the registration guard (unregistered people are never seated) is a different function and stays.

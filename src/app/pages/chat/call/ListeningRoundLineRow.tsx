@@ -21,10 +21,11 @@ interface Props {
 }
 
 function roundLineBadge(liveRound: ListeningRound | null, checks: ListeningCheck[]): string | null {
-  if (liveRound?.status === 'active') {
-    return liveRound.paused ? LISTENING_GAME_UI.roundPausedBadge : LISTENING_GAME_UI.roundActiveBadge;
-  }
+  if (liveRound?.status === 'active') return LISTENING_GAME_UI.roundActiveBadge;
   if (liveRound?.status === 'pending') return LISTENING_GAME_UI.roundPendingBadge;
+  if (liveRound && liveRound.speakerSlider !== null && liveRound.listenerSlider !== null) {
+    return `${Math.min(liveRound.speakerSlider, liveRound.listenerSlider)}/10`;
+  }
   const lastRevealed = [...checks].reverse().find((c) => c.revealedAt !== null);
   return lastRevealed?.verifiedUnderstanding != null ? `${lastRevealed.verifiedUnderstanding}/10` : null;
 }

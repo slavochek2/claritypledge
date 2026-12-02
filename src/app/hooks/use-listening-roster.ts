@@ -23,6 +23,7 @@ export interface ListeningRosterState {
   rosterLoaded: boolean;
   selfRoomMemberId: string | null;
   optInFromCall: (comprehensionRating?: number | null) => Promise<boolean>;
+  setOptInChoice: (optedIn: boolean) => Promise<boolean>;
 }
 
 const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -194,6 +195,27 @@ export function useListeningRoster(
     [eventId, userId, userName, selfRoomMemberId],
   );
 
+  const setOptInChoice = useCallback(
+    async (optedIn: boolean): Promise<boolean> => {
+      if (!eventId || !userId) return false;
+      let memberId = selfRoomMemberId;
+      if (!memberId) {
+        const joined = await joinEventRoom(eventId, userName || 'Participant');
+        memberId = joined.id;
+        setSelfRoomMemberId(memberId);
+      }
+      await setRoomOptIn(memberId, optedIn, null);
+      setOptedInIds((prev) => {
+        const next = new Set(prev);
+        if (optedIn) next.add(userId);
+        else next.delete(userId);
+        return next;
+      });
+      return true;
+    },
+    [eventId, userId, userName, selfRoomMemberId],
+  );
+
   return {
     hostId,
     isHost,
@@ -202,5 +224,6 @@ export function useListeningRoster(
     rosterLoaded,
     selfRoomMemberId,
     optInFromCall,
+    setOptInChoice,
   };
 }

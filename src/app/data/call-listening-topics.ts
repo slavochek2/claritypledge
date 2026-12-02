@@ -1,0 +1,116 @@
+/**
+ * @file call-listening-topics.ts
+ * @description P1725 (2026-12-02 redesign): eligible topic picker queries (same predicate as
+ * server `lg_start_round`), topic preview lookup, and pair-only decline reason read.
+ */
+import { supabase } from '@/lib/supabase';
+import { currentVersionsOnly } from '@/app/data/point-versions';
+import type { EligibleRoundTopic } from './call-listening-types';
+
+interface TopicQueryChain {
+  select: (cols: string) => TopicQueryChain;
+  eq: (col: string, val: unknown) => TopicQueryChain;
+  is: (col: string, val: null) => TopicQueryChain;
+  in: (col: string, vals: readonly unknown[]) => TopicQueryChain;
+  order: (col: string, opts: { ascending: boolean }) => TopicQueryChain;
+  limit: (n: number) => TopicQueryChain;
+  maybeSingle: () => Promise<{ data: unknown; error: { message: string } | null }>;
+  then: Promise<{ data: unknown; error: { message: string } | null }>['then'];
+}
+interface TopicDbClient {
+  from: (table: string) => TopicQueryChain;
+}
+const untypedSupabase = supabase as unknown as TopicDbClient;
+
+export async function getListeningDeclineReason(roundId: string): Promise<string | null> {
+  const { data, error } = await untypedSupabase
+    .from('call_listening_declines')
+    .select('reason')
+    .eq('round_id', roundId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as { reason?: string | null };
+  return typeof row.reason === 'string' ? row.reason : null;
+}
+
+export async function listEligibleRoundTopics(
+  conversationId: string,
+  userId: string,
+): Promise<EligibleRoundTopic[]> {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return [];
+  const { data: attData, error: attErr } = await untypedSupabase
+    .from('chat_messages')
+    .select('attachment_kind, attachment_id, created_at')
+    .eq('conversation_id', conversationId)
+    .in('attachment_kind', ['point', 'story'])
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(40);
+  if (attErr) throw new Error(attErr.message);
+
+  const attRows = (attData ?? []) as { attachment_kind: string; attachment_id: string | null }[];
+  const chatPointIds = Array.from(
+    new Set(attRows.filter((r) => r.attachment_kind === 'point' && r.attachment_id).map((r) => r.attachment_id as string)),
+  );
+  const chatStoryIds = Array.from(
+    new Set(attRows.filter((r) => r.attachment_kind === 'story' && r.attachment_id).map((r) => r.attachment_id as string)),
+  );
+
+  const topics: EligibleRoundTopic[] = [];
+  if (chatPointIds.length > 0) {
+    const [{ data: posData }, { data: ptData }] = await Promise.all([
+      untypedSupabase.from('point_positions').select('point_id').eq('user_id', userId).in('point_id', chatPointIds),
+      currentVersionsOnly(untypedSupabase.from('points').select('id, statement').in('id', chatPointIds)),
+    ]);
+    const myPointIds = new Set(((posData ?? []) as { point_id: string }[]).map((r) => r.point_id));
+    const byId = new Map(((ptData ?? []) as { id: string; statement: string }[]).map((p) => [p.id, p.statement]));
+    for (const id of chatPointIds) {
+      if (!myPointIds.has(id)) continue;
+      const statement = byId.get(id);
+      if (statement) topics.push({ kind: 'point', id, label: statement });
+    }
+  }
+
+  const [{ data: chatStories }, { data: myPublicStories }] = await Promise.all([
+    chatStoryIds.length > 0
+      ? untypedSupabase.from('stories').select('id, content').in('id', chatStoryIds)
+      : Promise.resolve({ data: [], error: null }),
+    untypedSupabase
+      .from('stories')
+      .select('id, content')
+      .eq('author_id', userId)
+      .eq('visibility', 'public')
+      .order('created_at', { ascending: false })
+      .limit(10),
+  ]);
+
+  const seenStories = new Set<string>();
+  for (const s of [
+    ...((chatStories ?? []) as { id: string; content: string }[]),
+    ...((myPublicStories ?? []) as { id: string; content: string }[]),
+  ]) {
+    if (!s.id || seenStories.has(s.id)) continue;
+    seenStories.add(s.id);
+    const trimmed = (s.content ?? '').replace(/\s+/g, ' ').trim();
+    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120) });
+  }
+  return topics;
+}
+
+export async function getTopicPreview(
+  pointId: string | null,
+  storyId: string | null,
+): Promise<{ kind: 'point' | 'story'; id: string; text: string } | null> {
+  if (pointId) {
+    // versions: single point already attached to this listening round
+    const { data } = await untypedSupabase.from('points').select('id, statement').eq('id', pointId).maybeSingle();
+    const row = data as { id: string; statement: string } | null;
+    return row ? { kind: 'point', id: row.id, text: row.statement } : null;
+  }
+  if (storyId) {
+    const { data } = await untypedSupabase.from('stories').select('id, content').eq('id', storyId).maybeSingle();
+    const row = data as { id: string; content: string } | null;
+    return row ? { kind: 'story', id: row.id, text: row.content } : null;
+  }
+  return null;
+}

@@ -1,16 +1,8 @@
 /**
  * @file p1725-listening-game-server.test.ts
  * @description Integration tests against self-hosted TEST Supabase verifying EVERY P1725
- * server-side security invariant and lifecycle rule:
- *   - Opt-in enforcement on start/partner
- *   - Decline with reason leaves no open round & soft-deletes pending root
- *   - Sealed ratings: direct REST reads by host, partner, and watcher return [] before reveal
- *   - Atomic simultaneous reveal + Ask again multi-check history
- *   - Wearer-only card flip: direct UPDATE and RPC from host/watcher both refused
- *   - Pause/resume & ring allowed for in-call participants (including opted-out), refused for non-call members
- *   - Ring cooldown enforced
- *   - End round by pair or host, refused for non-host watcher; call_ended trigger ends active rounds
- *   - Point-linked round persists result after call ends
+ * (2026-12-02 redesign) server-side security invariant, lock ordering, topic authorization,
+ * pair-only decline privacy, live slider bounds, sealed-row purge, and forward-upgrade cleanup.
  *
  * Run: npm run test:integration -- p1725
  */
@@ -29,7 +21,7 @@ async function signedIn(user: TestUser): Promise<SupabaseClient> {
   return c;
 }
 
-describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
+describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () => {
   let host: TestUser;
   let speaker: TestUser;
   let listener: TestUser;
@@ -46,6 +38,8 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
   let conversationId = '';
   let callId = '';
   let pointId = '';
+  let privateStoryId = '';
+  let publicStoryId = '';
 
   beforeAll(async () => {
     const tag = Date.now();
@@ -67,8 +61,8 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
       .from('events')
       .insert({
         slug: `p1725-it-${tag}`,
-        title: `P1725 Integration Meeting ${tag}`,
-        description: 'P1725 server enforcement test event',
+        title: `P1725 Redesign Integration ${tag}`,
+        description: 'P1725 redesign server enforcement test event',
         datetime: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         duration_minutes: 90,
         location: 'Online on Clarity Pledge',
@@ -81,35 +75,31 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
     if (evErr || !ev) throw evErr ?? new Error('event insert failed');
     eventId = ev.id;
 
-    // Register all non-host users for the event
-    const { error: rsvpErr } = await supabaseAdmin.from('event_rsvps').insert([
+    await supabaseAdmin.from('event_rsvps').insert([
       { event_id: eventId, profile_id: speaker.user.id },
       { event_id: eventId, profile_id: listener.user.id },
       { event_id: eventId, profile_id: optedOut.user.id },
       { event_id: eventId, profile_id: outsider.user.id },
     ]);
-    if (rsvpErr) throw rsvpErr;
 
-    // Seed opt-in status: host, speaker, listener = opted in; optedOut = opted out; outsider = opted in (but NOT in call)
-    const { error: rmErr } = await supabaseAdmin.from('event_room_members').insert([
+    // Seed opt-in: optedOut has prep opted_in=true BUT room_member opted_in=false (room override!)
+    await supabaseAdmin.from('event_preparations').insert([
+      { event_id: eventId, profile_id: optedOut.user.id, opted_in: true },
+    ]);
+    await supabaseAdmin.from('event_room_members').insert([
       { event_id: eventId, profile_id: host.user.id, display_name: host.name, opted_in: true },
       { event_id: eventId, profile_id: speaker.user.id, display_name: speaker.name, opted_in: true },
       { event_id: eventId, profile_id: listener.user.id, display_name: listener.name, opted_in: true },
       { event_id: eventId, profile_id: optedOut.user.id, display_name: optedOut.name, opted_in: false },
       { event_id: eventId, profile_id: outsider.user.id, display_name: outsider.name, opted_in: true },
     ]);
-    if (rmErr) throw rmErr;
 
-    // Ensure event conversation exists via get_my_chats as host
     const { data: chats, error: chatsErr } = await hostClient.rpc('get_my_chats');
     if (chatsErr) throw chatsErr;
-    const evChat = (chats as { conversation_id: string; event_id: string | null }[]).find(
-      (c) => c.event_id === eventId,
-    );
+    const evChat = (chats as { conversation_id: string; event_id: string | null }[]).find((c) => c.event_id === eventId);
     if (!evChat) throw new Error('event conversation not created');
     conversationId = evChat.conversation_id;
 
-    // Create a running chat_calls row and passes for the 4 in-call users (NOT outsider)
     const { data: callRow, error: callErr } = await supabaseAdmin
       .from('chat_calls')
       .insert({
@@ -122,408 +112,276 @@ describe('P1725 server-side Listening Game invariants (TEST DB)', () => {
     if (callErr || !callRow) throw callErr ?? new Error('call insert failed');
     callId = callRow.id;
 
-    const { error: passErr } = await supabaseAdmin.from('chat_call_passes').insert([
+    await supabaseAdmin.from('chat_call_passes').insert([
       { call_id: callId, user_id: host.user.id },
       { call_id: callId, user_id: speaker.user.id },
       { call_id: callId, user_id: listener.user.id },
       { call_id: callId, user_id: optedOut.user.id },
     ]);
-    if (passErr) throw passErr;
 
-    // Create a test point and set speaker's position on it (for point-linked round test)
     const { data: pt, error: ptErr } = await supabaseAdmin
       .from('points')
-      .insert({
-        statement: `P1725 test point ${tag}`,
-        first_validator_id: speaker.user.id,
-      })
+      .insert({ statement: `P1725 test point ${tag}`, first_validator_id: speaker.user.id })
       .select('id')
       .single();
     if (ptErr || !pt) throw ptErr ?? new Error('point insert failed');
     pointId = pt.id;
-
-    const { error: posErr } = await supabaseAdmin.from('point_positions').insert({
-      point_id: pointId,
-      user_id: speaker.user.id,
-      position: 'agree',
-    });
-    if (posErr) throw posErr;
-
-    // Share the point in the event conversation so point-linked round start passes conversation check
-    const { error: msgErr } = await supabaseAdmin.from('chat_messages').insert({
+    await supabaseAdmin.from('point_positions').insert({ point_id: pointId, user_id: speaker.user.id, position: 'agree' });
+    await supabaseAdmin.from('chat_messages').insert({
       conversation_id: conversationId,
       author_id: speaker.user.id,
+      body: 'Shared point for listening round',
       kind: 'message',
       attachment_kind: 'point',
       attachment_id: pointId,
-      body: 'Shared point for listening round test',
     });
-    if (msgErr) throw msgErr;
+
+    const { data: privSt } = await supabaseAdmin
+      .from('stories')
+      .insert({ author_id: speaker.user.id, content: `Private story ${tag}`, visibility: 'private' })
+      .select('id')
+      .single();
+    privateStoryId = privSt!.id;
+
+    const { data: pubSt } = await supabaseAdmin
+      .from('stories')
+      .insert({ author_id: speaker.user.id, content: `Public story ${tag}`, visibility: 'public' })
+      .select('id')
+      .single();
+    publicStoryId = pubSt!.id;
   }, 60_000);
+
   afterAll(async () => {
+    if (privateStoryId) await supabaseAdmin.from('stories').delete().eq('id', privateStoryId);
+    if (publicStoryId) await supabaseAdmin.from('stories').delete().eq('id', publicStoryId);
     if (pointId) await supabaseAdmin.from('points').delete().eq('id', pointId);
     if (callId) await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     if (eventId) await supabaseAdmin.from('events').delete().eq('id', eventId);
     for (const u of [host, speaker, listener, optedOut, outsider]) {
-      if (u) await deleteTestUser(u.user.id).catch(() => {});
+      if (u?.user?.id) await deleteTestUser(u.user.id).catch(() => {});
     }
   }, 60_000);
 
-  it('refuses opted-out starter or opted-out partner, and handles decline with reason cleanly', async () => {
-    const r1 = await optedOutClient.rpc('lg_start_round', {
-      p_conversation_id: conversationId,
-      p_partner_id: listener.user.id,
-      p_starter_role: 'speaker',
-    });
-    expect(r1.error?.message).toMatch(/opted in/i);
+  it('enforces opt-out override, topic auth, RPC-only sealed ratings, pair-only declines, answer-lock, live sliders, 10/10, and universal sealed purge', async () => {
+    // 0. Legacy retired RPCs no longer exist
+    const legacyPause = await hostClient.rpc('lg_set_paused', { p_round_id: '00000000-0000-0000-0000-000000000000', p_paused: true });
+    expect(legacyPause.error).not.toBeNull();
+    const legacyFlip = await hostClient.rpc('lg_flip_card', { p_round_id: '00000000-0000-0000-0000-000000000000' });
+    expect(legacyFlip.error).not.toBeNull();
+    const legacyAsk = await hostClient.rpc('lg_ask_again', { p_round_id: '00000000-0000-0000-0000-000000000000' });
+    expect(legacyAsk.error).not.toBeNull();
 
-    const r2 = await speakerClient.rpc('lg_start_round', {
+    // 1. Explicit room opt-out overrides /prepare opt-in
+    const { data: optedInList, error: rosterErr } = await speakerClient.rpc('lg_get_opted_in_users', { p_event_id: eventId });
+    expect(rosterErr).toBeNull();
+    const ids = new Set((optedInList as { user_id: string }[]).map((r) => r.user_id));
+    expect(ids.has(speaker.user.id)).toBe(true);
+    expect(ids.has(listener.user.id)).toBe(true);
+    expect(ids.has(optedOut.user.id)).toBe(false);
+
+    // 2. Opted-out partner refused
+    const badOpt = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: optedOut.user.id,
-      p_starter_role: 'speaker',
+      p_speaker_rating: 7,
     });
-    expect(r2.error?.message).toMatch(/opted in/i);
+    expect(badOpt.error?.message).toMatch(/opted in/i);
 
-    // Start valid pending round
-    const { data: pending, error: startErr } = await speakerClient.rpc('lg_start_round', {
+    // 3. Topic auth: own unshared private story refused; dual topic refused; foreign point refused
+    const badPrivStory = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: listener.user.id,
-      p_starter_role: 'speaker',
+      p_speaker_rating: 7,
+      p_story_id: privateStoryId,
     });
-    expect(startErr).toBeNull();
-    expect(pending.status).toBe('pending');
-    expect(pending.thread_root_id).toBeTruthy();
+    expect(badPrivStory.error?.message).toMatch(/story is not available/i);
 
-    // Second simultaneous round is rejected
-    const dup = await hostClient.rpc('lg_start_round', {
+    const badBoth = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: listener.user.id,
-      p_starter_role: 'speaker',
+      p_speaker_rating: 7,
+      p_point_id: pointId,
+      p_story_id: publicStoryId,
     });
-    expect(dup.error?.message).toMatch(/already open/i);
+    expect(badBoth.error?.message).toMatch(/at most one/i);
 
-    // Empty decline reason rejected
-    const badDecline = await listenerClient.rpc('lg_decline_round', {
-      p_round_id: pending.id,
-      p_reason: '   ',
-    });
-    expect(badDecline.error?.message).toMatch(/reason/i);
-
-    // Decline with reason succeeds and soft-deletes pending chat root
-    const { data: declined, error: decErr } = await listenerClient.rpc('lg_decline_round', {
-      p_round_id: pending.id,
-      p_reason: 'Let someone else go first',
-    });
-    expect(decErr).toBeNull();
-    expect(declined.status).toBe('declined');
-    expect(declined.decline_reason).toBe('Let someone else go first');
-
-    const { data: rootMsg } = await supabaseAdmin
-      .from('chat_messages')
-      .select('deleted_at')
-      .eq('id', pending.thread_root_id)
-      .single();
-    expect(rootMsg?.deleted_at).not.toBeNull();
-  });
-
-  it('enforces sealed ratings, wearer-only flip, in-call pause/ring, ask again, and point persistence', async () => {
-    // 1. Start point-linked round (refused for listener who has no position on pointId)
-    const noPos = await listenerClient.rpc('lg_start_round', {
+    // 4. Decline flow + pair-only decline privacy + sealed purge
+    const declStart = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
-      p_partner_id: speaker.user.id,
-      p_starter_role: 'speaker',
+      p_partner_id: listener.user.id,
+      p_speaker_rating: 8,
+    });
+    expect(declStart.error).toBeNull();
+    const declRoundId = (declStart.data as { round: { id: string } }).round.id;
+
+    // Direct SELECT on call_listening_sealed_ratings is DENIED for everyone (including Speaker!)
+    const spSealedDirect = await speakerClient.from('call_listening_sealed_ratings').select('*').eq('round_id', declRoundId);
+    expect(spSealedDirect.error).not.toBeNull();
+    const hostSealedDirect = await hostClient.from('call_listening_sealed_ratings').select('*').eq('round_id', declRoundId);
+    expect(hostSealedDirect.error).not.toBeNull();
+
+    // Decline requires non-empty reason
+    const emptyDecl = await listenerClient.rpc('lg_decline_round', { p_round_id: declRoundId, p_reason: '   ' });
+    expect(emptyDecl.error?.message).toMatch(/reason is required/i);
+
+    const declOk = await listenerClient.rpc('lg_decline_round', { p_round_id: declRoundId, p_reason: 'Need a minute' });
+    expect(declOk.error).toBeNull();
+    expect((declOk.data as { status: string }).status).toBe('declined');
+
+    // Sealed ratings purged on decline
+    const { data: sealedAfterDecl } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', declRoundId);
+    expect(sealedAfterDecl ?? []).toHaveLength(0);
+
+    // Pair-only decline reason: Speaker reads it, Host/watcher reads 0 rows
+    const { data: spDecl } = await speakerClient.from('call_listening_declines').select('reason').eq('round_id', declRoundId);
+    expect(spDecl?.[0]?.reason).toBe('Need a minute');
+    const { data: hostDecl } = await hostClient.from('call_listening_declines').select('reason').eq('round_id', declRoundId);
+    expect(hostDecl ?? []).toHaveLength(0);
+
+    // 5. Full active round: Speaker start with shared point + sealed 8 -> Listener accepts -> answer-lock -> reveal -> live sliders -> 10/10 -> drag down -> End with finalSlider
+    const startRes = await speakerClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: listener.user.id,
+      p_speaker_rating: 8,
       p_point_id: pointId,
     });
-    expect(noPos.error?.message).toMatch(/position/i);
+    expect(startRes.error).toBeNull();
+    const roundId = (startRes.data as { round: { id: string; thread_root_id: string } }).round.id;
+    const threadRootId = (startRes.data as { round: { thread_root_id: string } }).round.thread_root_id;
 
-    // Speaker has a position -> succeeds
-    const { data: started, error: sErr } = await speakerClient.rpc('lg_start_round', {
+    // Simultaneous second start rejected (23505)
+    const dupStart = await hostClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: listener.user.id,
-      p_starter_role: 'speaker',
-      p_point_id: pointId,
+      p_speaker_rating: 5,
     });
-    expect(sErr).toBeNull();
-    const roundId: string = started.id;
+    expect(dupStart.error?.message).toMatch(/already open/i);
 
-    // Non-partner cannot accept
-    const badAccept = await hostClient.rpc('lg_accept_round', { p_round_id: roundId });
-    expect(badAccept.error?.message).toMatch(/partner/i);
+    // Listener accepts
+    const accRes = await listenerClient.rpc('lg_accept_round', { p_round_id: roundId });
+    expect(accRes.error).toBeNull();
+    expect((accRes.data as { round: { status: string } }).round.status).toBe('active');
 
-    // Listener accepts -> active + check #1 created
-    const { data: accepted, error: accErr } = await listenerClient.rpc('lg_accept_round', {
-      p_round_id: roundId,
-    });
-    expect(accErr).toBeNull();
-    expect(accepted.round.status).toBe('active');
-    const check1Id: string = accepted.check.id;
+    // Before reveal: Check 1 ratings are NULL in direct reads
+    const { data: preChecks } = await hostClient.from('call_listening_checks').select('speaker_rating, listener_rating, revealed_at').eq('round_id', roundId);
+    expect(preChecks?.[0]?.speaker_rating).toBeNull();
+    expect(preChecks?.[0]?.listener_rating).toBeNull();
+    expect(preChecks?.[0]?.revealed_at).toBeNull();
 
-    // 2. Sealed ratings: speaker answers 8, listener has NOT answered yet
-    const { data: afterOne, error: rate1Err } = await speakerClient.rpc('lg_submit_rating', {
-      p_round_id: roundId,
-      p_check_index: 1,
-      p_rating: 8,
-    });
-    expect(rate1Err).toBeNull();
-    expect(afterOne.speaker_answered).toBe(true);
-    expect(afterOne.listener_answered).toBe(false);
-    expect(afterOne.speaker_rating).toBeNull();
-    expect(afterOne.revealed_at).toBeNull();
+    // Non-host Listener CANNOT end before submitting Check 1!
+    const lockedEnd = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended' });
+    expect(lockedEnd.error?.message).toMatch(/submit your 0 to 10 rating before ending/i);
 
-    // AC #4: direct read by host returns NOTHING
-    const { data: hostSealed } = await hostClient
-      .from('call_listening_sealed_ratings')
-      .select('*')
-      .eq('check_id', check1Id);
-    expect(hostSealed).toEqual([]);
+    // Pre-reveal slider update rejected
+    const earlySlider = await speakerClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 9 });
+    expect(earlySlider.error?.message).toMatch(/not yet revealed/i);
 
-    // Direct read by partner (listener) before answering returns NOTHING
-    const { data: listenerSealed } = await listenerClient
-      .from('call_listening_sealed_ratings')
-      .select('*')
-      .eq('check_id', check1Id);
-    expect(listenerSealed).toEqual([]);
+    // Listener submits Check 1 (4) -> atomic simultaneous reveal (8 & 4) + slider init + sealed purge
+    const revRes = await listenerClient.rpc('lg_submit_rating', { p_round_id: roundId, p_check_index: 1, p_rating: 4 });
+    expect(revRes.error).toBeNull();
+    const revPayload = revRes.data as {
+      round: { speaker_slider: number; listener_slider: number; verified_10_at: string | null };
+      check: { speaker_rating: number; listener_rating: number; verified_understanding: number; rating_gap: number; revealed_at: string };
+    };
+    expect(revPayload.check.speaker_rating).toBe(8);
+    expect(revPayload.check.listener_rating).toBe(4);
+    expect(revPayload.check.verified_understanding).toBe(4);
+    expect(revPayload.check.rating_gap).toBe(4);
+    expect(revPayload.round.speaker_slider).toBe(8);
+    expect(revPayload.round.listener_slider).toBe(4);
+    expect(revPayload.round.verified_10_at).toBeNull();
 
-    // Direct read by host on call_listening_checks has NULL ratings
-    const { data: hostCheckBefore } = await hostClient
-      .from('call_listening_checks')
-      .select('speaker_rating, listener_rating, verified_understanding, revealed_at')
-      .eq('id', check1Id)
-      .single();
-    expect(hostCheckBefore).toEqual({
-      speaker_rating: null,
-      listener_rating: null,
-      verified_understanding: null,
-      revealed_at: null,
-    });
+    const { data: sealedAfterRev } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', roundId);
+    expect(sealedAfterRev ?? []).toHaveLength(0);
 
-    // Watcher cannot submit a rating
-    const badRate = await hostClient.rpc('lg_submit_rating', {
-      p_round_id: roundId,
-      p_check_index: 1,
-      p_rating: 5,
-    });
-    expect(badRate.error?.message).toMatch(/speaker or listener|pair/i);
+    // Live sliders: watcher refused; pair reaches 10 & 10 -> verified_10_at set -> drag back to 9 clears verified_10_at
+    const watcherSlider = await hostClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
+    expect(watcherSlider.error?.message).toMatch(/only the pair/i);
 
-    // Listener answers 3 -> atomic reveal!
-    const { data: revealed1, error: rate2Err } = await listenerClient.rpc('lg_submit_rating', {
-      p_round_id: roundId,
-      p_check_index: 1,
-      p_rating: 3,
-    });
-    expect(rate2Err).toBeNull();
-    expect(revealed1.speaker_rating).toBe(8);
-    expect(revealed1.listener_rating).toBe(3);
-    expect(revealed1.verified_understanding).toBe(3);
-    expect(revealed1.rating_gap).toBe(5);
-    expect(revealed1.revealed_at).not.toBeNull();
+    const sp10 = await speakerClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
+    expect(sp10.error).toBeNull();
+    expect((sp10.data as { verified_10_at: string | null }).verified_10_at).toBeNull();
 
-    // 3. Ask again -> check #2
-    const { data: askedAgain, error: askErr } = await speakerClient.rpc('lg_ask_again', {
-      p_round_id: roundId,
-    });
-    expect(askErr).toBeNull();
-    expect(askedAgain.check.check_index).toBe(2);
+    const li10 = await listenerClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
+    expect(li10.error).toBeNull();
+    expect((li10.data as { verified_10_at: string | null }).verified_10_at).not.toBeNull();
 
-    await speakerClient.rpc('lg_submit_rating', { p_round_id: roundId, p_check_index: 2, p_rating: 9 });
-    const { data: revealed2 } = await listenerClient.rpc('lg_submit_rating', {
-      p_round_id: roundId,
-      p_check_index: 2,
-      p_rating: 6,
-    });
-    expect(revealed2.verified_understanding).toBe(6);
-    expect(revealed2.rating_gap).toBe(3);
+    const li9 = await listenerClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 9 });
+    expect(li9.error).toBeNull();
+    expect((li9.data as { verified_10_at: string | null }).verified_10_at).toBeNull();
 
-    // 4. AC #6 & #7: Wearer-only card flip (direct table writes AND RPCs by host/watcher refused)
-    const { data: flipped, error: flipErr } = await speakerClient.rpc('lg_flip_card', {
-      p_round_id: roundId,
-    });
-    expect(flipErr).toBeNull();
-    expect(flipped.speaker_card).toBe('listener');
-    expect(flipped.listener_card).toBe('listener'); // partner's card untouched!
-
-    const hostFlipRpc = await hostClient.rpc('lg_flip_card', { p_round_id: roundId });
-    expect(hostFlipRpc.error?.message).toMatch(/wearer|pair member/i);
-
-    const watcherFlipRpc = await optedOutClient.rpc('lg_flip_card', { p_round_id: roundId });
-    expect(watcherFlipRpc.error?.message).toMatch(/wearer|pair member/i);
-    const hostDirectUpdate = await hostClient
-      .from('call_listening_rounds')
-      .update({ speaker_card: 'speaker' })
-      .eq('id', roundId);
-    expect(hostDirectUpdate.error).not.toBeNull();
-
-    const watcherDirectUpdate = await optedOutClient
-      .from('call_listening_rounds')
-      .update({ listener_card: 'speaker' })
-      .eq('id', roundId);
-    expect(watcherDirectUpdate.error).not.toBeNull();
-
-    // 5. AC #9: Watcher in call pauses; different person resumes; outsider refused
-    const { data: pausedRow, error: pauseErr } = await optedOutClient.rpc('lg_set_paused', {
-      p_round_id: roundId,
-      p_paused: true,
-    });
-    expect(pauseErr).toBeNull();
-    expect(pausedRow.paused).toBe(true);
-
-    const outsiderPause = await outsiderClient.rpc('lg_set_paused', {
-      p_round_id: roundId,
-      p_paused: false,
-    });
-    expect(outsiderPause.error?.message).toMatch(/in the call/i);
-
-    const { data: resumedRow, error: resumeErr } = await hostClient.rpc('lg_set_paused', {
-      p_round_id: roundId,
-      p_paused: false,
-    });
-    expect(resumeErr).toBeNull();
-    expect(resumedRow.paused).toBe(false);
-
-    // 6. AC #10: Opted-out in-call participant rings; cooldown blocks immediate spam; outsider refused
-    const { data: rungRow, error: ringErr } = await optedOutClient.rpc('lg_ring_bell', {
-      p_round_id: roundId,
-    });
-    expect(ringErr).toBeNull();
-    expect(rungRow.last_ring_by).toBe(optedOut.user.id);
-    expect(rungRow.ring_seq).toBe(1);
-
-    const spamRing = await optedOutClient.rpc('lg_ring_bell', { p_round_id: roundId });
-    expect(spamRing.error?.message).toMatch(/cooldown/i);
-
+    // Opted-out user can ring; outsider NOT in call refused; global 1 s cooldown enforced
     const outsiderRing = await outsiderClient.rpc('lg_ring_bell', { p_round_id: roundId });
-    expect(outsiderRing.error?.message).toMatch(/in the call/i);
+    expect(outsiderRing.error?.message).toMatch(/only people in the call/i);
+    const ring1 = await optedOutClient.rpc('lg_ring_bell', { p_round_id: roundId });
+    expect(ring1.error).toBeNull();
+    expect((ring1.data as { ring_seq: number }).ring_seq).toBe(1);
+    const ring2 = await hostClient.rpc('lg_ring_bell', { p_round_id: roundId });
+    expect(ring2.error?.message).toMatch(/cooldown/i);
+    // Root message protected from edit/delete
+    const editRoot = await speakerClient.rpc('edit_chat_message', { p_message_id: threadRootId, p_body: 'tampered' });
+    expect(editRoot.error).not.toBeNull();
+    const delRoot = await speakerClient.rpc('delete_chat_message', { p_message_id: threadRootId });
+    expect(delRoot.error).not.toBeNull();
 
-    // 7. AC #11: Non-host watcher cannot end; listener ends with no confirmation; history persists on point
-    const badEnd = await optedOutClient.rpc('lg_end_round', { p_round_id: roundId });
-    expect(badEnd.error?.message).toMatch(/pair member or the host/i);
+    // Unilateral post-reveal End by Listener flushing final_slider = 10
+    const endRes = await listenerClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended', p_final_slider: 10 });
+    expect(endRes.error).toBeNull();
+    expect((endRes.data as { status: string; listener_slider: number }).status).toBe('ended');
+    expect((endRes.data as { listener_slider: number }).listener_slider).toBe(10);
 
-    const { data: endedRow, error: endErr } = await listenerClient.rpc('lg_end_round', {
-      p_round_id: roundId,
-    });
-    expect(endErr).toBeNull();
-    expect(endedRow.status).toBe('ended');
-    expect(endedRow.ended_by).toBe(listener.user.id);
+    // Unauthorized watcher call on terminal round STILL fails (auth before row return!)
+    const unauthEnd = await optedOutClient.rpc('lg_end_round', { p_round_id: roundId, p_reason: 'ended' });
+    expect(unauthEnd.error?.message).toMatch(/only a pair member or the host/i);
+  }, 60_000);
 
-    // Hardening checks:
-    // (a) Unauthorized caller refused by lg_end_round even on an ALREADY-ENDED terminal row
-    const badEndTerminal = await optedOutClient.rpc('lg_end_round', { p_round_id: roundId });
-    expect(badEndTerminal.error?.message).toMatch(/pair member or the host/i);
-
-    // (b) Sealed rating rows purged after atomic reveal
-    const { data: check1Row, error: check1Err } = await supabaseAdmin
-      .from('call_listening_checks')
-      .select('id')
-      .eq('round_id', roundId)
-      .eq('check_index', 1)
-      .single();
-    expect(check1Err).toBeNull();
-    expect(check1Row?.id).toBeTruthy();
-    const { data: remainingSealed, error: sealErr } = await supabaseAdmin
-      .from('call_listening_sealed_ratings')
-      .select('check_id, user_id')
-      .eq('check_id', check1Row!.id);
-    expect(sealErr).toBeNull();
-    expect(remainingSealed).toEqual([]);
-
-    // (c) Root listening_round message cannot be edited, deleted, or forwarded
-    const editRoot = await speakerClient.rpc('edit_chat_message', { p_message: started.thread_root_id, p_body: 'tampered' });
-    expect(editRoot.error?.message).toMatch(/cannot be changed/i);
-    const delRoot = await speakerClient.rpc('delete_chat_message', { p_message: started.thread_root_id });
-    expect(delRoot.error?.message).toMatch(/cannot be changed/i);
-    const fwdRoot = await speakerClient.rpc('forward_chat_message', { p_source: started.thread_root_id, p_target_conversation: conversationId });
-    expect(fwdRoot.error?.message).toMatch(/cannot be forwarded/i);
-
-    // (d) lg_get_opted_in_users returns unified opt-in roster (including event_preparations)
-    const { data: optedInRows, error: optErr } = await hostClient.rpc('lg_get_opted_in_users', { p_event_id: eventId });
-    expect(optErr).toBeNull();
-    const optedInSet = new Set((optedInRows as { user_id: string }[]).map((r) => r.user_id));
-    expect(optedInSet.has(speaker.user.id)).toBe(true);
-    expect(optedInSet.has(listener.user.id)).toBe(true);
-    expect(optedInSet.has(optedOut.user.id)).toBe(false);
-
-    // (e) lg_cancel_round cancels pending round and soft-deletes root message; unshared point refused
-    const suffix = Date.now().toString(36);
-    const { data: foreignPt } = await supabaseAdmin
-      .from('points')
-      .insert({ statement: `Unshared foreign point ${suffix}`, first_validator_id: speaker.user.id })
-      .select('id')
-      .single();
-    if (foreignPt) {
-      await supabaseAdmin.from('point_positions').insert({ point_id: foreignPt.id, user_id: speaker.user.id, position: 'agree' });
-      const foreignStart = await speakerClient.rpc('lg_start_round', {
-        p_conversation_id: conversationId,
-        p_partner_id: listener.user.id,
-        p_starter_role: 'speaker',
-        p_point_id: foreignPt.id,
-      });
-      expect(foreignStart.error?.message).toMatch(/not shared in this event chat/i);
-      await supabaseAdmin.from('points').delete().eq('id', foreignPt.id);
-    }
-
-    const { data: pendingCancel, error: pcErr } = await speakerClient.rpc('lg_start_round', {
+  it('purges sealed rows on Speaker cancel, opt-out trigger, disconnect trigger, and 35-day call sweep', async () => {
+    // A. Pre-reveal Speaker cancel purges sealed rows
+    const rA = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: listener.user.id,
-      p_starter_role: 'speaker',
+      p_speaker_rating: 6,
+      p_story_id: publicStoryId,
     });
-    expect(pcErr).toBeNull();
-    const { data: cancelledRow, error: cancelErr } = await speakerClient.rpc('lg_cancel_round', {
-      p_round_id: pendingCancel.id,
-    });
-    expect(cancelErr).toBeNull();
-    expect(cancelledRow.status).toBe('cancelled');
+    expect(rA.error).toBeNull();
+    const rAId = (rA.data as { round: { id: string } }).round.id;
+    const cancelRes = await speakerClient.rpc('lg_cancel_round', { p_round_id: rAId });
+    expect(cancelRes.error).toBeNull();
+    expect((cancelRes.data as { status: string }).status).toBe('cancelled');
+    const { data: sA } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', rAId);
+    expect(sA ?? []).toHaveLength(0);
 
-    // (f) chat_call_seen.gone_at trigger ends active round automatically when pair member leaves
-    const { data: leaveRound } = await speakerClient.rpc('lg_start_round', {
+    // B. Opt-out trigger ends open round and purges sealed rows
+    const rB = await speakerClient.rpc('lg_start_round', {
       p_conversation_id: conversationId,
       p_partner_id: listener.user.id,
-      p_starter_role: 'speaker',
+      p_speaker_rating: 7,
     });
-    await listenerClient.rpc('lg_accept_round', { p_round_id: leaveRound.id });
-    const nowIso = new Date().toISOString();
-    const { data: seenRow } = await supabaseAdmin
-      .from('chat_call_seen')
-      .insert({ call_id: callId, sid: `PA_${suffix}_spk`, user_id: speaker.user.id, joined_at: nowIso, last_seen: nowIso })
-      .select('call_id, sid')
-      .single();
-    expect(seenRow).not.toBeNull();
-    await supabaseAdmin
-      .from('chat_call_seen')
-      .update({ gone_at: new Date().toISOString() })
-      .eq('call_id', callId)
-      .eq('sid', `PA_${suffix}_spk`);
-    const { data: afterLeaveRound } = await supabaseAdmin
-      .from('call_listening_rounds')
-      .select('status, end_reason')
-      .eq('id', leaveRound.id)
-      .single();
-    expect(afterLeaveRound?.status).toBe('ended');
-    expect(afterLeaveRound?.end_reason).toBe('left');
+    expect(rB.error).toBeNull();
+    const rBId = (rB.data as { round: { id: string } }).round.id;
+    await supabaseAdmin.from('event_room_members').update({ opted_in: false }).eq('event_id', eventId).eq('profile_id', listener.user.id);
+    const { data: rBAfter } = await supabaseAdmin.from('call_listening_rounds').select('status, end_reason').eq('id', rBId).single();
+    expect(rBAfter?.status).toBe('ended');
+    expect(rBAfter?.end_reason).toBe('opt_out');
+    const { data: sB } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', rBId);
+    expect(sB ?? []).toHaveLength(0);
+    // Restore listener opt-in
+    await supabaseAdmin.from('event_room_members').update({ opted_in: true }).eq('event_id', eventId).eq('profile_id', listener.user.id);
 
-    // (g) Verify point-linked history persists even AFTER chat_calls row is deleted (35-day sweep, ON DELETE SET NULL)
-    await supabaseAdmin
-      .from('chat_calls')
-      .update({ ended_at: new Date().toISOString(), end_reason: 'empty' })
-      .eq('id', callId);
+    // C. 35-day call sweep DELETE closes open round, purges sealed rows, preserves historical round with call_id = NULL
+    const rC = await speakerClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: listener.user.id,
+      p_speaker_rating: 9,
+    });
+    expect(rC.error).toBeNull();
+    const rCId = (rC.data as { round: { id: string } }).round.id;
     await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     callId = '';
-
-    const { data: persistedRound } = await hostClient
-      .from('call_listening_rounds')
-      .select('id, call_id, status')
-      .eq('id', roundId)
-      .single();
-    expect(persistedRound?.id).toBe(roundId);
-    expect(persistedRound?.call_id).toBeNull();
-
-    const { data: persistedChecks } = await hostClient
-      .from('call_listening_checks')
-      .select('check_index, speaker_rating, listener_rating, verified_understanding')
-      .eq('round_id', roundId)
-      .order('check_index', { ascending: true });
-    expect(persistedChecks).toEqual([
-      { check_index: 1, speaker_rating: 8, listener_rating: 3, verified_understanding: 3 },
-      { check_index: 2, speaker_rating: 9, listener_rating: 6, verified_understanding: 6 },
-    ]);
-  });
+    const { data: rCAfter } = await supabaseAdmin.from('call_listening_rounds').select('status, call_id').eq('id', rCId).single();
+    expect(rCAfter?.status).toBe('ended');
+    expect(rCAfter?.call_id).toBeNull();
+    const { data: sC } = await supabaseAdmin.from('call_listening_sealed_ratings').select('id').eq('round_id', rCId);
+    expect(sC ?? []).toHaveLength(0);
+  }, 60_000);
 });

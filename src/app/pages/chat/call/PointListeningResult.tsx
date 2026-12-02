@@ -1,7 +1,7 @@
 /**
  * @file PointListeningResult.tsx
- * @description P1725 Solution 10: displays a point-linked listening round's history and last
- * verified shared understanding on the point card in the event chat (persists after the call),
+ * @description P1725: displays a point-linked listening round's revealed initial check and
+ * final live slider understanding on the point card in the event chat (persists after the call),
  * plus the "Start a listening round" button when in an active event call.
  */
 import { Sparkles } from 'lucide-react';
@@ -33,52 +33,46 @@ export function PointListeningResult({
         if (
           !last ||
           last.verifiedUnderstanding === null ||
-          last.ratingGap === null ||
           last.speakerRating === null ||
           last.listenerRating === null
         ) {
           return null;
         }
-        const progression = s.checks
-          .filter((c) => c.speakerRating !== null && c.listenerRating !== null)
-          .map((c) => `${c.speakerRating} · ${c.listenerRating}`)
-          .join(' → ');
+        const finalSp = s.speakerSlider ?? last.speakerRating;
+        const finalLi = s.listenerSlider ?? last.listenerRating;
+        const finalLower = Math.min(finalSp, finalLi);
+        const finalGap = Math.abs(finalSp - finalLi);
+        const initialPair = `${last.speakerRating} · ${last.listenerRating}`;
+        const finalPair = `${finalSp} · ${finalLi}`;
+        const progression = finalPair !== initialPair ? `${initialPair} → ${finalPair}` : initialPair;
         return (
           <div
             key={s.roundId}
             data-testid="point-listening-result"
-            className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900"
+            className="rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-2 text-xs text-blue-950"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 font-semibold text-blue-800">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {LISTENING_GAME_UI.pointResultHeading}
+              <span className="font-semibold text-blue-900">
+                {LISTENING_GAME_UI.pointResultHeading} · {finalLower}/10
               </span>
-              {s.threadRootId && onOpenRoundThread && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (s.threadRootId) onOpenRoundThread(s.threadRootId);
-                  }}
-                  className="text-xs font-medium text-blue-700 underline-offset-2 hover:underline"
-                >
-                  View thread
-                </button>
-              )}
+              {s.threadRootId && onOpenRoundThread && (() => {
+                const rootId = s.threadRootId;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRoundThread(rootId)}
+                    className="text-[11px] font-medium text-blue-700 underline-offset-2 hover:underline"
+                  >
+                    Open
+                  </button>
+                );
+              })()}
             </div>
-            <p className="mt-1 font-medium text-blue-900" data-testid="point-listening-verified">
-              {LISTENING_GAME_UI.verifiedResult(
-                last.verifiedUnderstanding,
-                last.ratingGap,
-                last.speakerRating,
-                last.listenerRating,
-              )}
+            <p className="mt-0.5 text-[11px] text-blue-900/85">
+              Verified shared understanding {finalLower}
+              {finalGap > 0 ? ` · ${finalGap} ${finalGap === 1 ? 'point' : 'points'} gap` : ' · aligned'}
+              {` · ${progression}`}
             </p>
-            {s.checks.length > 1 && (
-              <p className="mt-0.5 text-[11px] tabular-nums text-blue-700" data-testid="point-listening-history">
-                {progression}
-              </p>
-            )}
           </div>
         );
       })}
@@ -86,13 +80,13 @@ export function PointListeningResult({
       {canStartRound && onStartRound && (
         <Button
           type="button"
-          size="sm"
           variant="outline"
-          data-testid={`point-start-listening-round-${pointId}`}
-          className="min-h-10 w-full text-xs"
+          size="sm"
+          data-testid={`point-start-listening-${pointId}`}
           onClick={onStartRound}
+          className="min-h-9 w-full gap-1.5 text-xs"
         >
-          <Sparkles className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           {LISTENING_GAME_UI.startRound}
         </Button>
       )}

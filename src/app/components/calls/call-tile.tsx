@@ -1,16 +1,23 @@
 /**
  * @file call-tile.tsx
  * @description One person's tile in a call: their video or avatar, name, speaking/muted marks,
- * and optional P1725 Listening Game overlays (card down, RoleCard up, pause band, ring button).
+ * and P1725 (2026-12-02 redesign) 2-state Listening Game card overlays:
+ * - Opted out / undecided: nothing (no card, no label, no dimming, no mark).
+ * - Opted in, idle: small muted neutral-gray card at right edge with matte-black `II` strap DOWN
+ *   (drag UP or tap to open local Speaker draft).
+ * - Local Speaker draft / pending Speaker / active pair: full `RoleCard` with `II` strap parked UP
+ *   (drag DOWN or tap strap to end/cancel when allowed; Cancel pill on drafting/pending Speaker card).
+ * - Incoming request on Listener's own tile: gray card pulses with direct Accept (lifts strap ↑)
+ *   and Decline controls on > 480px, or single >= 44px Respond target on <= 480px.
+ * - Ring indicator badge on presser's tile when rung (Ring button itself lives in CallBar).
  */
-import { useEffect, useRef, type RefObject } from 'react';
-import { Bell } from 'lucide-react';
-import type { VideoTrack } from 'livekit-client';
+import { useEffect, useRef, type PointerEvent, type RefObject } from 'react';
+import { ArrowUp, Bell, Check, X } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { CardSide } from '@/app/data/call-listening-game';
-import { RoleCard, getRoleCardSide, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
+import { CardStrapBar, getRoleCardSide, RoleCard, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white';
@@ -18,14 +25,29 @@ const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-wh
 export interface CallTileListeningProps {
   hasCard: boolean;
   cardSide: CardSide | null;
-  paused: boolean;
-  canTapCard: boolean;
-  onTapCard?: () => void;
+  /** True when the wearer can slide their own idle card strap UP to start a Speaker draft. */
+  canSlideUp: boolean;
+  onSlideUp?: () => void;
+  /** True when the wearer can slide their active card strap DOWN to end/cancel. */
+  canSlideDown: boolean;
+  onSlideDown?: () => void;
+  /** Compact Cancel button shown directly on Speaker's card while drafting or pending. */
+  showCardCancel?: boolean;
+  onCardCancel?: () => void;
+  /** Valid opted-in partner target while local Speaker is drafting (non-opted-in tiles untouched). */
   canSelectAsPartner?: boolean;
+  isSelectedPartner?: boolean;
   onSelectPartner?: () => void;
-  showRingButton: boolean;
-  isRinging: boolean;
-  onRing?: () => void;
+  /** Incoming pending request on Listener's own tile (never auto-expanded to blue). */
+  incomingRequest?: {
+    speakerName: string;
+    busy: boolean;
+    onAccept: () => void;
+    onDecline: () => void;
+    onOpenRespond: () => void;
+  } | null;
+  /** Presser's tile highlights briefly when Ring is pressed from CallBar. */
+  isRinging?: boolean;
   compactPinned?: boolean;
 }
 
@@ -36,135 +58,204 @@ interface CallTileViewProps {
   listening?: CallTileListeningProps;
 }
 
-function TileRingButton({ isRinging, onRing }: { name?: string; isRinging: boolean; onRing?: () => void }) {
-  return (
-    <button
-      type="button"
-      data-testid="tile-ring-button"
-      aria-label={LISTENING_GAME_UI.ringBellAction}
-      title={LISTENING_GAME_UI.ringBellAction}
-      onClick={(e) => {
-        e.stopPropagation();
-        onRing?.();
-      }}
-      className={cn(
-        'flex h-10 w-10 items-center justify-center rounded-full border text-white shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-        isRinging
-          ? 'border-blue-300 bg-blue-600 ring-2 ring-blue-300'
-          : 'border-blue-400/80 bg-neutral-900/85 hover:bg-blue-950/90',
-      )}
-    >
-      <Bell className="h-4 w-4" aria-hidden="true" />
-    </button>
-  );
-}
-
 function TileRingBadge() {
   return (
     <span
-      data-testid="tile-ring-indicator"
-      role="status"
-      className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow"
+      data-testid="tile-ringing-badge"
+      className="absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white shadow-lg ring-2 ring-white"
     >
-      <Bell className="h-3 w-3" aria-hidden="true" />
+      <Bell className="h-3.5 w-3.5" aria-hidden="true" />
       {LISTENING_GAME_UI.ringingNotice}
     </span>
   );
 }
 
-function TileCardDown({
-  canTap,
-  hasRingButton,
-  onTap,
+/** Idle opted-in card: muted neutral-gray miniature card with black `II` strap DOWN across middle/lower band. */
+function TileCardIdle({
+  canSlideUp,
+  onSlideUp,
 }: {
-  canTap: boolean;
-  hasRingButton: boolean;
-  onTap?: () => void;
+  canSlideUp: boolean;
+  onSlideUp?: () => void;
 }) {
-  const pos = hasRingButton ? 'right-14' : 'right-2';
-  const chips = (
-    <>
-      <span aria-hidden="true" className="h-3.5 w-2.5 rounded-[2px] bg-[#C2410C]" />
-      <span aria-hidden="true" className="-ml-1.5 h-3.5 w-2.5 rounded-[2px] bg-[#1864AB]" />
-    </>
+  const startY = useRef<number | null>(null);
+  const dragged = useRef(false);
+
+  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (!canSlideUp) return;
+    e.stopPropagation();
+    startY.current = e.clientY;
+    dragged.current = false;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    if (!canSlideUp || startY.current === null || dragged.current) return;
+    if (e.clientY - startY.current <= -18) {
+      dragged.current = true;
+      startY.current = null;
+      onSlideUp?.();
+    }
+  };
+  const onPointerUp = (e: PointerEvent<HTMLButtonElement>) => {
+    startY.current = null;
+    e.stopPropagation();
+  };
+
+  const inner = (
+    <span className="relative flex aspect-[54/85] w-11 flex-col items-center justify-between overflow-hidden rounded-lg border border-white/25 bg-neutral-400/85 p-1 shadow-md sm:w-12">
+      <span aria-hidden="true" className="mt-1 h-1 w-6 rounded-full bg-neutral-700/35" />
+      <CardStrapBar className="h-4 rounded-[2px]" testId="tile-card-idle-strap" />
+      <span aria-hidden="true" className="mb-1 h-1 w-5 rounded-full bg-neutral-700/25" />
+    </span>
   );
-  if (canTap) {
+
+  if (canSlideUp) {
     return (
       <button
         type="button"
         data-testid="tile-card-down"
-        aria-label={LISTENING_GAME_UI.startRound}
-        title={LISTENING_GAME_UI.startRound}
+        aria-label={LISTENING_GAME_UI.cardIdleLabel}
+        title={LISTENING_GAME_UI.slideStrapUp}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
         onClick={(e) => {
           e.stopPropagation();
-          onTap?.();
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          onSlideUp?.();
         }}
-        className={cn(
-          'absolute bottom-1.5 z-10 flex min-h-10 items-center gap-1.5 rounded-md border border-blue-400/80 bg-neutral-900/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow hover:bg-blue-950/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-          pos,
-        )}
+        className="group absolute right-2 bottom-2 z-10 flex min-h-11 min-w-11 cursor-grab items-center justify-center rounded-lg transition-transform hover:scale-105 active:scale-95 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
       >
-        {chips}
-        <span>{LISTENING_GAME_UI.cardDownLabel}</span>
+        {inner}
       </button>
     );
   }
+
   return (
     <div
       data-testid="tile-card-down"
-      aria-label={LISTENING_GAME_UI.cardDownLabel}
-      className={cn(
-        'absolute bottom-2 z-10 flex items-center gap-1 rounded-md border border-white/25 bg-neutral-900/80 px-2 py-1 text-[11px] font-medium text-white/90 shadow',
-        pos,
-      )}
+      aria-label={LISTENING_GAME_UI.cardIdleLabel}
+      className="pointer-events-none absolute right-2 bottom-2 z-10"
     >
-      {chips}
+      {inner}
     </div>
   );
 }
 
-function TileCardUp({
-  side,
-  paused,
-  canTap,
-  onTap,
+/** Pending request on Listener's own tile: gray card pulses with direct Accept/Decline (> 480px) or Respond (<= 480px). */
+function TileCardIncoming({
+  incoming,
 }: {
-  side: RoleCardSide;
-  paused: boolean;
-  canTap: boolean;
-  onTap?: () => void;
+  incoming: NonNullable<CallTileListeningProps['incomingRequest']>;
 }) {
-  const card = (
-    <RoleCard
-      side={side}
-      paused={paused}
-      pausedLabel={LISTENING_GAME_UI.gamePausedBand}
-      showPauseBand
-      className="h-full w-full"
-    />
-  );
   return (
-    <div className="pointer-events-none absolute inset-y-2 right-2 z-10 flex max-w-[36%] items-center justify-end">
-      {canTap ? (
+    <div
+      data-testid="tile-card-incoming"
+      className="absolute right-2 bottom-2 z-20 flex flex-col items-end gap-1.5"
+    >
+      <div className="flex flex-col items-center gap-1.5 rounded-xl border-2 border-blue-400 bg-neutral-900/95 p-2 text-white shadow-xl ring-2 ring-blue-500/40">
+        <div className="flex items-center gap-1.5">
+          <span className="relative flex aspect-[54/85] w-8 flex-col justify-center overflow-hidden rounded border border-white/30 bg-neutral-400/85">
+            <CardStrapBar className="h-3" />
+          </span>
+          <span className="max-w-[9rem] text-[11px] font-semibold leading-tight text-white">
+            {incoming.speakerName} asks you to listen
+          </span>
+        </div>
+        {/* Desktop (> 480px): direct Accept (lift strap) & Decline on the card */}
+        <div className="hidden min-[481px]:flex w-full gap-1.5">
+          <button
+            type="button"
+            data-testid="tile-accept-round"
+            disabled={incoming.busy}
+            onClick={(e) => {
+              e.stopPropagation();
+              incoming.onAccept();
+            }}
+            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+          >
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+            {LISTENING_GAME_UI.accept}
+          </button>
+          <button
+            type="button"
+            data-testid="tile-decline-round"
+            disabled={incoming.busy}
+            onClick={(e) => {
+              e.stopPropagation();
+              incoming.onDecline();
+            }}
+            className="inline-flex min-h-10 items-center justify-center rounded-md border border-white/25 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+          >
+            {LISTENING_GAME_UI.decline}
+          </button>
+        </div>
+        {/* Narrow mobile (<= 480px): single >= 44px tap target synced with auto-opened bottom drawer */}
         <button
           type="button"
-          data-testid="tile-role-card-button"
-          aria-label={`${LISTENING_GAME_UI.flipCard} (${side.role})`}
-          title={LISTENING_GAME_UI.tapToFlip}
+          data-testid="tile-respond-mobile"
+          disabled={incoming.busy}
           onClick={(e) => {
             e.stopPropagation();
-            onTap?.();
+            incoming.onOpenRespond();
           }}
-          className="pointer-events-auto block h-full max-h-[15rem] aspect-[54/85] max-w-full rounded-xl text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[481px]:hidden"
         >
-          {card}
+          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          {LISTENING_GAME_UI.respond}
         </button>
-      ) : (
-        <div data-testid="tile-role-card-view" className="h-full max-h-[15rem] aspect-[54/85] max-w-full">
-          {card}
-        </div>
-      )}
+      </div>
     </div>
+  );
+}
+
+function TileCardActive({
+  side,
+  canSlideDown,
+  onSlideDown,
+  showCardCancel,
+  onCardCancel,
+}: {
+  side: RoleCardSide;
+  canSlideDown: boolean;
+  onSlideDown?: () => void;
+  showCardCancel?: boolean;
+  onCardCancel?: () => void;
+}) {
+  return (
+    <>
+      {showCardCancel && onCardCancel && (
+        <button
+          type="button"
+          data-testid="tile-card-cancel"
+          onClick={(e) => {
+            e.stopPropagation();
+            onCardCancel();
+          }}
+          className="absolute top-2 left-2 z-20 inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-neutral-950/90 px-3 text-xs font-semibold text-white shadow-md ring-1 ring-white/20 hover:bg-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          {LISTENING_GAME_UI.cancel}
+        </button>
+      )}
+      <div className="pointer-events-none absolute inset-y-2 right-2 z-10 flex max-w-[38%] flex-col items-end justify-center gap-1">
+        <div
+          data-testid="tile-role-card-view"
+          className="pointer-events-auto relative h-full max-h-[15rem] aspect-[54/85] max-w-full"
+        >
+          <RoleCard
+            side={side}
+            showStrap
+            onStrapDown={canSlideDown ? onSlideDown : undefined}
+            strapLabel={LISTENING_GAME_UI.slideStrapDown}
+            className="h-full w-full"
+          />
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -185,101 +276,87 @@ function CompactPinnedTile({
   listening: CallTileListeningProps;
   sideSpec: RoleCardSide;
 }) {
-  const cardNode = (
-    <RoleCard
-      side={sideSpec}
-      paused={listening.paused}
-      pausedLabel={LISTENING_GAME_UI.gamePausedBand}
-      showPauseBand
-      compact
-    />
-  );
   return (
     <div
       data-testid="call-tile"
-      data-participant-id={tile.identity}
-      data-local={tile.isLocal ? 'true' : 'false'}
-      data-speaking={tile.isSpeaking ? 'true' : 'false'}
-      data-muted={tile.micMuted ? 'true' : 'false'}
+      data-identity={tile.identity}
+      data-speaking={tile.isSpeaking ? 'true' : undefined}
+      data-muted={tile.micMuted ? 'true' : undefined}
       data-card-state={listening.cardSide ?? 'none'}
-      data-ringing={listening.isRinging ? 'true' : 'false'}
-      className={cn('relative flex w-full items-stretch gap-2 rounded-lg border border-white/15 bg-neutral-800 p-1.5', speakingRing)}
+      className={cn(
+        'relative flex h-full w-full items-stretch gap-1.5 overflow-hidden rounded-xl bg-muted/20 p-1.5 transition-shadow',
+        speakingRing,
+      )}
     >
-      <div className="relative flex w-24 shrink-0 flex-col items-center justify-center overflow-hidden rounded-md bg-muted sm:w-28">
-        {tile.video ? (
-          // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
-          <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className="h-full w-full object-cover" />
-        ) : (
-          <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="md" />
-        )}
+      {listening.isRinging && <TileRingBadge />}
+      <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg bg-muted/30">
+        <div className="flex h-full w-full items-center justify-center">
+          {tile.video ? (
+            // eslint-disable-next-line jsx-a11y/media-has-caption -- live call video: there is no caption source
+            <video ref={videoRef} data-testid="call-video" autoPlay playsInline muted={tile.isLocal} className="h-full w-full object-cover" />
+          ) : (
+            <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="md" />
+          )}
+        </div>
         <span className={`absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate ${TILE_TEXT}`}>{tile.name}</span>
         {tile.isSpeaking && <span className={`absolute right-1 top-1 ${TILE_TEXT}`}>{speakingLabel}</span>}
         {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-1 top-1 ${TILE_TEXT}`}>{mutedLabel}</span>}
-        {listening.isRinging && <div className="absolute inset-x-1 top-6 flex justify-center"><TileRingBadge /></div>}
       </div>
-      <div className="relative flex min-w-0 flex-1 items-center">
-        {listening.canTapCard ? (
-          <button
-            type="button"
-            data-testid="tile-role-card-button"
-            aria-label={`${LISTENING_GAME_UI.flipCard} (${sideSpec.role})`}
-            onClick={listening.onTapCard}
-            className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            {cardNode}
-          </button>
-        ) : (
-          <div className="w-full" data-testid="tile-role-card-view">{cardNode}</div>
-        )}
+      <div className="flex w-[44%] max-w-[9.5rem] shrink-0 items-center">
+        <RoleCard
+          side={sideSpec}
+          showStrap
+          compact
+          onStrapDown={listening.canSlideDown ? listening.onSlideDown : undefined}
+          strapLabel={LISTENING_GAME_UI.slideStrapDown}
+        />
       </div>
-      {listening.showRingButton && (
-        <div className="flex shrink-0 items-center">
-          <TileRingButton name={tile.name} isRinging={listening.isRinging} onRing={listening.onRing} />
-        </div>
-      )}
     </div>
   );
 }
 
 function getSpeakingRingClass(isSpeaking: boolean, cardSide: CardSide | null | undefined): string {
   if (!isSpeaking) return '';
-  return cardSide === 'listener'
-    ? 'ring-[3px] ring-white ring-offset-2 ring-offset-sky-400'
-    : 'ring-2 ring-blue-500';
+  if (cardSide === 'listener') return 'ring-2 ring-white ring-offset-2 ring-offset-blue-600';
+  return 'ring-2 ring-blue-500';
 }
 
 function TileListeningOverlays({
-  tile,
   listening,
   sideSpec,
 }: {
-  tile: CallTile;
-  listening: CallTileListeningProps | undefined;
+  listening: CallTileListeningProps;
   sideSpec: RoleCardSide | null;
 }) {
-  if (!listening) return null;
-  const cardUp = Boolean(listening.hasCard && listening.cardSide && sideSpec);
-  const cardDown = Boolean(listening.hasCard && !listening.cardSide);
   return (
     <>
-      {listening.isRinging && <div className="absolute left-2 top-8 z-10"><TileRingBadge /></div>}
-      {cardDown && <TileCardDown canTap={Boolean(listening.canTapCard)} hasRingButton={Boolean(listening.showRingButton)} onTap={listening.onTapCard} />}
-      {cardUp && sideSpec && <TileCardUp side={sideSpec} paused={Boolean(listening.paused)} canTap={Boolean(listening.canTapCard)} onTap={listening.onTapCard} />}
-      {listening.showRingButton && (
-        <div className={cn('absolute z-10', cardUp ? 'bottom-1.5 left-2' : 'bottom-1.5 right-2')}>
-          <TileRingButton name={tile.name} isRinging={Boolean(listening.isRinging)} onRing={listening.onRing} />
-        </div>
+      {listening.isRinging && <TileRingBadge />}
+      {listening.hasCard && !sideSpec && listening.incomingRequest && (
+        <TileCardIncoming incoming={listening.incomingRequest} />
+      )}
+      {listening.hasCard && !sideSpec && !listening.incomingRequest && (
+        <TileCardIdle canSlideUp={listening.canSlideUp} onSlideUp={listening.onSlideUp} />
+      )}
+      {listening.hasCard && sideSpec && (
+        <TileCardActive
+          side={sideSpec}
+          canSlideDown={listening.canSlideDown}
+          onSlideDown={listening.onSlideDown}
+          showCardCancel={listening.showCardCancel}
+          onCardCancel={listening.onCardCancel}
+        />
       )}
       {listening.canSelectAsPartner && (
-        <button
-          type="button"
-          data-testid={`tile-select-partner-${tile.identity}`}
-          aria-label={`Play listening round with ${tile.name}`}
-          onClick={() => listening.onSelectPartner?.()}
-          className="absolute inset-0 z-20 flex items-center justify-center bg-blue-600/25 transition-colors hover:bg-blue-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        <span
+          data-testid="tile-select-partner-badge"
+          className={cn(
+            'pointer-events-none absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow',
+            listening.isSelectedPartner ? 'bg-blue-600 ring-2 ring-white' : 'bg-blue-600/90',
+          )}
         >
-          <span className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow">Play with {tile.name}</span>
-        </button>
+          {listening.isSelectedPartner && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          {listening.isSelectedPartner ? LISTENING_GAME_UI.selectedPartner : LISTENING_GAME_UI.selectToListen}
+        </span>
       )}
     </>
   );
@@ -287,19 +364,19 @@ function TileListeningOverlays({
 
 function resolveCardStateAttr(listening: CallTileListeningProps | undefined): string {
   if (!listening?.hasCard) return 'none';
-  return listening.cardSide ?? 'down';
+  if (listening.cardSide) return listening.cardSide;
+  if (listening.incomingRequest) return 'incoming';
+  return 'down';
 }
 
 function TileMediaAndStatus({
   tile,
   videoRef,
-  nameOffset,
   speakingLabel,
   mutedLabel,
 }: {
   tile: CallTile;
   videoRef: RefObject<HTMLVideoElement | null>;
-  nameOffset: string;
   speakingLabel: string;
   mutedLabel: string;
 }) {
@@ -311,9 +388,9 @@ function TileMediaAndStatus({
       ) : (
         <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="lg" />
       )}
-      <span className={cn('absolute bottom-2 truncate', nameOffset, TILE_TEXT)}>{tile.name}</span>
-      {tile.isSpeaking && <span className={`absolute right-2 top-1.5 ${TILE_TEXT}`}>{speakingLabel}</span>}
-      {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-2 top-1.5 ${TILE_TEXT}`}>{mutedLabel}</span>}
+      <span className={`absolute bottom-2 left-2 max-w-[calc(100%-5rem)] truncate ${TILE_TEXT}`}>{tile.name}</span>
+      {tile.isSpeaking && <span className={`absolute right-2 top-2 ${TILE_TEXT}`}>{speakingLabel}</span>}
+      {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-2 top-2 ${TILE_TEXT}`}>{mutedLabel}</span>}
     </>
   );
 }
@@ -322,17 +399,16 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;
-    const track: VideoTrack | null = tile.video;
+    const track = tile.video;
     if (!el || !track) return;
     track.attach(el);
     return () => { track.detach(el); };
   }, [tile.video]);
 
-  const sideSpec = listening?.cardSide ? getRoleCardSide(listening.cardSide) : null;
-  const cardUp = Boolean(listening?.hasCard && sideSpec);
+  const sideSpec = listening?.hasCard && listening.cardSide ? getRoleCardSide(listening.cardSide) : null;
   const speakingRing = getSpeakingRingClass(tile.isSpeaking, listening?.cardSide);
 
-  if (listening?.compactPinned && cardUp && sideSpec) {
+  if (listening?.compactPinned && sideSpec) {
     return (
       <CompactPinnedTile
         tile={tile}
@@ -345,25 +421,53 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
       />
     );
   }
-
-  const nameOffset = cardUp && listening?.showRingButton ? 'left-14 max-w-[calc(100%-14rem)]' : 'left-2 max-w-[calc(100%-6.5rem)]';
-  return (
-    <div
-      data-testid="call-tile"
-      data-participant-id={tile.identity}
-      data-local={tile.isLocal ? 'true' : 'false'}
-      data-speaking={tile.isSpeaking ? 'true' : 'false'}
-      data-muted={tile.micMuted ? 'true' : 'false'}
-      data-card-state={resolveCardStateAttr(listening)}
-      data-ringing={listening?.isRinging ? 'true' : 'false'}
-      className={cn(
-        'relative flex aspect-video min-h-[8rem] w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border bg-muted',
-        speakingRing,
-        listening?.canSelectAsPartner && 'cursor-pointer ring-2 ring-blue-400',
-      )}
-    >
-      <TileMediaAndStatus tile={tile} videoRef={ref} nameOffset={nameOffset} speakingLabel={speakingLabel} mutedLabel={mutedLabel} />
-      <TileListeningOverlays tile={tile} listening={listening} sideSpec={sideSpec} />
-    </div>
+  const partnerInteractive = Boolean(listening?.canSelectAsPartner && listening.onSelectPartner);
+  const partnerRing = listening?.canSelectAsPartner
+    ? listening.isSelectedPartner
+      ? 'ring-3 ring-blue-500 ring-offset-2 ring-offset-neutral-900'
+      : 'ring-2 ring-blue-400/90 hover:ring-blue-400'
+    : '';
+  const rootClass = cn(
+    'relative flex h-full w-full items-center justify-center overflow-hidden rounded-xl bg-muted/30 transition-shadow',
+    speakingRing,
+    partnerRing,
   );
+  const dataAttrs = {
+    'data-testid': 'call-tile',
+    'data-identity': tile.identity,
+    'data-speaking': tile.isSpeaking ? 'true' : undefined,
+    'data-muted': tile.micMuted ? 'true' : undefined,
+    'data-card-state': resolveCardStateAttr(listening),
+  };
+  const body = (
+    <>
+      <TileMediaAndStatus tile={tile} videoRef={ref} speakingLabel={speakingLabel} mutedLabel={mutedLabel} />
+      {listening && <TileListeningOverlays listening={listening} sideSpec={sideSpec} />}
+    </>
+  );
+
+  if (partnerInteractive) {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        {...dataAttrs}
+        data-partner-selectable="true"
+        data-partner-selected={listening?.isSelectedPartner ? 'true' : undefined}
+        aria-label={`${LISTENING_GAME_UI.selectToListen}: ${tile.name}`}
+        onClick={() => listening?.onSelectPartner?.()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            listening?.onSelectPartner?.();
+          }
+        }}
+        className={cn(rootClass, 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white')}
+      >
+        {body}
+      </div>
+    );
+  }
+
+  return <div {...dataAttrs} className={rootClass}>{body}</div>;
 }

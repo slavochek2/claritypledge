@@ -1,65 +1,94 @@
 /**
  * @file p1725-listening-game.spec.ts
- * @description P1725 Playwright E2E + multi-viewport visual proof (1280px, 768px, 390px, 375px, 320px).
- * Verifies:
- *   1. Deterministic /tree/_gate/listening-game fixture across all states and viewports (zero overflow,
- *      both pair tiles visible without scrolling above the mobile bottom drawer at 375px & 320px,
- *      unclipped RoleCard text, watcher thread has 0 buttons, ring highlight on opted-out tile with no opted-out mark).
- *   2. Real two-party browser test against TEST Supabase: two signed-in users open the event chat
- *      and listening round thread simultaneously, verifying live Realtime reveal, Ask again, and End round.
+ * @description P1725 (2026-12-02 redesign) Playwright E2E + 5-viewport visual QA proof
+ * (1280x800, 768x1024, 390x844, 375x667, 320x640).
  *
- * Screenshots saved to test-results/p1725-shots/ for independent visual QA review.
- * Run: npx playwright test --project=chromium e2e/p1725-listening-game.spec.ts
+ * Verifies:
+ * 1. ZERO vertical scrollbar (scrollHeight <= clientHeight) and zero horizontal overflow across
+ *    1, 3, and 6 tiles with the dark compact Transcribe pill active.
+ * 2. Floating top-left Minimise + dark Transcribe pill (solid blue Clarify + Open room, no Stop/Pause),
+ *    zero ListeningRoundBar, zero title/timer header bar, zero per-tile bell icons.
+ * 3. Idle muted gray card with black II strap down; opted-out tile carries zero card/label/mark.
+ * 4. Drafting Speaker card with Cancel + highlighted opted-in partner tiles; Listener incoming card.
+ * 5. Active round with mini-/live JourneyToUnderstanding + SliderTrack + 10/10 FreeModeSuccess
+ *    + read-only Watcher view (zero round buttons).
+ * 6. Real two-party browser test against self-hosted TEST Supabase: Speaker submits sealed rating
+ *    -> Listener accepts on thread -> submits sealed rating -> simultaneous reveal -> live slider -> End.
  */
 import { test, expect, type BrowserContext } from '@playwright/test';
 import fs from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser, setTestSession, TEST_PASSWORD, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 
 const SHOTS = 'test-results/p1725-shots';
 
-test.describe('P1725 multi-viewport layout & visual invariants', () => {
+test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants', () => {
   test.beforeAll(() => {
     fs.mkdirSync(SHOTS, { recursive: true });
   });
 
-  test('desktop (1280px) and tablet (768px): cards-down, active-round, paused-round, ring-active', async ({ page }) => {
-    // 1. Desktop 1280x800: 4 people (3 opted in with cards down, 1 opted out with nothing)
+  test('desktop (1280x800): 1/3/6 tiles zero scroll, cards-down, drafting, incoming-request, active-round, verified-10, ring-active', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/tree/_gate/listening-game?phase=cards-down');
-    await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
-    await expect(page.getByTestId('tile-card-down')).toHaveCount(3);
-    await expect(page.getByTestId('tile-ring-button')).toHaveCount(0);
-    const optedOutTile = page.locator('[data-testid="call-tile"][data-participant-id="user-id-4"]');
+
+    // 1. Cards down across 1, 3, and 6 tiles with Transcribe pill active -> ZERO scrollbar!
+    for (const n of [1, 3, 6]) {
+      await page.goto(`/tree/_gate/listening-game?phase=cards-down&tiles=${n}`);
+      await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
+      await expect(page.getByTestId('call-transcribe-pill')).toBeVisible();
+      await expect(page.getByTestId('call-transcribe-clarify')).toBeVisible();
+      await expect(page.getByTestId('call-transcribe-open-room')).toBeVisible();
+      await expect(page.getByTestId('listening-round-bar')).toHaveCount(0);
+      await expect(page.getByTestId('tile-ring-button')).toHaveCount(0);
+      const stageScroll = await page.getByTestId('call-stage-viewport').evaluate((el) => ({
+        vOverflow: el.scrollHeight > el.clientHeight + 1,
+        hOverflow: el.scrollWidth > el.clientWidth + 1,
+      }));
+      expect(stageScroll).toEqual({ vOverflow: false, hOverflow: false });
+      if (n === 3) await page.screenshot({ path: `${SHOTS}/desktop-1280-3tiles-cards-down.png` });
+    }
+
+    // Opted-out tile carries nothing
+    const optedOutTile = page.locator('[data-testid="call-tile"][data-identity="user-id-4"]');
     await expect(optedOutTile).toHaveAttribute('data-card-state', 'none');
     await expect(optedOutTile).not.toContainText(/opt/i);
-    await page.screenshot({ path: `${SHOTS}/desktop-1280-cards-down.png` });
 
-    // 2. Desktop 1280x800: active round with 6 people + pinned pair + ring buttons on all 6 tiles
-    await page.goto('/tree/_gate/listening-game?phase=active-round');
+    // 2. Drafting Speaker: orange card with Cancel + highlighted opted-in partners + mini-/live draft panel
+    await page.goto('/tree/_gate/listening-game?phase=drafting&tiles=4');
+    await expect(page.getByTestId('role-card-speaker')).toBeVisible();
+    await expect(page.getByTestId('tile-card-cancel')).toBeVisible();
+    await expect(page.getByTestId('listening-draft-panel')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/desktop-1280-drafting.png` });
+
+    // 3. Incoming request on Listener tile
+    await page.goto('/tree/_gate/listening-game?phase=incoming-request&tiles=4');
+    await expect(page.getByTestId('tile-card-incoming')).toBeVisible();
+    await expect(page.getByTestId('tile-accept-round')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/desktop-1280-incoming.png` });
+
+    // 4. Active round: pinned pair + mini-/live JourneyToUnderstanding + SliderTrack + Ring in CallBar
+    await page.goto('/tree/_gate/listening-game?phase=active-round&tiles=6');
     await expect(page.getByTestId('meeting-pinned-tile')).toHaveCount(2);
     await expect(page.getByTestId('role-card-speaker')).toBeVisible();
     await expect(page.getByTestId('role-card-listener')).toBeVisible();
-    await expect(page.getByTestId('tile-ring-button')).toHaveCount(6);
+    await expect(page.getByTestId('call-bar-ring')).toBeVisible();
+    await expect(page.getByTestId('listening-journey-section')).toBeVisible();
+    await expect(page.getByTestId('listening-live-sliders')).toBeVisible();
+    await expect(page.getByTestId('listening-end-round-button')).toBeVisible();
+    const activeOverflow = await page.getByTestId('call-stage-viewport').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+    expect(activeOverflow).toBe(false);
     await page.screenshot({ path: `${SHOTS}/desktop-1280-active-round.png` });
 
-    // 3. Desktop 1280x800: paused round (pause band covers job text on both pair cards)
-    await page.goto('/tree/_gate/listening-game?phase=paused-round');
-    await expect(page.getByTestId('role-card-pause-band')).toHaveCount(2);
-    await expect(page.getByTestId('listening-pause-toggle')).toContainText('Resume game');
-    await page.screenshot({ path: `${SHOTS}/desktop-1280-paused-round.png` });
+    // 5. Verified 10/10: FreeModeSuccess cleanly ABOVE still-accessible live sliders
+    await page.goto('/tree/_gate/listening-game?phase=verified-10&tiles=4');
+    await expect(page.getByTestId('listening-verified-10')).toBeVisible();
+    await expect(page.getByTestId('listening-live-sliders')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/desktop-1280-verified-10.png` });
 
-    // 4. Desktop 1280x800: ring active on opted-out tile
-    await page.goto('/tree/_gate/listening-game?phase=ring-active');
-    const ringingTile = page.locator('[data-testid="call-tile"][data-participant-id="user-id-4"]');
-    await expect(ringingTile).toHaveAttribute('data-ringing', 'true');
-    await expect(ringingTile).not.toContainText(/opt/i);
-    await page.screenshot({ path: `${SHOTS}/desktop-1280-ring-active.png` });
-
-    // 5. Tablet 768x1024: active round with drawer open
+    // 6. Tablet 768x1024 with drawer
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/tree/_gate/listening-game?phase=mobile-drawer');
+    await page.goto('/tree/_gate/listening-game?phase=mobile-drawer&tiles=6');
     await expect(page.getByTestId('meeting-pinned-tile')).toHaveCount(2);
     await expect(page.getByTestId('call-mobile-drawer')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/tablet-768-active-drawer.png` });
@@ -70,9 +99,9 @@ test.describe('P1725 multi-viewport layout & visual invariants', () => {
     { name: 'mobile-375', width: 375, height: 667 },
     { name: 'mobile-320', width: 320, height: 640 },
   ]) {
-    test(`${vp.name} (${vp.width}x${vp.height}): 6 people, both pair tiles visible without scrolling above drawer, unclipped RoleCard text`, async ({ page }) => {
+    test(`${vp.name} (${vp.width}x${vp.height}): zero scroll, unclipped cards above drawer, read-only watcher`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto('/tree/_gate/listening-game?phase=mobile-drawer');
+      await page.goto('/tree/_gate/listening-game?phase=mobile-drawer&tiles=6');
       await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
 
       const pinnedTiles = page.getByTestId('meeting-pinned-tile');
@@ -80,11 +109,9 @@ test.describe('P1725 multi-viewport layout & visual invariants', () => {
       const drawer = page.getByTestId('call-mobile-drawer');
       await expect(drawer).toBeVisible();
 
-      // Zero horizontal page overflow
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-      expect(overflow).toBe(false);
+      const hOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      expect(hOverflow).toBe(false);
 
-      // Both pair tiles are completely visible in the viewport AND sit above the drawer (no overlap)
       const drawerBox = await drawer.boundingBox();
       expect(drawerBox).not.toBeNull();
       for (let i = 0; i < 2; i++) {
@@ -94,7 +121,6 @@ test.describe('P1725 multi-viewport layout & visual invariants', () => {
         expect(box!.y + box!.height).toBeLessThanOrEqual(drawerBox!.y + 2);
       }
 
-      // RoleCard text inside both pair tiles is unclipped (scrollHeight <= clientHeight + 1)
       const cardClipped = await page.evaluate(() => {
         const cards = [...document.querySelectorAll('[data-testid="role-card-speaker"], [data-testid="role-card-listener"]')];
         return cards.some((el) => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2);
@@ -103,13 +129,11 @@ test.describe('P1725 multi-viewport layout & visual invariants', () => {
 
       await page.screenshot({ path: `${SHOTS}/${vp.name}-drawer.png` });
 
-      // Watcher thread view: 0 buttons inside listening-round-thread
-      await page.goto('/tree/_gate/listening-game?phase=watcher-thread');
-      const thread = page.getByTestId('listening-round-thread');
-      await expect(thread).toBeVisible();
-      await expect(thread.locator('button')).toHaveCount(0);
-      await expect(thread).toContainText('Answered · hidden');
-      await expect(thread).toContainText('Verified shared understanding 3 · 5 points gap · the lower of 8 and 3');
+      // Watcher view: zero interactive buttons inside round thread (except optional back arrow if provided)
+      await page.goto('/tree/_gate/listening-game?phase=watcher-thread&tiles=6');
+      await expect(page.getByTestId('listening-watcher-journey')).toBeVisible();
+      await expect(page.getByTestId('listening-readonly-sliders')).toBeVisible();
+      await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
       if (vp.width === 375) {
         await page.screenshot({ path: `${SHOTS}/mobile-375-watcher-thread.png` });
       }
@@ -117,7 +141,7 @@ test.describe('P1725 multi-viewport layout & visual invariants', () => {
   }
 });
 
-test.describe('P1725 two-party live thread flow against TEST Supabase', () => {
+test.describe('P1725 redesigned two-party live flow against TEST Supabase', () => {
   test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
   let speaker: TestUser;
@@ -125,24 +149,22 @@ test.describe('P1725 two-party live thread flow against TEST Supabase', () => {
   let eventId = '';
   let conversationId = '';
   let callId = '';
-  let roundRootId = '';
-  const contexts: BrowserContext[] = [];
+  let threadRootId = '';
 
   test.beforeAll(async () => {
-    const supabaseUrl = process.env.VITE_SUPABASE_URL ?? '';
-    if (!isTestProjectUrl(supabaseUrl)) {
-      throw new Error('p1725 e2e: refusing to run against non-TEST Supabase');
+    if (!isTestProjectUrl(process.env.VITE_SUPABASE_URL)) {
+      throw new Error(`p1725-listening-game: VITE_SUPABASE_URL is not the TEST server; refusing to run`);
     }
     const tag = Date.now();
-    speaker = await createTestUser({ name: `P1725 E2E Speaker ${tag}` });
-    listener = await createTestUser({ name: `P1725 E2E Listener ${tag}` });
+    speaker = await createTestUser({ name: `E2E Speaker ${tag}` });
+    listener = await createTestUser({ name: `E2E Listener ${tag}` });
 
     const { data: ev, error: evErr } = await supabaseAdmin
       .from('events')
       .insert({
         slug: `p1725-e2e-${tag}`,
-        title: `P1725 E2E Event ${tag}`,
-        description: 'P1725 two-party browser test',
+        title: `P1725 Live Redesign E2E ${tag}`,
+        description: 'Live two-browser E2E for redesigned P1725',
         datetime: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         duration_minutes: 90,
         location: 'Online on Clarity Pledge',
@@ -161,21 +183,17 @@ test.describe('P1725 two-party live thread flow against TEST Supabase', () => {
       { event_id: eventId, profile_id: listener.user.id, display_name: listener.name, opted_in: true },
     ]);
 
-    const { data: conv, error: convErr } = await supabaseAdmin
-      .from('chat_conversations')
-      .insert({ kind: 'event', event_id: eventId })
-      .select('id')
-      .single();
-    if (convErr || !conv) throw convErr ?? new Error('conversation insert failed');
-    conversationId = conv.id;
+    const spClient = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    const { error: signErr } = await spClient.auth.signInWithPassword({ email: speaker.email, password: TEST_PASSWORD });
+    if (signErr) throw signErr;
+    const { data: chats } = await spClient.rpc('get_my_chats');
+    const evChat = (chats as { conversation_id: string; event_id: string | null }[]).find((c) => c.event_id === eventId);
+    if (!evChat) throw new Error('event chat not found');
+    conversationId = evChat.conversation_id;
 
     const { data: callRow, error: callErr } = await supabaseAdmin
       .from('chat_calls')
-      .insert({
-        conversation_id: conversationId,
-        started_by: speaker.user.id,
-        ends_at: new Date(Date.now() + 90 * 60 * 1000).toISOString(),
-      })
+      .insert({ conversation_id: conversationId, started_by: speaker.user.id, ends_at: new Date(Date.now() + 90 * 60 * 1000).toISOString() })
       .select('id')
       .single();
     if (callErr || !callRow) throw callErr ?? new Error('call insert failed');
@@ -186,114 +204,59 @@ test.describe('P1725 two-party live thread flow against TEST Supabase', () => {
       { call_id: callId, user_id: listener.user.id },
     ]);
 
-    // Seed pending listening round via admin (same shape lg_start_round writes)
-    const { data: rootMsg, error: rootErr } = await supabaseAdmin
-      .from('chat_messages')
-      .insert({
-        conversation_id: conversationId,
-        author_id: speaker.user.id,
-        body: JSON.stringify({
-          round_id: '00000000-0000-0000-0000-000000000000',
-          starter_id: speaker.user.id,
-          partner_id: listener.user.id,
-          speaker_id: speaker.user.id,
-          listener_id: listener.user.id,
-          point_id: null,
-        }),
-        kind: 'message',
-        system_kind: 'listening_round',
-      })
-      .select('id')
-      .single();
-    if (rootErr || !rootMsg) throw rootErr ?? new Error('root message insert failed');
-    roundRootId = rootMsg.id;
-
-    const { data: roundRow, error: rErr } = await supabaseAdmin
-      .from('call_listening_rounds')
-      .insert({
-        call_id: callId,
-        conversation_id: conversationId,
-        event_id: eventId,
-        thread_root_id: roundRootId,
-        starter_id: speaker.user.id,
-        partner_id: listener.user.id,
-        speaker_id: speaker.user.id,
-        listener_id: listener.user.id,
-        status: 'pending',
-      })
-      .select('id')
-      .single();
-    if (rErr || !roundRow) throw rErr ?? new Error('round insert failed');
-
-    await supabaseAdmin
-      .from('chat_messages')
-      .update({
-        body: JSON.stringify({
-          round_id: roundRow.id,
-          starter_id: speaker.user.id,
-          partner_id: listener.user.id,
-          speaker_id: speaker.user.id,
-          listener_id: listener.user.id,
-          point_id: null,
-        }),
-      })
-      .eq('id', roundRootId);
+    // Speaker starts a pending listening round with sealed rating 8
+    const { data: startRes, error: startErr } = await spClient.rpc('lg_start_round', {
+      p_conversation_id: conversationId,
+      p_partner_id: listener.user.id,
+      p_speaker_rating: 8,
+    });
+    if (startErr || !startRes) throw startErr ?? new Error('lg_start_round failed');
+    threadRootId = (startRes as { round: { thread_root_id: string } }).round.thread_root_id;
   });
 
   test.afterAll(async () => {
-    for (const c of contexts) await c.close().catch(() => {});
     if (callId) await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     if (eventId) await supabaseAdmin.from('events').delete().eq('id', eventId);
-    if (speaker) await deleteTestUser(speaker.user.id).catch(() => {});
-    if (listener) await deleteTestUser(listener.user.id).catch(() => {});
+    if (speaker?.user?.id) await deleteTestUser(speaker.user.id).catch(() => {});
+    if (listener?.user?.id) await deleteTestUser(listener.user.id).catch(() => {});
   });
 
-  test('two real browser sessions accept, submit sealed 0-10 ratings, reveal simultaneously, ask again, and end round', async ({ browser }) => {
-    const ctxSpeaker = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const ctxListener = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    contexts.push(ctxSpeaker, ctxListener);
+  test('two real browser sessions accept, submit sealed Check 1, reveal JourneyToUnderstanding + live sliders, and end round', async ({ browser }) => {
+    let ctxA: BrowserContext | null = null;
+    let ctxB: BrowserContext | null = null;
+    try {
+      ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const pageA = await ctxA.newPage();
+      const pageB = await ctxB.newPage();
+      await Promise.all([setTestSession(pageA, speaker.email), setTestSession(pageB, listener.email)]);
+      const threadUrl = `/chats/c/${conversationId}/t/${threadRootId}`;
+      await Promise.all([pageA.goto(threadUrl), pageB.goto(threadUrl)]);
 
-    const pageSpeaker = await ctxSpeaker.newPage();
-    const pageListener = await ctxListener.newPage();
+      // Speaker sees waiting for accept; Listener sees Accept / Decline
+      await expect(pageA.getByTestId('listening-pending-waiting')).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('listening-accept-button')).toBeVisible({ timeout: 15_000 });
 
-    await setTestSession(pageSpeaker, speaker.email);
-    await setTestSession(pageListener, listener.email);
+      // Listener accepts -> Listener sees 0-10 Check 1 question (and NO End button yet!)
+      await pageB.getByTestId('listening-accept-button').click();
+      await expect(pageB.getByTestId('listening-listener-rating-card')).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('listening-end-round-button')).toHaveCount(0);
+      await expect(pageA.getByTestId('listening-answered-hidden')).toBeVisible({ timeout: 15_000 });
 
-    const threadUrl = `/chats/c/${conversationId}/t/${roundRootId}`;
-    await Promise.all([pageSpeaker.goto(threadUrl), pageListener.goto(threadUrl)]);
+      await pageB.getByRole('button', { name: 'Rate 4', exact: true }).click();
+      await pageB.getByRole('button', { name: 'Submit' }).click();
+      await expect(pageA.getByTestId('listening-journey-section')).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('listening-journey-section')).toBeVisible({ timeout: 15_000 });
+      await expect(pageA.getByTestId('listening-live-sliders')).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('listening-live-sliders')).toBeVisible({ timeout: 15_000 });
 
-    await expect(pageSpeaker.getByTestId('listening-round-thread')).toBeVisible({ timeout: 20_000 });
-    await expect(pageListener.getByTestId('listening-accept-button')).toBeVisible({ timeout: 20_000 });
-
-    // Listener accepts
-    await pageListener.getByTestId('listening-accept-button').click();
-
-    // Both see their own rating prompt
-    await expect(pageListener.getByText(new RegExp(`How well do you think you understand`))).toBeVisible({ timeout: 10_000 });
-    await expect(pageSpeaker.getByText(new RegExp(`How well do you think .* understands you\\?`))).toBeVisible({ timeout: 10_000 });
-
-    // Speaker submits 8 -> sees "Answered · hidden"
-    await pageSpeaker.getByRole('button', { name: 'Rate 8', exact: true }).click();
-    await pageSpeaker.getByRole('button', { name: 'Submit' }).click();
-    await expect(pageSpeaker.getByTestId('listening-answered-hidden')).toContainText('Answered · hidden');
-
-    // Listener submits 3 -> BOTH see revealed result simultaneously
-    await pageListener.getByRole('button', { name: 'Rate 3', exact: true }).click();
-    await pageListener.getByRole('button', { name: 'Submit' }).click();
-
-    const expectedResult = 'Verified shared understanding 3 · 5 points gap · the lower of 8 and 3';
-    await expect(pageListener.getByTestId('listening-verified-line')).toContainText(expectedResult, { timeout: 10_000 });
-    await expect(pageSpeaker.getByTestId('listening-verified-line')).toContainText(expectedResult, { timeout: 10_000 });
-
-    // Speaker presses Ask again -> check #2 opens for both
-    await pageSpeaker.getByTestId('listening-ask-again-button').click();
-    await expect(pageSpeaker.getByTestId('listening-check-pending-2')).toBeVisible({ timeout: 10_000 });
-    await expect(pageListener.getByTestId('listening-check-pending-2')).toBeVisible({ timeout: 10_000 });
-
-    // Listener presses End round with no confirmation -> both see ended notice, history stays
-    await pageListener.getByTestId('listening-end-round-button').click();
-    await expect(pageListener.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 10_000 });
-    await expect(pageSpeaker.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 10_000 });
-    await expect(pageSpeaker.getByTestId('listening-verified-line')).toContainText(expectedResult);
+      // Post-reveal unilateral End by Listener (top-right End button)
+      await pageB.getByTestId('listening-end-round-button').click();
+      await expect(pageA.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await ctxA?.close();
+      await ctxB?.close();
+    }
   });
 });

@@ -22,9 +22,9 @@ interface FreeModeSuccessProps {
   isChecker: boolean;
   rounds: FreeRoundRecord[];
   storyTitle?: string;
-  /** "Continue" — triggers dual-ack pattern */
+  /** "Continue" — triggers dual-ack pattern (or unilateral End round in P1725 call mode) */
   onContinue: () => void;
-  /** Whether we're waiting for partner to also click Continue */
+  continueLabel?: string;
   isWaiting?: boolean;
   /** P600: Speaker's re-rated belief after paraphrase */
   freeRerating?: number;
@@ -48,6 +48,7 @@ export function FreeModeSuccess({
   rounds,
   storyTitle,
   onContinue,
+  continueLabel = 'Continue',
   isWaiting = false,
   freeRerating,
   badgePointEarned,
@@ -165,7 +166,7 @@ export function FreeModeSuccess({
           onClick={onContinue}
           disabled={isWaiting}
         >
-          Continue
+          {continueLabel}
         </Button>
         {isWaiting && (
           <div className="flex items-center justify-center gap-2 py-2">

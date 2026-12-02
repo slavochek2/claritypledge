@@ -1,13 +1,12 @@
 /**
  * @file call-listening-game.ts
- * @description P1725: Supabase queries, SECURITY DEFINER RPCs, and chat-channel event bus for
- * the Listening Game inside event calls. Pure types & monotonic mergers live in call-listening-types.ts.
+ * @description P1725 (2026-12-02 redesign): Supabase queries, SECURITY DEFINER RPCs,
+ * and chat-channel event bus for the Listening Game inside event calls.
  */
 import { supabase } from '@/lib/supabase';
 import {
   mapListeningCheckRow,
   mapListeningRoundRow,
-  type CardSide,
   type ListeningCheck,
   type ListeningCheckRow,
   type ListeningRound,
@@ -16,6 +15,8 @@ import {
 } from './call-listening-types';
 
 export * from './call-listening-types';
+export { getListeningDeclineReason, getTopicPreview, listEligibleRoundTopics } from './call-listening-topics';
+
 interface ListeningQueryChain {
   select: (cols: string) => ListeningQueryChain;
   eq: (col: string, val: unknown) => ListeningQueryChain;
@@ -29,17 +30,10 @@ interface ListeningDbClient {
   from: (table: string) => ListeningQueryChain;
   rpc: (fn: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 }
-// Typed narrow boundary for P1725 tables/RPCs before generated supabase.ts includes them.
 const untypedSupabase = supabase as unknown as ListeningDbClient;
 
-/**
- * Fetch all opted-in user IDs for an event (matching server `_lg_is_opted_in`:
- * `COALESCE(event_room_members.opted_in, event_preparations.opted_in, false)`).
- */
 export async function getEventOptedInUserIds(eventId: string): Promise<Set<string>> {
-  const { data, error } = await untypedSupabase.rpc('lg_get_opted_in_users', {
-    p_event_id: eventId,
-  });
+  const { data, error } = await untypedSupabase.rpc('lg_get_opted_in_users', { p_event_id: eventId });
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as { user_id: string }[];
   return new Set(rows.map((r) => r.user_id).filter(Boolean));
@@ -47,7 +41,6 @@ export async function getEventOptedInUserIds(eventId: string): Promise<Set<strin
 
 const isTabHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-/** Sentinel thrown when the tab becomes hidden before/between multi-stage reads so callers defer and re-fetch on visible. */
 export class HiddenTabDeferredError extends Error {
   constructor() {
     super('deferred while tab is hidden');
@@ -59,10 +52,6 @@ export function isHiddenTabDeferredError(err: unknown): boolean {
   return err instanceof HiddenTabDeferredError;
 }
 
-/**
- * Fetch recent rounds for a conversation plus ALL checks belonging to those rounds
- * (scoped by round_id IN (...), visibility-gated between stages per metered-services rule 3).
- */
 export async function getConversationListeningState(conversationId: string): Promise<{
   rounds: ListeningRound[];
   checksByRound: Map<string, ListeningCheck[]>;
@@ -76,7 +65,6 @@ export async function getConversationListeningState(conversationId: string): Pro
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(50);
-
   if (roundsErr) throw new Error(roundsErr.message);
 
   const rounds = ((roundData ?? []) as ListeningRoundRow[]).map(mapListeningRoundRow);
@@ -89,7 +77,6 @@ export async function getConversationListeningState(conversationId: string): Pro
     .select('*')
     .in('round_id', roundIds)
     .order('check_index', { ascending: true });
-
   if (checksErr) throw new Error(checksErr.message);
 
   for (const row of (checkData ?? []) as ListeningCheckRow[]) {
@@ -130,10 +117,6 @@ export async function getListeningRoundByRoot(
   };
 }
 
-/**
- * Batch-fetch listening round summaries for a set of point IDs in a conversation
- * (zero N+1 queries, visibility-gated between stages, revealed rounds only).
- */
 export async function getPointListeningSummaries(
   conversationId: string,
   pointIds: readonly string[],
@@ -186,6 +169,9 @@ export async function getPointListeningSummaries(
       listenerId: round.listenerId,
       checks: revealed,
       lastVerified: revealed[revealed.length - 1] ?? null,
+      speakerSlider: round.speakerSlider,
+      listenerSlider: round.listenerSlider,
+      verified10At: round.verified10At,
     };
     const arr = out[round.pointId] ?? [];
     arr.push(summary);
@@ -197,77 +183,43 @@ export async function getPointListeningSummaries(
 export async function startListeningRound(input: {
   conversationId: string;
   partnerId: string;
-  starterRole?: CardSide;
+  speakerRating: number;
   pointId?: string | null;
-}): Promise<ListeningRound> {
+  storyId?: string | null;
+}): Promise<{ round: ListeningRound; check: ListeningCheck }> {
   const { data, error } = await untypedSupabase.rpc('lg_start_round', {
     p_conversation_id: input.conversationId,
     p_partner_id: input.partnerId,
-    p_starter_role: input.starterRole ?? 'speaker',
+    p_speaker_rating: Math.round(input.speakerRating),
     p_point_id: input.pointId ?? null,
-  });
-  if (error) throw new Error(error.message);
-  return mapListeningRoundRow(data as ListeningRoundRow);
-}
-
-export async function acceptListeningRound(
-  roundId: string,
-): Promise<{ round: ListeningRound; check: ListeningCheck }> {
-  const { data, error } = await untypedSupabase.rpc('lg_accept_round', {
-    p_round_id: roundId,
+    p_story_id: input.storyId ?? null,
   });
   if (error) throw new Error(error.message);
   const payload = data as { round: ListeningRoundRow; check: ListeningCheckRow };
-  return {
-    round: mapListeningRoundRow(payload.round),
-    check: mapListeningCheckRow(payload.check),
-  };
+  return { round: mapListeningRoundRow(payload.round), check: mapListeningCheckRow(payload.check) };
 }
 
-export async function declineListeningRound(
-  roundId: string,
-  reason: string,
-): Promise<ListeningRound> {
-  const { data, error } = await untypedSupabase.rpc('lg_decline_round', {
-    p_round_id: roundId,
-    p_reason: reason,
-  });
+export async function acceptListeningRound(roundId: string): Promise<{ round: ListeningRound; check: ListeningCheck }> {
+  const { data, error } = await untypedSupabase.rpc('lg_accept_round', { p_round_id: roundId });
+  if (error) throw new Error(error.message);
+  const payload = data as { round: ListeningRoundRow; check: ListeningCheckRow };
+  return { round: mapListeningRoundRow(payload.round), check: mapListeningCheckRow(payload.check) };
+}
+
+export async function declineListeningRound(roundId: string, reason: string): Promise<ListeningRound> {
+  const { data, error } = await untypedSupabase.rpc('lg_decline_round', { p_round_id: roundId, p_reason: reason });
   if (error) throw new Error(error.message);
   return mapListeningRoundRow(data as ListeningRoundRow);
 }
 
 export async function cancelListeningRound(roundId: string): Promise<ListeningRound> {
-  const { data, error } = await untypedSupabase.rpc('lg_cancel_round', {
-    p_round_id: roundId,
-  });
-  if (error) throw new Error(error.message);
-  return mapListeningRoundRow(data as ListeningRoundRow);
-}
-
-export async function flipListeningCard(roundId: string): Promise<ListeningRound> {
-  const { data, error } = await untypedSupabase.rpc('lg_flip_card', {
-    p_round_id: roundId,
-  });
-  if (error) throw new Error(error.message);
-  return mapListeningRoundRow(data as ListeningRoundRow);
-}
-
-export async function setListeningPaused(
-  roundId: string,
-  paused: boolean,
-): Promise<ListeningRound> {
-  const { data, error } = await untypedSupabase.rpc('lg_set_paused', {
-    p_round_id: roundId,
-    p_paused: paused,
-  });
+  const { data, error } = await untypedSupabase.rpc('lg_cancel_round', { p_round_id: roundId });
   if (error) throw new Error(error.message);
   return mapListeningRoundRow(data as ListeningRoundRow);
 }
 
 export async function ringListeningBell(roundId: string): Promise<ListeningRound> {
-  const { data, error } = await untypedSupabase.rpc('lg_ring_bell', {
-    p_round_id: roundId,
-  });
+  const { data, error } = await untypedSupabase.rpc('lg_ring_bell', { p_round_id: roundId });
   if (error) throw new Error(error.message);
   return mapListeningRoundRow(data as ListeningRoundRow);
 }
@@ -276,46 +228,40 @@ export async function submitListeningRating(
   roundId: string,
   checkIndex: number,
   rating: number,
-): Promise<ListeningCheck> {
+): Promise<{ round: ListeningRound; check: ListeningCheck }> {
   const { data, error } = await untypedSupabase.rpc('lg_submit_rating', {
     p_round_id: roundId,
     p_check_index: checkIndex,
-    p_rating: rating,
-  });
-  if (error) throw new Error(error.message);
-  return mapListeningCheckRow(data as ListeningCheckRow);
-}
-
-export async function askAgainListeningRound(
-  roundId: string,
-): Promise<{ round: ListeningRound; check: ListeningCheck }> {
-  const { data, error } = await untypedSupabase.rpc('lg_ask_again', {
-    p_round_id: roundId,
+    p_rating: Math.round(rating),
   });
   if (error) throw new Error(error.message);
   const payload = data as { round: ListeningRoundRow; check: ListeningCheckRow };
-  return {
-    round: mapListeningRoundRow(payload.round),
-    check: mapListeningCheckRow(payload.check),
-  };
+  return { round: mapListeningRoundRow(payload.round), check: mapListeningCheckRow(payload.check) };
 }
 
-export async function endListeningRound(
-  roundId: string,
-  reason: 'ended' | 'left' = 'ended',
-): Promise<ListeningRound> {
-  const { data, error } = await untypedSupabase.rpc('lg_end_round', {
+export async function updateListeningSlider(roundId: string, value: number): Promise<ListeningRound> {
+  const { data, error } = await untypedSupabase.rpc('lg_update_slider', {
     p_round_id: roundId,
-    p_reason: reason,
+    p_value: Math.round(value),
   });
   if (error) throw new Error(error.message);
   return mapListeningRoundRow(data as ListeningRoundRow);
 }
 
-/**
- * Best-effort cleanup used by the minimized CallBar's Leave button (Codex #4, Opus #2):
- * if the caller is part of an open listening round in this conversation, end it immediately.
- */
+export async function endListeningRound(
+  roundId: string,
+  reason: 'ended' | 'left' = 'ended',
+  finalSlider?: number | null,
+): Promise<ListeningRound> {
+  const { data, error } = await untypedSupabase.rpc('lg_end_round', {
+    p_round_id: roundId,
+    p_reason: reason,
+    p_final_slider: typeof finalSlider === 'number' ? Math.round(finalSlider) : null,
+  });
+  if (error) throw new Error(error.message);
+  return mapListeningRoundRow(data as ListeningRoundRow);
+}
+
 export async function endMyOpenListeningRound(conversationId: string): Promise<void> {
   try {
     const { data: userData } = await supabase.auth.getUser();
@@ -329,18 +275,16 @@ export async function endMyOpenListeningRound(conversationId: string): Promise<v
       .limit(1)
       .maybeSingle();
     const row = data as { id: string; speaker_id: string; listener_id: string } | null;
-    if (!row) return;
-    if (row.speaker_id === uid || row.listener_id === uid) {
-      await endListeningRound(row.id, 'left');
+    if (row && (row.speaker_id === uid || row.listener_id === uid)) {
+      await endListeningRound(row.id, 'left', null);
     }
   } catch {
-    // Non-blocking fallback; server chat_call_seen sweep trigger also closes the round.
+    // Non-blocking fallback; server chat_call_seen trigger also closes the round.
   }
 }
 
 type RoundListener = (round: ListeningRound) => void;
 type CheckListener = (check: ListeningCheck) => void;
-
 const roundListeners = new Set<RoundListener>();
 const checkListeners = new Set<CheckListener>();
 
