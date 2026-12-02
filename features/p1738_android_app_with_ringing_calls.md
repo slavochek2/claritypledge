@@ -732,7 +732,7 @@ Part A, on a build delivered by Google Play's internal track:
 - [ ] Email sign-in started in Chrome on the same phone, with the app installed, behaves as
       designed in Solution 2.
 - [ ] Google sign-in works inside the app, or is hidden, as the founder decided.
-- [ ] An event email's "Continue as …" link, for a non-admin account, ends signed in inside the app.
+- [ ] An event email's "Continue as …" link, for a non-admin account, ends signed in inside the app. Verified 2026-12-02 on the TWA proof shell with a hand-minted ticket on TEST (no event mail on TEST); still to repeat from a real event email.
 - [ ] Inside the app there is no "Install as app" row, no install nudge, and no membership or
       donation button (D7), and the pricing page goes to the home page (D15). In Chrome on the same phone, and in the home-screen web app, the site
       looks and behaves as before, apart from the browser install offer if the founder changes it
