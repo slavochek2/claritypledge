@@ -412,7 +412,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 | Criterion | TWA | Capacitor |
 |---|---|---|
 | 1. The call survives the lock | not run: needs P1688's call page on main | not run |
-| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes (2026-12-02): same Gmail tap of the Brevo link opened inside the Capacitor app, signed in (TWA link handling switched off for the run, then restored) |
+| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | pending: started in the app it passes (2026-12-02), same Gmail tap of the Brevo link opened inside the Capacitor app, signed in (TWA link handling switched off for the run, then restored); started in Chrome it needs a rerun from signed out |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
 | 5. One ring end to end | passes | passes |
@@ -420,8 +420,11 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 **Criterion 2, started in Chrome (2026-12-02):** sign-in requested in Chrome on the phone, link
 tapped in Gmail, opened in the Capacitor app: the server logged the link verified (200). The
 site's `/auth/verify` uses the email's token hash, not a code saved by the requesting browser, so
-where sign-in started does not matter. For the TWA this case cannot fail: it shares Chrome's
-storage. A second verify 10 s later got `otp_expired` (harmless, the first had signed in).
+where sign-in started does not matter. TWA, same run with links routed to it (Capacitor link
+handling off, then restored), a new link, Chrome and the TWA signed out before: the Gmail tap
+opened the TWA with no address bar, signed in. The Capacitor leg started with the app already
+signed in from the earlier run; the server's 200 shows the link was accepted there, not that a
+signed-out app signed in. A second verify 10 s later got `otp_expired` (harmless, the first had signed in).
 
 **Risk found on the phone:** with many test-site tabs open in Chrome, one tab held the sign-in lock
 and "Send Me a Magic Link" hung on "Sending…" (Web Locks: 1 held, 8 queued). This is the known
@@ -429,8 +432,9 @@ auth-js lock with no timeout, left in place on purpose (`docs/decisions.md`, Off
 The TWA runs inside Chrome and shares that lock, so a stale Chrome tab can freeze sign-in inside
 the app too; the Capacitor app has its own storage and lock. Closing the tabs cleared it.
 
-A criterion not run counts as not passed, so the pick rule cannot be applied yet. Only criterion 1
-or 2 can change the outcome: if the TWA passes both, it wins under rule 1 or 2.
+Criterion 2 passes in both shells for sign-in started in the app; started in Chrome it passes for
+the TWA, and the Capacitor leg still needs a rerun from signed out. Criterion 1 is not run (and Capacitor's sign-up and pledge
+under criterion 3), so the pick rule cannot be applied yet.
 
 **Build inputs, checked 2026-11-27 before any download** (registry and advisory reads only; nothing
 installed):
@@ -785,6 +789,9 @@ Android version, notification and full-screen settings, and Do Not Disturb state
       nothing.
 - [ ] After signing out on the phone, and after a sign-out of all devices from another phone,
       ringing that account does not ring that phone.
+- [ ] After an offline sign-out on the phone and a reconnect, that phone's registration is gone on
+      the server: note the row before going offline, then read it within 5 minutes of reconnecting, still
+      signed out, before any other registration or sweep (not only the phone staying silent).
 - [ ] With the screen locked for 5 minutes, the call behaves as P1711's hidden-tab decision
       defines for a hidden page. Part B already waits on P1711, so that decision exists before this
       runs; if it keeps the call connected, both still hear each other.
@@ -832,8 +839,10 @@ These are not checkboxes, because no merge can tick them. They are recorded so n
 
 ### Part A drafts for the store and the privacy policy (A4, 2026-11-28)
 
-Drafts only. Nothing here is live. The privacy text below is in `src/app/content/privacy.md` on this branch (2026-12-02) and ships with the branch; no store form is
-filled in. The founder approved these drafts on 2026-11-30 (decision D16); the deletion page text is still to come. The listing text itself
+The store forms and the deletion page are drafts, nothing there is live. The privacy text below is NOT in the live policy: it publishes with Part B (see the note below). This
+branch only drops "We use no push service" from the calls paragraph ("A call can only reach you
+while a Clarity page is open." stays true until Part B, which updates it); no store form is
+filled in. The founder approved these drafts on 2026-11-30 (decision D16); the deletion page draft below awaits approval. The listing text itself
 waits on P1711's call wording page, because D13 approves the two together.
 
 **Privacy policy: a row for "Who Processes Your Data"** (founder approved as written, 2026-11-30)
@@ -856,7 +865,15 @@ for Cloud Messaging was not checked; the row says "global" until it is.
 
 Notes for the founder:
 - The 90-day sweep is Part B's (Solution 3, retention), so this sentence is true only once Part B
-  ships. Part A sends nothing, so the paragraph is published with Part B, not before.
+  ships. Part A sends nothing, so the paragraph is published with Part B, not before. Before it
+  publishes: name the legal basis for ringing (review 2026-12-03 suggested adding "including ringing
+  your Android phone" to the contract row), and settle the offline sign-out row (DEFER, Part B),
+  since "signing out removes it" is not true after an offline sign-out until then. Part B checks
+  that the server row is gone after an offline sign-out and reconnect, not only that the phone stays
+  silent. The deletion page's 35-day line follows the policy ("once 35 days have passed since the call ended").
+  Founder decision 2026-12-03: the collection part of the paragraph (token, app version, session,
+  removal, 90 days once the sweep exists) publishes the day the first app version saves a token for
+  a real account, not with ringing. The ringing sentence and the Firebase row follow with Part B.
 - The ring message's fields are P1711's (D6: caller's name, photo, chat); the line lists them so the
   policy does not promise less than is sent.
 - A matching line in "Data Retention": *"Push tokens of the Android app: until you sign out on that
@@ -892,25 +909,25 @@ Checked against the code by the agent: the button labels (`settings-page.tsx:445
 deleting the sign-in row so phone registrations cascade (`DELETE FROM auth.users`, erasure
 migrations; `push_registrations.user_id` CASCADE), the kept and not-reached items
 (`privacy.md:611-627`), the contact and the 30-day answer (`privacy.md:19`, `:646`). Where it is
-served from is not decided yet. The privacy policy's "We use no push service" line is corrected on this branch, with the D16 additions (2026-12-02).
+served from is not decided yet. The privacy policy's "We use no push service" line is dropped on this branch; the D16 additions publish with Part B (2026-12-03).
 
 > # Delete your Clarity Pledge account
 >
-> In the app or on claritypledge.com, open **Settings**, tap **Delete my account** and type your
-> name to confirm. It happens at once and cannot be undone.
+> In the app or on claritypledge.com, open **Settings**, tap **Delete my account**, type your
+> name, and tap **Delete my account** again. It happens at once and cannot be undone.
 >
 > Can't sign in? Email privacy AT claritypledge DOT com from your account's address. We answer
 > within 30 days.
 >
-> **Deleted:** your profile and sign-in, stories, letters, recordings, transcripts, voice profile,
+> **Deleted:** your profile and sign-in, stories, letters, explain-back recordings, transcripts, voice profile,
 > consent records, the words of your messages, and your phones' push tokens.
 >
 > **Kept without your name:** points and events other people use, sessions and direct messages
 > shared with someone (direct messages until they delete their account too), public points, your
 > agent's portrait image, and one record that the deletion happened.
 >
-> **Deleted when you ask by email:** audio files, and our analytics and error-tracking data about
-> you. Call connection records are deleted 35 days after the call.
+> **Deleted when you ask by email:** the stored audio files of recordings, and our analytics and error-tracking data about
+> you. Call connection records are deleted once 35 days have passed since the call ended.
 >
 > Details: [privacy policy](https://claritypledge.com/privacy-policy).
 
