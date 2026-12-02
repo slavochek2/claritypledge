@@ -874,6 +874,61 @@ Other answers the form asks for:
 - **Checked against what the shell sends:** not yet. The Firebase library and the chosen shell's own
   traffic are read on the internal-track build, before the form is submitted (Solution 10).
 
+**Public account-deletion page: draft for founder approval (2026-12-02)**
+
+Checked against the code by the agent: the button labels (`settings-page.tsx:445-514`), the erasure
+deleting the sign-in row so phone registrations cascade (`DELETE FROM auth.users`, erasure
+migrations; `push_registrations.user_id` CASCADE), the kept and not-reached items
+(`privacy.md:611-627`), the contact and the 30-day answer (`privacy.md:19`, `:646`). Where it is
+served from is not decided yet. Note: `privacy.md:343` still says "We use no push service"; the
+D16 paragraph replaces it when Part B ships, before the listing goes live.
+
+> # Delete your Clarity Pledge account
+>
+> You can delete your account and your data yourself, at any time.
+>
+> **Delete your account**
+> 1. Sign in at claritypledge.com, or in the app.
+> 2. Open Settings.
+> 3. In the "Danger zone" box, tap "Delete my account".
+> 4. Read what will be erased and what stays, then type your name exactly as shown.
+> 5. Tap "Delete my account" again to confirm.
+>
+> It happens right away and cannot be undone. You can sign up again later with the same email.
+>
+> **If you can't sign in**
+> Email privacy AT claritypledge DOT com from the address on your account and ask for your account
+> to be deleted. We answer within 30 days.
+>
+> **What is deleted**
+> - Your profile and your sign-in.
+> - Your stories, and the positions and history behind them.
+> - Letters you sent, and your recordings explaining a letter back.
+> - Transcripts of sessions you took part in, and sessions nobody else joined.
+> - Your voice profile, partner agreements, and records of terms and consent.
+> - Your mirror agent chat.
+> - The words and attachments of your chat messages, including copies others forwarded.
+> - Your read markers and blocks.
+> - If you use the Android app, the push tokens of your phones.
+>
+> **What is kept, and why**
+> - Points that someone else took a position on, and events you hosted, stay for the people who use
+>   them. Your name is removed and shown as "Deleted user".
+> - Sessions and agreements you shared with someone stay for that person, without your name and
+>   without your transcript.
+> - Direct messages stay for the other person, without your words. They are deleted once both
+>   people have deleted their accounts.
+> - A public point you created stays, without your name.
+> - Your mirror agent's portrait stays at a public link that does not carry your identifier.
+> - One record with your account identifier and nothing else, so we can show the deletion happened.
+>
+> **Not removed automatically**
+> - Audio files in file storage, and the profiles our analytics and error-tracking providers hold
+>   about you. Email us and we delete them.
+> - Call connection records are cleared by our regular clean-up 35 days after the call ends.
+>
+> Read the full [privacy policy](https://claritypledge.com/privacy-policy).
+
 ## Cost Budget
 
 The services are Supabase (a push step on P1711's ring, a token path, and a table of registered
