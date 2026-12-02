@@ -146,6 +146,16 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
 
       await page.screenshot({ path: `${SHOTS}/${vp.name}-drawer.png` });
 
+      // Phone states before a round: drafting (panel: listener, topic picker, number) and the Listener's incoming card
+      for (const phase of ['cards-down', 'drafting', 'incoming-request', 'verified-10'] as const) {
+        await page.goto(`/tree/_gate/listening-game?phase=${phase}&tiles=4`);
+        await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
+        const sideways = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+        expect(sideways).toBe(false);
+        await page.waitForTimeout(700); // let the card slide-in finish before the picture
+        await page.screenshot({ path: `${SHOTS}/${vp.name}-${phase}.png` });
+      }
+
       // Watcher view: the same journey card, no slider, no round buttons; the bell on their own tile
       await page.goto('/tree/_gate/listening-game?phase=watcher-thread&tiles=6');
       await expect(page.getByTestId('listening-journey-section')).toBeVisible();
