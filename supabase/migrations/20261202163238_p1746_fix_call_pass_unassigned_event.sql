@@ -164,9 +164,9 @@ BEGIN
   IF v_call IS NOT NULL THEN
     SELECT count(*) INTO v_n FROM public._chat_call_people(v_call) pp WHERE pp.user_id <> p_uid;
     -- Fix: the host is read only as the scalar v_host, and only for an event meeting. The P1746 form read the record
-    -- field in one AND chain; preparing that condition resolves the field's type, so for any call that is not an event
-    -- meeting (the record never assigned) joining an existing call raised 55000 'record "v_event" is not assigned yet',
-    -- which call-pass answers as `refused`.
+    -- field in one AND chain; preparing that condition resolves the field's type, so wherever the record was never
+    -- assigned (a dm, a non-event group, an event chat with no event) joining an existing call raised 55000 'record
+    -- "v_event" is not assigned yet', which call-pass answers as `refused`.
     IF v_is_event_meeting THEN
       IF p_uid IS DISTINCT FROM v_host
          AND NOT EXISTS (SELECT 1 FROM public._chat_call_people(v_call) pp WHERE pp.user_id = v_host) THEN

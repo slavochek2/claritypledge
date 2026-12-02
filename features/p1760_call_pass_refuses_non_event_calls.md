@@ -46,11 +46,26 @@ touches the unassigned record. Migration `supabase/migrations/20261202163238_p17
 
 ## Cost Budget
 
-No new metered request. The fix restores the pass path P1711 already budgets (one `call-pass` request and one engine
-room request per person per join, with minutes bounded by the P1711 sweep and the month line); P1746 had turned those
-joins into refusals, which cost a refused request each and a hang-up. Net traffic per call returns to P1711's figure, so
-today's scale and 10x are as in P1711's Cost Budget. Tests (rule 6): the evidence runs below created and deleted 2 test
-users per e2e run and ran 3 integration calls, inside TEST's free quota.
+The migration replaces a function called once per join (per request), so the gate applies. Inputs, read from the
+registry rows' "Where usage is read" and never written here: **joins/month**, **call minutes/month**, **runs/month**.
+Calls on prod are a founder-only release (`chat_call_settings.founder_only`), so the people who can join are the
+allow-list.
+
+| Measure | Per user (one join) | Per hour (one 2-person call, P1711's 60-minute cap) | Per test run |
+|---|---|---|---|
+| Requests | success path 5 (call-pass invocation + auth check + `chat_call_issue_pass` + engine room + name lookup) vs P1746's refusal 3 (invocation + auth + RPC): **+2 per join** | 2 joins x +2 = +4; sweep ticks as P1711 (unchanged by this fix) | integration tests 2, 3, 12: 7 pass requests (1 + 1 + 5); browser smoke + accepts: 2 passes; total 9 |
+| Egress (bytes) | one pass response, under 1 KB: 1 x <1 KB | 2 x <1 KB = <2 KB (media egress is P1711's, restored, below) | 9 x <1 KB = <9 KB |
+| Log lines | refusal logged 2 (invocation + error) vs success 1: **-1 per join** | 2 x -1 = -2 | 9 invocation lines + 3 deliberate refusals in tests 3 and 12 x 1 error line = 12 |
+| Service unit x price | LiveKit participant-minutes restored: 1 person x call minutes; Build plan $0 within 5,000/month, hard cap | 2 people x 60 min = 120 participant-minutes; $0 on Build | browser accepts: 2 people x ~1 min = ~2 participant-minutes; users created and deleted: 2 (browser) + 3 (integration: 2 fixtures + 1 outsider) = 5 |
+
+1. **Fits the plan limit today?** Fits. Supabase Free: (joins/month x 5) against 500,000 edge function invocations;
+   LiveKit Build: (call minutes/month x 2) against 5,000 participant-minutes, which fails closed (new requests fail,
+   no overage). The fix restores the founder-only usage P1711 budgeted; it adds no traffic beyond that.
+2. **Fits at 10x?** Supabase: fits (10 x joins/month x 5 stays far under 500,000 at founder-only scale). LiveKit: P1711's
+   own budget says 10x does not fit Build; this fix does not change that figure.
+3. **Upgrade:** LiveKit Ship, from $50/month (registry), owned by P1750 before calls open beyond the founder. Not
+   needed for this fix. TEST (rule 6): 5 users and 9 passes per run fit TEST's separate free organisation (50,000 MAU,
+   500,000 invocations).
 
 ## Risks / Non-Goals
 
@@ -60,7 +75,9 @@ users per e2e run and ran 3 integration calls, inside TEST's free quota.
   event host-seat boundary (`v_n >= v_cap - 1` while the host is away) has no automated test: reaching it needs ~90
   people with passes. Equivalence with P1746 was checked by diff, case by case (Opus review), not by a run.
 - MITIGATE (release order): P1750 (calls go live, `founder_only` off) must not reach prod before this fix, or every
-  direct call breaks for everyone on prod. P1750 does not redefine `chat_call_issue_pass`.
+  direct call breaks for everyone on prod. P1750 does not redefine `chat_call_issue_pass`. P1750's own pre-deploy
+  checklist should name this as a prerequisite; P1750 is held in another worktree, so the founder is told rather than
+  that spec edited from here.
 - DEFER: call-pass maps every 55000 to `refused`, so an internal PL/pgSQL fault reads as "you cannot join"; that is why
   this outage looked like an access refusal. Filed to the inbox (own error code for the switched-off refusal).
 
@@ -68,7 +85,7 @@ users per e2e run and ran 3 integration calls, inside TEST's free quota.
 
 - [x] A direct call connects: `e2e/p1711-chat-calls.spec.ts` "smoke|accepts" passes on TEST (failed before the fix with two 403s from call-pass). Evidence 2026-12-02: 2 passed, exit 0.
 - [x] The second member joins a running non-event group call and the dm pass after Accept: `e2e/integration/p1711-room-calls.spec.ts` tests 2, 3 and 12 pass (tests 2 and 3 failed before, 12 could not run).
-- [x] Event meetings still reserve the host seat: host and an RSVP'd attendee both receive passes (rolled-back transaction on TEST).
+- [x] Event meeting joins are not refused by the fix: the host and an RSVP'd attendee both receive passes on the same call (rolled-back transaction on TEST). The host-seat boundary itself is not shown by this; see Risks.
 
 ## Done-When
 
