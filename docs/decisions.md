@@ -8,6 +8,18 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-02 [process]: Codex build skills verify review evidence before stamping (P1752)
+
+**Context:** P1157 established native lifecycle verification. The P1752 exercise ran the three build skills in Codex and found that successful command verification and review artifact validation needed explicit, separate steps.
+
+**Decision:** Keep Codex instructions in the shared build skills behind an explicit harness condition. On shared main, carry the task-owned paths and review baseline into both review lanes, and resolve ambiguous overlap before disclosure. Confirm the exact snapshot's recorded reviewer evidence and write its receipt before a normal Codex review stamp.
+
+**Consequences:** The Stop hook and catalog tests are evidence for their own checks. A receipt refusal after scoped content changes requires current review evidence. Reviewer failures stay visible in the tally, and the review roster follows the planner introduced by P1753.
+
+**References:** [P1752](../features/p1752_codex_build_skill_adaptation.md) · [P1753](../features/done/2026-06-10/p1753_tiered_builder_aware_review_roster_and_hard_round_stop.md)
+
+---
+
 ## 2026-12-02 [process]: Tiered builder-aware review planner, freshness-round diet, and hard round-5 snapshot stop (P1753)
 
 **Context:** A 5-day tally scan plus the P1744 48-round runaway incident showed four leaks in the flat review roster: (1) 75% of tallied rounds were freshness rounds re-running every finder including Opus, (2) Step 4b's Codex trigger (`>1 file OR >50 lines OR >30 min`) fired on 100% of first rounds, (3) P1743's round-10 stderr-only `STOP:` warning was accidentally filtered out and had no non-Claude enforcement, and (4) the roster ignored builder provenance and ran a redundant Step 4 Sonnet `code` criteria subagent alongside external prompts that already carry `criteria/code.md`.
