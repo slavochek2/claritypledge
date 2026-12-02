@@ -10,6 +10,7 @@ import { useListeningGame } from '@/app/hooks/use-listening-game';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import type { ScreenModel } from './call-screen-model';
+import { recallCallPanel, rememberCallPanel } from './call-panel-memory';
 
 export function useCallListeningWiring({
   ctx,
@@ -17,7 +18,9 @@ export function useCallListeningWiring({
   isEventCall,
   userId,
   authors,
+  chatOpen,
   setChatOpen,
+  panelKey,
   closeMirror,
 }: {
   ctx: CallContextValue;
@@ -25,10 +28,17 @@ export function useCallListeningWiring({
   isEventCall: boolean;
   userId: string;
   authors?: Record<string, ChatAuthor>;
+  chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
+  /** call-panel-memory key of this call (restores the panel after a minimise). */
+  panelKey: string;
   closeMirror?: () => void;
 }) {
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(() => recallCallPanel(panelKey)?.activeThreadId ?? null);
+  // UAT 3: the panel the person had before the round opened it; the round closing puts it back.
+  const beforeRound = useRef<boolean | null>(recallCallPanel(panelKey)?.beforeRound ?? null);
+  const chatOpenRef = useRef(chatOpen);
+  chatOpenRef.current = chatOpen;
   const [principleOpen, setPrincipleOpen] = useState(false);
   const { tileNotices, showTileNotice } = useTileNotices();
 
@@ -49,9 +59,16 @@ export function useCallListeningWiring({
   }, [setChatOpen]);
 
   const openDraftPanel = useCallback(() => {
+    if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
     setActiveThreadId(null);
     setChatOpen(true);
   }, [setChatOpen]);
+
+  /** The round itself opening its panel (accepted, started): remember what was there first. */
+  const openRoundPanel = useCallback((rootId: string) => {
+    if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
+    openThreadInCall(rootId);
+  }, [openThreadInCall]);
 
   const listening = useListeningGame({
     conversationId: isEventCall ? model.conversationId : null,
@@ -60,7 +77,7 @@ export function useCallListeningWiring({
     userId: userId || null,
     userName: (userId && authorNames[userId]) || 'Participant',
     authorNames,
-    onOpenThread: openThreadInCall,
+    onOpenThread: openRoundPanel,
     onOpenDraftPanel: openDraftPanel,
   });
 
@@ -98,6 +115,10 @@ export function useCallListeningWiring({
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
+  useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId);
+  useEffect(() => {
+    rememberCallPanel(panelKey, { chatOpen, activeThreadId, beforeRound: beforeRound.current });
+  }, [panelKey, chatOpen, activeThreadId, openRoundThreadId, listening.drafting]);
   useSayWhyAfterOwnDecline(listening.rounds, userId, showTileNotice);
 
   return {
@@ -171,4 +192,26 @@ function useReturnToChatWhenRoundCloses(
     prev.current = openRoundThreadId;
     if (closed && !openRoundThreadId && activeThreadId === closed) setActiveThreadId(null);
   }, [openRoundThreadId, activeThreadId, setActiveThreadId]);
+}
+
+/**
+ * UAT 3: when the round (or the Speaker's draft) is over, the side panel goes back to what the person had before the
+ * round opened it: closed if it was closed, chat if it was open. A panel the round never opened is left alone.
+ */
+export function useRestorePanelAfterRound(
+  inRound: boolean,
+  beforeRound: { current: boolean | null },
+  setChatOpen: (open: boolean) => void,
+  setActiveThreadId: (id: string | null) => void,
+) {
+  const prev = useRef(inRound);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = inRound;
+    if (!was || inRound || beforeRound.current === null) return;
+    const restore = beforeRound.current;
+    beforeRound.current = null;
+    setActiveThreadId(null);
+    setChatOpen(restore);
+  }, [inRound, beforeRound, setChatOpen, setActiveThreadId]);
 }

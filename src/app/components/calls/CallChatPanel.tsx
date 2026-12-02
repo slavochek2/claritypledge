@@ -126,13 +126,19 @@ function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror:
   }, [aside, mirror]);
 }
 
+/** The draft panel shows once the Speaker has picked a listener (UAT 3: never while they are still choosing). */
+function isDraftShown(isEventCall: boolean, mirror: CallMirror | null, activeThreadId: string | null, listening?: ListeningGameState): boolean {
+  if (!isEventCall || mirror || activeThreadId || !listening?.drafting) return false;
+  return Boolean(listening.draftPartnerId) && !listening.openRound;
+}
+
 function resolvePanelViewFlags(
   isEventCall: boolean,
   mirror: CallMirror | null,
   activeThreadId: string | null,
   listening?: ListeningGameState,
 ) {
-  const showingDraft = Boolean(isEventCall && !mirror && !activeThreadId && listening?.drafting && !listening.openRound);
+  const showingDraft = isDraftShown(isEventCall, mirror, activeThreadId, listening);
   const showingRoundThread = Boolean(!mirror && activeThreadId);
   const openRound = listening?.openRound ?? null;
   const openRootId = openRound?.threadRootId ?? null;

@@ -133,12 +133,16 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
     expect(buildTileListeningProps(makeTile('u1', 'Elif'), makeGame(), 'u2', {}, false, extras)?.onReviewPrinciple).toBeNull();
   });
 
-  it('renders as an icon on the idle tile, on a raised card, and on the compact pinned tile', () => {
+  // Changed (UAT 3): one labelled button in the same place for everyone: blue "Review principle" before opting in,
+  // a quiet outlined "Principle ✓" after (it was an icon on a card, a separate button on an idle tile).
+  it('renders as one labelled button on the idle tile, on a raised card, and on the compact pinned tile', () => {
     const idle = buildTileListeningProps(self, makeGame(), 'u2', {}, false, extras)!;
     const view = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={idle} />);
     expect(screen.getByTestId('tile-pull-up-cue')).toBeInTheDocument();
-    expect(screen.queryByTestId('tile-review-principle')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('tile-review-principle-icon'));
+    expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
+    expect(screen.getByTestId('tile-review-principle')).toHaveAttribute('data-opted-in', 'true');
+    expect(screen.getByTestId('tile-review-principle')).toHaveTextContent(LISTENING_GAME_UI.principleDone);
+    fireEvent.click(screen.getByTestId('tile-review-principle'));
     expect(onReviewPrinciple).toHaveBeenCalledTimes(1);
     view.unmount();
 
@@ -147,15 +151,15 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
     for (const compact of [false, true]) {
       const props = buildTileListeningProps(self, game, 'u2', {}, compact, extras)!;
       const v = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
-      expect(screen.getByTestId('tile-review-principle-icon')).toBeInTheDocument();
-      // The compact tile's name stops short of the icon in the same corner row.
-      if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-3.25rem)]');
+      expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
+      // The compact tile's name stops short of the button in the same corner row.
+      if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-7.5rem)]');
       v.unmount();
     }
-    // Without the icon the compact name keeps its full width.
+    // Without the button the compact name keeps its full width.
     const noIcon = buildTileListeningProps(self, game, 'u2', {}, true, { participantIds: ['u1', 'u2'] })!;
     const plain = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={noIcon} />);
-    expect(screen.queryByTestId('tile-review-principle-icon')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-review-principle')).not.toBeInTheDocument();
     expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-0.5rem)]');
     plain.unmount();
     // A Speaker waiting on their own request still has it.

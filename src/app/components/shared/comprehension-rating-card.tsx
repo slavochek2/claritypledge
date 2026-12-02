@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { RatingButtons } from '@/app/components/partners/shared';
+import { SliderTrack } from '@/app/components/partners/slider-track';
 
 export interface ComprehensionRatingCardProps {
   question?: string;
@@ -54,11 +55,18 @@ export interface ComprehensionRatingCardProps {
    * scale and outlines the numbers, instead of a disabled button that says nothing (P955).
    */
   emptySubmitHint?: string;
+  /**
+   * P1725 UAT 3 (founder): `slider` answers with the same 0-10 slider as the live round, on every width, instead of 11
+   * buttons. Untouched, the thumb is hollow at the middle and no number is picked (Submit then asks for one).
+   */
+  scale?: 'buttons' | 'slider';
+  /** Accessible name of the slider (`scale="slider"`); default the question. */
+  sliderLabel?: string;
 }
 
 
 /** The 0-10 scale with its end labels; with `emptyHint`, the scale is ringed and the hint says why Submit did nothing. */
-function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRating, onSelect, disabled, wrap }: {
+function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRating, onSelect, disabled, wrap, slider }: {
   lowLabel: string;
   highLabel: string;
   emptyHint: string | null;
@@ -67,6 +75,8 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
   onSelect: (rating: number) => void;
   disabled: boolean;
   wrap: boolean;
+  /** Set: a 0-10 slider with this accessible name instead of the buttons. */
+  slider: string | null;
 }) {
   return (
     <>
@@ -75,7 +85,21 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
         <span className="text-right">{highLabel}</span>
       </div>
       <div className={`flex w-full justify-center rounded-lg ${emptyHint ? 'ring-2 ring-blue-500 ring-offset-2' : ''}`} data-testid={marked ? 'rating-scale' : undefined}>
-        <RatingButtons selectedValue={selectedRating} onSelect={onSelect} disabled={disabled} wrap={wrap} />
+        {slider !== null ? (
+          <div className="w-full max-w-sm px-1 pt-1">
+            <SliderTrack
+              value={selectedRating ?? 5}
+              onChange={onSelect}
+              readonly={disabled}
+              muted={selectedRating === null}
+              showValue={selectedRating !== null}
+              expandedHitArea
+              ariaLabel={slider}
+            />
+          </div>
+        ) : (
+          <RatingButtons selectedValue={selectedRating} onSelect={onSelect} disabled={disabled} wrap={wrap} />
+        )}
       </div>
       {emptyHint && (
         <p role="alert" data-testid="rating-empty-hint" className="text-xs font-medium text-blue-700">{emptyHint}</p>
@@ -111,7 +135,13 @@ function RatingCardSecondary({ onSkip, skipLabel, onBack }: { onSkip?: () => voi
   );
 }
 
-export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint }: ComprehensionRatingCardProps) {
+/** The slider's accessible name, or null for the 0-10 buttons. */
+function sliderNameFor(scale: 'buttons' | 'slider' | undefined, sliderLabel?: string, question?: string): string | null {
+  if (scale !== 'slider') return null;
+  return sliderLabel ?? question ?? 'Rating';
+}
+
+export function ComprehensionRatingCard({ question, onSelect, className = '', onSkip, skipLabel = 'Speak freely', onBack, disabled = false, submitLabel = 'Submit', ctaClassName, questionClassName, onSelectionChange, initialValue = null, lowLabel = 'Not at all', highLabel = 'Complete cognitive understanding', wrapScale = false, hideSubmitUntilSelected = false, emptySubmitHint, scale, sliderLabel }: ComprehensionRatingCardProps) {
   const [selectedRating, setSelectedRating] = useState<number | null>(initialValue);
   const [showEmptyHint, setShowEmptyHint] = useState(false);
 
@@ -147,6 +177,7 @@ export function ComprehensionRatingCard({ question, onSelect, className = '', on
           onSelect={handleSelect}
           disabled={disabled}
           wrap={wrapScale}
+          slider={sliderNameFor(scale, sliderLabel, question)}
         />
         {(!hideSubmitUntilSelected || selectedRating !== null) && (
           <Button

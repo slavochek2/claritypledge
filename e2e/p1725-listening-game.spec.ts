@@ -84,7 +84,12 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     await expect(page.getByTestId('listening-journey-section')).toHaveCount(1);
     await expect(page.getByTestId('listening-live-sliders')).toBeVisible();
     await expect(page.getByRole('slider')).toHaveCount(1);
-    await expect(page.getByTestId('listening-end-round-button')).toHaveCount(0);
+    // UAT 3: ending is a visible control under your slider, and it asks first.
+    await expect(page.getByTestId('listening-end-round-button')).toBeVisible();
+    await page.getByTestId('listening-end-round-button').click();
+    await expect(page.getByTestId('listening-end-confirm')).toBeVisible();
+    await page.getByTestId('listening-end-confirm-no').click();
+    await expect(page.getByTestId('listening-end-confirm')).toHaveCount(0);
     const activeOverflow = await page.getByTestId('call-stage-viewport').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
     expect(activeOverflow).toBe(false);
     await page.screenshot({ path: `${SHOTS}/desktop-1280-active-round.png` });
@@ -283,7 +288,10 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       await expect(pageB.getByTestId('listening-end-round-button')).toHaveCount(0);
       await expect(pageA.getByTestId('listening-answered-hidden')).toBeVisible({ timeout: 15_000 });
 
-      await pageB.getByRole('button', { name: 'Rate 4', exact: true }).click();
+      // UAT 3: the 0-10 answer is a slider (unset at the middle): one step left is 4.
+      await expect(pageB.getByRole('button', { name: 'Rate 4', exact: true })).toHaveCount(0);
+      await pageB.getByTestId('listening-listener-rating-card').getByRole('slider').focus();
+      await pageB.keyboard.press('ArrowLeft');
       await pageB.getByRole('button', { name: 'Submit' }).click();
       await expect(pageA.getByTestId('listening-journey-section')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-journey-section')).toBeVisible({ timeout: 15_000 });
@@ -312,6 +320,9 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       await expect(pageB.getByTestId('listening-verified-10')).toBeVisible();
       await expect(pageA.getByTestId('listening-verified-10')).toBeVisible({ timeout: 15_000 });
       await pageB.getByRole('button', { name: 'End round' }).click();
+      // UAT 3: ending asks first; the round ends only on the confirmation.
+      await expect(pageB.getByTestId('listening-end-confirm')).toBeVisible();
+      await pageB.getByTestId('listening-end-confirm-yes').click();
       await expect(pageA.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
     } finally {

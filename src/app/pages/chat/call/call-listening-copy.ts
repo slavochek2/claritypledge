@@ -15,9 +15,11 @@ export const LISTENING_GAME_UI = {
   listenerQuestion: (speakerName: string, hasPoint = false) =>
     hasPoint
       ? `How well do you believe you understand ${who(speakerName)}'s reasoning on this point?` // [copy]
-      : `How well do you think you understand ${who(speakerName)}?`,
+      : `How well do you believe you understand the experience or reasoning that led ${who(speakerName)} to their position?`, // founder UAT 3
   answeredHidden: 'Answered · hidden',
   endRound: 'End round',
+  endRoundConfirm: 'End this round for both of you?', // UAT 3 confirmation [copy]
+  keepGoing: 'Keep going', // [copy]
   endShort: 'End', // [copy]
   modeName: 'listening round',
 
@@ -27,6 +29,7 @@ export const LISTENING_GAME_UI = {
   ringLabel: (name: string) => `Ring bell from ${who(name)}`, // [copy]
   ringingNotice: 'Bell rung', // [copy]
   reviewPrinciple: 'Review principle', // [copy]
+  principleDone: 'Principle ✓', // founder UAT 3: the same button, quiet, once opted in
   backToCall: 'Back to call', // [copy]
   openTranscriptRoom: 'Open room', // [copy]
   transcribing: 'Transcribing', // [copy]

@@ -191,6 +191,9 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     commitSliderValue: noop,
     endRound: noop,
     endOnLeave: noop,
+    endAskedFor: null,
+    askEndRound: () => {},
+    dismissEndAsk: () => {},
     optInFromCall: vi.fn().mockResolvedValue(true),
     setOptInChoice: vi.fn().mockResolvedValue(true),
     refresh: noop,
@@ -291,7 +294,8 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
         }}
       />,
     );
-    expect(screen.getByTestId('tile-card-incoming')).toHaveTextContent('Elif');
+    // Changed (UAT 3): no "{name} asks you to listen" label; the pulsing card and Not now under it say it.
+    expect(screen.getByTestId('tile-card-incoming')).not.toHaveTextContent('Elif');
     expect(screen.queryByRole('button', { name: /^accept$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^decline$/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-accept-round'));
@@ -396,7 +400,11 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     expect(screen.queryByText(/Event room/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/started a listening round/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rate 7' }));
+    // Changed (UAT 3): the 0-10 answer is a slider, as at the round's live step (starts unset at the middle).
+    const scale = screen.getByRole('slider');
+    fireEvent.keyDown(scale, { key: 'ArrowRight' });
+    fireEvent.keyDown(scale, { key: 'ArrowRight' });
+    expect(screen.queryByRole('button', { name: 'Rate 7' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.submitRating }));
     expect(submitRating).toHaveBeenCalledWith('r1', 7);
   });
@@ -431,7 +439,14 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     expect(screen.queryByTestId('listening-journey-section')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
     expect(screen.queryByTestId('listening-live-sliders')).not.toBeInTheDocument();
+    // Changed (UAT 3): ending asks first; Keep going keeps the round, End round in the question ends it.
     fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.endRound }));
+    expect(endRound).not.toHaveBeenCalled();
+    expect(screen.getByTestId('listening-end-confirm')).toHaveTextContent(LISTENING_GAME_UI.endRoundConfirm);
+    fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
+    expect(screen.queryByTestId('listening-end-confirm')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.endRound }));
+    fireEvent.click(screen.getByTestId('listening-end-confirm-yes'));
     expect(endRound).toHaveBeenCalledWith('r1');
     fireEvent.click(screen.getByTestId('listening-adjust'));
     expect(screen.queryByTestId('listening-verified-10')).not.toBeInTheDocument();
@@ -441,10 +456,12 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     expect(screen.getAllByRole('slider')).toHaveLength(1);
   });
 
-  it('pair view below 10/10: only your own slider, the live row carries the partner\'s value, no End in the panel', () => {
+  // Changed (UAT 3): the Listener who has answered may end, from a visible control under their slider, after confirming.
+  it('pair view below 10/10: only your own slider, the live row carries the partner\'s value, a visible End that asks first', () => {
+    const endRound = vi.fn().mockResolvedValue(undefined);
     const round = makeRound({ status: 'active', speakerSlider: 7, listenerSlider: 6 });
     const check1 = makeCheck({ speakerRating: 8, listenerRating: 4, verifiedUnderstanding: 4, ratingGap: 4, revealedAt: '2026-12-02T10:01:00Z' });
-    const game = makeGame({ openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [check1]]]) });
+    const game = makeGame({ openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [check1]]]), endRound });
     render(
       <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
         <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u2" authors={AUTHORS} onBackToChat={vi.fn()} />
@@ -454,8 +471,11 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
     expect(live[0]).toMatch(/6$/);
     expect(live[1]).toMatch(/7$/);
-    expect(screen.queryByRole('button', { name: LISTENING_GAME_UI.endRound })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('listening-end-round-button')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('listening-end-round-button')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('listening-end-round-button'));
+    expect(endRound).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('listening-end-confirm-yes'));
+    expect(endRound).toHaveBeenCalledWith('r1');
   });
 
   // Changed (UAT round 2): watchers see the same journey card (live row from the server), no slider, no round buttons.

@@ -2,7 +2,7 @@
  * @file CallScreen.tsx
  * @description P1711 D24 + P1725 (2026-12-02 redesign): full-window call overlay.
  */
-import { Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
@@ -33,6 +33,7 @@ import { CallChatPanel } from './CallChatPanel';
 import { CallTranscribePill } from './CallTranscribePill';
 import { EventRoomPrincipleOverlay } from './EventRoomPrincipleOverlay';
 import { useCallListeningWiring } from './use-call-listening-wiring';
+import { callPanelKey, recallCallPanel } from './call-panel-memory';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 
@@ -309,6 +310,21 @@ function isInCallMode(mode: ScreenModel['mode']): boolean {
   return mode === 'connecting' || mode === 'direct' || mode === 'group';
 }
 
+/** UAT 3: minimising unmounts the screen; returning restores the side panel the person had, for this call. */
+function useRecalledChatOpen(ctx: CallContextValue, conversationId: string) {
+  const panelKey = callPanelKey(conversationId, ctx.running.get(conversationId)?.startedAt);
+  const [chatOpen, setChatOpen] = useState(() => recallCallPanel(panelKey)?.chatOpen ?? false);
+  const openPanel = useCallback(() => setChatOpen(true), []);
+  return { panelKey, chatOpen, setChatOpen, openPanel };
+}
+
+/** Close the side panel and its round, and give focus back to the Chat control. */
+function closeSidePanel(root: RefObject<HTMLDivElement | null>, setChatOpen: (open: boolean) => void, setActiveThreadId: (id: string | null) => void) {
+  setChatOpen(false);
+  setActiveThreadId(null);
+  root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
+}
+
 function Screen({ ctx, model, userId, authors, goToChat }: {
   ctx: CallContextValue;
   model: ScreenModel;
@@ -318,12 +334,11 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
 }) {
   useNoPageScroll();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
-  const [chatOpen, setChatOpen] = useState(false);
+  const { panelKey, chatOpen, setChatOpen, openPanel } = useRecalledChatOpen(ctx, model.conversationId);
   const { barVisible } = useRoomCapture();
   const offline = useOfflineStripShown();
   useLayoutEffect(() => claimRoomBar(), []);
   const minimise = useCallback(() => ctx.setScreenOpen(false), [ctx]);
-  const openPanel = useCallback(() => setChatOpen(true), []);
   const inCall = isInCallMode(model.mode);
   const isEventCall = Boolean(inCall && model.chat?.kind === 'event' && model.chat.event?.id);
   const mirror = useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepInCallOnMobile: isEventCall });
@@ -332,7 +347,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
   useFocusTrap(root, returnTo);
   const tr = useCallTranscribe(ctx, model, inCall);
   const callCount = useCallCount(ctx.call.status);
-  const game = useCallListeningWiring({ ctx, model, isEventCall, userId, authors, setChatOpen, closeMirror: mirror?.close });
+  const game = useCallListeningWiring({ ctx, model, isEventCall, userId, authors, chatOpen, setChatOpen, panelKey, closeMirror: mirror?.close });
   useEscapeMinimises(minimise, mirror, chatOpen, game.principleOpen);
 
   const panel = inCall && chatOpen && isDesktop;
@@ -342,11 +357,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     conversationId: model.conversationId, minimise, goToChat,
     setActiveThreadId: game.setActiveThreadId, setChatOpen,
   });
-  const closePanel = () => {
-    setChatOpen(false);
-    game.setActiveThreadId(null);
-    root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
-  };
+  const closePanel = () => closeSidePanel(root, setChatOpen, game.setActiveThreadId);
   const handleEnd = useBoundedCallLeave(ctx, model.conversationId, game.listening);
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const panelProps = {

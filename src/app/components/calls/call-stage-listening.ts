@@ -49,7 +49,8 @@ function buildSlideDownAction(
     active && isSelf && (active.speakerId === userId || (active.listenerId === userId && (openRevealed || listening.isHost))),
   );
   if (canActiveSlideDown && active) {
-    return { canSlideDown: true, onSlideDown: () => void listening.endRound(active.id) };
+    // UAT 3: ending asks first; the round's panel opens on the confirmation.
+    return { canSlideDown: true, onSlideDown: () => listening.askEndRound(active.id) };
   }
   return { canSlideDown: false };
 }
@@ -152,6 +153,7 @@ export function buildTileListeningProps(
     isRinging: Boolean(listening.activeRound && listening.ringingUserId === tile.identity),
     ringAction: buildRingAction(listening, tile.identity, isSelf, extras?.participantIds.length ?? 0),
     ...buildRoomTileExtras(tile.identity, isSelf, !hasCard || principleBesideCard(listening, userId), extras),
+    roundOpen: Boolean(listening.openRound),
     compactPinned,
   };
 }

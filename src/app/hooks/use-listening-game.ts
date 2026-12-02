@@ -45,6 +45,11 @@ export interface ListeningGameState {
   queueSliderValue: (roundId: string, value: number) => void;
   commitSliderValue: (roundId: string, value: number) => Promise<void>;
   endRound: (roundId: string) => Promise<void>;
+  /** UAT 3: the round whose end awaits confirmation in its panel (the strap was pulled down), or null. */
+  endAskedFor: string | null;
+  /** Ask to end: opens the round's panel on the confirmation. */
+  askEndRound: (roundId: string) => void;
+  dismissEndAsk: () => void;
   endOnLeave: () => Promise<void>;
   optInFromCall: (comprehensionRating?: number | null) => Promise<boolean>;
   setOptInChoice: (optedIn: boolean) => Promise<boolean>;
@@ -95,10 +100,16 @@ function useListeningDraft(selfOptedIn: boolean, hasOpenRound: boolean, onOpenDr
         setDraftStoryId(opts.storyId);
         if (opts.storyId) setDraftPointId(null);
       }
-      onOpenRef.current?.();
+      // UAT 3: no panel while the Speaker chooses a listener on the stage; it opens once one is picked.
+      if (opts?.partnerId) onOpenRef.current?.();
     },
     [selfOptedIn, hasOpenRound],
   );
+
+  const selectDraftPartner = useCallback((partnerId: string | null) => {
+    setDraftPartnerId(partnerId);
+    if (partnerId) onOpenRef.current?.();
+  }, []);
 
   const selectDraftTopic = useCallback((pointId: string | null, storyId: string | null) => {
     setDraftPointId(pointId);
@@ -107,8 +118,24 @@ function useListeningDraft(selfOptedIn: boolean, hasOpenRound: boolean, onOpenDr
 
   return {
     drafting, draftPartnerId, draftPointId, draftStoryId,
-    clearDraft, openDraft, setDraftPartnerId, selectDraftTopic,
+    clearDraft, openDraft, selectDraftPartner, selectDraftTopic,
   };
+}
+
+/** UAT 3: pulling the strap down asks; the round's panel shows the confirmation. Cleared once the round is no longer active. */
+function useEndAsk(rounds: readonly ListeningRound[], onOpenThread?: (rootId: string) => void) {
+  const [endAskedFor, setEndAskedFor] = useState<string | null>(null);
+  const onOpenRef = useRef(onOpenThread);
+  onOpenRef.current = onOpenThread;
+  const askEndRound = useCallback((roundId: string) => {
+    setEndAskedFor(roundId);
+    const root = rounds.find((r) => r.id === roundId)?.threadRootId;
+    if (root) onOpenRef.current?.(root);
+  }, [rounds]);
+  const dismissEndAsk = useCallback(() => setEndAskedFor(null), []);
+  const stillActive = rounds.some((r) => r.id === endAskedFor && r.status === 'active');
+  useEffect(() => { if (endAskedFor && !stillActive) setEndAskedFor(null); }, [endAskedFor, stillActive]);
+  return { endAskedFor, askEndRound, dismissEndAsk };
 }
 
 export function useListeningGame(input: UseListeningGameInput): ListeningGameState {
@@ -135,13 +162,14 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     draft, setRounds, setChecksByRound, setDeclineFormOpen, ...refs, triggerRingFeedback, loadState,
   });
   const startFromPoint = useCallback((pointId: string) => draft.openDraft({ pointId, storyId: null }), [draft]);
+  const endAsk = useEndAsk(rounds, onOpenThread);
   const openDeclineForm = useCallback(() => setDeclineFormOpen(true), []);
   const closeDeclineForm = useCallback(() => setDeclineFormOpen(false), []);
 
   return {
     enabled, eventId, ...roster, ...draft, openRound, activeRound, rounds, checksByRound,
     declineFormOpen, ringingUserId, cancelDraft: draft.clearDraft,
-    selectDraftPartner: draft.setDraftPartnerId, startFromPoint, openDeclineForm, closeDeclineForm,
-    refresh: loadState, ...actions,
+    selectDraftPartner: draft.selectDraftPartner, startFromPoint, openDeclineForm, closeDeclineForm,
+    refresh: loadState, ...actions, ...endAsk,
   };
 }

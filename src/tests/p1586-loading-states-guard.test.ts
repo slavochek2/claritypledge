@@ -97,6 +97,10 @@ const EXCLUDED_DEMOS: Record<string, string> = {
 /** Each entry is a deliberate exception; the reason is part of the contract. */
 const ALLOWLIST: Record<string, { counts: Partial<Record<Kind, number>>; why: string }> = {
   // --- Status indicators: a live dot, a waiting-for-partner line, a typing indicator. Not a page or section wait. ---
+  'src/app/components/calls/call-tile.tsx': {
+    counts: { 'animate-pulse': 1 },
+    why: 'Status indicator: the Listener\'s card pulses while a listening request waits for them (motion-safe only; P1725).',
+  },
   'src/app/components/letters/explain-back-capture.tsx': {
     counts: { 'animate-pulse': 1 },
     why: 'Status indicator: the red recording dot while the explain-back is being captured.',

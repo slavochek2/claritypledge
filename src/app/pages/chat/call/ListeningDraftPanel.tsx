@@ -1,10 +1,10 @@
 /**
  * @file ListeningDraftPanel.tsx
  * @description P1725 (UAT round 2): the Speaker's local draft, in the order of the round:
- * 1) tap the listener's tile (the panel names who is chosen; a list appears only when tiles may be
- *    off screen), 2) an optional point or story through a picker button, 3) the sealed 0-10 and
- *    Submit (always enabled: pressing it with no number asks for one). X cancels the draft, the
- *    same as pulling the strap down.
+ * 1) tap the listener's tile (the panel opens only once one is chosen, UAT 3; a list appears only
+ *    when tiles may be off screen), 2) an optional point or story through a picker button, shown
+ *    once a listener is picked, 3) the sealed 0-10 slider and Submit at the bottom (always enabled:
+ *    pressing it with no number asks for one). X cancels the draft, the same as pulling the strap down.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
@@ -129,29 +129,33 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
         <div inert={pickerOpen}>
           <ListenerSection partners={partners} selected={selectedPartner} game={game} someOffPage={tiles.length > TILES_ON_ONE_PAGE} />
         </div>
-        <ListeningTopicPicker
-          topics={topics}
-          loading={loading}
-          selected={selectedTopic}
-          onSelect={(t) => game.selectDraftTopic(t?.kind === 'point' ? t.id : null, t?.kind === 'story' ? t.id : null)}
-          onOpenChange={setPickerOpen}
-        />
+        {/* UAT 3: the point or story is offered only once a listener is picked. */}
         {selectedPartner && (
-          <div data-testid="listening-draft-rating" inert={pickerOpen}>
-            <ComprehensionRatingCard
-              key={selectedPartner.id}
-              question={LISTENING_GAME_UI.speakerQuestion(selectedPartner.name, Boolean(game.draftPointId))}
-              onSelect={(rating) => void game.submitDraftStart(rating)}
-              disabled={game.busyAction === 'start'}
-              submitLabel={game.busyAction === 'start' ? 'Sending…' : LISTENING_GAME_UI.submitRating}
-              emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
-              wrapScale
-              className="border p-3 shadow-sm sm:p-3.5"
-              questionClassName="text-sm font-semibold leading-snug text-foreground text-left"
-            />
-          </div>
+          <ListeningTopicPicker
+            topics={topics}
+            loading={loading}
+            selected={selectedTopic}
+            onSelect={(t) => game.selectDraftTopic(t?.kind === 'point' ? t.id : null, t?.kind === 'story' ? t.id : null)}
+            onOpenChange={setPickerOpen}
+          />
         )}
       </div>
+      {/* UAT 3: the panel's actions sit at the bottom (score, Submit), never at the top. */}
+      {selectedPartner && (
+        <div data-testid="listening-draft-rating" inert={pickerOpen} className="shrink-0 border-t bg-slate-50/80 px-3 py-3">
+          <ComprehensionRatingCard
+            key={selectedPartner.id}
+            question={LISTENING_GAME_UI.speakerQuestion(selectedPartner.name, Boolean(game.draftPointId))}
+            onSelect={(rating) => void game.submitDraftStart(rating)}
+            disabled={game.busyAction === 'start'}
+            submitLabel={game.busyAction === 'start' ? 'Sending…' : LISTENING_GAME_UI.submitRating}
+            emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
+            scale="slider"
+            className="border p-3 shadow-sm sm:p-3.5"
+            questionClassName="text-sm font-semibold leading-snug text-foreground text-left"
+          />
+        </div>
+      )}
     </div>
   );
 }

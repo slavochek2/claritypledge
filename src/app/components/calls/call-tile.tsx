@@ -12,13 +12,14 @@
  * - Observers (3+ people, active round) get a small bell on their own tile.
  */
 import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } from 'react';
-import { Bell, Check, ChevronUp, FileText } from 'lucide-react';
+import { Bell, Check, ChevronUp } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { CardSide } from '@/app/data/call-listening-game';
 import { CardStrapBar, getRoleCardSide, RoleCard, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { TilePrinciple } from './call-tile-principle';
 
 const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white';
 
@@ -52,6 +53,8 @@ export interface CallTileListeningProps {
   onReviewPrinciple?: (() => void) | null;
   /** Short transient line on this tile ("Say why out loud", "No one else has opted in yet"). */
   notice?: string | null;
+  /** A round is open in the room: the Speaking badge hides (UAT 3), the cards carry the room. */
+  roundOpen?: boolean;
   compactPinned?: boolean;
 }
 
@@ -151,7 +154,7 @@ function OwnIdleCard({ onSlideUp }: { onSlideUp?: () => void }) {
       aria-label={LISTENING_GAME_UI.cardIdleLabel}
       title={LISTENING_GAME_UI.slideStrapUp}
       {...pull}
-      className="group flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 transition-transform hover:-translate-y-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
+      className="group flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 transition-transform motion-safe:animate-in motion-safe:slide-in-from-top-6 motion-safe:fade-in motion-safe:duration-200 hover:-translate-y-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
     >
       <span
         data-testid="tile-pull-up-cue"
@@ -169,41 +172,35 @@ function OwnIdleCard({ onSlideUp }: { onSlideUp?: () => void }) {
 function TileCardIncoming({ incoming }: { incoming: NonNullable<CallTileListeningProps['incomingRequest']> }) {
   const pull = usePullUp(!incoming.busy, incoming.onPullUp);
   return (
-    <div data-testid="tile-card-incoming" className="flex flex-col items-end gap-1">
-      {/* A small tile has no room for the ask; "Pull up" and "Not now" still say it. */}
-      <span className="hidden max-w-[11rem] rounded-lg bg-black/80 px-2 py-1 text-right text-[11px] font-semibold leading-tight text-white shadow [@container_(min-height:180px)]:block">
-        {LISTENING_GAME_UI.incomingAsk(incoming.speakerName)}
-      </span>
-      {/* "Not now" sits beside the middle of the card on a small tile, clear of the name label (bottom-left) and the Speaking badge (top-right). */}
-      <div className="flex items-center gap-1.5 [@container_(min-height:180px)]:items-end">
-        <button
-          type="button"
-          data-testid="tile-not-now"
-          disabled={incoming.busy}
-          onClick={(e) => {
-            e.stopPropagation();
-            incoming.onNotNow();
-          }}
-          className="min-h-9 rounded-md px-1.5 text-[11px] font-medium text-white/85 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
-        >
-          {LISTENING_GAME_UI.notNow}
-        </button>
-        <button
-          type="button"
-          data-testid="tile-accept-round"
-          aria-label={LISTENING_GAME_UI.pullUpToListen}
-          title={LISTENING_GAME_UI.pullUpToListen}
-          disabled={incoming.busy}
-          {...pull}
-          className="flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none disabled:opacity-60"
-        >
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
-            <ChevronUp className="h-3.5 w-3.5 animate-bounce" aria-hidden="true" />
-            <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUp}</span>
-          </span>
-          <MiniCard size="own" highlight />
-        </button>
-      </div>
+    <div data-testid="tile-card-incoming" className="flex flex-col items-center gap-0.5">
+      {/* UAT 3: no "{name} asks you to listen" label; the pulsing card and a small Not now under it say it. */}
+      <button
+        type="button"
+        data-testid="tile-accept-round"
+        aria-label={LISTENING_GAME_UI.pullUpToListen}
+        title={LISTENING_GAME_UI.pullUpToListen}
+        disabled={incoming.busy}
+        {...pull}
+        className="flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none disabled:opacity-60"
+      >
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+          <ChevronUp className="h-3.5 w-3.5 animate-bounce" aria-hidden="true" />
+          <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUp}</span>
+        </span>
+        <span className="motion-safe:animate-pulse"><MiniCard size="own" highlight /></span>
+      </button>
+      <button
+        type="button"
+        data-testid="tile-not-now"
+        disabled={incoming.busy}
+        onClick={(e) => {
+          e.stopPropagation();
+          incoming.onNotNow();
+        }}
+        className="min-h-9 rounded-md px-1.5 text-[11px] font-medium text-white/85 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+      >
+        {LISTENING_GAME_UI.notNow}
+      </button>
     </div>
   );
 }
@@ -227,48 +224,6 @@ function TileRingButton({ action }: { action: NonNullable<CallTileListeningProps
   );
 }
 
-function TileReviewPrinciple({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      data-testid="tile-review-principle"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-blue-600 px-3 text-xs font-semibold text-white shadow-md hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-    >
-      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-      {LISTENING_GAME_UI.reviewPrinciple}
-    </button>
-  );
-}
-
-/**
- * Opted in: the principle as a small icon in your tile's bottom-left corner, above your name (review it, or opt out,
- * during the call, a round included). Same place in every card state, clear of the card on the right.
- */
-function TilePrincipleIcon({ onClick, className }: { onClick: () => void; className: string }) {
-  return (
-    <button
-      type="button"
-      data-testid="tile-review-principle-icon"
-      aria-label={LISTENING_GAME_UI.reviewPrinciple}
-      title={LISTENING_GAME_UI.reviewPrinciple}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={cn(
-        'z-20 flex h-10 w-10 items-center justify-center rounded-full border border-blue-400 bg-neutral-900/80 text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-        className,
-      )}
-    >
-      <FileText className="h-4 w-4" aria-hidden="true" />
-    </button>
-  );
-}
-
 function TileCardActive({
   side,
   canSlideDown,
@@ -282,7 +237,7 @@ function TileCardActive({
     <div className="pointer-events-none absolute inset-y-2 right-2 z-10 flex max-w-[38%] flex-col items-end justify-center gap-1">
       <div
         data-testid="tile-role-card-view"
-        className="pointer-events-auto relative h-full max-h-[15rem] aspect-[54/85] max-w-full animate-in fade-in slide-in-from-bottom-10 duration-500"
+        className="pointer-events-auto relative h-full max-h-[15rem] aspect-[54/85] max-w-full motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-50 motion-safe:slide-in-from-bottom-10 motion-safe:duration-200"
       >
         <RoleCard
           side={side}
@@ -299,7 +254,6 @@ function TileCardActive({
 function CompactPinnedTile({
   tile,
   videoRef,
-  speakingLabel,
   mutedLabel,
   speakingRing,
   listening,
@@ -307,7 +261,6 @@ function CompactPinnedTile({
 }: {
   tile: CallTile;
   videoRef: RefObject<HTMLVideoElement | null>;
-  speakingLabel: string;
   mutedLabel: string;
   speakingRing: string;
   listening: CallTileListeningProps;
@@ -338,16 +291,15 @@ function CompactPinnedTile({
             <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="md" />
           )}
         </div>
-        {/* With the principle icon in the bottom-right corner, the name stops short of it (40px icon + gap). */}
+        {/* With the principle button in the bottom-right corner, the name stops short of it. */}
         <span
           data-testid="compact-tile-name"
-          className={cn('absolute bottom-1 left-1 truncate', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-3.25rem)]' : 'max-w-[calc(100%-0.5rem)]')}
+          className={cn('absolute bottom-1 left-1 truncate', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-7.5rem)]' : 'max-w-[calc(100%-0.5rem)]')}
         >
           {tile.name}
         </span>
-        {tile.isSpeaking && <span className={`absolute right-1 top-1 ${TILE_TEXT}`}>{speakingLabel}</span>}
         {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-1 top-1 ${TILE_TEXT}`}>{mutedLabel}</span>}
-        {listening.onReviewPrinciple && <TilePrincipleIcon onClick={listening.onReviewPrinciple} className="absolute bottom-1 right-1" />}
+        {listening.onReviewPrinciple && <TilePrinciple optedIn={listening.hasCard} onClick={listening.onReviewPrinciple} className="absolute bottom-1 right-1" />}
       </div>
       <div className="flex w-[44%] max-w-[9.5rem] shrink-0 items-center">
         <RoleCard
@@ -373,7 +325,7 @@ function TileBottomRight({ children }: { children: ReactNode }) {
 }
 
 function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
-  const { hasCard, isSelf, incomingRequest, canSlideUp, onSlideUp, ringAction, onReviewPrinciple } = listening;
+  const { hasCard, isSelf, incomingRequest, canSlideUp, onSlideUp, ringAction } = listening;
   let main: ReactNode = null;
   if (hasCard && incomingRequest) main = <TileCardIncoming incoming={incomingRequest} />;
   else if (hasCard && isSelf && canSlideUp) main = <OwnIdleCard onSlideUp={onSlideUp} />;
@@ -384,7 +336,7 @@ function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
         <MiniCard size="other" />
       </div>
     );
-  } else if (onReviewPrinciple) main = <TileReviewPrinciple onClick={onReviewPrinciple} />;
+  }
   if (!main && !ringAction) return null;
   return (
     <TileBottomRight>
@@ -406,8 +358,8 @@ function TileListeningOverlays({
     <div className="absolute inset-0 [container-type:size]">
       {listening.isRinging && <TileRingBadge />}
       {listening.notice && <TileNotice text={listening.notice} />}
-      {listening.hasCard && listening.onReviewPrinciple && (
-        <TilePrincipleIcon onClick={listening.onReviewPrinciple} className="absolute bottom-9 left-2" />
+      {listening.onReviewPrinciple && (
+        <TilePrinciple optedIn={listening.hasCard} onClick={listening.onReviewPrinciple} className="absolute bottom-9 left-2" />
       )}
       {!(listening.hasCard && sideSpec) && <TileIdleArea listening={listening} />}
       {listening.hasCard && sideSpec && (
@@ -417,8 +369,8 @@ function TileListeningOverlays({
         <span
           data-testid="tile-select-partner-badge"
           className={cn(
-            'pointer-events-none absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow',
-            listening.isSelectedPartner ? 'bg-blue-600 ring-2 ring-white' : 'bg-blue-600/90',
+            'pointer-events-none absolute left-1/2 top-1/2 z-20 inline-flex min-h-10 -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-4 text-sm font-semibold text-white shadow-lg',
+            listening.isSelectedPartner && 'ring-2 ring-white',
           )}
         >
           {listening.isSelectedPartner && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -441,11 +393,13 @@ function TileMediaAndStatus({
   videoRef,
   speakingLabel,
   mutedLabel,
+  roundOpen,
 }: {
   tile: CallTile;
   videoRef: RefObject<HTMLVideoElement | null>;
   speakingLabel: string;
   mutedLabel: string;
+  roundOpen: boolean;
 }) {
   return (
     <>
@@ -455,8 +409,11 @@ function TileMediaAndStatus({
       ) : (
         <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="lg" />
       )}
-      <span className={`absolute bottom-2 left-2 max-w-[calc(100%-5rem)] truncate ${TILE_TEXT}`}>{tile.name}</span>
-      {tile.isSpeaking && <span className={`absolute right-2 top-2 ${TILE_TEXT}`}>{speakingLabel}</span>}
+      {/* UAT 3: Speaking sits on the left beside the name, clear of the card, and hides while a round is open. */}
+      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-5rem)] items-center gap-1">
+        <span className={`truncate ${TILE_TEXT}`}>{tile.name}</span>
+        {tile.isSpeaking && !roundOpen && <span data-testid="call-tile-speaking" className={`shrink-0 ${TILE_TEXT}`}>{speakingLabel}</span>}
+      </span>
       {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-2 top-2 ${TILE_TEXT}`}>{mutedLabel}</span>}
     </>
   );
@@ -500,7 +457,6 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
       <CompactPinnedTile
         tile={tile}
         videoRef={ref}
-        speakingLabel={speakingLabel}
         mutedLabel={mutedLabel}
         speakingRing={speakingRing}
         listening={listening}
@@ -517,7 +473,7 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
   const dataAttrs = buildTileDataAttrs(tile, listening);
   const body = (
     <>
-      <TileMediaAndStatus tile={tile} videoRef={ref} speakingLabel={speakingLabel} mutedLabel={mutedLabel} />
+      <TileMediaAndStatus tile={tile} videoRef={ref} speakingLabel={speakingLabel} mutedLabel={mutedLabel} roundOpen={Boolean(listening?.roundOpen)} />
       {listening && <TileListeningOverlays listening={listening} sideSpec={sideSpec} />}
     </>
   );

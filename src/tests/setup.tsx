@@ -3,11 +3,13 @@ import { afterEach, vi } from 'vitest';
 import { clearListReturnCache } from '@/lib/list-return-cache';
 import { __savedPositionsForTest } from '@/lib/scroll-positions';
 import { __returnStateForTest } from '@/lib/return-state';
+import { clearCallPanelMemory } from '@/app/components/calls/call-panel-memory';
 
 // P1364: the Back caches are module state by design (a module Map, per the spec). A
 // MemoryRouter's first render is a POP — the navigation the list cache serves — so without a
 // reset one test's rows would be served to the next test's page. Isolation, not behaviour.
 afterEach(() => {
+  clearCallPanelMemory(); // P1725: the call screen's side panel is kept per call across a minimise
   clearListReturnCache();
   __savedPositionsForTest().clear();
   __returnStateForTest().clear();

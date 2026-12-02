@@ -141,7 +141,7 @@ export function ActivePreRevealSection({ round, viewerId, busy, nameOf, onSubmit
           disabled={busy !== null}
           submitLabel={LISTENING_GAME_UI.submitRating}
           emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
-          wrapScale
+          scale="slider"
           className="border p-4 shadow-sm"
           questionClassName="text-sm font-semibold leading-snug text-foreground text-left"
         />
@@ -250,7 +250,24 @@ function Celebration({ partnerName, isSpeaker, check1, belief, confidence, onEnd
   );
 }
 
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd, topic }: {
+/** Your own slider (below 10/10, or while adjusting) and the End round control under it. */
+function PairControls({ showSlider, question, value, onChange, onCommit, end }: {
+  showSlider: boolean;
+  question: string;
+  value: number;
+  onChange: (v: number) => void;
+  onCommit: (v: number) => void;
+  end: ReactNode;
+}) {
+  return (
+    <>
+      {showSlider && <OwnSlider question={question} value={value} onChange={onChange} onCommit={onCommit} />}
+      {end}
+    </>
+  );
+}
+
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd, topic, endControl }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
@@ -261,6 +278,8 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   onEnd: () => void;
   /** The round's point or story, shown under the journey as in /live. */
   topic?: ReactNode;
+  /** UAT 3: the visible End round control (and its confirmation) under your slider; `hideIdle` while 10/10 shows. */
+  endControl?: (hideIdle: boolean) => ReactNode;
 }) {
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
@@ -293,12 +312,14 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
       {celebrating && (
         <Celebration partnerName={partnerName} isSpeaker={isSpeaker} check1={check1} belief={belief} confidence={confidence} onEnd={onEnd} onAdjust={() => setAdjusting(true)} />
       )}
-      {isLivePair && (!bothTen || adjusting) && (
-        <OwnSlider
+      {isLivePair && (
+        <PairControls
+          showSlider={!bothTen || adjusting}
           question={LISTENING_GAME_UI.yourSliderLabel(isSpeaker, getFirstName(partnerName))}
           value={localSlider}
           onChange={(v) => { setLocalSlider(v); onQueueSlider(v); }}
           onCommit={onCommitSlider}
+          end={endControl?.(celebrating)}
         />
       )}
     </div>

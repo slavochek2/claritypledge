@@ -50,9 +50,9 @@ function maybeAutoOpenThread(
   onOpenThread: ((rootId: string) => void) | undefined,
 ): void {
   if (!incoming.threadRootId || !onOpenThread) return;
-  const incomingInvite = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.partnerId === userId;
+  // UAT 3: a request to listen opens no panel (the pulsing card and Not now say it); the round opens it once accepted.
   const becameActive = incoming.status === 'active' && prevStatus !== 'active' && isInRoundPair(incoming, userId);
-  if (incomingInvite || becameActive) onOpenThread(incoming.threadRootId);
+  if (becameActive) onOpenThread(incoming.threadRootId);
 }
 
 function notifyTerminalTransition(
