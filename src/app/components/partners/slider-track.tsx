@@ -227,6 +227,11 @@ export function SliderTrack({
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingValue = useRef<number | null>(null);
 
+  // The page-wide listeners of a drag in progress. A drag can outlive this slider: the listening round swaps it for
+  // its 10/10 view mid-drag (P1725 UAT 3), and a listener left behind would read no track and write a stale value.
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDrag.current?.(), []);
+
   // Flush pending debounced value on unmount
   useEffect(() => {
     return () => {
@@ -239,12 +244,12 @@ export function SliderTrack({
     };
   }, [onDebouncedChange]);
 
-  const computeValue = useCallback((clientX: number): number => {
-    if (!trackRef.current) return value;
+  const computeValue = useCallback((clientX: number): number | null => {
+    if (!trackRef.current) return null;
     const rect = trackRef.current.getBoundingClientRect();
     const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     return Math.round(fraction * 10);
-  }, [value]);
+  }, []);
 
   const emitChange = useCallback((newValue: number) => {
     onChange(newValue);
@@ -264,16 +269,19 @@ export function SliderTrack({
     if (readonly) return;
     e.preventDefault();
     const newVal = computeValue(e.clientX);
-    emitChange(newVal);
+    if (newVal !== null) emitChange(newVal);
 
+    endDrag.current?.();
     const onMove = (ev: PointerEvent) => {
       const v = computeValue(ev.clientX);
-      emitChange(v);
+      if (v !== null) emitChange(v);
     };
     const onUp = () => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
+      if (endDrag.current === onUp) endDrag.current = null;
     };
+    endDrag.current = onUp;
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
   }, [readonly, computeValue, emitChange]);

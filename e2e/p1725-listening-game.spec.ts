@@ -295,9 +295,22 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       await spClient2.auth.signInWithPassword({ email: speaker.email, password: TEST_PASSWORD });
       const { error: s1 } = await spClient2.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
       if (s1) throw s1;
-      const { error: s2 } = await liClient.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
-      if (s2) throw s2;
+      // UAT round 3: the second person reaches 10 by dragging their own slider (the real gesture), and it holds.
+      await expect(pageB.getByTestId('journey-live-row').first()).toBeVisible({ timeout: 15_000 });
+      const track = pageB.getByRole('slider');
+      const box = (await track.boundingBox())!;
+      await pageB.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+      await pageB.mouse.down();
+      for (let i = 1; i <= 12; i += 1) await pageB.mouse.move(box.x + box.width * (0.5 + i * 0.05), box.y + box.height / 2);
+      await pageB.mouse.up();
       await expect(pageB.getByTestId('listening-verified-10')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(async () => {
+        const { data } = await supabaseAdmin.from('call_listening_rounds').select('listener_slider').eq('id', roundId).single();
+        return (data as { listener_slider: number | null } | null)?.listener_slider;
+      }, { timeout: 15_000 }).toBe(10);
+      await pageB.waitForTimeout(2_000);
+      await expect(pageB.getByTestId('listening-verified-10')).toBeVisible();
+      await expect(pageA.getByTestId('listening-verified-10')).toBeVisible({ timeout: 15_000 });
       await pageB.getByRole('button', { name: 'End round' }).click();
       await expect(pageA.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
