@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 372
 workstream: infrastructure
 created_date: '2026-12-01'
 tags: [finish, review, reviewers, receipt, multi-harness]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: gemini
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 14509ed2eddb77c16df0173157fd2794b8aa38b22ab8231b498f2286dd034d96
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-02
 ---
 
 # P1753: Tiered, builder-aware review roster, freshness-round diet, and hard round-5 snapshot stop
@@ -180,10 +180,10 @@ Revert the commit(s). Verified against `_amend_refusal` (`scripts/review_receipt
 
 ## Related
 
-- [P1505](done/2026-06-10/p1505_end_of_build_review_standard.md) — end-of-build review standard and Stop-hook gate
-- [P1630](done/2026-06-10/p1630_glm_extra_reviewer_in_finish_and_receipt_floor.md) — GLM extra reviewer, fail-closed disclosure skips, and Gemini/Codex receipt floor
-- [P1634](done/2026-06-10/p1634_default_build_and_review_roster.md) — default spec review, never-wait quota ruling, no quota-threshold swapping
-- [P1734](done/2026-06-10/p1734_reviewer_yield_ledger.md) — per-round reviewer yield tally and monthly report
-- [P1735](p1735_first_review_round_not_one_vendor.md) — single-vendor first-round visibility (open)
-- [P1743](done/2026-06-10/p1743_fix_round_reviews_send_only_what_changed.md) — 7-day round counter and STOP warning (`INBOX-429` deferred delta prompts)
+- [P1505](p1505_end_of_build_review_standard.md) — end-of-build review standard and Stop-hook gate
+- [P1630](p1630_glm_extra_reviewer_in_finish_and_receipt_floor.md) — GLM extra reviewer, fail-closed disclosure skips, and Gemini/Codex receipt floor
+- [P1634](p1634_default_build_and_review_roster.md) — default spec review, never-wait quota ruling, no quota-threshold swapping
+- [P1734](p1734_reviewer_yield_ledger.md) — per-round reviewer yield tally and monthly report
+- [P1735](../../p1735_first_review_round_not_one_vendor.md) — single-vendor first-round visibility (open)
+- [P1743](p1743_fix_round_reviews_send_only_what_changed.md) — 7-day round counter and STOP warning (`INBOX-429` deferred delta prompts)
 - `P1752` (`features/p1752_codex_build_skill_adaptation.md`) — Codex execution adaptation for build skills (open, uncommitted on main at filing time; shares skill files; Slice 4 sequences after P1752)
