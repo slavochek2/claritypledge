@@ -1,12 +1,12 @@
 ---
-status: week
+status: qa
 type: task
 rank: 371
 created_date: '2026-12-01'
 tags: [codex, skills, review]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 ---
 
 # Run the build skills from Codex
@@ -47,9 +47,17 @@ spend or quota are unverified.
 
 ## Acceptance Criteria
 
-- [ ] The live catalog check reports zero drift.
-- [ ] The scoped review tally reports each reviewer's outcome and the receipt covers the reviewed snapshot when the evidence floor is met.
-- [ ] The Codex exercise reports the result and limits of each of the three skills.
+- [x] The live catalog check reports zero drift.
+- [x] The scoped review tally reports each reviewer's outcome and the receipt covers the reviewed snapshot when the evidence floor is met.
+- [x] The Codex exercise reports the result and limits of each of the three skills.
+
+## Exercise Evidence
+
+- `create-spec` filed this task and applied its low-blast-radius review skip.
+- `dev` stopped at the shared-main guard with unrelated work present. An isolated checkout passed the staged pre-commit checks. The adaptation is committed locally as `5948a197c`.
+- `finish` reviewed the six adaptation files. Round 13 recorded Gemini with no findings, Codex unavailable after a usage-limit error, and GLM skipped for that freshness round. P1753 subsequently changed those files, so a receipt for the older snapshot was refused.
+- A fresh review exercised the integration with P1753. Gemini and GLM both returned results for snapshot `031c3b43813ad9e6`. Local triage found no remaining defect in that snapshot, and the receipt command recorded all six files with two valid evidence outputs before the review stamp was appended.
+- The live generator verified 118 skills with zero drift when the adaptation was generated. A subsequent check of the committed catalog also reported zero drift. Later working-tree drift was confined to the separate `day-cp` edit.
 
 ## Related
 

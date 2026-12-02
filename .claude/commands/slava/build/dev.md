@@ -232,6 +232,11 @@ Skip if no spec exists (inline description mode like `/dev refactor the auth mod
    - **Config/infra change:** paste command output confirming the change took effect
    - "It should work because [reasoning]" is NOT evidence. Run it and paste the result.
 9. **Commit** — Only if ALL tests pass AND verification evidence is produced
+
+   Before Step 9.5, resolve `CHANGED_FILES` using `finish` Step 1. On shared
+   main, use the task-owned paths and pre-task base so other tasks do not
+   enter the prompt. Carry the same scope into the criteria review, review
+   plan, snapshot and receipt.
 9.5. **Review** — Run `/finish` Step 4b directly in this main session (do **not** spawn a hollow `/finish code` Sonnet subagent when external reviewers run — `review_receipt.py plan` sets `code_criteria_subagent: "skip"`; only non-code criteria types `migrations`, `skills`, `rules`, `docs`, `specs` spawn Step 4 subagents on mixed changesets). Capture `REVIEWED_SHA=$(git rev-parse HEAD)` and `REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)` independently before calling `snapshot` (keep both printed values literally, P1662), plan the roster via `python3 scripts/review_receipt.py plan --kind finish --json -- <CHANGED_FILES>`, and require `snapshot` exit `0` with a non-empty path before launching any reviewer. Run the planned external reviewers, triage, and tally the round (`--builder` and `--tier` from `plan`) before any fix (Step 4b, Tally; P1734). If fixes change files, re-plan with `--round freshness --after <prev> --high-finders <csv>`, re-snapshot, re-review once, and tally with `--after` (Step 4b, Freshness). On `snapshot` exit `3` (`STOP:` at round 5 or `n >= continued_to`), launch no reviewers and do **not** run `tally --abandoned` (nothing was written); ask the founder the Round STOP question before any findings question, and pause until answered (Step 4b step 0, P1743/P1753). Present verified HIGH/MEDIUM findings to user. Ask: "Fix issues before closing? (all HIGH / select / skip)". Apply approved fixes and commit them.
 
 9.5a. **Write review stamp** — after a Round STOP answer of "ship as is" or "stop", follow `/finish` Step 6's Round STOP line instead (ship as is: resolve any earlier untallied snapshot, waive, write the waived stamp using the independently captured `REVIEWED_SHA`, no `write` receipt; stop: no stamp, no receipt, no status change, and this skill ends with the stop named in the Handoff line). After "continue", or no Round STOP, after the approval gate in 9.5 completes (whether user chose all HIGH / select / skip), append one JSON line to the shared `.finish-reviewed` stamp at `<git-common-dir>/.finish-reviewed` (resolves to the main repo from any worktree, mirroring `.privacy-reviewed`, P950/P1002):
@@ -246,8 +251,8 @@ Skip if no spec exists (inline description mode like `/dev refactor the auth mod
    # review step printed (P1662) — never re-read here: HEAD and the tree may have moved since.
    SHA="<REVIEWED_SHA printed at the review snapshot>"     # before fixes (P1505)
    CLEAN="<true|false printed at the review snapshot>"     # tree state the reviewers read (P1662)
-   echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":$FOUND,\"issues_fixed\":$FIXED}" >> "$GIT_COMMON_DIR/.finish-reviewed"
-   python3 scripts/review_receipt.py write --snapshot <latest snapshot path> --evidence <ask-model output files>   # /finish Step 6b; clears the P1505 Stop-hook gate; refuses while the round is untallied (P1734)
+   python3 scripts/review_receipt.py write --snapshot <latest snapshot path> --evidence <ask-model output files> &&
+     echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":$FOUND,\"issues_fixed\":$FIXED}" >> "$GIT_COMMON_DIR/.finish-reviewed"
    ```
 
    **P1203 — the stamp must name the spec it reviewed.** On a feature branch the `branch` field

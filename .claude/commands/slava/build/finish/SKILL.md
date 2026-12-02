@@ -63,8 +63,8 @@ inspect the record for the exact snapshot with
 require `status: reviewed` and confirm the evidence is recorded in that tally.
 An empty or missing record blocks closeout even if the command exits zero.
 Write the receipt successfully before appending a normal stamp, including
-when `dev` runs Step 9.5a. The Round STOP waiver requires the abandoned
-tally and the founder's explicit decision. Preserve Round STOP and founder approval
+when `dev` runs Step 9.5a. For a Round STOP waiver, follow Step 4b's
+exit-3 procedure and require the founder's explicit decision. Preserve founder approval
 for fixes or waivers. Apply approved fixes with `apply_patch` and run
 command checks through `.codex/hooks/run-verified.sh`. Ask in chat and wait if no
 question tool is available. The repo's Codex lifecycle Stop hook checks
