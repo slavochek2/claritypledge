@@ -119,7 +119,10 @@ function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null
     );
   }, [key, visible, pointId, viewerId, ownerId]);
   const current = read?.key === key ? read : null;
-  return { point: current?.point ?? null, owner: current?.owner ?? null, failed: current?.failed ?? false };
+  // A failure counts only once this key's own read has settled: coming back to a point that failed shows the
+  // loading placeholder while it reads again, rather than nothing.
+  const settled = readKey.current === key;
+  return { point: current?.point ?? null, owner: current?.owner ?? null, failed: settled && (current?.failed ?? false) };
 }
 
 export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackText }: {

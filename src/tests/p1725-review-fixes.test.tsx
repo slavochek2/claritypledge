@@ -314,19 +314,26 @@ describe('P1725 review fixes — the round point card', () => {
     const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
     expect(await screen.findByTestId('feed-point-card')).toHaveTextContent('pt1 read 1');
     rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledWith('pt2'));
     rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
     await waitFor(() => expect(screen.getByTestId('feed-point-card')).toHaveTextContent('pt1 read 2'));
   });
 
   it('a point whose read failed reads again when you come back to it', async () => {
-    let fail = true;
     pointsMock.getPoint.mockImplementation((id: string) =>
-      id === 'pt2' ? new Promise(() => undefined) : fail ? Promise.reject(new Error('offline')) : Promise.resolve({ statement: 'recovered' }));
+      id === 'pt2' ? new Promise(() => undefined) : Promise.reject(new Error('offline')));
     const { rerender } = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
     await waitFor(() => expect(screen.queryByTestId('listening-round-point-loading')).not.toBeInTheDocument());
-    fail = false;
     rerender(<ListeningRoundPointCard pointId="pt2" viewerId="u3" ownerId={null} fallbackText={null} />);
+    await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledWith('pt2'));
+    let releaseRetry: ((p: unknown) => void) | null = null;
+    pointsMock.getPoint.mockImplementation((id: string) =>
+      id === 'pt2' ? new Promise(() => undefined) : new Promise((r) => { releaseRetry = r; }));
     rerender(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId={null} fallbackText={null} />);
+    // While it reads again it holds its place, rather than showing nothing.
+    expect(screen.getByTestId('listening-round-point-loading')).toBeInTheDocument();
+    await waitFor(() => expect(releaseRetry).not.toBeNull());
+    await act(async () => { releaseRetry!({ statement: 'recovered' }); });
     expect(await screen.findByText('recovered')).toBeInTheDocument();
   });
 
