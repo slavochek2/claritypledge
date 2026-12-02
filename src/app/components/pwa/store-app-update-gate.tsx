@@ -23,7 +23,7 @@ export function StoreAppUpdateGate() {
         Update the app
       </h1>
       <p className="max-w-sm text-base text-gray-700">
-        This version no longer works.
+        This version is no longer supported.
       </p>
       <Button asChild size="lg" className="min-h-10">
         <a href={storeListingUrl()}>Update in Google Play</a>
