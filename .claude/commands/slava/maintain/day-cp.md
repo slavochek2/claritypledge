@@ -1842,6 +1842,26 @@ changes) is a finding with no options:
 Use `problem` instead of `ok` in the check exactly when this step recorded an unreadable-hold or
 `archive:` finding; a backup wait or an on-hold archive is not a problem. If `holds` printed `HOLDS none`, the detail says so.
 
+**4a-remote. Remote devbox holds (P1756, read-only):** if `DEVBOX_HOLDS_SSH_TARGET` is configured,
+probe `cp-devbox` holds via the dedicated forced-command read-only SSH key wrapped in the portable
+10s deadline helper (`scripts/devbox/probe-remote-holds.sh`). Remote holds **never** enter the local
+P1723 release/re-ask loop and **never** use bare `hold:<slot>` keys:
+```bash
+./scripts/devbox/probe-remote-holds.sh 2>&1 || true
+```
+- If status is `unreachable` or `unconfigured`, note `devbox: unreachable/stopped` (or skip silently
+  when unconfigured) without failing `cp.holds`.
+- For each validated `REMOTE_HOLD` line (`due=yes`, `liveness=idle`, `spec != qa`), record a
+  **read-only** finding with **no options** under the host-qualified fault key `hold:devbox:<slot>`
+  (founder runs `hold-release` or `hold-reask` explicitly on `cp-devbox`):
+  ```bash
+  "$DAY_STEP" finding --check cp.holds --severity low --store private --fault-key hold:devbox:<slot> \
+    --title "A parked workspace on cp-devbox is waiting for a decision" <<'BODY'
+  host devbox, slot <slot>, branch <branch>, held <age_days> days, owner <owner>.
+  Read-only remote finding (P1756): inspect and run git-ops.sh hold-reask or hold-release on cp-devbox.
+  BODY
+  ```
+
 **4b. Tidy pass:** removes only worktrees and branches `git-ops tidy` can prove finished, and logs each
 removal for recovery. It never touches a live, held or unproven item. A non-zero exit is a failed step:
 report it. Copy each `ASK` line it prints into the report as a one-line question; ASK items are never
