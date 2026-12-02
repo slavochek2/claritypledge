@@ -1,4 +1,3 @@
-import { StrictMode } from 'react';
 /**
  * @file p1725-review-fixes.test.tsx
  * @description P1725 UAT round 2, fixes from the end-of-build review (Gemini + Codex):
@@ -12,6 +11,7 @@ import { StrictMode } from 'react';
  * - the draft lists partner chips when someone may be on another stage page; the sheet makes the draft inert;
  *   empty Submit asks for a number; a waiting Speaker can cancel before the reveal
  */
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, renderHook, act } from '@testing-library/react';
 import { CallTileView } from '@/app/components/calls/call-tile';

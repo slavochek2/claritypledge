@@ -60,7 +60,9 @@ function whenVisible(signal: AbortSignal): Promise<void> {
 /**
  * Makes one request only from a visible tab and only while the read is live. The check and the call run in the
  * same synchronous step: an `await` between them would let the tab hide, or the card unmount (StrictMode's
- * simulated unmount included), after the check and before the request.
+ * simulated unmount included), after the check and before the request. The await before the check is just as
+ * load-bearing: it lets a synchronous effect cleanup (StrictMode's mount, cleanup, remount) abort the first read
+ * before it requests anything, so never short-cut it with a check-and-call ahead of the loop.
  */
 async function gated<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
   for (;;) {
@@ -77,14 +79,15 @@ async function gated<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T>
  * card closed, or another point) makes none at all. Only a missing point fails the card; the rest degrade.
  */
 async function readRoundPoint(pointId: string, viewerId: string, ownerId: string | null, signal: AbortSignal) {
-  const base = await gated(signal, () => pointsService.getPoint(pointId)).catch(() => null);
-  if (!base || signal.aborted) return { point: null, owner: null };
-  const positionCounts = await gated(signal, () => pointsService.getPositionCounts(pointId)).catch(() => ZERO_COUNTS);
-  const mine = await gated(signal, () => pointsService.getMyPosition(pointId, viewerId)).catch(() => null);
+  // Each fallback sits inside its request, so a service error degrades while an abandoned read rejects at once.
+  const base = await gated(signal, () => pointsService.getPoint(pointId).catch(() => null));
+  if (!base) return { point: null, owner: null };
+  const positionCounts = await gated(signal, () => pointsService.getPositionCounts(pointId).catch(() => ZERO_COUNTS));
+  const mine = await gated(signal, () => pointsService.getMyPosition(pointId, viewerId).catch(() => null));
   const totalPositions = Object.values(positionCounts).reduce((sum, n) => sum + n, 0);
   const point: PointWithUserPosition = { ...base, positionCounts, totalPositions, userPosition: mine ?? undefined };
   if (!ownerId) return { point, owner: null };
-  const rows = await gated(signal, () => pointsService.getPositionsForPoint(pointId)).catch(() => []);
+  const rows = await gated(signal, () => pointsService.getPositionsForPoint(pointId).catch(() => []));
   const row = rows.find((r) => r.userId === ownerId);
   const owner: FeedPointCardOwner | null = row
     ? { id: ownerId, name: row.userName, avatarUrl: row.userAvatarUrl, avatarColor: row.userAvatarColor, hasPledged: row.userHasPledged, position: row.position, isAgent: false }
