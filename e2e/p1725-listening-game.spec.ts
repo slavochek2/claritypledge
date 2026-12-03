@@ -151,6 +151,17 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
       });
       expect(cardClipped).toBe(false);
 
+      // Review round 28 (Codex): End round and the slider are on screen and on top (not under the bottom bar or cut by
+      // the drawer): the point at the centre of each is the control itself.
+      for (const id of ['listening-end-round-button', 'listening-own-slider-row']) {
+        const onTop = await page.getByTestId(id).evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return b.bottom <= window.innerHeight && Boolean(hit && el.contains(hit));
+        });
+        expect(onTop, `${id} visible and not covered at ${vp.name}`).toBe(true);
+      }
+
       await page.screenshot({ path: `${SHOTS}/${vp.name}-drawer.png` });
 
       // Phone states before a round: drafting (panel: listener, topic picker, number) and the Listener's incoming card
@@ -160,6 +171,17 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
         const sideways = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
         expect(sideways).toBe(false);
         await page.waitForTimeout(700); // let the card slide-in finish before the picture
+        // Review round 28 (Codex): each select chip stays inside its tile (the tile's overflow-hidden would hide a clip).
+        const chipOutside = await page.evaluate(() =>
+          [...document.querySelectorAll('[data-testid="tile-select-partner-badge"]')].some((chip) => {
+            const tile = chip.closest('[data-testid="call-tile"]');
+            if (!tile) return true;
+            const c = chip.getBoundingClientRect();
+            const t = tile.getBoundingClientRect();
+            return c.left < t.left - 1 || c.right > t.right + 1 || c.top < t.top - 1 || c.bottom > t.bottom + 1;
+          }),
+        );
+        expect(chipOutside).toBe(false);
         await page.screenshot({ path: `${SHOTS}/${vp.name}-${phase}.png` });
       }
 

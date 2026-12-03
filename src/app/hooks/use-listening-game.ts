@@ -177,10 +177,17 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
   };
 }
 
-/** Whether the rounds have been read for this room. Review round 27 (Gemini): per room only; a switch of room or a
- *  disable starts unloaded again, and a late answer for the previous room does not count for the new one. */
+/** Whether the rounds have been read for this room. Per room only (review rounds 27 and 28): any change of room or of
+ *  enabled starts unloaded again, returning to the same room included, and a load that finishes after the room changed
+ *  does not count. */
 function useRoomLoaded(loadKey: string | null): [boolean, () => void] {
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const markLoaded = useCallback(() => setLoadedFor(loadKey), [loadKey]);
-  return [loadKey !== null && loadedFor === loadKey, markLoaded];
+  const [state, setState] = useState<{ key: string | null; loaded: boolean }>({ key: loadKey, loaded: false });
+  // Reset while rendering (React's "adjusting state when a prop changes"), so no render shows the old room as loaded.
+  if (state.key !== loadKey) setState({ key: loadKey, loaded: false });
+  const live = useRef(loadKey);
+  useEffect(() => { live.current = loadKey; }, [loadKey]);
+  const markLoaded = useCallback(() => {
+    if (live.current === loadKey) setState({ key: loadKey, loaded: true });
+  }, [loadKey]);
+  return [loadKey !== null && state.key === loadKey && state.loaded, markLoaded];
 }

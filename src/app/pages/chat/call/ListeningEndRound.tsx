@@ -18,7 +18,9 @@ export function EndRoundControl({ asking, busy, hideIdle = false, onAsk, onDismi
   onConfirm: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const wasAsking = useRef(asking);
+  // Review round 28 (Codex): a score change can move the control while it asks (10/10 shows), remounting it; starting
+  // from "not asking" lets that mount take focus back from the body.
+  const wasAsking = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   // Review (Codex, rounds 26 and 27): the question replaces or follows the button that opened it, and its answer removes
   // itself. Focus moves to the safe answer when it opens and back to what opened it (else End round) when it closes, but
@@ -60,11 +62,13 @@ function renderEndRound({ asking, busy, hideIdle, onAsk, onDismiss, onConfirm }:
     return (
       <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className="w-full shrink-0 rounded-lg border bg-white p-3 shadow-sm">
         <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.endRoundConfirm}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        {/* Design system rule 7 (review round 28): the main action filled, backing out ghost; stacked on phones with the
+            main action on top, side by side from sm with it on the right. */}
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
           <Button type="button" size="sm" className="min-h-10" disabled={busy} onClick={onConfirm} data-testid="listening-end-confirm-yes">
             {LISTENING_GAME_UI.endRound}
           </Button>
-          <Button type="button" size="sm" variant="outline" className="min-h-10" onClick={onDismiss} data-testid="listening-end-confirm-no">
+          <Button type="button" size="sm" variant="ghost" className="min-h-10 text-muted-foreground" onClick={onDismiss} data-testid="listening-end-confirm-no">
             {LISTENING_GAME_UI.keepGoing}
           </Button>
         </div>

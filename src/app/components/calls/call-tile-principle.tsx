@@ -5,7 +5,7 @@
  * after. It opens the same overlay either way (review it, or opt out). It sits inside the tile's size container, so a
  * short tile (a phone grid) shows it as a 40px icon in the same place, clear of the avatar (the label is its name).
  */
-import { FileText } from 'lucide-react';
+import { Check, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
@@ -31,6 +31,8 @@ export function TilePrinciple({ optedIn, onClick, className }: { optedIn: boolea
       )}
     >
       <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+      {/* Review round 28 (Codex): as an icon, opted in still shows its check (the label carries one when shown). */}
+      {optedIn && <Check className="-ml-1 h-3 w-3 [@container_(min-height:150px)]:hidden" aria-hidden="true" />}
       <span className="sr-only [@container_(min-height:150px)]:not-sr-only">
         {optedIn ? LISTENING_GAME_UI.principleDone : LISTENING_GAME_UI.reviewPrinciple}
       </span>

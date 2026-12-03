@@ -413,15 +413,19 @@ function TileMediaAndStatus({
       {/* UAT 3: Speaking sits on the left beside the name, clear of the card, and hides while a round is open. */}
       {/* Visual QA (phones): the row is a width container; on a narrow tile Speaking is an icon (its word stays for screen
           readers), so the name keeps the room. */}
-      <span className="absolute bottom-2 left-2 right-11 [container-type:inline-size]">
-        <span className="flex min-w-0 items-center gap-1">
-          <span className={`min-w-0 truncate ${TILE_TEXT}`}>{tile.name}</span>
-          {tile.isSpeaking && !roundOpen && (
-            <span data-testid="call-tile-speaking" title={speakingLabel} className={`inline-flex shrink-0 items-center ${TILE_TEXT}`}>
-              <AudioLines className="h-3.5 w-3.5 [@container_(min-width:11rem)]:hidden" aria-hidden="true" />
-              <span className="sr-only [@container_(min-width:11rem)]:not-sr-only">{speakingLabel}</span>
-            </span>
-          )}
+      {/* The tile is a size container here too, so the row stops short of the card at its size on this tile (a taller
+          tile has a wider card, review round 28). */}
+      <span className="pointer-events-none absolute inset-0 [container-type:size]">
+        <span className="absolute bottom-2 left-2 right-12 [container-type:inline-size] [@container_(min-height:150px)]:right-[4.5rem] [@container_(min-height:210px)]:right-20">
+          <span className="flex min-w-0 items-center gap-1">
+            <span className={`min-w-0 truncate ${TILE_TEXT}`}>{tile.name}</span>
+            {tile.isSpeaking && !roundOpen && (
+              <span data-testid="call-tile-speaking" title={speakingLabel} className={`pointer-events-auto inline-flex shrink-0 items-center ${TILE_TEXT}`}>
+                <AudioLines className="h-3.5 w-3.5 [@container_(min-width:11rem)]:hidden" aria-hidden="true" />
+                <span className="sr-only [@container_(min-width:11rem)]:not-sr-only">{speakingLabel}</span>
+              </span>
+            )}
+          </span>
         </span>
       </span>
       {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-2 top-2 ${TILE_TEXT}`}>{mutedLabel}</span>}

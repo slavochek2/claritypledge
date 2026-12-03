@@ -219,7 +219,12 @@ export function useRestorePanelAfterRound(
   const prev = useRef(inRound || beforeRound.current !== null);
   const firstRead = useRef(true);
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded) {
+      // Review round 28 (Gemini): unloaded again (a room switch): the next read is a first read, judged afresh.
+      firstRead.current = true;
+      prev.current = inRound || beforeRound.current !== null;
+      return;
+    }
     const first = firstRead.current;
     firstRead.current = false;
     const was = prev.current;
