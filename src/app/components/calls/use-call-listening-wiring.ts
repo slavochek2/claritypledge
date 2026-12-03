@@ -115,7 +115,7 @@ export function useCallListeningWiring({
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
-  useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId);
+  useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded);
   useEffect(() => {
     rememberCallPanel(panelKey, { chatOpen, activeThreadId, beforeRound: beforeRound.current });
   }, [panelKey, chatOpen, activeThreadId, openRoundThreadId, listening.drafting]);
@@ -203,9 +203,13 @@ export function useRestorePanelAfterRound(
   beforeRound: { current: boolean | null },
   setChatOpen: (open: boolean) => void,
   setActiveThreadId: (id: string | null) => void,
+  /** Codex review: a round can end while the call is minimised. On a remount `beforeRound` survives, so the round counts
+   *  as open until the first read of the rounds says otherwise; nothing is decided before that read. */
+  loaded = true,
 ) {
-  const prev = useRef(inRound);
+  const prev = useRef(inRound || beforeRound.current !== null);
   useEffect(() => {
+    if (!loaded) return;
     const was = prev.current;
     prev.current = inRound;
     if (!was || inRound || beforeRound.current === null) return;
@@ -213,5 +217,5 @@ export function useRestorePanelAfterRound(
     beforeRound.current = null;
     setActiveThreadId(null);
     setChatOpen(restore);
-  }, [inRound, beforeRound, setChatOpen, setActiveThreadId]);
+  }, [inRound, beforeRound, setChatOpen, setActiveThreadId, loaded]);
 }

@@ -301,17 +301,23 @@ function RoundBodyContent({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {!showPostReveal && topic}
-      {round.status === 'pending' && (
-        <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} inCall={inCall} />
-      )}
-      {round.status === 'active' && !revealed && (
-        <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} onCancel={handlers.onCancel} />
+      {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom, never at the top. */}
+      {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
+        <div className="mt-auto flex flex-col gap-3" data-testid="listening-round-actions">
+          {round.status === 'pending' ? (
+            <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} inCall={inCall} />
+          ) : (
+            // Review (Codex): once accepted the round is running, so the Speaker's Cancel ends it: it asks first, like every other end.
+            <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} onCancel={endAsk.ask} />
+          )}
+          {round.status === 'active' && endControl(round.speakerId === viewerId)}
+        </div>
       )}
       {showPostReveal && (
         <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={endAsk.ask} topic={topic} endControl={endControl} />
       )}
-      {/* A host watching, or a pair member before the live sliders: the same control at the bottom. */}
-      {!pairShowsEnd && round.status === 'active' && endControl(false)}
+      {/* A host watching after the reveal: the same control at the bottom (the pair's sits under their slider). */}
+      {revealed && !pairShowsEnd && round.status === 'active' && <div className="mt-auto">{endControl(false)}</div>}
       <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />
     </div>
   );

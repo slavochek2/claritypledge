@@ -86,10 +86,12 @@ export function useListeningLoader(opts: {
   sliderWriteSeqRef: React.MutableRefObject<number>;
   setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
+  /** Called after each successful read of the rounds (P1725 UAT 3: the panel restore waits for the first). */
+  onLoaded?: () => void;
 }) {
   const {
     enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
-    pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound,
+    pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound, onLoaded,
   } = opts;
   const loadState = useCallback(async () => {
     if (!enabled || !conversationId) return;
@@ -103,11 +105,12 @@ export function useListeningLoader(opts: {
       }
       setRounds((prev) => mergeRoundSnapshot(prev, state.rounds));
       setChecksByRound((prev) => mergeCheckSnapshot(prev, state.checksByRound));
+      onLoaded?.();
     } catch (err) {
       if (isHiddenTabDeferredError(err)) staleWhileHiddenRef.current = true;
       else console.error('[listening-game] loadState failed:', err);
     }
-  }, [enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef, setRounds, setChecksByRound]);
+  }, [enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef, setRounds, setChecksByRound, onLoaded]);
 
   const flushPendingSlider = useCallback(async () => {
     const pending = pendingSliderRef.current;

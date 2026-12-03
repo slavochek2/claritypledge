@@ -8,7 +8,7 @@
  * - while waiting, the Speaker's Cancel sits right under the waiting line; the Listener's
  *   request reads "pull your card up" with a small Not now.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
 import { SliderTrack } from '@/app/components/partners/slider-track';
@@ -187,16 +187,25 @@ function LegacyExtraChecksCard({ checks, nameOf }: { checks: readonly ListeningC
 }
 
 /** Your own slider value: follows the server until you move it, then leads (debounced commit). */
+/** Your own slider: follows the server, except that while your own move is ahead of it, an answer for a value you
+ *  have already moved past is an echo of your earlier position and is not drawn (review: a drag that paused at 8 on its
+ *  way to 10 flicked back to 8 when the 8 was confirmed). The server's answer for your latest value releases it. */
 function useLocalSlider(serverMine: number) {
   const [local, setLocal] = useState(serverMine);
   const lastServer = useRef(serverMine);
+  const ahead = useRef<number | null>(null);
   useEffect(() => {
-    if (serverMine !== lastServer.current) {
-      lastServer.current = serverMine;
-      setLocal(serverMine);
-    }
+    if (serverMine === lastServer.current) return;
+    lastServer.current = serverMine;
+    if (ahead.current !== null && serverMine !== ahead.current) return;
+    ahead.current = null;
+    setLocal(serverMine);
   }, [serverMine]);
-  return [local, setLocal] as const;
+  const setMine = useCallback((v: number) => {
+    ahead.current = v;
+    setLocal(v);
+  }, []);
+  return [local, setMine] as const;
 }
 
 function OwnSlider({ question, value, onChange, onCommit }: { question: string; value: number; onChange: (v: number) => void; onCommit: (v: number) => void }) {

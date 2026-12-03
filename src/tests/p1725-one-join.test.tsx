@@ -23,6 +23,13 @@ vi.mock('@/app/data/room-transcription-state', () => ({ getChatTranscriptionProc
 // ConversationTop's own header and hooks are not under test: only which rows it puts under the header.
 vi.mock('@/app/pages/chat/ConversationHeader', () => ({ ConversationHeader: ({ callControl }: { callControl?: unknown }) => <div data-testid="header">{callControl as never}</div> }));
 vi.mock('@/app/pages/chat/call/CallControl', () => ({ CallControl: () => <button data-testid="chat-call-control">Join call</button> }));
+// Changed (review 26, Codex): the header shows its call button only with the call offered here (and not on iOS); this
+// file models that case, and p1725-review26 covers the cases where it does not.
+vi.mock('@/app/pages/chat/call/call-offer-reads', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/pages/chat/call/call-offer-reads')>()),
+  cachedOffer: () => true,
+}));
+vi.mock('@/lib/device/is-ios', () => ({ isIOSDevice: () => false }));
 vi.mock('@/app/pages/chat/use-my-round-threads', () => ({ useMyRoundThreads: () => [] }));
 vi.mock('@/app/pages/chat/use-chat-points', () => ({ useChatPoints: () => ({ status: 'loading', rows: [] }) }));
 vi.mock('@/app/pages/chat/chat-hooks', () => ({ useChatNavigate: () => vi.fn() }));

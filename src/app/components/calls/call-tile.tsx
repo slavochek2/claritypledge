@@ -154,13 +154,13 @@ function OwnIdleCard({ onSlideUp }: { onSlideUp?: () => void }) {
       aria-label={LISTENING_GAME_UI.cardIdleLabel}
       title={LISTENING_GAME_UI.slideStrapUp}
       {...pull}
-      className="group flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 transition-transform motion-safe:animate-in motion-safe:slide-in-from-top-6 motion-safe:fade-in motion-safe:duration-200 hover:-translate-y-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
+      className="group flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 motion-safe:transition-transform motion-safe:animate-in motion-safe:slide-in-from-top-6 motion-safe:fade-in motion-safe:duration-200 motion-safe:hover:-translate-y-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none"
     >
       <span
         data-testid="tile-pull-up-cue"
         className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white shadow"
       >
-        <ChevronUp className="h-3.5 w-3.5 animate-bounce" style={{ animationIterationCount: 4 }} aria-hidden="true" />
+        <ChevronUp className="h-3.5 w-3.5 motion-safe:animate-bounce" style={{ animationIterationCount: 4 }} aria-hidden="true" />
         <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUpToSpeak}</span>
       </span>
       <MiniCard size="own" />
@@ -184,7 +184,7 @@ function TileCardIncoming({ incoming }: { incoming: NonNullable<CallTileListenin
         className="flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none disabled:opacity-60"
       >
         <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
-          <ChevronUp className="h-3.5 w-3.5 animate-bounce" aria-hidden="true" />
+          <ChevronUp className="h-3.5 w-3.5 motion-safe:animate-bounce" aria-hidden="true" />
           <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUp}</span>
         </span>
         <span className="motion-safe:animate-pulse"><MiniCard size="own" highlight /></span>

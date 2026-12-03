@@ -6,6 +6,7 @@
  * row under the latest card: "Another point" and "Publish to chat".
  */
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useTopicsOpen } from './use-topics-open';
 import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -234,6 +235,8 @@ export interface ClarifyDraftsViewProps {
   awaitingFirstReply?: boolean;
   /** P1722: the source chat's own title (the Clarify root's snapshot), named in the warning before a point goes public. */
   sourceTitle?: string | null;
+  /** The thread's one open state for the topic list (useTopicsOpen); a view drawn alone keeps its own. */
+  topicsOpen?: [boolean, () => void];
   /** P1733: the topic list of this thread. Absent (the gate fixture, tests of the drafts alone) draws no topics and makes no call. */
   topics?: ClarifyTopicsControl;
 }
@@ -275,13 +278,6 @@ function topicsPlan(props: ClarifyDraftsViewProps, open: boolean, onToggle: () =
   return { forced: null, slot: last ? { control: topics, name, open, onToggle } : undefined };
 }
 
-/** P1733: whether the topic list is open: closed by default, and per set, so a new press's list starts closed. */
-function useTopicsOpen(setId: string | undefined): [boolean, () => void] {
-  const [openFor, setOpenFor] = useState<string | null>(null);
-  const id = setId ?? null;
-  return [id !== null && openFor === id, () => setOpenFor((o) => (o === id ? null : id))];
-}
-
 /** Publish sits right under the card it publishes, wherever that card is drawn (a newer run that is thinking, failed or found nothing comes
  *  after it). Another point sits at the end of the thread; when the current card is the last thing drawn, the two share one row. */
 function rowPlacement({ drafts, all, last, awaitingFirstReply }: ClarifyDraftsViewProps) {
@@ -314,13 +310,16 @@ function topicListShown(
 /** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const { drafts, all, loaded, failed, onReload, first, actions } = props;
-  const [topicsOpen, toggleTopics] = useTopicsOpen(props.topics?.set?.id);
+  const own = useTopicsOpen(props.topics?.set?.id);
+  const [topicsOpen, toggleTopics] = props.topicsOpen ?? own;
   if (!loaded) return first ? <DraftsLoading /> : null;
   const earlier = earlierDraftIds(all);
   const { another, here, shared } = rowPlacement(props);
   if (drafts.length === 0 && !another && !(first && failed)) return null;
   const { forced, slot } = topicsPlan(props, topicsOpen, toggleTopics);
-  const listShown = topicListShown(forced, slot, props.topics?.set);
+  // One list at a time across the whole thread: judged as the last place would draw it, wherever this place is.
+  const anywhere = props.last ? { forced, slot } : topicsPlan({ ...props, last: true }, topicsOpen, toggleTopics);
+  const listShown = topicListShown(anywhere.forced, anywhere.slot, props.topics?.set);
   const standalone = another && !shared; // that row has Another point and alone carries the slot, so the list never shows twice; else the Publish row carries it (list only, no toggle)
   return (
     <div className="min-w-0 max-w-full space-y-1" data-testid="clarify-drafts">

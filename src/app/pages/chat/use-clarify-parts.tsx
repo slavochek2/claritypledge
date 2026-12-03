@@ -11,6 +11,7 @@ import { ClarifyDraftsView } from './ClarifyDrafts';
 import { useClarifyThread } from './use-clarify-thread';
 import { useClarifyActions } from './use-clarify-actions';
 import { useClarifyTopics } from './use-clarify-topics';
+import { useThreadTopicsOpen } from './use-topics-open';
 import { registerClarifyThread } from './clarify-run';
 import { draftsByMessage, lastDraftPlace } from './clarify-timeline';
 import { mirrorRole } from './chat-view-model';
@@ -43,6 +44,7 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
   const { drafts, loaded } = thread;
   // P1733: the topic list, read again whenever the drafts change (no polling of its own)
   const topics = useClarifyTopics(threadRoot, drafts);
+  const topicsOpen = useThreadTopicsOpen(topics);
   // a mentioned card that was deleted takes its pill with it
   useEffect(() => {
     if (mentionId && loaded && !drafts.some((d) => d.id === mentionId)) setMentionId(null);
@@ -64,7 +66,7 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
         drafts={placed.get(id) ?? []} all={drafts} loaded={loaded} failed={thread.failed} name={name} userId={userId}
         mentionedId={mentionId} onMention={setMentionId} actions={actions} onReload={() => void thread.reload()}
         first={id === root.id} last={id === lastPlace} awaitingFirstReply={awaitingFirstReply}
-        sourceTitle={root.forwardSnapshot?.conversationTitle} topics={topics}
+        sourceTitle={root.forwardSnapshot?.conversationTitle} topics={topics} topicsOpen={topicsOpen}
       />
     );
   }

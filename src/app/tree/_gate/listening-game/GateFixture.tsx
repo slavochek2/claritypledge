@@ -166,6 +166,7 @@ function buildFixtureGame(phase: string, openRound: ListeningRound | null, check
     endRound: noop,
     endOnLeave: noop,
     endAskedFor: null,
+    roundsLoaded: true,
     askEndRound: () => {},
     dismissEndAsk: () => {},
     optInFromCall: async () => true,

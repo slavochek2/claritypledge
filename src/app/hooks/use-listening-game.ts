@@ -47,6 +47,8 @@ export interface ListeningGameState {
   endRound: (roundId: string) => Promise<void>;
   /** UAT 3: the round whose end awaits confirmation in its panel (the strap was pulled down), or null. */
   endAskedFor: string | null;
+  /** The rounds have been read from the server at least once since this call screen mounted. */
+  roundsLoaded: boolean;
   /** Ask to end: opens the round's panel on the confirmation. */
   askEndRound: (roundId: string) => void;
   dismissEndAsk: () => void;
@@ -145,13 +147,15 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
   const [rounds, setRounds] = useState<ListeningRound[]>([]);
   const [checksByRound, setChecksByRound] = useState<Map<string, ListeningCheck[]>>(() => new Map());
   const [declineFormOpen, setDeclineFormOpen] = useState(false);
+  const [roundsLoaded, setRoundsLoaded] = useState(false);
+  const markLoaded = useCallback(() => setRoundsLoaded(true), []);
   const { ringingUserId, seenRingSeq, triggerRingFeedback } = useRingFeedback();
   const refs = useListeningRefs(rounds, authorNames, onOpenThread);
   const openRound = useMemo(() => rounds.find((r) => r.status === 'pending' || r.status === 'active') ?? null, [rounds]);
   const activeRound = useMemo(() => (openRound?.status === 'active' ? openRound : null), [openRound]);
   const draft = useListeningDraft(roster.selfOptedIn, Boolean(openRound), onOpenDraftPanel);
   const { loadState, flushPendingSlider } = useListeningLoader({
-    enabled, conversationId, seenRingSeq, ...refs, setRounds, setChecksByRound,
+    enabled, conversationId, seenRingSeq, ...refs, setRounds, setChecksByRound, onLoaded: markLoaded,
   });
   useListeningRealtimeSync({
     enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback,
@@ -170,6 +174,6 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     enabled, eventId, ...roster, ...draft, openRound, activeRound, rounds, checksByRound,
     declineFormOpen, ringingUserId, cancelDraft: draft.clearDraft,
     selectDraftPartner: draft.selectDraftPartner, startFromPoint, openDeclineForm, closeDeclineForm,
-    refresh: loadState, ...actions, ...endAsk,
+    refresh: loadState, ...actions, ...endAsk, roundsLoaded,
   };
 }

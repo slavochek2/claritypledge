@@ -25,6 +25,8 @@ import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/
 import { useRoomCall, callBusy } from '@/app/contexts/call-context';
 import { reportStartFailure, useAutoTranscribe, type AutoJoinRoom } from '@/app/contexts/call-auto-transcribe';
 import { useStoppedHere } from '@/app/contexts/my-stops';
+import { isIOSDevice } from '@/lib/device/is-ios';
+import { cachedOffer } from './call/call-offer-reads';
 
 /** How often the live-session line re-reads while the chat is open. */
 const LIVE_POLL_MS = 15_000;
@@ -147,8 +149,11 @@ function useStartInChat(chat: ChatSummary) {
  *  live-session line stays as information. Outside a call (a transcription-only chat) its Join is the way in. */
 function useCallRunsHere(chat: ChatSummary): boolean {
   const ctx = useRoomCall();
-  if (chat.kind === 'dm' || chat.kind === 'mirror') return false;
-  return Boolean(ctx?.running.has(chat.conversationId));
+  if (chat.kind === 'dm' || chat.kind === 'mirror' || !ctx) return false;
+  // Review (Codex): only when the header shows its call button (not on iOS, and only with the call offered here), which
+  // reads the same cached answer; otherwise this line's Join stays, or the person would have no way in.
+  if (isIOSDevice() || cachedOffer(chat.conversationId, ctx.account) !== true) return false;
+  return ctx.running.has(chat.conversationId);
 }
 
 /** Wraps the chat's header: gives it the transcribe action and its busy state, and renders the live-session line.

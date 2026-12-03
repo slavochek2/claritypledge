@@ -14,7 +14,6 @@ export function TilePrinciple({ optedIn, onClick, className }: { optedIn: boolea
       type="button"
       data-testid="tile-review-principle"
       data-opted-in={optedIn ? 'true' : undefined}
-      aria-label={LISTENING_GAME_UI.reviewPrinciple}
       title={LISTENING_GAME_UI.reviewPrinciple}
       onClick={(e) => {
         e.stopPropagation();

@@ -192,6 +192,7 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     endRound: noop,
     endOnLeave: noop,
     endAskedFor: null,
+    roundsLoaded: true,
     askEndRound: () => {},
     dismissEndAsk: () => {},
     optInFromCall: vi.fn().mockResolvedValue(true),
