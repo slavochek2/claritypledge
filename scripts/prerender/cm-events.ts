@@ -138,7 +138,10 @@ export function splitEvents(text: string): { events: RawEvent[]; method: string 
       continue;
     }
     if (p.name === 'BEGIN') {
-      if (current && p.value.toUpperCase() !== 'VEVENT') nested++;
+      if (current && p.value.toUpperCase() !== 'VEVENT') {
+        nested++;
+        if (p.value.toUpperCase() !== 'VALARM') current.unparsed++;
+      }
       else if (p.value.toUpperCase() === 'VEVENT') current = { props: [], unparsed: 0 };
       else if (p.value.toUpperCase() !== 'VCALENDAR') outer++;
     } else if (p.name === 'END') {
@@ -235,7 +238,7 @@ const REMOVALS: RegExp[] = [
   // A single-word host with a port and a path.
   new RegExp(`${NOT_WORD}[\\p{L}][\\p{L}\\p{N}-]*:\\d{2,5}\\/\\S*`, 'gu'),
   // A phone number: 8 or more digits, with spaces, dashes, dots, brackets and a leading plus.
-  /(?<!\p{N})\+?\(?\p{Nd}(?:[\s.()\p{Pd}/]{0,4}\p{Nd}){7,}(?!\p{N})/gu,
+  /(?<!\p{N})\+?\(?\p{Nd}(?:[^\p{L}\p{N}:]{0,4}\p{Nd}){7,}(?!\p{N})/gu,
   // Query remnants and bare paths.
   /\S*[?&#][\w.%-]+=\S*/gu,
   /(?<=^|\s)\/\S+/gu,
@@ -309,11 +312,12 @@ const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** Any line that names a source at all, whatever comes before it. */
 /** Another platform named anywhere in the description leaves the event out: it may have come from
  *  there, and no list of wordings ("via", "shared from", ...) is complete. */
-const SOURCE_NAMED = /source|originally|facebook|fb\.|whatsapp|wa\.me|telegram|t\.me|instagram|meetup|luma|lu\.ma|sola\.day|discord|eventbrite|ticketmelon|playtomic|couchsurfing|twitter|google calendar|^\P{L}*(?:via|from)\s*\P{L}*[:：]|(?<![\p{L}\p{N}])(?:via|from)[^\p{L}\p{N}]+(?:line|sola|signal|google|x)(?![\p{L}\p{N}])/iu;
+const LINE_APP = /(?<![A-Za-z])LINE(?![A-Za-z])/;
+const SOURCE_NAMED = /(?<![a-z])sourced?s?(?![a-z])|originally|facebook|fb\.|whatsapp|wa\.me|telegram|t\.me|instagram|meetup|luma|lu\.ma|sola\.day|discord|eventbrite|ticketmelon|playtomic|couchsurfing|twitter|google calendar|wechat|viber|messenger|snapchat|tiktok|line\.me|signal\.(?:me|group)|(?<![\p{L}\p{N}])(?:line|signal)\P{L}+(?:group|chat|id|app|official|openchat)|^\P{L}*(?:via|from)\s*\P{L}*[:：]|(?<![\p{L}\p{N}])(?:via|from)[^\p{L}\p{N}]+(?:line|sola|signal|google|x)(?![\p{L}\p{N}])/iu;
 
 function sourceLineOk(description: string): boolean {
   const lines = description.split('\n').map((l) => l.trim());
-  const named = lines.filter((l) => SOURCE_NAMED.test(l));
+  const named = lines.filter((l) => SOURCE_NAMED.test(l) || LINE_APP.test(l));
   return named.length > 0 && named.every((l) => SOURCE_OK.test(l));
 }
 

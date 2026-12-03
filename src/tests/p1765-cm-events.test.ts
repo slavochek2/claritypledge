@@ -91,6 +91,9 @@ const BAD: Bad[] = [
   ['a platform address', { description: desc(SRC, 'Shared via www.facebook.com', LINK) }, ['sourceLine']],
   ['a platform named after other words', { description: desc(SRC, 'From a private Facebook group', LINK) }, ['sourceLine']],
   ['an empty parameter', { extra: ['CLASS;:PUBLIC'] }, ['linesParse']],
+  ['a Signal group', { description: desc(SRC, 'Join our Signal group', LINK) }, ['sourceLine']],
+  ['a LINE group', { description: desc(SRC, 'Add us on LINE', LINK) }, ['sourceLine']],
+  ['an unknown part inside the event', { extra: ['BEGIN:BOGUS', 'END:BOGUS'] }, ['linesParse']],
   ['"via Google Calendar"', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
   ['a timestamp marked as a date', { start: 'DTSTART;VALUE=DATE:20261205T110000Z' }, ['startValid']],
   ['an event with an excluded date', { extra: ['EXDATE:20261205T110000Z'] }, ['notRecurring']],
@@ -137,7 +140,7 @@ describe('which events are shown', () => {
   });
 
   it('keeps an event whose text says "from 100 x 2"', () => {
-    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', LINK) })).toHaveLength(1);
+    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', 'Bring your own resources', 'On the front line', LINK) })).toHaveLength(1);
   });
 
   for (const [name, spec, rules] of BAD) {
@@ -311,6 +314,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
     ['Dr.Mark talk', 'talk'],
+    ['Hall ' + ['081', '234', '5678'].join(' · ') + ' now', 'Hall now'],
     ['Hall [2001:db8::1]:8080/private-invite now', 'Hall now'],
     ['Hall 2001:db8:0:0:0:0:0:1 now', 'Hall now'],
     ['Hall chat。example/invite now', 'Hall now'],
