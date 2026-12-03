@@ -165,6 +165,13 @@ describe('which events are shown', () => {
     expect(run({ description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/language-meetup') })).toHaveLength(1);
     expect(run({ description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/my_meetup') })).toHaveLength(1);
     expect(run({ description: desc(SRC, '(https://todo.today/chiang-mai/2026/12/05/language-meetup).') })).toHaveLength(1);
+    const own = 'https://todo.today/chiang-mai/2026/12/05/language-meetup';
+    for (const text of [`<a href="${own}">More</a>`, `[More](${own})`, `${own}\u200b`, `\u200b${own}`]) {
+      expect(run({ description: desc(SRC, text) }), text).toHaveLength(1);
+    }
+    for (const tail of ['/facebook', '?x=facebook', '.facebook']) {
+      expect(run({ description: desc(SRC, own, own + tail) }), tail).toHaveLength(0);
+    }
   });
 
   for (const [name, spec, rules] of BAD) {
