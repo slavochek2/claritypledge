@@ -5,6 +5,7 @@ import { CreateEvent } from './components/CreateEvent';
 import { EditEvent } from './components/EditEvent';
 import { RsvpConfirm } from './components/RsvpConfirm';
 import { NextWebinarRedirect } from './components/NextWebinarRedirect';
+import { NotFoundPage } from '@/app/pages/not-found-page';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 
 /**
@@ -71,6 +72,8 @@ export function EventsPrototype() {
       <Route path=":slug" element={<EventDetail />} />
       <Route path=":slug/edit" element={<EditEvent />} />
       <Route path=":slug/confirm" element={<RsvpConfirm />} />
+      {/* P1764: no such page under /events; show the app's 404 page, which stays out of search. */}
+      <Route path="*" element={<NotFoundPage />} />
       {/* P1114 rev2: the three room routes (:slug/room, /ready, /meet) are hoisted
           OUT of this wildcard and mounted directly in App.tsx under
           <ClarityLandingLayout compact> — this router's own :slug route above wraps

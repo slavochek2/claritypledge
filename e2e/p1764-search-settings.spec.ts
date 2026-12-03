@@ -20,6 +20,13 @@ const canonicalHrefs = (page: Page) =>
 const robotsContents = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll('meta[name="robots"]')].map((el) => el.getAttribute('content')));
 
+const tagList = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('meta[name=title],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"]')]
+      .map((el) => `${el.getAttribute('name') ?? el.getAttribute('property')}=${el.getAttribute('content')}`)
+      .sort(),
+  );
+
 test.describe('P1764 search engine settings', () => {
   test('smoke: a sitemap page loads and has no console errors', async ({ page }) => {
     const errors: string[] = [];
@@ -62,6 +69,42 @@ test.describe('P1764 search engine settings', () => {
       expect((await robotsContents(page))[0]).not.toContain('noindex');
     });
   }
+
+  // Every tag but the canonical must stay what the live site showed before this release.
+  const SITE_TITLE = 'Clarity Pledge - Commit to Clear Communication';
+  const SITE_DESCRIPTION = 'Join professionals worldwide in a public commitment to clear, honest communication. Sign the pledge, get your shareable certificate, and collect endorsements from colleagues.';
+  const FEED_TITLE = 'Home — ClarityPledge | Clarity Pledge';
+  const FEED_DESCRIPTION = 'Browse public stories and points shared by the ClarityPledge community.';
+  const ICON = `${BASE}/clarity-pledge-icon.png`;
+  const PLAIN_TAGS = [`description=${SITE_DESCRIPTION}`, 'robots=index, follow', `title=${SITE_TITLE}`];
+  const TAGS: Record<string, { title: string; tags: string[] }> = {
+    '/events/list': { title: SITE_TITLE, tags: PLAIN_TAGS },
+    '/login': { title: SITE_TITLE, tags: PLAIN_TAGS },
+    '/feed': {
+      title: FEED_TITLE,
+      tags: [
+        `description=${FEED_DESCRIPTION}`, `og:description=${FEED_DESCRIPTION}`, 'og:image:height=512', 'og:image:width=512', `og:image=${ICON}`,
+        'og:site_name=Clarity Pledge', `og:title=${FEED_TITLE}`, 'og:type=website', `og:url=${BASE}`, 'robots=index, follow', `title=${FEED_TITLE}`,
+        'twitter:card=summary_large_image', `twitter:description=${FEED_DESCRIPTION}`, `twitter:image=${ICON}`, `twitter:title=${FEED_TITLE}`, `twitter:url=${BASE}`,
+      ],
+    },
+  };
+  for (const [p, want] of Object.entries(TAGS)) {
+    test(`${p}: the other tags match the live site`, async ({ page }) => {
+      await page.goto(p);
+      await page.waitForLoadState('networkidle');
+      await expect.poll(() => tagList(page)).toEqual(want.tags);
+      await expect(page).toHaveTitle(want.title);
+      expect(await canonicalHrefs(page)).toEqual([BASE]);
+    });
+  }
+
+  test('an unknown address below an event shows the 404 page, noindex with no canonical', async ({ page }) => {
+    await page.goto('/events/p1764-none/unknown');
+    await expect(page.getByText('Page not found')).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => robotsContents(page), { timeout: 15000 }).toEqual(['noindex, nofollow']);
+    expect(await canonicalHrefs(page)).toEqual([]);
+  });
 
   test('an unknown page is noindex with no canonical', async ({ page }) => {
     await page.goto('/this-page-does-not-exist-p1764');
@@ -150,6 +193,7 @@ test.describe('P1764 seeded pages', () => {
     await expect(page.getByRole('heading', { name: visible.title })).toBeVisible({ timeout: 15000 });
     await expect.poll(() => canonicalHrefs(page)).toEqual([BASE]);
     const robots = await robotsContents(page);
+    expect(await tagList(page)).toEqual(['description=Join professionals worldwide in a public commitment to clear, honest communication. Sign the pledge, get your shareable certificate, and collect endorsements from colleagues.', 'robots=index, follow', 'title=Clarity Pledge - Commit to Clear Communication']);
     expect(robots).toHaveLength(1);
     expect(robots[0]).not.toContain('noindex');
   });
@@ -157,6 +201,7 @@ test.describe('P1764 seeded pages', () => {
   test('a group page on its Events tab names itself', async ({ page }) => {
     await page.goto(`/groups/${org.slug}?tab=events`);
     await expect(page.getByRole('heading', { name: org.name }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => canonicalHrefs(page)).toEqual([`${BASE}/groups/${org.slug}`]);
     const robots = await robotsContents(page);
     expect(robots).toHaveLength(1);

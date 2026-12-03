@@ -52,7 +52,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
 1. **Canonical.**
    - Remove it from `index.html`. When the app starts, it adds the homepage canonical.
    - From then on, the rules stay as today. A page with a `url` names itself. Any other page names the homepage. So no page with names gets its own address by accident.
-   - Noindex pages have no canonical.
+   - A page the app marks noindex has no canonical. A private address marked only by the server's header keeps the homepage one, as today.
    - `/builders` names itself. Update its test (`p1671-fable-live-pages.test.tsx`).
    - `seo-canonical.test.tsx` starts from the real `index.html`. Its rule "no `url` means homepage" stays. Update the comments in `seo.tsx`.
 2. **Noindex.** One owner, `SEO`, in one place: the robots tag inside `<Helmet>` goes away. The flag clears when the visitor moves to a real page, including one with no `SEO`.
@@ -65,7 +65,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
    - **Exact shape:** `/live/:code`, `/sign-pledge/confirm`, `/p/:id/partners`, `/p/:handle/canvas/:projectTag`, `/groups/:slug/join`, `/events/new`
    - **Under `/events/:slug/`:** room, ready, arriving, meet, prepare, close, host, edit, confirm
    - Every other route is public or unchanged. Nothing there changes in this release.
-6. **Missing pages.** The 404 page sets noindex. "Not found" views of events, groups, profiles, points and stories set it only when the database confirms there is no such thing. A failed request never does. Where today's code cannot tell the two apart, use the read that reports errors.
+6. **Missing pages.** The 404 page sets noindex. An unknown address below `/events/` shows nothing today; it now shows that 404 page. "Not found" views of events, groups, profiles, points and stories set it only when the database confirms there is no such thing. A failed request never does. Where today's code cannot tell the two apart, use the read that reports errors.
 7. **`/cm` description**, approved by the founder: "Events in Chiang Mai, collected from 75 sources in one calendar." Put 75 in one shared constant, used by the events card too. The card's words stay the same.
 
 ## Risks / Non-Goals
@@ -98,7 +98,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
 - [ ] The built `index.html` has no canonical
 - [ ] `/builders` names itself. A group page still names itself on its Events tab
 - [ ] `/feed`, `/events/list`, a visible event page and a page with no `SEO` each show exactly one canonical: the homepage. Their other tags match today's
-- [ ] A noindex page has no canonical. Moving between pages with a `url`, without one, and with noindex always leaves the right one
+- [ ] A page the app marks noindex has no canonical. Moving between pages with a `url`, without one, and with noindex always leaves the right one
 - [ ] Tests start from the real `index.html` head: noindex appears, then clears on the next real page
 - [ ] A hidden event still opens by link and stays noindex
 - [ ] `vercel.json` has no redirect from `/pricing`, `/program` or `/offers`. In a browser, `/program` and `/offers` land on `/pricing`
