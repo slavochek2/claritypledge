@@ -321,7 +321,7 @@ const SOURCE_NAMED = /(?<!\bre)sourc(?:e|ing)|\bresources?\s*(?:[:：\p{Pd}]|fro
 const PLATFORM = /face[\s-]?book|what[’']?s[\s-]?app|telegram|instagram|meet[\s-]?up|eventbrite|ticketmelon|playtomic|couchsurfing|discord|twitter|wechat|viber|messenger|snapchat|tiktok|google[\s-]?calendar|(?<![A-Za-z])(?:fb|line|signal|luma|sola)(?![A-Za-z])|(?<![A-Za-z])(?:wa\.me|t\.me|lu\.ma)|(?<![A-Za-z])(?:via|from)[^\p{L}\p{N}]+(?:x|google)(?![A-Za-z\d])/iu;
 
 /** The text as a reader sees it, for matching only: wide letters made plain, invisible characters gone. */
-const readable = (s: string) => stripInvisible(s.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '')).trim();
+const readable = (s: string) => stripInvisible(s.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/\s+/g, ' ')).trim();
 
 function sourceLineOk(description: string, title: string, place: string, link: string | null): boolean {
   const raw = description.split('\n');

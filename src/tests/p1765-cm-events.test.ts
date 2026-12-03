@@ -284,6 +284,10 @@ describe('text shown for title and place', () => {
     expect(run({ summary: 'Night out tinyurl.com/66123 bit.ly/x', location: 'https://maps.example/x' })[0]).toMatchObject({ title: 'Night out', place: '' });
     expect(run({ summary: 'Night out wa.me/66123' })).toHaveLength(0);
     expect(run({ location: 'Signal group' })).toHaveLength(0);
+    for (const text of ['Party\\nLINE group', 'from\\nX', 'Party\tLINE group']) {
+      expect(run({ summary: text })).toHaveLength(0);
+      expect(run({ location: text })).toHaveLength(0);
+    }
   });
 
   it('keeps script tags, quotes, closing tags, Thai text and $& as plain text', () => {
