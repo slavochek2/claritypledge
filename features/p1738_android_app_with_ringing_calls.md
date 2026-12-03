@@ -412,7 +412,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 
 | Criterion | TWA | Capacitor |
 |---|---|---|
-| 1. The call survives the lock | failed 1 run of 1 (2026-12-03; disturbed, see below) | no counted run yet |
+| 1. The call survives the lock | failed 1 run of 1 (2026-12-03, S22; disturbed, see below) | 3 good practice runs (2026-12-03, S25); no run under the full rule yet |
 | 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes: started in the app (2026-12-02), and started in Chrome from signed out in both (2026-12-03, below) |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
@@ -453,6 +453,13 @@ runs do not yet meet the rule's "on battery" and "a person" conditions.
 - Capacitor, 3 attempts, none counted: the power button woke the phone each time it was checked (attempts 2 and 3,
   system log; attempt 1 by the founder's account). Attempt 3 had sound from the phone in the first 4 checks (2 minutes)
   with the screen off. Attempt 2 ended with about 10 s of no sound both ways, cause not checked.
+
+**Criterion 1 practice runs, Capacitor on the Galaxy S25 Ultra (2026-12-03, build K):** same limits as above (charging,
+battery state simulated, scripted caller, sound measured). Three undisturbed 5-minute runs: locked at the end, screen
+off and speech received by the Mac in all 10 checks, page hidden in all 30 samples, phone received sound
+throughout, call connected at the end. Not counted: three runs ended early when the phone was woken (power button
+twice, a tap once); one of them was also nearly silent from before the lock, cause not found; one more attempt
+stopped before the call on a script clash, since fixed. The TWA has not been run on the S25.
 
 **What each criterion 1 result would mean (the pick rule, worked out 2026-12-03):** TWA passes 1 and
 Capacitor does not: the TWA passes all five and wins (rule 1). Both pass 1: the TWA wins (rule 1 as
