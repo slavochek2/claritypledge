@@ -8,6 +8,19 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [process]: Reviews stop on evidence: two clean rounds in a row, and the founder is asked only at round 10 (P1766)
+
+**Context:** P1743 (round 10), then P1753 (round 5), stopped long review loops to ask the founder: continue, ship or stop. The founder could not judge that question: from 2026-11-30 to 2026-12-03, 17 were answered; 16 carried a recommended option and it was picked every time. Loops still ran to 28 (P1758), 37 (P1725) and 50 (P1744) rounds. Founder: "I have no basis to deny anything. So it costs only time for me to approve."
+**Decision:** `review_receipt.py` decides. (1) Two clean rounds in a row finish a job. Clean means Gemini or Codex ran and no counted serious bug. (2) A HIGH counts when verified, or unverified on a Tier 3 file; every reviewer HIGH carries a written `why`. (3) A counted bug stays open until `resolve --as fixed|disproved`; only the founder waives. (4) Documents get one review and never count. (5) The same file with a serious bug three rounds in a row prints a notice: remove before redesign. (6) Round 10 not clean is HOLD, with one product question: cut that part, or delay? A HIGH that cannot be hit in normal use is recorded lower; security and lost data never are.
+**Evidence:** replay of 210 recorded rounds (33 chains, one week): 127, plus at least 19 the rule adds, so about 146; 7 verified HIGHs would have come after the stop; 1 job held. Stop at 5 missed 40; one clean round missed 38. P1758 is the lesson: its late rounds were spent on an unrequested extra that a server check already covered.
+**Review of the rule itself:** built under its own rule, five code rounds with 5, 5, 2, 0 and 0 counted serious bugs. One fix from round 1 (comparing the text of two reviews) contradicted 2026-11-27 and was removed in round 2; the order of rounds decides instead. In round 4 three reviewer HIGHs were lowered by the builder, all about a bug recorded after the receipt: 2 of 1,013 receipts had a later tally, none with a verified HIGH. The reasons are in the tally.
+**Alternatives rejected:** Keep asking (the answers carry no information). Stop at 5. One clean round. No limit. A stored chain with several stops and a general override: removed in spec review, each stop opened new gaps. Any reviewer HIGH blocks until the founder agrees: puts the founder back in the loop.
+**Consequences:** Small jobs run one more round; a fix after the second clean round means two more. Severity and `verified` are self-declared by the agent, so an agent could finish too early; `why` is kept for that check. Accepted gaps are in the spec under Known limits, and late bugs do not touch the ship stamp. UNTESTED in normal use.
+**Falsifier:** within 30 days (INBOX-450), one serious bug found after release in work finished under this rule that more review would have caught. One yes tightens the rule.
+**References:** [P1766](../features/done/2026-06-10/p1766_review_rounds_stop_by_evidence.md) · `scripts/test-p1766-stop-rule.sh` · reverses the asks in 2026-11-30 (P1743) and 2026-12-02 (P1753); 2026-10-14 "when to stop review rounds" stays in force
+
+---
+
 ## 2026-12-03 [product]: Event attendee names stay public; the policy now says so, and nobody is asked to opt in
 
 **Context:** The privacy policy and terms said only the host and other attendees see who is coming. The list has been public by design since 2026-10-14 (P1226). Members could not know that.
@@ -41,6 +54,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 ---
 
 ## 2026-12-02 [process]: Tiered builder-aware review planner, freshness-round diet, and hard round-5 snapshot stop (P1753)
+
+**Reversed in part 2026-12-03, see "Reviews stop on evidence: two clean rounds in a row, and the founder is asked only at round 10 (P1766)". Still in force: the planner, tiers, builder rules and the freshness diet. The round-5 stop and its founder question are gone.**
 
 **Context:** A 5-day tally scan plus the P1744 48-round runaway incident showed four leaks in the flat review roster: (1) 75% of tallied rounds were freshness rounds re-running every finder including Opus, (2) Step 4b's Codex trigger (`>1 file OR >50 lines OR >30 min`) fired on 100% of first rounds, (3) P1743's round-10 stderr-only `STOP:` warning was accidentally filtered out and had no non-Claude enforcement, and (4) the roster ignored builder provenance and ran a redundant Step 4 Sonnet `code` criteria subagent alongside external prompts that already carry `criteria/code.md`.
 **Decision:** Centralize review planning in `scripts/review_receipt.py plan` (pure path-based Tier 1 Routine / Tier 2 Stateful-Logic / Tier 3 High-Stakes + low-blast spec skip, auto-detected builder `CODEX_* → DSH_* → CLAUDE_CODE_SESSION_ID → unknown`, single-source P1630 GLM disclosure via `spec_review_stamp.glm_allowed_detail` with symlink-target and fail-closed repo checks, and `code_criteria_subagent: "skip"` for `code` only while preserving non-code criteria subagents). Explicitly reverse two prior rulings: (1) lower `STOP_ROUND` from 10 to 5 and refuse with exit `3` (empty stdout, no `snap_dir`/snapshot/index written, serialized under fixed-order session + sorted per-repo `flock`, founder continuation via `--continued-to M` in multiples of 5 `>= N + 5`), and (2) freshness-round diet (`--high-finders` only, excluding `opus` and `criteria`, with MEDIUM/LOW-only fixes re-verifying on Gemini Carbon alone). Record `builder` (and optional `tier`) in P1734 tallies and surface a `By builder` split in `scripts/review_yield_report.py`.
@@ -113,6 +128,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-01 [process]: A review-round STOP printed to stderr was hidden by a filtered snapshot call, and P1744 ran 50 rounds (P1744)
 
+**Reversed in part 2026-12-03, see "Reviews stop on evidence: two clean rounds in a row, and the founder is asked only at round 10 (P1766)". Still in force: read snapshot stderr whole. Asking the founder at every stop is gone.**
+
 **Context:** P1744 (back off and bound the Clarify thread poll when reads fail) went through 50 review rounds. The code stopped changing at round 17; rounds 18 to 50 reworded the spec's Cost Budget, each round finding new wording defects in the last fix. `review_receipt.py snapshot` printed `STOP: review round N` from round 10 (P1743), but the loop captured snapshot output through a filter that kept only the snapshot path, so no stop reached the founder. The 2026-10-14 stopping rule (at most one re-review after fixes; record exotic findings as Known Limitations) was found only at round 50.
 **Decision:** Read `review_receipt.py snapshot` stderr whole on every round, never through a path-only filter: the same class as the git-ops rule "never filter output through a keyword grep" (P1279). At the STOP, ask the founder before any reviewer runs. The founder closed P1744 at round 50 ("ship as is"); four rare cases are Known Limitations in the spec.
 **Alternatives rejected:** Making the STOP a non-zero exit. That would also stop "continue" rounds the founder approved, and the founder decision was a printed ask. Re-opening review after the late discovery: the code had been stable for 33 rounds.
@@ -176,6 +193,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 
 ## 2026-11-30 [process]: Review rounds on the same files stop and ask the founder every 10 rounds (P1743)
+
+**Reversed in part 2026-12-03, see "Reviews stop on evidence: two clean rounds in a row, and the founder is asked only at round 10 (P1766)". Still in force: counting rounds. Asking the founder every 10 rounds is replaced by the round-10 HOLD.**
 
 **Context:** Review loops on one file set ran to 11-16 rounds (P1734, P1718) with nothing asking whether more rounds were worth it. P1743 makes `review_receipt.py snapshot` count the snapshots in the last 7 days that share a file with the new one, plus this session's chain of snapshots linked by shared files, and print `STOP:` from round 10.
 **Decision:** Counting never changes the exit code or stdout, and it never refuses anything. The skills obey the line: no outside reviewer runs, the snapshot is closed with `tally --abandoned`, and only the founder picks continue (re-asks at the next multiple of 10, via `--continued-to M`), ship as is (`waive` for every reviewed file, plus a stamp marked `waived` with `clean` false), or stop (no stamp, receipt or status change).

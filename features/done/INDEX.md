@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ---
 
@@ -477,6 +477,7 @@ Last updated: 2026-12-02
 
 ## Infrastructure / Process
 
+- **P1766** (Dec 03) Review rounds stop by evidence — two clean rounds in a row finish; a counted HIGH stays open until `resolve`; remove before redesign; founder asked only at a round-10 HOLD
 - **P1753** (Dec 02) Tiered builder-aware review roster, freshness-round diet, and hard round-5 stop — `review_receipt.py plan` owns Tier×Round×Builder routing + fail-closed P1630 symlink/repo GLM check; `snapshot` exits 3 with zero writes at round 5 under session+repo `flock`; `By builder` yield split + 30-day falsifier (`INBOX-445`)
 - **P1752** (Dec 02) Codex support for create-spec, dev, and finish — scoped review on shared main, explicit reviewer outcomes, and verified receipts before normal review stamps
 - **P1754** (Dec 02) Persistent advisory OS Context HUD and harness-agnostic attribution for Keychain prompts — `isFloatingPanel = true` after `panel.level = .popUpMenu` silently reset AppKit window layer back to `.floating` (3), caught only by live `CGWindowListCopyWindowInfo`; isolate child subprocess envs and open cache/log files with `O_NOFOLLOW | O_NONBLOCK`
