@@ -109,15 +109,15 @@ The build reads the calendar once and fills `/cm` the same way. No server functi
 ## Done-When
 
 - [ ] JavaScript off, built site: each covered page shows its own title, canonical and main text. `[post-deploy]` fetch each live
-- [ ] JavaScript on, signed out and signed in: each looks as before at 320, 375 and desktop widths, with no console errors or leftover text
-- [ ] A slow-network recording shows no raw text before the app
-- [ ] Running head scripts and `app-build` match the plain built `index.html` byte for byte. Text with `$&` is inserted unchanged
-- [ ] Moving from a filled page to another page leaves no old title, description, canonical, preview tag, site data or noindex, including a page with no `SEO`
-- [ ] The build fails when one of the eight fixed pages has under 300 characters of text or cannot be rendered
-- [ ] The offline app and the update prompt still use the plain `index.html`. No filled file is in the offline app's file list
-- [ ] `/cm`, JavaScript off: lists a Todo.Today event. Leaves out an event with no link, a chat invite, another source, `http://`, `javascript:`, `todo.today.evil.com`, a `todo.today` link with a user name in front of the host, the bare `todo.today` page, a short link, a cancelled event, a repeating event, and a link only in the place text. Each test fails when its rules are removed. No link and `javascript:` have no rule to remove: without a web link there is nothing to list. This uses a known calendar; a live calendar with no qualifying event shows the plain frame
-- [ ] Titles with script tags, quotes, closing tags, Thai text and `$&` are shown as text. Links split across lines stay whole
-- [ ] A calendar that hangs, errors or is broken: the build succeeds and `/cm` is the plain frame
+- [x] JavaScript on, signed out and signed in: each looks as before at 320, 375 and desktop widths, with no console errors or leftover text
+- [x] A slow-network recording shows no raw text before the app
+- [x] Running head scripts and `app-build` match the plain built `index.html` byte for byte. Text with `$&` is inserted unchanged
+- [x] Moving from a filled page to another page leaves no old title, description, canonical, preview tag, site data or noindex, including a page with no `SEO`
+- [x] The build fails when one of the eight fixed pages has under 300 characters of text or cannot be rendered
+- [x] The offline app and the update prompt still use the plain `index.html`. No filled file is in the offline app's file list
+- [x] `/cm`, JavaScript off: lists a Todo.Today event. Leaves out an event with no link, a chat invite, another source, `http://`, `javascript:`, `todo.today.evil.com`, a `todo.today` link with a user name in front of the host, the bare `todo.today` page, a short link, a cancelled event, a repeating event, and a link only in the place text. Each test fails when its rules are removed. No link and `javascript:` have no rule to remove: without a web link there is nothing to list. This uses a known calendar; a live calendar with no qualifying event shows the plain frame
+- [x] Titles with script tags, quotes, closing tags, Thai text and `$&` are shown as text. Links split across lines stay whole
+- [x] A calendar that hangs, errors or is broken: the build succeeds and `/cm` is the plain frame
 - [ ] Each covered page still opens at its exact address, with no redirect, on a preview deployment. `[post-deploy]` check headers against the plain frame
 
 ## Related
