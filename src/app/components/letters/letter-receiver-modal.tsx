@@ -29,6 +29,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/auth';
+import { useUnmountClearedTimer } from './use-unmount-cleared-timer';
 import { agreementsService } from '@/app/data/agreements-service';
 import type { AgreementParty, ProfileSearchResult } from '@/app/data/agreements-service';
 import { ProfilePickerInput } from '@/app/components/shared/profile-picker-input';
@@ -104,7 +105,7 @@ function RecipientRow({
   showValidationErrors,
   autoFocus,
 }: RecipientRowProps) {
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debounceRef = useUnmountClearedTimer();
   // P878: the picker owns its input — focus the row's input through the wrapper.
   const pickerWrapRef = useRef<HTMLDivElement>(null);
 
@@ -123,12 +124,10 @@ function RecipientRow({
         ...(recipient.isNameLocked ? { isNameLocked: false, name: '' } : {}),
       });
 
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
+      if (debounceRef.current) clearTimeout(debounceRef.current);
 
       const trimmed = value.trim();
-      if (!trimmed || !trimmed.includes('@')) return;
+      if (!trimmed.includes('@')) return;
 
       // Self-send check (immediate, before lookup)
       if (currentUserEmail && trimmed.toLowerCase() === currentUserEmail.toLowerCase()) {
@@ -177,7 +176,7 @@ function RecipientRow({
         }
       }, 400);
     },
-    [recipient.id, recipient.isNameLocked, currentUserEmail, allEmails, index, onUpdate]
+    [recipient.id, recipient.isNameLocked, currentUserEmail, allEmails, index, onUpdate, debounceRef]
   );
 
   // P878: picker selection — recipient addressed by profile_id, name auto-filled + locked

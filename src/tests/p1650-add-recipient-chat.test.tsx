@@ -40,4 +40,22 @@ describe('P1650: the add-recipient confirmation and chat', () => {
     await sendTo('bob@example.com', 'Bob Example');
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Invitation sent to bob@example.com'));
   });
+
+  it('closing the form stops the pending email lookup', async () => {
+    const { agreementsService } = await import('@/app/data/agreements-service');
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<LetterReceiverModal mode="add-recipient" open onOpenChange={vi.fn()} letterId="letter-p1650" onRecipientAdded={vi.fn()} />);
+      const email = screen.getByRole('combobox', { name: /name or email for recipient 1/i });
+      await act(async () => { fireEvent.change(email, { target: { value: 'carol@example.com' } }); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(agreementsService.lookupUserByEmail).toHaveBeenCalledTimes(1);
+      await act(async () => { fireEvent.change(email, { target: { value: 'dave@example.com' } }); });
+      unmount();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(agreementsService.lookupUserByEmail).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
