@@ -72,16 +72,21 @@ export function useListeningRoster(
   const [selfRoomMemberId, setSelfRoomMemberId] = useState<string | null>(null);
   // Review round 36: your own latest opt-in choice. A roster read that overlapped one of your writes may have
   // read the old row, so its answer takes your own membership from here, whenever it arrives.
-  const selfWrite = useRef<{ seq: number; inFlight: number; optedIn: boolean | null }>({ seq: 0, inFlight: 0, optedIn: null });
+  // `tail` queues your writes so the server applies them in the order you chose (review round 38).
+  const selfWrite = useRef<{ seq: number; inFlight: number; optedIn: boolean | null; tail: Promise<void> }>({
+    seq: 0, inFlight: 0, optedIn: null, tail: Promise.resolve(),
+  });
 
   useEffect(() => {
-    if (!enabled || !eventId || !userId) {
-      setHostId(null);
-      setOptedInIds(new Set());
-      setRosterLoaded(false);
-      setSelfRoomMemberId(null);
-      return;
-    }
+    // Review round 37: a write still pending from another event or user must not touch this roster.
+    selfWrite.current = { seq: 0, inFlight: 0, optedIn: null, tail: Promise.resolve() };
+    // Review round 38: every run starts clean, so a switch straight from one event to another never keeps the
+    // previous event's membership row, host or roster (a later opt-in would otherwise write the old event's row).
+    setHostId(null);
+    setOptedInIds(new Set());
+    setRosterLoaded(false);
+    setSelfRoomMemberId(null);
+    if (!enabled || !eventId || !userId) return;
 
     let alive = true;
     let hostLoaded = false;
@@ -213,30 +218,44 @@ export function useListeningRoster(
   const setOptInChoice = useCallback(
     async (optedIn: boolean): Promise<boolean> => {
       if (!eventId || !userId) return false;
-      let memberId = selfRoomMemberId;
-      if (!memberId) {
-        const joined = await joinEventRoom(eventId, userName || 'Participant');
-        memberId = joined.id;
-        setSelfRoomMemberId(memberId);
-      }
-      // Review round 34 (AC 243): opting out drops your card at once; a refused write puts it back.
-      const wasIn = optedInIds.has(userId);
       const write = selfWrite.current;
+      // Review round 34 (AC 243): opting out drops your card at once; a refused write puts it back.
+      // Review round 38: this happens before the join too, so a first opt-out is just as immediate.
+      const wasIn = optedInIds.has(userId);
       const seq = ++write.seq;
-      write.optedIn = optedIn;
+      // Only the latest write of the roster still on screen may change it (review round 37: a slow opt-out
+      // answered after a later opt-in, or after the call moved to another event, must not win).
+      const latest = () => selfWrite.current === write && write.seq === seq;
+      if (latest()) {
+        write.optedIn = optedIn;
+        if (!optedIn) setOptedInIds((prev) => withMember(prev, userId, false));
+      }
       write.inFlight += 1;
-      if (!optedIn) setOptedInIds((prev) => withMember(prev, userId, false));
+      const prior = write.tail;
+      let release = () => {};
+      write.tail = new Promise<void>((resolve) => { release = resolve; });
       try {
+        await prior;
+        let memberId = selfRoomMemberId;
+        if (!memberId) {
+          const joined = await joinEventRoom(eventId, userName || 'Participant');
+          memberId = joined.id;
+          if (selfWrite.current === write) setSelfRoomMemberId(memberId);
+        }
         await setRoomOptIn(memberId, optedIn, null);
       } catch (err) {
-        if (write.seq === seq) write.optedIn = wasIn;
-        if (!optedIn && wasIn) setOptedInIds((prev) => withMember(prev, userId, true));
+        // Both ways (review round 38): a reload during a refused opt-in may have shown your card from the choice.
+        if (latest()) {
+          write.optedIn = wasIn;
+          setOptedInIds((prev) => withMember(prev, userId, wasIn));
+        }
         throw err;
       } finally {
         write.inFlight -= 1;
+        release();
       }
       // Applied again on success, both ways: a reconnect reload that read the old row mid-write must not win.
-      setOptedInIds((prev) => withMember(prev, userId, optedIn));
+      if (latest()) setOptedInIds((prev) => withMember(prev, userId, optedIn));
       return true;
     },
     [eventId, userId, userName, selfRoomMemberId, optedInIds],

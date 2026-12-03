@@ -5,7 +5,7 @@
  */
 import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { setRoomOptIn } from '@/app/data/event-room-service';
+import { getMyRoomStatus, joinEventRoom, setRoomOptIn } from '@/app/data/event-room-service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -452,6 +452,115 @@ describe('P1725 AC gaps: opting out and starting a round (AC 243, 244, 248)', ()
     await act(async () => { finishRead?.(new Set(['u1', 'u2'])); });
     expect(result.current.selfOptedIn).toBe(false);
     expect(result.current.optedInIds.has('u2')).toBe(true);
+  });
+
+  // Review round 37 (Gemini): a write still pending from the previous event must not touch the next event's roster.
+  it('an opt-out still pending from the previous event leaves the next event roster alone', async () => {
+    const write = vi.mocked(setRoomOptIn);
+    let finishOut: (() => void) | undefined;
+    write.mockImplementationOnce(() => new Promise((resolve) => { finishOut = () => resolve({ id: 'm1' } as Awaited<ReturnType<typeof setRoomOptIn>>); }));
+    const { result, rerender } = renderHook(({ ev }) => useListeningRoster(true, ev, 'u1', 'Elif'), { initialProps: { ev: 'ev1' } });
+    await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+    let pending: Promise<boolean> | undefined;
+    act(() => { pending = result.current.setOptInChoice(false); });
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    h.getEventOptedInUserIds.mockResolvedValueOnce(new Set(['u1', 'u3']));
+    rerender({ ev: 'ev2' });
+    await waitFor(() => expect(result.current.optedInIds.has('u3')).toBe(true));
+    expect(result.current.selfOptedIn).toBe(true);
+    await act(async () => { finishOut?.(); await pending; });
+    expect(result.current.selfOptedIn).toBe(true);
+    expect(result.current.optedInIds.has('u3')).toBe(true);
+  });
+
+  // Review round 38 (Gemini): switching straight from one event to another drops the old membership row, so an
+  // opt-in in the new event joins that event instead of writing the previous event's row.
+  it('after a switch to an event you have no row in, opting in joins that event, not the old row', async () => {
+    const status = vi.mocked(getMyRoomStatus);
+    const join = vi.mocked(joinEventRoom);
+    status.mockImplementation(async (ev: string) => (ev === 'ev1' ? ({ id: 'm1' } as Awaited<ReturnType<typeof getMyRoomStatus>>) : null));
+    join.mockResolvedValueOnce({ id: 'm2' } as Awaited<ReturnType<typeof joinEventRoom>>);
+    try {
+      const { result, rerender } = renderHook(({ ev }) => useListeningRoster(true, ev, 'u1', 'Elif'), { initialProps: { ev: 'ev1' } });
+      await waitFor(() => expect(result.current.selfRoomMemberId).toBe('m1'));
+      h.getEventOptedInUserIds.mockResolvedValueOnce(new Set(['u3']));
+      rerender({ ev: 'ev2' });
+      await waitFor(() => expect(result.current.optedInIds.has('u3')).toBe(true));
+      expect(result.current.selfRoomMemberId).toBeNull();
+      await act(async () => { await result.current.setOptInChoice(true); });
+      expect(join).toHaveBeenCalledWith('ev2', 'Elif');
+      expect(vi.mocked(setRoomOptIn)).toHaveBeenLastCalledWith('m2', true, null);
+      expect(result.current.selfOptedIn).toBe(true);
+    } finally {
+      status.mockResolvedValue({ id: 'm1' } as Awaited<ReturnType<typeof getMyRoomStatus>>);
+    }
+  });
+
+  // Review round 38 (Gemini): with no room row yet, the first opt-out still drops your card before the join answers.
+  it('a first opt-out with no room row yet drops your card before the join answers', async () => {
+    const status = vi.mocked(getMyRoomStatus);
+    const join = vi.mocked(joinEventRoom);
+    status.mockResolvedValue(null);
+    let finishJoin: (() => void) | undefined;
+    join.mockImplementationOnce(() => new Promise((resolve) => { finishJoin = () => resolve({ id: 'm1' } as Awaited<ReturnType<typeof joinEventRoom>>); }));
+    try {
+      const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+      await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+      let pending: Promise<boolean> | undefined;
+      act(() => { pending = result.current.setOptInChoice(false); });
+      await waitFor(() => expect(join).toHaveBeenCalled());
+      expect(result.current.selfOptedIn).toBe(false);
+      await act(async () => { finishJoin?.(); await pending; });
+      expect(result.current.selfOptedIn).toBe(false);
+    } finally {
+      status.mockResolvedValue({ id: 'm1' } as Awaited<ReturnType<typeof getMyRoomStatus>>);
+    }
+  });
+
+  // Review rounds 37 and 38: your choices reach the server in the order you made them (a later one waits), so a
+  // slow opt-out can never land after a later opt-in, and you end up with the card you chose last.
+  it('a later choice is sent only after the earlier one finishes, in order', async () => {
+    const write = vi.mocked(setRoomOptIn);
+    let finishOut: (() => void) | undefined;
+    write.mockImplementationOnce(() => new Promise((resolve) => { finishOut = () => resolve({ id: 'm1' } as Awaited<ReturnType<typeof setRoomOptIn>>); }));
+    const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+    await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+    let first: Promise<boolean> | undefined;
+    let second: Promise<boolean> | undefined;
+    act(() => { first = result.current.setOptInChoice(false); });
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    act(() => { second = result.current.setOptInChoice(true); });
+    await act(async () => { await Promise.resolve(); });
+    expect(write).toHaveBeenCalledTimes(1);
+    await act(async () => { finishOut?.(); await first; await second; });
+    expect(write.mock.calls.map((c) => c[1])).toEqual([false, true]);
+    expect(result.current.selfOptedIn).toBe(true);
+  });
+
+  // Review round 38 (Codex): a refused opt-in leaves your card off, even if a reload showed it meanwhile.
+  it('a refused opt-in leaves no card, even after a reload during the join', async () => {
+    const status = vi.mocked(getMyRoomStatus);
+    const join = vi.mocked(joinEventRoom);
+    status.mockResolvedValue(null);
+    h.getEventOptedInUserIds.mockResolvedValue(new Set(['u2']));
+    let failJoin: (() => void) | undefined;
+    join.mockImplementationOnce(() => new Promise((_resolve, reject) => { failJoin = () => reject(new Error('network')); }));
+    try {
+      const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+      await waitFor(() => expect(result.current.rosterLoaded).toBe(true));
+      expect(result.current.selfOptedIn).toBe(false);
+      let pending: Promise<boolean> | undefined;
+      act(() => { pending = result.current.setOptInChoice(true); });
+      await waitFor(() => expect(join).toHaveBeenCalled());
+      await act(async () => { h.subscribed.cb?.('SUBSCRIBED'); });
+      await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+      let refused = false;
+      await act(async () => { failJoin?.(); await pending?.catch(() => { refused = true; }); });
+      expect(refused).toBe(true);
+      expect(result.current.selfOptedIn).toBe(false);
+    } finally {
+      status.mockResolvedValue({ id: 'm1' } as Awaited<ReturnType<typeof getMyRoomStatus>>);
+    }
   });
 
   it('a refused opt-out puts your card back', async () => {
