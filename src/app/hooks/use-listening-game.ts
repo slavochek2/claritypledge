@@ -177,17 +177,18 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
   };
 }
 
-/** Whether the rounds have been read for this room. Per room only (review rounds 27 and 28): any change of room or of
- *  enabled starts unloaded again, returning to the same room included, and a load that finishes after the room changed
- *  does not count. */
+/** Whether the rounds have been read for this room. Per visit (review rounds 27 to 29): any change of room or of enabled
+ *  starts a new visit, unloaded, returning to an earlier room included; only a load begun in this visit counts, so a
+ *  late load from an earlier visit (even to the same room) does not. */
 function useRoomLoaded(loadKey: string | null): [boolean, () => void] {
-  const [state, setState] = useState<{ key: string | null; loaded: boolean }>({ key: loadKey, loaded: false });
-  // Reset while rendering (React's "adjusting state when a prop changes"), so no render shows the old room as loaded.
-  if (state.key !== loadKey) setState({ key: loadKey, loaded: false });
-  const live = useRef(loadKey);
-  useEffect(() => { live.current = loadKey; }, [loadKey]);
+  const [state, setState] = useState<{ key: string | null; visit: number; loaded: boolean }>({ key: loadKey, visit: 0, loaded: false });
+  // Reset while rendering (React's "adjusting state when a prop changes"), so no render shows the old visit as loaded.
+  if (state.key !== loadKey) setState({ key: loadKey, visit: state.visit + 1, loaded: false });
+  const visit = state.key === loadKey ? state.visit : state.visit + 1;
+  const live = useRef(visit);
+  useEffect(() => { live.current = visit; }, [visit]);
   const markLoaded = useCallback(() => {
-    if (live.current === loadKey) setState({ key: loadKey, loaded: true });
-  }, [loadKey]);
+    if (live.current === visit) setState((s) => (s.visit === visit ? { ...s, loaded: true } : s));
+  }, [visit]);
   return [loadKey !== null && state.key === loadKey && state.loaded, markLoaded];
 }

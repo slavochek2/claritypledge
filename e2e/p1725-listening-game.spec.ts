@@ -151,15 +151,16 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
       });
       expect(cardClipped).toBe(false);
 
-      // Review round 28 (Codex): End round and the slider are on screen and on top (not under the bottom bar or cut by
-      // the drawer): the point at the centre of each is the control itself.
-      for (const id of ['listening-end-round-button', 'listening-own-slider-row']) {
-        const onTop = await page.getByTestId(id).evaluate((el) => {
+      // Review rounds 28, 29 (Codex): End round, the value row and the slider itself are on screen and on top (not under
+      // the bottom bar or cut by the drawer): the points at the centre and just above the bottom edge are the control.
+      for (const target of [page.getByTestId('listening-end-round-button'), page.getByTestId('listening-own-slider-row'), page.getByRole('slider')]) {
+        const onTop = await target.evaluate((el) => {
           const b = el.getBoundingClientRect();
-          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-          return b.bottom <= window.innerHeight && Boolean(hit && el.contains(hit));
+          const x = b.left + b.width / 2;
+          const hits = [b.top + b.height / 2, b.bottom - 2].map((y) => document.elementFromPoint(x, y));
+          return b.bottom <= window.innerHeight && hits.every((hit) => Boolean(hit && el.contains(hit)));
         });
-        expect(onTop, `${id} visible and not covered at ${vp.name}`).toBe(true);
+        expect(onTop, `control visible and not covered at ${vp.name}`).toBe(true);
       }
 
       await page.screenshot({ path: `${SHOTS}/${vp.name}-drawer.png` });
@@ -172,6 +173,8 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
         expect(sideways).toBe(false);
         await page.waitForTimeout(700); // let the card slide-in finish before the picture
         // Review round 28 (Codex): each select chip stays inside its tile (the tile's overflow-hidden would hide a clip).
+        // Review round 29: drafting must show chips, so the check cannot pass with none drawn.
+        if (phase === 'drafting') expect(await page.getByTestId('tile-select-partner-badge').count()).toBeGreaterThan(0);
         const chipOutside = await page.evaluate(() =>
           [...document.querySelectorAll('[data-testid="tile-select-partner-badge"]')].some((chip) => {
             const tile = chip.closest('[data-testid="call-tile"]');

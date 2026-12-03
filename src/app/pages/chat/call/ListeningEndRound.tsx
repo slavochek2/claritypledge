@@ -35,6 +35,11 @@ export function EndRoundControl({ asking, busy, hideIdle = false, onAsk, onDismi
 
 const PANEL = '[data-testid="listening-round-thread"]';
 
+function endRoundIn(panel: Element): HTMLElement | null {
+  const buttons = [...panel.querySelectorAll<HTMLElement>('button')];
+  return buttons.find((b) => b.textContent?.trim() === LISTENING_GAME_UI.endRound && !b.closest('[data-testid="listening-end-confirm"]')) ?? null;
+}
+
 function moveEndFocus(root: HTMLElement | null, asking: boolean, opener: { current: HTMLElement | null }) {
   if (!root) return;
   const panel = root.closest(PANEL) ?? root;
@@ -45,7 +50,11 @@ function moveEndFocus(root: HTMLElement | null, asking: boolean, opener: { curre
     root.querySelector<HTMLElement>('[data-testid="listening-end-confirm-no"]')?.focus();
     return;
   }
-  const back = opener.current?.isConnected ? opener.current : root.querySelector<HTMLElement>('[data-testid="listening-end-round-button"]');
+  // Review round 29 (Codex): a control remounted while asking (10/10 arrived) has no opener; its End round may be the
+  // success view's own button, outside this control, so the panel is searched for it last.
+  const back = opener.current?.isConnected
+    ? opener.current
+    : root.querySelector<HTMLElement>('[data-testid="listening-end-round-button"]') ?? endRoundIn(panel);
   opener.current = null;
   back?.focus();
 }
@@ -62,9 +71,9 @@ function renderEndRound({ asking, busy, hideIdle, onAsk, onDismiss, onConfirm }:
     return (
       <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className="w-full shrink-0 rounded-lg border bg-white p-3 shadow-sm">
         <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.endRoundConfirm}</p>
-        {/* Design system rule 7 (review round 28): the main action filled, backing out ghost; stacked on phones with the
-            main action on top, side by side from sm with it on the right. */}
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
+        {/* Design system rule 7 (review rounds 28, 29): the main action filled, backing out ghost, stacked with the main
+            action on top. One column at every width (the panel is narrow), so reading, visual and Tab order agree. */}
+        <div className="mt-2 flex flex-col gap-2">
           <Button type="button" size="sm" className="min-h-10" disabled={busy} onClick={onConfirm} data-testid="listening-end-confirm-yes">
             {LISTENING_GAME_UI.endRound}
           </Button>

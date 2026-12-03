@@ -21,6 +21,10 @@ import { CardStrapBar, getRoleCardSide, RoleCard, type RoleCardSide } from '@/ap
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { TilePrinciple } from './call-tile-principle';
 
+// The name row stops short of what sits bottom-right: the card at its size on this tile; during a round, an observer's
+// bell beside it too (review round 29).
+const NAME_RESERVE = 'right-12 [@container_(min-height:150px)]:right-[4.5rem] [@container_(min-height:210px)]:right-20';
+const NAME_RESERVE_ROUND = 'right-24 [@container_(min-height:150px)]:right-[7.5rem] [@container_(min-height:210px)]:right-32';
 const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white';
 
 export interface CallTileListeningProps {
@@ -416,7 +420,7 @@ function TileMediaAndStatus({
       {/* The tile is a size container here too, so the row stops short of the card at its size on this tile (a taller
           tile has a wider card, review round 28). */}
       <span className="pointer-events-none absolute inset-0 [container-type:size]">
-        <span className="absolute bottom-2 left-2 right-12 [container-type:inline-size] [@container_(min-height:150px)]:right-[4.5rem] [@container_(min-height:210px)]:right-20">
+        <span className={cn('absolute bottom-2 left-2 [container-type:inline-size]', roundOpen ? NAME_RESERVE_ROUND : NAME_RESERVE)}>
           <span className="flex min-w-0 items-center gap-1">
             <span className={`min-w-0 truncate ${TILE_TEXT}`}>{tile.name}</span>
             {tile.isSpeaking && !roundOpen && (

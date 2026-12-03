@@ -37,6 +37,7 @@ export function useCallListeningWiring({
   const [activeThreadId, setActiveThreadId] = useState<string | null>(() => recallCallPanel(panelKey)?.activeThreadId ?? null);
   // UAT 3: the panel the person had before the round opened it; the round closing puts it back.
   const beforeRound = useRef<boolean | null>(recallCallPanel(panelKey)?.beforeRound ?? null);
+  useFollowPanelKey(panelKey, setChatOpen, setActiveThreadId, beforeRound);
   const chatOpenRef = useRef(chatOpen);
   chatOpenRef.current = chatOpen;
   const [principleOpen, setPrincipleOpen] = useState(false);
@@ -141,6 +142,39 @@ export function useCallListeningWiring({
 /** The panel shows a listening round's thread, and not the round open now (a chat thread the person opened is theirs). */
 function showsClosedRound(activeThreadId: string | null, openRoundThreadId: string | null, rounds: readonly ListeningRound[]): boolean {
   return activeThreadId !== null && activeThreadId !== openRoundThreadId && rounds.some((r) => r.threadRootId === activeThreadId);
+}
+
+/**
+ * Review round 29 (Codex): the panel state is read for one call key on mount, but the key can change while the screen
+ * stays mounted. Declared before the effect that saves the panel, so it reads the new key's memory before anything is
+ * written under it. A key that only gained its start time is the same call (what is on screen stays); a key with a
+ * memory takes that memory; any other new key keeps the panel open or closed but drops the old call's round thread and
+ * the record of what its round opened.
+ */
+function useFollowPanelKey(
+  panelKey: string,
+  setChatOpen: (open: boolean) => void,
+  setActiveThreadId: (id: string | null) => void,
+  beforeRound: { current: boolean | null },
+) {
+  const prevKey = useRef(panelKey);
+  useEffect(() => {
+    const was = prevKey.current;
+    prevKey.current = panelKey;
+    if (was === panelKey) return;
+    const recalled = recallCallPanel(panelKey);
+    if (recalled) {
+      setChatOpen(recalled.chatOpen);
+      setActiveThreadId(recalled.activeThreadId);
+      beforeRound.current = recalled.beforeRound;
+      return;
+    }
+    if (was.endsWith(':') && panelKey.startsWith(was)) return;
+    // P1711 (review round 32 there): an open chat panel stays open and shows the new chat; what belonged to the old
+    // call goes (its round's thread, and the record of what that round opened).
+    setActiveThreadId(null);
+    beforeRound.current = null;
+  }, [panelKey, setChatOpen, setActiveThreadId, beforeRound]);
 }
 
 const TILE_NOTICE_MS = 4000;
