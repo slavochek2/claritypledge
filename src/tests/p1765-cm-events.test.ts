@@ -164,6 +164,7 @@ describe('which events are shown', () => {
   it('keeps a listing whose own Todo.Today link holds a platform word', () => {
     expect(run({ description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/language-meetup') })).toHaveLength(1);
     expect(run({ description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/my_meetup') })).toHaveLength(1);
+    expect(run({ description: desc(SRC, '(https://todo.today/chiang-mai/2026/12/05/language-meetup).') })).toHaveLength(1);
   });
 
   for (const [name, spec, rules] of BAD) {
@@ -343,6 +344,10 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
     ['Dr.Mark talk', 'talk'],
+    ['Visit bit\u00ad.ly/secret now', 'Visit now'],
+    ['Visit bit\u200d.ly/secret now', 'Visit now'],
+    ['Visit bit\ufe0f.ly/secret now', 'Visit now'],
+    ['Party \u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u2764\ufe0f', 'Party \u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u2764\ufe0f'],
     ['Hall ' + ['081', '23:45', '678'].join(' ') + ' now', 'Hall now'],
     ['Hall ' + ['john', '12345678', 'smith'].join('') + '@' + 'example.com now', 'Hall now'],
     ['Hall https://x.com/invite/12345678/secret now', 'Hall now'],

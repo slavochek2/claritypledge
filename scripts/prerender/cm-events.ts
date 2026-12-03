@@ -249,7 +249,7 @@ const REMOVALS: RegExp[] = [
 /** Title or place text with links, e-mail addresses, phone numbers and invisible characters taken out. */
 export function cleanText(s: string): string {
   // Browsers read these as the dot in a web address.
-  let text = stripInvisible(s.replace(/\s+/g, ' ')).normalize('NFKC').replace(/[。．。]/g, '.');
+  let text = stripInvisible(s.replace(/\s+/g, ' ')).replace(/(?<!\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})\p{Default_Ignorable_Code_Point}/gu, '').normalize('NFKC').replace(/[。．。]/g, '.');
   // IPv6 addresses, one word at a time.
   text = text.split(' ').filter((w) => !/::|\[[\da-f:.]+\]|(?:[\da-f]{1,4}:){4}/i.test(w)).join(' ');
   for (const re of REMOVALS) text = text.replace(re, ' ');
@@ -327,7 +327,7 @@ function sourceLineOk(description: string, title: string, place: string, link: s
   const raw = description.split('\n');
   const named = raw.map(readable).filter((l) => SOURCE_NAMED.test(l));
   // Only the event's own link is exempt, and only as a whole word.
-  const others = raw.map((l) => l.split(/\s+/).filter((w) => w !== link || !/^https:\/\/(?:www\.)?todo\.today\//i.test(w)).join(' '));
+  const others = raw.map((l) => l.split(/\s+/).filter((w) => w.replace(/^[(<[]+|[.,;:!?)\]>]+$/g, '') !== link || !/^https:\/\/(?:www\.)?todo\.today\//i.test(link)).join(' '));
   const all = [...others, title, place].map(readable).join('\n');
   return named.length > 0 && named.every((l) => SOURCE_OK.test(l)) && !PLATFORM.test(all);
 }
