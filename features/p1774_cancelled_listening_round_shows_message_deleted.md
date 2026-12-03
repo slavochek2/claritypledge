@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 378
 severity: medium
@@ -11,8 +11,16 @@ exec_model: opus
 exec_effort: high
 tags: [chat, listening-game, calls]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
+reproduce_artifact:
+  test_file: src/tests/p1774-cancelled-round-line.test.tsx
+  root_cause: "deleted listening_round lines fall through to MessageRow; get_my_chats picks them as last message"
+  confidence: high
+  surfaces_in_scope: [chat message list, chat list preview, live list patch, get_my_chats]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-03
+  fix_shape: decided
 related:
   - p1725
   - p1767

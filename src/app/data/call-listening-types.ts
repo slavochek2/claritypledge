@@ -262,6 +262,11 @@ export function isListeningRoundSystemKind(kind: string | null | undefined): boo
   return kind === 'listening_round';
 }
 
+/** P1774: the line of a round that was cancelled, declined or stopped before its reveal. The server removes it; nobody deleted a message. */
+export function isRemovedRoundLine(m: { isDeleted: boolean; systemKind?: string | null }): boolean {
+  return m.isDeleted && isListeningRoundSystemKind(m.systemKind);
+}
+
 export function parseListeningRoundLine(body: string | null | undefined): ListeningRoundLinePayload | null {
   if (!body) return null;
   try {

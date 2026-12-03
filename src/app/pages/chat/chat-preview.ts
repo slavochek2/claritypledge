@@ -7,6 +7,7 @@
 import type { ChatSearchHit, ChatSummary } from '@/app/data/chat-service';
 import { previewLine } from './chat-view-model';
 import { callPreviewText, isCallSystemKind } from './call/call-line';
+import { isRemovedRoundLine } from '@/app/data/call-listening-types';
 import { isListeningRoundSystemKind, listeningRoundPreviewText } from '@/app/data/call-listening-game';
 
 export function listPreview(chat: ChatSummary, viewerId: string | null): { prefix: string; text: string } {
@@ -15,6 +16,7 @@ export function listPreview(chat: ChatSummary, viewerId: string | null): { prefi
   if (last && isCallSystemKind(last.systemKind) && !last.isDeleted) {
     return { prefix: '', text: callPreviewText(last.body, { viewerIsAuthor: !!viewerId && last.authorId === viewerId, authorName: last.authorName }) };
   }
+  if (last && isRemovedRoundLine(last)) return { prefix: '', text: '' }; // P1774: until the list refetches
   if (last && isListeningRoundSystemKind(last.systemKind) && !last.isDeleted) {
     return { prefix: '', text: listeningRoundPreviewText(last.body, last.authorName) };
   }

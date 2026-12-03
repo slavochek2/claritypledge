@@ -21,6 +21,7 @@ import { MessageRow, type MessageActions } from './MessageRow';
 import { CallLineRow } from './call/CallLineRow';
 import { isCallSystemKind } from './call/call-line';
 import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
+import { isRemovedRoundLine } from '@/app/data/call-listening-types';
 import { ListeningRoundLineRow } from './call/ListeningRoundLineRow';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
@@ -123,7 +124,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     const extra = privateRows.filter((p) => !hasMore || !oldest || compareMessages(p, oldest) >= 0);
     return [...[...loaded, ...extra].sort(compareMessages), ...locals];
   }, [listed, privateRows, hasMore]);
-  const messages = useMemo(() => (hideId ? merged.filter((m) => m.id !== hideId) : merged), [merged, hideId]);
+  const messages = useMemo(() => merged.filter((m) => m.id !== hideId && (isLocal(m) || !isRemovedRoundLine(m))), [merged, hideId]);
   const placement = leadPlacement(!!lead, hasMore, leadAfterId, messages);
   const privateIds = useMemo(() => new Set((privateRows ?? []).map((m) => m.id)), [privateRows]);
 

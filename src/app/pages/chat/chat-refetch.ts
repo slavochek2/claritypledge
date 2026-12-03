@@ -8,6 +8,7 @@
  * must not cost a list read. Every other UPDATE (a typed message, a delete) keeps refetching.
  */
 import { listBody, type ChatMessageEvent, type ChatSummary } from '@/app/data/chat-service';
+import { isRemovedRoundLine } from '@/app/data/call-listening-types';
 import { countsAsUnread } from '@/app/data/chat-unread';
 import { compareMessages } from './chat-view-model';
 
@@ -30,7 +31,7 @@ export function patchRow(
   let next = chat;
   if (event.type === 'INSERT') {
     const isNewest = !chat.lastMessage || compareMessages(m, { id: chat.lastMessage.id, createdAt: chat.lastMessage.createdAt }) >= 0;
-    if (isNewest) {
+    if (isNewest && !isRemovedRoundLine(m)) {
       next = {
         ...chat,
         lastMessage: {
