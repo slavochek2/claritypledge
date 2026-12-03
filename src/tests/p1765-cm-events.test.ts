@@ -103,6 +103,10 @@ const BAD: Bad[] = [
   ['another Todo.Today link naming a platform', { description: desc(SRC, LINK, 'https://todo.today/chiang-mai/2026/12/05/facebook') }, ['sourceLine']],
   ['a "from:" label inside a line', { description: desc(SRC, LINK, 'Brought from: a friend') }, ['sourceLine']],
   ['a spaced app name', { description: desc(SRC, LINK, 'Whats App') }, ['sourceLine']],
+  ['"EventSource:"', { description: desc(SRC, LINK, 'EventSource: private') }, ['sourceLine']],
+  ['"Crowdsourced from"', { description: desc(SRC, LINK, 'Crowdsourced from friends') }, ['sourceLine']],
+  ['"Sourcing:"', { description: desc(SRC, LINK, 'Sourcing: private') }, ['sourceLine']],
+  ['"Resource:"', { description: desc(SRC, LINK, 'Resource: private') }, ['sourceLine']],
   ['an unknown status', { extra: ['STATUS:NOT-A-STATUS'] }, ['notCancelled']],
   ['"Original source:" on another line', { description: desc(SRC, 'Original source: Facebook', LINK) }, ['sourceLine']],
   ['a bulleted source line', { description: desc('- Source: Todo.Today', LINK) }, ['sourceLine']],
@@ -328,6 +332,8 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
     ['Dr.Mark talk', 'talk'],
+    ['Hall ' + ['081', '234', '5678'].join(':') + ' now', 'Hall now'],
+    ['Hall ' + ['081', '234', '5678'].join(': ') + ' now', 'Hall now'],
     ['Call ' + ['081', '234', '5678'].join(' ( / ) ') + ' now', 'Call now'],
     ['Hall ' + ['081', '234', '5678'].join(' · ') + ' now', 'Hall now'],
     ['Hall [2001:db8::1]:8080/private-invite now', 'Hall now'],
@@ -340,7 +346,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     });
   }
 
-  const kept = ['Start 18:30 sharp', 'Doors 18:30-20:00', 'Open 9:00 - 17:00', '5 Dec 2026 - 6 Dec 2026', 'Level 1.5–3 padel', 'Room 12 floor 3', '2 for 1 drinks', 'Call 1234567 ok', 'w/ Ricky Brown', 'Thu 3 Dec, 18:30', 'Start 18:30:00'];
+  const kept = ['Start 18:30 sharp', 'Doors 18:30-20:00', 'Open 9:00 - 17:00', '5 Dec 2026 - 6 Dec 2026', 'Level 1.5–3 padel', 'Room 12 floor 3', '2 for 1 drinks', 'Call 1234567 ok', 'w/ Ricky Brown', 'Thu 3 Dec, 18:30', 'Start 18:30:00', 'Doors 18:30-20:00', '10:00-12:00, 13:00-15:00', 'Room 5, 18:30:00-20:00:00'];
   for (const text of kept) {
     it(`"${text}" is left as it is`, () => {
       expect(cleanText(text)).toBe(text);

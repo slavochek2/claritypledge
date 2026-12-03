@@ -221,6 +221,8 @@ function stripInvisible(s: string): string {
     .join('');
 }
 
+const CLOCK = /((?<![\p{N}:])(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?![\p{N}:]))/gu;
+const COLON_PHONE = /(?<!\p{N})\+?\(?\p{Nd}(?:[^\p{L}\p{N}]*\p{Nd}){7,}(?!\p{N})/gu;
 const NOT_WORD = '(?<![\\p{L}\\p{M}\\p{N}])';
 const LABEL = '[\\p{L}\\p{M}\\p{N}-]';
 /** Removed in this order; each pattern takes out the whole token it starts in. */
@@ -250,6 +252,8 @@ export function cleanText(s: string): string {
   let text = stripInvisible(s.replace(/\s+/g, ' ')).normalize('NFKC').replace(/[。．。]/g, '.');
   // IPv6 addresses, one word at a time.
   text = text.split(' ').filter((w) => !/::|\[[\da-f:.]+\]|(?:[\da-f]{1,4}:){4}/i.test(w)).join(' ');
+  // Phone numbers split by colons. Real times are set aside first, so they stay.
+  text = text.split(CLOCK).map((part, i) => (i % 2 ? part : part.replace(COLON_PHONE, ' '))).join('');
   for (const re of REMOVALS) text = text.replace(re, ' ');
   return text
     .replace(/\s+/g, ' ')
@@ -310,7 +314,7 @@ function linksIn(text: string): string[] {
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** A line that labels a source, whatever comes before it. */
-const SOURCE_NAMED = /(?<![a-z])sourced?s?(?![a-z])|originally|(?<![\p{L}\p{N}])(?:via|from)\s*[^\p{L}\p{N}]*[:：]/iu;
+const SOURCE_NAMED = /(?<!\bre)sourc(?:e|ing)|\bresources?\s*(?:[:：\p{Pd}]|from\b|by\b)|originally|(?<![\p{L}\p{N}])(?:via|from)\s*[^\p{L}\p{N}]*[:：]/iu;
 /** A listed platform named anywhere leaves the event out: it may have come from a private place there.
  *  This drops some good events ("the front line"); hiding one is safer than publishing a private one. */
 const PLATFORM = /face[\s-]?book|what[’']?s[\s-]?app|telegram|instagram|meet[\s-]?up|eventbrite|ticketmelon|playtomic|couchsurfing|discord|twitter|wechat|viber|messenger|snapchat|tiktok|google[\s-]?calendar|(?<![\p{L}\p{N}])(?:fb|line|signal|luma|lu\.ma|sola|wa\.me|t\.me)(?![\p{L}\p{N}])/iu;
