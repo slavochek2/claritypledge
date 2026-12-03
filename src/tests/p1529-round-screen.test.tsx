@@ -244,7 +244,7 @@ describe('P1529 round screen: the canvas link', () => {
     // the no-canvas line replaces the instruction once the table is seated (reading onward)
     startedAgo(70);
     renderCard(PARTNER);
-    expect((await screen.findAllByTestId('round-card-instruction')).at(-1)!.textContent).toMatch(/Talk it through: no canvas/);
+    await waitFor(() => expect(screen.getAllByTestId('round-card-instruction').at(-1)!.textContent).toMatch(/Talk it through: no canvas/));
     expect(screen.queryByTestId('round-canvas-link')).toBeNull();
     expect(screen.getByTestId('mastermind-round-card').getAttribute('data-role')).toBe('partner');
   });
@@ -253,7 +253,7 @@ describe('P1529 round screen: the canvas link', () => {
     h.server.canvas = { ownerProfileId: 'p-owner', ownerSlug: 'haru', canvasName: null, shared: false };
     startedAgo(70);
     renderCard(OWNER);
-    expect((await screen.findAllByTestId('round-card-instruction')).at(-1)!.textContent).toMatch(/No Clarity Canvas yet: talk about your business idea/);
+    await waitFor(() => expect(screen.getAllByTestId('round-card-instruction').at(-1)!.textContent).toMatch(/No Clarity Canvas yet: talk about your business idea/));
     expect(screen.getByTestId('mastermind-round-card').getAttribute('data-role')).toBe('owner');
   });
 

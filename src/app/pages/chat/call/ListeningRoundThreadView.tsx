@@ -59,6 +59,10 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
   const bufferedChecksRef = useRef<ListeningCheck[]>([]);
   const staleWhileHiddenRef = useRef(false);
 
+  // A read that answers after the panel closed writes nothing.
+  const aliveRef = useRef(true);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+
   const load = useCallback(async () => {
     if (isTabHidden()) { staleWhileHiddenRef.current = true; return; }
     staleWhileHiddenRef.current = false;
@@ -66,6 +70,7 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
     setFailed(false);
     try {
       const res = await getListeningRoundByRoot(conversationId, rootId);
+      if (!aliveRef.current) return;
       roundIdRef.current = res.round?.id ?? roundIdRef.current;
       setFetchedRound((prev) => (res.round ? mergeListeningRound(prev ?? undefined, res.round) : prev));
       const buffered = bufferedChecksRef.current;
@@ -80,9 +85,9 @@ function useStandaloneListeningRound(conversationId: string, rootId: string, has
       });
     } catch (err) {
       if (isHiddenTabDeferredError(err)) staleWhileHiddenRef.current = true;
-      else setFailed(true);
+      else if (aliveRef.current) setFailed(true);
     } finally {
-      setLoading(false);
+      if (aliveRef.current) setLoading(false);
     }
   }, [conversationId, rootId]);
 
