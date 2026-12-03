@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 disclosure: public
 rank: 1
@@ -8,7 +8,6 @@ severity: high
 tags: [calls, p1746, regression]
 created_date: '2026-12-02'
 date_reported: '2026-12-02'
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
 drafted_by: opus
 exec_model: opus
@@ -24,6 +23,7 @@ root_cause: >
 resolution: >
   New migration 20261202163238: the host id is copied to a scalar inside the event-meeting branch, and the call-full
   check reads it only for an event meeting. Otherwise the committed P1746 body unchanged.
+completed_at: 2026-12-03
 ---
 
 # P1760: Calls in chats are refused after P1746 ("You cannot join a call in this chat")
