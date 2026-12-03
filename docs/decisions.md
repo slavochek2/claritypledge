@@ -748,6 +748,21 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** A flaky test now blocks every push, so flakes are fixed at the cause, never retried until green. `push-docs` derives its wait-list from the live ruleset, so it needs no change. CI still runs Node 20, out of support since April 2026, while a dependency asks for Node 22.
 
 **References:** `.github/workflows/test.yml`, `.github/workflows/secret-scan.yml`, [git-workflow.md](technical/git-workflow.md) § Server-side push boundary, `scripts/lib-required-checks.sh` · commit b6313df05
+## 2026-12-03 [product]: The Android app's data paragraph goes live with the first saved token, not with ringing (P1738)
+
+**Context:** The privacy paragraph for the Android app (push token, app version, session, removal, 90-day sweep) was placed in the live policy on the P1738 branch. Review found the spec says it publishes with Part B (ringing), while Part A already registers tokens, so an internal-track install on a real account would store data the live policy does not mention.
+**Decision:** (Founder, 2026-12-03.) The collection part of the paragraph publishes the day the first app version saves a token for a real account. The ringing sentence and the Firebase processor row follow with Part B. Until then the live policy only drops the false "we use no push service" line ("A call can only reach you while a Clarity page is open" stays true). Before publishing, the offline sign-out case must be settled: a sign-out the server never saw leaves the row live, so "signing out removes it" is not yet true.
+**Alternatives rejected:** Publish everything with Part B, keeping pre-ringing installs on test accounts only (one more rule to remember while testing, and a gap if it slips). Publish now (describes an app that does not exist yet and a sweep Part B builds).
+**Consequences:** Part A's release checklist gains the disclosure step. Part B's checklist gains a server-side check that the row is gone after an offline sign-out and reconnect. UNTESTED falsifier: a real-account token is saved on a day the live policy lacks the paragraph.
+**References:** [p1738](../features/p1738_android_app_with_ringing_calls.md) (A4 notes, Part B criteria)
+
+## 2026-12-03 [technical]: Self-hosted TEST sends auth mail through Brevo, and its templates return app-test links to app-test (P1738)
+
+**Context:** Email sign-in could not be proven on the phone: TEST's mail relay pointed at a sender the provider rejected, and the auth email templates rewrote any non-localhost redirect to localhost:5001, so a link requested from app-test.claritypledge.com opened a dead local address.
+**Decision:** The TEST mail catcher relays through Brevo SMTP with a TEST-only key, still forwarding only to the founder's own addresses; the auth sender is a verified claritypledge.com address. The two auth templates (magic link, confirmation) send a redirect that starts with the app-test origin back to app-test; the drift checker's expected text carries the same branch (64/64 in the selfhosted suite). Backups of the replaced relay config, env and templates are kept on the VM.
+**Alternatives rejected:** Hand-minting tokens for every phone test (skips the real email path the criterion exists to test).
+**Consequences:** Phone sign-in tests use real email. Known limits: the template branch is checked by text, not rendered (all three reviewers noted it); the prefix match does not need an origin boundary because the output host is fixed. Observed on the phone: the auth library's tab lock has no timeout, and the TWA shares Chrome's lock, so a stale Chrome tab can hang "Send Me a Magic Link" inside the app too (1 lock held, 8 queued; closing tabs cleared it). Left as is per the OfflineStrip entry; recorded as a P1738 risk.
+**References:** `scripts/selfhosted/lib/email_template_drift.py`, `scripts/test-p1584-selfhosted.sh`, [p1738](../features/p1738_android_app_with_ringing_calls.md)
 
 ## 2026-12-02 [process]: Codex build skills verify review evidence before stamping (P1752)
 
