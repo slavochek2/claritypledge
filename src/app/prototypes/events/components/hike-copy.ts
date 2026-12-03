@@ -35,10 +35,8 @@ export const HIKE_ROLE_TRANSPORT_LEAD = "You help people who need a ride get the
 
 // ─── Client-only: the registration form (P1675, sections 1 to 3b). Spec text verbatim; lines marked PROPOSED are not in the spec. ───
 
-/** UAT round 1 R1 (founder): the lead line carries no minutes; they stay in the "now" option. */
-export const HIKE_LEAD_LINE = 'Everyone does a short introduction first. We believe a few shared words and habits make every relationship better, at work and at home, and our community exists to spread them.';
-/** Founder (UAT round 3): say plainly it is required; shown in bold. */
-export const HIKE_REQUIRED_LINE = "It's required to join.";
+/** Founder-approved 2026-12-03 (replaces R12): why a hike asks, what it is, nobody has to agree. No link: it would lead away from the form. */
+export const HIKE_LEAD_LINE = "This hike is part of the Clarity Practice community. We often think we understand each other when we don't, so before the hike everyone learns one simple way to check. It's a short introduction, and you don't have to agree with it or use it.";
 export const HIKE_LEAD_QUESTION = 'When will you do it?';
 export const hikeNowOption = (minutes: string): string => `I have ${minutes} minutes, I'll do it now`;
 export const HIKE_LATER_OPTION = "I'll do it later, remind me by email";
@@ -55,10 +53,11 @@ export const HIKE_TRANSPORT_OPTIONS = [
 /** PROPOSED: the spec names the free-seats answer but not its question. */
 export const HIKE_FREE_SEATS_QUESTION = 'How many free seats do you have?';
 
-/** UAT round 1 R3 (founder): the question, the line under it, and the default option (stored as no help role). */
-export const HIKE_HELP_QUESTION = 'How would you like to take part?';
+/** Founder 2026-12-03 (replaces R3/R16): No is the default (stored as no help role); the roles show only after Yes. */
+export const HIKE_HELP_QUESTION = 'Do you want to consider volunteering?';
 export const HIKE_HELP_LINE = 'This is a social, non-commercial hike: nobody is paid, so a few of us help run it.';
-export const HIKE_JUST_ATTEND_OPTION = 'Participant';
+export const HIKE_VOLUNTEER_NO = 'No';
+export const HIKE_VOLUNTEER_YES = 'Yes';
 export const HIKE_HELP_OPTIONS = [
   { value: 'lead', label: HIKE_ROLE_LABEL_LEAD },
   { value: 'sweep', label: HIKE_ROLE_LABEL_SWEEP },
@@ -88,6 +87,7 @@ export const HIKE_MISSING = {
   when: 'Choose when you will do it.',
   transport: 'Choose how you are coming.',
   seats: 'Say how many free seats you have, from 0 to 20.',
+  help: 'Choose how you would like to help, or choose No.',
   other: 'Say how you would like to help, in a few words.',
 } as const;
 export const HIKE_CLOSED_UNFINISHED = "You're not registered yet.";
@@ -123,7 +123,7 @@ export const hikeHostSeats = (n: number): string => `${n} free seat${n === 1 ? '
 export const HIKE_HOST_OTHER_PREFIX = 'Other: ';
 /** R6: an answer that is not stored, or a question the event does not ask. */
 export const HIKE_HOST_DASH = '—';
-/** R6/R16: help NULL ("Participant", the first help option) on an event that asks the help question. */
+/** R6/R16: help NULL ("No" to volunteering) on an event that asks the help question. */
 export const HIKE_HOST_PARTICIPANT = 'Participant';
 /** UAT round 3 R17: the host's roles count line, "Roles: 1 Lead · 2 Welcomers · 12 Participants". "Other" never pluralizes. */
 export const HIKE_ROLES_PREFIX = 'Roles: ';

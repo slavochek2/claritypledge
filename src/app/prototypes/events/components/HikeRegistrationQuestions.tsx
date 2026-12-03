@@ -22,7 +22,7 @@ import * as copy from './hike-copy';
 /** The page button's own words ("Reserve a seat", unchanged by the spec), so the form that opens from it carries the same name. PROPOSED. */
 const FORM_TITLE = 'Reserve a seat';
 
-type QuestionKey = 'when' | 'transport' | 'seats' | 'other';
+type QuestionKey = 'when' | 'transport' | 'seats' | 'help' | 'other';
 
 const ROLE_TEXT: Partial<Record<HikeHelp, string[]>> = {
   lead: [copy.HIKE_ROLE_LEAD, copy.HIKE_OFFLINE_MAPS_LINE],
@@ -62,7 +62,7 @@ export function seatsOf(text: string): number | null {
 /** Which required questions are unanswered, in the form's order. */
 export function hikeMissingKeys(
   when: HikeWhen | null, transport: HikeTransport | null, seatsText: string, help: HikeHelp | null, other: string,
-  asks: HikeAsks = DEFAULT_HIKE_ASKS,
+  asks: HikeAsks = DEFAULT_HIKE_ASKS, volunteering = help !== null,
 ): QuestionKey[] {
   const out: QuestionKey[] = [];
   if (!when) out.push('when');
@@ -70,6 +70,7 @@ export function hikeMissingKeys(
     if (!transport) out.push('transport');
     else if (drivesCar(transport) && seatsOf(seatsText) === null) out.push('seats');
   }
+  if (asks.help && volunteering && help === null) out.push('help');
   if (asks.help && help === 'other' && (other.trim().length === 0 || other.trim().length > HIKE_HELP_OTHER_MAX)) out.push('other');
   return out;
 }
@@ -98,6 +99,8 @@ export function HikeRegistrationQuestions({
   const [transport, setTransport] = useState<HikeTransport | null>(null);
   const [seatsText, setSeatsText] = useState('');
   const [help, setHelp] = useState<HikeHelp | null>(null);
+  // Yes to volunteering; No means no help role, whatever was picked before.
+  const [volunteering, setVolunteering] = useState(false);
   const [other, setOther] = useState('');
   const [attempt, setAttempt] = useState<QuestionKey[] | null>(null);
   const form = useRef<HTMLDivElement>(null);
@@ -120,10 +123,10 @@ export function HikeRegistrationQuestions({
     const kept = normalizeHikeAnswers(initial, { transport: asksTransport, help: asksHelp });
     setWhen(kept.when === 'later' && !laterOk ? null : kept.when); setTransport(kept.transport);
     setSeatsText(kept.freeSeats === null ? '' : String(kept.freeSeats));
-    setHelp(kept.help); setOther(kept.helpOther ?? '');
+    setHelp(kept.help); setVolunteering(kept.help !== null); setOther(kept.helpOther ?? '');
   }, [initial, asksTransport, asksHelp]);
 
-  const missing = hikeMissingKeys(when, transport, seatsText, help, other, asks);
+  const missing = hikeMissingKeys(when, transport, seatsText, help, other, asks, volunteering);
   const bad = (k: QuestionKey) => !!attempt?.includes(k) && missing.includes(k);
   const errorId = (k: QuestionKey) => `${id}-err-${k}`;
   const ring = (k: QuestionKey) => `rounded-lg border-2 p-3 ${bad(k) ? 'border-destructive' : 'border-transparent'}`;
@@ -135,7 +138,9 @@ export function HikeRegistrationQuestions({
     const key = attempt?.[0];
     if (!key) return;
     const group = form.current?.querySelector<HTMLElement>(`[data-question="${key}"]`);
-    group?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
+    // A missing role is fixed in the roles, not on the Yes/No above them.
+    const first = key === 'help' ? '[data-roles] input' : 'input, textarea';
+    group?.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
     group?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }, [attempt]);
 
@@ -146,11 +151,11 @@ export function HikeRegistrationQuestions({
     if (!drivesCar(next)) setSeatsText('');
     else if (seatsText.trim() === '') setSeatsText('0');
     // Transport lead exists only with "I need a ride": changing the answer away from it clears the choice.
-    if (next !== 'need_ride' && help === 'transport_lead') setHelp(null);
+    if (next !== 'need_ride' && help === 'transport_lead') { setHelp(null); setVolunteering(false); }
   };
   const chooseHelp = (next: HikeHelp) => { setHelp(next); if (next !== 'other') setOther(''); };
 
-  const answered = !!(when || transport || seatsText || help || other.trim());
+  const answered = !!(when || transport || seatsText || volunteering || help || other.trim());
   const close = () => {
     if (answered) toast(copy.HIKE_CLOSED_UNFINISHED);
     onCancel();
@@ -176,7 +181,7 @@ export function HikeRegistrationQuestions({
         <DialogHeader>
           <DialogTitle>{FORM_TITLE}</DialogTitle>
           <DialogDescription data-testid="hike-lead-line">
-            {copy.HIKE_LEAD_LINE} <strong className="font-semibold text-foreground">{copy.HIKE_REQUIRED_LINE}</strong> {copy.HIKE_LEAD_QUESTION}
+            {copy.HIKE_LEAD_LINE} {copy.HIKE_LEAD_QUESTION}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-5" ref={form}>
@@ -223,18 +228,24 @@ export function HikeRegistrationQuestions({
           )}
 
           {asks.help && (
-          <fieldset className="rounded-lg border-2 border-transparent p-3" data-question="help">
+          <fieldset className={ring('help')} data-question="help">
             <legend className="float-left mb-1 w-full p-0 text-sm font-medium">{copy.HIKE_HELP_QUESTION}</legend>
             <p className="clear-both mb-3 text-sm text-muted-foreground" data-testid="hike-help-line">{copy.HIKE_HELP_LINE}</p>
             <div className="space-y-2">
               <ChoiceRow
-                name={`${id}-h`} checked={help === null} label={copy.HIKE_JUST_ATTEND_OPTION}
-                onSelect={() => { setHelp(null); setOther(''); }} testId="hike-help-none"
+                name={`${id}-v`} checked={!volunteering} label={copy.HIKE_VOLUNTEER_NO}
+                onSelect={() => { setVolunteering(false); setHelp(null); setOther(''); }} testId="hike-volunteer-no"
               />
+              <ChoiceRow
+                name={`${id}-v`} checked={volunteering} label={copy.HIKE_VOLUNTEER_YES}
+                onSelect={() => setVolunteering(true)} testId="hike-volunteer-yes"
+              />
+              {volunteering && (
+              <div className="ml-4 space-y-2 border-l-2 border-border pl-4" data-roles>
               {copy.HIKE_HELP_OPTIONS.filter(o => o.value !== 'transport_lead' || (asks.transport && transport === 'need_ride')).map(o => (
                 <ChoiceRow
                   key={o.value} name={`${id}-h`} checked={help === o.value} label={o.label}
-                  onSelect={() => chooseHelp(o.value)} testId={`hike-help-${o.value}`}
+                  onSelect={() => chooseHelp(o.value)} testId={`hike-help-${o.value}`} errorId={rowError('help')}
                 />
               ))}
               {help && ROLE_TEXT[help] && (
@@ -243,6 +254,9 @@ export function HikeRegistrationQuestions({
                   {ROLE_TEXT[help]?.map(line => <p key={line}>{line}</p>)}
                 </div>
               )}
+              </div>
+              )}
+              {errorLine('help', copy.HIKE_MISSING.help)}
             </div>
           </fieldset>
           )}

@@ -27,8 +27,7 @@ beforeEach(() => vi.clearAllMocks());
 describe('P1675 hike form: copy', () => {
   it('lead line, the two options and the privacy line, verbatim, with the computed minutes in both places', () => {
     open();
-    expect(screen.getByTestId('hike-lead-line').textContent).toBe("Everyone does a short introduction first. We believe a few shared words and habits make every relationship better, at work and at home, and our community exists to spread them. It's required to join. When will you do it?"); // UAT round 3 R12 (founder): says why, says required (bold), no minutes
-    expect(screen.getByTestId('hike-lead-line').querySelector('strong')?.textContent).toBe("It's required to join.");
+    expect(screen.getByTestId('hike-lead-line').textContent).toBe("This hike is part of the Clarity Practice community. We often think we understand each other when we don't, so before the hike everyone learns one simple way to check. It's a short introduction, and you don't have to agree with it or use it. When will you do it?"); // founder 2026-12-03 (replaces R12): why, what, nobody has to agree; no minutes
     expect(screen.getByLabelText("I have 9 minutes, I'll do it now")).toBeTruthy();
     expect(screen.getByLabelText("I'll do it later, remind me by email")).toBeTruthy();
     expect(screen.getByText('Only you and the host see these answers.')).toBeTruthy();
@@ -38,9 +37,10 @@ describe('P1675 hike form: copy', () => {
     open();
     expect(screen.getByText('How are you coming?')).toBeTruthy();
     for (const l of ['Car', 'Motorbike', 'Bicycle or on foot', 'I need a ride']) expect(screen.getByLabelText(l)).toBeTruthy();
-    expect(screen.getByText('How would you like to take part?')).toBeTruthy(); // UAT round 1 R3
+    expect(screen.getByText('Do you want to consider volunteering?')).toBeTruthy(); // founder 2026-12-03
     expect(screen.getByTestId('hike-help-line').textContent).toBe('This is a social, non-commercial hike: nobody is paid, so a few of us help run it.'); // R3 line
-    for (const l of ['Participant', 'Lead', 'Sweep', 'Welcomer', 'Other']) expect(screen.getByLabelText(l)).toBeTruthy();
+    pick('hike-volunteer-yes');
+    for (const l of ['No', 'Yes', 'Lead', 'Sweep', 'Welcomer', 'Other']) expect(screen.getByLabelText(l)).toBeTruthy();
   });
 
   it('R10: the "now" option says the recipe\'s stated minutes', () => {
@@ -102,12 +102,13 @@ describe('P1675 hike form: transport, seats and roles', () => {
     open();
     expect(screen.queryByTestId('hike-help-transport_lead')).toBeNull();
     pick('hike-transport-need_ride');
-    pick('hike-help-transport_lead');
+    pick('hike-volunteer-yes'); pick('hike-help-transport_lead');
     expect(screen.getByTestId('hike-role-instructions').textContent).toContain('You help people who need a ride get there together.');
     pick('hike-transport-bike_or_foot');
     expect(screen.queryByTestId('hike-help-transport_lead')).toBeNull();
     expect(screen.queryByTestId('hike-role-instructions')).toBeNull();
     pick('hike-transport-need_ride');
+    pick('hike-volunteer-yes');
     expect((screen.getByTestId('hike-help-transport_lead') as HTMLInputElement).checked).toBe(false);
   });
 
@@ -147,7 +148,7 @@ describe('P1675 hike form: transport, seats and roles', () => {
 
   it('a role shows its instructions; Lead and Sweep carry the offline maps line; Other has none', () => {
     open();
-    pick('hike-help-lead');
+    pick('hike-volunteer-yes'); pick('hike-help-lead');
     expect(screen.getByTestId('hike-role-instructions').textContent).toContain('You set the pace at the front');
     expect(screen.getByTestId('hike-role-instructions').textContent).toContain('install AllTrails');
     pick('hike-help-welcomer');
@@ -158,41 +159,69 @@ describe('P1675 hike form: transport, seats and roles', () => {
 
   it('Other opens a box with the approved placeholder, limited to 280 characters', () => {
     open();
-    pick('hike-help-other');
+    pick('hike-volunteer-yes'); pick('hike-help-other');
     const box = screen.getByTestId('hike-help-other-text') as HTMLTextAreaElement;
     expect(box.placeholder).toBe('For example: dog food for the trail dogs, sweets to share, a bag to collect rubbish on the way');
     expect(box.maxLength).toBe(280);
   });
 
-  it('R3: "Just attend" is selected on open and submits help null; a role is dropped by choosing it, not by tapping again', () => {
+  it('R3: "No" is selected on open and submits help null; a role is dropped by choosing No, not by tapping again', () => {
     open();
-    expect((screen.getByTestId('hike-help-none') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByTestId('hike-volunteer-no') as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText('This is a social, non-commercial hike: nobody is paid, so a few of us help run it.')).toBeTruthy();
     pick('hike-transport-bike_or_foot'); pick('hike-when-now');
-    pick('hike-help-sweep');
+    pick('hike-volunteer-yes'); pick('hike-help-sweep');
     pick('hike-help-sweep'); // no tap-to-uncheck: still Sweep
     expect((screen.getByTestId('hike-help-sweep') as HTMLInputElement).checked).toBe(true);
-    pick('hike-help-none');
+    pick('hike-volunteer-no');
     submit();
     expect(onSubmit).toHaveBeenCalledWith({ when: 'now', transport: 'bike_or_foot', freeSeats: null, help: null, helpOther: null });
   });
 
-  it('R3: a cleared Transport lead falls back to "Just attend"', () => {
+  it('R3: a cleared Transport lead falls back to "No"', () => {
     open();
-    pick('hike-transport-need_ride'); pick('hike-help-transport_lead');
+    pick('hike-transport-need_ride'); pick('hike-volunteer-yes'); pick('hike-help-transport_lead');
     pick('hike-transport-car');
-    expect((screen.getByTestId('hike-help-none') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByTestId('hike-volunteer-no') as HTMLInputElement).checked).toBe(true);
   });
 
   it('R4: each role shows its heading with the display label above its text', () => {
     open();
     pick('hike-transport-need_ride');
+    pick('hike-volunteer-yes');
     for (const [id, label] of [['lead', 'Lead'], ['sweep', 'Sweep'], ['welcomer', 'Welcomer'], ['transport_lead', 'Transport lead']]) {
       pick(`hike-help-${id}`);
       expect(screen.getByTestId('hike-role-heading').textContent).toBe(`${label}: what you'll do`);
     }
     pick('hike-help-other');
     expect(screen.queryByTestId('hike-role-heading')).toBeNull();
+  });
+
+  it('volunteering: No hides the roles; Yes shows them without Participant; going back to No drops the role and its text', () => {
+    open();
+    expect(screen.queryByTestId('hike-help-lead')).toBeNull();
+    expect(screen.queryByLabelText('Participant')).toBeNull();
+    pick('hike-volunteer-yes');
+    expect(screen.getByTestId('hike-help-lead')).toBeTruthy();
+    expect(screen.queryByLabelText('Participant')).toBeNull();
+    pick('hike-help-other');
+    fireEvent.change(screen.getByTestId('hike-help-other-text'), { target: { value: 'sweets' } });
+    pick('hike-volunteer-no');
+    expect(screen.queryByTestId('hike-help-lead')).toBeNull();
+    expect(screen.queryByTestId('hike-help-other-text')).toBeNull();
+    pick('hike-volunteer-yes');
+    expect((screen.getByTestId('hike-help-other') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('volunteering: Yes without a role is marked and sends nothing; No then sends', () => {
+    open();
+    pick('hike-when-now'); pick('hike-transport-motorbike'); pick('hike-volunteer-yes');
+    submit();
+    expect(document.activeElement).toBe(screen.getByTestId('hike-help-lead')); // not the No radio
+    expect(screen.getByTestId('missing-help').textContent).toBe('Choose how you would like to help, or choose No.');
+    expect(onSubmit).not.toHaveBeenCalled();
+    pick('hike-volunteer-no'); submit();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it('R2: "I need a ride" shows the ride line; no other transport does', () => {
@@ -222,8 +251,8 @@ describe('P1675 hike form: R6 questions per event', () => {
 
   it('help off: no help question; submits help null even for kept answers', () => {
     open({ asks: { transport: true, help: false }, initial: { when: 'now', transport: 'bike_or_foot', freeSeats: null, help: null, helpOther: null } });
-    expect(screen.queryByTestId('hike-help-none')).toBeNull();
-    expect(screen.queryByText('How would you like to take part?')).toBeNull();
+    expect(screen.queryByTestId('hike-volunteer-no')).toBeNull();
+    expect(screen.queryByText('Do you want to consider volunteering?')).toBeNull();
     submit();
     expect(onSubmit).toHaveBeenCalledWith({ when: 'now', transport: 'bike_or_foot', freeSeats: null, help: null, helpOther: null });
   });
@@ -285,7 +314,7 @@ describe('P1675 hike form: submit', () => {
     open();
     pick('hike-when-later'); pick('hike-transport-car');
     fireEvent.change(screen.getByTestId('hike-free-seats'), { target: { value: '3' } });
-    pick('hike-help-other');
+    pick('hike-volunteer-yes'); pick('hike-help-other');
     fireEvent.change(screen.getByTestId('hike-help-other-text'), { target: { value: '  sweets to share ' } });
     submit();
     expect(onSubmit).toHaveBeenCalledWith({ when: 'later', transport: 'car', freeSeats: 3, help: 'other', helpOther: 'sweets to share' });
