@@ -230,7 +230,8 @@ describe('the group page (rendered for real)', () => {
     org.get.mockResolvedValue(null);
     const v = await renderGroup();
     await waitFor(() => expect(v.container.textContent).toContain('Group not found'));
-    expect(robotsContent()).toBe('noindex, nofollow');
+    // The tag is set in an effect, which can run just after the text appears.
+    await waitFor(() => expect(robotsContent()).toBe('noindex, nofollow'));
     expect(canonicalCount()).toBe(0);
   });
 
