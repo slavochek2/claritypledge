@@ -39,7 +39,7 @@ migration). Decision density: a few, listed below.
 
 - The app never tells the reported person who reported them, by any notice, email, reply or data. A
   removal shows as "removed by Clarity Pledge", and a block can be noticed, so either may let them guess.
-- The saved report is readable only by the founder's admin account. The reporter gets only the status.
+- The saved report is readable only by the founder's admin account. The reporter gets only the reference number, reason, date and status.
 - A missing item and an item the reporter cannot see get the same reply.
 - Reporting never reveals something the reporter could not already see: the server checks access
   to the thing reported.
@@ -52,7 +52,7 @@ migration). Decision density: a few, listed below.
    lists every place people's words appear (including canvas, groups, live sessions, rooms, event pages,
    explain-backs and badges) as in or out, with the reason, for the founder to approve; with it, what is copied for each kind (text only, never files or images, whose id is kept instead), and what remove and restrict mean for it. Before a place is marked out, it is checked against Google's rule for shown posts and for blocking their author. Places without a menu
    (known: letters as the recipient reads them) get one.
-2. **The form:** a reason from a short list, an optional note, and, for a person, an offer of today's chat block, unchanged.
+2. **The form:** a reason from a short list, an optional note, and, for a person, an offer of today's chat block, unchanged. If the check against Google's rule finds chat blocking is not enough, that becomes its own spec before release.
    `[FOUNDER DECISION: button, reason list and confirmation wording]`
 3. **The record:** one row per reporter and item, while a report is open, so a repeat press adds nothing; after a
    decision a new report is allowed. The server, never the browser, copies the text in the same step that
@@ -76,7 +76,7 @@ migration). Decision density: a few, listed below.
    Reports are kept 12 months after the decision, then a daily job deletes them (founder, 2026-12-03).
    When the reported person deletes their account, the copied text is deleted at once (founder, 2026-12-03),
    and so is the note, which may quote it. For an agent's post, the owner is the reported person. A report being
-   sent at that moment cannot recreate the copy. An undecided report is kept until it is decided.
+   sent at that moment cannot recreate the copy. An undecided report is kept until it is decided; if its subject is deleted, the daily job closes it as "already gone".
 
 ## Risks / Non-Goals
 
@@ -108,7 +108,7 @@ migration). Decision density: a few, listed below.
 - [ ] Reporting the same item twice while the report is open creates one report; after a decision a new one is allowed.
 - [ ] Reporting a person offers Block, and Block works from there.
 - [ ] A person who cannot see an item cannot report it, tested by calling the server directly; a missing item gets the same reply, and a repeat after losing access does too.
-- [ ] A signed-in person who is not the admin cannot read any report row, including their own, by direct read or live event; the reporter gets only reason, date and status.
+- [ ] A signed-in person who is not the admin cannot read any report row, including their own, by direct read or live event; the reporter gets only the reference number, reason, date and status.
 - [ ] The founder sees the report and decides, and the reporter gets the decision.
 - [ ] For each kind, after remove or restrict the approved effect is seen by other viewers, and undo reverses it and updates the status.
 - [ ] The reported person gets no row, live event, email or notice about a report.
