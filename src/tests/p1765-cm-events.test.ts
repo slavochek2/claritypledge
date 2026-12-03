@@ -87,16 +87,23 @@ const BAD: Bad[] = [
   ['a timestamp marked as text', { start: 'DTSTART;VALUE=TEXT:20261205T110000Z' }, ['startValid']],
   ['two time zones', { start: 'DTSTART;TZID=Asia/Bangkok;TZID=America/New_York:20261205T110000' }, ['startValid']],
   ['a title far too long', { summary: 'word '.repeat(9000) }, ['shortFields']],
-  ['an underscore before "via"', { description: desc(SRC, '_via Facebook_', LINK) }, ['sourceLine']],
-  ['a platform address', { description: desc(SRC, 'Shared via www.facebook.com', LINK) }, ['sourceLine']],
-  ['a platform named after other words', { description: desc(SRC, 'From a private Facebook group', LINK) }, ['sourceLine']],
   ['an empty parameter', { extra: ['CLASS;:PUBLIC'] }, ['linesParse']],
-  ['a Signal group', { description: desc(SRC, 'Join our Signal group', LINK) }, ['sourceLine']],
-  ['a LINE group', { description: desc(SRC, 'Add us on LINE', LINK) }, ['sourceLine']],
   ['an unknown part inside the event', { extra: ['BEGIN:BOGUS', 'END:BOGUS'] }, ['linesParse']],
-  ['"via Google Calendar"', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
   ['a timestamp marked as a date', { start: 'DTSTART;VALUE=DATE:20261205T110000Z' }, ['startValid']],
   ['an event with an excluded date', { extra: ['EXDATE:20261205T110000Z'] }, ['notRecurring']],
+  ['from LINE, no colon', { description: desc(SRC, 'From LINE', LINK) }, ['sourceLine']],
+  ['via Luma, no colon', { description: desc(SRC, 'Via Luma', LINK) }, ['sourceLine']],
+  ['an app after other words', { description: desc(SRC, 'Join us on Signal', LINK) }, ['sourceLine']],
+  ['a lowercase app', { description: desc(SRC, 'Find us on Line', LINK) }, ['sourceLine']],
+  ['a private group', { description: desc(SRC, 'From a private Facebook group', LINK) }, ['sourceLine']],
+  ['an underscore before via', { description: desc(SRC, '_via Facebook_', LINK) }, ['sourceLine']],
+  ['a platform address', { description: desc(SRC, 'Shared via www.facebook.com', LINK) }, ['sourceLine']],
+  ['a calendar app', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
+  ['an invisible mark inside a platform name', { description: desc(SRC, 'Via Face\u200bbook', LINK) }, ['sourceLine']],
+  ['another Todo.Today link naming a platform', { description: desc(SRC, LINK, 'https://todo.today/chiang-mai/2026/12/05/facebook') }, ['sourceLine']],
+  ['a "from:" label inside a line', { description: desc(SRC, LINK, 'Brought from: a friend') }, ['sourceLine']],
+  ['a spaced app name', { description: desc(SRC, LINK, 'Whats App') }, ['sourceLine']],
+  ['an unknown status', { extra: ['STATUS:NOT-A-STATUS'] }, ['notCancelled']],
   ['"Original source:" on another line', { description: desc(SRC, 'Original source: Facebook', LINK) }, ['sourceLine']],
   ['a bulleted source line', { description: desc('- Source: Todo.Today', LINK) }, ['sourceLine']],
   ['a source line with another emoji', { description: desc('🔥 Source: Todo.Today', LINK) }, ['sourceLine']],
@@ -140,7 +147,12 @@ describe('which events are shown', () => {
   });
 
   it('keeps an event whose text says "from 100 x 2"', () => {
-    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', 'Bring your own resources', 'On the front line', LINK) })).toHaveLength(1);
+    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', 'Bring your own resources', LINK) })).toHaveLength(1);
+  });
+
+  it('keeps a listing whose own Todo.Today link holds a platform word', () => {
+    expect(run({ description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/language-meetup') })).toHaveLength(1);
+    expect(run({ description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/my_meetup') })).toHaveLength(1);
   });
 
   for (const [name, spec, rules] of BAD) {
@@ -258,7 +270,9 @@ describe('text shown for title and place', () => {
     const dirty = 'Party https://x.com/a bit.ly/x www.foo.com test@example.com wa.me/123 mailto:test@example.com ‮gn​p';
     expect(cleanText(dirty)).toBe('Party gnp');
     expect(cleanText('Cafe Nimman, example.com/path')).toBe('Cafe Nimman');
-    expect(run({ summary: 'Night out wa.me/66123 bit.ly/x', location: 'https://maps.example/x' })[0]).toMatchObject({ title: 'Night out', place: '' });
+    expect(run({ summary: 'Night out tinyurl.com/66123 bit.ly/x', location: 'https://maps.example/x' })[0]).toMatchObject({ title: 'Night out', place: '' });
+    expect(run({ summary: 'Night out wa.me/66123' })).toHaveLength(0);
+    expect(run({ location: 'Signal group' })).toHaveLength(0);
   });
 
   it('keeps script tags, quotes, closing tags, Thai text and $& as plain text', () => {
@@ -314,6 +328,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
     ['Dr.Mark talk', 'talk'],
+    ['Call ' + ['081', '234', '5678'].join(' ( / ) ') + ' now', 'Call now'],
     ['Hall ' + ['081', '234', '5678'].join(' · ') + ' now', 'Hall now'],
     ['Hall [2001:db8::1]:8080/private-invite now', 'Hall now'],
     ['Hall 2001:db8:0:0:0:0:0:1 now', 'Hall now'],

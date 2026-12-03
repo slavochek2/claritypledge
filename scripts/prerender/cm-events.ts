@@ -238,7 +238,7 @@ const REMOVALS: RegExp[] = [
   // A single-word host with a port and a path.
   new RegExp(`${NOT_WORD}[\\p{L}][\\p{L}\\p{N}-]*:\\d{2,5}\\/\\S*`, 'gu'),
   // A phone number: 8 or more digits, with spaces, dashes, dots, brackets and a leading plus.
-  /(?<!\p{N})\+?\(?\p{Nd}(?:[^\p{L}\p{N}:]{0,4}\p{Nd}){7,}(?!\p{N})/gu,
+  /(?<!\p{N})\+?\(?\p{Nd}(?:[^\p{L}\p{N}:]*\p{Nd}){7,}(?!\p{N})/gu,
   // Query remnants and bare paths.
   /\S*[?&#][\w.%-]+=\S*/gu,
   /(?<=^|\s)\/\S+/gu,
@@ -309,16 +309,19 @@ function linksIn(text: string): string[] {
 }
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
-/** Any line that names a source at all, whatever comes before it. */
-/** Another platform named anywhere in the description leaves the event out: it may have come from
- *  there, and no list of wordings ("via", "shared from", ...) is complete. */
-const LINE_APP = /(?<![A-Za-z])LINE(?![A-Za-z])/;
-const SOURCE_NAMED = /(?<![a-z])sourced?s?(?![a-z])|originally|facebook|fb\.|whatsapp|wa\.me|telegram|t\.me|instagram|meetup|luma|lu\.ma|sola\.day|discord|eventbrite|ticketmelon|playtomic|couchsurfing|twitter|google calendar|wechat|viber|messenger|snapchat|tiktok|line\.me|signal\.(?:me|group)|(?<![\p{L}\p{N}])(?:line|signal)\P{L}+(?:group|chat|id|app|official|openchat)|^\P{L}*(?:via|from)\s*\P{L}*[:：]|(?<![\p{L}\p{N}])(?:via|from)[^\p{L}\p{N}]+(?:line|sola|signal|google|x)(?![\p{L}\p{N}])/iu;
+/** A line that labels a source, whatever comes before it. */
+const SOURCE_NAMED = /(?<![a-z])sourced?s?(?![a-z])|originally|(?<![\p{L}\p{N}])(?:via|from)\s*[^\p{L}\p{N}]*[:：]/iu;
+/** A listed platform named anywhere leaves the event out: it may have come from a private place there.
+ *  This drops some good events ("the front line"); hiding one is safer than publishing a private one. */
+const PLATFORM = /face[\s-]?book|what[’']?s[\s-]?app|telegram|instagram|meet[\s-]?up|eventbrite|ticketmelon|playtomic|couchsurfing|discord|twitter|wechat|viber|messenger|snapchat|tiktok|google[\s-]?calendar|(?<![\p{L}\p{N}])(?:fb|line|signal|luma|lu\.ma|sola|wa\.me|t\.me)(?![\p{L}\p{N}])/iu;
 
-function sourceLineOk(description: string): boolean {
-  const lines = description.split('\n').map((l) => l.trim());
-  const named = lines.filter((l) => SOURCE_NAMED.test(l) || LINE_APP.test(l));
-  return named.length > 0 && named.every((l) => SOURCE_OK.test(l));
+function sourceLineOk(description: string, title: string, place: string, link: string | null): boolean {
+  const lines = description.split('\n').map((l) => stripInvisible(l).trim());
+  const named = lines.filter((l) => SOURCE_NAMED.test(l));
+  // Only the event's own link is exempt, and only as a whole word.
+  const others = lines.map((l) => l.split(/\s+/).filter((w) => w !== link || !/^https:\/\/(?:www\.)?todo\.today\//i.test(w)).join(' '));
+  const all = [...others, stripInvisible(title), stripInvisible(place)].join('\n').normalize('NFKC');
+  return named.length > 0 && named.every((l) => SOURCE_OK.test(l)) && !PLATFORM.test(all);
 }
 
 // ── one event ────────────────────────────────────────────────────────────────
@@ -368,7 +371,7 @@ interface Ctx { nowMs: number; todayMs: number; windowEnd: number; method: strin
 const hasProp = (ev: RawEvent, ...names: string[]) => names.some((n) => first(ev, n));
 
 const RULES: Record<RuleName, (ev: RawEvent, f: Facts, c: Ctx) => boolean> = {
-  sourceLine: (_e, f) => sourceLineOk(f.description),
+  sourceLine: (ev, f) => sourceLineOk(f.description, f.titleRaw ?? '', unescapeText(first(ev, 'LOCATION')?.value ?? ''), f.link),
   // The link rules share one outcome: an event needs a link that passed every enabled check.
   linkScheme: () => true,
   linkHost: () => true,
@@ -377,7 +380,7 @@ const RULES: Record<RuleName, (ev: RawEvent, f: Facts, c: Ctx) => boolean> = {
   linkPath: () => true,
   linkDate: () => true,
   linkInDescription: () => true,
-  notCancelled: (ev, _f, c) => first(ev, 'STATUS')?.value.trim().toUpperCase() !== 'CANCELLED' && first(ev, 'METHOD')?.value.trim().toUpperCase() !== 'CANCEL' && c.method !== 'CANCEL',
+  notCancelled: (ev, _f, c) => ['CONFIRMED', undefined].includes(first(ev, 'STATUS')?.value.trim().toUpperCase()) && first(ev, 'METHOD')?.value.trim().toUpperCase() !== 'CANCEL' && c.method !== 'CANCEL',
   notRecurring: (ev) => !hasProp(ev, 'RRULE', 'RDATE', 'RECURRENCE-ID', 'EXRULE', 'EXDATE'),
   classPublic: (ev) => values(ev, 'CLASS').every((p) => p.value.trim().toUpperCase() === 'PUBLIC'),
   startValid: (ev, f) => parseWhen(first(ev, 'DTSTART')) !== null && f.start !== null,

@@ -12,8 +12,8 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: c18e7c6f28ba1e1cf75b403423d81387741caabcabaa49687b48ec071e2050fe
-spec_review_vendors: [codex, gemini]
+spec_review_hash: f54eb3af989e944d858c8911dfa7674185610c6fa2cdf1481b3da5e9328c656d
+spec_review_vendors: [codex, gemini, openrouter]
 ---
 
 # P1765: Public pages arrive already filled in
@@ -57,7 +57,7 @@ Founder approved on 2026-12-03: show only title, time, place and link. Skip chat
 
 The build reads the calendar once and fills `/cm` the same way. No server function. The list is as fresh as the last release. Visitors still see the live calendar.
 
-- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other mention of a source, or of a known platform (Facebook, WhatsApp, Meetup and others), leaves the event out. An unknown platform cannot be caught. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
+- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other line that labels a source (the word "source" or "originally", or a "via:" or "from:" label) leaves the event out. Naming a listed platform (Facebook, WhatsApp, LINE, Signal, Meetup and others) in the description, title or place also leaves it out, in any wording. The event's own Todo.Today link is not counted. Some good events are lost this way; an unlisted platform cannot be caught. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
 - **Left out:** cancelled events, repeating events, events marked anything but public, events that give a length instead of an end, events with an unknown field, and anything not parsed cleanly.
 - **Text:** links, email addresses and phone numbers are removed from title and place. A word with a dot in it may go too. Title, time, place and link are all escaped.
 - **If the calendar fails, is broken, has no event that qualifies, or takes over 20 seconds:** `/cm` keeps the plain frame, and the release goes on.
