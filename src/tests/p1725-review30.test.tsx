@@ -4,6 +4,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
+import { useListeningLoader } from '@/app/hooks/use-listening-sync';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
 
 type Snapshot = { rounds: ListeningRound[]; checksByRound: Map<string, ListeningCheck[]> };
@@ -79,6 +80,44 @@ describe('P1725 review 30', () => {
     // HEAD: the effect only reset state when disabled, so c1's round stays until c2's read resolves.
     expect(result.current.openRound).toBeNull();
     expect(result.current.rounds).toEqual([]);
+  });
+
+  it('Review 31: A, B, back to A: the first visit\'s late read does not show its round in the second visit', async () => {
+    // Review 31: a check on the call id alone let the first visit's read through on return to the same call.
+    const reads = deferReads();
+    const { result, rerender } = renderGame('c1');
+    const firstVisit = reads('c1');
+    rerender({ id: 'c2' });
+    rerender({ id: 'c1' });
+    const secondVisit = reads('c1');
+    expect(secondVisit).not.toBe(firstVisit);
+    await act(async () => { firstVisit.resolve(snap([makeRound('c1')])); });
+    expect(result.current.openRound).toBeNull();
+    expect(result.current.rounds).toEqual([]);
+    await act(async () => { secondVisit.resolve(snap([makeRound('c1')])); });
+    expect(result.current.openRound?.id).toBe('r-c1');
+  });
+
+  it('Review 32: a loader made for the earlier call, called after the switch (a late Start recovery), reads nothing', async () => {
+    // Review 32: the visit counter alone let the old call's loader read under the new visit and show its round here.
+    h.read.mockResolvedValue(snap([makeRound('c1')]));
+    const setRounds = vi.fn();
+    const ref = <T,>(current: T) => ({ current });
+    const opts = {
+      enabled: true, seenRingSeq: ref(new Map<string, number>()), prevRoundStatus: ref(new Map<string, ListeningRound['status']>()),
+      staleWhileHiddenRef: ref(false), pendingSliderRef: ref(null), lastFlushedSliderRef: ref(null), sliderWriteSeqRef: ref(0),
+      setRounds, setChecksByRound: vi.fn(),
+    };
+    const { result, rerender } = renderHook(({ id }) => useListeningLoader({ ...opts, conversationId: id }), { initialProps: { id: 'c1' } });
+    const loadForC1 = result.current.loadState;
+    await act(async () => { await loadForC1(); });
+    expect(setRounds).toHaveBeenCalledTimes(1);
+    rerender({ id: 'c2' });
+    h.read.mockClear();
+    setRounds.mockClear();
+    await act(async () => { await loadForC1(); });
+    expect(h.read).not.toHaveBeenCalled();
+    expect(setRounds).not.toHaveBeenCalled();
   });
 
   it('Review 30: guard, the current call read still shows its round', async () => {

@@ -177,7 +177,16 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
         if (phase === 'drafting') {
           const chips = page.getByTestId('tile-select-partner-badge');
           expect(await chips.count()).toBeGreaterThan(0);
-          for (let i = 0; i < (await chips.count()); i++) await expect(chips.nth(i)).toBeVisible(); // round 30: not hidden
+          for (let i = 0; i < (await chips.count()); i++) {
+            await expect(chips.nth(i)).toBeVisible(); // round 30: not hidden
+            // Round 31: nor see-through (toBeVisible ignores opacity): the opacity through its ancestors stays above half.
+            const opacity = await chips.nth(i).evaluate((el) => {
+              let o = 1;
+              for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+              return o;
+            });
+            expect(opacity).toBeGreaterThan(0.5);
+          }
         }
         const chipOutside = await page.evaluate(() =>
           [...document.querySelectorAll('[data-testid="tile-select-partner-badge"]')].some((chip) => {

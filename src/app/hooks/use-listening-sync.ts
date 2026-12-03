@@ -93,16 +93,20 @@ export function useListeningLoader(opts: {
     enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
     pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound, onLoaded,
   } = opts;
-  // Review round 30 (Codex): the call this loader serves now; a read that answers after the call changed is dropped.
-  const liveConversation = useRef<string | null>(null);
-  useEffect(() => { liveConversation.current = enabled ? conversationId : null; }, [enabled, conversationId]);
+  // Review rounds 30 to 32 (Codex): each change of call is a new visit. A loader made for an earlier call (an action's
+  // late recovery calls the old one) reads nothing, and a read that answers in a later visit is dropped, returning to
+  // the same call included (A, B, back to A). Declared before the effect that starts the first read.
+  const visit = useRef<{ id: string | null }>({ id: null });
+  useEffect(() => { visit.current = { id: enabled ? conversationId : null }; }, [enabled, conversationId]);
   const loadState = useCallback(async () => {
     if (!enabled || !conversationId) return;
+    const readVisit = visit.current;
+    if (readVisit.id !== conversationId) return;
     if (isHidden()) { staleWhileHiddenRef.current = true; return; }
     staleWhileHiddenRef.current = false;
     try {
       const state = await getConversationListeningState(conversationId);
-      if (liveConversation.current !== conversationId) return;
+      if (visit.current !== readVisit) return;
       for (const r of state.rounds) {
         if (!seenRingSeq.current.has(r.id)) seenRingSeq.current.set(r.id, r.ringSeq);
         if (!prevRoundStatus.current.has(r.id)) prevRoundStatus.current.set(r.id, r.status);
