@@ -162,18 +162,18 @@ Revert the commit. Manifest clashes then stop for a person, as today.
 
 ## Done-When
 
-- [ ] Ship canary: main and the branch each add versions; the ship finishes without stopping, the test list is the sorted union, and prod is byte-for-byte main's
-- [ ] Resolver canary: each of these stops with the file and clash untouched: timestamp in the clash, branch changed prod, function-hash clash, non-14-digit version, a 14-digit clash outside a `migrations` list, a removed version or copy, timestamp going backwards, no common ancestor, duplicate key, broken JSON, a crash before staging
-- [ ] Resolver canary: a version listed twice keeps both copies; both sides adding one version at different places does not double it; commas are right at the end and in the middle; an oddly formatted prod section stays byte-identical
-- [ ] Ship canary: manifest plus another clashed file stops; `--resume` of a paused pick does not run the resolver; a refused commit stays paused and unrecorded; an empty or crashing resolver stops; a pick whose whole index equals main is recorded as empty; one with an unchanged list but another changed file runs the hook and commits
-- [ ] Ship canary: the hook runs on a resolved pick; a hook that stages a different manifest makes ship exit non-zero, record nothing and print the do-not-push message; a ship killed in the hook and resumed lands the recorded manifest; with a changed one it stops once, then accepts; a person's own resolution of a refused clash resumes first time
-- [ ] Ship canary: `rerere.autoupdate=true` with a saved answer does not land that answer
-- [ ] Each check is proven by breaking it: with the check removed, a canary turns red
-- [ ] `ship-check` canary: clash, clean, bad ref (exit 2) and no branch; every file under the repository and `.git`, objects included, has the same name and content before and after
-- [ ] Ship canary: the same clashing ship, with and without the trial, gives the same source commits, landed content and journal states (session id and times left out); a failed trial prints one line and changes nothing
-- [ ] One-time evidence: the 6 manifest-only P1725 clashes resolve to exactly what landed, and the trial on P1725 names the four files
-- [ ] `test-git-ops-ship.sh` and the other ship canaries pass unchanged
-- [ ] Pre-commit runs the new canary when the resolver or `git-ops.sh` is staged
+- [x] Ship canary: main and the branch each add versions; the ship finishes without stopping, the test list is the sorted union, and prod is byte-for-byte main's
+- [x] Resolver canary: each of these stops with the file and clash untouched: timestamp in the clash, branch changed prod, function-hash clash, non-14-digit version, a 14-digit clash outside a `migrations` list, a removed version or copy, timestamp going backwards, no common ancestor, duplicate key, broken JSON, a crash before staging
+- [x] Resolver canary: a version listed twice keeps both copies; both sides adding one version at different places does not double it; commas are right at the end and in the middle; an oddly formatted prod section stays byte-identical
+- [x] Ship canary: manifest plus another clashed file stops; `--resume` of a paused pick does not run the resolver; a refused commit stays paused and unrecorded; an empty or crashing resolver stops; a pick whose whole index equals main is recorded as empty; one with an unchanged list but another changed file runs the hook and commits
+- [x] Ship canary: the hook runs on a resolved pick; a hook that stages a different manifest makes ship exit non-zero, record nothing and print the do-not-push message; a ship killed in the hook and resumed lands the recorded manifest; with a changed one it stops once, then accepts; a person's own resolution of a refused clash resumes first time
+- [x] Ship canary: `rerere.autoupdate=true` with a saved answer does not land that answer
+- [x] Each check is proven by breaking it: with the check removed, a canary turns red
+- [x] `ship-check` canary: clash, clean, bad ref (exit 2) and no branch; every file under the repository and `.git`, objects included, has the same name and content before and after
+- [x] Ship canary: the same clashing ship, with and without the trial, gives the same source commits, landed content and journal states (session id and times left out); a failed trial prints one line and changes nothing
+- [x] One-time evidence: the 6 manifest-only P1725 clashes resolve to exactly what landed, and the trial on P1725 names the four files
+- [x] `test-git-ops-ship.sh` and the other ship canaries pass unchanged
+- [x] Pre-commit runs the new canary when the resolver or `git-ops.sh` is staged
 - [ ] `/ship` skill text edited only after the founder approved it
 
 ## Related
