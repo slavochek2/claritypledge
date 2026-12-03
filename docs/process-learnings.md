@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 454
+**Next ID:** 457
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5225,5 +5225,38 @@ Track event_rsvp_completed when registerForHike succeeds (use-registration-step.
 **due:** week
 
 P1714 counts form opens but not where people stop. Also record the last question answered, without storing the answers. Done when the host can see, per hike, at which question people left. Drop it if P1714 is withdrawn.
+
+---
+
+## Ship does not check the manifest on commits that apply cleanly (P1769 D3)
+
+**ID:** INBOX-454
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** month
+
+P1769 checks the deploy manifest only when it clashes. A commit that applies cleanly can still change the prod section, move a date back, or drop a version, and ship does not look. Done when ship checks the manifest after every commit that changes it. Drop it if no shipped branch has ever done this by the time it is picked up.
+
+---
+
+## Test ship's decisions-log resolver and empty-commit skip against other sessions acting at the same moment
+
+**ID:** INBOX-455
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** month
+
+While building P1769, two older parts of git-ops.sh ship looked open to another session changing the shared checkout in the same instant. The empty-commit skip can throw away work staged in that instant (confirmed in a scratch repo). The decisions-log resolver has the same shape as a bug fixed in the manifest resolver, where another session's paused revert was taken for ship's own (not tested). Done when each has a test and a fix, or is shown to be safe. Drop it if ship stops running on the shared checkout.
+
+---
+
+## test-p924-sigterm-orphan-reap.sh skips itself and still counts as a pass
+
+**ID:** INBOX-456
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** month
+
+The test prints SKIP (ship finished before the first landed_sha was observed) and exits 0, so pre-commit shows a green tick though nothing was tested. It does the same on main without P1769. Done when it exercises the orphan path again or fails loudly when it cannot. Drop it if the test is removed.
 
 ---
