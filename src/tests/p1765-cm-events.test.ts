@@ -80,6 +80,11 @@ const BAD: Bad[] = [
   ['a broken fold that is a link', { extra: ['https://chat.whatsapp.com/x'] }, ['linesParse']],
   ['a field name with a space', { extra: ['CLASS :PRIVATE'] }, ['linesParse']],
   ['a dot segment as the link name', { description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/%2e%2e') }, ['linkPath']],
+  ['Thai text stuck to "Source:"', { description: desc(SRC, 'ที่มาSource: Facebook', LINK) }, ['sourceLine']],
+  ['an underscore before "Source"', { description: desc(SRC, '_Source_: Facebook', LINK) }, ['sourceLine']],
+  ['"via Google Calendar"', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
+  ['a timestamp marked as a date', { start: 'DTSTART;VALUE=DATE:20261205T110000Z' }, ['startValid']],
+  ['an event with an excluded date', { extra: ['EXDATE:20261205T110000Z'] }, ['notRecurring']],
   ['"Original source:" on another line', { description: desc(SRC, 'Original source: Facebook', LINK) }, ['sourceLine']],
   ['a bulleted source line', { description: desc('- Source: Todo.Today', LINK) }, ['sourceLine']],
   ['a source line with another emoji', { description: desc('🔥 Source: Todo.Today', LINK) }, ['sourceLine']],
@@ -286,6 +291,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Call 081.234.5678 tonight', 'Call tonight'],
     ['Call (081) 234-5678 tonight', 'Call tonight'],
     ['Call ๐๘๑-๒๓๔-๕๖๗๘ tonight', 'Call tonight'],
+    ['Contact โทร081-234-5678 now', 'Contact โทร now'],
     ['Call ' + ['081', '234', '5678'].join(' - ') + ' tonight', 'Call tonight'],
     ['Call ' + ['081', '234', '5678'].join('–') + ' tonight', 'Call tonight'],
     [`Call ${PHONE_PLUS} tonight`, 'Call tonight'],
@@ -305,6 +311,18 @@ describe('cleanText: what is taken out of a title or a place', () => {
       expect(cleanText(text)).toBe(text);
     });
   }
+});
+
+describe('calendar-level lines', () => {
+  const wrap = (...head: string[]) => ['BEGIN:VCALENDAR', ...head, 'BEGIN:VEVENT', ...event(), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  it('a cancelled calendar stays cancelled whatever a nested part says', () => {
+    expect(parseCmEvents(wrap('METHOD:CANCEL', 'BEGIN:VTIMEZONE', 'METHOD:PUBLISH', 'END:VTIMEZONE'), NOW)).toEqual([]);
+    expect(parseCmEvents(wrap('BEGIN:VTIMEZONE', 'TZID:X', 'END:VTIMEZONE', 'METHOD:CANCEL'), NOW)).toEqual([]);
+    expect(parseCmEvents(wrap('METHOD:PUBLISH'), NOW)).toHaveLength(1);
+  });
+  it('a line that does not parse breaks the calendar', () => {
+    expect(() => parseCmEvents(wrap('garbage'), NOW)).toThrow();
+  });
 });
 
 describe('the calendar must be one well-formed VCALENDAR', () => {

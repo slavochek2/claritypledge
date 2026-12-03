@@ -9,9 +9,16 @@
 import { defineConfig, devices } from '@playwright/test';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { isLocalSupabaseUrl } from '../helpers/e2e-namespace';
+import { isTestProjectUrl } from '../../scripts/sweep-e2e-test-users';
 import { BASE_URL, FILLED_DIST, FILLED_PORT, FILLED_ROOT, REPO_ROOT } from './paths';
 
 dotenv.config({ path: path.resolve(REPO_ROOT, '.env.test.local') });
+
+// dotenv keeps values already in the shell, and this suite creates a test account: never anywhere but TEST.
+if (!isTestProjectUrl(process.env.VITE_SUPABASE_URL) && !isLocalSupabaseUrl(process.env.VITE_SUPABASE_URL)) {
+  throw new Error('filled harness: VITE_SUPABASE_URL is not the test project or a local one');
+}
 
 export default defineConfig({
   testDir: '.',

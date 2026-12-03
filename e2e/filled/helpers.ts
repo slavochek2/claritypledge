@@ -80,7 +80,7 @@ export function countBackendRequests(page: Page) {
 /** Console messages that are another party's and nothing this change can touch, by address. Each
  *  entry is as narrow as the message allows. */
 export const ALLOWED_ERRORS: Array<{ path: string; pattern: RegExp; why: string }> = [
-  { path: '/cm', pattern: /\[Report Only\].*(?:calendar\.google\.com|google\.com)/s, why: 'the embedded Google Calendar frame reports its own frame policy' },
+  { path: '/cm', pattern: /^console: Framing 'https:\/\/calendar\.google\.com\/' violates the following report-only Content Security Policy directive: "frame-ancestors 'self'"\./, why: 'the embedded Google Calendar frame reports its own frame policy' },
 ];
 
 export function unexpectedErrors(errors: string[], pagePath: string): string[] {

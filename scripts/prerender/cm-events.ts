@@ -110,7 +110,8 @@ export function checkCalendarStructure(text: string): void {
     } else if (end !== null) {
       if (stack.pop() !== end) throw new Error(`END:${end} does not close the open component`);
       if (stack.length === 0 && i !== lines.length - 1) throw new Error('text after the calendar closed');
-    } else if (stack.length === 0) throw new Error('text outside the calendar');
+    } else if (stack.length === 1 && parseLine(line) === null) throw new Error('a calendar line that does not parse');
+    else if (stack.length === 0) throw new Error('text outside the calendar');
   });
   if (stack.length !== 0) throw new Error(`${stack[stack.length - 1]} is never closed`);
 }
@@ -122,6 +123,7 @@ export function splitEvents(text: string): { events: RawEvent[]; method: string 
   let method: string | null = null;
   let current: RawEvent | null = null;
   let nested = 0;
+  let outer = 0;
   for (const line of unfoldLines(text)) {
     const p = parseLine(line);
     if (!p) {
@@ -131,17 +133,18 @@ export function splitEvents(text: string): { events: RawEvent[]; method: string 
     if (p.name === 'BEGIN') {
       if (current && p.value.toUpperCase() !== 'VEVENT') nested++;
       else if (p.value.toUpperCase() === 'VEVENT') current = { props: [], unparsed: 0 };
+      else if (p.value.toUpperCase() !== 'VCALENDAR') outer++;
     } else if (p.name === 'END') {
       if (nested > 0) nested--;
       else if (p.value.toUpperCase() === 'VEVENT' && current) {
         events.push(current);
         current = null;
-      }
+      } else if (outer > 0) outer--;
     } else if (current && nested === 0) {
       if (!KNOWN_FIELD.test(p.name) || !PARAMS_OK.test(p.params)) current.unparsed++;
       current.props.push(p);
     }
-    else if (!current && p.name === 'METHOD') method = p.value.trim().toUpperCase();
+    else if (!current && outer === 0 && p.name === 'METHOD') method = method === 'CANCEL' ? method : p.value.trim().toUpperCase();
   }
   return { events, method };
 }
@@ -171,7 +174,7 @@ function parseWhen(p: Prop | undefined, lenient = false): When | null {
     if (!lenient && !validDate(y, mo, d)) return null;
     return { ms: Date.UTC(y, mo - 1, d) - BANGKOK_MS, allDay: true };
   }
-  if (!dt) return null;
+  if (!dt || (!lenient && /(^|;)VALUE=DATE(;|$)/.test(params))) return null;
   const [y, mo, d, h, mi, s] = [num(dt[1]), num(dt[2]), num(dt[3]), num(dt[4]), num(dt[5]), num(dt[6])];
   const utc = dt[7] === 'Z';
   const bangkok = /(^|;)TZID=ASIA\/BANGKOK(;|$)/.test(params);
@@ -224,7 +227,7 @@ const REMOVALS: RegExp[] = [
   // A single-word host with a port and a path.
   new RegExp(`${NOT_WORD}[\\p{L}][\\p{L}\\p{N}-]*:\\d{2,5}\\/\\S*`, 'gu'),
   // A phone number: 8 or more digits, with spaces, dashes, dots, brackets and a leading plus.
-  /(?<![\p{L}\p{N}])\+?\(?\p{Nd}(?:[\s.()\p{Pd}/]{0,4}\p{Nd}){7,}(?!\p{N})/gu,
+  /(?<!\p{N})\+?\(?\p{Nd}(?:[\s.()\p{Pd}/]{0,4}\p{Nd}){7,}(?!\p{N})/gu,
   // Query remnants and bare paths.
   /\S*[?&#][\w.%-]+=\S*/gu,
   /(?<=^|\s)\/\S+/gu,
@@ -293,7 +296,7 @@ function linksIn(text: string): string[] {
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** Any line that names a source at all, whatever comes before it. */
-const SOURCE_NAMED = /(?<![\p{L}\p{N}])(?:re)?sourced?s?(?![\p{L}\p{N}])|\boriginally\b|\b(?:via|from)\s+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal)\b/iu;
+const SOURCE_NAMED = /source|originally|\b(?:via|from)\s+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal|google|eventbrite|twitter|x|ticketmelon|playtomic|couchsurfing)\b/iu;
 
 function sourceLineOk(description: string): boolean {
   const lines = description.split('\n').map((l) => l.trim());
@@ -356,7 +359,7 @@ const RULES: Record<RuleName, (ev: RawEvent, f: Facts, c: Ctx) => boolean> = {
   linkDate: () => true,
   linkInDescription: () => true,
   notCancelled: (ev, _f, c) => first(ev, 'STATUS')?.value.trim().toUpperCase() !== 'CANCELLED' && first(ev, 'METHOD')?.value.trim().toUpperCase() !== 'CANCEL' && c.method !== 'CANCEL',
-  notRecurring: (ev) => !hasProp(ev, 'RRULE', 'RDATE', 'RECURRENCE-ID', 'EXRULE'),
+  notRecurring: (ev) => !hasProp(ev, 'RRULE', 'RDATE', 'RECURRENCE-ID', 'EXRULE', 'EXDATE'),
   classPublic: (ev) => values(ev, 'CLASS').every((p) => p.value.trim().toUpperCase() === 'PUBLIC'),
   startValid: (ev, f) => parseWhen(first(ev, 'DTSTART')) !== null && f.start !== null,
   endValid: (_e, f) => !f.endBad,
