@@ -179,11 +179,22 @@ describe('P1675 hike form: transport, seats and roles', () => {
     expect(onSubmit).toHaveBeenCalledWith({ when: 'now', transport: 'bike_or_foot', freeSeats: null, help: null, helpOther: null });
   });
 
-  it('R3: a cleared Transport lead falls back to "No"', () => {
+  it('R3: a cleared Transport lead keeps Yes and asks for another role', () => {
     open();
-    pick('hike-transport-need_ride'); pick('hike-volunteer-yes'); pick('hike-help-transport_lead');
-    pick('hike-transport-car');
-    expect((screen.getByTestId('hike-volunteer-no') as HTMLInputElement).checked).toBe(true);
+    pick('hike-when-now'); pick('hike-transport-need_ride'); pick('hike-volunteer-yes'); pick('hike-help-transport_lead');
+    pick('hike-transport-motorbike');
+    expect((screen.getByTestId('hike-volunteer-yes') as HTMLInputElement).checked).toBe(true);
+    submit();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByTestId('missing-help')).toBeTruthy();
+  });
+
+  it('the roles and the Other box have their own accessible names', () => {
+    open();
+    pick('hike-volunteer-yes');
+    expect(screen.getByRole('radiogroup', { name: 'How you would like to help' })).toBeTruthy();
+    pick('hike-help-other');
+    expect(screen.getByRole('textbox', { name: 'Say how you would like to help' })).toBeTruthy();
   });
 
   it('R4: each role shows its heading with the display label above its text', () => {

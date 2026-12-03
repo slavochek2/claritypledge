@@ -55,6 +55,9 @@ export const HIKE_FREE_SEATS_QUESTION = 'How many free seats do you have?';
 
 /** Founder 2026-12-03 (replaces R3/R16): No is the default (stored as no help role); the roles show only after Yes. */
 export const HIKE_HELP_QUESTION = 'Do you want to consider volunteering?';
+/** Screen-reader names only. The visible question is Yes/No, so it cannot name the roles or the Other box. */
+export const HIKE_ROLES_LABEL = 'How you would like to help';
+export const HIKE_HELP_OTHER_LABEL = 'Say how you would like to help';
 export const HIKE_HELP_LINE = 'This is a social, non-commercial hike: nobody is paid, so a few of us help run it.';
 export const HIKE_VOLUNTEER_NO = 'No';
 export const HIKE_VOLUNTEER_YES = 'Yes';

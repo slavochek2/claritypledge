@@ -150,8 +150,8 @@ export function HikeRegistrationQuestions({
     // UAT round 3 R15: a driver's empty box becomes 0, so an untouched box submits 0; a kept number stays; other transport clears it.
     if (!drivesCar(next)) setSeatsText('');
     else if (seatsText.trim() === '') setSeatsText('0');
-    // Transport lead exists only with "I need a ride": changing the answer away from it clears the choice.
-    if (next !== 'need_ride' && help === 'transport_lead') { setHelp(null); setVolunteering(false); }
+    // Transport lead exists only with "I need a ride": changing the answer away from it clears the role. Yes stays, so the form asks for another role.
+    if (next !== 'need_ride' && help === 'transport_lead') setHelp(null);
   };
   const chooseHelp = (next: HikeHelp) => { setHelp(next); if (next !== 'other') setOther(''); };
 
@@ -241,7 +241,7 @@ export function HikeRegistrationQuestions({
                 onSelect={() => setVolunteering(true)} testId="hike-volunteer-yes"
               />
               {volunteering && (
-              <div className="ml-4 space-y-2 border-l-2 border-border pl-4" data-roles>
+              <div className="ml-4 space-y-2 border-l-2 border-border pl-4" role="radiogroup" aria-label={copy.HIKE_ROLES_LABEL} data-roles>
               {copy.HIKE_HELP_OPTIONS.filter(o => o.value !== 'transport_lead' || (asks.transport && transport === 'need_ride')).map(o => (
                 <ChoiceRow
                   key={o.value} name={`${id}-h`} checked={help === o.value} label={o.label}
@@ -265,7 +265,7 @@ export function HikeRegistrationQuestions({
             <div className={ring('other')} data-question="other">
               <Textarea
                 value={other} maxLength={HIKE_HELP_OTHER_MAX} onChange={e => setOther(e.target.value)} placeholder={copy.HIKE_HELP_OTHER_PLACEHOLDER}
-                aria-label={copy.HIKE_HELP_QUESTION} data-testid="hike-help-other-text"
+                aria-label={copy.HIKE_HELP_OTHER_LABEL} data-testid="hike-help-other-text"
                 aria-invalid={bad('other') ? true : undefined} aria-describedby={rowError('other')}
               />
               {errorLine('other', copy.HIKE_MISSING.other)}
