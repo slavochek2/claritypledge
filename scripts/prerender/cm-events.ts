@@ -304,7 +304,7 @@ function linksIn(text: string): string[] {
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** Any line that names a source at all, whatever comes before it. */
-const SOURCE_NAMED = /source|originally|^\P{L}*(?:via|from)\s*\P{L}*[:：]|\b(?:via|from)\P{L}+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal|google|eventbrite|twitter|x|ticketmelon|playtomic|couchsurfing)\b/iu;
+const SOURCE_NAMED = /source|originally|^\P{L}*(?:via|from)\s*\P{L}*[:：]|(?<![\p{L}\p{N}])(?:via|from)[^\p{L}\p{N}]+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal|google|eventbrite|twitter|x|ticketmelon|playtomic|couchsurfing)(?![\p{L}\p{N}])/iu;
 
 function sourceLineOk(description: string): boolean {
   const lines = description.split('\n').map((l) => l.trim());

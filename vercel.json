@@ -184,7 +184,7 @@
       "permanent": false
     },
     {
-      "source": "/filled/:name.html",
+      "source": "/filled/:name(builders|communities|hiring|founder|coach|manifesto|about|pricing|cm).html",
       "destination": "/:name",
       "permanent": true
     }

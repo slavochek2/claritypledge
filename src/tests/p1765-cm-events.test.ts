@@ -87,6 +87,7 @@ const BAD: Bad[] = [
   ['a timestamp marked as text', { start: 'DTSTART;VALUE=TEXT:20261205T110000Z' }, ['startValid']],
   ['two time zones', { start: 'DTSTART;TZID=Asia/Bangkok;TZID=America/New_York:20261205T110000' }, ['startValid']],
   ['a title far too long', { summary: 'word '.repeat(9000) }, ['shortFields']],
+  ['an underscore before "via"', { description: desc(SRC, '_via Facebook_', LINK) }, ['sourceLine']],
   ['"via Google Calendar"', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
   ['a timestamp marked as a date', { start: 'DTSTART;VALUE=DATE:20261205T110000Z' }, ['startValid']],
   ['an event with an excluded date', { extra: ['EXDATE:20261205T110000Z'] }, ['notRecurring']],
@@ -130,6 +131,10 @@ describe('which events are shown', () => {
     expect(rest).toEqual([]);
     expect(e).toMatchObject({ title: 'Good event', timeLabel: 'Sat 5 Dec, 18:00', place: 'Cafe Nimman', link: LINK });
     expect(JSON.stringify(e)).not.toContain('Secret text');
+  });
+
+  it('keeps an event whose text says "from 100 x 2"', () => {
+    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', LINK) })).toHaveLength(1);
   });
 
   for (const [name, spec, rules] of BAD) {

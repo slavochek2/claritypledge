@@ -84,6 +84,7 @@ describe('fillIndexHtml', () => {
 
   it('removes handlers inside tags only, never the words of the page', () => {
     expect(sanitizeBodyHtml('<a onclick="x()">Turn oncall=enabled on</a>')).toBe('<a>Turn oncall=enabled on</a>');
+    expect(sanitizeBodyHtml('<div title="a > b" onclick="x()">hi</div>')).toBe('<div title="a > b">hi</div>');
   });
 
   it('strips scripts, frames, media, links and event handlers from the body, keeps images lazy', () => {

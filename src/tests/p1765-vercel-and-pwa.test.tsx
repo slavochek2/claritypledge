@@ -44,11 +44,13 @@ describe('vercel.json filled rewrites', () => {
 });
 
 describe('a filled file typed directly goes to its page', () => {
+  // Named pages only: an open name would let a backslash send the visitor to another site.
+  const NAMED = `/filled/:name(${FILLED_PAGE_PATHS.map((p) => p.slice(1)).join('|')}).html`;
   const redirects = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { redirects: { source: string; destination: string; permanent?: boolean }[] }).redirects;
-  const rule = redirects.find((r) => r.source === '/filled/:name.html');
+  const rule = redirects.find((r) => r.source === NAMED);
 
   it('has one permanent redirect from /filled/:name.html to /:name', () => {
-    expect(rule).toEqual({ source: '/filled/:name.html', destination: '/:name', permanent: true });
+    expect(rule).toEqual({ source: NAMED, destination: '/:name', permanent: true });
     expect(redirects.filter((r) => r.source.startsWith('/filled'))).toHaveLength(1);
   });
 
@@ -62,7 +64,7 @@ describe('a filled file typed directly goes to its page', () => {
       expect(re.test(`/filled/${p.slice(1)}.html`), p).toBe(true);
       expect(re.test(p), `${p} itself is not redirected`).toBe(false);
     }
-    for (const other of ['/filled/about', '/filled/', '/filled/a/b.html', '/about.html', '/filled/about.html/x']) {
+    for (const other of ['/filled/about', '/filled/', '/filled/a/b.html', '/about.html', '/filled/about.html/x', '/filled/\\evil.com.html', '/filled/%5cevil.com.html', '/filled/@evil.com.html', '/filled/login.html']) {
       expect(re.test(other), other).toBe(false);
     }
   });
