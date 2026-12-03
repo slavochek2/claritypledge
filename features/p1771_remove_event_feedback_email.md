@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: task
 rank: 376
 workstream: infrastructure
 created_date: '2026-12-03'
 tags: [events, email, removal]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, finish, kdd, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -60,13 +60,13 @@ Blast radius: medium. The same functions send reminders and other event emails. 
 
 ## Done-When
 
-- [ ] Registering for a non-hike founder-hosted event stores no feedback time (source test, with a mutation that fails)
-- [ ] A row with a due feedback time sends nothing, while a due reminder on the same row still sends
-- [ ] A backfill request, string or not, gets HTTP 400 and sends nothing
-- [ ] Withdrawal of already scheduled feedback messages is still covered by a test
-- [ ] No Tally link or feedback email builder is left in `supabase/functions` or `scripts`
-- [ ] `privacy.md` no longer says event emails link to Tally, and still lists Tally for past answers
-- [ ] The daily check has no feedback-email counter and does check stuck reminders
+- [x] Registering for a non-hike founder-hosted event stores no feedback time (source test, with a mutation that fails)
+- [x] A row with a due feedback time sends nothing, while a due reminder on the same row still sends
+- [x] A backfill request, string or not, gets HTTP 400 and sends nothing (source test; no live request sent)
+- [x] Withdrawal of already scheduled feedback messages is still covered by a test (source test for cancel and edit, behavior tests for clearing and removal)
+- [x] No Tally link or feedback email builder is left in `supabase/functions` or `scripts`
+- [x] `privacy.md` no longer says event emails link to Tally, and still lists Tally for past answers
+- [x] The daily check has no feedback-email counter and does check stuck reminders
 
 ## Related
 
