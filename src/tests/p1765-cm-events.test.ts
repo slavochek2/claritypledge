@@ -169,6 +169,8 @@ describe('which events are shown', () => {
     for (const text of [`<a href="${own}">More</a>`, `[More](${own})`, `${own}\u200b`, `\u200b${own}`]) {
       expect(run({ description: desc(SRC, text) }), text).toHaveLength(1);
     }
+    expect(run({ description: desc(SRC, own.replace('https://todo.today', 'HTTPS://Todo.Today'), own) })).toHaveLength(1);
+    expect(run({ description: desc(SRC, `${own}\u200b?private=1`) })).toHaveLength(0);
     for (const tail of ['/facebook', '?x=facebook', '.facebook']) {
       expect(run({ description: desc(SRC, own, own + tail) }), tail).toHaveLength(0);
     }

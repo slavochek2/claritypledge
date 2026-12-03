@@ -313,7 +313,7 @@ export function isTodoTodayLink(raw: string): boolean {
 }
 
 function linksIn(text: string): string[] {
-  return (text.replace(/\p{Default_Ignorable_Code_Point}/gu, ' ').match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+/gi) ?? []).map((l) => l.replace(/[.,;:!?)\]]+$/, ''));
+  return (text.replace(/\p{Default_Ignorable_Code_Point}/gu, '').match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+/gi) ?? []).map((l) => l.replace(/[.,;:!?)\]]+$/, ''));
 }
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
@@ -331,7 +331,7 @@ function sourceLineOk(description: string, title: string, place: string, link: s
   const named = raw.map(readable).filter((l) => SOURCE_NAMED.test(l));
   // Only the event's own link is exempt, and only where the address ends there.
   const own = link !== null && /^https:\/\/(?:www\.)?todo\.today\//i.test(link)
-    ? new RegExp(`(?<![\\w/])${link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w%/?#&=@~+-]|[.,;:]\\w)`, 'g') : null;
+    ? new RegExp(`(?<![\\w/])${link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w%/?#&=@~+-]|[.,;:]\\w)`, 'gi') : null;
   const others = raw.map((l) => (own ? readable(l).replace(own, ' ') : l));
   const all = [...others, title, place].map(readable).join('\n');
   return named.length > 0 && named.every((l) => SOURCE_OK.test(l)) && !PLATFORM.test(all);
