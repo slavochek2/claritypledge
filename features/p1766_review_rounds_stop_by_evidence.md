@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: task
 rank: 374
 workstream: infrastructure
 created_date: '2026-12-03'
 tags: [finish, review, receipt, stopping-rule]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -137,29 +137,31 @@ Revert the commits. New fields are optional; older scripts ignore them.
 
 Proven in `scripts/test-p1766-stop-rule.sh` unless named otherwise.
 
-- [ ] The suite passes, and fails against the pre-change script
-- [ ] Two clean rounds: FINISH, `write` works. One: refused. After a receipt, one new clean round is refused again
-- [ ] A finding a reviewer rated HIGH without `why` is refused, in any state or lowered
-- [ ] Verified HIGH, or unverified on Tier 3, counts; unverified elsewhere does not
-- [ ] Re-reviewing identical bytes does not close a HIGH; `resolve` does; `disproved` cleans its round, `fixed` does not
-- [ ] A removed file can be resolved and the job finished
-- [ ] An older clean round, a `spec` tally, or a borrowed round lacking a file cannot authorise `write`
-- [ ] A new session or branch name does not reset the rounds
-- [ ] Prose: a HIGH in a `.md` doc counts for nothing; one in `CLAUDE.md`, a `.claude/` skill, or a file outside the snapshot counts
-- [ ] A spec-only snapshot is never stopped and its receipt behaves as before
-- [ ] HIGH in the same file three rounds in a row prints the notice and blocks nothing
-- [ ] Round 10 not clean: the next snapshot exits 3, empty stdout, nothing written; `--after-hold` lifts it for ten rounds; round 10 clean is not held
-- [ ] INCOMPLETE is never clean and not counted
-- [ ] `--after-hold` under 20 characters and `--continued-to` exit 2
-- [ ] `plan --round freshness` adds Codex after a round without it (Tier 2 and 3)
-- [ ] The `/finish` sequence runs end to end: HIGH, fix, resolve, clean with a MEDIUM, fix, clean, write
-- [ ] P1505, P1634, P1734, P1743, P1753 and yield-report suites pass, changed only where the old rule was assumed
-- [ ] Skills and mirrors contain none of: `continued-to`, `Round STOP`, `all HIGH / select / skip`, `go to the founder rather than another round`
-- [ ] Yield report shows the stop-rule section
-- [ ] Inbox note for the 30-day check exists
+- [x] The suite passes (154 of 154), and fails against the pre-change script (59 fail, 21 pass; control: the new script in the same folder passes 154)
+- [x] Two clean rounds: FINISH, `write` works. One: refused. After a receipt, one new clean round is refused again
+- [x] A finding a reviewer rated HIGH without `why` is refused, in any state or lowered
+- [x] Verified HIGH, or unverified on Tier 3, counts; unverified elsewhere does not
+- [x] Re-reviewing identical bytes does not close a HIGH; `resolve` does; `disproved` cleans its round, `fixed` does not
+- [x] A removed file can be resolved and the job finished
+- [x] An older clean round, a `spec` tally, or a borrowed round lacking a file cannot authorise `write`
+- [x] A new session or branch name does not reset the rounds
+- [x] Prose: a HIGH in a `.md` doc counts for nothing; one in `CLAUDE.md`, a `.claude/` skill, or a file outside the snapshot counts
+- [x] A spec-only snapshot is never stopped and its receipt behaves as before
+- [x] HIGH in the same file three rounds in a row prints the notice and blocks nothing
+- [x] Round 10 not clean: the next snapshot exits 3, empty stdout, nothing written; `--after-hold` lifts it for ten rounds; round 10 clean is not held
+- [x] INCOMPLETE is never clean and not counted
+- [x] `--after-hold` under 20 characters and `--continued-to` exit 2
+- [x] `plan --round freshness` adds Codex after a round without it (Tier 2 and 3)
+- [x] The `/finish` sequence runs end to end: HIGH, fix, resolve, clean with a MEDIUM, fix, clean, write
+- [x] P1505, P1634, P1734, P1743, P1753 and yield-report suites pass (103, 42, 354, 102, 124, 113), changed only where the old rule was assumed. `test-p1664` was broken by the change, found in review, and fixed
+- [x] Skills and mirrors contain none of: `continued-to`, `Round STOP`, `all HIGH / select / skip`, `go to the founder rather than another round`
+- [x] Yield report shows the stop-rule section
+- [x] Inbox note for the 30-day check exists (INBOX-450); small findings left unfixed are in INBOX-451
 
 ## Related
 
 P1505, P1630, P1634, P1734, P1743, P1744, P1753, P1758 (evidence). Rulings read: 2026-10-14 "when to stop review rounds", 2026-10-28, 2026-11-05 never wait, 2026-11-30 P1743, 2026-12-01 P1744, 2026-12-02 P1753.
 
 Spec review (2026-12-03): round 1 Gemini, GLM, Codex, Opus, 4 of 4, 21 of 23 upheld; round 2 Gemini, GLM, Codex, 3 of 3, 13 of 16 upheld. Codex and GLM rejected round 2; the stored chain, the DONE and SIMPLIFY stops and the general override were removed as a result. No third review of the document (rule 4); the code review covers the built thing.
+
+Code review (2026-12-03), under this rule: rounds 1 to 5 held 5, 5, 2, 0 and 0 counted serious bugs, so it finished at round 5. Reviewers: 4 of 4, then 2 of 2 in each later round. The `/dev` steps were run by hand in a worktree, not through the skill.
