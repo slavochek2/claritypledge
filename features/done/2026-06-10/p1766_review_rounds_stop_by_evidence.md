@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 374
 workstream: infrastructure
 created_date: '2026-12-03'
 tags: [finish, review, receipt, stopping-rule]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 1ad88b0b7887fe6471b11bbfead2f8cc4fadbc517a9a46acf92bbf3289577512
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-03
 ---
 
 # P1766: Review rounds stop by evidence, not by asking the founder
