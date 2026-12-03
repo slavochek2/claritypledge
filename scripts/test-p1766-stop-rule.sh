@@ -28,7 +28,7 @@ class Repo:
                   ".claude/skills/x.md", "scripts/x-gate.sh"):
             self.put(f, "one\n")
         self.git("add", "src", "docs", "features", "CLAUDE.md", ".claude", "scripts"); self.git("commit", "-qm", "x")
-        self.n, self.sess = 0, "s1"
+        self.n, self.sess, self.seen = 0, "s1", {}
         self.prompt = os.path.join(self.out, "prompt.txt"); open(self.prompt, "w").write("p")
     def git(self, *a): subprocess.run(["git", "-C", self.top, *a], check=True, capture_output=True)
     def put(self, f, text):
@@ -66,12 +66,10 @@ class Repo:
         t = self.tally(s, defects, **k)
         if t.returncode: raise AssertionError("tally refused: " + t.stderr)
         self.t = t
+        self.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
         return s
     def ids(self, snap):
-        r = self.run("tally", "--show", "--snapshot", snap); out = []
-        for line in self.t.stdout.splitlines():
-            if line.startswith("HIGH "): out.append(line.split()[1])
-        return out
+        return self.seen.get(snap, [])
     def resolve(self, snap, as_, idx=0, how=WHY):
         return self.run("resolve", "--snapshot", snap, "--id", self.ids(snap)[idx], "--as", as_, "--how", how)
     def snaps(self):
@@ -136,7 +134,7 @@ def open_bugs():
     r.round([A]); s3 = r.round([A])
     check("re-reviewing the same bytes does not close a HIGH", verdict(r.t) == "CONTINUE", r.t.stdout)
     w = r.write(s3); check("write refused while open, names the id", w.returncode == 1 and "open" in w.stderr, w.stderr + w.stdout)
-    r.t = t1; x = r.resolve(s1, "fixed", how="short"); check("resolve needs real text", x.returncode == 2, x.stderr)
+    x = r.resolve(s1, "fixed", how="short"); check("resolve needs real text", x.returncode == 2, x.stderr)
     x = r.run("resolve", "--snapshot", s1, "--id", "nope", "--as", "fixed", "--how", WHY); check("resolve refuses an unknown id", x.returncode == 1)
     x = r.resolve(s1, "fixed"); check("resolve fixed closes it", x.returncode == 0 and verdict(x) == "FINISH", x.stdout + x.stderr)
     w = r.write(s3); check("write works after resolve", w.returncode == 0, w.stderr)
@@ -157,7 +155,7 @@ def wrong_rounds():
     r = Repo(); s = r.snap(A); r.tally(s, kind="spec"); r.round([A]); check("a spec round is not a clean round of a code job", verdict(r.t) == "CONTINUE", r.t.stdout)
     r = Repo(); s1 = r.round([A], [D("src/b.ts")]); t1 = r.t; r.round([A]); r.round([A])
     check("a HIGH outside the snapshot that raised it stays open", verdict(r.t) == "CONTINUE" and "src/b.ts" in r.t.stdout, r.t.stdout)
-    r.t = t1; check("...until resolved", verdict(r.resolve(s1, "fixed")) == "FINISH")
+    check("...until resolved", verdict(r.resolve(s1, "fixed")) == "FINISH")
     r = Repo(); r.round([A, "src/shared.ts"]); s = r.round(["src/shared.ts", "src/b.ts"]); w = r.write(s)
     check("a borrowed round lacking a file does not count", w.returncode == 1 and "src/b.ts" in w.stderr, w.stderr + w.stdout)
     r = Repo(); r.round([A]); r.sess = "s2"; r.git("checkout", "-q", "-b", "other"); s = r.round([A])
@@ -170,16 +168,70 @@ def wrong_rounds():
     r = Repo(); r.round([A], [D(A)]); s = r.snap(A); r.run("tally", "--abandoned", s, "--reason", "taken by mistake")
     r.round([A]); check("an abandoned round is not clean", verdict(r.t) == "CONTINUE", r.t.stdout)
 
+def forgotten_bugs():
+    B = "src/b.ts"
+    r = Repo(); r.round([A, B], [D(B)]); r.round([A]); s = r.round([A]); w = r.write(s)
+    check("A can finish alone while B is broken", w.returncode == 0, w.stderr)
+    r.round([A, B]); s = r.round([A, B]); w = r.write(s)
+    check("...but B's bug is not forgotten", w.returncode == 1 and "open" in w.stderr and B in w.stderr, w.stderr)
+    r = Repo(); s1 = r.round([A], [D(B)]); r.round([B]); s = r.round([B]); w = r.write(s)
+    check("a bug in B raised while reviewing A blocks B", w.returncode == 1 and B in w.stderr, w.stderr)
+    r.resolve(s1, "fixed"); w = r.write(s); check("...until resolved", w.returncode == 0, w.stderr)
+    r, q = Repo(), Repo(); fa, fb = os.path.join(r.top, A), os.path.join(q.top, B)
+    s = r.snap(fa, fb); t = r.tally(s, [D(fb)]); r.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
+    q.round([B]); s2 = q.round([B]); w = q.write(s2)
+    check("a round over two repos is seen from both", w.returncode == 1 and "open" in w.stderr, w.stderr)
+    x = r.resolve(s, "fixed"); w = q.write(s2); check("...and its bug can be resolved", x.returncode == 0 and w.returncode == 0, x.stderr + w.stderr)
+    r = Repo(); s1 = r.round([A], [D(A)]); r.round([A]); r.round([A, B]); x = r.resolve(s1, "fixed")
+    check("resolve never says FINISH for a file only one round held", verdict(x) == "CONTINUE" and B in x.stdout, x.stdout)
+
+    rv = {"gemini": "ok", "glm": "skipped (test)", "codex": "ok", "opus": "not triggered"}
+    def late(r, s, ev, d):
+        p = os.path.join(r.out, "late.json"); json.dump([d], open(p, "w"))
+        return r.run("tally", "--snapshot", s, "--kind", "finish", "--prompt-file", r.prompt,
+                     *sum([["--reviewer", k + "=" + v] for k, v in rv.items()], []), "--evidence", *ev, "--defects", p)
+    r = Repo(); r.round([A]); s = r.snap(A); r.tally(s, codex=False); g = r.lastev; r.write(s, g)
+    t = late(r, s, g + [r.ev("codex")], D(A, by="codex")); check("a late HIGH after the receipt is named", "open serious bug" in t.stdout, t.stdout + t.stderr)
+    w = r.write(s, g); check("...writing again is refused", w.returncode == 1 and "open" in w.stderr, w.stderr)
+    r.round([A]); s = r.round([A]); w = r.write(s); check("...and the next job too", w.returncode == 1 and "open" in w.stderr, w.stderr)
+    r = Repo(); s = r.snap(A); t = r.tally(s, [D(A)], codex=False); g = r.lastev; r.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
+    r.resolve(s, "disproved"); t = late(r, s, g + [r.ev("codex")], dict(D(A), raised_by={"gemini": "HIGH", "codex": "HIGH"}))
+    check("a disproved bug a second reviewer raises is open again", t.returncode == 0 and "open serious bug" in t.stdout, t.stdout + t.stderr)
+    x = r.resolve(s, "disproved"); r.round([A]); check("...until disproved again", verdict(r.t) == "FINISH", r.t.stdout)
+    r = Repo(); s1 = r.snap(A); s2 = r.snap(A); ev = [r.ev("gemini"), r.ev("codex")]
+    for s in (s1, s2):
+        t = r.run("tally", "--snapshot", s, "--kind", "finish", "--prompt-file", r.prompt, *sum([["--reviewer", k + "=" + v] for k, v in rv.items()], []), "--evidence", *ev, "--no-defects")
+    w = r.write(s2, ev); check("one review is never two clean rounds", w.returncode == 1 and "same review" in w.stderr, w.stderr + t.stderr)
+
+def small_faults():
+    for f in ("scripts/x-gate.sh:12", "`scripts/x-gate.sh`", "scripts/x-gate.sh:12-14"):
+        r = Repo(); G = "scripts/x-gate.sh"; r.round([G]); r.round([G], [D(f, state="unverified")]); check("Tier 3 path written as " + f, verdict(r.t) == "CONTINUE", r.t.stdout)
+    r = Repo(); r.round([A]); s = r.round([A]); open(os.path.join(r.top, ".git", ".review-receipts"), "ab").write(b'null\n[]\n3\n\xff\xfe\n')
+    w = r.write(s); check("bad receipt lines never block", w.returncode == 0, w.stderr)
+    r = Repo(); s = r.snap(A); p = os.path.join(r.out, "f.json"); json.dump([D(A, by="codex")], open(p, "w")); fr = r.ev("codex")
+    text = open(fr).read().replace("exit=0", "exit=3"); open(fr, "w").write(text)
+    t = r.run("tally", "--snapshot", s, "--kind", "finish", "--prompt-file", r.prompt, "--reviewer", "gemini=ok", "--reviewer", "glm=skipped (test)",
+              "--reviewer", "codex=failed (exit 3)", "--reviewer", "opus=not triggered", "--evidence", r.ev("gemini"), "--failed-run", fr, "--defects", p)
+    check("a HIGH from a run that then failed counts", t.returncode == 0 and verdict(t) == "CONTINUE" and "open" in t.stdout, t.stdout + t.stderr)
+    r = Repo(); r.round([A]); s = r.round([A]); r.write(s); p = os.path.join(r.top, ".git", ".review-receipts")
+    n = len(open(p).readlines()); w = r.write(s); check("writing again adds no second receipt", w.returncode == 0 and len(open(p).readlines()) == n, w.stderr)
+    r = Repo(); r.round([A]); r.run("waive", "--reason", "founder: accept it", "--", A); r.round([A]); r.round([A])
+    check("rounds right after a waiver count", verdict(r.t) == "FINISH", r.t.stdout)
+    r = Repo()
+    for _ in range(10): r.round([A], [D(A)])
+    s = r.snap(A, flags=("--after-hold", "founder: keep going, it matters")); r.run("tally", "--abandoned", s, "--reason", "taken by mistake")
+    s = r.snap(A); check("an abandoned held answer gives no free budget", r.last.returncode == 3 and not s, r.last.stderr)
+
 def waivers():
     r = Repo(); r.round([A], [D(A)]); w = r.run("waive", "--reason", "founder: accept it", "--", A)
-    check("a founder waiver ends the job", w.returncode == 0, w.stderr); time.sleep(1.1)
+    check("a founder waiver ends the job", w.returncode == 0, w.stderr)
     r.round([A]); check("...so one clean round after it is not enough", verdict(r.t) == "CONTINUE", r.t.stdout)
     s = r.round([A]); check("...and the waived bug no longer blocks", r.write(s).returncode == 0)
-    r = Repo(); r.round([A], [D(A)]); r.sess = "s2"; r.run("waive", "--reason", "founder: accept it", "--", A); time.sleep(1.1)
+    r = Repo(); r.round([A], [D(A)]); r.sess = "s2"; r.run("waive", "--reason", "founder: accept it", "--", A)
     r.round([A]); s = r.round([A]); check("a waiver given in another session counts too", r.write(s).returncode == 0)
-    r = Repo(); r.round([A]); r.run("waive", "--reason", "founder: accept it", "--", A); time.sleep(1.1)
+    r = Repo(); r.round([A]); r.run("waive", "--reason", "founder: accept it", "--", A)
     r.round([A]); check("a clean round from before a waiver is not one of the two", verdict(r.t) == "CONTINUE", r.t.stdout)
-    r = Repo(); b = "src/b.ts"; r.round([A, b], [D(A), D(b)]); r.run("waive", "--reason", "founder: accept it", "--", A); time.sleep(1.1)
+    r = Repo(); b = "src/b.ts"; r.round([A, b], [D(A), D(b)]); r.run("waive", "--reason", "founder: accept it", "--", A)
     r.round([A, b]); s = r.round([A, b]); w = r.write(s)
     check("waiving one file keeps the other file's bug open", w.returncode == 1 and b in w.stderr and A not in w.stderr, w.stderr)
     r = Repo(); r.round([A]); s = r.round([A]); d = os.path.join(r.top, ".git", ".review-snapshots", s.split("/")[-1])
@@ -267,7 +319,7 @@ def end_to_end():
     y = subprocess.run([sys.executable, YIELD, "--tallies", os.path.join(r.top, ".git", ".review-tallies")], cwd=r.top, capture_output=True, text=True)
     check("yield report lists a lowered HIGH with its reason", "nobody can reach this in normal use" in y.stdout, y.stdout[-600:])
 
-for fn in (two_clean, why_needed, what_counts, open_bugs, wrong_rounds, waivers, prose, notice, limit, incomplete, plan, end_to_end): section(fn)
+for fn in (two_clean, why_needed, what_counts, open_bugs, wrong_rounds, forgotten_bugs, small_faults, waivers, prose, notice, limit, incomplete, plan, end_to_end): section(fn)
 for t in tmps: shutil.rmtree(t, ignore_errors=True)
 print("=== Results: %d passed, %d failed ===" % (ok, bad))
 sys.exit(1 if bad else 0)

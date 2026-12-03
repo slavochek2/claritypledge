@@ -233,7 +233,7 @@ information only.
 | Verdict | Do |
 |---|---|
 | `CONTINUE` | Fix or resolve what it names, then one more round (Freshness, below). A clean round still needs a second clean one. |
-| `FINISH` | Two clean rounds in a row and no serious bug open. Write down the small findings of this round, do not fix them, and go to Step 6b. |
+| `FINISH` | Two clean rounds in a row and no serious bug open. Write down the small findings of this round, do not fix them, and go to Step 6. |
 | `INCOMPLETE` | Neither Gemini nor Codex ran. Follow Failures below; it counts neither way. |
 | `HOLD` | Round 10 and not clean. The next `snapshot` exits `3` and writes nothing. Launch no reviewer and do **not** run `tally --abandoned`. Ask the founder one product question: **cut that part, or delay?** Say which part and which bug. On their answer, act on it and pass `--after-hold "<their answer>"` once, on the next snapshot: ten more rounds. Never invent an answer. An unattended batch leaves the item and takes the next one. If the founder says to ship as it is, that is a waiver: tally any open round, run `review_receipt.py waive --reason "founder: ..." -- <files>`, write the stamp with `clean` false and `"waived":"founder"` as its last field, and skip Step 6b. |
 
@@ -247,7 +247,8 @@ information only.
   for this part? Does something else already protect against it? Would a person hit it in normal use? If it is an
   extra that is already covered, remove it and tell the founder in one line. If it was asked for, build it a simpler
   way. Ask first only when users would notice (P1758: ten rounds on an extra the server already covered).
-- **Documents get one review.** Put changed prose in the first snapshot only; leave it out of later ones.
+- **Documents get one review.** Put changed prose in the first snapshot only; leave it out of later ones. It needs no receipt. Every later snapshot
+  holds **every code file of the job**, not only the fixed ones.
 
 **Roster summary (owned by `scripts/review_receipt.py plan` — always run `plan`, never hand-compute):**
 
@@ -318,7 +319,7 @@ independent review of this content ran, not that the code is clean.
     counts as clean. Never edit the payload to get past the scan.
   - Otherwise report it as missing. Never count it as clean.
   - A reviewer that still fails after its one re-run is recorded as failed and the work continues. How to record it is
-    never a question for the founder: findings read from a failed run are listed and fixed, and the tally says `failed`.
+    never a question for the founder: findings read from a failed run go in the defects file under that reviewer, and its outcome says `failed`.
 - **Count:** state `<received> of <spawned>`, naming any reviewer that is missing. Opus counts here but is not receipt
   evidence, because the receipt needs a Gemini or Codex `ask-model` output (GLM alone is refused). A receipt written
   with a reviewer missing must say so in the report.
@@ -347,7 +348,8 @@ independent review of this content ran, not that the code is clean.
     too, since uniqueness counts every reviewer in the round. The defect's severity is the highest one triage
     upheld: it defaults to the highest given, so when triage rejects that rating add `"severity": "<the upheld
     one>"`. Leave out of the defects file any defect already recorded in the `--after` round; the tally does not
-    deduplicate across rounds. A serious bug left out this way stays open until `resolve`.
+    deduplicate across rounds. Leave out only a defect that **counted** there (it stays open until
+    `resolve`). One that was unverified or lowered and is now confirmed is recorded again, as confirmed.
   - The tally keeps a copy of each defect file as the reviewers saw it, for the monthly re-check.
   - A freshness round passes `--after <the previous snapshot>`, which needs a reviewed tally.
   - A round is recorded once. A snapshot taken by mistake, before any reviewer ran, is closed with
@@ -437,7 +439,7 @@ fi
 
 **Subagent mode — skip this step and Step 6b.** When `/finish` is dispatched as a subagent by `/dev` (step 9.5) or `/fix` (QA gate step 1), the caller writes the stamp and the receipt itself in step 9.5a / 1a. Subagents cannot reliably run this step — only standalone `/finish` invocations reach Step 6.
 
-After review completes, write the shared stamp at `<git-common-dir>/.finish-reviewed` (resolves to the main repo from any worktree, mirroring `.privacy-reviewed`, P950/P1002):
+After findings are fixed or set aside and the verdict is `FINISH`, write the receipt, and only if that succeeds the shared stamp at `<git-common-dir>/.finish-reviewed` (resolves to the main repo from any worktree, mirroring `.privacy-reviewed`, P950/P1002):
 
 ```bash
 GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
@@ -447,7 +449,8 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 SHA="<REVIEWED_SHA printed at the Step 4b snapshot>"
 CLEAN="<true|false printed at the Step 4b snapshot>"
 PN="p{N}"   # the spec reviewed; "-" only when there genuinely is none
-echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":2,\"issues_fixed\":2}" >> "$GIT_COMMON_DIR/.finish-reviewed"
+python3 scripts/review_receipt.py write --snapshot <path from Step 4b.0> --evidence <each ask-model output file from this round> &&
+  echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":2,\"issues_fixed\":2}" >> "$GIT_COMMON_DIR/.finish-reviewed"
 ```
 
 **Write the JSON compactly — no space after the colons.** The ship gate now tolerates `"type": "code"` as well, but three writers and one reader sharing an unspecified literal is what produced the defect: a real review of `feature/p1197-navtrace` (4 issues found, 3 fixed) failed gate 2.7 for months purely because its entry was written with spaces. Match this template exactly.
@@ -456,13 +459,7 @@ JSON-lines format — one line per review type, each carrying the `pn` it review
 
 ### Step 6b: Review receipt (P1505; written by whoever ran Step 4b)
 
-After findings are fixed or set aside, and after any re-review of fixes:
-
-```bash
-python3 scripts/review_receipt.py write --snapshot <path from Step 4b.0> --evidence <each ask-model output file from this round>
-```
-
-Pass **every** `ask-model` output file from this review of these files, GLM's and any failed one included, and none from unrelated work: `write` checks the vendor, not what the run reviewed. `write` filters
+The `write` in the Step 6 block. Pass **every** `ask-model` output file from this review of these files, GLM's and any failed one included, and none from unrelated work: `write` checks the vendor, not what the run reviewed. `write` filters
 out failed and stale files itself and records the vendors of the valid ones in the receipt's `vendors` field.
 That field does not say who was attempted, skipped or failed, and never names Opus; the report line does that.
 
