@@ -654,7 +654,7 @@ echo -e "\n=== EVENT EMAIL HEALTH ==="
 # so it claims every row before its moment arrives. Any non-zero count means the cron is not
 # running (or is erroring), and it is also unrecoverable by the cron itself: runDispatch
 # filters `scheduled_at > now()`, so a row that goes overdue is invisible to every later run.
-# Recover with the backfill (feedback only): POST {"backfill_event_id":"<uuid>"}.
+# A missed reminder is not recoverable. The after-event feedback email is gone (P1771): not counted.
 #
 # A 30-minute grace on "overdue" absorbs the cron's own */30 cadence, so a row that is merely
 # waiting for the next tick does not read as a fault.
@@ -681,8 +681,6 @@ echo "$CRON_OUT"
 
 EMAIL_FLOOR="2026-09-07T00:00:00Z"
 EMAIL_OVERDUE=$(date -u -v-30M +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -d "30 minutes ago" +"%Y-%m-%dT%H:%M:%SZ")
-OVERDUE_FB=$(ro "SELECT r.id FROM public.event_rsvps r JOIN public.events e ON e.id = r.event_id AND e.status <> 'cancelled' WHERE r.feedback_scheduled_at < '${EMAIL_OVERDUE}' AND r.feedback_scheduled_at > '${EMAIL_FLOOR}' AND (r.mailgun_message_ids->>'feedback') IS NULL" | python3 -c "import json,sys;r=json.load(sys.stdin);print(len(r) if isinstance(r,list) else 'query failed: '+str(r.get('message')))" 2>/dev/null || echo "?")
-echo "overdue_unsent_feedback(since ${EMAIL_FLOOR}): $OVERDUE_FB"
 # LOWER BOUND, not decoration. Every row from the 2026-06→09 outage has a past
 # reminder_scheduled_at and an empty mailgun_message_ids, and those rows are
 # deliberately NOT recoverable — a "your event is tomorrow" email for an event that
@@ -696,13 +694,13 @@ OVERDUE_RM=$(ro "SELECT r.id FROM public.event_rsvps r JOIN public.events e ON e
 echo "overdue_unsent_reminder(since ${EMAIL_FLOOR}): $OVERDUE_RM"
 # Stuck PENDING = the dispatcher claimed a row and then died before writing the Mailgun id
 # back. Distinct from the above: the cron IS running, but a send is failing mid-flight.
-STUCK_FB=$(ro "SELECT id FROM public.event_rsvps WHERE (mailgun_message_ids->>'feedback') = 'PENDING' AND feedback_attempted_at < '${EMAIL_OVERDUE}'" | python3 -c "import json,sys;r=json.load(sys.stdin);print(len(r) if isinstance(r,list) else 'query failed: '+str(r.get('message')))" 2>/dev/null || echo "?")
-echo "stuck_pending_feedback: $STUCK_FB"
+STUCK_RM=$(ro "SELECT id FROM public.event_rsvps WHERE (mailgun_message_ids->>'reminder') = 'PENDING' AND reminder_attempted_at < '${EMAIL_OVERDUE}'" | python3 -c "import json,sys;r=json.load(sys.stdin);print(len(r) if isinstance(r,list) else 'query failed: '+str(r.get('message')))" 2>/dev/null || echo "?")
+echo "stuck_pending_reminder: $STUCK_RM"
 # One status for the whole block, from the numbers above and the rules below it: silent dispatch
 # (no successful cron dispatch in 90 minutes, or a non-2xx in 6h), a failing cron job, an overdue
 # or stuck row. Any query that did not return is not-run — never read as zero.
 DISPATCH_OUT="$DISPATCH_OUT" CRON_OUT="$CRON_OUT" DISPATCH_RC="$DISPATCH_RC" CRON_RC="$CRON_RC" \
-OVERDUE_FB="$OVERDUE_FB" OVERDUE_RM="$OVERDUE_RM" STUCK_FB="$STUCK_FB" python3 -c '
+OVERDUE_RM="$OVERDUE_RM" STUCK_RM="$STUCK_RM" python3 -c '
 import json, os
 e = os.environ.get
 def rows(k):
@@ -712,7 +710,7 @@ def rows(k):
     except ValueError:
         return None
 d, c = rows("DISPATCH_OUT"), rows("CRON_OUT")
-counts = [e("OVERDUE_FB"), e("OVERDUE_RM"), e("STUCK_FB")]
+counts = [e("OVERDUE_RM"), e("STUCK_RM")]
 if e("DISPATCH_RC") != "0" or e("CRON_RC") != "0" or d is None or c is None or not all((x or "").isdigit() for x in counts):
     print("CHECK cp.email not-run an event email or cron query did not return")
     raise SystemExit
@@ -728,9 +726,9 @@ if non_2xx >= 2:
 failing = [j.get("jobname") for j in c if int(j.get("failed_24h") or 0) > 0]
 if failing:
     why.append("%d scheduled jobs failing" % len(failing))
-if int(counts[0]) + int(counts[1]) > 0:
+if int(counts[0]) > 0:
     why.append("emails overdue and unsent")
-if int(counts[2]) > 0:
+if int(counts[1]) > 0:
     why.append("sends stuck pending")
 print("CHECK cp.email " + ("problem " + ", ".join(why) if why else "ok dispatch delivering, no failing job, nothing overdue" + (", 1 refused call in 6 hours" if non_2xx == 1 else "")))
 ' | tee -a "${DAY_CHECK_FILE:-/dev/null}"
@@ -829,27 +827,26 @@ SQL quoting bug (double quotes around a string literal, so Postgres read it as a
 name). Nothing downstream complained, because a job that dies before its HTTP request
 sends no email and writes no failed row anywhere except here.
 
-The healthy reading is **all three zero**, and that is not a soft expectation — under a
+The healthy reading is **both zero**, and that is not a soft expectation — under a
 working cron it is structural. The dispatcher claims each row and hands Mailgun a *future*
 delivery time, so a row should never still be unclaimed after its moment has passed.
 
-- `overdue_unsent_feedback > 0` or `overdue_unsent_reminder > 0` → **the cron is not running.**
-  Report as `⚠ EVENT EMAILS NOT DISPATCHING: N feedback / M reminder overdue — the pg_cron job
+- `overdue_unsent_reminder > 0` → **the cron is not running.**
+  Report as `⚠ EVENT EMAILS NOT DISPATCHING: N reminders overdue — the pg_cron job
   `dispatch_event_emails` is not firing`. Check, in this order: the job exists
   (`SELECT * FROM cron.job WHERE jobname='dispatch_event_emails'`), its recent runs
   (`cron.job_run_details`), and both Vault secrets (`dispatch_event_emails_url`,
   `dispatch_event_emails_cron_secret`) — a missing secret makes the tick a logged no-op, which
   looks exactly like a healthy quiet run from the outside.
-- **Both counters are floored at the P1256 deploy date, and that floor is load-bearing.**
+- **The overdue counter is floored at the P1256 deploy date, and that floor is load-bearing.**
   `runDispatch` filters `scheduled_at > now()`, so an overdue row is invisible to every
-  future tick — fixing the cron does NOT drain the backlog. Feedback rows are recoverable
-  with the backfill (`POST {"backfill_event_id":"<uuid>"}` with the CRON_SECRET); missed
+  future tick — fixing the cron does NOT drain the backlog. Missed
   REMINDERS are deliberately never recoverable, since a "your event is tomorrow" email for
   a past event is worse than silence. Without the floor those permanently-unclaimable rows
   would hold this check in its own alarm state forever, which is how the second outage
   hides behind the first. If you ever raise the floor, say so here — an unexplained floor
   is indistinguishable from a check that was quietly muted.
-- `stuck_pending_feedback > 0` → different failure: the cron IS running, but a send died
+- `stuck_pending_reminder > 0` → different failure: the cron IS running, but a send died
   between claiming the row and writing back the Mailgun id. Check the function logs and
   Mailgun. The dispatcher re-claims rows stuck past its own threshold, so a count that
   persists across two `/day` runs is a real fault, not a race.
