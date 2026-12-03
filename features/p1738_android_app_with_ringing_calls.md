@@ -412,7 +412,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 
 | Criterion | TWA | Capacitor |
 |---|---|---|
-| 1. The call survives the lock | failed 1 run of 1 (2026-12-03, S22; disturbed, see below) | 3 good practice runs (2026-12-03, S25); no run under the full rule yet |
+| 1. The call survives the lock | failed 1 run of 1 (2026-12-03, S22; disturbed, see below) | passes under the founder's looser rule (2026-12-03, S25): 3 charging runs and 1 of 2 cable-out runs clean; see below |
 | 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes: started in the app (2026-12-02), and started in Chrome from signed out in both (2026-12-03, below) |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
@@ -460,6 +460,14 @@ off and speech received by the Mac in all 10 checks, page hidden in all 30 sampl
 throughout, call connected at the end. Not counted: three runs ended early when the phone was woken (power button
 twice, a tap once); one of them was also nearly silent from before the lock, cause not found; one more attempt
 stopped before the call on a script clash, since fixed. The TWA has not been run on the S25.
+
+**Looser rule (founder, 2026-12-03):** one clean run with the cable really out and the scripted caller replaces three runs
+with a real person. Accepted risk: a fault seen only in repeat runs or with a real caller is missed.
+- Cable-out run 1, S25 on mobile data with a VPN: sound both ways for about 4.5 minutes, then about 20 s of no
+  sound both ways, then sound returned; the call stayed connected. Cause not found.
+- 10-minute charging run on the same connection: sound both ways throughout, locked, no gap.
+- Cable-out run 2: 5 minutes, page hidden in all 30 samples, sound both ways in all 10 checks, call connected at the end.
+  The screen lit for 5 s when the cable came out, before the checks began.
 
 **What each criterion 1 result would mean (the pick rule, worked out 2026-12-03):** TWA passes 1 and
 Capacitor does not: the TWA passes all five and wins (rule 1). Both pass 1: the TWA wins (rule 1 as
