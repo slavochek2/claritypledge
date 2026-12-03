@@ -17,7 +17,7 @@ vi.mock('@/app/contexts/call-context', async (importActual) => ({
 vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => h.perm.value, askNotifications: h.askNotifications }));
 
 import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
-import { noteCallEnded, resetCardMemory } from '@/app/pages/chat/call/call-notify-card-state';
+import { noteCallEnded, resetCardMemory, subscribeCard } from '@/app/pages/chat/call/call-notify-card-state';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 
@@ -65,6 +65,44 @@ describe('P1770 when the card shows', () => {
     localStorage.setItem('cp.calls.used', '1');
     render(<CallNotifyCard />);
     expect(offer()).toBeNull();
+    expect(localStorage.getItem('cp.calls.used'), 'the old flag is cleared').toBeNull();
+  });
+  it('a call lost while reconnecting still counts', () => {
+    walk('in-call', 'reconnecting', 'failed');
+    expect(offer()).toBeTruthy();
+  });
+  it('a refusal given during a ring still shows its note once the ring ends', async () => {
+    let answer: (p: string) => void = () => {};
+    h.askNotifications.mockImplementation(() => new Promise((r) => { answer = r; }));
+    const { to } = walk('in-call', 'idle');
+    fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyTurnOn }));
+    to('idle', { direct: fakeDirect({ incoming: {} as never }) });
+    h.perm.value = 'denied';
+    await act(async () => { answer('denied'); });
+    to('idle');
+    expect(screen.getByTestId('call-notify-note').textContent).toContain(CALL_SCREEN_COPY.onlyWhileOpen);
+  });
+  it('the question reaches screen readers as a change: empty first, then the words', async () => {
+    walk('in-call', 'idle');
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    expect(status.textContent).toBe(CALL_SCREEN_COPY.notifyOffer);
+  });
+  it('another tab\'s storage write is heard only for the card\'s key or a clear', () => {
+    const heard = vi.fn();
+    const stop = subscribeCard(heard);
+    const send = (key: string | null, area: unknown) =>
+      window.dispatchEvent(Object.defineProperty(new StorageEvent('storage', { key }), 'storageArea', { value: area }));
+    send('sb-auth-token', localStorage);
+    send(null, sessionStorage);
+    expect(heard).not.toHaveBeenCalled();
+    send('cp.callNotifyBanner.hidden', localStorage);
+    send(null, localStorage);
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
+    send(null, localStorage);
+    expect(heard).toHaveBeenCalledTimes(2);
   });
   it('hides during a ring and the next call, and takes no focus', () => {
     const { to } = walk('in-call', 'idle');
@@ -223,6 +261,7 @@ describe('P1770 the card\'s answers (from P1711\'s strip)', () => {
     // note's text is the live status, not the button with it.
     expect(document.activeElement).toBe(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyClose }));
     expect(screen.getByRole('status')).toBe(status);
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
     expect(status.textContent).toBe(CALL_SCREEN_COPY.onlyWhileOpen);
   });
   // New (review round 16, Gemini 4): a tap that leaves the button unfocused (Safari) still takes focus to Close after a

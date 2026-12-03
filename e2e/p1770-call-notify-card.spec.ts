@@ -3,9 +3,11 @@
  * @description P1770: the call-notification card in the real app, at three widths. The end of a call is noted through the
  * card's own module (no engine); what brings it in a call is covered by src/tests/p1770-call-notify-card.test.tsx.
  */
+// One worker: one test user for all three widths (see the spec's Cost Budget).
 import { test, expect } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
 
+test.describe.configure({ mode: 'serial' });
 const OFFER = 'call-notify-offer';
 let user: TestUser;
 test.beforeAll(async () => { user = await createTestUser(); });

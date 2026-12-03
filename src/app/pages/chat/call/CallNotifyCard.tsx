@@ -6,6 +6,7 @@
  * calls ring only while Clarity is open. It hides during a call or a ring.
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
@@ -17,7 +18,7 @@ import { hideCard, noteCallEnded, offerAccount, subscribeCard } from './call-not
 // At the top, below the header and the end-of-call toast: the bottom holds the chat's message box and the phone's
 // navigation. Under the call screen (z-50).
 const CARD =
-  'fixed inset-x-4 top-[calc(7rem+env(safe-area-inset-top))] z-40 flex flex-col gap-3 rounded-lg border bg-background p-4 text-sm text-foreground shadow-lg sm:left-auto sm:w-80';
+  'fixed inset-x-2 top-[calc(7rem+env(safe-area-inset-top))] z-40 flex flex-col gap-3 rounded-lg border bg-background p-4 text-sm text-foreground shadow-lg sm:left-auto sm:right-4 sm:w-80';
 
 /** Notes the end of a call that connected, for the account that was in it. */
 function useNoteCallEnd(ctx: CallContextValue | null): void {
@@ -41,11 +42,12 @@ export function CallNotifyCard() {
   const ctx = useRoomCall();
   useNoteCallEnd(ctx);
   const offered = useSyncExternalStore(subscribeCard, offerAccount, () => null);
-  if (!ctx?.account || offered !== ctx.account || inCallOrRinging(ctx) || isIOSDevice()) return null;
-  return <Card key={offered} />;
+  if (!ctx?.account || offered !== ctx.account || isIOSDevice()) return null;
+  // Hidden, not unmounted, during a call or ring: a refusal given then still shows its note afterwards (review round 1).
+  return createPortal(<Card key={offered} shown={!inCallOrRinging(ctx)} />, document.body);
 }
 
-function Card() {
+function Card({ shown }: { shown: boolean }) {
   const [perm, setPerm] = useState<NotifyPermission>(() => notifyPermission());
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -55,6 +57,14 @@ function Card() {
   const close = useRef<HTMLButtonElement>(null);
   const textId = useId();
   const refused = perm === 'denied';
+  // Filled just after it mounts, so a screen reader hears it as a change (as call-part-boundary.tsx does).
+  const [spoken, setSpoken] = useState('');
+  const text = refused ? CALL_SCREEN_COPY.onlyWhileOpen : CALL_SCREEN_COPY.notifyOffer;
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(() => setSpoken(text), 0);
+    return () => clearTimeout(t);
+  }, [shown, text]);
   // An answer given in another tab is read when this one is back in front, but not while this tab's own question is open:
   // its answer arrives through the press below.
   useEffect(() => {
@@ -67,7 +77,7 @@ function Card() {
   useEffect(() => {
     if (refused && refocus) close.current?.focus();
   }, [refused, refocus]);
-  if (perm === 'granted' || perm === 'unsupported') return null;
+  if (!shown || perm === 'granted' || perm === 'unsupported') return null;
   if (refused && !asked) return null; // refused before: the browser will not ask again
 
   const press = () => {
@@ -89,16 +99,15 @@ function Card() {
     <div className={CARD} role="region" aria-labelledby={textId} data-testid={refused ? 'call-notify-note' : 'call-notify-offer'}>
       <div className="flex items-start gap-2">
         <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
-        <p id={textId} role="status" className="min-w-0 flex-1">
-          {refused ? CALL_SCREEN_COPY.onlyWhileOpen : CALL_SCREEN_COPY.notifyOffer}
-        </p>
+        <p id={textId} className="min-w-0 flex-1">{text}</p>
+        <span role="status" className="sr-only">{spoken}</span>
       </div>
-      <div className="flex justify-end gap-2">
-        <Button ref={close} type="button" variant="outline" className="min-h-11" onClick={hideCard}>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button ref={close} type="button" variant="ghost" className="min-h-11 text-muted-foreground" onClick={hideCard}>
           {refused ? CALL_SCREEN_COPY.notifyClose : CALL_SCREEN_COPY.notifyNotNow}
         </Button>
         {!refused && (
-          <Button ref={turnOn} type="button" className="min-h-11 aria-disabled:opacity-70" aria-busy={asking || undefined} aria-disabled={asking || undefined} onClick={press}>
+          <Button ref={turnOn} type="button" className="min-h-11 aria-disabled:pointer-events-none aria-disabled:opacity-70" aria-busy={asking || undefined} aria-disabled={asking || undefined} onClick={press}>
             {CALL_SCREEN_COPY.notifyTurnOn}
           </Button>
         )}

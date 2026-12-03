@@ -54,9 +54,11 @@ A small card near the top of any page. It is not a dialog: it takes no focus and
 +--------------------------------------+
 | Get a notification when someone      |
 | calls and this tab is hidden?        |
-|             [ Not now ]  [ Turn on ] |
+|               Not now    [ Turn on ] |
 +--------------------------------------+
 ```
+
+On phones the two actions are stacked, Turn on first (design-system rules 3 and 7).
 
 - **When:** a call connected in this tab and has ended. Both people get it, whoever pressed End. A call that never connects brings nothing. It hides during another call or ring.
 - **Turn on:** opens the browser's permission question. Allowed, or closed without an answer: the card goes for good. Refused: the card says "Calls ring only while Clarity is open in a browser tab." with Close.
@@ -107,6 +109,10 @@ Ringing, the notification itself, end-of-call messages, the call screen, the inc
 - [ ] It fits at 320, 375 and desktop width without covering the phone's bottom navigation
 - [ ] The privacy page describes what the browser stores now
 - [ ] Existing P1711 tests pass, apart from the strip's own tests, rewritten for the card
+
+## Cost Budget
+
+The app adds no request, log line or timer: the card reads the browser only. Tests: `e2e/p1770-call-notify-card.spec.ts` runs three widths in series with one user: 1 user x (1 auth creation + 1 profile insert + 1 sign-in + 1 deletion) = 4 fixture requests, plus 3 widths x 2 loads of `/chats` = 6 page loads per run. No call engine minutes.
 
 ## Next Steps
 

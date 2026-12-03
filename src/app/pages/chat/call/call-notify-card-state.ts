@@ -55,6 +55,11 @@ function isLocalStorage(area: Storage | null): boolean {
 }
 
 export function subscribeCard(listener: () => void): () => void {
+  try {
+    localStorage.removeItem('cp.calls.used'); // P1711's flag, no longer read
+  } catch {
+    // storage blocked: nothing was kept
+  }
   // Only this card's key, or storage cleared (no key): other tabs write storage often (P1711 review round 50).
   const onStorage = (e: StorageEvent) => {
     if (isLocalStorage(e.storageArea) && (e.key === null || e.key === HIDDEN_KEY)) listener();
