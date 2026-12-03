@@ -412,7 +412,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 
 | Criterion | TWA | Capacitor |
 |---|---|---|
-| 1. The call survives the lock | not run: needs P1688's call page on main | not run |
+| 1. The call survives the lock | failed 1 run of 1 (2026-12-03; disturbed, see below) | no counted run yet |
 | 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes: started in the app (2026-12-02), and started in Chrome from signed out in both (2026-12-03, below) |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
@@ -442,6 +442,17 @@ present). Chrome stayed signed out, as Solution 2 says. Link handling was switch
 Criterion 2 now passes in both shells. Still not run: criterion 1 (both shells), and Capacitor's
 sign-up and pledge under criterion 3. **The pick rule cannot be applied yet** (an unrun criterion
 counts as not passed).
+
+**Criterion 1 runs (2026-12-03, Galaxy S22 Ultra, Android 16, build K):** the second person was a scripted
+caller on the Mac, sound was measured rather than heard, and USB stayed in with battery state simulated, so these
+runs do not yet meet the rule's "on battery" and "a person" conditions.
+- TWA, 1 run: Android silenced Chrome's microphone about 5 s after the screen went off (system log), and the Mac
+  measured silence whenever the screen was off in later checks. The call was lost after about 3.5 minutes. The
+  call service was still running at the end. The screen woke during the run and the page was hidden for 20 of 26
+  samples, so the run was not clean.
+- Capacitor, 3 attempts, none counted: the power button woke the phone each time it was checked (attempts 2 and 3,
+  system log; attempt 1 by the founder's account). Attempt 3 had sound from the phone in the first 4 checks (2 minutes)
+  with the screen off. Attempt 2 ended with about 10 s of no sound both ways, cause not checked.
 
 **What each criterion 1 result would mean (the pick rule, worked out 2026-12-03):** TWA passes 1 and
 Capacitor does not: the TWA passes all five and wins (rule 1). Both pass 1: the TWA wins (rule 1 as
