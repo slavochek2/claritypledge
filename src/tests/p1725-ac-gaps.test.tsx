@@ -5,6 +5,7 @@
  */
 import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { setRoomOptIn } from '@/app/data/event-room-service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { CallContextValue } from '@/app/contexts/call-context';
@@ -22,6 +23,7 @@ const h = vi.hoisted(() => ({
   startListeningRound: vi.fn(),
   getListeningDeclineReason: vi.fn(),
   getEventOptedInUserIds: vi.fn(),
+  subscribed: { cb: null as ((s: string) => void) | null },
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
 }));
 const pointsMock = vi.hoisted(() => ({
@@ -59,7 +61,7 @@ vi.mock('@/app/hooks/use-listening-game', () => ({ useListeningGame: () => h.gam
 vi.mock('@/lib/supabase', () => {
   const channel: Record<string, unknown> = {};
   channel.on = () => channel;
-  channel.subscribe = (cb: (s: string) => void) => { cb('SUBSCRIBED'); return channel; };
+  channel.subscribe = (cb: (s: string) => void) => { h.subscribed.cb = cb; cb('SUBSCRIBED'); return channel; };
   const query: Record<string, unknown> = {};
   query.select = () => query;
   query.eq = () => query;
@@ -223,6 +225,22 @@ describe('P1725 AC gaps: the strap and the own card (AC 234)', () => {
     fireEvent.click(screen.getByTestId('role-card-strap'));
     expect(pending.cancelRound).toHaveBeenCalledWith('r1');
   });
+
+  // AC 234 (review round 34): the pull itself, not only a tap: a downward drag of the raised strap cancels the draft,
+  // and the click that follows the drag does not trigger a second time.
+  it('dragging the raised strap down cancels the draft once', () => {
+    const drafting = makeGame({ drafting: true });
+    render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={tileFor('u1', drafting, ['u1', 'u2'])!} />);
+    const strap = screen.getByTestId('role-card-strap');
+    fireEvent.pointerDown(strap, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(strap, { clientY: 104, pointerId: 1 });
+    expect(drafting.cancelDraft).not.toHaveBeenCalled();
+    fireEvent.pointerMove(strap, { clientY: 130, pointerId: 1 });
+    expect(drafting.cancelDraft).toHaveBeenCalledTimes(1);
+    fireEvent.pointerUp(strap, { clientY: 130, pointerId: 1 });
+    fireEvent.click(strap);
+    expect(drafting.cancelDraft).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('P1725 AC gaps: decline notices and ended notice (AC 235, 248)', () => {
@@ -378,6 +396,51 @@ describe('P1725 AC gaps: opting out and starting a round (AC 243, 244, 248)', ()
     expect(after?.hasCard).toBe(false);
     render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={after!} />);
     expect(screen.queryByTestId('tile-card-down')).not.toBeInTheDocument();
+  });
+
+  // AC 243 (review round 34): "at once" means before the server answers; a refused opt-out puts the card back.
+  it('opting out drops your card before the write answers', async () => {
+    const write = vi.mocked(setRoomOptIn);
+    let finish: (() => void) | undefined;
+    write.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ id: 'm1' } as Awaited<ReturnType<typeof setRoomOptIn>>); }));
+    const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+    await waitFor(() => expect(result.current.rosterLoaded).toBe(true));
+    expect(result.current.selfOptedIn).toBe(true);
+    let pending: Promise<boolean> | undefined;
+    act(() => { pending = result.current.setOptInChoice(false); });
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    expect(result.current.selfOptedIn).toBe(false);
+    await act(async () => { finish?.(); await pending; });
+    expect(result.current.selfOptedIn).toBe(false);
+  });
+
+  // Review round 35 (Codex): a reconnect reload that reads the old row while the opt-out is being written
+  // must not leave your card up once the write succeeds.
+  it('a reconnect during the opt-out write does not bring your card back after it succeeds', async () => {
+    const write = vi.mocked(setRoomOptIn);
+    let finish: (() => void) | undefined;
+    write.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ id: 'm1' } as Awaited<ReturnType<typeof setRoomOptIn>>); }));
+    const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+    await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+    let pending: Promise<boolean> | undefined;
+    act(() => { pending = result.current.setOptInChoice(false); });
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    // The reconnect snapshot still reads the old membership (u1 opted in).
+    await act(async () => { h.subscribed.cb?.('SUBSCRIBED'); });
+    await waitFor(() => expect(h.getEventOptedInUserIds.mock.calls.length).toBeGreaterThan(1));
+    await act(async () => { finish?.(); await pending; });
+    expect(result.current.selfOptedIn).toBe(false);
+  });
+
+  it('a refused opt-out puts your card back', async () => {
+    const write = vi.mocked(setRoomOptIn);
+    write.mockRejectedValueOnce(new Error('network'));
+    const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+    await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+    let refused = false;
+    await act(async () => { await result.current.setOptInChoice(false).catch(() => { refused = true; }); });
+    expect(refused).toBe(true);
+    expect(result.current.selfOptedIn).toBe(true);
   });
 
   const actionsOpts = (over: Record<string, unknown> = {}) => ({

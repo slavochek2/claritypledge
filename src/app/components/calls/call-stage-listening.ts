@@ -168,16 +168,22 @@ function fitTileSize(availW: number, availH: number, cols: number, rows: number,
 }
 
 function resolveStageInnerBounds(stageW: number, stageH: number, isDesktop: boolean, compactStage: boolean, totalPages: number) {
-  const gap = isDesktop ? 12 : 8;
-  const pad = isDesktop ? 16 : 8;
+  // Gap and padding match the stage's classes: compact 'gap-1.5 p-2', else 'gap-2 p-2 sm:gap-3 sm:p-4'.
+  const gap = compactStage ? 6 : isDesktop ? 12 : 8;
+  const pad = compactStage || !isDesktop ? 8 : 16;
   const navH = !compactStage && totalPages > 1 ? 48 : 0;
   const measured = stageW > 0 && stageH > 0;
-  const innerW = Math.max(240, (measured ? stageW : isDesktop ? 900 : 360) - pad * 2);
-  const innerH = Math.max(140, (measured ? stageH : isDesktop ? 560 : 420) - pad * 2 - navH);
-  return { gap, innerW, innerH };
+  // AC 242 (short landscape): once measured, the tiles fit the real space; the floors only shape the first render.
+  // A floor here made a phone on its side (stage 108px tall) lay out 139px tiles under the bar and the drawer.
+  if (measured) return { gap, innerW: Math.max(1, stageW - pad * 2), innerH: Math.max(1, stageH - pad * 2 - navH) };
+  return { gap, innerW: Math.max(240, (isDesktop ? 900 : 360) - pad * 2), innerH: Math.max(140, (isDesktop ? 560 : 420) - pad * 2 - navH) };
 }
 
 export function computeGroupStageLayout(opts: {
+  /** Height taken by something else in the stage (the compact bell), kept out of the tiles. */
+  reserveH?: number;
+  /** Width kept clear on EACH side of the centred tiles (the compact bell in the corner). */
+  reserveSideW?: number;
   stageW: number;
   stageH: number;
   isDesktop: boolean;
@@ -189,7 +195,9 @@ export function computeGroupStageLayout(opts: {
   totalPages: number;
 }) {
   const { stageW, stageH, isDesktop, compactStage, pinnedCount, visibleCount, maxCols, numRows, totalPages } = opts;
-  const { gap, innerW, innerH } = resolveStageInnerBounds(stageW, stageH, isDesktop, compactStage, totalPages);
+  const { gap, innerW: stageInnerW, innerH: stageInnerH } = resolveStageInnerBounds(stageW, stageH, isDesktop, compactStage, totalPages);
+  const innerW = Math.max(1, stageInnerW - 2 * (opts.reserveSideW ?? 0));
+  const innerH = Math.max(1, stageInnerH - (opts.reserveH ?? 0));
   const hasPinned = pinnedCount > 0;
   const hasGrid = visibleCount > 0;
   const pinnedBandH = hasPinned ? (hasGrid ? Math.floor((innerH - gap) * 0.62) : innerH) : 0;

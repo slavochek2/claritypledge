@@ -9,7 +9,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../../../e2e/helpers/supabase-admin';
-import { createTestUser, deleteTestUser, TEST_PASSWORD, type TestUser } from '../../../e2e/helpers/test-user';
+import { createTestUser, deleteTestUsers, TEST_PASSWORD, type TestUser } from '../../../e2e/helpers/test-user';
+import { isLocalSupabaseUrl, isTestProjectUrl } from '../../../e2e/helpers/e2e-namespace';
 
 const URL = process.env.VITE_SUPABASE_URL!;
 const ANON = process.env.VITE_SUPABASE_ANON_KEY!;
@@ -99,6 +100,10 @@ describe('P1725 listening game server gaps (TEST DB)', () => {
   }
 
   beforeAll(async () => {
+    // Review round 34: refuse before the first write unless this is the TEST project (or local), so credentials
+    // exported in the shell can never point this setup at another project; cleanup already checks the same way.
+    const url = process.env.VITE_SUPABASE_URL;
+    if (!isTestProjectUrl(url) && !isLocalSupabaseUrl(url)) throw new Error('refused: VITE_SUPABASE_URL is not the TEST project');
     const tag = Date.now();
     host = await createTestUser({ name: `P1725G Host ${tag}` });
     speaker = await createTestUser({ name: `P1725G Speaker ${tag}` });
@@ -171,12 +176,11 @@ describe('P1725 listening game server gaps (TEST DB)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    for (const id of pointIds) await supabaseAdmin.from('points').delete().eq('id', id);
+    // Review round 35 (metered-services rule 1): one batch delete per table, never one per row or user.
+    if (pointIds.length) await supabaseAdmin.from('points').delete().in('id', pointIds);
     if (callId) await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     if (eventId) await supabaseAdmin.from('events').delete().eq('id', eventId);
-    for (const u of [host, speaker, listener, outsider]) {
-      if (u?.user?.id) await deleteTestUser(u.user.id).catch(() => {});
-    }
+    await deleteTestUsers([host, speaker, listener, outsider].flatMap((u) => (u?.user?.id ? [u.user.id] : []))).catch(() => {});
   }, 60_000);
 
   it('claim 1: simultaneous starts from both pair members yield exactly one round, the loser is refused 23505', async () => {
@@ -186,15 +190,15 @@ describe('P1725 listening game server gaps (TEST DB)', () => {
     const losers = results.filter((r) => r.error !== null);
     expect(winners).toHaveLength(1);
     expect(losers).toHaveLength(1);
-    expect(losers[0].error?.code).toBe('23505');
-    expect(losers[0].error?.message).toMatch(/already open/i);
+    expect(losers[0]!.error?.code).toBe('23505');
+    expect(losers[0]!.error?.message).toMatch(/already open/i);
 
     const open = await openRounds();
     expect(open).toHaveLength(1);
-    expect(open[0].id).toBe(roundIdOf(winners[0].data));
+    expect(open[0]!.id).toBe(roundIdOf(winners[0]!.data));
 
     const winnerClient = a.error === null ? speakerClient : listenerClient;
-    const cancel = await winnerClient.rpc('lg_cancel_round', { p_round_id: open[0].id });
+    const cancel = await winnerClient.rpc('lg_cancel_round', { p_round_id: open[0]!.id });
     expect(cancel.error).toBeNull();
     expect(await openRounds()).toHaveLength(0);
   }, 60_000);

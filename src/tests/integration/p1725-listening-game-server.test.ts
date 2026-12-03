@@ -9,7 +9,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../../../e2e/helpers/supabase-admin';
-import { createTestUser, deleteTestUser, TEST_PASSWORD, type TestUser } from '../../../e2e/helpers/test-user';
+import { createTestUser, deleteTestUsers, TEST_PASSWORD, type TestUser } from '../../../e2e/helpers/test-user';
+import { isLocalSupabaseUrl, isTestProjectUrl } from '../../../e2e/helpers/e2e-namespace';
 
 const URL = process.env.VITE_SUPABASE_URL!;
 const ANON = process.env.VITE_SUPABASE_ANON_KEY!;
@@ -42,6 +43,10 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
   let publicStoryId = '';
 
   beforeAll(async () => {
+    // Review round 34: refuse before the first write unless this is the TEST project (or local), so credentials
+    // exported in the shell can never point this setup at another project; cleanup already checks the same way.
+    const url = process.env.VITE_SUPABASE_URL;
+    if (!isTestProjectUrl(url) && !isLocalSupabaseUrl(url)) throw new Error('refused: VITE_SUPABASE_URL is not the TEST project');
     const tag = Date.now();
     host = await createTestUser({ name: `P1725 Host ${tag}` });
     speaker = await createTestUser({ name: `P1725 Speaker ${tag}` });
@@ -157,9 +162,8 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
     if (pointId) await supabaseAdmin.from('points').delete().eq('id', pointId);
     if (callId) await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     if (eventId) await supabaseAdmin.from('events').delete().eq('id', eventId);
-    for (const u of [host, speaker, listener, optedOut, outsider]) {
-      if (u?.user?.id) await deleteTestUser(u.user.id).catch(() => {});
-    }
+    // Review round 35 (metered-services rule 1): one batch cleanup for all users.
+    await deleteTestUsers([host, speaker, listener, optedOut, outsider].flatMap((u) => (u?.user?.id ? [u.user.id] : []))).catch(() => {});
   }, 60_000);
 
   it('enforces opt-out override, topic auth, RPC-only sealed ratings, pair-only declines, answer-lock, live sliders, 10/10, and universal sealed purge', async () => {

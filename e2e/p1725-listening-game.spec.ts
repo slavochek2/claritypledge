@@ -35,8 +35,8 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
   test('desktop (1280x800): 1/3/6 tiles zero scroll, cards-down, drafting, incoming-request, active-round, verified-10, ring-active', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // 1. Cards down across 1, 3, and 6 tiles with Transcribe pill active -> ZERO scrollbar!
-    for (const n of [1, 3, 6]) {
+    // 1. Cards down across 1, 2, 3, 6 and 9 tiles (AC 242) with Transcribe pill active -> ZERO scrollbar!
+    for (const n of [1, 2, 3, 6, 9]) {
       await page.goto(`/tree/_gate/listening-game?phase=cards-down&tiles=${n}`);
       await expect(page.getByTestId('p1725-gate-fixture')).toBeVisible();
       await expect(page.getByTestId('call-transcribe-pill')).toBeVisible();
@@ -51,6 +51,7 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
         hOverflow: el.scrollWidth > el.clientWidth + 1,
       }));
       expect(stageScroll).toEqual({ vOverflow: false, hOverflow: false });
+      await expect(page.locator('[data-testid="call-tile"]')).toHaveCount(n);
       if (n === 3) await page.screenshot({ path: `${SHOTS}/desktop-1280-3tiles-cards-down.png` });
     }
 
@@ -109,6 +110,53 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     await expect(page.getByTestId('tile-ring')).toBeVisible();
     await expect(page.getByRole('slider')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/desktop-1280-watcher.png` });
+
+    // AC 242: a short landscape window (a phone on its side) during a round: the stage does not scroll and the pinned
+    // pair stays fully on screen.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/tree/_gate/listening-game?phase=active-round&tiles=6');
+    await expect(page.getByTestId('meeting-pinned-tile')).toHaveCount(2);
+    const landscape = await page.getByTestId('call-stage-viewport').evaluate((el) => ({
+      vOverflow: el.scrollHeight > el.clientHeight + 1,
+      hOverflow: el.scrollWidth > el.clientWidth + 1,
+    }));
+    expect(landscape).toEqual({ vOverflow: false, hOverflow: false });
+    const pinnedOnScreen = await page.getByTestId('meeting-pinned-tile').evaluateAll((els) =>
+      els.every((el) => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight + 1 && b.height > 0; }));
+    expect(pinnedOnScreen, 'pinned pair on screen in short landscape').toBe(true);
+    // Review round 34 (Codex): a tile can sit on screen while its own overflow-hidden cuts its contents, so every
+    // visible piece of text and the role card must lie inside its tile, and the card must not clip its own text.
+    // Review round 35: the role cards animate in, and mid-animation they overflow their own box, so measure once
+    // they settle; a clip that persists still fails when the poll times out.
+    const measureClipped = () => page.getByTestId('meeting-pinned-tile').evaluateAll((tiles) =>
+      tiles.flatMap((tile) => {
+        const t = tile.getBoundingClientRect();
+        const inside = (b: DOMRect) => b.left >= t.left - 1 && b.right <= t.right + 1 && b.top >= t.top - 1 && b.bottom <= t.bottom + 1;
+        const texts = [...tile.querySelectorAll('*')].filter((el) =>
+          !el.closest('.sr-only') && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== ''));
+        const cards = [...tile.querySelectorAll('[data-testid="tile-role-card-view"]')];
+        const out = [...texts, ...cards].filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && !inside(b); });
+        const cardClip = cards.filter((el) => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2);
+        return [...out, ...cardClip].map((el) => (el.textContent ?? '').trim().slice(0, 30) || el.getAttribute('data-testid'));
+      }));
+    await expect.poll(measureClipped, { message: 'nothing cut off inside the pinned tiles in short landscape', timeout: 4000 }).toEqual([]);
+    // Review round 34 (Codex): an observer also has the bell; on a short stage it sits beside the pair, not under it.
+    // Review round 35 (Codex): also a narrower window (640x500) and a current small phone on its side (667x375).
+    for (const size of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 640, height: 500 }]) {
+      await page.setViewportSize(size);
+      await page.goto('/tree/_gate/listening-game?phase=watcher-thread&tiles=6');
+      const bell = page.getByTestId('compact-ring');
+      await expect(bell).toBeVisible();
+      const watcherStage = await page.getByTestId('call-stage-viewport').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+      expect(watcherStage, `observer stage scrolls at ${size.width}x${size.height}`).toBe(false);
+      const bellBox = (await bell.boundingBox())!;
+      for (const tile of await page.getByTestId('meeting-pinned-tile').all()) {
+        const t = (await tile.boundingBox())!;
+        const overlaps = bellBox.x < t.x + t.width && bellBox.x + bellBox.width > t.x && bellBox.y < t.y + t.height && bellBox.y + bellBox.height > t.y;
+        expect(overlaps, `bell overlaps a pinned tile at ${size.width}x${size.height}`).toBe(false);
+      }
+    }
+    await page.screenshot({ path: `${SHOTS}/landscape-844x390-active.png` });
 
     // 6. Tablet 768x1024 with drawer
     await page.setViewportSize({ width: 768, height: 1024 });

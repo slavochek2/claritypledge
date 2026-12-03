@@ -91,6 +91,12 @@ function useContainerSize(ref: React.RefObject<HTMLDivElement | null>): { width:
 const MOBILE_PAGE_SIZE = 4;
 const DESKTOP_PAGE_SIZE = 9;
 const SWIPE_THRESHOLD_PX = 40;
+// Review round 34: the observer's bell under the pair (min-h-10) and the stage gap above it, kept out of the tiles.
+const COMPACT_RING_RESERVE_PX = 46;
+const COMPACT_RING_SHORT_STAGE_PX = 200;
+// Review round 35: beside the pair the bell (about 120px wide, 8px from the edge) needs this much on each side,
+// mirrored because the tiles stay centred.
+const COMPACT_RING_SIDE_PX = 132;
 
 /** Your own tile always comes first (UAT round 2), in the grid and in the pinned pair. */
 function selfFirst(tiles: CallTile[]): CallTile[] {
@@ -151,15 +157,12 @@ function PinnedPairBand({
  * The phone drawer's compact stage shows only the pair, so an observer's own tile (and its bell) is out of sight:
  * the bell moves under the pair as one small button.
  */
-function CompactRingButton({ tiles, listening, userId, authorNames, extras }: {
-  tiles: CallTile[];
-  listening?: ListeningGameState;
-  userId?: string | null;
-  authorNames: Record<string, string>;
-  extras: StageListeningExtras;
-}) {
+function compactRingOf(tiles: CallTile[], listening: ListeningGameState | undefined, userId: string | null | undefined, authorNames: Record<string, string>, extras: StageListeningExtras) {
   const self = tiles.find((t) => t.identity === userId);
-  const ring = self ? buildTileListeningProps(self, listening, userId, authorNames, false, extras)?.ringAction : null;
+  return self ? buildTileListeningProps(self, listening, userId, authorNames, false, extras)?.ringAction ?? null : null;
+}
+
+function CompactRingButton({ ring, beside }: { ring: ReturnType<typeof compactRingOf>; beside: boolean }) {
   if (!ring) return null;
   return (
     <button
@@ -167,7 +170,10 @@ function CompactRingButton({ tiles, listening, userId, authorNames, extras }: {
       data-testid="compact-ring"
       disabled={ring.busy}
       onClick={ring.onRing}
-      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-blue-400 bg-neutral-900/80 px-3 text-xs font-semibold text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+      className={cn(
+        'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-blue-400 bg-neutral-900/80 px-3 text-xs font-semibold text-white shadow-md hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50',
+        beside && 'absolute bottom-2 right-2',
+      )}
     >
       <Bell className="h-4 w-4" aria-hidden="true" />
       {LISTENING_GAME_UI.ringBellAction}
@@ -228,7 +234,15 @@ function GroupStage({
     [compactStage, gridTiles, safePage, pageSize],
   );
   const { rows, maxCols } = useMemo(() => sliceMeetingRows(visibleTiles, isDesktop), [visibleTiles, isDesktop]);
+  const compactPinned = !isDesktop && Boolean(listening?.activeRound) && compactStage;
+  const participantIds = useMemo(() => call.tiles.map((t) => t.identity), [call.tiles]);
+  const stageExtras: StageListeningExtras = { ...listeningExtras, participantIds };
+  const compactRing = compactStage ? compactRingOf(gridTiles, listening, userId, authorNames, stageExtras) : null;
+  // Review round 34: a stage too short to stack the bell under the pair (a phone on its side) puts it in the corner.
+  const ringBeside = Boolean(compactRing) && stageSize.height > 0 && stageSize.height < COMPACT_RING_SHORT_STAGE_PX;
   const { pinnedDim, gridDim } = computeGroupStageLayout({
+    reserveH: compactRing && !ringBeside ? COMPACT_RING_RESERVE_PX : 0,
+    reserveSideW: ringBeside ? COMPACT_RING_SIDE_PX : 0,
     stageW: stageSize.width,
     stageH: stageSize.height,
     isDesktop,
@@ -248,20 +262,17 @@ function GroupStage({
     if (dx < -SWIPE_THRESHOLD_PX) setPage((p) => Math.min(totalPages - 1, p + 1));
     else if (dx > SWIPE_THRESHOLD_PX) setPage((p) => Math.max(0, p - 1));
   };
-  const compactPinned = !isDesktop && Boolean(listening?.activeRound) && compactStage;
-  const participantIds = useMemo(() => call.tiles.map((t) => t.identity), [call.tiles]);
-  const stageExtras: StageListeningExtras = { ...listeningExtras, participantIds };
 
   return (
     <div
       ref={stageRef}
       data-testid="call-stage-viewport"
-      className={cn('flex h-full w-full flex-col items-center justify-center overflow-hidden', compactStage ? 'gap-1.5 p-2' : 'gap-2 p-2 sm:gap-3 sm:p-4')}
+      className={cn('relative flex h-full w-full flex-col items-center justify-center overflow-hidden', compactStage ? 'gap-1.5 p-2' : 'gap-2 p-2 sm:gap-3 sm:p-4')}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
       <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />
-      {compactStage && <CompactRingButton tiles={gridTiles} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />}
+      <CompactRingButton ring={compactRing} beside={ringBeside} />
       {visibleTiles.length > 0 && (
         <div data-testid="call-group-grid" data-rows={rows.map((r) => r.length).join(',')} className="flex w-full shrink-0 flex-col items-center justify-center gap-2 sm:gap-3">
           {rows.map((row, rowIdx) => (

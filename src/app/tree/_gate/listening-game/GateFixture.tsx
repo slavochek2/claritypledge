@@ -26,6 +26,10 @@ const FAKE_AUTHORS: Record<string, ChatAuthor> = {
   'user-id-4': { id: 'user-id-4', name: 'Test Guest', slug: 'test-guest', avatarUrl: null, avatarColor: null, hasPledged: false },
   'user-id-5': { id: 'user-id-5', name: 'Test Observer A', slug: 'test-obs-a', avatarUrl: null, avatarColor: null, hasPledged: false },
   'user-id-6': { id: 'user-id-6', name: 'Test Observer B', slug: 'test-obs-b', avatarUrl: null, avatarColor: null, hasPledged: true },
+  // AC 242: the zero-scroll check runs up to 9 tiles.
+  'user-id-7': { id: 'user-id-7', name: 'Test Observer C', slug: 'test-obs-c', avatarUrl: null, avatarColor: null, hasPledged: false },
+  'user-id-8': { id: 'user-id-8', name: 'Test Observer D', slug: 'test-obs-d', avatarUrl: null, avatarColor: null, hasPledged: true },
+  'user-id-9': { id: 'user-id-9', name: 'Test Observer E', slug: 'test-obs-e', avatarUrl: null, avatarColor: null, hasPledged: false },
 };
 
 const AUTHOR_NAMES = Object.fromEntries(Object.entries(FAKE_AUTHORS).map(([k, v]) => [k, v.name]));
@@ -195,7 +199,7 @@ export function GateFixture() {
       : phase === 'incoming-request'
         ? 'user-id-2'
         : 'user-id-1';
-  const tiles = useMemo(() => makeTiles(Math.max(1, Math.min(6, tileCount)), viewerId, 'user-id-2'), [tileCount, viewerId]);
+  const tiles = useMemo(() => makeTiles(Math.max(1, Math.min(9, tileCount)), viewerId, 'user-id-2'), [tileCount, viewerId]);
   const fakeCall = useMemo(() => makeFakeCall(tiles), [tiles]);
   const openRound = useMemo(() => buildFixtureRound(phase), [phase]);
   const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);

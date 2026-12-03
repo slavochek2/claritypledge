@@ -26,6 +26,13 @@ export interface ListeningRosterState {
   setOptInChoice: (optedIn: boolean) => Promise<boolean>;
 }
 
+function withMember(prev: Set<string>, id: string, member: boolean): Set<string> {
+  const next = new Set(prev);
+  if (member) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
 const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 /**
@@ -204,16 +211,20 @@ export function useListeningRoster(
         memberId = joined.id;
         setSelfRoomMemberId(memberId);
       }
-      await setRoomOptIn(memberId, optedIn, null);
-      setOptedInIds((prev) => {
-        const next = new Set(prev);
-        if (optedIn) next.add(userId);
-        else next.delete(userId);
-        return next;
-      });
+      // Review round 34 (AC 243): opting out drops your card at once; a refused write puts it back.
+      const wasIn = optedInIds.has(userId);
+      if (!optedIn) setOptedInIds((prev) => withMember(prev, userId, false));
+      try {
+        await setRoomOptIn(memberId, optedIn, null);
+      } catch (err) {
+        if (!optedIn && wasIn) setOptedInIds((prev) => withMember(prev, userId, true));
+        throw err;
+      }
+      // Applied again on success, both ways: a reconnect reload that read the old row mid-write must not win.
+      setOptedInIds((prev) => withMember(prev, userId, optedIn));
       return true;
     },
-    [eventId, userId, userName, selfRoomMemberId],
+    [eventId, userId, userName, selfRoomMemberId, optedInIds],
   );
 
   return {
