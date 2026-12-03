@@ -82,6 +82,10 @@ describe('fillIndexHtml', () => {
     expect(jsonForScript({ a: '</script>' })).toBe('{"a":"\\u003c/script>"}');
   });
 
+  it('removes handlers inside tags only, never the words of the page', () => {
+    expect(sanitizeBodyHtml('<a onclick="x()">Turn oncall=enabled on</a>')).toBe('<a>Turn oncall=enabled on</a>');
+  });
+
   it('strips scripts, frames, media, links and event handlers from the body, keeps images lazy', () => {
     const dirty =
       `${LONG}<script>alert(1)</script><iframe src="https://e.x"></iframe><video src="a.mp4"></video><audio src="a.mp3"></audio>` +

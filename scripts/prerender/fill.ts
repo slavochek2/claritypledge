@@ -62,7 +62,8 @@ export function sanitizeBodyHtml(html: string): string {
     .replace(/<(script|iframe|video|audio|object|embed|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<(script|iframe|video|audio|object|embed|title)\b[^>]*\/>/gi, '')
     .replace(/<(link|meta|source|track|base)\b[^>]*>/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    // Only inside tags: the words of the page stay as written. React escapes ">" in attribute values.
+    .replace(/<[a-z][^>]*>/gi, (tag) => tag.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ''))
     .replace(/<img\b([^>]*)>/gi, (m, attrs: string) => (/\bloading\s*=/.test(attrs) ? m : `<img loading="lazy"${attrs}>`));
 }
 

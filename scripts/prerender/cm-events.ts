@@ -23,6 +23,7 @@ export type RuleName =
   | 'endValid'
   | 'noDuration'
   | 'linesParse'
+  | 'shortFields'
   | 'hasSummary'
   | 'singleValues'
   | 'inWindow'
@@ -32,7 +33,7 @@ export type RuleName =
 export const ALL_RULES: RuleName[] = [
   'sourceLine', 'linkScheme', 'linkHost', 'linkUserPort', 'linkQueryHash', 'linkPath', 'linkDate',
   'linkInDescription', 'notCancelled', 'notRecurring', 'classPublic', 'startValid', 'endValid',
-  'noDuration', 'linesParse', 'hasSummary', 'singleValues', 'inWindow', 'notEnded', 'titleNotEmpty',
+  'noDuration', 'linesParse', 'hasSummary', 'singleValues', 'inWindow', 'notEnded', 'titleNotEmpty', 'shortFields',
 ];
 
 export interface CmEvent {
@@ -86,6 +87,11 @@ function parseLine(line: string): Prop | null {
   return null;
 }
 
+function isCalendarField(line: string): boolean {
+  const p = parseLine(line);
+  return p !== null && /^(?:PRODID|VERSION|CALSCALE|METHOD|X-[A-Z0-9-]+)$/.test(p.name) && PARAMS_OK.test(p.params);
+}
+
 function componentOf(line: string, keyword: 'BEGIN' | 'END'): string | null {
   const p = parseLine(line);
   if (!p || p.name.trim() !== keyword) return null;
@@ -110,7 +116,7 @@ export function checkCalendarStructure(text: string): void {
     } else if (end !== null) {
       if (stack.pop() !== end) throw new Error(`END:${end} does not close the open component`);
       if (stack.length === 0 && i !== lines.length - 1) throw new Error('text after the calendar closed');
-    } else if (stack.length === 1 && parseLine(line) === null) throw new Error('a calendar line that does not parse');
+    } else if (stack.length === 1 && !isCalendarField(line)) throw new Error('a calendar line that does not parse');
     else if (stack.length === 0) throw new Error('text outside the calendar');
   });
   if (stack.length !== 0) throw new Error(`${stack[stack.length - 1]} is never closed`);
@@ -165,6 +171,7 @@ function validDate(y: number, mo: number, d: number): boolean {
 function parseWhen(p: Prop | undefined, lenient = false): When | null {
   if (!p) return null;
   const params = p.params.toUpperCase().replace(/"/g, '');
+  if (!lenient && !/^(?:VALUE=DATE|VALUE=DATE-TIME|TZID=[^;]+|VALUE=DATE-TIME;TZID=[^;]+|TZID=[^;]+;VALUE=DATE-TIME)?$/.test(params)) return null;
   const v = p.value.trim();
   const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
   const dt = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/.exec(v);
@@ -235,7 +242,8 @@ const REMOVALS: RegExp[] = [
 
 /** Title or place text with links, e-mail addresses, phone numbers and invisible characters taken out. */
 export function cleanText(s: string): string {
-  let text = stripInvisible(s.replace(/\s+/g, ' '));
+  // Browsers read these as the dot in a web address.
+  let text = stripInvisible(s.replace(/\s+/g, ' ')).normalize('NFKC').replace(/[。．。]/g, '.');
   for (const re of REMOVALS) text = text.replace(re, ' ');
   return text
     .replace(/\s+/g, ' ')
@@ -296,7 +304,7 @@ function linksIn(text: string): string[] {
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** Any line that names a source at all, whatever comes before it. */
-const SOURCE_NAMED = /source|originally|\b(?:via|from)\s+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal|google|eventbrite|twitter|x|ticketmelon|playtomic|couchsurfing)\b/iu;
+const SOURCE_NAMED = /source|originally|^\P{L}*(?:via|from)\s*\P{L}*[:：]|\b(?:via|from)\P{L}+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal|google|eventbrite|twitter|x|ticketmelon|playtomic|couchsurfing)\b/iu;
 
 function sourceLineOk(description: string): boolean {
   const lines = description.split('\n').map((l) => l.trim());
@@ -318,6 +326,8 @@ interface Facts {
   single: boolean;
 }
 
+/** Longer titles and places are not ours to publish, and cleaning them is slow. */
+const MAX_FIELD = 500;
 const SINGLE = ['SUMMARY', 'DESCRIPTION', 'LOCATION', 'DTSTART', 'DTEND', 'STATUS', 'METHOD', 'CLASS'];
 
 function gather(ev: RawEvent, off: ReadonlySet<RuleName>): Facts {
@@ -333,8 +343,8 @@ function gather(ev: RawEvent, off: ReadonlySet<RuleName>): Facts {
   const pool = off.has('linkInDescription') ? [description, place, titleRaw ?? ''] : [description];
   return {
     titleRaw,
-    title: cleanText(titleRaw ?? 'Untitled event'),
-    place: cleanText(place),
+    title: cleanText((titleRaw ?? 'Untitled event').slice(0, MAX_FIELD)),
+    place: cleanText(place.slice(0, MAX_FIELD)),
     description,
     start,
     end: endGood ? endP : null,
@@ -374,6 +384,7 @@ const RULES: Record<RuleName, (ev: RawEvent, f: Facts, c: Ctx) => boolean> = {
     return endMs >= c.nowMs;
   },
   titleNotEmpty: (_e, f) => f.title !== '',
+  shortFields: (ev) => ['SUMMARY', 'LOCATION'].every((n) => (first(ev, n)?.value.length ?? 0) <= MAX_FIELD),
 };
 
 /** The events a visitor may see, soonest first. Throws when `ics` is not one well-formed calendar. */

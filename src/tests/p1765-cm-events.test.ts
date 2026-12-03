@@ -82,6 +82,11 @@ const BAD: Bad[] = [
   ['a dot segment as the link name', { description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/%2e%2e') }, ['linkPath']],
   ['Thai text stuck to "Source:"', { description: desc(SRC, 'ที่มาSource: Facebook', LINK) }, ['sourceLine']],
   ['an underscore before "Source"', { description: desc(SRC, '_Source_: Facebook', LINK) }, ['sourceLine']],
+  ['"Via: Telegram"', { description: desc(SRC, 'Via: Telegram', LINK) }, ['sourceLine']],
+  ['"From: Facebook"', { description: desc(SRC, '- From: Facebook', LINK) }, ['sourceLine']],
+  ['a timestamp marked as text', { start: 'DTSTART;VALUE=TEXT:20261205T110000Z' }, ['startValid']],
+  ['two time zones', { start: 'DTSTART;TZID=Asia/Bangkok;TZID=America/New_York:20261205T110000' }, ['startValid']],
+  ['a title far too long', { summary: 'word '.repeat(9000) }, ['shortFields']],
   ['"via Google Calendar"', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
   ['a timestamp marked as a date', { start: 'DTSTART;VALUE=DATE:20261205T110000Z' }, ['startValid']],
   ['an event with an excluded date', { extra: ['EXDATE:20261205T110000Z'] }, ['notRecurring']],
@@ -298,6 +303,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
     ['Dr.Mark talk', 'talk'],
+    ['Hall chat。example/invite now', 'Hall now'],
   ];
   for (const [input, expected] of removed) {
     it(`"${input}" becomes "${expected}"`, () => {
@@ -322,6 +328,8 @@ describe('calendar-level lines', () => {
   });
   it('a line that does not parse breaks the calendar', () => {
     expect(() => parseCmEvents(wrap('garbage'), NOW)).toThrow();
+    expect(() => parseCmEvents(wrap('this is garbage:yes'), NOW)).toThrow();
+    expect(parseCmEvents(wrap('X-WR-CALNAME:Events', 'CALSCALE:GREGORIAN'), NOW)).toHaveLength(1);
   });
 });
 
