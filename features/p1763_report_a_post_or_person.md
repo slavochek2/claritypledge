@@ -78,6 +78,22 @@ migration). Decision density: a few, listed below.
    and so is the note, which may quote it. For an agent's post, the owner is the reported person. A report being
    sent at that moment cannot recreate the copy. An undecided report is kept until it is decided; if its subject is deleted, the daily job closes it as "already gone".
 
+### Placement (founder, 2026-12-03; replaces the list in Solution 1 where they differ)
+
+The main places, hidden in a menu that already exists; never a visible button. Agent: the exact menus.
+
+| Place | Where Report sits |
+|---|---|
+| Story, point (feed, profile, own page) | the card's existing three-dots menu, below Share, on other people's items |
+| Chat message | the existing message menu (right click on a computer, long press on a phone) |
+| A person, from a direct chat | the chat's existing More menu, beside Block |
+| A person, from a profile | the existing Share menu on the profile, if it shows on other people's profiles |
+| A letter as received | its existing menu if there is one; otherwise one small three-dots menu |
+
+Out: calls and live sessions (founder: no need), badges (founder: not made by users yet).
+Events and groups: founder left to the agent. Left out of this build, because they have no general
+menu now; the Terms email covers them. Recheck against Google's rule before release.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
