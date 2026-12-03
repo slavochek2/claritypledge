@@ -107,6 +107,13 @@ const BAD: Bad[] = [
   ['"Crowdsourced from"', { description: desc(SRC, LINK, 'Crowdsourced from friends') }, ['sourceLine']],
   ['"Sourcing:"', { description: desc(SRC, LINK, 'Sourcing: private') }, ['sourceLine']],
   ['"Resource:"', { description: desc(SRC, LINK, 'Resource: private') }, ['sourceLine']],
+  ['"Source" in wide letters', { description: desc(SRC, LINK, 'Ｓｏｕｒｃｅ: private') }, ['sourceLine']],
+  ['a soft hyphen inside "Source"', { description: desc(SRC, LINK, 'So\u00adurce: private') }, ['sourceLine']],
+  ['a joiner inside "Source"', { description: desc(SRC, LINK, 'So\u200durce: private') }, ['sourceLine']],
+  ['a soft hyphen inside an app name', { description: desc(SRC, LINK, 'Face\u00adbook') }, ['sourceLine']],
+  ['Thai text touching LINE', { description: desc(SRC, LINK, 'กลุ่มLINEของเรา') }, ['sourceLine']],
+  ['"via Google"', { description: desc(SRC, LINK, 'via Google') }, ['sourceLine']],
+  ['"from X"', { description: desc(SRC, LINK, 'from X') }, ['sourceLine']],
   ['an unknown status', { extra: ['STATUS:NOT-A-STATUS'] }, ['notCancelled']],
   ['"Original source:" on another line', { description: desc(SRC, 'Original source: Facebook', LINK) }, ['sourceLine']],
   ['a bulleted source line', { description: desc('- Source: Todo.Today', LINK) }, ['sourceLine']],
@@ -151,7 +158,7 @@ describe('which events are shown', () => {
   });
 
   it('keeps an event whose text says "from 100 x 2"', () => {
-    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', 'Bring your own resources', LINK) })).toHaveLength(1);
+    expect(run({ description: desc(SRC, 'Tickets from 100 x 2 THB', 'Open from 18:00 (2 x 30m)', 'Bring your own resources', 'Online class', LINK) })).toHaveLength(1);
   });
 
   it('keeps a listing whose own Todo.Today link holds a platform word', () => {

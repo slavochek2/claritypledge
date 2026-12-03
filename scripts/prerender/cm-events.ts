@@ -317,14 +317,17 @@ const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 const SOURCE_NAMED = /(?<!\bre)sourc(?:e|ing)|\bresources?\s*(?:[:：\p{Pd}]|from\b|by\b)|originally|(?<![\p{L}\p{N}])(?:via|from)\s*[^\p{L}\p{N}]*[:：]/iu;
 /** A listed platform named anywhere leaves the event out: it may have come from a private place there.
  *  This drops some good events ("the front line"); hiding one is safer than publishing a private one. */
-const PLATFORM = /face[\s-]?book|what[’']?s[\s-]?app|telegram|instagram|meet[\s-]?up|eventbrite|ticketmelon|playtomic|couchsurfing|discord|twitter|wechat|viber|messenger|snapchat|tiktok|google[\s-]?calendar|(?<![\p{L}\p{N}])(?:fb|line|signal|luma|lu\.ma|sola|wa\.me|t\.me)(?![\p{L}\p{N}])/iu;
+const PLATFORM = /face[\s-]?book|what[’']?s[\s-]?app|telegram|instagram|meet[\s-]?up|eventbrite|ticketmelon|playtomic|couchsurfing|discord|twitter|wechat|viber|messenger|snapchat|tiktok|google[\s-]?calendar|(?<![A-Za-z])(?:fb|line|signal|luma|sola)(?![A-Za-z])|(?<![A-Za-z])(?:wa\.me|t\.me|lu\.ma)|(?<![A-Za-z])(?:via|from)[^\p{L}\p{N}]+(?:x|google)(?![A-Za-z\d])/iu;
+
+/** The text as a reader sees it, for matching only: wide letters made plain, invisible characters gone. */
+const readable = (s: string) => stripInvisible(s.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '')).trim();
 
 function sourceLineOk(description: string, title: string, place: string, link: string | null): boolean {
-  const lines = description.split('\n').map((l) => stripInvisible(l).trim());
-  const named = lines.filter((l) => SOURCE_NAMED.test(l));
+  const raw = description.split('\n');
+  const named = raw.map(readable).filter((l) => SOURCE_NAMED.test(l));
   // Only the event's own link is exempt, and only as a whole word.
-  const others = lines.map((l) => l.split(/\s+/).filter((w) => w !== link || !/^https:\/\/(?:www\.)?todo\.today\//i.test(w)).join(' '));
-  const all = [...others, stripInvisible(title), stripInvisible(place)].join('\n').normalize('NFKC');
+  const others = raw.map((l) => l.split(/\s+/).filter((w) => w !== link || !/^https:\/\/(?:www\.)?todo\.today\//i.test(w)).join(' '));
+  const all = [...others, title, place].map(readable).join('\n');
   return named.length > 0 && named.every((l) => SOURCE_OK.test(l)) && !PLATFORM.test(all);
 }
 
