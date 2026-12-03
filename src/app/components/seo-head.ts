@@ -1,4 +1,4 @@
-// Head helpers for canonical and robots. SEO and NoIndex are the only callers; together
+// Head helpers for canonical and robots. Called by SEO, NoIndex and start-up (main.tsx); together
 // they keep the page at exactly one canonical and one robots tag, always.
 //
 // The tags created here carry no data-rh attribute on purpose: react-helmet-async treats every

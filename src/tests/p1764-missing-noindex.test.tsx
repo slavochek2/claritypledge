@@ -86,6 +86,21 @@ beforeEach(() => {
   startUp();
 });
 
+describe('MissingNoIndex on coming back to an address', () => {
+  it('an old "missing" answer is not reused when the new check fails', async () => {
+    const other = '1b8f6a52-6d3c-4e55-9a41-3b5f0f6f9c11';
+    const { rerender } = render(<MissingNoIndex kind="point" id={UUID} />);
+    await waitFor(() => expect(robotsContent()).toBe('noindex, nofollow'));
+    db.mode = 'error';
+    rerender(<MissingNoIndex kind="point" id={other} />);
+    await act(async () => { await Promise.resolve(); });
+    rerender(<MissingNoIndex kind="point" id={UUID} />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(robotsContent()).toBe('index, follow');
+    expect(canonicalCount()).toBe(1);
+  });
+});
+
 const ID_FOR: Record<MissingKind, string> = { event: 'no-such-event', profile: 'nobody-here', point: UUID, story: UUID };
 
 describe('confirmMissing at the Supabase boundary', () => {

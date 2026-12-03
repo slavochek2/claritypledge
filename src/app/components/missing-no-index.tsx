@@ -16,6 +16,8 @@ export function MissingNoIndex({ kind, id }: { kind: MissingKind; id: string | u
     });
     return () => {
       cancelled = true;
+      // Coming back to this id asks again: an old answer must not outlive a failed check.
+      setConfirmed(null);
     };
   }, [kind, id, key]);
 

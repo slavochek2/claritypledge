@@ -65,7 +65,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
    - **Exact shape:** `/live/:code`, `/sign-pledge/confirm`, `/p/:id/partners`, `/p/:handle/canvas/:projectTag`, `/groups/:slug/join`, `/events/new`
    - **Under `/events/:slug/`:** room, ready, arriving, meet, prepare, close, host, edit, confirm
    - Every other route is public or unchanged. Nothing there changes in this release.
-6. **Missing pages.** The 404 page sets noindex. An unknown address below `/events/` shows nothing today; it now shows that 404 page. "Not found" views of events, groups, profiles, points and stories set it only when the database confirms there is no such thing. A failed request never does. Where today's code cannot tell the two apart, use the read that reports errors.
+6. **Missing pages.** The 404 page sets noindex. An unknown address below `/events/` shows nothing today; it now shows that 404 page. "Not found" views of events, groups, profiles, points and stories set it only when the database confirms there is no such thing. A failed request never does. Groups use their page's own read, which reports errors. A private thing whose page already says "not found" to a signed-out reader counts as missing, because the database answers both the same way. Where today's code cannot tell the two apart, use the read that reports errors.
 7. **`/cm` description**, approved by the founder: "Events in Chiang Mai, collected from 75 sources in one calendar." Put 75 in one shared constant, used by the events card too. The card's words stay the same.
 
 ## Risks / Non-Goals
