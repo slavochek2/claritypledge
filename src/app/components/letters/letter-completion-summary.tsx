@@ -3,11 +3,14 @@ import { Link } from 'react-router-dom';
 import { triggerConfetti } from '@/lib/confetti';
 import { analytics } from '@/lib/mixpanel';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
+import { LetterReportMenu } from '@/app/components/letters/letter-report-menu';
+import type { LetterReportTarget } from '@/app/components/letters/letter-report-target';
 import { ARTIFACTS_LETTERS } from '@/app/pages/artifacts/legacy-redirect-targets';
 
 interface LetterCompletionSummaryProps {
   deliveryId: string;
-  letterId: string;
+  /** P1763: the receiver's Report menu. */
+  report?: LetterReportTarget;
   letterData: {
     snapshots: Array<{ story_id: string }>;
     senderName: string;
@@ -24,6 +27,7 @@ interface LetterCompletionSummaryProps {
 
 export function LetterCompletionSummary({
   deliveryId,
+  report,
   letterData,
   isAuthenticated,
   senderName,
@@ -50,6 +54,7 @@ export function LetterCompletionSummary({
 
   return (
     <div className="flex flex-col min-h-[60vh] px-4">
+      {report && <div className="flex justify-end"><LetterReportMenu report={report} /></div>}
       <div className="flex flex-col items-center justify-center flex-1 text-center space-y-6">
         {/* Close line with the sender's avatar inline before their name — the name appears
             once. Same GravatarAvatar primitive as the cover (Google photo via

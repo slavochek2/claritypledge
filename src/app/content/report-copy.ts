@@ -15,6 +15,7 @@ export const REPORT_TITLE: Record<ReportKind, string> = {
   story: 'Report this story',
   point: 'Report this point',
   chat_message: 'Report this message',
+  letter: 'Report this letter',
 };
 
 /** DRAFT: founder to approve. Under the title. */
@@ -134,6 +135,7 @@ export const ADMIN_KIND_LABEL: Record<string, string> = {
   story: 'Story',
   point: 'Point',
   chat_message: 'Chat message',
+  letter: 'Letter',
 };
 /** DRAFT: founder to approve. "N of 7 days left". */
 export function adminDaysLeft(left: number): string {

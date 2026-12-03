@@ -12,7 +12,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, HelpCircle } from 'lucide-react';
-import { LetterProgressBar } from '@/app/components/letters/letter-progress-bar';
+import { LetterReadingBar } from '@/app/components/letters/letter-reading-bar';
+import type { LetterReportTarget } from '@/app/components/letters/letter-report-target';
 import { LetterPointCard } from '@/app/components/letters/letter-point-card';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
 import { LetterRevealCard } from '@/app/components/letters/letter-reveal-card';
@@ -78,6 +79,8 @@ export interface LetterFlowContentProps {
    * out of P1364's scope — compile unchanged.
    */
   showFocusHeader?: boolean;
+  /** P1763: puts the receiver's Report menu at the right end of the progress bar. */
+  report?: LetterReportTarget;
   /** P1336: when false, the letter's own fixed progress bar (and its spacer) is not
    *  rendered — for hosts that drive one overall progress bar themselves. Default true. */
   showProgressBar?: boolean;
@@ -199,6 +202,7 @@ export function LetterFlowContent({
   readerProfileOwner,
   readingState,
   showProgressBar = true,
+  report,
   renderStoryConfirm,
   pulseStoryPlay = false,
   topAlignStory = false,
@@ -641,33 +645,16 @@ export function LetterFlowContent({
         trigger={tutorialTrigger}
       />
 
-      {/* P848: position:fixed (not sticky) because [data-letter-scroll]
-          (overflow-y-auto from P777) is not always the actually scrolling
-          element — outer min-h-[100dvh] lets the page grow past viewport
-          and the WINDOW scrolls instead. sticky in a non-scrolling
-          overflow-auto container is a no-op.
-          P852: bar moved to top-0 (the ClarityPledge brand nav is suppressed on
-          letter routes in clarity-landing-layout.tsx). Browser back is the
-          exit affordance — no in-bar Leave button (matches Kindle/Pocket pattern). */}
-      {/* P956: immersive reading bar — pt-[env(safe-area-inset-top)] keeps it below the iOS status bar (viewport-fit=cover); 0 elsewhere. */}
-      {showProgressBar && (<>
-      <div className="fixed top-0 left-0 right-0 z-40 bg-background pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] border-b border-foreground/5">
-        <div className="max-w-2xl mx-auto w-full px-4">
-          <LetterProgressBar
-            currentChapter={state.currentStoryIndex}
-            totalChapters={snapshots.length}
-            stepCount={stepCount}
-            committedSteps={committedSteps}
-            isEngagePhase={isEngagePhase}
-          />
-        </div>
-      </div>
-
-      {/* Spacer reserves the fixed bar's vertical footprint:
-          py-3 (24px) + items-center row (max of text-sm label 20px, h-2.5 bar 10px = 20px)
-          + border-b (1px) = 45px. h-14 (56px) for safety + breathing room below the bar. */}
-      <div className="h-14" aria-hidden />
-      </>)}
+      {showProgressBar && (
+        <LetterReadingBar
+          report={report}
+          currentChapter={state.currentStoryIndex}
+          totalChapters={snapshots.length}
+          stepCount={stepCount}
+          committedSteps={committedSteps}
+          isEngagePhase={isEngagePhase}
+        />
+      )}
 
       {/* Vertical alignment per phase:
           - Short phases (point-engage, point-revealed, remaining-point-*,

@@ -21,6 +21,7 @@ import { CertificatePageShell } from '@/app/components/layout/certificate-page-s
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { LetterCover } from '@/app/components/letters/letter-cover';
 import { LetterCompletionSummary } from '@/app/components/letters/letter-completion-summary';
+import { letterReport } from '@/app/components/letters/letter-report-target';
 import { LetterStaleTermsModal } from '@/app/components/letters/letter-stale-terms-modal';
 import { useLetterStaleTerms } from '@/app/components/letters/use-letter-stale-terms';
 import { LetterCheckEmail } from '@/app/components/letters/letter-check-email';
@@ -953,7 +954,7 @@ export function LetterReadingPage() {
         {viewState === 'complete' && !!currentUser && completedDeliveryId && (
           <LetterCompletionSummary
             deliveryId={completedDeliveryId}
-            letterId={letter.id}
+            report={letterReport(letter)}
             letterData={{
               snapshots,
               senderName,
@@ -1103,7 +1104,7 @@ export function LetterReadingPage() {
       {viewState === 'complete' && (
         <LetterCompletionSummary
           deliveryId={delivery.id}
-          letterId={letter.id}
+          report={letterReport(letter, delivery)}
           letterData={{
             snapshots,
             senderName,
@@ -1177,13 +1178,12 @@ function LetterReadingFlow({
   // (SECURITY DEFINER, no expiry check since P683) when available, falling back to
   // the authed RLS path when not. P714's token-drop assumption was wrong: invitation_token
   // is a stable UUID, not the one-time OTP hash consumed by create-and-open-letter.
-  const effectiveToken = token;
   const readingState = useLetterReadingState({
     mode: 'remote',
     deliveryId: delivery.id,
     senderId: letter.sender_id,
     snapshots,
-    token: effectiveToken,
+    token,
     savedStoryIndex: delivery.saved_story_index ?? undefined,
     priorPositions,
   });
@@ -1381,7 +1381,7 @@ function LetterReadingFlow({
               readerProfileOwner={readerProfileOwner}
               readingState={readingState}
               letterMode={letter.mode}
-              showFocusHeader={false}
+              report={letterReport(letter, delivery)}
               authGateAtStoryRate={authGateNode}
               renderCompletion={() => null}
               onStoryRated={onStoryRated}
@@ -1520,7 +1520,7 @@ function LetterReadingFlowPublic({
             readerProfileOwner={readerProfileOwner}
             readingState={readingState}
             letterMode={letter.mode}
-            showFocusHeader={false}
+            report={letterReport(letter)}
             renderCompletion={() => null}
             onStoryRated={onStoryRated}
           />

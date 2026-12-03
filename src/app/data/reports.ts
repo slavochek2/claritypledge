@@ -7,7 +7,7 @@
 import { supabase } from '@/lib/supabase';
 import { pathSegment, profilePath } from '@/lib/profile-path';
 
-export type ReportKind = 'profile' | 'story' | 'point' | 'chat_message';
+export type ReportKind = 'profile' | 'story' | 'point' | 'chat_message' | 'letter';
 
 export type ReportCode = 'sent' | 'not_available' | 'daily_limit';
 
