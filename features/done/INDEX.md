@@ -428,6 +428,7 @@ Last updated: 2026-12-03
 
 ## Events & Content
 - **P1773** (Dec 26) Hike form says why it asks; volunteering is a Yes/No — when a question's text changes, check every accessible name that reuses it.
+- **P1771** (Dec 26) After-event feedback email removed — rewriting a test file can drop checks other code still needs.
 - **P1675** (Nov 26) A hike asks for the short introduction before the seat — a branch-built link rule duplicated main's P1705 rule; the guard test caught it at merge, main's kept.
 - **P1730** (Nov 26) Event room /meet crashed with React #310 — a hook below early returns in `src/app/prototypes/**`, which ESLint ignores; a polled read reports a failure once per page load.
 - **P1718** (Nov 24) Ready back in the mastermind room with Skip — store a readiness value only when the slider moved; reads live in the screen a loader cannot unmount
