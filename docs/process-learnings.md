@@ -4369,16 +4369,7 @@ P1675 added per-event settings for whether a hike asks how people are coming and
 
 ---
 
-## Founder decision: drop the after-event feedback email for every event
-
-**ID:** INBOX-371
-**Date:** 2026-11-17
-**Status:** proposed
-**due:** week
-
-P1675 stopped the after-event feedback email for hikes only, because the host asks for feedback at the end of the hike. The founder asked whether to drop it for all events (Clarity Night, mastermind) too. Done when the founder decides; if yes, file a spec for the scheduling, edit and dispatcher paths.
-
----
+<!-- Resolved 2026-12-03: "Founder decision: drop the after-event feedback email for every event" — see decisions.md 2026-12-03 [product] -->
 
 ## Replace the preparation-time correction factor with measured times
 

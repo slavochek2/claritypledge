@@ -8,6 +8,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: The after-event feedback email is removed for every event (P1771)
+
+**Context:** P1675 stopped the email for hikes. Every other founder-hosted event still sent a link to an old Tally form two hours after the end, although feedback is now collected in the app. The founder saw one after a one-on-one.
+**Decision:** No event schedules or sends it. The dispatcher, the P1256 backfill and the manual resend script for it are removed, and an old backfill request gets HTTP 400. The database columns, the send history and the code that withdraws already scheduled messages stay. The privacy page keeps Tally listed for past answers.
+**Alternatives rejected:** Pointing the email at the in-app form, only for people who have not answered (not built unless too few people answer). Turning it off per event type (each new type would need the same choice).
+**Consequences:** Nobody is prompted after the event. Falsifier: in-app feedback answers fall well below the share seen before this change. UNTESTED. Not live until P1771 ships and the functions deploy; they deploy before or with the privacy text. The daily check still counts feedback emails until its edit is approved.
+**References:** [p1771](../features/p1771_remove_event_feedback_email.md)
+
+---
+
 ## 2026-12-03 [product]: The hike form says why it asks, and volunteering is a Yes/No (P1773)
 
 **Context:** The 2026-12-06 hike had few registrations. Some people opened the form and left; the cause is not proven. The form asked for a required introduction without saying why, and showed the role list to everyone.
@@ -27396,6 +27406,8 @@ A direct push of unchecked commits returns `GH013` ("Repository rule violations 
 **References:** `features/p919_server_side_push_deploy_authorization.md` · `scripts/git-ops.sh` (cmd_ship, cmd_commit_to_main) · `docs/technical/git-workflow.md` (staging-hop protocol) · `.github/workflows/privacy-scan.yml` (audit-privacy check)
 ## 2026-06-16 [technical]: Feedback email sends as a plain personal note from the host's name — to land in Gmail Primary, not Promotions
 
+**Reversed 2026-12-03, see "The after-event feedback email is removed for every event (P1771)".**
+
 **Context:** The post-event feedback email (`buildFeedback` in `supabase/functions/send-event-emails/index.ts`) landed in Gmail's Promotions tab. It's meant as a 1:1 follow-up from the event host, not marketing. Root cause was the email's *shape*, not its authentication (SPF/DKIM already pass for the other event emails): it used the shared branded `htmlEmail()` wrapper (table layout + colored header bar + footer), a styled CTA button via `button()`, two links, and a brand sender name (`Clarity Pledge Events`). Those are the dominant signals Gmail's classifier reads as promotional.
 
 **Decision:** For person-to-person transactional emails, drop the branded chrome. `buildFeedback` now emits minimal HTML (a `<div>` of plain `<p>` tags + a single bare `<a>` link, no table/header/button) mirrored by the existing plain-text part, and sends from the **event host's profile name** (`feedbackFrom()` reads `profiles.name`, quoted + header-sanitized, falling back to the brand sender when null). `sendEmail` gained an optional `from` so only feedback overrides the default `FROM`; confirmation/reminder/cancellation/uncancel/update keep the branded `htmlEmail()` template and brand sender unchanged. The `FEEDBACK_HOST_ID` gate (feedback only fires for the configured host) was left in place — sender is derived dynamically so it generalizes if that gate ever loosens, with no hardcoded name.
@@ -36481,6 +36493,8 @@ If `UNION ALL`, old column names, or removed logic is visible — the migration 
 **References:** [ship-blog.md](.claude/commands/slava/content/ship-blog.md), [prep-email.md](.claude/commands/slava/content/prep-email.md)
 
 ## 2026-03-24 [product]: Event feedback emails — host-gated, first-person voice, new tally form
+
+**Reversed 2026-12-03, see "The after-event feedback email is removed for every event (P1771)".**
 
 **Context:** Post-event feedback email for "Thinking Clearly About AI" (Mar 12) was never delivered. Investigation found: all 11 RSVPs had `mailgun_message_ids: null`, `email_send_log` was empty (table migration post-dated the event by 2 days), and no trace in Mailgun logs (3-day retention). The edge function `send-event-emails` was either never invoked or failed silently — fire-and-forget design (`event-emails.ts` line 7) means errors don't surface to the user. Feedback was manually re-sent to all 11 attendees via Mailgun API with an apology for the delay.
 **Decision:** Three changes to the event feedback system: (1) **Host gate** — feedback emails only send when `event.host_id` matches the founder's profile (`a99042ef-...`). Other hosts manage their own feedback. Applied in `handleRsvp`, `handleUpdate`, and the `resend-feedback.sh` script. (2) **First-person voice** — all feedback templates changed from "We'd love to hear" / "helps us" to "I'd love to hear" / "helps me". ClarityPledge events are personal, not corporate. (3) **Tally form** — switched from `wa7RRq` to `QKDN91` as the event feedback form ID (fallback in code + env var).
