@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 452
+**Next ID:** 453
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5221,5 +5221,16 @@ On or after 2027-01-02, run scripts/review_yield_report.py for the 30 days since
 **due:** month
 
 From the last clean code review. In review_receipt.py: a write that fails halfway over two repos may not be retryable (not reproduced here); the reopen line lists bug ids of another repo. In /finish: one old sentence says to leave out every recorded defect, the next limits it to open ones; a committed deletion should be left out of the next snapshot; the HOLD row does not mention a bug still open. In review_yield_report.py: the docstring says "not counted", but Tier 3 unverified HIGHs count. In the P1766 cost budget: round 11 after a clean round 10 is missing. Fix with the next edit of these files; drop any line whose text is gone.
+
+---
+
+## Finished hike sign-ups are never counted in analytics
+
+**ID:** INBOX-452
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** week
+
+Track event_rsvp_completed when registerForHike succeeds (use-registration-step.ts:131). Every hike sign-up since launch is uncounted: 27-30 Nov had 10 clicks, 6 saved in prod, 0 counted. Also one sales-mastermind registration on 2026-11-26 was saved but not counted, cause unknown: check that path too. Until fixed, the weekly RSVP numbers under-count. Past rows cannot be added by the client.
 
 ---

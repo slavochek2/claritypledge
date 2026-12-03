@@ -6,7 +6,7 @@
 PROD_AUTH_CONFIG_JSON is prod's Management API /config/auth response. VM_TEMPLATE_DIR holds the
 templates the VM serves (magic_link.html, confirmation.html). The VM copies are prod's with one
 deliberate change (decisions.md 2026-10-28, P1557): every link to prod's /auth/verify points at the
-requesting localhost origin instead. That rewrite is applied to prod's text here, then compared
+requesting localhost origin, or the TEST site, instead. That rewrite is applied to prod's text here, then compared
 byte for byte, so any other difference, on either side, is drift.
 
 Prints "templates: ok|warn|unknown: <detail>". Exit 0 ok, 1 drift, 2 could not compare.
@@ -20,7 +20,9 @@ from pathlib import Path
 PROD_VERIFY = "https://claritypledge.com/auth/verify"
 LOCAL_VERIFY = (
     '{{ if ge (len .RedirectTo) 21 }}{{ if eq (slice .RedirectTo 0 17) "http://localhost:" }}'
-    "{{ slice .RedirectTo 0 21 }}{{ else }}http://localhost:5001{{ end }}{{ else }}"
+    "{{ slice .RedirectTo 0 21 }}"
+    '{{ else if and (ge (len .RedirectTo) 34) (eq (slice .RedirectTo 0 34) "https://app-test.claritypledge.com") }}'
+    "https://app-test.claritypledge.com{{ else }}http://localhost:5001{{ end }}{{ else }}"
     "http://localhost:5001{{ end }}/auth/verify"
 )
 TEMPLATES = {

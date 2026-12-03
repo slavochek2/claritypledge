@@ -258,7 +258,7 @@ prod = {"mailer_templates_magic_link_content": f'<a href="{p}?x">ML</a>',
 json.dump(prod, open(f"{t}/prod.json", "w"))
 EOF
 PY="$SH/lib/email_template_drift.py"
-LOCAL='{{ if ge (len .RedirectTo) 21 }}{{ if eq (slice .RedirectTo 0 17) "http://localhost:" }}{{ slice .RedirectTo 0 21 }}{{ else }}http://localhost:5001{{ end }}{{ else }}http://localhost:5001{{ end }}/auth/verify'
+LOCAL='{{ if ge (len .RedirectTo) 21 }}{{ if eq (slice .RedirectTo 0 17) "http://localhost:" }}{{ slice .RedirectTo 0 21 }}{{ else if and (ge (len .RedirectTo) 34) (eq (slice .RedirectTo 0 34) "https://app-test.claritypledge.com") }}https://app-test.claritypledge.com{{ else }}http://localhost:5001{{ end }}{{ else }}http://localhost:5001{{ end }}/auth/verify'
 printf '<a href="%s?x">ML</a>' "$LOCAL" > "$T/vm/magic_link.html"; printf '<a href="%s?y">CF</a>' "$LOCAL" > "$T/vm/confirmation.html"
 expect "templates: rewritten prod equals the VM copy" 0 '^templates: ok: 2 templates match prod' -- python3 -I "$PY" "$T/prod.json" "$T/vm"
 printf '<a href="%s?y">CHANGED</a>' "$LOCAL" > "$T/vm/confirmation.html"

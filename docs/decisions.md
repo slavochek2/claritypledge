@@ -8,7 +8,18 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: Day card merging is withdrawn (P1758)
+
+**Context:** the entry below parked P1758 and left a later retry open.
+**Decision:** the founder chose not to build it: "ok if complicated then we dont do it". P1758 is marked withdrawn on `feature/p1758-day-cards-one-per-cause`; the code is kept there and is not on main.
+**Alternatives rejected:** a smaller rebuild; deleting the saved code.
+**Consequences:** duplicate Day cards remain. Nothing is scheduled.
+**Falsifier:** duplicate cards cost the founder enough time that they ask for this again.
+**References:** P1758 entry below
+
 ## 2026-12-03 [product]: Day card merging is parked; the two-tab protection was dropped (P1758)
+
+**Reversed in part 2026-12-03, see "Day card merging is withdrawn (P1758)". Still in force: the two-tab decision and the blockers; the retry is no longer open.**
 
 **Context:** P1758 shows Day faults with one cause as one card. After about round 17, most review findings came from protecting answers in two open tabs. That layer was removed by founder choice and answer saving was put back to main's behaviour, as far as tested.
 **Decision:** Dropped, in order: the one-tab lock, then the refuse-and-ask check on clashing answers. This reverses the round-8 choice "warn and reload". Accepted limit: with two tabs, the later answer wins. The reduced version was blocked again at round 34 by both reviewers, so it was saved on `feature/p1758-day-cards-one-per-cause` under the stop rule told to the founder beforehand. Not on main.
