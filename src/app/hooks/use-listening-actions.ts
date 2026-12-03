@@ -23,6 +23,7 @@ import {
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { primeListeningBell } from '@/lib/calls/listening-bell';
 import { upsertCheckInMap } from './use-listening-round-events';
+import type { ListeningRefs } from './use-listening-sync';
 
 export interface DraftHandle {
   draftPartnerId: string | null;
@@ -43,14 +44,10 @@ export function useListeningActions(opts: {
   setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
   setDeclineFormOpen: (open: boolean) => void;
-  prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
-  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
-  sliderWriteSeqRef: React.MutableRefObject<number>;
-  onOpenThreadRef: React.MutableRefObject<((rootId: string) => void) | undefined>;
   triggerRingFeedback: (round: ListeningRound, uid: string) => void;
   loadState: () => Promise<void>;
-}) {
+} & Pick<ListeningRefs,
+  'prevRoundStatus' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'sliderWriteSeqRef' | 'onOpenThreadRef'>) {
   const {
     conversationId, userId, isHost, rounds, openRound, activeRound, checksByRound, draft,
     setRounds, setChecksByRound, setDeclineFormOpen, prevRoundStatus, pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef,

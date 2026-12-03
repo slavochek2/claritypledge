@@ -79,16 +79,11 @@ export function useListeningLoader(opts: {
   enabled: boolean;
   conversationId: string | null;
   seenRingSeq: React.MutableRefObject<Map<string, number>>;
-  prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
-  staleWhileHiddenRef: React.MutableRefObject<boolean>;
-  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
-  sliderWriteSeqRef: React.MutableRefObject<number>;
   setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
   /** Called after each successful read of the rounds (P1725 UAT 3: the panel restore waits for the first). */
   onLoaded?: () => void;
-}) {
+} & Pick<ListeningRefs, 'prevRoundStatus' | 'staleWhileHiddenRef' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'sliderWriteSeqRef'>) {
   const {
     enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
     pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound, onLoaded,
@@ -150,15 +145,10 @@ export function useListeningRealtimeSync(opts: {
   setRounds: React.Dispatch<React.SetStateAction<ListeningRound[]>>;
   setChecksByRound: React.Dispatch<React.SetStateAction<Map<string, ListeningCheck[]>>>;
   setDeclineFormOpen: (open: boolean) => void;
-  roundsRef: React.MutableRefObject<ListeningRound[]>;
-  pendingSliderRef: React.MutableRefObject<{ roundId: string; value: number } | null>;
-  lastFlushedSliderRef: React.MutableRefObject<{ roundId: string; value: number; seq: number } | null>;
   seenRingSeq: React.MutableRefObject<Map<string, number>>;
-  prevRoundStatus: React.MutableRefObject<Map<string, ListeningRound['status']>>;
-  staleWhileHiddenRef: React.MutableRefObject<boolean>;
-  authorNamesRef: React.MutableRefObject<Record<string, string>>;
-  onOpenThreadRef: React.MutableRefObject<((rootId: string) => void) | undefined>;
-}) {
+} & Pick<ListeningRefs,
+  'roundsRef' | 'pendingSliderRef' | 'lastFlushedSliderRef' | 'prevRoundStatus' | 'staleWhileHiddenRef'
+  | 'authorNamesRef' | 'onOpenThreadRef'>) {
   const {
     enabled, conversationId, userId, loadState, flushPendingSlider, triggerRingFeedback, clearDraft,
     setRounds, setChecksByRound, setDeclineFormOpen,
