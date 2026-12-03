@@ -27,7 +27,8 @@ beforeEach(() => vi.clearAllMocks());
 describe('P1675 hike form: copy', () => {
   it('lead line, the two options and the privacy line, verbatim, with the computed minutes in both places', () => {
     open();
-    expect(screen.getByTestId('hike-lead-line').textContent).toBe("This hike is part of the Clarity Practice community. We often think we understand each other when we don't, so before the hike everyone learns one simple way to check. It's a short introduction, and you don't have to agree with it or use it. When will you do it?"); // founder 2026-12-03 (replaces R12): why, what, nobody has to agree; no minutes
+    expect(screen.getByTestId('hike-lead-line').textContent).toBe("This hike is part of the Clarity Practice community. We often think we understand each other when we don't, so before the hike everyone learns one simple way to check. It's a short introduction, and you don't have to agree with it or use it."); // founder 2026-12-03 (replaces R12): why, what, nobody has to agree; no minutes
+    expect(screen.getByTestId('hike-when-heading').textContent).toBe('When will you do it?');
     expect(screen.getByLabelText("I have 9 minutes, I'll do it now")).toBeTruthy();
     expect(screen.getByLabelText("I'll do it later, remind me by email")).toBeTruthy();
     expect(screen.getByText('Only you and the host see these answers.')).toBeTruthy();

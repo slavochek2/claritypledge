@@ -181,13 +181,13 @@ export function HikeRegistrationQuestions({
         <DialogHeader>
           <DialogTitle>{FORM_TITLE}</DialogTitle>
           <DialogDescription data-testid="hike-lead-line">
-            {copy.HIKE_LEAD_LINE} {copy.HIKE_LEAD_QUESTION}
+            {copy.HIKE_LEAD_LINE}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-5" ref={form}>
           <fieldset className={ring('when')} data-question="when">
-            <legend className="sr-only">When will you do the introduction?</legend>
-            <div className="space-y-2">
+            <legend className="float-left mb-3 w-full p-0 text-sm font-medium" data-testid="hike-when-heading">{copy.HIKE_LEAD_QUESTION}</legend>
+            <div className="clear-both space-y-2">
               <ChoiceRow name={`${id}-w`} checked={when === 'now'} label={copy.hikeNowOption(n)} onSelect={() => setWhen('now')} testId="hike-when-now" errorId={rowError('when')} />
               {laterOffered && (
                 <ChoiceRow name={`${id}-w`} checked={when === 'later'} label={copy.HIKE_LATER_OPTION} onSelect={() => setWhen('later')} testId="hike-when-later" errorId={rowError('when')} />
