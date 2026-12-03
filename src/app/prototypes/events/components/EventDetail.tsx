@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { MissingNoIndex } from '@/app/components/missing-no-index';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { renderEventDescription } from '@/lib/markdown';
 import { shouldShowRsvpRepeat, type RsvpTrigger } from '../rsvp-repeat';
@@ -508,6 +509,7 @@ export function EventDetail() {
   if (!event) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
+        <MissingNoIndex kind="event" id={slug} />
         <div className="text-center">
           <h1 className="text-2xl font-bold mb-2">Event Not Found</h1>
           <p className="text-muted-foreground mb-4">This event doesn't exist or has been removed.</p>

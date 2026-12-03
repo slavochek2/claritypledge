@@ -3,7 +3,7 @@
  * "what guidelines should our community have, and why?". Small by design, one message per section:
  * hero (for whom, why) → why members stay quiet → why nobody verifies → reveal a gap, then bridge it →
  * the Group Terms → "learn how it works" (/prepare). /group-terms redirects here
- * (landing-redirects.ts). Unlisted, share-by-link, like /hospitals.
+ * (landing-redirects.ts). Listed in the Use cases menu and the sitemap.
  *
  * Since P1674 it renders the fable layout of /builders and /change-managers, with the hero drawing
  * (AGREED_COMMUNITIES: the announcement from the member chat below, five meetups; the words are

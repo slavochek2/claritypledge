@@ -45,7 +45,7 @@ export function BuildRightThingLanding() {
       seo={
         <SEO
           title="Build the Right Thing"
-          url="/"
+          url="/builders"
           description="Your team agreed on the strategy. Each of your AIs ships 10x faster. In opposing directions. Get your team off the treadmill. Prevent rework before work begins."
         />
       }

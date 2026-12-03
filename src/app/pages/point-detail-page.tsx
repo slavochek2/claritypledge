@@ -13,6 +13,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Pin, Loader2 } from 'lucide-react';
 import { useAuth } from '@/auth';
 import { pointsService } from '@/app/data/points-service';
+import { PointLoadError } from './point-load-error';
 import { resolvePointSlug } from '@/app/data/points-service-real';
 import { storiesService } from '@/app/data/stories-service';
 import type { PointWithCounts, PointWithUserPosition, PointPositionWithUser, PositionType, StoryWithAuthor, Story as AppStory } from '@/app/types';
@@ -364,27 +365,7 @@ export function PointDetailPage() {
   }
 
   if (error || !point) {
-    const isNetworkError = error === 'network_error';
-    const errorMessage = isNetworkError
-      ? 'Failed to load point. Please check your connection.'
-      : 'Point not found';
-
-    return (
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        {!isEmbed && <FocusHeader fallback={BACK_FALLBACK} />}
-        <div className="text-center py-12 space-y-4">
-          <p className="text-muted-foreground">{errorMessage}</p>
-          {isNetworkError && (
-            <button
-              onClick={handleRetry}
-              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium bg-blue-500 hover:bg-blue-700 text-white rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Try Again
-            </button>
-          )}
-        </div>
-      </div>
-    );
+    return <PointLoadError error={error} id={id} isEmbed={isEmbed} fallback={BACK_FALLBACK} onRetry={handleRetry} />;
   }
 
   // Embed mode: render PointCardWithLinks as a compact person's card

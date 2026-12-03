@@ -15,6 +15,7 @@ import { installNavTrace } from "@/lib/nav-trace";
 import { stampHistoryBoot } from "@/app/hooks/use-go-back";
 import { retryPendingOfflineClear } from "@/lib/offline-read-cache";
 import App from "./App";
+import { ensureHomepageCanonical } from "@/app/components/seo-head";
 import "./index.css";
 
 // Initialize Sentry for error tracking (production only)
@@ -101,6 +102,9 @@ void retryPendingOfflineClear();
 if (import.meta.env.DEV && import.meta.env.VITE_SHOW_FUNCTIONS_BANNER === "1") {
   void import("./dev/test-functions-banner").then((m) => m.mountFunctionsBanner());
 }
+
+// P1764: index.html ships no canonical; add the homepage one before the first render.
+ensureHomepageCanonical();
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
 root.render(<Main />);

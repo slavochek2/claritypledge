@@ -344,7 +344,7 @@ export function OrgPage() {
   if (notFound || !org) {
     return (
       <div className="min-h-screen px-4 py-20 text-center">
-        <SEO title="Group not found" description="This Clarity Group does not exist." />
+        <SEO title="Group not found" description="This Clarity Group does not exist." noIndex={notFound} />
         <h1 className="text-2xl font-bold">Group not found</h1>
         <p className="mt-3 text-muted-foreground">
           Check the link and try again.

@@ -14,6 +14,7 @@ import { SEO } from "@/app/components/seo";
 import { ClarityLogo } from "@/components/ui/clarity-logo";
 import { buildEmbedUrl, SUBSCRIBE_URL } from "@/lib/chiang-mai-calendar";
 import { withUtm } from "@/lib/utm";
+import { CALENDAR_SOURCE_COUNT } from "@/lib/calendar-source-count";
 import { useIframeLoadOverlay } from "@/components/ui/iframe-load-overlay";
 import { SuggestSourceDialog } from "@/app/components/cm/suggest-source-dialog";
 
@@ -56,7 +57,7 @@ export function ChiangMaiPage() {
     <div className="bg-background text-foreground">
       <SEO
         title="Chiang Mai Events"
-        description="Upcoming Clarity Pledge events in Chiang Mai. Join us for calibrated communication practice."
+        description={`Events in Chiang Mai, collected from ${CALENDAR_SOURCE_COUNT} sources in one calendar.`}
         url="/cm"
       />
       {/* P909: the page renders chrome-free — this row is the only chrome.

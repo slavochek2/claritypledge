@@ -1,6 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { useEffect } from "react";
 import { SAME_AS_URLS } from "./layout/social-links";
+import { BASE_URL, applyNoIndex, restoreDefaultHead, setCanonical, setRobots } from "./seo-head";
 
 interface SEOProps {
   title?: string;
@@ -29,7 +30,6 @@ const DEFAULT_TITLE = "Clarity Pledge - Commit to Clear Communication";
 const DEFAULT_DESCRIPTION =
   "Reveal and bridge the understanding gap with your business partner, before it costs you the partnership.";
 const DEFAULT_IMAGE = "https://claritypledge.com/clarity-pledge-icon.png";
-const BASE_URL = "https://claritypledge.com";
 
 // Organization schema - used on all pages
 const organizationSchema = {
@@ -53,14 +53,11 @@ const organizationSchema = {
 // via useEffect for all <meta> tags. <title> is still handled by Helmet because
 // React 19 supports native title deduplication.
 //
-// <link> needs setCanonical below for a RELATED but different reason — measured, not
-// assumed (probe: React 19.2.1 + react-helmet-async 2.0.5, jsdom). React 19 hoists
-// <link> to <head> ITSELF, so a <link rel="canonical"> inside <Helmet> DOES reach the
-// DOM — but React, not Helmet, owns it, so Helmet never dedupes or replaces it. It was
-// APPENDED alongside the static canonical in index.html, leaving every route with TWO
-// competing canonicals (the static root + the route's own). Crawlers discard both, so
-// no route could rank independently. Updating one tag in place is the only way to hold
-// the page at exactly one canonical. Keep it here, not in <Helmet>.
+// Canonical and robots are not set through <Helmet> either. React 19 hoists <link> itself,
+// so React, not Helmet, would own such a tag and Helmet could never dedupe or replace it;
+// it would land next to another one, and crawlers discard a page with two canonicals.
+// seo-head.ts updates a single tag in place instead. index.html ships no canonical (the app
+// adds the homepage one at startup, ensureHomepageCanonical) and one static robots tag.
 
 function setMeta(attr: "name" | "property", key: string, value: string) {
   let el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
@@ -76,21 +73,6 @@ function setMeta(attr: "name" | "property", key: string, value: string) {
 function removeMeta(attr: "name" | "property", key: string) {
   const el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"][data-rh="true"]`);
   if (el) el.remove();
-}
-
-// Updates the existing <link rel="canonical"> in place when index.html already ships
-// one (it does — that static tag is the correct pre-hydration default for crawlers),
-// otherwise creates it. Never appends a second: two canonicals are worse than a wrong
-// one, because crawlers discard both.
-function setCanonical(href: string) {
-  let el = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-  if (!el) {
-    el = document.createElement("link");
-    el.setAttribute("rel", "canonical");
-    el.setAttribute("data-rh", "true");
-    document.head.appendChild(el);
-  }
-  el.setAttribute("href", href);
 }
 
 export function SEO({
@@ -218,14 +200,13 @@ export function SEO({
     setMeta("name", "twitter:description", description);
     setMeta("name", "twitter:image", image ?? DEFAULT_IMAGE);
 
+    // Robots and canonical: one tag each, updated in place. A noindex page has no canonical.
     if (noIndex) {
-      setMeta("name", "robots", "noindex, nofollow");
+      applyNoIndex();
     } else {
-      removeMeta("name", "robots");
+      setRobots("index, follow");
+      setCanonical(fullUrl);
     }
-
-    // Canonical — imperative for the same React 19 reason as the meta tags above.
-    setCanonical(fullUrl);
 
     return () => {
       // On unmount, remove dynamically added meta tags so stale tags don't linger
@@ -245,12 +226,10 @@ export function SEO({
       removeMeta("name", "twitter:title");
       removeMeta("name", "twitter:description");
       removeMeta("name", "twitter:image");
-      removeMeta("name", "robots"); // P1603: a noindex set for one page must not outlive it
-      // Canonical is NOT removed — it is reset to the site root, matching the static
-      // default index.html ships. A route without its own <SEO> then degrades to the
-      // site root rather than inheriting the previous route's URL, and crawlers never
-      // see a page with no canonical at all.
-      setCanonical(BASE_URL);
+      // A noindex set for one page must not outlive it, and the canonical goes back to the
+      // homepage: a route without its own <SEO> then names the homepage rather than inheriting
+      // the previous route's URL, and is indexable again.
+      restoreDefaultHead();
     };
   }, [fullTitle, description, type, fullUrl, image, imageWidth, imageHeight, noIndex]);
 
@@ -258,14 +237,7 @@ export function SEO({
     <Helmet>
       {/* <title> is handled by Helmet — React 19 natively dedupes title to <head> */}
       <title>{fullTitle}</title>
-      {/* NO <link rel="canonical"> here. React 19 hoists <link> itself, so one placed here
-          DOES render — but React owns it, Helmet cannot dedupe it, and it lands as a SECOND
-          canonical next to index.html's static root tag. Two canonicals are worse than one
-          wrong one: crawlers discard both. Set via setCanonical() in the effect above, which
-          updates a single tag in place. Restoring it here looks correct and silently breaks. */}
-
-      {/* Robots (static pages only — dynamic noIndex handled via useEffect) */}
-      {!noIndex && <meta name="robots" content="index, follow" />}
+      {/* No <link rel="canonical"> and no robots <meta> here: seo-head.ts owns both (see above). */}
 
       {/* JSON-LD Structured Data */}
       <script type="application/ld+json">

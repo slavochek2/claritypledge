@@ -12,10 +12,11 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { analytics } from '@/lib/mixpanel';
+import { CALENDAR_SOURCE_COUNT } from '@/lib/calendar-source-count';
 
 const CM_CARD = {
   title: 'Chiang Mai events',
-  body: 'One calendar, collected from 75 sources',
+  body: `One calendar, collected from ${CALENDAR_SOURCE_COUNT} sources`,
   cta: 'Open the calendar',
   href: '/cm',
 };

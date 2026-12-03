@@ -152,6 +152,7 @@ import { agreementsService } from "@/app/data/agreements-service";
 import type { ClarityAgreement } from "@/app/data/agreements-service.interface";
 import { RemovePositionDialog, useRemovePositionGuard } from "@/app/components/shared/remove-position-dialog";
 import { ThreadLineGroup, ThreadLineItem } from "@/app/components/shared/ThreadLine";
+import { ProfileNotFound } from "./profile-not-found";
 import { AgreementsMetadataLine } from "@/app/components/agreements/agreements-metadata-line";
 import type { StoryWithPoints, PointWithUserPosition, CalibrationResult } from "@/app/types";
 import type { UserCalibration } from "@/app/components/profile/calibration-display";
@@ -823,23 +824,7 @@ export function ProfilePageV2() {
     );
   }
 
-  if (!profile) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h1 className="text-3xl font-bold text-foreground">Profile Not Found</h1>
-          <p className="text-muted-foreground">
-            This profile doesn't exist or has been removed.
-          </p>
-          <Link to="/">
-            <Button>
-              Go to Home
-            </Button>
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  if (!profile) return <ProfileNotFound id={id} />;
 
   const isOwner = session?.user?.id === profile.id;
 

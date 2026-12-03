@@ -129,11 +129,10 @@ test.describe('P987: CP Front-Door Realignment', () => {
     // e2e/p951-pricing-routing.spec.ts for the rebuilt page's own dedicated coverage.
     await page.goto('/program');
     await expect(page.getByText('€295').first()).toBeVisible();
-    // Two robots tags coexist in the DOM: index.html's static default and the SEO
-    // component's dynamic per-page tag (marked data-rh="true", src/app/components/seo.tsx)
-    // — assert the dynamic one, since that's the one that actually reflects this page's
-    // noIndex prop rather than always reading the shell's default.
-    const robotsMeta = page.locator('meta[name="robots"][data-rh="true"]');
+    // P1764: one robots tag. index.html's static one is updated in place by the SEO
+    // component (src/app/components/seo-head.ts), so it reflects this page's noIndex prop.
+    const robotsMeta = page.locator('meta[name="robots"]');
+    await expect(robotsMeta).toHaveCount(1);
     await expect(robotsMeta).toHaveAttribute('content', /index/i);
     await expect(robotsMeta).not.toHaveAttribute('content', /noindex/i);
   });

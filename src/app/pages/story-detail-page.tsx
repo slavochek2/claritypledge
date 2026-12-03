@@ -33,6 +33,7 @@ import { useVerificationGate } from '@/app/hooks/useVerificationGate';
 import { StoryCardDetail } from '@/app/components/social/StoryCardDetail';
 import { RemovePositionDialog, useRemovePositionGuard } from '@/app/components/shared/remove-position-dialog';
 import { SEO } from '@/app/components/seo';
+import { StoryLoadError } from './story-load-error';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -1211,24 +1212,7 @@ export function StoryDetailPage() {
 
   // Error or not found
   if (error || !story) {
-    const isNetworkError = error === 'network_error';
-    return (
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        <FocusHeader onBack={handleBack} />
-        <div className="text-center py-12 space-y-4">
-          <p className="text-muted-foreground">
-            {isNetworkError
-              ? 'Failed to load story. Please check your connection.'
-              : 'Story not found'}
-          </p>
-          {isNetworkError && (
-            <Button onClick={handleRetry}>
-              Try Again
-            </Button>
-          )}
-        </div>
-      </div>
-    );
+    return <StoryLoadError error={error} id={id} header={<FocusHeader onBack={handleBack} />} onRetry={handleRetry} />;
   }
 
   const isEmbed = searchParams.get('embed') === 'true';

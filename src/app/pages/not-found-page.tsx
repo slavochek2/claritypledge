@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { analytics } from "@/lib/mixpanel";
+import { NoIndex } from "@/app/components/no-index";
 
 /**
  * 404 page — catch-all for unknown routes.
@@ -195,5 +196,10 @@ export function NotFoundPage() {
     });
   }, [location.pathname]);
 
-  return <NotFoundDrift />;
+  return (
+    <>
+      <NoIndex />
+      <NotFoundDrift />
+    </>
+  );
 }

@@ -126,10 +126,10 @@ describe('P1671 analytics: each event from its action', () => {
 });
 
 describe('P1671 SEO', () => {
-  it('/builders: "Build the Right Thing", url "/", indexed', () => {
+  it('/builders: "Build the Right Thing", url "/builders", indexed', () => {
     renderAt('/builders', <BuildRightThingLanding />);
     const p = seoProps.mock.calls.at(-1)![0];
-    expect(p).toMatchObject({ title: 'Build the Right Thing', url: '/' });
+    expect(p).toMatchObject({ title: 'Build the Right Thing', url: '/builders' });
     expect(p.noIndex).toBeFalsy();
   });
 
