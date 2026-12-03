@@ -545,7 +545,7 @@ by the person's name, never the bare name on its own.
 | Provider | What for | Data | Where |
 |---|---|---|---|
 | Supabase | Database, authentication, real-time sync, server functions | All account and content data | United States (AWS us-east-1) |
-| LiveKit (LiveKit Cloud) | Audio and video calls in chats | Live audio and video; account identifier, display name and a sign-in identifier; a random call identifier; IP address and connection data | Audio and video: LiveKit's nearest servers, not stored. Connection records: United States (see International Transfers) |
+| LiveKit (LiveKit Cloud) | Audio and video calls in chats | Live audio and video; account identifier, display name and a sign-in identifier; a random call identifier; IP address and connection data | Audio and video: LiveKit's nearest servers, not stored. Connection records: European Union (Frankfurt), kept up to 60 days; service logs and a copy with shortened IP addresses: United States (see International Transfers) |
 | Brevo | Delivers sign-in emails | Email address, sign-in link | European Union |
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
 | Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, images, transcription service we run | Recordings, transcripts, voice profiles, images | United States |
@@ -590,7 +590,9 @@ transferred there under Google Cloud's data processing terms and transfer safegu
 
 Calls run on LiveKit Cloud (LiveKit Incorporated, United States). Call audio and video take the
 shortest route between LiveKit's servers and can pass through servers outside the EU, but are not
-stored there. LiveKit keeps its connection and usage records in the United States.
+stored there. LiveKit stores our connection records in the European Union (Frankfurt) and keeps them
+for up to 60 days by default. It processes its service logs, and a reduced copy of the connection
+records with shortened IP addresses, in the United States.
 
 ## Cookies and Local Storage
 

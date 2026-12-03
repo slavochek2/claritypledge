@@ -98,18 +98,18 @@ returns every chat to founder-only at once (P1711 D9). Decision density: low, tw
 Prod, set by the founder (or the agent with the founder's keychain approval). Present on prod as of 2026-12-01
 unless noted; tick each after re-reading it on prod before the migration runs.
 
-- [ ] Vault secret `chat_call_url` (call-pass function URL)
-- [ ] Vault secret `chat_call_cron_secret` (equals the function's `CALL_CRON_SECRET`)
-- [ ] Vault secret `chat_call_anon_key`
-- [ ] Function secret `CALL_CRON_SECRET`, and call-pass redeployed after any change to it (warm instances keep the old value)
-- [ ] Function secret `CALL_ENV` = `live`
-- [ ] Function secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (prod LiveKit project)
-- [ ] The `chat_call_sweep` pg_cron job exists and is active on prod
-- [ ] `chat_call_settings` has exactly one row on prod; `chat_call_allow` holds the founder's accounts (so rollback keeps them working)
-- [ ] List of prod dm/group/event chats with `calls_enabled = false` shown to the founder; founder confirms none is a deliberate off (count only in public text)
-- [ ] `chat_call_sweep_state.last_ok_at` within the last 3 minutes immediately before applying the migration
-- [ ] LiveKit prod project: data region read off the project settings, and Agent Observability confirmed off
-- [ ] LiveKit project's Usage page checked; the reading goes to `.private/docs/usage/` (figures kept private)
+- [x] Vault secret `chat_call_url` (call-pass function URL) (2026-12-03: present)
+- [x] Vault secret `chat_call_cron_secret` (equals the function's `CALL_CRON_SECRET`) (2026-12-03: present; equality shown by the scheduled sweep getting 200 from the function)
+- [x] Vault secret `chat_call_anon_key` (2026-12-03: present)
+- [x] Function secret `CALL_CRON_SECRET`, and call-pass redeployed after any change to it (warm instances keep the old value) (2026-12-03: present, last changed 2026-12-01; sweep answers 200 since, so the running function has it)
+- [x] Function secret `CALL_ENV` = `live` (2026-12-03: fingerprint equals that of `live`)
+- [x] Function secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (prod LiveKit project) (2026-12-03: all three present)
+- [x] The `chat_call_sweep` pg_cron job exists and is active on prod (2026-12-03: active, every minute)
+- [x] `chat_call_settings` has exactly one row on prod; `chat_call_allow` holds the founder's accounts (so rollback keeps them working) (2026-12-03: one row, founder_only true; allow list has 5 accounts)
+- [x] List of prod dm/group/event chats with `calls_enabled = false` shown to the founder; founder confirms none is a deliberate off (count only in public text) (2026-12-03: 0 such chats, so nothing to confirm (236 mirror chats have calls on; the migration turns them off))
+- [x] `chat_call_sweep_state.last_ok_at` within the last 3 minutes immediately before applying the migration (2026-12-03: the sweep runs about every 15 minutes while no call is running, by design (idle_due); the apply command checks this age and refuses when it is over 3 minutes)
+- [x] LiveKit prod project: data region read off the project settings, and Agent Observability confirmed off (2026-12-03: European Union (Frankfurt). Observability was ON; the founder approved switching it off, and it read off after a reload)
+- [x] LiveKit project's Usage page checked; the reading goes to `.private/docs/usage/` (figures kept private) (2026-12-03: read; figures are in the private usage note)
 
 ## Cost Budget
 
@@ -129,16 +129,14 @@ the whole user base. Transcription: transcribed person-hours x $0.30.
 and calls stop until the 1st (accepted, 2026-11-24 ruling). The named upgrade is LiveKit Ship
 ($50/month, 150,000 minutes).
 
-[FOUNDER DECISION: paid tier — confirm "stay on the free plan, calls stop when the month's allowance
-is used" (the 2026-11-24 ruling) holds for opening to everyone, or name a trigger for moving to Ship.]
+Founder, 2026-12-03: stay on the free plan; calls stop when the month's allowance is used up.
 
 ## Founder approvals
 
-- [ ] [FOUNDER DECISION: wording] Call labels and messages (P1711 wording page) approved.
+- [x] Call labels and messages (P1711 wording page) approved as they are (founder, 2026-12-03).
 - [x] LiveKit media region and retention quoted in "Vendor terms" (requirement 9).
-- [ ] [FOUNDER DECISION: wording] Privacy paragraph in `src/app/content/privacy.md` ("What passes
-      through the call service") and the LiveKit processor row approved as they stand, or edits given.
-- [ ] [FOUNDER DECISION: paid tier] answered (Cost Budget above).
+- [x] Privacy text corrected with the founder's approval (2026-12-03): connection records in the European Union (Frankfurt), up to 60 days; service logs and a copy with shortened IP addresses in the United States. No member notice: it is a correction of location in members' favour, and the 60 days were already stated.
+- [x] Paid tier answered (founder, 2026-12-03): stay on the free plan; calls stop when the month's allowance is used up.
 
 ## Done-When
 
@@ -155,9 +153,9 @@ is used" (the 2026-11-24 ruling) holds for opening to everyone, or name a trigge
       the non-allow-listed user while every chat keeps `calls_enabled = true` (rollback proven at the
       pass, not only the button).
 - [x] A mirror chat cannot hold `calls_enabled = true` on TEST: an UPDATE is rejected by the constraint (23514) and an INSERT is forced to false by the trigger.
-- [ ] A non-founder test account sees Call/Video in a dm on TEST and gets a pass.
+- [x] (TEST, 2026-12-03: `p1750-calls-go-live.spec.ts` test e, 5 of 5 pass; the prod call below is still to be done) A non-founder test account sees Call/Video in a dm on TEST and gets a pass.
       `[post-deploy]` founder confirms one call with a non-allow-listed account on prod.
-- [ ] Pre-deploy Checklist and Founder approvals all ticked before the prod migration runs.
+- [x] Pre-deploy Checklist and Founder approvals all ticked before the prod migration runs.
 
 ## Vendor terms
 

@@ -212,3 +212,41 @@ test('d. rollback: founder_only = true stops the offer and the pass for a non-al
   if (restoreError) throw new Error(`restore founder_only: ${restoreError}`);
   expect(await readFounderOnly(), 'gate restored').toBe(founderOnlyBefore);
 });
+
+test('e. gate open: two members who were never on the allow list ring, answer and both get a pass from the function', async () => {
+  expect(appDm, 'test b made the direct chat this test needs').not.toBe('');
+  expect(await readFounderOnly(), 'the gate is open').toBe(false);
+  const { count } = await supabaseAdmin.from('chat_call_allow').select('user_id', { count: 'exact', head: true }).in('user_id', [B.user.id, C.user.id]);
+  expect(count, 'B and C are not on the list').toBe(0);
+  // Test d put A on the list; take A off so neither caller is on it.
+  const { error: de } = await supabaseAdmin.from('chat_call_allow').delete().eq('user_id', A.user.id);
+  expect(de).toBeNull();
+  const pass = async (s: SignedIn) => {
+    const { data } = await s.client.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/call-pass`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: process.env.VITE_SUPABASE_ANON_KEY ?? '',
+        Authorization: `Bearer ${data.session?.access_token ?? ''}`,
+      },
+      body: JSON.stringify({ conversationId: appDm }),
+    });
+    const body = (await r.json()) as { reason?: string; token?: string };
+    return { status: r.status, reason: body.reason, hasToken: typeof body.token === 'string' };
+  };
+  const rang = await sa.client.rpc('chat_call_ring', { p_conversation: appDm, p_video: false });
+  expect(rang.error).toBeNull();
+  const ring = rang.data as { status?: string; call_id?: string };
+  expect(ring.status).toBe('ringing');
+  try {
+    const accepted = await sb.client.rpc('chat_call_respond', { p_call: ring.call_id, p_action: 'accept' });
+    expect(accepted.error).toBeNull();
+    expect(await pass(sb)).toEqual({ status: 200, reason: undefined, hasToken: true });
+    expect(await pass(sa)).toEqual({ status: 200, reason: undefined, hasToken: true });
+  } finally {
+    await sa.client.rpc('chat_call_respond', { p_call: ring.call_id, p_action: 'hang_up' });
+    await supabaseAdmin.from('chat_call_passes').delete().in('user_id', [A.user.id, B.user.id]);
+    await supabaseAdmin.from('chat_calls').delete().eq('conversation_id', appDm);
+  }
+});
