@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 356
 workstream: events
 created_date: '2026-11-24'
 tags: [calls, listening-game, role-card, events]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -21,6 +20,7 @@ related:
   - p1337
 spec_review_hash: 22ac0f1ffee0f780b784bab8b8d829051838165d3f9b76b6eaeb50952107fbce
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-03
 ---
 
 # P1725: The Listening Game inside our own call
