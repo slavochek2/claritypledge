@@ -33,6 +33,18 @@ export interface TermsChangeSummary {
 
 /** Newest first: termsPrompt reads this order to find what someone has not seen. */
 export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
+  'v2.0': {
+    // Notice, not re-acceptance (founder, 2026-12-03): the list has been public since P1226; the documents now say so.
+    requiresConsent: false,
+    kind: 'terms-only',
+    title: 'Your name shows on the page of an event you register for',
+    headline: 'Anyone who opens the event page can see your name, picture and a link to your profile, also after the event. Our Privacy Policy used to say only the host and other attendees could. Cancelling takes you off the list.',
+    highlights: [
+      'At a hidden event, only the host and registered attendees can see who is coming.',
+      'Only the host and registered attendees can see a waiting list. If the host gives you a place, you move to the list of people coming.',
+      'Your picture may also appear next to the event in lists of events and on the page of the group that runs it.',
+    ],
+  },
   'v1.9': {
     // Notice, not re-acceptance (founder decision 2026-11-14, P1631: notice via the existing banner,
     // no email): Clarify can now publish a point into a chat. Drafts stay private until published;

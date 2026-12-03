@@ -182,6 +182,8 @@ By signing the pledge, you understand and agree that:
 - Public stories, points and positions you publish appear in the **public feed** and on your
   profile, and may be shown in link previews when shared
 
+Your name also shows on events you RSVP to, as described in Events and Groups below.
+
 Your email address is **never displayed publicly**. We use it for authentication and to send
 you service-related communications as described in the Communications section below.
 
@@ -280,10 +282,12 @@ associated invitation records from our primary systems within 30 days of the req
 
 ## Events and Groups
 
-You can RSVP to online and in-person events and join groups. When you RSVP, your attendance
-is visible to the host and to other attendees, and you will receive event emails. Hosts may
-share information with registered attendees only — for example a WhatsApp group link. Any
-group chat runs on that service under its terms, not ours, and we do not moderate it.
+You can RSVP to online and in-person events and join groups. When you RSVP, your name, profile
+picture and a link to your profile show on the event page to anyone who opens it, and you will
+receive event emails. At a hidden event, which people open by its link, only the host and registered
+attendees can see who is coming. The Privacy Policy says who can see a waiting list. Hosts may
+share information with registered attendees only — for example a WhatsApp group link. Any group
+chat runs on that service under its terms, not ours, and we do not moderate it.
 
 **In-person events** — including walks and hikes — are attended at your own risk. You are
 responsible for judging your own fitness for an activity, for your own equipment and safety,

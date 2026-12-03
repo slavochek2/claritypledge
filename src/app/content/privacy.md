@@ -31,10 +31,12 @@ it uses.
 When you create an account (by magic link or by signing in with Google):
 
 - **Email address** — for sign-in and service email. Never shown publicly.
-- **Name** — shown on your public profile and on anything you publish.
+- **Name** — shown on your public profile, on events you RSVP to (see Events and groups) and on
+  anything you publish.
 - **Sign-in method** and, for Google sign-in, the name and profile picture Google provides.
 - **Professional role, LinkedIn URL, reason for signing, bio, avatar** (all optional) — shown
-  on your profile.
+  on your profile. Your avatar also appears on events you RSVP to
+  (see Events and groups).
 - **Terms acceptance record** — the version you accepted, when, your browser's user-agent
   string, and a consent identifier: a keyed one-way hash of your IP address when the record
   is written by our servers (signing the pledge, opening a letter), otherwise a random
@@ -46,8 +48,8 @@ provide the service. Everything else in your profile is optional.
 
 If you do not upload an avatar, your profile picture may be looked up on Gravatar using a
 hash of your email address. That lookup is made by the browser of whoever views your
-profile, so Gravatar (Automattic, US) receives the viewer's IP address and the hash — never
-the email itself.
+profile or a page that shows your picture, so Gravatar (Automattic, US) receives the viewer's
+IP address and the hash — never the email itself.
 
 ### The pledge and endorsements
 
@@ -177,12 +179,21 @@ the address is not deleted automatically at that point.
 
 ### Events and groups
 
-If you RSVP to an event we record that against your profile and show your attendance to the
-host and other attendees. We send event emails (confirmations, reminders, follow-ups) to your
-account email. Hosts may attach private information to an event (for example a WhatsApp group
-link) that is shown only to registered attendees; anything you share inside such a group is
-processed by WhatsApp under its own terms, not by us. Group membership and the organizer role
-are stored and visible to other members of that group.
+**Who can see that you are coming.** When you RSVP to an event, we record it against your
+profile. Anyone who opens the event page, signed in or not, can then see your name, profile
+picture and a link to your profile, with the marks shown on it (that you took the pledge, and
+how many people you have understood). Your picture may also appear next to the event in lists
+of events and on the page of the group that runs it. A hidden event, which people open by its
+link, is different: only the host and registered attendees can see who is coming. A waiting
+list is also seen only by the host and registered attendees. If the host gives you a place, you
+move to the list of people coming. You stay on that list after the event. Cancelling, or
+deleting your account, takes you off it.
+
+We send event emails (confirmations, reminders, follow-ups) to your account email. Hosts may
+attach private information to an event (for example a WhatsApp group link) that is shown only
+to registered attendees; anything you share inside such a group is processed by WhatsApp under
+its own terms, not by us. Group membership and the organizer role are stored and visible to
+other members of that group.
 
 **Feedback after an event.** At the end of an event you can give feedback on your phone: a
 0–10 score, ratings for topics for the next event, whether your view of the event's statements
@@ -559,11 +570,12 @@ Unsplash act as independent controllers for what you give them directly. LiveKit
 controller for the technical and usage records its service keeps about each call connection (see
 [LiveKit's privacy policy](https://livekit.com/legal/privacy-policy)).
 
-**Who else sees your data.** Other participants in a session, room or call (display name, voice,
-live text, and your camera picture in a call); the sender and recipient of a letter (letter content, explain-back); attendees of
-an event you RSVP to (that you are attending); members of a group you join; the people in a
-Clarity Chat you write in, and anyone they forward your message to (see Clarity Chat); and, for
-anything you publish, the public.
+**Who else sees your data.** Other participants in a session, room or call (display name,
+voice, live text, and your camera picture in a call); the sender and recipient of a letter
+(letter content, explain-back); anyone who opens the page of an event you RSVP to or, if the
+event is hidden, only the host and registered attendees (see Events and groups); members of a
+group you join; the people in a Clarity Chat you write in, and anyone they forward your message
+to (see Clarity Chat); and, for anything you publish, the public.
 
 ## International Transfers
 
@@ -612,8 +624,8 @@ Under the GDPR you can:
   immediately and removes your profile and sign-in identity, your stories and the positions
   and history behind them, the letters you sent and your explain-back recordings, the
   transcripts of every session you took part in, any session nobody else joined, your voice
-  profile, your partner agreements, your terms-acceptance and session-consent records, your
-  mirror agent chat, the words and attachments of your Clarity Chat messages (including copies others
+  profile, your partner agreements, your event registrations, your terms-acceptance and
+  session-consent records, your mirror agent chat, the words and attachments of your Clarity Chat messages (including copies others
   forwarded or clarified), your read markers and blocks (see Clarity Chat for what remains), and
   your AI rate-limit records. What other people have built on stays, with your name removed
   from it: points that someone else has taken a position on (a private point only you took a position on is deleted; a public point stays, without your name), events you hosted, group memberships, letters delivered to you, and a
@@ -674,6 +686,7 @@ any of it whenever you want, and all of it by deleting your account.
 - **Consent and terms-acceptance records** — kept while your account exists and deleted with
   it; only the audit row described under Erasure survives, and it holds no personal data
   beyond the deleted account's identifier.
+- **Event registrations** — kept, also after the event, until you cancel or delete your account.
 - **Event feedback and your answers at the end of an event** — kept while your account exists
   and deleted with it. A quote you allowed us to publish stays published until you withdraw
   permission or delete your account.

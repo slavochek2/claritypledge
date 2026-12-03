@@ -2,6 +2,8 @@
  * @file consent-dialogs.test.tsx
  * TDD tests for P37.2a Recording Consent Dialog Components
  */
+import { CURRENT_TERMS_VERSION } from '@/lib/constants';
+import { TERMS_CHANGES } from '@/app/content/terms-changes';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
@@ -64,7 +66,7 @@ describe('TermsUpdateDialog', () => {
     render(<TermsUpdateDialog {...defaultProps} />);
 
     expect(
-      screen.getByRole('heading', { name: /^new feature/i })
+      screen.getByRole('heading', { name: TERMS_CHANGES[CURRENT_TERMS_VERSION].title })
     ).toBeInTheDocument();
   });
 

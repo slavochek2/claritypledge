@@ -7,6 +7,8 @@ import type { CanvasTiming } from '@/app/types/event-fields';
 import type { JoinChoice, PhoneKind, PrepChoice } from '@/app/data/registration-answer-model';
 
 export const FORM_TITLE = 'Register';
+/** Under every button that takes a place (founder, 2026-12-03). Public list: decisions.md 2026-10-14 (P1226). */
+export const NAME_SHOWN_LINE = 'Your name will show on the event page.';
 export const FORM_LINE = 'Places are limited. If your plans change, please cancel so someone else can come.';
 
 export const JOIN_QUESTION = 'In which role would you like to participate?';

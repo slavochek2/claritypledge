@@ -39,7 +39,7 @@ const FUNCTION_NAME = 'request-letter-response-signin';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const ACCEPTED_TERMS_VERSIONS = ['v1.9'] as const; // P1487: current version only (see _shared/terms-version.ts)
+const ACCEPTED_TERMS_VERSIONS = ['v2.0'] as const; // P1487: current version only (see _shared/terms-version.ts)
 type AcceptedTermsVersion = (typeof ACCEPTED_TERMS_VERSIONS)[number];
 
 function isAcceptedTermsVersion(v: unknown): v is AcceptedTermsVersion {

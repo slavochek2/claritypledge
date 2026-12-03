@@ -10,7 +10,7 @@
 import { Button } from '@/components/ui/button';
 import { RSVP_REPEAT_LABEL, RSVP_REPEAT_LOADING_LABEL, type RsvpTrigger } from '../rsvp-repeat';
 import { PlacesLeftLine } from './RegistrationQuestions';
-import { FORM_TITLE as REGISTER_LABEL, JUST_FILLED,WAITLIST_BUTTON, WAITLIST_JOINED, WAITLIST_LEAVE } from './registration-copy';
+import { FORM_TITLE as REGISTER_LABEL, JUST_FILLED, NAME_SHOWN_LINE, WAITLIST_BUTTON, WAITLIST_JOINED, WAITLIST_LEAVE } from './registration-copy';
 
 /** In-flight label of a Register button in the asking flow, top and repeat alike. */
 const REGISTERING_LABEL = 'Registering...';
@@ -22,6 +22,11 @@ function LeaveLink({ leaving, onLeave }: { leaving: boolean; onLeave: () => void
       {WAITLIST_LEAVE}
     </Button>
   );
+}
+
+/** Says, before the tap, that the name will show. Not on the waiting list: that is not a place. */
+export function NameShownLine() {
+  return <p className="mt-2 text-center text-sm text-muted-foreground" data-testid="name-shown-line">{NAME_SHOWN_LINE}</p>;
 }
 
 export function RsvpButton({
@@ -56,22 +61,26 @@ export function RsvpButton({
         <Button onClick={() => onRsvp(trigger)} className="w-full" size="lg" disabled={loading} data-testid="rsvp-button-repeat">
           {loading ? REGISTERING_LABEL : REGISTER_LABEL}
         </Button>
+        <NameShownLine />
         <PlacesLeftLine left={placesLeft} limit={placesLimit} />
       </>
     );
   }
   if (trigger === 'card_bottom') {
-    // Clarity Night and Social Hike: unchanged.
+    // Clarity Night and Social Hike.
     return (
-      <Button
-        onClick={() => onRsvp(trigger)}
-        className="w-full bg-blue-500 hover:bg-blue-700 text-white"
-        size="lg"
-        disabled={loading}
-        data-testid="rsvp-button-repeat"
-      >
-        {loading ? RSVP_REPEAT_LOADING_LABEL : RSVP_REPEAT_LABEL}
-      </Button>
+      <>
+        <Button
+          onClick={() => onRsvp(trigger)}
+          className="w-full bg-blue-500 hover:bg-blue-700 text-white"
+          size="lg"
+          disabled={loading}
+          data-testid="rsvp-button-repeat"
+        >
+          {loading ? RSVP_REPEAT_LOADING_LABEL : RSVP_REPEAT_LABEL}
+        </Button>
+        <NameShownLine />
+      </>
     );
   }
   if (isPast) {
@@ -109,6 +118,7 @@ export function RsvpButton({
       >
         {loading ? (asksBeforeSeat ? REGISTERING_LABEL : 'Joining...') : asksBeforeSeat ? REGISTER_LABEL : 'Reserve a seat'}
       </Button>
+      <NameShownLine />
       {asksBeforeSeat && <PlacesLeftLine left={placesLeft} limit={placesLimit} />}
       {asksBeforeSeat && waitlist?.onList && <div className="text-center"><LeaveLink leaving={waitlist.leaving} onLeave={waitlist.onLeave} /></div>}
     </>

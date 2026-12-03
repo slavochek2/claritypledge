@@ -27,7 +27,7 @@ describe('P1529 D13: the sentence', () => {
   it('the terms and the privacy policy say so', () => {
     for (const f of ['src/app/content/tos.md', 'src/app/content/privacy.md']) expect(readFileSync(f, 'utf8')).toMatch(/Clarity Canvas owner's AI mirror to draft their next/);
   });
-  // v1.8 is the notice that announced it; P1631's v1.9 notice came after it and is the current one.
+  // v1.8 is the notice that announced it; v1.9 (P1631) and v2.0 (the public attendee list) came after it.
   it('the v1.8 terms notice says so without internal words', () => {
     expect(TERMS_CHANGES['v1.8']?.headline).toContain("Clarity Canvas owner's AI mirror to draft their next version");
   });

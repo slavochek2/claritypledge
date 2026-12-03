@@ -35,6 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { LetterPrimaryCta } from '@/app/components/letters/letter-primary-cta';
+import { NameShownLine } from '@/app/prototypes/events/components/RsvpButton';
 import { LetterProgressBar } from '@/app/components/letters/letter-progress-bar';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
 import { BAR_INNER_CLASS } from '@/app/components/agreements/meeting-principle-view';
@@ -948,6 +949,7 @@ export function CloseFlow({ event, initial, viewerId, room }: { event: EventWith
                       setNextRegistered(true);
                     }}
                   />
+                  <NameShownLine />
                 </div>
               </div>
             )}

@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: Event attendee names stay public; the policy now says so, and nobody is asked to opt in
+
+**Context:** The privacy policy and terms said only the host and other attendees see who is coming. The list has been public by design since 2026-10-14 (P1226). Members could not know that.
+**Decision:** Keep the list public. One line under every button that takes a place: "Your name will show on the event page." Policy and terms say who sees what, hidden events and waiting lists included. Members are told by a notice (terms v2.0, not re-acceptance), released together with the text. Event pages stay out of the sitemap (P1764). v2.0 and not v1.10, because versions are compared as numbers.
+**Alternatives rejected:** A per-person choice, and names only for signed-in people. Founder: too complicated for someone who just registered. Most registrations also appear to come through sign-up, so the people deciding would not see names. Different button text for hidden events: the line is true there too. Waiting for the quarterly review: the text would change before members heard.
+**Consequences:** Someone who does not want to be listed cannot register. A person promoted from a waiting list learns it from the policy only. UNTESTED: that names help registrations; no study comparing names with a count was found. **Falsifier:** the one in 2026-10-14 (a registrant objects, or a scraped list is used for unsolicited contact).
+**References:** 2026-10-14 [security] (P1226) · 2026-09-14 (P1307 D15) · [terms-changes.ts](../src/app/content/terms-changes.ts)
+
 ## 2026-12-02 [process]: Typecheck, lint, unit tests and the secret scan are required on main, for every harness
 
 **Context:** Main's unit-test job was red for two days (1 to 2 Dec) and pushes from Claude and Codex went through, because the `test` job was not a required check; the 2026-11-11 inbox item to propose the flip (INBOX-322) never reached a decision. The three red runs had three causes: one real test-helper stack overflow under CI's Node 20 (INBOX-436), a tsc heap OOM, and an npm registry idle timeout.
