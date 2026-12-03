@@ -4,7 +4,8 @@
  * Layout + chrome only — the legal text is the committed markdown file
  * src/app/content/privacy.md (P1219, same pattern as tos.md since P474).
  */
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { ShieldCheckIcon } from "lucide-react";
 import { COPY } from "@/app/content/copy";
 import { SEO } from "@/app/components/seo";
@@ -15,6 +16,14 @@ import privacyContent from "@/app/content/privacy.md?raw";
 const privacyHtml = renderMarkdownLegal(privacyContent);
 
 export function PrivacyPolicyPage() {
+  const { hash } = useLocation();
+
+  // P1738 D17: Google Play links straight to #delete-your-account. The text renders after the
+  // browser has already looked for the anchor, so the page scrolls to it itself.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
+
   return (
     <>
       <SEO
@@ -37,7 +46,7 @@ export function PrivacyPolicyPage() {
 
           {/* Content — prose classes handle h2/h3/p/ul/table/a styling */}
           <div className="prose prose-lg dark:prose-invert max-w-none space-y-8
-            prose-h2:text-2xl prose-h2:font-bold prose-h2:mb-4
+            prose-h2:text-2xl prose-h2:font-bold prose-h2:mb-4 prose-h2:scroll-mt-24
             prose-h3:text-xl prose-h3:font-semibold prose-h3:mt-6 prose-h3:mb-3
             prose-p:text-muted-foreground prose-p:leading-relaxed
             prose-ul:list-disc prose-ul:list-inside prose-ul:space-y-2 prose-ul:text-muted-foreground

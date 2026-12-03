@@ -55,7 +55,7 @@ describe('P1219 renderMarkdownLegal — raw HTML is inert', () => {
       expect(html).not.toMatch(/<img/i);
       expect(html).not.toMatch(/\son[a-z]+=/i);
       expect(html).not.toMatch(/javascript:/i);
-      expect(html).toMatch(/<h2>/);
+      expect(html).toMatch(/<h2 id="[a-z0-9-]+">/);
     }
   });
 });

@@ -669,6 +669,23 @@ as long as claims could be made (see Data Retention).
 
 To exercise any right, email privacy AT claritypledge DOT com. We respond within 30 days.
 
+## Delete Your Account
+
+To delete your Clarity Pledge account, sign in at claritypledge.com or in the app, open
+**Settings**, tap **Delete my account**, type your name, and tap **Delete my account** again. It
+happens at once and cannot be undone.
+
+Can't sign in? Email privacy AT claritypledge DOT com from your account's address. We answer within
+30 days.
+
+- **Deleted:** your profile and sign-in, stories, letters you sent, explain-back recordings, transcripts,
+  voice profile, consent records, and the words of your messages. Stored audio files, and what our
+  analytics and error-tracking providers hold about you, are deleted when you ask by email.
+- **Kept without your name:** points and events other people use, sessions and direct messages you
+  shared with someone, and one record that the deletion happened.
+
+The full list is under Your Rights, Erasure.
+
 ## Data Retention
 
 We do not delete what you have written or recorded on a timer. It stays available to you for

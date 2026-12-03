@@ -83,6 +83,7 @@ proof (Open Questions).
 | D14 | 2026-11-26 | A company developer account, in the name of the founder's company (named in the private account registry, `.private/docs/accounts.md`), not a personal one. The setup session checks three things before paying: the company's business ID number, whether the listing can show "Clarity Pledge" as the developer, and whether the 12-tester rule really does not apply to company accounts. | Founder: *"better company accoutn"* |
 | D15 | 2026-11-28 | Inside the app, the pricing page (`/pricing`, and `/program` and `/offers`, which redirect to it) sends people to the home page. With its buy buttons hidden (D7) it showed cards that lead nowhere, an empty "Join" section and refund and tax text. No menu links to it; it is reached only by a typed or shared link. Browsers are unchanged. |
 | D16 | 2026-11-30 | The founder approved the A4 drafts: the privacy-policy row, paragraph and retention line as written, the contract legal basis, and the data-safety answers (re-checked against the internal-track build before submitting). The agent drafts the deletion page for approval. The public developer name changes from "ClarityPledge" to "Clarity Pledge". |
+| D17 | 2026-12-03 | Play Console answers: category Communication; target age 18 and over in the store, while the site's own terms stay 16 and over; Google's extra "Restrict Minor Access" switch stays off unless Google requires it. Account deletion uses a section of the privacy policy (`/privacy-policy#delete-your-account`), not a separate page. A Report button and a login for Google's reviewers are planned in their own specs and land before submission. | Founder, after the options were laid out: *"ok lets do it all"* |
 
 ## Release order
 
@@ -453,8 +454,9 @@ installed with an ongoing-call service that only adb can start (TWA: call type; 
 microphone types, plus the microphone permission). Each was started once and reported
 `isForeground=true`. The proof build now carries P1688's call page at `/tree/calls` with the 2-minute
 hidden limit off, and logs visibility to the page's `p1738_vis` storage key. The changes live in
-`vite.proof.config.ts`; the site's sources are not edited. Build K is made locally and not deployed
-(the host still serves F). TEST accepts calls for all accounts, and answered a request from this host.
+`vite.proof.config.ts`; the site's sources are not edited. Build K was deployed to the test
+project on 2026-12-03 (founder approved) and the call page opened in both shells; the TWA without an
+address bar. The TWA is signed out, the Capacitor app signed in. TEST accepts calls for all accounts, and answered a request from this host.
 
 **Build inputs, checked 2026-11-27 before any download** (registry and advisory reads only; nothing
 installed):
@@ -962,21 +964,21 @@ done (Store steps 1); the app entry itself is not created.
 | Signed bundle, target Android 16 (36) or later | Not built; waits for the pick |
 | Listing text | Draft below |
 | Icon 512x512 PNG; feature graphic 1024x500; at least 2 phone screenshots | Not made. Screenshots need the final app |
-| Category, contact email, website | Proposed: Communication. `[FOUNDER DECISION]` |
+| Category, contact email, website | Communication (D17) |
 | Privacy policy link | Exists; the Android paragraph waits (founder decision 2026-12-03) |
 | Data safety form | Approved (D16); re-check on the internal-track build |
-| Deletion web address | Text drafted above, awaiting approval. Proposed address `/delete-account`; no such page exists (the site answers 200 for unknown addresses). It must name the app |
-| App access for reviewers | Two test accounts, not created; sign-in is by email link, so reviewers need a way in. Open problem. Note below |
+| Deletion web address | D17: `/privacy-policy#delete-your-account`, written on this branch. Push tokens join its list when the Android paragraph publishes. Set the policy date on release |
+| App access for reviewers | Reviewer login planned in its own spec; demo accounts not created |
 | Ads | Draft answer: none |
 | Content rating | Draft answers below |
-| Target audience | Proposed 18 and over, unless the site's terms say otherwise. `[FOUNDER DECISION]` |
+| Target audience | 18 and over (D17) |
 | Full-screen alert declaration | Draft below |
 | Call service declaration, with a demo video | Draft below; the video waits for Part B |
 | Government, financial, health features, news | Draft answer: none apply |
 
 *Reviewer access:* Google asks for working demo credentials. An emailed link goes to our mailbox, not
-the reviewer's, and the app has no password sign-in screen (check before relying on it). Options for
-the founder: a reviewer-only sign-in path, or a reusable link. Needs its own security review.
+the reviewer's, and the app has no password sign-in screen (check before relying on it). The
+founder approved planning a reviewer login (D17); it has its own spec and security review.
 
 *Listing, draft for approval with the call wording (D13).* Name: Clarity Pledge. Short: "Chat, call
 and check that you understood each other." Full: "Clarity Pledge helps two people check that they
@@ -992,8 +994,9 @@ front. The person starts it by answering or placing a call, and it ends with the
 stopped, the call would drop."
 
 *Content rating:* people can talk to each other and share text they write: yes. Location sharing: no.
-Purchases in the app: no (D7). Violence, sexual content, drugs, gambling: none supplied by us. Whether
-the app offers block and report must be checked against the code before this form is sent.
+Purchases in the app: no (D7). Violence, sexual content, drugs, gambling: none supplied by us. Blocking
+exists; a Report button does not (searched 2026-12-03) and is planned in its own spec. Google requires
+both for public posts.
 
 *Data safety, extra lines to check:* the approved table lists audio only for recordings and voice
 messages. Calls also send live voice and video, which may need their own answer (video is absent).

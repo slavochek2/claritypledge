@@ -265,6 +265,11 @@ const legalMd = new Marked({
   renderer: {
     html({ text }) { return escapeHtml(text); },
     image() { return ''; },
+    // P1738 D17: sections are linkable (/privacy-policy#delete-your-account). slugify keeps only a-z, 0-9 and dashes.
+    heading({ tokens, depth }) {
+      const body = this.parser.parseInline(tokens);
+      return `<h${depth} id="${slugify(body)}">${body}</h${depth}>\n`;
+    },
     link({ href, tokens }) {
       const body = this.parser.parseInline(tokens);
       const safe = sanitizeHref(href);
