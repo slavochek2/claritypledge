@@ -33,6 +33,7 @@ for (const [w, hgt] of [[320, 700], [375, 812], [1280, 800]] as const) {
     await page.screenshot({ path: `test-results/p1770-${w}.png` });
     const box = (await card.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
+    if (w >= 640) expect(box.width).toBe(320);
     expect(box.x + box.width).toBeLessThanOrEqual(w);
     const nav = page.locator('[data-nav="bottom"]');
     if (await nav.isVisible()) expect(box.y + box.height).toBeLessThan((await nav.boundingBox())!.y);

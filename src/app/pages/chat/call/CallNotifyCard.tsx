@@ -61,8 +61,7 @@ function Card({ shown }: { shown: boolean }) {
   const [spoken, setSpoken] = useState('');
   const text = refused ? CALL_SCREEN_COPY.onlyWhileOpen : CALL_SCREEN_COPY.notifyOffer;
   useEffect(() => {
-    if (!shown) return;
-    const t = setTimeout(() => setSpoken(text), 0);
+    const t = setTimeout(() => setSpoken(shown ? text : ''), 0);
     return () => clearTimeout(t);
   }, [shown, text]);
   // An answer given in another tab is read when this one is back in front, but not while this tab's own question is open:
