@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 447
+**Next ID:** 452
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5024,46 +5024,202 @@ src/tests/p1631-uat-publish-reveal.test.tsx, "CONTROL: a search jump to an older
 
 ---
 
-## Bundle size budget for the prod build shape (P1749)
+## Before calls open beyond the founder: P1711's four opening conditions, plus Ring-me on first call end
 
-**ID:** INBOX-443
-**Date:** 2026-12-01
+**ID:** INBOX-433
+**Date:** 2026-11-30
 **Status:** proposed
-**due:** week
+**due:** month
 
-Local builds come out ~590 kB smaller than prod because VITE_SENTRY_DSN is Production-only. Add a check that builds with a dummy DSN (SENTRY_AUTH_TOKEN unset) and fails before the entry chunk nears the 2 MiB precache limit. See decisions.md 2026-11-30 P1749.
+P1711 shipped founder-only under a founder waiver (2026-11-30). Before calls open to anyone outside the founder's own accounts, four conditions from the closed P1711 spec must be done: spending protection (monthly minute and data caps) in place and tested; the privacy items (requirement 9); founder approval of every call label, message and the privacy line; the Cost Budget table filled with arithmetic and the paid-tier decision. Also: the "Ring me" notification offer moves from the chat list strip to a one-time prompt after the first call ends (founder chose option A, 2026-11-30).
 
 ---
 
-## Calls: reload prompt when the engine chunk is gone after a deploy (P1749)
+## metered-services rule 6 still says test traffic spends the hosted TEST organisation's free quota
+
+**ID:** INBOX-434
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+Rule 6 and the Supabase Free-plan registry row describe test traffic as spending the hosted TEST organisation's quota (P1538), but e2e runs default to the self-hosted TEST server (e2e-testing-guide.md:79, P1557/P1607), whose cost is Compute Engine internet egress with no figure in the registry. Two P1744 reviewers read the rule against a spec that followed the guide. Done when rule 6 and the registry name the default lane and its unit price; droppable if hosted TEST becomes the default again.
+
+---
+
+## Clarify event-driven reads (Retry, first read, run-ended and touch events) have no deadline and no cancel
+
+**ID:** INBOX-435
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+P1744 gave the poll read and the show catch-up a 10 s deadline and an AbortController; reload() still calls read() with no signal, so a hung Retry or event read never settles (no error, no Retry state) and its request is not cancelled on thread change or unmount (its answer is already dropped). Raised by GLM in P1744 review round 10 and dropped there as pre-existing and out of P1744's scope. Done when reload() carries a controller with the same deadline and cleanup as the catch-up, or droppable if no hung event read is seen in Sentry by the next monthly review.
+
+---
+
+## Red unit test: p1733-clarify-model-topics 'deeply nested target' throws RangeError in its own helper
+
+**ID:** INBOX-436
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** week
+
+src/tests/p1733-clarify-model-topics.test.ts, case "deeply nested target", fails with a RangeError raised inside the test's own helper (gem, line 38), not in app code. Seen 2026-11-30 while fixing the prod build. Fix the helper (likely unbounded recursion), never the assertion.
+
+---
+
+## P1744: measure show reads against the cost ceiling
+
+**ID:** INBOX-437
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+After P1744 is live on prod, count get_clarify_thread requests for one month in the prod API request log. That count is at least active users x S (every show read is one), so if it is under the ceiling in the private P1744 cost-budget file, the spec's conditional verdict becomes "fits". Droppable if the Clarify thread pane is removed or the poll is replaced by realtime.
+
+---
+
+## P1744 show-read measurement: correction, logs keep 1 day
+
+**ID:** INBOX-438
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+Correction to INBOX-437: the prod API request log keeps 1 day on the Free plan, so a monthly count cannot be read at once. Instead take a daily count of get_clarify_thread and get_clarify_topics requests on 30 days and sum them; a single day's count x 30 is an estimate, not a bound. Drop both entries together when the sum has been compared against the ceiling, or if the poll is replaced by realtime.
+
+---
+
+## P1744 show-read measurement: count every day of the billing period, thread and topic reads combined
+
+**ID:** INBOX-439
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+Supersedes INBOX-437 and INBOX-438. After P1744 ships, take a daily count of all get_clarify_thread and all get_clarify_topics requests from the prod API request log (it keeps 1 day on the Free plan) on every day of one billing period, with no gap; a missed day leaves that period unchecked. The counts include existing traffic, so they bound P1744's added requests from above. Compare them with the private ceiling in the P1744 cost-budget file, then drop all three entries; also drop them if the poll is replaced by realtime.
+
+---
+
+## P1744 cost check: compare the first billing period's dashboard egress and log readings with the plan limits
+
+**ID:** INBOX-440
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+Supersedes INBOX-437, INBOX-438 and INBOX-439. After P1744 ships, read the organisation's dashboard egress and log-ingestion usage for the first full billing period and compare each with the plan limit; these are measured bytes, so no response size is assumed and no traffic is counted twice. Only if a reading is near a limit, take daily counts of get_clarify_thread and get_clarify_topics requests from the prod API request log (it keeps 1 day) to attribute the share. Drop all four entries once the comparison is recorded, or if the poll is replaced by realtime.
+
+---
+
+## P1744: measure the e2e suite's bytes before a hosted TEST lane runs it
+
+**ID:** INBOX-441
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** month
+
+P1744's cost budget checks a newly enabled hosted TEST lane against its whole traffic, but P1733 counted the suite's requests only (about 133 a run), never response or log bytes. Before anyone turns a hosted TEST lane on for e2e, measure one full run's egress and log bytes and add them to the budget. Droppable if e2e stays on the self-hosted TEST server.
+
+---
+
+## P1733 e2e: assert console and page errors after every serial test, not only the smoke test
+
+**ID:** INBOX-442
+**Date:** 2026-11-30
+**Status:** proposed
+**due:** week
+
+e2e/p1733-clarify-topics.spec.ts collects console and page errors for the whole serial group but asserts the list is empty only in the first (smoke) test, so an error thrown during the pick, Show 5 more, no-more or held-tap flows is never asserted. Move the assertion to the group's afterAll or assert per test, then run the spec once on TEST. Droppable if the spec is retired or replaced.
+
+---
+
+<!-- cleared by /day 2026-12-02: "Vitest test suite had test failures and timed out [day:cea81164]", check cp.baseline ran and reported ok -->
+
+## Benchmark Sonnet (subscription) and Luna as Tier 1/2 reviewers alongside GLM
 
 **ID:** INBOX-444
 **Date:** 2026-12-01
 **Status:** proposed
-**due:** month
+**due:** week
 
-A tab older than a deploy fails to fetch call-runtime and shows a generic 'failed'; it can also spend one pass on that first join. Show the stale-deploy reload prompt (chunk-error.ts) instead, and consider checking the engine before the pass on that path. See decisions.md 2026-11-30 P1749.
+Add Claude Sonnet (via subscription) and/or Luna on Tier 1/2 reviews alongside GLM, selecting the model family independent of whichever harness authored the change (e.g. Sonnet when Gemini/Codex wrote the code). Collect yield data in the P1734 ledger over normal rounds and compare unique verified defects, unique HIGHs, and dropped/run against GLM's baseline before deciding whether to drop or keep GLM. Droppable if P1734 review budget or OpenRouter spend stops mattering or a newer model supersedes both.
 
 ---
 
-## P1749 test gaps: retry reaches the loader; no pre-click engine download
+## P1753 30-day falsifier: check Codex/Opus call reduction and post-ship HIGH escapes
 
 **ID:** INBOX-445
-**Date:** 2026-12-01
+**Date:** 2026-12-02
 **Status:** proposed
 **due:** month
 
-Two gaps from review round 3: (1) the no-pass-after-failure test also passes if a second join is refused outright, so assert it reaches the loader; (2) nothing fails if an idle warm-up returns, so add a fake-timer test that the engine is not requested before the call button. src/tests/p1749-call-engine-lazy.test.ts.
+On 2027-01-01 (30 days after P1753 shipped), run review_yield_report.py against the frozen pre-P1753 private baseline to measure Codex + Opus calls per chain and scan /create-bug specs and /postmortem reports referencing changes shipped under P1753. Falsifier: if any post-ship HIGH bug escaped on a Tier 1 path or on a MEDIUM-only freshness fix within 30 days, revert that relaxation and tighten the allowlist or freshness rule; otherwise close as corroborated.
 
 ---
 
-## CI unit job 'test' runs out of memory and is not a required check; add Secret Scan as required
+## Let service reads take an abort signal so hidden or closed views send no request
 
 **ID:** INBOX-446
-**Date:** 2026-12-01
+**Date:** 2026-12-02
+**Status:** proposed
+**due:** month
+
+The shared points service (like every Supabase-backed service) takes no abort signal, and the Supabase client awaits the auth session before each fetch, so a tab that hides or a component that unmounts during that wait still sends one request (metered-services rule 3). Callers can gate up to the service call, as the P1725 round point card does, but cannot close that last window. Fix: let service reads accept a signal and pass it to the query builder's abortSignal, with a visibility check at the fetch boundary. Droppable if the metered-services rule is relaxed to allow one in-flight request, or if the measured cost of these stray reads stays negligible. Found by Codex review of P1725.
+
+---
+
+## Check whether the p1631 publish-reveal chat test is flaky in CI
+
+**ID:** INBOX-447
+**Date:** 2026-12-02
 **Status:** proposed
 **due:** week
 
-The CI job `test` failed on the last three main pushes (2026-11-30 to 2026-12-01); the TypeScript undeclared-identifier gate (P861) dies at about 2 GB of heap (exit 2). A separate red p1733 unit test is tracked elsewhere. Two independent tracks. Track 1: fix the memory failure and the red p1733 unit test, then make `test` required on main. Track 2 (no dependency on track 1; confirm it is passing first): add Secret Scan (gitleaks) as required. Read `ui-gate`, `closure-gate`, `goal-gate` and `plugin-eval` before deciding whether they should be required. Required today: audit-privacy, disclosure, schema-ready, quality-ratchet. Done when `test` is green on three consecutive main pushes and listed in the ruleset, Secret Scan is listed in the ruleset, and each of ui-gate, closure-gate, goal-gate and plugin-eval has a written required-or-advisory verdict. A required red check blocks every push, so the memory fix comes first.
+The test "CONTROL: a search jump to an older message still pages back and lands on it" in src/tests/p1631-uat-publish-reveal.test.tsx failed once on GitHub CI (staging/doc-d12c3929e, 2026-12-02, expected vi.fn() called with old-1) while the pushed range touched no chat files; it passed 3 of 3 runs locally on main. Suspect timing under CI load. Re-check CI history for this test: if it fails again, file it as a real P1631 bug; if it stays green across a week of runs, drop this note.
+
+---
+
+## call-pass: give the switched-off refusal its own error code so internal 55000 faults stop reading as refused
+
+**ID:** INBOX-448
+**Date:** 2026-12-02
+**Status:** proposed
+**due:** week
+
+call-pass maps SQLSTATE 55000 to refused, but 55000 is also Postgres's own code for internal faults (P1760: an unassigned record read showed as "You cannot join a call in this chat" and reached prod unnoticed). Give chat_call_check_join's switched-off refusal its own CC code, map stray 55000 to a 500, and change the matching catch in chat_call_sweep_call. Droppable if calls in chats are retired.
+
+---
+
+## Calls e2e (p1711-chat-calls) fails intermittently in transcription steps
+
+**ID:** INBOX-449
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** week
+
+Two full runs of e2e/p1711-chat-calls.spec.ts on the P1725 branch (2026-12-03) failed in different tests: once a transcribe-slice upload refused 410 about 65 s after End, once the transcribing test's page.evaluate read .disconnect of an undefined room handle. Neither touches the listening-game layout change under test. Done when three consecutive full runs on main pass, or the failing step is fixed; drop if main passes three in a row unchanged.
+
+---
+
+## P1766 30-day check: did the two-clean-rounds rule stop any job too early?
+
+**ID:** INBOX-450
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** month
+
+On or after 2027-01-02, run scripts/review_yield_report.py for the 30 days since P1766 landed. Read every serious claim listed as lowered, dropped or unverified and every held answer. For each serious bug found after release in work finished under the rule, ask whether more review would have caught it. One yes: tighten the rule (P1766 spec, "After 30 days"). None: drop this note. Also drop it if the rule was replaced before then.
+
+---
+
+## P1766 small review findings left unfixed by the stop rule
+
+**ID:** INBOX-451
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** month
+
+From the last clean code review. In review_receipt.py: a write that fails halfway over two repos may not be retryable (not reproduced here); the reopen line lists bug ids of another repo. In /finish: one old sentence says to leave out every recorded defect, the next limits it to open ones; a committed deletion should be left out of the next snapshot; the HOLD row does not mention a bug still open. In review_yield_report.py: the docstring says "not counted", but Tier 3 unverified HIGHs count. In the P1766 cost budget: round 11 after a clean round 10 is missing. Fix with the next edit of these files; drop any line whose text is gone.
 
 ---
