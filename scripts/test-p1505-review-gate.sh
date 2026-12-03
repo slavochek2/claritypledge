@@ -17,6 +17,11 @@ STOP_HOOK="$SCRIPT_DIR/../.claude/hooks/verify-before-stop.py"
 RR="$SCRIPT_DIR/review_receipt.py"
 
 TMP="$(mktemp -d)"
+
+# P1766 adds a last check to `write` (two clean rounds). These suites test the checks before it, so
+# they call write with that one switched off; test-p1766-stop-rule.sh tests it.
+RRW="$TMP/rr-write.py"
+printf 'import sys\nsys.path.insert(0, "%s")\nimport review_receipt as r\nr.RULE = None\nsys.exit(r.main(sys.argv[1:]))\n' "$SCRIPT_DIR" > "$RRW"
 trap 'rm -rf "$TMP"' EXIT
 REPO="$TMP/repo"
 mkdir -p "$REPO/src" "$REPO/docs" "$REPO/.claude"
@@ -67,20 +72,20 @@ check "unreviewed completion blocks" 2 "$(rc run_hook "$T")"
 echo "[receipt] snapshot, then evidence, then write"
 OLD_EV="$TMP/old.md"; evidence "$OLD_EV"; sleep 1
 SNAP="$(python3 "$RR" snapshot -- "$REPO/src/a.ts")"
-check "write refuses evidence older than the snapshot (reused old output)" 1 "$(rcr python3 "$RR" write --snapshot "$SNAP" --evidence "$OLD_EV")"
+check "write refuses evidence older than the snapshot (reused old output)" 1 "$(rcr python3 "$RRW" write --snapshot "$SNAP" --evidence "$OLD_EV")"
 EMPTY="$TMP/empty.md"; : > "$EMPTY"
-check "write refuses empty evidence" 1 "$(rcr python3 "$RR" write --snapshot "$SNAP" --evidence "$EMPTY")"
+check "write refuses empty evidence" 1 "$(rcr python3 "$RRW" write --snapshot "$SNAP" --evidence "$EMPTY")"
 BAD="$TMP/bad.md"; printf 'ASK-MODEL: vendor=gemini verified=MISMATCH exit=4\n' > "$BAD"
-check "write refuses exit=4 evidence" 1 "$(rcr python3 "$RR" write --snapshot "$SNAP" --evidence "$BAD")"
-check "write refuses without a snapshot" 2 "$(rc python3 "$RR" write --evidence "$BAD")"
+check "write refuses exit=4 evidence" 1 "$(rcr python3 "$RRW" write --snapshot "$SNAP" --evidence "$BAD")"
+check "write refuses without a snapshot" 2 "$(rc python3 "$RRW" write --evidence "$BAD")"
 EV="$TMP/argon.md"; evidence "$EV"
 echo "export const a = 99" > "$REPO/src/a.ts"
-check "write refuses when the file changed after the snapshot (fix after review)" 1 "$(rcr python3 "$RR" write --snapshot "$SNAP" --evidence "$EV")"
+check "write refuses when the file changed after the snapshot (fix after review)" 1 "$(rcr python3 "$RRW" write --snapshot "$SNAP" --evidence "$EV")"
 check "gate still blocks that unreviewed fix" 2 "$(rc run_hook "$T")"
 abandon "$SNAP"
 SNAP="$(python3 "$RR" snapshot -- "$REPO/src/a.ts")"; sleep 1; evidence "$EV"
 tally_for "$SNAP" "$EV"
-check "write accepts fresh evidence for the snapshotted content" 0 "$(rcr python3 "$RR" write --snapshot "$SNAP" --evidence "$EV")"
+check "write accepts fresh evidence for the snapshotted content" 0 "$(rcr python3 "$RRW" write --snapshot "$SNAP" --evidence "$EV")"
 check "check: reviewed" 0 "$(rc python3 "$RR" check "$REPO/src/a.ts")"
 check "reviewed completion passes" 0 "$(rc run_hook "$T")"
 check "receipt for a.ts does not cover b.ts" 1 "$(rc python3 "$RR" check "$REPO/src/b.ts")"
@@ -88,7 +93,7 @@ check "receipt for a.ts does not cover b.ts" 1 "$(rc python3 "$RR" check "$REPO/
 echo "[receipt] only the latest record counts"
 echo "export const a = 100" > "$REPO/src/a.ts"
 SNAP2="$(python3 "$RR" snapshot -- "$REPO/src/a.ts")"; sleep 1; evidence "$EV"
-tally_for "$SNAP2" "$EV"; python3 "$RR" write --snapshot "$SNAP2" --evidence "$EV" >/dev/null 2>&1
+tally_for "$SNAP2" "$EV"; python3 "$RRW" write --snapshot "$SNAP2" --evidence "$EV" >/dev/null 2>&1
 echo "export const a = 99" > "$REPO/src/a.ts"
 check "reverting to older reviewed content is not a pass" 1 "$(rc python3 "$RR" check "$REPO/src/a.ts")"
 check "post-review edit blocks" 2 "$(rc run_hook "$T")"
@@ -182,15 +187,15 @@ check "failed edit then successful edit of the same file counts" 2 "$(rc run_hoo
 echo "[round 2] receipts"
 echo "export const t = 1" > "$REPO/src/target.ts"; ln -s target.ts "$REPO/src/alias.ts"
 SN="$(python3 "$RR" snapshot -- "$REPO/src/alias.ts")"; sleep 1; evidence "$EV"
-tally_for "$SN" "$EV"; python3 "$RR" write --snapshot "$SN" --evidence "$EV" >/dev/null 2>&1
+tally_for "$SN" "$EV"; python3 "$RRW" write --snapshot "$SN" --evidence "$EV" >/dev/null 2>&1
 echo "export const t = 2" > "$REPO/src/alias.ts"
 check "code changed through a reviewed symlink is unreviewed" 1 "$(rc python3 "$RR" check "$REPO/src/alias.ts")"
 git -C "$REPO" -c user.email=t@t -c user.name=t commit -qam wip >/dev/null 2>&1 || true
 git -C "$REPO" worktree add -q "$TMP/wt" >/dev/null 2>&1
 echo "export const a = 7" > "$REPO/src/a.ts"
-SN="$(python3 "$RR" snapshot -- "$REPO/src/a.ts")"; sleep 1; evidence "$EV"; tally_for "$SN" "$EV"; python3 "$RR" write --snapshot "$SN" --evidence "$EV" >/dev/null 2>&1
+SN="$(python3 "$RR" snapshot -- "$REPO/src/a.ts")"; sleep 1; evidence "$EV"; tally_for "$SN" "$EV"; python3 "$RRW" write --snapshot "$SN" --evidence "$EV" >/dev/null 2>&1
 echo "export const a = 8" > "$TMP/wt/src/a.ts"
-SN="$(python3 "$RR" snapshot -- "$TMP/wt/src/a.ts")"; sleep 1; evidence "$EV"; tally_for "$SN" "$EV"; python3 "$RR" write --snapshot "$SN" --evidence "$EV" >/dev/null 2>&1
+SN="$(python3 "$RR" snapshot -- "$TMP/wt/src/a.ts")"; sleep 1; evidence "$EV"; tally_for "$SN" "$EV"; python3 "$RRW" write --snapshot "$SN" --evidence "$EV" >/dev/null 2>&1
 check "another worktree's review does not invalidate this one" 0 "$(rc python3 "$RR" check "$REPO/src/a.ts")"
 check "waive without reason text is a usage error" 2 "$(rc python3 "$RR" waive --reason -- "$REPO/src/a.ts")"
 
@@ -239,30 +244,30 @@ V_BAD_GEM="$TMP/v-bad-gem.md"; printf 'ASK-MODEL: vendor=gemini requested=x serv
 V_BAD_OR="$TMP/v-bad-or.md"; printf 'ASK-MODEL: vendor=openrouter requested=x served=y verified=MISMATCH effort=unsupported exit=4\n' > "$V_BAD_OR"
 V_SPOOF="$TMP/v-spoof.md"; vev "$V_SPOOF" openrouter "vendor=gemini"
 : > "$RECEIPTS"
-check "only openrouter: refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_OR")"
-msg="$(err_of python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_OR")"
+check "only openrouter: refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_OR")"
+msg="$(err_of python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_OR")"
 case "$msg" in *"gemini or codex"*) r=named ;; *) r="silent: $msg" ;; esac
 check "...and stderr names the rule" named "$r"
-check "only local: refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_LOCAL")"
-check "openrouter + local, no gemini or codex: refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_OR" "$V_LOCAL")"
-check "old gemini (before the snapshot) + fresh openrouter: refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_OLD_GEM" "$V_OR")"
-check "failed gemini (exit=4) + fresh openrouter: refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_BAD_GEM" "$V_OR")"
-check "spoofed header (vendor=gemini not the first field): refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_SPOOF")"
+check "only local: refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_LOCAL")"
+check "openrouter + local, no gemini or codex: refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_OR" "$V_LOCAL")"
+check "old gemini (before the snapshot) + fresh openrouter: refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_OLD_GEM" "$V_OR")"
+check "failed gemini (exit=4) + fresh openrouter: refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_BAD_GEM" "$V_OR")"
+check "spoofed header (vendor=gemini not the first field): refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_SPOOF")"
 check "no refusal wrote a receipt" 0 "$(wc -c < "$RECEIPTS" | tr -d ' ')"
 tally_for "$VSNAP" "$V_OR" "$V_GEM" "$V_CODEX"   # one write-once tally of every valid file the accepting writes below use
-check "openrouter + gemini: accepted" 0 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_OR" "$V_GEM")"
+check "openrouter + gemini: accepted" 0 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_OR" "$V_GEM")"
 check "...vendors lists both, sorted" '["gemini","openrouter"]' "$(last_vendors)"
-check "gemini only: accepted" 0 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_GEM")"
+check "gemini only: accepted" 0 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_GEM")"
 check "...vendors is [gemini]" '["gemini"]' "$(last_vendors)"
-check "codex only: accepted" 0 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_CODEX")"
+check "codex only: accepted" 0 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_CODEX")"
 check "...vendors is [codex]" '["codex"]' "$(last_vendors)"
-check "stale + failed openrouter beside a good gemini: accepted" 0 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_OLD_OR" "$V_BAD_OR" "$V_GEM")"
+check "stale + failed openrouter beside a good gemini: accepted" 0 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_OLD_OR" "$V_BAD_OR" "$V_GEM")"
 check "...only the valid gemini run is recorded as a vendor" '["gemini"]' "$(last_vendors)"
 
 V_QUOTE="$TMP/v-quote.md"; vev "$V_QUOTE" openrouter; printf 'ASK-MODEL: vendor=gemini requested=x served=x verified=served effort=unsupported exit=0\n' >> "$V_QUOTE"
-check "openrouter run quoting a gemini header in its body: refused" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_QUOTE")"
+check "openrouter run quoting a gemini header in its body: refused" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_QUOTE")"
 V_NOFIELD="$TMP/v-nofield.md"; printf 'ASK-MODEL: requested=x served=x verified=served effort=unsupported exit=0\nfindings\n' > "$V_NOFIELD"
-check "valid header with no vendor field: refused, never assumed" 1 "$(rcr python3 "$RR" write --snapshot "$VSNAP" --evidence "$V_NOFIELD")"
+check "valid header with no vendor field: refused, never assumed" 1 "$(rcr python3 "$RRW" write --snapshot "$VSNAP" --evidence "$V_NOFIELD")"
 
 echo "[snapshot] a path list passed as one argument is refused"
 check "snapshot refuses a non-existent path" 1 "$(rc python3 "$RR" snapshot -- "$REPO/src/a.ts $REPO/src/b.ts")"
@@ -289,7 +294,7 @@ sub_session() { # <name> -> prints the main transcript path; its subagent dir is
 echo "export const s1 = 1" > "$REPO/src/s1.ts"; echo "export const s2 = 1" > "$REPO/src/s2.ts"; echo "export const s3 = 1" > "$REPO/src/s3.ts"
 TS="$(sub_session p1634a)"; sub_edit_of "$REPO/src/s1.ts" > "$TMP/p1634a/subagents/agent-a1.jsonl"
 check "edit made only by a subagent blocks" 2 "$(rc run_hook "$TS")"
-SNAP="$(python3 "$RR" snapshot -- "$REPO/src/s1.ts")"; sleep 1; evidence "$EV"; tally_for "$SNAP" "$EV"; python3 "$RR" write --snapshot "$SNAP" --evidence "$EV" >/dev/null 2>&1
+SNAP="$(python3 "$RR" snapshot -- "$REPO/src/s1.ts")"; sleep 1; evidence "$EV"; tally_for "$SNAP" "$EV"; python3 "$RRW" write --snapshot "$SNAP" --evidence "$EV" >/dev/null 2>&1
 check "a receipt clears the subagent edit" 0 "$(rc run_hook "$TS")"
 TW="$(sub_session p1634w)"; mkdir -p "$TMP/p1634w/subagents/workflows/wf_1"; sub_edit_of "$REPO/src/s2.ts" Write > "$TMP/p1634w/subagents/workflows/wf_1/agent-b.jsonl"
 check "workflow agent edit in subagents/workflows/<run>/ blocks" 2 "$(rc run_hook "$TW")"
@@ -322,7 +327,7 @@ out="$(inc "$TO" REVIEW_TIME_BUDGET_S=0.0 budget-1)"
 check "budget exhaustion blocks" "exit=2" "$(echo "$out" | tail -1)"
 check "...with the incomplete-coverage message" 1 "$(echo "$out" | grep -c 'coverage was incomplete')"
 T301="$TMP/t301.jsonl"; : > "$T301"; for i in $(seq 1 301); do edit_of "$REPO/src/f$i.ts" >> "$T301"; echo >> "$T301"; done; echo "x" > "$REPO/src/f301.ts"; say 'Done.' >> "$T301"; echo >> "$T301"
-SNAP="$(cd "$REPO"; python3 "$RR" snapshot -- $(for i in $(seq 1 301); do echo "$REPO/src/f$i.ts"; done))"; sleep 1; evidence "$EV"; tally_for "$SNAP" "$EV"; python3 "$RR" write --snapshot "$SNAP" --evidence "$EV" >/dev/null 2>&1
+SNAP="$(cd "$REPO"; python3 "$RR" snapshot -- $(for i in $(seq 1 301); do echo "$REPO/src/f$i.ts"; done))"; sleep 1; evidence "$EV"; tally_for "$SNAP" "$EV"; python3 "$RRW" write --snapshot "$SNAP" --evidence "$EV" >/dev/null 2>&1
 out="$(echo "{\"transcript_path\":\"$T301\",\"stop_hook_active\":false,\"session_id\":\"over300-1\"}" | CLAUDE_CONFIG_DIR="$TMP/cfg" python3 "$STOP_HOOK" 2>&1; echo "exit=$?")"
 check "over 300 paths blocks, even with every file reviewed" "exit=2" "$(echo "$out" | tail -1)"
 check "...with the incomplete-coverage message" 1 "$(echo "$out" | grep -c 'coverage was incomplete')"

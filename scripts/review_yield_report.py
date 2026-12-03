@@ -137,6 +137,44 @@ def answering_model(rec, slot):
     return "unknown"
 
 
+def stop_rule_section(win, common, start, end):
+    """P1766: how jobs ended, the founder's held answers, and every serious claim not counted as one."""
+    def inside(ts):
+        t = parse_ts(ts)
+        return t is not None and (start is None or t >= start) and t <= end
+    def lines(name):
+        try:
+            with open(os.path.join(common, name), errors="replace") as f:
+                for line in f:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(r, dict):
+                        yield r
+        except OSError:
+            return
+    done = [r for r in lines(".review-receipts") if r.get("rule") and inside(r.get("ts"))]
+    held, store = [], os.path.join(common, ".review-snapshots")
+    for n in sorted(os.listdir(store)) if os.path.isdir(store) else []:
+        try:
+            with open(os.path.join(store, n)) as f:
+                b = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(b, dict) and b.get("held_answer") and inside(b.get("ts")):
+            held.append("  held answer %s: %s" % (b["ts"], b["held_answer"]))
+    rounds = {r.get("snapshot"): r for r in win if r.get("rule") and r.get("status") == "reviewed"}
+    soft = ["  %s %s (%s): %s -- %s" % (d.get("state"), d.get("severity"), d.get("file"), d.get("summary"), d.get("why"))
+            for r in rounds.values() for d in r.get("defects") or []
+            if "HIGH" in (d.get("raised_by") or {}).values()
+            and not (d.get("state") == "verified" and d.get("severity") == "HIGH")]
+    return ["", "Stop rule (P1766)",
+            "  rounds %d, finished %d, of those Gemini only %d, held answers %d" % (
+                len(rounds), len(done), sum(not r.get("codex") for r in done), len(held))] + held + [
+            "  serious claims lowered, dropped or unverified: %d" % len(soft)] + soft
+
+
 def analyze(records):
     S = {s: {"runs": 0, "unique": 0, "unique_high": 0, "solo": 0, "ok_rounds": 0,
              "dropped": 0, "verified": 0,
@@ -514,6 +552,7 @@ def main():
             o.append("  %s: %s" % (b, "; ".join(parts)))
     else:
         o.append("  (none)")
+    o += stop_rule_section(win, os.path.dirname(os.path.abspath(tallies)), start, end)
     if a.recheck:
         o += recheck([r for r in win], content_dir, a.seed)
     print("\n".join(o))

@@ -13,6 +13,7 @@ The flow binds the receipt to that exact content:
         --prompt-file <prompt> --reviewer gemini=ok --reviewer glm=ok --reviewer codex='skipped (one file)'
         --reviewer opus='not triggered' [--evidence <ok output>...] [--failed-run <failed output>...]
         (--defects <defects.json> | --no-defects)          # P1734: at triage, BEFORE any fix
+    review_receipt.py resolve --snapshot <path> --id <id> --as fixed|disproved --how <text>   # P1766
     review_receipt.py tally --abandoned <snapshot> --reason <text>   # a snapshot taken by mistake
     review_receipt.py tally --show [--snapshot <path>] [--last N]
 
@@ -31,8 +32,10 @@ never refuses: it waives, then writes `waived` tally records (tally_waived).
   - none of those valid runs comes from gemini or codex (P1630): openrouter and local runs count
     only alongside one. The vendor is the FIRST field of the header line, nothing else;
   - any file changed since the snapshot. A fix applied after a review is unreviewed code:
-    re-snapshot and re-review it (the 2026-10-14 stopping rule caps that at one extra round);
-  - nothing would be recorded.
+    re-snapshot and re-review it;
+  - nothing would be recorded;
+  - the job is not finished (P1766): two clean rounds in a row on every code file, no open serious bug.
+    `tally` and `resolve` print the verdict: FINISH, CONTINUE, HOLD (round 10, founder), INCOMPLETE.
 It records the SNAPSHOT's hashes, never the files' later content. This is accident prevention,
 not a security boundary: an agent determined to forge a receipt can.
 
@@ -50,6 +53,7 @@ import functools
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -263,8 +267,13 @@ def _deleted_tracked(path):
     return _git(repo[0], "cat-file", "-e", "HEAD:" + rel) is not None or bool(_git(repo[0], "ls-files", "--", rel))
 
 
-ROUND_WINDOW_DAYS = 7
-STOP_ROUND = 5
+ROUND_WINDOW_DAYS = 7  # the information line only; it stops nothing since P1766
+RULE = "p1766"
+ROUND_LIMIT = 10  # counted rounds before an unfinished job is held for the founder
+JOB_WINDOW_DAYS = 30
+MIN_TEXT = 20  # shortest accepted why / how / held answer
+RESOLUTIONS_NAME = ".review-resolutions"
+INSTRUCTION_FILES = {"CLAUDE.MD", "AGENTS.MD", "GEMINI.MD", "SKILL.MD"}
 FUTURE_SKEW_SECONDS = 3600  # a snapshot dated further ahead than this is clock skew, not a round
 CLOCK_ENV = "REVIEW_RECEIPT_NOW"  # test-only clock for the 7-day count window; never stored
 
@@ -450,40 +459,50 @@ def _snapshot_locks(groups, chain_session=None):
             finally:
                 f.close()
 
-def _check_round_limit(groups, snap_name, continued_to, chain_session=None):
-    """Count rounds under the caller's snapshot lock and emit stderr notices.
-    Returns True when publication must stop (exit 3), False to proceed."""
+def _round_info(groups, snap_name, chain_session=None):
+    """The 7-day count, for information. Never stops anything and never raises."""
     try:
         n = _count_rounds(groups, snap_name, _now_epoch(), chain_session)
     except Exception as e:
         _warn(f"review round count unavailable ({type(e).__name__}: {e})")
-        return False
+        return
     _warn(f"review round {n} on these files ({ROUND_WINDOW_DAYS} days)")
-    if n >= STOP_ROUND:
-        if continued_to is not None and n < continued_to:
-            _warn(f"STOP held until round {continued_to} (founder continued)")
-        else:
-            _warn(f"STOP: review round {n} on these files — ask the founder before running reviewers")
-            return True
-    return False
+
+
+def _hold_message(groups):
+    """Why this job is held for the founder (P1766), else None. Reading more never finishes a job,
+    so an unreadable store lets the snapshot through; `write` is the one that fails closed."""
+    keys = _code_keys(groups)
+    if not keys:
+        return None
+    try:
+        v = _verdict(_job_rounds(groups), keys)
+    except Exception as e:
+        _warn(f"review job state unavailable ({type(e).__name__}: {e})")
+        return None
+    if v["verdict"] != "HOLD":
+        return None
+    return (f"HOLD: {v['counted']} review rounds and this job is not clean ({v['why']}). Nothing was written. "
+            "Ask the founder one product question: cut that part or delay? Then "
+            "snapshot --after-hold \"<the founder's answer>\" -- FILE... (P1766)")
 
 
 def cmd_snapshot(argv):
-    usage = "usage: review_receipt.py snapshot [--continued-to M] -- FILE..."
+    usage = "usage: review_receipt.py snapshot [--after-hold TEXT] -- FILE..."
     head, files = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
-    continued_to, bare, i = None, [], 0
+    held_answer, bare, i = None, [], 0
     while i < len(head):
         if head[i] == "--continued-to":
-            if continued_to is not None:  # a second value would silently replace the first
-                _warn(usage + " (--continued-to given twice)")
+            _warn(usage + " (--continued-to is gone: the round count no longer asks. A held job takes "
+                  "--after-hold \"<the founder's answer>\")")
+            return 2
+        if head[i] == "--after-hold":
+            if held_answer is not None:  # a second value would silently replace the first
+                _warn(usage + " (--after-hold given twice)")
                 return 2
-            try:
-                continued_to = int(head[i + 1])
-            except (IndexError, ValueError):
-                _warn(usage)
-                return 2
-            if continued_to <= STOP_ROUND:  # such an M can never hold a stop
-                _warn(usage + f" (M must be greater than {STOP_ROUND})")
+            held_answer = (head[i + 1] if i + 1 < len(head) else "").strip()
+            if len(held_answer) < MIN_TEXT:
+                _warn(usage + f" (--after-hold needs the founder's answer, {MIN_TEXT}+ characters)")
                 return 2
             i += 2
         else:
@@ -494,7 +513,7 @@ def cmd_snapshot(argv):
             _warn(usage)
             return 2
         files = bare
-    elif bare:  # anything before -- other than --continued-to M is a mistake
+    elif bare:  # anything before -- other than --after-hold TEXT is a mistake
         _warn(usage)
         return 2
     if not files:
@@ -523,12 +542,22 @@ def cmd_snapshot(argv):
             "groups": {rf: {rel: list(v) for rel, v in m.items()} for rf, m in groups.items()}}
     if session is None and chain_session is not None:
         body["chain_session"] = chain_session
-    blob = json.dumps(body, sort_keys=True)
-    snap_name = hashlib.sha256(blob.encode()).hexdigest()[:16] + ".json"
-    path = os.path.join(snap_dir, snap_name)
+    if _code_keys(groups):
+        body["rule"] = RULE
+        body["tns"] = time.time_ns()  # orders a job's rounds; `ts` only has whole seconds
     with _snapshot_locks(groups, chain_session):
-        if _check_round_limit(groups, snap_name, continued_to, chain_session):
+        hold = _hold_message(groups)
+        if hold and held_answer is None:
+            _warn(hold)
             return 3
+        if hold:
+            body["held_answer"] = held_answer[:500]
+        elif held_answer is not None:
+            _warn("review_receipt: this job is not held; --after-hold ignored")
+        blob = json.dumps(body, sort_keys=True)
+        snap_name = hashlib.sha256(blob.encode()).hexdigest()[:16] + ".json"
+        path = os.path.join(snap_dir, snap_name)
+        _round_info(groups, snap_name, chain_session)
         if not session:
             _warn(f"review_receipt: WARNING — {SESSION_ENV} is unset, so this snapshot records no session "
                   "and the tally can never be enforced for it (P1734).")
@@ -561,6 +590,235 @@ def cmd_snapshot(argv):
                     pass
                 raise
     print(path)
+    return 0
+
+
+# ---- P1766: a job's rounds and when they are enough ------------------------------------------
+
+def _is_prose(rel):
+    """Documents. Files that tell agents how to behave are not prose, whatever their extension."""
+    parts = posixpath.normpath(_norm_rel(rel)).split("/")
+    return (parts[-1].lower().endswith(".md") and not any(p.startswith(".") for p in parts)
+            and parts[-1].upper() not in INSTRUCTION_FILES)
+
+
+def _code_keys(groups):
+    return {k for m in (groups or {}).values() for k in m if not _is_prose(k.split("::", 1)[-1])}
+
+
+def _defect_rel(file_, tops):
+    """A defect's file as a repo-relative path, so `./a/../b.sh` and an absolute path mean the file."""
+    rel = posixpath.normpath(_norm_rel(file_))
+    for top in tops:
+        if rel.startswith(top + "/"):
+            return rel[len(top) + 1:]
+    return rel
+
+
+def _defect_id(d):
+    return hashlib.sha256(f"{d.get('summary')}|{d.get('file')}|{d.get('line')}".encode()).hexdigest()[:8]
+
+
+def _rated_high(d):
+    return "HIGH" in (d.get("raised_by") or {}).values()
+
+
+def _counts(d, body):
+    """A serious finding that counts: HIGH after triage, and verified, or unverified on a Tier 3 file.
+    One in a document the reviewers were given never counts."""
+    if d.get("severity") != "HIGH" or d.get("state") not in ("verified", "unverified"):
+        return False
+    rel = _defect_rel(d.get("file") or "", _snap_tops(body))
+    held = {k.split("::", 1)[-1] for k in _snap_keys(body)}
+    if _is_prose(rel) and rel in held:
+        return False
+    return d["state"] == "verified" or _is_tier3_path(rel)
+
+
+def _resolutions(common):
+    """(snapshot, defect id) -> "fixed" | "disproved". A line that cannot be read resolves nothing."""
+    out = {}
+    try:
+        with open(os.path.join(common, RESOLUTIONS_NAME)) as f:
+            fcntl.flock(f, fcntl.LOCK_SH)
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    if r.get("as") in ("fixed", "disproved"):
+                        out[(r["snapshot"], r["id"])] = r["as"]
+                except Exception:
+                    continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def _receipted(receipts_file):
+    """The snapshots a receipt was written from."""
+    out = set()
+    try:
+        with open(receipts_file) as f:
+            for line in f:
+                try:
+                    out.add(json.loads(line).get("snapshot"))
+                except Exception:
+                    continue
+    except FileNotFoundError:
+        pass
+    return out - {None}
+
+
+def _job_rounds(groups):
+    """The reviewed /finish rounds of the job these files belong to, oldest first (P1766): tallies of
+    rule-marked snapshots from the last 30 days that share a non-prose file, newer than the last
+    receipt or founder waiver among them. Any session, any branch; a key holds its worktree."""
+    keys = _code_keys(groups)
+    cutoff = _now_epoch() - JOB_WINDOW_DAYS * 86400
+    rounds, done_tns, held_tns = [], 0, 0
+    for rf in groups:
+        common = os.path.dirname(rf)
+        store = os.path.join(common, SNAPSHOT_DIR)
+        if not os.path.isdir(store):
+            continue
+        tallies, resolved = _tallies(common), _resolutions(common)
+        receipted, waivers = _receipted(rf), []
+        try:
+            with open(rf) as f:
+                for line in f:
+                    try:
+                        r = json.loads(line)
+                    except Exception:
+                        continue
+                    if r.get("waived"):
+                        waivers.append((r.get("ts") or "", set(r.get("files") or {})))
+        except FileNotFoundError:
+            pass
+        for name in os.listdir(store):
+            p = os.path.join(store, name)
+            try:
+                if not name.endswith(".json") or os.path.getmtime(p) < cutoff - 86400:
+                    continue
+                body = _load_snapshot(p)
+                if body.get("rule") != RULE or calendar.timegm(time.strptime(body["ts"], "%Y-%m-%dT%H:%M:%SZ")) < cutoff:
+                    continue
+                mine = _code_keys(body.get("groups"))
+                if not mine & keys:
+                    continue
+                tns = int(body["tns"])
+            except Exception:
+                continue  # unreadable: no round, so never a clean one
+            # A founder waiver covers the files it names: all of them ends the job, some accept only theirs.
+            accepted = set().union(*[f for ts, f in waivers if ts >= body["ts"]])
+            if name in receipted or mine <= accepted:
+                done_tns = max(done_tns, tns)
+            if body.get("held_answer"):
+                held_tns = max(held_tns, tns)
+            rec = tallies.get(name)
+            if not rec or rec.get("status") != "reviewed" or rec.get("kind") != "finish":
+                continue
+            highs = []
+            for d in rec.get("defects") or []:
+                if _counts(d, body):
+                    did = _defect_id(d)
+                    rel = _defect_rel(d["file"], _snap_tops(body))
+                    highs.append({"id": did, "rel": rel, "summary": d.get("summary") or "",
+                                  "inside": rel in {k.split("::", 1)[-1] for k in _snap_keys(body)},
+                                  "as": resolved.get((name, did))
+                                  or ("waived" if any(t + "::" + rel in accepted for t in _snap_tops(body)) else None)})
+            live = [h for h in highs if h["as"] != "disproved"]
+            ran = any((rec.get("reviewers") or {}).get(v) == "ok" for v in FLOOR_VENDORS)
+            rounds.append({"name": name, "tns": tns, "keys": mine, "highs": highs, "live": live,
+                           "open": [h for h in live if h["as"] is None],
+                           "clean": ran and not live, "incomplete": not ran and not live,
+                           "codex": (rec.get("reviewers") or {}).get("codex") == "ok"})
+    rounds = [r for r in {r["name"]: r for r in rounds}.values() if r["tns"] > done_tns]
+    rounds.sort(key=lambda r: r["tns"])
+    for r in rounds:
+        r["budget"] = r["tns"] >= held_tns
+    return rounds
+
+
+def _verdict(rounds, keys):
+    """FINISH | CONTINUE | HOLD | INCOMPLETE for a snapshot holding the non-prose `keys`."""
+    rels = {k.split("::", 1)[-1] for k in keys}
+    counted = [r for r in rounds if not r["incomplete"]]
+    # A bug on a file left out of these keys has no receipt either, so the Stop hook still holds it.
+    opened = [h for r in rounds for h in r["open"] if h["rel"] in rels or not h["inside"]]
+    n = sum(r["budget"] for r in counted)
+    out = {"verdict": "CONTINUE", "counted": n, "open": opened, "why": ""}
+    missing = sorted(k.split("::", 1)[-1] for k in keys - counted[-2]["keys"]) if len(counted) > 1 else []
+    if opened:
+        out["why"] = "open serious bug " + ", ".join(f"{h['id']} ({h['rel']})" for h in opened)
+    elif len(counted) < 2 or not (counted[-1]["clean"] and counted[-2]["clean"]):
+        out["why"] = "needs two clean rounds in a row"
+    elif missing:
+        out["why"] = "needs two clean rounds in a row on every file; the earlier one did not hold " + ", ".join(missing)
+    elif rounds[-1]["incomplete"]:
+        out["why"] = "neither Gemini nor Codex ran in the last round"
+    else:
+        out["verdict"] = "FINISH"
+        return out
+    if n >= ROUND_LIMIT and (opened or not counted[-1]["clean"]):
+        out["verdict"] = "HOLD"
+    elif rounds and rounds[-1]["incomplete"]:
+        out["verdict"] = "INCOMPLETE"
+    return out
+
+
+def _print_job(body):
+    """After a tally or resolve: open bugs, the same-file notice and the verdict."""
+    keys = _code_keys(body.get("groups"))
+    if body.get("rule") != RULE or not keys:
+        return
+    try:
+        rounds = _job_rounds(body["groups"])
+        v = _verdict(rounds, keys)
+    except Exception as e:
+        _warn(f"review job state unavailable ({type(e).__name__}: {e})")
+        return
+    last = [r for r in rounds if not r["incomplete"]][-3:]
+    for f in sorted(set.intersection(*[{h["rel"] for h in r["live"]} for r in last])) if len(last) == 3 else []:
+        print(f"NOTICE: {f} had a serious bug three rounds in a row. Remove before redesign: did the founder ask "
+              "for this part, does something else already cover it, would a person hit it?")
+    print("VERDICT: " + v["verdict"] + (f" ({v['why']})" if v["why"] else "")
+          + f" [{v['counted']} of {ROUND_LIMIT} rounds]")
+
+
+def cmd_resolve(argv):
+    usage = ("usage: review_receipt.py resolve --snapshot PATH --id ID --as fixed|disproved --how TEXT "
+             f"({MIN_TEXT}+ characters)")
+    opts, i = {}, 0
+    while i < len(argv):
+        if argv[i] not in ("--snapshot", "--id", "--as", "--how") or argv[i] in opts or i + 1 >= len(argv):
+            _warn(usage)
+            return 2
+        opts[argv[i]] = argv[i + 1].strip()
+        i += 2
+    if len(opts) != 4 or opts["--as"] not in ("fixed", "disproved") or len(opts["--how"]) < MIN_TEXT:
+        _warn(usage)
+        return 2
+    snap = opts["--snapshot"]
+    try:
+        body = _load_snapshot(snap)
+    except Exception:
+        print(f"review_receipt: REFUSED (resolve) — cannot read snapshot {snap}", file=sys.stderr)
+        return 1
+    _c, misplaced = snapshot_store_check(snap, body)
+    common, base = _snapshot_common(snap), os.path.basename(snap)
+    rec = None if misplaced else _tallies(common).get(base)
+    if not rec or rec.get("status") != "reviewed":
+        print("review_receipt: REFUSED (resolve) — " + (misplaced or f"{base} has no reviewed tally"), file=sys.stderr)
+        return 1
+    ids = {_defect_id(d) for d in rec.get("defects") or [] if _counts(d, body)}
+    if opts["--id"] not in ids:
+        print(f"review_receipt: REFUSED (resolve) — {opts['--id']} is not a counted serious bug of {base} "
+              f"(its ids: {', '.join(sorted(ids)) or 'none'})", file=sys.stderr)
+        return 1
+    _append_line(os.path.join(common, RESOLUTIONS_NAME), json.dumps(
+        {"ts": _now(), "session": _session(), "snapshot": base, "id": opts["--id"], "as": opts["--as"],
+         "how": opts["--how"][:500]}, separators=(",", ":")))
+    print(f"review_receipt: {opts['--id']} recorded as {opts['--as']}")
+    _print_job(body)
     return 0
 
 
@@ -1118,6 +1376,30 @@ def cmd_write(argv):
     if why:
         print("review_receipt: REFUSED — " + why, file=sys.stderr)
         return 1
+    extra = {}
+    if body.get("rule") == RULE:
+        # P1766, checked last. Unlike `snapshot`, this fails closed: no readable state, no receipt.
+        rec = _tallies(common).get(os.path.basename(snap)) or {}
+        try:
+            rounds = _job_rounds(body["groups"])
+            v = _verdict(rounds, _code_keys(body["groups"]))
+        except Exception as e:
+            print(f"review_receipt: REFUSED — review job state unreadable ({type(e).__name__}: {e})", file=sys.stderr)
+            return 1
+        if rec.get("kind") != "finish":
+            why = "its tally is not a reviewed finish round"
+        elif any(r["tns"] > body["tns"] for r in rounds):
+            why = "this job has a newer round; pass that one"
+        elif not any(r["name"] == os.path.basename(snap) for r in rounds):
+            # Same snapshot, same bytes, receipt already written: writing it again changes nothing.
+            why = (None if any(os.path.basename(snap) in _receipted(rf) for rf in body["groups"])
+                   else "the founder waived this round, or it is too old; take a new snapshot")
+        else:
+            why = None if v["verdict"] == "FINISH" else f"{v['verdict']}: {v['why']}"
+        if why:
+            print("review_receipt: REFUSED — " + why + " (P1766)", file=sys.stderr)
+            return 1
+        extra = {"rule": RULE, "codex": any(r["codex"] for r in [r for r in rounds if not r["incomplete"]][-2:]) or "codex" in vendors}
     ev_hashes = []
     for e in good:
         with open(e, "rb") as f:
@@ -1125,7 +1407,7 @@ def cmd_write(argv):
     for rf, m in body["groups"].items():
         _append(rf, {"ts": _now(), "files": {rel: v[1] for rel, v in m.items()},
                      "snapshot": os.path.basename(snap), "evidence": ev_hashes,
-                     "vendors": sorted(vendors)})
+                     "vendors": sorted(vendors), **extra})
     print(f"review_receipt: recorded {total} file(s); evidence: {len(good)} of {len(evidence)} valid")
     return 0
 
@@ -1479,7 +1761,7 @@ def _store_content(common, body, defects):
         d["content"] = h
 
 
-def _load_defects(path, reviewers):
+def _load_defects(path, reviewers, need_why=False):
     try:
         with open(path) as f:
             raw = json.load(f)
@@ -1521,8 +1803,15 @@ def _load_defects(path, reviewers):
         key = (summary.strip()[:300], file_.strip(), line)
         if any((o["summary"], o["file"], o["line"]) == key for o in out):
             raise ValueError(f"{where}: the same summary, file and line as an earlier defect; merge them")
+        why = d.get("why")
+        why = why.strip()[:1000] if isinstance(why, str) else ""
+        if need_why and top == "HIGH" and len(why) < MIN_TEXT:
+            raise ValueError(f"{where}: a reviewer rated it HIGH, so it needs \"why\" ({MIN_TEXT}+ characters): how you "
+                             "reproduced it and how a person hits it, what you tried, or the disproof (P1766)")
         out.append({"summary": summary.strip()[:300], "file": file_.strip(), "line": line, "state": state,
                     "severity": sev, "raised_by": dict(raised)})
+        if why:
+            out[-1]["why"] = why
     return out
 
 
@@ -1710,7 +1999,7 @@ def cmd_tally(argv):
         round_kind = "freshness"
 
     try:
-        defects = _load_defects(opts["--defects"], reviewers) if opts.get("--defects") else []
+        defects = _load_defects(opts["--defects"], reviewers, kind == "finish" and body.get("rule") == RULE) if opts.get("--defects") else []
     except ValueError as e:
         return _refuse(str(e))
     _store_content(common, body, defects)
@@ -1728,6 +2017,8 @@ def cmd_tally(argv):
            "status": "reviewed", "reason": None, "reviewers": reviewers, "attempts": attempts, "defects": defects}
     if explicit_tier is not None:
         rec["tier"] = explicit_tier
+    if body.get("rule"):
+        rec["rule"] = body["rule"]
     why = _append_tally(common, rec, builder_explicit=(explicit_builder is not None),
                         tier_explicit=(explicit_tier is not None))
     if why:
@@ -1736,6 +2027,11 @@ def cmd_tally(argv):
     print(f"review_receipt: tally recorded for {rec['snapshot']} ({kind} {round_kind}, "
           f"{len(rec.get('attempts') or [])} attempt(s), {len(rec.get('defects') or [])} defect(s))")
     print(_reviewers_line(rec))
+    if kind == "finish" and body.get("rule") == RULE:
+        for d in rec.get("defects") or []:
+            if _counts(d, body):
+                print(f"HIGH {_defect_id(d)} {d['file']}: {d['summary']}")
+        _print_job(body)
     return 0
 
 
@@ -2215,6 +2511,12 @@ def cmd_plan(argv):
     builder = builder_override if builder_override is not None else detect_builder()
     glm_state = glm_override if glm_override is not None else _resolve_glm_state(kind, file_records)
     run_list, non_run = _compute_roster(kind, tier, round_kind, builder, glm_state, high_finders)
+    if (kind == "finish" and prior and tier >= 2 and "codex" not in run_list
+            and (prior.get("reviewers") or {}).get("codex") != "ok"
+            and not (builder == "codex" or builder.startswith("codex-") or builder == "dsh-codex")):
+        # P1766: two clean rounds should not be Gemini alone twice.
+        run_list = [s for s in SLOTS if s in run_list or s == "codex"]
+        non_run.pop("codex", None)
     result = {
         "kind": kind,
         "tier": "skip" if tier == 0 else tier,
@@ -2245,7 +2547,7 @@ def cmd_plan(argv):
 
 def main(argv):
     cmds = {"snapshot": cmd_snapshot, "write": cmd_write, "check": cmd_check, "waive": cmd_waive,
-            "tally": cmd_tally, "plan": cmd_plan}
+            "tally": cmd_tally, "plan": cmd_plan, "resolve": cmd_resolve}
     if not argv or argv[0] not in cmds:
         print(__doc__, file=sys.stderr)
         return 2

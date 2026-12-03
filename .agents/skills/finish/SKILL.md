@@ -63,9 +63,9 @@ inspect the record for the exact snapshot with
 require `status: reviewed` and confirm the evidence is recorded in that tally.
 An empty or missing record blocks closeout even if the command exits zero.
 Write the receipt successfully before appending a normal stamp, including
-when `dev` runs Step 9.5a. For a Round STOP waiver, follow Step 4b's
+when `dev` runs Step 9.5a. On a HOLD, follow Step 4b's
 exit-3 procedure and require the founder's explicit decision. Preserve founder approval
-for fixes or waivers. Apply approved fixes with `apply_patch` and run
+for waivers and for the questions Step 5 names. Apply approved fixes with `apply_patch` and run
 command checks through `.codex/hooks/run-verified.sh`. Ask in chat and wait if no
 question tool is available. The repo's Codex lifecycle Stop hook checks
 verification after a tracked edit. It does not enforce Claude's review
@@ -208,7 +208,7 @@ low. Under-reviewing costs the founder's attention later, and that costs more th
 for Opus, an `Agent` (or `claude -p --model opus` in non-Claude harnesses).
 
 **0. Plan, capture tree state, and snapshot first.**
-1. Capture `REVIEWED_SHA` and `REVIEWED_CLEAN` **independently** (never gated on `snapshot &&`, so they remain available on a Round STOP waiver):
+1. Capture `REVIEWED_SHA` and `REVIEWED_CLEAN` **independently** (never gated on `snapshot &&`, so they remain available for a founder waiver):
    ```bash
    echo "REVIEWED_SHA=$(git rev-parse HEAD) REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)"
    ```
@@ -221,41 +221,33 @@ for Opus, an `Agent` (or `claude -p --model opus` in non-Claude harnesses).
    Pass `--builder` from build-session provenance when known; omit to auto-detect (`CODEX_*` → `DSH_*` → `CLAUDE_CODE_SESSION_ID` → `unknown`).
 3. Take the snapshot:
    ```bash
-   python3 scripts/review_receipt.py snapshot [--continued-to M] -- <CHANGED_FILES>
+   python3 scripts/review_receipt.py snapshot [--after-hold "<founder's answer>"] -- <CHANGED_FILES>
    ```
    **Hard prerequisite:** `snapshot` MUST exit `0` and print a non-empty path before launching any reviewer. The receipt records exactly what the reviewers saw, and nothing written later.
 
-**Round STOP (P1743, P1753).** `snapshot` prints `review round N on these files (7 days)` to stderr. From **round 5** on (unless covered by `--continued-to M`), `snapshot` writes **nothing** (no `snap_dir`, no snapshot file, no session-index entry), prints nothing to stdout, emits `STOP: review round N on these files — ask the founder before running reviewers` to stderr, and **exits `3`**. On exit `3` (or any `STOP:` line; `STOP held until ...` is not a stop):
-1. Launch none of this step's reviewers (Gemini, GLM, Codex, Opus). Do **not** run `tally --abandoned` for the refused round — exit `3` wrote no snapshot to abandon.
-2. Ask the founder, giving the round count and the open findings, with three choices, before any findings
-   question. Open findings are this conversation's verified ones not yet fixed; for rounds from an earlier
-   session, `python3 scripts/review_receipt.py tally --show --last 10` lists recent tallies with their triage
-   states but no fixed/unfixed state and rounds from other work mixed in, so name those as "recorded, status
-   unknown".
-   Only the founder's answer in this session picks one; never choose it yourself. Until the answer, the calling skill
-   pauses: no fix, stamp, receipt or status change runs, and a Stop-hook block is answered by saying the founder's
-   answer is pending, not by another snapshot.
-   - **continue:** take a new snapshot with `snapshot --continued-to M -- <files>`, where M is **the smallest multiple
-     of 5 that is at least N + 5** (`N=5 → 10`, `N=9 → 15`, `N=10 → 15`, `N=12 → 20`); stderr then says
-     `STOP held until round M (founder continued)`. Pass the same `--continued-to M` on **every** later snapshot of
-     this loop, or the next one stops again. A freshness tally's `--after` names the last snapshot that was
-     reviewed, never an abandoned one; with no reviewed round yet, leave `--after` out.
-     M lives only in this conversation: after a new session, or a compaction that lost it, the next STOP asks again;
-   - **ship as is** with known limitations: the edits since the last reviewed round stay unreviewed, and no further
-     fix, findings question, re-review or `write` runs. Instead:
-     - check for and resolve any *earlier* interrupted untallied snapshot (if `waive` reports one), then record the
-       founder's word for every file this review covers (all the files of this work, not only the fix round's):
-       `python3 scripts/review_receipt.py waive --reason "founder: ship as is at review round N" -- <files>`.
-       The waiver stands in for the Step 6b receipt;
-     - write the `.finish-reviewed` stamp (Step 6, `/dev` 9.5a, `/fix` 1a) with the independently captured
-       `REVIEWED_SHA`, `clean` false, and `"waived":"founder at round N"` as its last field, so it never reads as a
-       full review;
-     - for a spec review there is no waiver: the spec keeps whatever stamp it has, and this answer is the founder
-       instruction that lets `/dev` and `/fix` skip their step 0.5 spec re-review in this session;
-   - **stop** the work: no stamp, receipt or status change; name it in the Handoff line.
+**When a job is finished (P1766).** The tool decides from the recorded rounds, not the founder. `tally` and `resolve`
+print a `VERDICT:` line; do what it says. A job's rounds are the reviewed `/finish` rounds since the last receipt that
+share a code file in this worktree, whatever the session or branch. `review round N on these files (7 days)` is
+information only.
 
-An unattended batch stops this item and moves to the next one. Criteria subagents are not counted. A
-`review round count unavailable (...)` line means counting failed: go on, and report the line.
+| Verdict | Do |
+|---|---|
+| `CONTINUE` | Fix or resolve what it names, then one more round (Freshness, below). A clean round still needs a second clean one. |
+| `FINISH` | Two clean rounds in a row and no serious bug open. Write down the small findings of this round, do not fix them, and go to Step 6b. |
+| `INCOMPLETE` | Neither Gemini nor Codex ran. Follow Failures below; it counts neither way. |
+| `HOLD` | Round 10 and not clean. The next `snapshot` exits `3` and writes nothing. Launch no reviewer and do **not** run `tally --abandoned`. Ask the founder one product question: **cut that part, or delay?** Say which part and which bug. On their answer, act on it and pass `--after-hold "<their answer>"` once, on the next snapshot: ten more rounds. Never invent an answer. An unattended batch leaves the item and takes the next one. If the founder says to ship as it is, that is a waiver: tally any open round, run `review_receipt.py waive --reason "founder: ..." -- <files>`, write the stamp with `clean` false and `"waived":"founder"` as its last field, and skip Step 6b. |
+
+- **Clean** = Gemini or Codex ran, and no serious bug counts. A serious bug (HIGH) counts when you reproduced it, or
+  unverified on a Tier 3 file. A HIGH in a document (a `.md` outside dot-directories, except `CLAUDE.md`, `AGENTS.md`,
+  `GEMINI.md`, `SKILL.md`) that was in the snapshot never counts.
+- **Close a serious bug** with `python3 scripts/review_receipt.py resolve --snapshot <its round> --id <id from tally>
+  --as fixed|disproved --how "<20+ characters>"`. `fixed` after the fix is made; `disproved` when the claim was wrong,
+  which also makes that round clean. An open one blocks `write`.
+- **The same file had a serious bug three rounds in a row** (`NOTICE:`): **remove before redesign.** Did the founder ask
+  for this part? Does something else already protect against it? Would a person hit it in normal use? If it is an
+  extra that is already covered, remove it and tell the founder in one line. If it was asked for, build it a simpler
+  way. Ask first only when users would notice (P1758: ten rounds on an extra the server already covered).
+- **Documents get one review.** Put changed prose in the first snapshot only; leave it out of later ones.
 
 **Roster summary (owned by `scripts/review_receipt.py plan` — always run `plan`, never hand-compute):**
 
@@ -296,7 +288,9 @@ reproduce. Check each finding with what the claim calls for: a reproduction, a f
 concrete counterexample in the source or schema (epistemic gate 9). A finding that fails the check is
 dropped and counted. One that matters but cannot be checked locally, such as a production-only race,
 reaches Step 5 labelled `unverified`, never silently dropped. A subagent may do a check, but none is
-required. In Step 5 an `unverified` finding is flagged for the founder's decision and is never part of `all HIGH`.
+required. **Check every claim a reviewer rated HIGH; `unverified` is for what you tried and could not settle**, never for
+what you did not try. Realism: if nobody can hit it in normal use, record it lower and say so in `why`; security and
+lost data are never lowered for being rare.
 
 **No single reviewer's "no defects" is clearance, from any reviewer.** A receipt records that an
 independent review of this content ran, not that the code is clean.
@@ -323,6 +317,8 @@ independent review of this content ran, not that the code is clean.
     a credential-scan exit 2 all mean it did not run: no re-run, report it missing. It never blocks and never
     counts as clean. Never edit the payload to get past the scan.
   - Otherwise report it as missing. Never count it as clean.
+  - A reviewer that still fails after its one re-run is recorded as failed and the work continues. How to record it is
+    never a question for the founder: findings read from a failed run are listed and fixed, and the tally says `failed`.
 - **Count:** state `<received> of <spawned>`, naming any reviewer that is missing. Opus counts here but is not receipt
   evidence, because the receipt needs a Gemini or Codex `ask-model` output (GLM alone is refused). A receipt written
   with a reviewer missing must say so in the report.
@@ -343,12 +339,15 @@ independent review of this content ran, not that the code is clean.
     named; its size is recorded as unknown.
   - `defects.json` is one array, one entry per **distinct** defect after merging duplicates across
     reviewers: `{"summary": "...", "file": "src/x.ts", "line": 12, "state": "verified|unverified|dropped",
-    "raised_by": {"gemini": "HIGH", "glm": "LOW"}}`. `raised_by` names every reviewer that raised it, with the
+    "raised_by": {"gemini": "HIGH", "glm": "LOW"}, "why": "..."}`. `why` (20+ characters) is required whenever any
+    reviewer gave HIGH, in every state: verified, how you reproduced it, how a person hits it and what they lose;
+    unverified, what you tried; dropped or lowered, the disproof or why nobody hits it (P1766). Use the repo path
+    of the file in `file`. `raised_by` names every reviewer that raised it, with the
     severity that reviewer gave, and `"criteria": "<severity>"` when a criteria subagent from Step 4 raised it
     too, since uniqueness counts every reviewer in the round. The defect's severity is the highest one triage
     upheld: it defaults to the highest given, so when triage rejects that rating add `"severity": "<the upheld
     one>"`. Leave out of the defects file any defect already recorded in the `--after` round; the tally does not
-    deduplicate across rounds.
+    deduplicate across rounds. A serious bug left out this way stays open until `resolve`.
   - The tally keeps a copy of each defect file as the reviewers saw it, for the monthly re-check.
   - A freshness round passes `--after <the previous snapshot>`, which needs a reviewed tally.
   - A round is recorded once. A snapshot taken by mistake, before any reviewer ran, is closed with
@@ -373,12 +372,10 @@ independent review of this content ran, not that the code is clean.
   `GLM failed (exit 3)`, a missing one `Codex missing (out of quota)`, a skip `GLM skipped (embargo)`. Whoever ran
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
 - **Freshness (P1753 freshness-round diet):** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
-  - Re-plan with `review_receipt.py plan --kind finish --round freshness --after <previous snapshot> --high-finders <comma-list of external HIGH finders> -- <changed files>` (pass `non_run_outcomes` from `plan` straight into `tally`), re-snapshot (following Round STOP on exit `3`), re-review, and tally with `--after` the previous reviewed snapshot.
-  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). Fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
-  - Stopping rule (decisions.md 2026-10-14 [process], "Overnight autonomous batch — when to stop review rounds"):
-    fix every finding a reviewer reproduces on a shape this repo actually produces, or one that falsely blocks
-    a legitimate workflow. Record exotic shapes as "Known limitations" in the spec. "Zero findings" is not
-    the bar for parser-shaped gates; "no realistic open finding" is.
+  - Re-plan with `review_receipt.py plan --kind finish --round freshness --after <previous snapshot> --high-finders <comma-list of external HIGH finders> -- <changed files>` (pass `non_run_outcomes` from `plan` straight into `tally`), re-snapshot (on exit `3`, the HOLD row above), re-review, and tally with `--after` the previous reviewed snapshot.
+  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). `plan` also adds Codex on Tier 2 and 3 when the previous round had none, so two clean rounds are not one reviewer twice. Otherwise fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
+  - When to stop is the verdict table above (P1766). Record an exotic shape this repo never produces as a "Known
+    limitation" in the spec, with its `why`; do not fix it.
 
 ### Delegated reviews
 
@@ -396,32 +393,26 @@ After all subagents complete:
    - Why it matters (what would happen without the fix)
    - What the fix would do
 
-2. **Ask for decision:**
-   "Fix issues before closing? (all HIGH / select / skip)"
-   - `all HIGH` — apply fixes for every HIGH issue; leave MEDIUM for user review.
-   - `select` — user picks which issues to fix by number.
-   - `skip` — no fixes applied; findings recorded in stamp with `issues_fixed: 0`.
+2. **Fix without asking.** Fix every verified HIGH, and the MEDIUMs worth fixing while the job is not finished (a fix
+   means one more round). Write the rest down with one line on why. Commit fixes as usual.
 
-3. **Apply only what user approved.** Never auto-apply without explicit consent — this is the user's decision point.
-
-4. **Flag ambiguous issues separately.** If a fix could change behavior beyond the stated issue (e.g., tightens a validator in a way that might reject prior-valid input), present it as "Flagged — needs your decision because [reason]" and do NOT include it in `all HIGH` bulk-apply.
+3. **Ask the founder only when** a fix would change behaviour they agreed to, a removal would be noticed by users, or the
+   verdict is HOLD. Present it as "Needs your decision because [reason]" with a recommendation. Continue with the rest.
 
 **Example output:**
 ```
-/finish — 4 issues found.
+/finish: 4 issues found.
 
-HIGH:
-1. Stale `/review-all` ref in dev.md:459 — would route to archived skill. Fix: update to `/finish`.
-2. Missing null check in story-card.tsx:67 — would crash on deleted points. Fix: add optional chaining.
+Fixed:
+1. Stale `/review-all` ref in dev.md:459, would route to an archived skill.
+2. Missing null check in story-card.tsx:67, would crash on deleted points.
 
-MEDIUM:
-3. Third-party names in p581:72 — PII risk in public repo. Fix: anonymize.
-4. Unreleased pricing in p599:33 — competitive exposure. Fix: replace with [FOUNDER DECISION].
+Written down:
+3. Long label wraps at 320px in the admin table. Admin only, readable.
 
-Fix issues before closing? (all HIGH / select / skip)
+Needs your decision:
+4. The stricter check would reject drafts that were valid before. I recommend keeping the old one.
 ```
-
-After user decision, apply approved fixes and proceed to Step 6.
 
 ### Manifest drift check (supabase changes detected)
 
@@ -443,11 +434,6 @@ fi
 ---
 
 ## Step 6: Write Artifact
-
-**After a Round STOP answer (P1743):** on "ship as is", write the stamp the Round STOP paragraph gives (the STOP
-snapshot's REVIEWED_SHA, `clean` false, `waived` as the last field) and skip Step 6b, since the waiver stands in for
-it, and write no other stamp in this step (for a spec review, write no stamp at all: the spec keeps its last one); on "stop", skip this step and Step 6b and
-end the work. "continue" changes nothing here.
 
 **Subagent mode — skip this step and Step 6b.** When `/finish` is dispatched as a subagent by `/dev` (step 9.5) or `/fix` (QA gate step 1), the caller writes the stamp and the receipt itself in step 9.5a / 1a. Subagents cannot reliably run this step — only standalone `/finish` invocations reach Step 6.
 
@@ -486,6 +472,8 @@ That field does not say who was attempted, skipped or failed, and never names Op
 - a file changed after the snapshot
 - (P1734) a snapshot this session took of these files has no tally, the snapshot's tally is `abandoned`, or a
   valid evidence file was not recorded in its tally. Run the `tally` from Step 4b; no reviewer re-runs.
+- (P1766) the job is not finished: fewer than two clean rounds in a row on every code file, a serious bug is open, a
+  newer round exists, or the round was tallied as `spec`. The refusal names which.
 
 Fix the review, never the evidence. If the founder says to skip review, `review_receipt.py waive` also refuses
 until the session's round is tallied (failed and missing outcomes are valid). The Stop hook's own waiver never
@@ -504,7 +492,7 @@ Never absorb one silently. This is decisions.md 2026-10-05 [process], a proposed
 ## Notes
 
 - **Parallel = fast.** All subagent reviews run simultaneously.
-- **User-approved fixes.** `/finish` presents findings and asks before applying. This matches how `/dev` and `/fix` use it (they inherit the same approval gate).
+- **Fixes need no approval (P1766).** `/finish` fixes verified findings and asks the founder only what Step 5 names. `/dev` and `/fix` do the same.
 - **Partial results OK.** If one subagent times out, fix what was found and note what was skipped.
 - **Re-run is cheap.** `/finish` with no arguments skips already-reviewed types (checks `.finish-reviewed`). File-argument mode never skips.
 

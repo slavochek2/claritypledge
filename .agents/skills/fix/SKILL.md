@@ -296,7 +296,7 @@ If a P-number spec was provided (file path or short form like `p99`):
 
 Skip silently if no feature file exists (inline description mode, e.g. `/fix "Login button broken"`).
 
-**Spec review check (P1634):** run `python3 scripts/spec_review_stamp.py check <spec file path>`. On `current`, go on. On exit 2, tell the founder. On `missing` or `changed`, run `/create-spec`'s "Spec Review" section once on this spec (its roster, including its low-blast-radius skip), then continue. Skip that re-review when the founder answered "ship as is" to a Round STOP on this spec's review in this session (P1743). Never wait for a reviewer's quota.
+**Spec review check (P1634):** run `python3 scripts/spec_review_stamp.py check <spec file path>`. On `current`, go on. On exit 2, tell the founder. On `missing` or `changed`, run `/create-spec`'s "Spec Review" section once on this spec (its roster, including its low-blast-radius skip), then continue. Never wait for a reviewer's quota.
 
 ---
 
@@ -629,12 +629,12 @@ Before updating frontmatter:
 
 After both gate checks pass:
 
-1. **Review** — Run `/finish` Step 4b directly in this main session (do **not** spawn a hollow `/finish code` Sonnet subagent when external reviewers run — `review_receipt.py plan` sets `code_criteria_subagent: "skip"`; only non-code criteria types `migrations`, `skills`, `rules`, `docs`, `specs` spawn Step 4 subagents on mixed changesets). Capture `REVIEWED_SHA=$(git rev-parse HEAD)` and `REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)` independently before calling `snapshot` (keep both printed values literally, P1662), plan the roster via `python3 scripts/review_receipt.py plan --kind finish --json -- <CHANGED_FILES>`, and require `snapshot` exit `0` with a non-empty path before launching any reviewer. Run the planned external reviewers, triage, and tally the round (`--builder` and `--tier` from `plan`) before any fix (Step 4b, Tally; P1734). If fixes change files, re-plan with `--round freshness --after <prev> --high-finders <csv>`, re-snapshot, re-review once, and tally with `--after` (Step 4b, Freshness). On `snapshot` exit `3` (`STOP:` at round 5 or `n >= continued_to`), launch no reviewers and do **not** run `tally --abandoned` (nothing was written); ask the founder the Round STOP question before any findings question, and pause until answered (Step 4b step 0, P1743/P1753). Present verified HIGH/MEDIUM findings. Ask: "Fix issues before closing? (all HIGH / select / skip)". Apply approved fixes and commit them.
+1. **Review** — Run `/finish` Step 4b directly in this main session (do **not** spawn a hollow `/finish code` Sonnet subagent when external reviewers run — `review_receipt.py plan` sets `code_criteria_subagent: "skip"`; only non-code criteria types `migrations`, `skills`, `rules`, `docs`, `specs` spawn Step 4 subagents on mixed changesets). Capture `REVIEWED_SHA=$(git rev-parse HEAD)` and `REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)` independently before calling `snapshot` (keep both printed values literally, P1662), plan the roster via `python3 scripts/review_receipt.py plan --kind finish --json -- <CHANGED_FILES>`, and require `snapshot` exit `0` with a non-empty path before launching any reviewer. Run the planned external reviewers, triage, and tally the round (`--builder` and `--tier` from `plan`) before any fix (Step 4b, Tally; P1734). If fixes change files, re-plan with `--round freshness --after <prev> --high-finders <csv>`, re-snapshot, re-review once, and tally with `--after` (Step 4b, Freshness). Follow the `VERDICT:` line each `tally` prints (Step 4b, "When a job is finished", P1766): `CONTINUE` means another round, `FINISH` means write the receipt, `HOLD` (or `snapshot` exit `3`) means ask the founder "cut that part, or delay?" and pause until answered. Fix verified findings and commit them without asking; ask the founder only what `/finish` Step 5 names.
 
-1a. **Write review stamp** — after a Round STOP answer of "ship as is" or "stop", follow `/finish` Step 6's Round STOP line instead (ship as is: resolve any earlier untallied snapshot, waive, write the waived stamp using the independently captured `REVIEWED_SHA`, no `write` receipt; stop: no stamp, no receipt, no status change, and this skill ends with the stop named in the Handoff line). After "continue", or no Round STOP, after the approval gate in step 1 completes, append one JSON line to the shared `.finish-reviewed` stamp at `<git-common-dir>/.finish-reviewed` (resolves to the main repo from any worktree, mirroring `.privacy-reviewed`, P950/P1002):
+1a. **Write review stamp** — once `write` succeeds (verdict `FINISH`), or the founder waived (`/finish` Step 4b, HOLD row), append one JSON line to the shared `.finish-reviewed` stamp at `<git-common-dir>/.finish-reviewed` (resolves to the main repo from any worktree, mirroring `.privacy-reviewed`, P950/P1002):
    ```bash
    # Set FOUND = verified HIGH+MEDIUM count from triage (tally) (exclude LOW and dropped).
-   # Set FIXED = count of issues approved for fixing (0 if "skip").
+   # Set FIXED = count of issues fixed.
    FOUND=3; FIXED=2  # ← replace these integers with the actual counts before running
    GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
    BRANCH="$(git rev-parse --abbrev-ref HEAD)"
@@ -643,8 +643,9 @@ After both gate checks pass:
    # review step printed (P1662) — never re-read here: HEAD and the tree may have moved since.
    SHA="<REVIEWED_SHA printed at the review snapshot>"     # before fixes (P1505)
    CLEAN="<true|false printed at the review snapshot>"     # tree state the reviewers read (P1662)
-   echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":$FOUND,\"issues_fixed\":$FIXED}" >> "$GIT_COMMON_DIR/.finish-reviewed"
-   python3 scripts/review_receipt.py write --snapshot <latest snapshot path> --evidence <ask-model output files>   # /finish Step 6b; clears the P1505 Stop-hook gate; refuses while the round is untallied (P1734)
+   # /finish Step 6b: clears the P1505 Stop-hook gate; refuses while the job is not finished (P1734, P1766)
+   python3 scripts/review_receipt.py write --snapshot <latest snapshot path> --evidence <ask-model output files> &&
+     echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":$FOUND,\"issues_fixed\":$FIXED}" >> "$GIT_COMMON_DIR/.finish-reviewed"
    ```
 
    **P1203 — the stamp must name the spec it reviewed.** On a feature branch the `branch` field

@@ -18,6 +18,11 @@ SPEC_STAMP="$SCRIPT_DIR/spec_review_stamp.py"
 REPORT="$SCRIPT_DIR/review_yield_report.py"
 
 TMP="$(cd "$(mktemp -d)" && pwd -P)"
+
+# P1766 adds a last check to `write` (two clean rounds). These suites test the checks before it, so
+# they call write with that one switched off; test-p1766-stop-rule.sh tests it.
+RRW="$TMP/rr-write.py"
+printf 'import sys\nsys.path.insert(0, "%s")\nimport review_receipt as r\nr.RULE = None\nsys.exit(r.main(sys.argv[1:]))\n' "$SCRIPT_DIR" > "$RRW"
 trap 'chmod -R u+rwx "$TMP" 2>/dev/null; rm -rf "$TMP"' EXIT
 REPO="$TMP/repo"
 mkdir -p "$REPO/src" "$REPO/features" "$TMP/ev"
@@ -93,7 +98,7 @@ SN="$(env -u CLAUDE_CODE_SESSION_ID python3 "$RR" snapshot -- "$REPO/src/c1b.ts"
 check "sessionless snapshot: stderr carries WARNING" 1 "$(grep -c WARNING "$TMP/c1b.err")"
 check "sessionless snapshot: body session is null" None "$(sj "$SN" 'b["session"]')"
 mk "$TMP/ev/c1b" "$H_GEM"
-okc "sessionless snapshot never blocks write" env -u CLAUDE_CODE_SESSION_ID python3 "$RR" write --snapshot "$SN" --evidence "$TMP/ev/c1b"
+okc "sessionless snapshot never blocks write" env -u CLAUDE_CODE_SESSION_ID python3 "$RRW" write --snapshot "$SN" --evidence "$TMP/ev/c1b"
 
 echo "[2] identical snapshots in the same second are two rounds"
 sid 2; mkf c2
@@ -101,16 +106,16 @@ SA="$(python3 "$RR" snapshot -- "$REPO/src/c2.ts" 2>/dev/null)"; SB="$(python3 "
 if [[ "$SA" != "$SB" ]]; then pass "two distinct snapshot paths"; else fail "two distinct snapshot paths (both $SA)"; fi
 mk "$TMP/ev/c2" "$H_GEM"
 okc "tally the first" tally_std "$SA" "$TMP/ev/c2"
-ref "write of the tallied one still blocks on the second" "$(basename "$SB")" python3 "$RR" write --snapshot "$SA" --evidence "$TMP/ev/c2"
+ref "write of the tallied one still blocks on the second" "$(basename "$SB")" python3 "$RRW" write --snapshot "$SA" --evidence "$TMP/ev/c2"
 mk "$TMP/ev/c2b" "$H_GEM"
 okc "tally the second with its own run" tally_std "$SB" "$TMP/ev/c2b"
-okc "write passes once both are tallied" python3 "$RR" write --snapshot "$SA" --evidence "$TMP/ev/c2"
+okc "write passes once both are tallied" python3 "$RRW" write --snapshot "$SA" --evidence "$TMP/ev/c2"
 
 echo "[3] write refuses an untallied snapshot, passes after the tally"
 sid 3; mkf c3; S="$(snap "$REPO/src/c3.ts")"; mk "$TMP/ev/c3" "$H_GEM"
-ref "write without a tally" "no tally" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c3"
+ref "write without a tally" "no tally" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c3"
 okc "tally" tally_std "$S" "$TMP/ev/c3"
-okc "write after the tally" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c3"
+okc "write after the tally" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c3"
 
 echo "[4] the waive CLI refuses the same way"
 sid 4; mkf c4; S="$(snap "$REPO/src/c4.ts")"; mk "$TMP/ev/c4" "$H_GEM"
@@ -144,18 +149,18 @@ echo "[6] write: abandoned snapshot, unrecorded evidence, refusal ordering"
 sid 6
 mkf c6a; S="$(snap "$REPO/src/c6a.ts")"; mk "$TMP/ev/c6a" "$H_GEM"
 okc "abandon" python3 "$RR" tally --abandoned "$S" --reason mistaken
-ref "write refuses an abandoned snapshot" "abandoned" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c6a"
+ref "write refuses an abandoned snapshot" "abandoned" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c6a"
 mkf c6b; S="$(snap "$REPO/src/c6b.ts")"; mk "$TMP/ev/c6b1" "$H_GEM"; mk "$TMP/ev/c6b2" "$H_GEM"
 okc "tally recording only evidence 1" tally_std "$S" "$TMP/ev/c6b1"
-ref "write refuses fresh valid evidence the tally did not record" "not recorded" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c6b1" "$TMP/ev/c6b2"
-okc "...and passes with only the recorded one" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c6b1"
+ref "write refuses fresh valid evidence the tally did not record" "not recorded" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c6b1" "$TMP/ev/c6b2"
+okc "...and passes with only the recorded one" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c6b1"
 mkf c6c; S="$(snap "$REPO/src/c6c.ts")"; mk "$TMP/ev/c6c_glm" "$H_GLM"; mk "$TMP/ev/c6c_gem" "$H_GEM"
-msg="$(python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c6c_glm" 2>&1 >/dev/null)"
+msg="$(python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c6c_glm" 2>&1 >/dev/null)"
 case "$msg" in *"gemini or codex"*) check "GLM-only evidence on an UNTALLIED snapshot: floor message first, not the tally one" ok ok ;;
   *) check "GLM-only evidence on an UNTALLIED snapshot: floor message first" ok "got: $msg" ;; esac
 case "$msg" in *"no tally"*) fail "...and no tally message leaked in" ;; *) pass "...and no tally message leaked in" ;; esac
 okc "tally with gemini evidence" tally_std "$S" "$TMP/ev/c6c_gem"
-ref "GLM-only evidence on a TALLIED snapshot: still the floor message" "gemini or codex" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c6c_glm"
+ref "GLM-only evidence on a TALLIED snapshot: still the floor message" "gemini or codex" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c6c_glm"
 
 echo "[7] failed / missing / skipped / not triggered are all valid rows"
 sid 7
@@ -164,11 +169,11 @@ setrev ok 'failed (exit 4)' 'missing (no report)' 'skipped (one file)'
 okc "tally: gemini ok, glm failed (exit 4) with its failed run, codex missing, opus skipped" \
   python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c7g" --failed-run "$TMP/ev/c7f" --no-defects
 check "...outcomes stored" "failed (exit 4)|missing (no report)|skipped (one file)" "$(tq "$S" 'rec["reviewers"]["glm"]+"|"+rec["reviewers"]["codex"]+"|"+rec["reviewers"]["opus"]')"
-okc "write succeeds with the one floor vendor that was ok" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c7g"
+okc "write succeeds with the one floor vendor that was ok" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c7g"
 mkf c7b; S="$(snap "$REPO/src/c7b.ts")"; mk "$TMP/ev/c7g2" "$H_GEM"
 setrev ok 'skipped (one file)' 'not triggered' 'not triggered'
 okc "tally: skipped (one file) and not triggered" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c7g2" --no-defects
-okc "write succeeds" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c7g2"
+okc "write succeeds" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c7g2"
 
 echo "[8] tally refusals"
 sid 8
@@ -195,10 +200,10 @@ setrev ok 'skipped (x)' ok 'not triggered'
 ref "ok codex slot with no codex evidence" "codex is ok but no --evidence" "${TB[@]}" "${REVS[@]}" --evidence "$TMP/ev/c8g" --no-defects
 ref "--failed-run that is actually successful" "is a successful run" "${TB[@]}" "${BASE[@]}" --evidence "$TMP/ev/c8g" --failed-run "$TMP/ev/c8g" --no-defects
 ref "--failed-run for a skipped slot" "is a glm attempt, but glm is" "${TB[@]}" "${BASE[@]}" --evidence "$TMP/ev/c8g" --failed-run "$TMP/ev/c8f" --no-defects
-printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"verified","raised_by":{"glm":"HIGH"}}]' > "$TMP/d_nonok.json"
-printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"maybe","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d_state.json"
-printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"verified","raised_by":{"gemini":"SEVERE"}}]' > "$TMP/d_sev.json"
-printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d_good.json"
+printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"glm":"HIGH"}}]' > "$TMP/d_nonok.json"
+printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"maybe","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d_state.json"
+printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"SEVERE"}}]' > "$TMP/d_sev.json"
+printf '[{"summary":"x","file":"src/c8.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d_good.json"
 ref "a defect naming a non-ok reviewer" "whose outcome is" "${TB[@]}" "${BASE[@]}" --evidence "$TMP/ev/c8g" --defects "$TMP/d_nonok.json"
 ref "a defect with a bad state" "state must be" "${TB[@]}" "${BASE[@]}" --evidence "$TMP/ev/c8g" --defects "$TMP/d_state.json"
 ref "a defect with a bad severity" "severity from gemini must be" "${TB[@]}" "${BASE[@]}" --evidence "$TMP/ev/c8g" --defects "$TMP/d_sev.json"
@@ -236,7 +241,7 @@ check "each row keeps its own requested/served/ok" "gemini-4-argon:gemini-4-argo
 echo "[10] defect content store"
 sid 10
 mkf c10; S="$(snap "$REPO/src/c10.ts")"; mk "$TMP/ev/c10" "$H_GEM"
-printf '[{"summary":"bug","file":"src/c10.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d10.json"
+printf '[{"summary":"bug","file":"src/c10.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d10.json"
 EXPECT_SHA="$(shasum -a 256 "$REPO/src/c10.ts" | cut -d' ' -f1)"
 setrev ok 'skipped (x)' 'skipped (x)' 'not triggered'
 okc "tally with a defect on a file" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c10" --defects "$TMP/d10.json"
@@ -244,7 +249,7 @@ check "the defect's content is the file's sha256" "$EXPECT_SHA" "$(tq "$S" 'rec[
 if cmp -s "$COMMON/.review-tally-content/$EXPECT_SHA" "$REPO/src/c10.ts"; then pass "the store holds the file's exact bytes"; else fail "the store holds the file's exact bytes"; fi
 mkf c10b; S="$(snap "$REPO/src/c10b.ts")"; mk "$TMP/ev/c10b" "$H_GEM"
 echo "export const changed = 1" > "$REPO/src/c10b.ts"
-printf '[{"summary":"bug","file":"src/c10b.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d10b.json"
+printf '[{"summary":"bug","file":"src/c10b.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d10b.json"
 okc "tally after the file changed since the snapshot" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c10b" --defects "$TMP/d10b.json"
 check "...content is null" None "$(tq "$S" 'rec["defects"][0]["content"]')"
 
@@ -288,7 +293,7 @@ check "...after names the first snapshot" "$(basename "$S1")" "$(tq "$S2" 'rec["
 echo "[13] the Reviewers line"
 sid 13
 mkf c13; S="$(snap "$REPO/src/c13.ts")"; mk "$TMP/ev/c13" "$H_GEM"; mk "$TMP/ev/c8f" "$H_GLM_FAIL"
-printf '[{"summary":"bug","file":"src/c13.ts","line":1,"state":"verified","raised_by":{"gemini":"MEDIUM"}}]' > "$TMP/d13.json"
+printf '[{"summary":"bug","file":"src/c13.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM"}}]' > "$TMP/d13.json"
 setrev ok 'failed (exit 4)' 'skipped (one file)' 'not triggered'
 LINE="$(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c13" --failed-run "$TMP/ev/c8f" --defects "$TMP/d13.json" 2>/dev/null | grep '^Reviewers:')"
 check "tally prints the Reviewers line from the record" "Reviewers: Gemini ok (1 findings, 1 verified, 0 unverified) · GLM failed (exit 4) · Codex skipped (one file) · Opus not triggered · 1 of 2 received" "$LINE"
@@ -297,10 +302,10 @@ echo "[14] control: deleting the tally of a real round re-opens the refusal"
 sid 14
 mkf c14; S1="$(snap "$REPO/src/c14.ts")"; mk "$TMP/ev/c14a" "$H_GEM"
 okc "round 1 tallied" tally_std "$S1" "$TMP/ev/c14a"
-okc "round 1 write passes" python3 "$RR" write --snapshot "$S1" --evidence "$TMP/ev/c14a"
+okc "round 1 write passes" python3 "$RRW" write --snapshot "$S1" --evidence "$TMP/ev/c14a"
 S2="$(snap "$REPO/src/c14.ts")"; mk "$TMP/ev/c14b" "$H_GEM"
 okc "round 2 tallied" tally_std "$S2" "$TMP/ev/c14b"
-okc "round 2 write passes (the full round)" python3 "$RR" write --snapshot "$S2" --evidence "$TMP/ev/c14b"
+okc "round 2 write passes (the full round)" python3 "$RRW" write --snapshot "$S2" --evidence "$TMP/ev/c14b"
 python3 -c 'import json,sys
 keep=[]
 for l in open(sys.argv[1]):
@@ -308,7 +313,7 @@ for l in open(sys.argv[1]):
     except Exception: keep.append(l); continue
     if r.get("snapshot")!=sys.argv[2]: keep.append(l)
 open(sys.argv[1],"w").write("".join(keep))' "$TALLIES" "$(basename "$S2")"
-ref "after rewriting .review-tallies without round 2, write refuses again" "no tally" python3 "$RR" write --snapshot "$S2" --evidence "$TMP/ev/c14b"
+ref "after rewriting .review-tallies without round 2, write refuses again" "no tally" python3 "$RRW" write --snapshot "$S2" --evidence "$TMP/ev/c14b"
 
 echo "[15] Stop hook founder waiver (through the hook itself)"
 N=0
@@ -374,9 +379,9 @@ open(p,"w").write(blob); print(p)' "$S")"
 mkdir -p "$COMMON/.review-snapshots/sessions"; echo "$S" >> "$COMMON/.review-snapshots/sessions/t-sess-16.txt"
 sleep 1; mk "$TMP/ev/c16" "$H_GEM"
 check "the hand-written snapshot has no session key" False "$(sj "$S" '"session" in b')"
-okc "write passes with a session set" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c16"
+okc "write passes with a session set" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c16"
 SREAL="$(snap "$REPO/src/c16.ts")"
-ref "CONTROL: a real snapshot of the same file by this session does block" "$(basename "$SREAL")" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c16"
+ref "CONTROL: a real snapshot of the same file by this session does block" "$(basename "$SREAL")" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c16"
 
 # scount <snapshot> <status>: how many records of that status exist for the snapshot (tq reads only the LAST one).
 scount() { python3 -c 'import json,sys
@@ -417,22 +422,22 @@ TW19="$TMP/h19.jsonl"; transcript "$TW19" "$(user 'just commit it, skip review')
 check "founder waiver through the hook passes" 0 "$(hrc "$TW19" t-sess-19)"
 check "...the snapshot got a waived record" 1 "$(scount "$S" waived)"
 mk "$TMP/ev/c19" "$H_GEM"
-ref "write on the waived snapshot" "was tallied as waived" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c19"
+ref "write on the waived snapshot" "was tallied as waived" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c19"
 okc "a reviewed tally supersedes the waived one" tally_std "$S" "$TMP/ev/c19"
-okc "the same write now passes" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c19"
+okc "the same write now passes" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c19"
 
 echo "[20] hook waiver when every file already has a receipt (nothing missing)"
 sid 20
 mkf c20; S0="$(snap "$REPO/src/c20.ts")"; mk "$TMP/ev/c20a" "$H_GEM"
 okc "round 0 tallied" tally_std "$S0" "$TMP/ev/c20a"
-okc "round 0 written: the file now has a receipt" python3 "$RR" write --snapshot "$S0" --evidence "$TMP/ev/c20a"
+okc "round 0 written: the file now has a receipt" python3 "$RRW" write --snapshot "$S0" --evidence "$TMP/ev/c20a"
 check "...nothing is unreviewed" 0 "$(rc python3 "$RR" check "$REPO/src/c20.ts")"
 S="$(snap "$REPO/src/c20.ts")"
 TW20="$TMP/h20.jsonl"; transcript "$TW20" "$(user 'just commit it, skip review')" "$(edit_of "$REPO/src/c20.ts")" "$(say 'Done, committed.')"
 check "founder waiver with nothing missing: the hook passes" 0 "$(hrc "$TW20" t-sess-20)"
 check "...the open snapshot got its waived record" 1 "$(scount "$S" waived)"
 mkf c20b; S0="$(snap "$REPO/src/c20b.ts")"; mk "$TMP/ev/c20b" "$H_GEM"
-tally_std "$S0" "$TMP/ev/c20b" >/dev/null 2>&1; python3 "$RR" write --snapshot "$S0" --evidence "$TMP/ev/c20b" >/dev/null 2>&1
+tally_std "$S0" "$TMP/ev/c20b" >/dev/null 2>&1; python3 "$RRW" write --snapshot "$S0" --evidence "$TMP/ev/c20b" >/dev/null 2>&1
 S="$(snap "$REPO/src/c20b.ts")"
 TN20="$TMP/h20n.jsonl"; transcript "$TN20" "$(user 'go')" "$(edit_of "$REPO/src/c20b.ts")" "$(say 'Done, committed.')"
 check "CONTROL: same flow without the founder words: the hook passes (receipt exists)" 0 "$(hrc "$TN20" t-sess-20)"
@@ -456,7 +461,7 @@ check "founder waiver turn: the hook passes" 0 "$(hrc "$TW22" t-sess-22)"
 check "...one waiver record for the snapshot" 1 "$(scount "$S" waiver)"
 check "...the reviewed record is still there, once" 1 "$(scount "$S" reviewed)"
 check "...tally --show --snapshot still shows the reviewed round" 1 "$(python3 "$RR" tally --show --snapshot "$S" 2>/dev/null | grep -c '^Reviewers:')"
-okc "...write still passes on the reviewed round" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c22"
+okc "...write still passes on the reviewed round" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c22"
 check "second run of the hook with the same transcript passes" 0 "$(hrc "$TW22" t-sess-22)"
 check "...still exactly one waiver record (dedup)" 1 "$(scount "$S" waiver)"
 
@@ -465,12 +470,12 @@ sid 23
 mkf c23a; S="$(snap "$REPO/src/c23a.ts")"; mk "$TMP/ev/c23a" "$H_GEM"
 okc "tally the original" tally_std "$S" "$TMP/ev/c23a"
 cp -p "$S" "$TMP/copy.json"   # -p: keep the mtime, so the evidence stays newer than the copy and only the store check can refuse
-ref "write via a copy of a tallied snapshot" "is not in the snapshot store" python3 "$RR" write --snapshot "$TMP/copy.json" --evidence "$TMP/ev/c23a"
+ref "write via a copy of a tallied snapshot" "is not in the snapshot store" python3 "$RRW" write --snapshot "$TMP/copy.json" --evidence "$TMP/ev/c23a"
 mkf c23b; S2="$(snap "$REPO/src/c23b.ts")"; mk "$TMP/ev/c23b" "$H_GEM"
 cp -p "$S2" "$TMP/copy2.json"
 ref "tally via a copy of an untallied snapshot" "is not in the snapshot store" tally_std "$TMP/copy2.json" "$TMP/ev/c23b"
 check "...no tally was recorded for the copy's name" None "$(tq "$S2" 'rec')"
-okc "CONTROL: write via the original path" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c23a"
+okc "CONTROL: write via the original path" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c23a"
 okc "CONTROL: tally via the original path" tally_std "$S2" "$TMP/ev/c23b"
 
 echo "[24] the same evidence run passed twice"
@@ -494,8 +499,8 @@ echo "[26] the criteria peer is a valid defect raiser; an unknown reviewer is re
 sid 26
 mkf c26; S="$(snap "$REPO/src/c26.ts")"; mk "$TMP/ev/c26" "$H_GEM"
 setrev ok 'skipped (x)' 'skipped (x)' 'not triggered'
-printf '[{"summary":"x","file":"src/c26.ts","line":1,"state":"verified","raised_by":{"bogus":"HIGH"}}]' > "$TMP/d26bad.json"
-printf '[{"summary":"x","file":"src/c26.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH","criteria":"HIGH"}}]' > "$TMP/d26ok.json"
+printf '[{"summary":"x","file":"src/c26.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"bogus":"HIGH"}}]' > "$TMP/d26bad.json"
+printf '[{"summary":"x","file":"src/c26.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH","criteria":"HIGH"}}]' > "$TMP/d26ok.json"
 T26=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c26")
 ref "raised_by naming an unknown reviewer (cmd_tally returns 1 for a ValueError)" "unknown reviewer" "${T26[@]}" --defects "$TMP/d26bad.json"
 okc "CONTROL: raised_by gemini + criteria is accepted" "${T26[@]}" --defects "$TMP/d26ok.json"
@@ -505,8 +510,8 @@ echo "[27] defect line must be a line number"
 sid 27
 mkf c27; S="$(snap "$REPO/src/c27.ts")"; mk "$TMP/ev/c27" "$H_GEM"
 setrev ok 'skipped (x)' 'skipped (x)' 'not triggered'
-printf '[{"summary":"x","file":"src/c27.ts","line":0,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d27bad.json"
-printf '[{"summary":"x","file":"src/c27.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d27ok.json"
+printf '[{"summary":"x","file":"src/c27.ts","line":0,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d27bad.json"
+printf '[{"summary":"x","file":"src/c27.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d27ok.json"
 T27=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c27")
 ref "defect line 0" "line must be a line number" "${T27[@]}" --defects "$TMP/d27bad.json"
 okc "CONTROL: defect line 1" "${T27[@]}" --defects "$TMP/d27ok.json"
@@ -537,16 +542,16 @@ okc "round 1 tallied with E1" tally_std "$S1" "$TMP/ev/c30a"
 S2="$(snap "$REPO/src/c30.ts")"; mk "$TMP/ev/c30b" "$H_GEM"
 okc "round 2 tallied with E2" tally_std "$S2" "$TMP/ev/c30b"
 touch "$TMP/ev/c30a"   # E1 is now newer than snapshot 2; its content (and hash) are unchanged
-ref "write S2 with E1 + E2 names the round E1 belongs to" "recorded in $(basename "$S1")" python3 "$RR" write --snapshot "$S2" --evidence "$TMP/ev/c30a" "$TMP/ev/c30b"
-okc "CONTROL: write S2 with E2 only" python3 "$RR" write --snapshot "$S2" --evidence "$TMP/ev/c30b"
+ref "write S2 with E1 + E2 names the round E1 belongs to" "recorded in $(basename "$S1")" python3 "$RRW" write --snapshot "$S2" --evidence "$TMP/ev/c30a" "$TMP/ev/c30b"
+okc "CONTROL: write S2 with E2 only" python3 "$RRW" write --snapshot "$S2" --evidence "$TMP/ev/c30b"
 
 echo "[31] round-2 fixes"
 sid 31
 mkf c31; S="$(snap "$REPO/src/c31.ts")"; mk "$TMP/ev/c31" "$H_GEM"
 setrev ok 'skipped (x)' 'skipped (x)' 'not triggered'
 T31=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c31")
-printf '[{"summary":"x","file":"src/c31.ts","line":1,"state":"verified","raised_by":{"gemini":"MEDIUM"},"severity":"HIGH"}]' > "$TMP/d31up.json"
-printf '[{"summary":"x","file":"src/c31.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"},"severity":"MEDIUM"}]' > "$TMP/d31down.json"
+printf '[{"summary":"x","file":"src/c31.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM"},"severity":"HIGH"}]' > "$TMP/d31up.json"
+printf '[{"summary":"x","file":"src/c31.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"},"severity":"MEDIUM"}]' > "$TMP/d31down.json"
 ref "triage cannot raise a severity above what a reviewer gave" "no higher than a reviewer gave" "${T31[@]}" --defects "$TMP/d31up.json"
 okc "triage may uphold a lower severity than the reviewer gave" "${T31[@]}" --defects "$TMP/d31down.json"
 check "...the upheld severity is recorded" MEDIUM "$(tq "$S" 'rec["defects"][0]["severity"]')"
@@ -582,15 +587,15 @@ echo "[32] round-2 Opus fixes"
 sid 32
 # A snapshot carrying a session needs its own tally, whatever the caller's environment says.
 mkf c32a; S="$(snap "$REPO/src/c32a.ts")"; mk "$TMP/ev/c32a" "$H_GEM"
-ref "write with the session id unset, over an untallied session snapshot" "have no tally" env -u CLAUDE_CODE_SESSION_ID python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c32a"
-ref "write with another session id, over the same snapshot" "have no tally" env CLAUDE_CODE_SESSION_ID=t-sess-elsewhere python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c32a"
+ref "write with the session id unset, over an untallied session snapshot" "have no tally" env -u CLAUDE_CODE_SESSION_ID python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c32a"
+ref "write with another session id, over the same snapshot" "have no tally" env CLAUDE_CODE_SESSION_ID=t-sess-elsewhere python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c32a"
 okc "CONTROL: tallied by its session, the write passes" tally_std "$S" "$TMP/ev/c32a"
-okc "...write" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c32a"
+okc "...write" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c32a"
 # An in-store copy under a new name of an abandoned snapshot backs nothing.
 mkf c32b; S="$(snap "$REPO/src/c32b.ts")"; mk "$TMP/ev/c32b" "$H_GEM"
 okc "abandon" python3 "$RR" tally --abandoned "$S" --reason x
 cp -p "$S" "$COMMON/.review-snapshots/deadbeefdeadbeef.json"
-ref "an in-store renamed copy of an abandoned snapshot backs no receipt" "is not named by its content" python3 "$RR" write --snapshot "$COMMON/.review-snapshots/deadbeefdeadbeef.json" --evidence "$TMP/ev/c32b"
+ref "an in-store renamed copy of an abandoned snapshot backs no receipt" "is not named by its content" python3 "$RRW" write --snapshot "$COMMON/.review-snapshots/deadbeefdeadbeef.json" --evidence "$TMP/ev/c32b"
 rm -f "$COMMON/.review-snapshots/deadbeefdeadbeef.json"
 # A symlinked snapshot file is refused; an aliased store directory resolves to the real one.
 mkf c32c; S="$(snap "$REPO/src/c32c.ts")"; mk "$TMP/ev/c32c" "$H_GEM"
@@ -610,7 +615,7 @@ setrev ok 'skipped (x)' 'missing (quota)' 'not triggered'
 rm -f "$TMP/ev/c32df"  # the same retry command overwrote its failed output
 okc "the retry amends the round from its new output alone" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c32dok" --no-defects
 check "...the failed run is carried into the amended record" "False,True" "$(tq "$S" '",".join(sorted(str(a["ok"]) for a in rec["attempts"]))')"
-okc "...and the retry's output backs a receipt with no further reviewer run" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c32dok"
+okc "...and the retry's output backs a receipt with no further reviewer run" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c32dok"
 ref "a re-tally adding nothing is refused" "it adds nothing" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c32dok" --no-defects
 setrev ok 'skipped (x)' 'skipped (quota)' 'not triggered'
 ref "an amend that relabels a missing reviewer as skipped is refused" "it may only stay" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c32dok" --no-defects
@@ -629,8 +634,8 @@ echo "[33] round-3 fixes"
 sid 33
 # An amend keeps everything recorded and adds something; Opus, with no output file, can be the addition.
 mkf c33a; S="$(snap "$REPO/src/c33a.ts")"; mk "$TMP/ev/c33a" "$H_GEM"
-printf '[{"summary":"x","file":"src/c33a.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d33.json"
-printf '[{"summary":"x","file":"src/c33a.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}},{"summary":"y","file":"src/c33a.ts","line":2,"state":"verified","raised_by":{"opus":"MEDIUM"}}]' > "$TMP/d33opus.json"
+printf '[{"summary":"x","file":"src/c33a.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d33.json"
+printf '[{"summary":"x","file":"src/c33a.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}},{"summary":"y","file":"src/c33a.ts","line":2,"state":"verified","why":"reproduced by this fixture","raised_by":{"opus":"MEDIUM"}}]' > "$TMP/d33opus.json"
 setrev ok 'skipped (x)' 'skipped (x)' 'missing (timed out)'
 T33=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT")
 okc "first tally: Opus timed out" "${T33[@]}" "${REVS[@]}" --evidence "$TMP/ev/c33a" --defects "$TMP/d33.json"
@@ -646,7 +651,7 @@ ref "an amend that turns Opus from ok to failed is refused, even with a new run"
 # The CLI waiver notes only a file with no current receipt.
 mkf c33b; S="$(snap "$REPO/src/c33b.ts")"; mk "$TMP/ev/c33b" "$H_GEM"
 okc "reviewed and receipted" tally_std "$S" "$TMP/ev/c33b"
-okc "...write" python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c33b"
+okc "...write" python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c33b"
 okc "CLI waive of a receipted file" python3 "$RR" waive --reason "founder: waive c33b" -- "$REPO/src/c33b.ts"
 check "...writes no waiver note on its clean round" 0 "$(python3 -c 'import json,sys
 print(sum(1 for l in open(sys.argv[1]) if (lambda r: r.get("snapshot")==sys.argv[2] and r.get("status")=="waiver")(json.loads(l))))' "$TALLIES" "$(basename "$S")")"
@@ -676,15 +681,15 @@ echo "[34] round-3 Opus fixes"
 sid 34
 # An amend cannot change a recorded defect's severity or raisers.
 mkf c34a; S="$(snap "$REPO/src/c34a.ts")"; mk "$TMP/ev/c34a" "$H_GEM"; mk "$TMP/ev/c34a2" "$H_GEM"
-printf '[{"summary":"x","file":"src/c34a.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d34.json"
-printf '[{"summary":"x","file":"src/c34a.ts","line":1,"state":"verified","raised_by":{"gemini":"LOW"}}]' > "$TMP/d34low.json"
+printf '[{"summary":"x","file":"src/c34a.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d34.json"
+printf '[{"summary":"x","file":"src/c34a.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"LOW"}}]' > "$TMP/d34low.json"
 T34=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'glm=skipped (x)' --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a round with one HIGH" "${T34[@]}" --evidence "$TMP/ev/c34a" --defects "$TMP/d34.json"
 ref "an amend that lowers a recorded raiser's severity is refused" "a recorded defect is missing or changed" "${T34[@]}" --evidence "$TMP/ev/c34a" --evidence "$TMP/ev/c34a2" --defects "$TMP/d34low.json"
 okc "CONTROL: the same amend keeping the defect as recorded" "${T34[@]}" --evidence "$TMP/ev/c34a" --evidence "$TMP/ev/c34a2" --defects "$TMP/d34.json"
 # A write over a snapshot another session id took names that session.
 mkf c34b; S="$(snap "$REPO/src/c34b.ts")"; mk "$TMP/ev/c34b" "$H_GEM"
-ref "write under a changed session id names the session that took the snapshot" "was taken by session t-sess-34" env CLAUDE_CODE_SESSION_ID=t-sess-other python3 "$RR" write --snapshot "$S" --evidence "$TMP/ev/c34b"
+ref "write under a changed session id names the session that took the snapshot" "was taken by session t-sess-34" env CLAUDE_CODE_SESSION_ID=t-sess-other python3 "$RRW" write --snapshot "$S" --evidence "$TMP/ev/c34b"
 # A freshness round whose fix only added a file is still a freshness round.
 mkf c34c; S1="$(snap "$REPO/src/c34c.ts")"; mk "$TMP/ev/c34c1" "$H_GEM"
 okc "first round" tally_std "$S1" "$TMP/ev/c34c1"
@@ -706,8 +711,8 @@ echo "[35] round-4 fixes"
 sid 35
 # A reviewer that became ok joins a recorded defect and lifts its severity; its peer's run is carried.
 mkf c35a; S="$(snap "$REPO/src/c35a.ts")"; mk "$TMP/ev/c35a" "$H_GEM"; mk "$TMP/ev/c35aglm" "$H_GLM"
-printf '[{"summary":"y","file":"src/c35a.ts","line":1,"state":"verified","raised_by":{"gemini":"MEDIUM"}}]' > "$TMP/d35a.json"
-printf '[{"summary":"y","file":"src/c35a.ts","line":1,"state":"verified","raised_by":{"gemini":"MEDIUM","glm":"HIGH"}}]' > "$TMP/d35aglm.json"
+printf '[{"summary":"y","file":"src/c35a.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM"}}]' > "$TMP/d35a.json"
+printf '[{"summary":"y","file":"src/c35a.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM","glm":"HIGH"}}]' > "$TMP/d35aglm.json"
 T35A=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a round with GLM missing" "${T35A[@]}" --reviewer 'glm=missing (timeout)' --evidence "$TMP/ev/c35a" --defects "$TMP/d35a.json"
 rm -f "$TMP/ev/c35a"  # the scratch output is gone by the time GLM lands
@@ -717,11 +722,11 @@ check "...and the round holds both runs" 2 "$(tq "$S" 'sum(1 for a in rec["attem
 
 # Only a reviewer that became ok may add to a round, and a criteria finding cannot arrive late.
 mkf c35b; S="$(snap "$REPO/src/c35b.ts")"; mk "$TMP/ev/c35b" "$H_GEM"; mk "$TMP/ev/c35bglm" "$H_GLM"; mk "$TMP/ev/c35b2" "$H_GEM"
-D35B='{"summary":"v","file":"src/c35b.ts","line":1,"state":"verified","raised_by":{"gemini":"MEDIUM"}}'
+D35B='{"summary":"v","file":"src/c35b.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM"}}'
 printf '[%s]' "$D35B" > "$TMP/d35b.json"
-printf '[{"summary":"v","file":"src/c35b.ts","line":1,"state":"verified","raised_by":{"gemini":"MEDIUM","glm":"LOW"}}]' > "$TMP/d35bjoin.json"
-printf '[%s,{"summary":"n","file":"src/c35b.ts","line":2,"state":"verified","raised_by":{"glm":"LOW"}}]' "$D35B" > "$TMP/d35bnew.json"
-printf '[%s,{"summary":"n","file":"src/c35b.ts","line":2,"state":"verified","raised_by":{"criteria":"HIGH"}}]' "$D35B" > "$TMP/d35bcrit.json"
+printf '[{"summary":"v","file":"src/c35b.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"MEDIUM","glm":"LOW"}}]' > "$TMP/d35bjoin.json"
+printf '[%s,{"summary":"n","file":"src/c35b.ts","line":2,"state":"verified","why":"reproduced by this fixture","raised_by":{"glm":"LOW"}}]' "$D35B" > "$TMP/d35bnew.json"
+printf '[%s,{"summary":"n","file":"src/c35b.ts","line":2,"state":"verified","why":"reproduced by this fixture","raised_by":{"criteria":"HIGH"}}]' "$D35B" > "$TMP/d35bcrit.json"
 T35B=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer glm=ok --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a round with Gemini and GLM ok" "${T35B[@]}" --evidence "$TMP/ev/c35b" --evidence "$TMP/ev/c35bglm" --defects "$TMP/d35b.json"
 ref "a reviewer already ok cannot join a recorded defect in an amend" "only a reviewer that became ok may join" "${T35B[@]}" --evidence "$TMP/ev/c35b2" --defects "$TMP/d35bjoin.json"
@@ -731,7 +736,7 @@ okc "CONTROL: the same amend with the defects as recorded" "${T35B[@]}" --eviden
 
 # One defect twice in a defects file.
 mkf c35c; S="$(snap "$REPO/src/c35c.ts")"; mk "$TMP/ev/c35c" "$H_GEM"
-printf '[{"summary":"z","file":"src/c35c.ts","line":2,"state":"verified","raised_by":{"gemini":"LOW"}},{"summary":"z","file":"src/c35c.ts","line":2,"state":"dropped","raised_by":{"gemini":"LOW"}}]' > "$TMP/d35dup.json"
+printf '[{"summary":"z","file":"src/c35c.ts","line":2,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"LOW"}},{"summary":"z","file":"src/c35c.ts","line":2,"state":"dropped","why":"reproduced by this fixture","raised_by":{"gemini":"LOW"}}]' > "$TMP/d35dup.json"
 setrev ok 'skipped (x)' 'skipped (x)' 'not triggered'
 ref "a defects file holding one defect twice is refused" "the same summary, file and line" python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" "${REVS[@]}" --evidence "$TMP/ev/c35c" --defects "$TMP/d35dup.json"
 
@@ -754,7 +759,7 @@ check "...both failed tries are recorded" 2 "$(tq "$S" 'sum(1 for a in rec["atte
 
 # An amend after the fix keeps the content the defect was stored with.
 mkf c35f; S="$(snap "$REPO/src/c35f.ts")"; mk "$TMP/ev/c35f" "$H_GEM"
-printf '[{"summary":"w","file":"src/c35f.ts","line":1,"state":"verified","raised_by":{"gemini":"LOW"}}]' > "$TMP/d35f.json"
+printf '[{"summary":"w","file":"src/c35f.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"LOW"}}]' > "$TMP/d35f.json"
 T35F=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'glm=skipped (x)' --reviewer 'codex=skipped (x)' --evidence "$TMP/ev/c35f" --defects "$TMP/d35f.json")
 okc "a round with a stored defect, Opus missing" "${T35F[@]}" --reviewer 'opus=missing (x)'
 check "...its content is stored" True "$(tq "$S" 'bool(rec["defects"][0]["content"])')"
@@ -832,9 +837,9 @@ ref "--after naming a round of another kind is refused" "names a spec round; thi
 
 # A reviewer that became ok may lift a recorded severity, never lower it.
 mkf c35o; S="$(snap "$REPO/src/c35o.ts")"; mk "$TMP/ev/c35o" "$H_GEM"; mk "$TMP/ev/c35oglm" "$H_GLM"
-printf '[{"summary":"h","file":"src/c35o.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d35o.json"
-printf '[{"summary":"h","file":"src/c35o.ts","line":1,"state":"verified","severity":"LOW","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d35olow.json"
-printf '[{"summary":"h","file":"src/c35o.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d35okeep.json"
+printf '[{"summary":"h","file":"src/c35o.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d35o.json"
+printf '[{"summary":"h","file":"src/c35o.ts","line":1,"state":"verified","severity":"LOW","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d35olow.json"
+printf '[{"summary":"h","file":"src/c35o.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d35okeep.json"
 T35O=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a round with a HIGH defect, GLM missing" "${T35O[@]}" --reviewer 'glm=missing (x)' --evidence "$TMP/ev/c35o" --defects "$TMP/d35o.json"
 ref "GLM joining at LOW cannot lower the recorded HIGH" "a recorded defect is missing or changed" "${T35O[@]}" --reviewer glm=ok --evidence "$TMP/ev/c35oglm" --defects "$TMP/d35olow.json"
@@ -874,9 +879,9 @@ check "...the recorded prompt size is kept" 22 "$(tq "$S" 'rec["prompt"]["bytes"
 
 # A late defect in a file whose content the round already stored keeps that content after the fix.
 mkf c36d; S="$(snap "$REPO/src/c36d.ts")"; mk "$TMP/ev/c36d" "$H_GEM"; mk "$TMP/ev/c36dglm" "$H_GLM"
-D36='{"summary":"e","file":"src/c36d.ts","line":1,"state":"verified","raised_by":{"gemini":"LOW"}}'
+D36='{"summary":"e","file":"src/c36d.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"LOW"}}'
 printf '[%s]' "$D36" > "$TMP/d36d.json"
-printf '[%s,{"summary":"late","file":"src/c36d.ts","line":1,"state":"verified","raised_by":{"glm":"MEDIUM"}}]' "$D36" > "$TMP/d36dlate.json"
+printf '[%s,{"summary":"late","file":"src/c36d.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"glm":"MEDIUM"}}]' "$D36" > "$TMP/d36dlate.json"
 T36D=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a round with a defect stored, GLM missing" "${T36D[@]}" --reviewer 'glm=missing (x)' --evidence "$TMP/ev/c36d" --defects "$TMP/d36d.json"
 mkf c36d  # the fix lands
@@ -976,7 +981,7 @@ mkf c38a; check "CONTROL: a waived turn over a complete scan closes only the rou
 # A file waived unclassified, whose reviewed round's content changed, gets the round's waiver note.
 mkf c38d; SD38="$(snap "$REPO/src/c38d.ts")"; mk "$TMP/ev/c38d" "$H_GEM"
 okc "a reviewed round" tally_std "$SD38" "$TMP/ev/c38d"
-okc "...with its receipt" python3 "$RR" write --snapshot "$SD38" --evidence "$TMP/ev/c38d"
+okc "...with its receipt" python3 "$RRW" write --snapshot "$SD38" --evidence "$TMP/ev/c38d"
 mkf c38d  # fixed after review
 T38D="$TMP/h38d.jsonl"; transcript "$T38D" "$(user 'just commit it, skip review')" "$(edit_of "$REPO/src/c38d.ts")" "$(say 'Done, committed.')"
 check "a waived turn whose classify loop ran out of time passes" pass "$(hk38 "$T38D" 0 "$REPO/src/c38d.ts" "")"
@@ -993,9 +998,9 @@ check "...and its round is still closed as waived" 1 "$(cnt "$SE38" waived)"
 
 # A late joiner lifts a triaged severity no higher than its own rating.
 mkf c38f; S="$(snap "$REPO/src/c38f.ts")"; mk "$TMP/ev/c38f" "$H_GEM"; mk "$TMP/ev/c38fglm" "$H_GLM"
-printf '[{"summary":"t","file":"src/c38f.ts","line":1,"state":"verified","severity":"LOW","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d38f.json"
-printf '[{"summary":"t","file":"src/c38f.ts","line":1,"state":"verified","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d38fup.json"
-printf '[{"summary":"t","file":"src/c38f.ts","line":1,"state":"verified","severity":"LOW","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d38fkeep.json"
+printf '[{"summary":"t","file":"src/c38f.ts","line":1,"state":"verified","severity":"LOW","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH"}}]' > "$TMP/d38f.json"
+printf '[{"summary":"t","file":"src/c38f.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d38fup.json"
+printf '[{"summary":"t","file":"src/c38f.ts","line":1,"state":"verified","severity":"LOW","why":"reproduced by this fixture","raised_by":{"gemini":"HIGH","glm":"LOW"}}]' > "$TMP/d38fkeep.json"
 T38F=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a HIGH triaged to LOW, GLM missing" "${T38F[@]}" --reviewer 'glm=missing (x)' --evidence "$TMP/ev/c38f" --defects "$TMP/d38f.json"
 ref "GLM joining at LOW cannot lift it back to HIGH" "a recorded defect is missing or changed" "${T38F[@]}" --reviewer glm=ok --evidence "$TMP/ev/c38fglm" --defects "$TMP/d38fup.json"
@@ -1043,9 +1048,9 @@ check "...is read back" 0 "$(rc python3 "$RR" check "$REPO/src/c39t.ts")"
 
 # A file replaced by a link after the round stored its content: a late defect keeps that content.
 mkf c39b; S="$(snap "$REPO/src/c39b.ts")"; mk "$TMP/ev/c39b" "$H_GEM"; mk "$TMP/ev/c39bglm" "$H_GLM"
-D39='{"summary":"e","file":"src/c39b.ts","line":1,"state":"verified","raised_by":{"gemini":"LOW"}}'
+D39='{"summary":"e","file":"src/c39b.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"gemini":"LOW"}}'
 printf '[%s]' "$D39" > "$TMP/d39b.json"
-printf '[%s,{"summary":"late","file":"src/c39b.ts","line":1,"state":"verified","raised_by":{"glm":"MEDIUM"}}]' "$D39" > "$TMP/d39blate.json"
+printf '[%s,{"summary":"late","file":"src/c39b.ts","line":1,"state":"verified","why":"reproduced by this fixture","raised_by":{"glm":"MEDIUM"}}]' "$D39" > "$TMP/d39blate.json"
 T39B=(python3 "$RR" tally --snapshot "$S" --kind finish --prompt-file "$PROMPT" --reviewer gemini=ok --reviewer 'codex=skipped (x)' --reviewer 'opus=not triggered')
 okc "a round with a defect stored, GLM missing" "${T39B[@]}" --reviewer 'glm=missing (x)' --evidence "$TMP/ev/c39b" --defects "$TMP/d39b.json"
 mkf c39btarget; rm -f "$REPO/src/c39b.ts"; ln -s c39btarget.ts "$REPO/src/c39b.ts"
@@ -1066,7 +1071,7 @@ print("pass" if not miss and not inc else "block")' "$STOP_HOOK" "$1" "$2" "$3" 
 # Past the tail deadline, a file waived unclassified still gives its reviewed round the waiver note.
 mkf c40a; SA40="$(snap "$REPO/src/c40a.ts")"; mk "$TMP/ev/c40a" "$H_GEM"
 okc "a reviewed round" tally_std "$SA40" "$TMP/ev/c40a"
-okc "...with its receipt" python3 "$RR" write --snapshot "$SA40" --evidence "$TMP/ev/c40a"
+okc "...with its receipt" python3 "$RRW" write --snapshot "$SA40" --evidence "$TMP/ev/c40a"
 mkf c40a  # fixed after review
 T40="$TMP/h40.jsonl"; transcript "$T40" "$(user 'just commit it, skip review')" "$(edit_of "$REPO/src/c40a.ts")" "$(say 'Done, committed.')"
 check "a waived turn past the tail deadline passes" pass "$(hk40 "$T40" t-sess-40 "$REPO/src/c40a.ts" 2>/dev/null)"
