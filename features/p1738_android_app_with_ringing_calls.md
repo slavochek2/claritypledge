@@ -84,6 +84,7 @@ proof (Open Questions).
 | D15 | 2026-11-28 | Inside the app, the pricing page (`/pricing`, and `/program` and `/offers`, which redirect to it) sends people to the home page. With its buy buttons hidden (D7) it showed cards that lead nowhere, an empty "Join" section and refund and tax text. No menu links to it; it is reached only by a typed or shared link. Browsers are unchanged. |
 | D16 | 2026-11-30 | The founder approved the A4 drafts: the privacy-policy row, paragraph and retention line as written, the contract legal basis, and the data-safety answers (re-checked against the internal-track build before submitting). The agent drafts the deletion page for approval. The public developer name changes from "ClarityPledge" to "Clarity Pledge". |
 | D17 | 2026-12-03 | Play Console answers: category Communication; target age 18 and over in the store, while the site's own terms stay 16 and over; Google's extra "Restrict Minor Access" switch stays off unless Google requires it. Account deletion uses a section of the privacy policy (`/privacy-policy#delete-your-account`), not a separate page. A Report button and a login for Google's reviewers are planned in their own specs and land before submission. | Founder, after the options were laid out: *"ok lets do it all"* |
+| D18 | Shell: Capacitor (founder, 2026-12-03, "ok" to "do you choose Capacitor?"). Chosen under the looser criterion 1 rule and the pledge removal above; the TWA had one disturbed failing run on another phone; one unexplained 20 s sound gap is an accepted risk to watch | 2026-12-03 runs, above | 2026-12-03 runs, above |
 
 ## Release order
 
@@ -353,7 +354,7 @@ Pre-registered for Solution 0, before the proof runs. Each candidate is scored o
    inside the app. If the fix is turning tracking off for auth mail, the run uses tracking off and
    the release ships that setting; otherwise it uses tracking on, as prod has it today. This is checked both when
    sign-in is started in the app and when it is started in Chrome on the same phone.
-3. **Google sign-in works in the app**, including sign-up and the pledge and return-to-page steps
+3. **Google sign-in works in the app**, including sign-up (the pledge was removed from this rule by the founder on 2026-12-03: it is optional and separate from sign-up) and return-to-page steps
    that follow it, or the founder accepts hiding the button (Open Questions).
 4. **Website changes need no store release.** A change deployed to the site appears in the
    installed app on its next open.
@@ -440,7 +441,7 @@ Gmail 01:38:38Z. The Capacitor app came to the front, signed in (last sign-in 01
 present). Chrome stayed signed out, as Solution 2 says. Link handling was switched back on for both.
 
 Criterion 2 now passes in both shells. Still not run: criterion 1 (both shells), and Capacitor's
-sign-up and pledge under criterion 3. **The pick rule cannot be applied yet** (an unrun criterion
+sign-up and pledge under criterion 3. **The pick rule could not be applied then (resolved by D18)** (an unrun criterion
 counts as not passed).
 
 **Criterion 1 runs (2026-12-03, Galaxy S22 Ultra, Android 16, build K):** the second person was a scripted
