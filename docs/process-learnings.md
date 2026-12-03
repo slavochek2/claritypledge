@@ -5031,7 +5031,7 @@ src/tests/p1631-uat-publish-reveal.test.tsx, "CONTROL: a search jump to an older
 **Status:** proposed
 **due:** month
 
-P1711 shipped founder-only under a founder waiver (2026-11-30). Before calls open to anyone outside the founder's own accounts, four conditions from the closed P1711 spec must be done: spending protection (monthly minute and data caps) in place and tested; the privacy items (requirement 9); founder approval of every call label, message and the privacy line; the Cost Budget table filled with arithmetic and the paid-tier decision. Also: the "Ring me" notification offer moves from the chat list strip to a one-time prompt after the first call ends (founder chose option A, 2026-11-30).
+P1711 shipped founder-only under a founder waiver (2026-11-30). Before calls open to anyone outside the founder's own accounts, four conditions from the closed P1711 spec must be done: spending protection (monthly minute and data caps) in place and tested; the privacy items (requirement 9); founder approval of every call label, message and the privacy line; the Cost Budget table filled with arithmetic and the paid-tier decision. The "Ring me" offer was moved to a card after a call by P1770 (2026-12-03); it has not been tried on a real two-person call.
 
 ---
 

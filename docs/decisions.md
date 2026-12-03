@@ -8,6 +8,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: Call notifications are asked for on a card after a call, with no settings row (P1770)
+
+**Context:** The permanent "Ring me" strip in Chats was rejected on 2026-11-30 ("In-call UX choices for P1711"), and the offer was to move to after a call. It had not been built.
+**Decision:** After a connected call ends, a small card asks once whether to turn on call notifications. "Not now", or any answer except a refusal, closes it for good in that browser. After a refusal it says calls ring only while Clarity is open. An ignored card returns after the next call. Someone who changes their mind uses the browser's own site settings; the founder left this choice to the agent. On phones the card sits under the tab bar and covers the first chat until answered.
+**Alternatives rejected:** A dialog (interrupts after a call); a settings row in the app (the browser owns the permission, and a site cannot undo a refusal); placing it at the bottom on phones (the message box and menu are there).
+**Known and left:** An unclosed refusal note can return after a later call on the same page; a screen reader may meet the question twice; focus when a ring arrives during a refusal is untested; a failed permission request closes the card for good.
+**Falsifier:** UNTESTED on a real two-person call. Wrong if, in such a call, the card does not appear for the person who did not press End, or people report the covered chat as a problem.
+**References:** [P1770](../features/done/2026-06-10/p1770_call_notification_card_after_first_call.md), [P1711](../features/done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md)
+
 ## 2026-12-03 [product]: Day card merging is withdrawn (P1758)
 
 **Context:** the entry below parked P1758 and left a later retry open.
