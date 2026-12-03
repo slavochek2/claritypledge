@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 378
 severity: medium
@@ -14,7 +14,6 @@ exec_model: opus
 exec_effort: high
 tags: [chat, listening-game, calls]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1774-cancelled-round-line.test.tsx
@@ -27,6 +26,7 @@ reproduce_artifact:
 related:
   - p1725
   - p1767
+completed_at: 2026-12-03
 ---
 
 # P1774: A cancelled listening round shows as "Message deleted"
