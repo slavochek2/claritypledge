@@ -115,7 +115,8 @@ export function useCallListeningWiring({
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
   useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
-  useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded);
+  const showsOtherRound = showsClosedRound(activeThreadId, openRoundThreadId, listening.rounds);
+  useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded, showsOtherRound);
   useEffect(() => {
     rememberCallPanel(panelKey, { chatOpen, activeThreadId, beforeRound: beforeRound.current });
   }, [panelKey, chatOpen, activeThreadId, openRoundThreadId, listening.drafting]);
@@ -135,6 +136,11 @@ export function useCallListeningWiring({
     listeningCtxValue,
     pinnedIds,
   };
+}
+
+/** The panel shows a listening round's thread, and not the round open now (a chat thread the person opened is theirs). */
+function showsClosedRound(activeThreadId: string | null, openRoundThreadId: string | null, rounds: readonly ListeningRound[]): boolean {
+  return activeThreadId !== null && activeThreadId !== openRoundThreadId && rounds.some((r) => r.threadRootId === activeThreadId);
 }
 
 const TILE_NOTICE_MS = 4000;
@@ -206,16 +212,23 @@ export function useRestorePanelAfterRound(
   /** Codex review: a round can end while the call is minimised. On a remount `beforeRound` survives, so the round counts
    *  as open until the first read of the rounds says otherwise; nothing is decided before that read. */
   loaded = true,
+  /** Review round 27 (Codex): on that first read the round open now may be a different one (round A ended while away,
+   *  round B already started); the panel still showing A's round is then stale too. Judged on the first read only. */
+  showsOtherRound = false,
 ) {
   const prev = useRef(inRound || beforeRound.current !== null);
+  const firstRead = useRef(true);
   useEffect(() => {
     if (!loaded) return;
+    const first = firstRead.current;
+    firstRead.current = false;
     const was = prev.current;
     prev.current = inRound;
-    if (!was || inRound || beforeRound.current === null) return;
+    const over = was && !inRound;
+    if (!(over || (first && showsOtherRound)) || beforeRound.current === null) return;
     const restore = beforeRound.current;
     beforeRound.current = null;
     setActiveThreadId(null);
     setChatOpen(restore);
-  }, [inRound, beforeRound, setChatOpen, setActiveThreadId, loaded]);
+  }, [inRound, beforeRound, setChatOpen, setActiveThreadId, loaded, showsOtherRound]);
 }

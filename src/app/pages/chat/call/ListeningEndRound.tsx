@@ -19,20 +19,33 @@ export function EndRoundControl({ asking, busy, hideIdle = false, onAsk, onDismi
 }) {
   const root = useRef<HTMLDivElement>(null);
   const wasAsking = useRef(asking);
-  // Review (Codex): the question replaces the button that was focused, and its answer removes itself. Focus moves to the
-  // safe answer when the question opens and back to End round when it closes, but only from inside this control, so a
-  // question opened by pulling the strap on a tile does not take focus away from the call.
+  const opener = useRef<HTMLElement | null>(null);
+  // Review (Codex, rounds 26 and 27): the question replaces or follows the button that opened it, and its answer removes
+  // itself. Focus moves to the safe answer when it opens and back to what opened it (else End round) when it closes, but
+  // only from inside the round panel, so a question opened by pulling the strap on a tile leaves focus in the call.
   useEffect(() => {
     const was = wasAsking.current;
     wasAsking.current = asking;
-    if (was === asking) return;
-    const active = document.activeElement;
-    const ours = !active || active === document.body || Boolean(root.current?.contains(active));
-    if (!ours) return;
-    const target = asking ? '[data-testid="listening-end-confirm-no"]' : '[data-testid="listening-end-round-button"]';
-    root.current?.querySelector<HTMLElement>(target)?.focus();
+    if (was !== asking) moveEndFocus(root.current, asking, opener);
   }, [asking]);
   return <div ref={root} className="contents">{renderEndRound({ asking, busy, hideIdle, onAsk, onDismiss, onConfirm })}</div>;
+}
+
+const PANEL = '[data-testid="listening-round-thread"]';
+
+function moveEndFocus(root: HTMLElement | null, asking: boolean, opener: { current: HTMLElement | null }) {
+  if (!root) return;
+  const panel = root.closest(PANEL) ?? root;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (active && active !== document.body && !panel.contains(active)) return;
+  if (asking) {
+    opener.current = active && active !== document.body ? active : null;
+    root.querySelector<HTMLElement>('[data-testid="listening-end-confirm-no"]')?.focus();
+    return;
+  }
+  const back = opener.current?.isConnected ? opener.current : root.querySelector<HTMLElement>('[data-testid="listening-end-round-button"]');
+  opener.current = null;
+  back?.focus();
 }
 
 function renderEndRound({ asking, busy, hideIdle, onAsk, onDismiss, onConfirm }: {
@@ -45,7 +58,7 @@ function renderEndRound({ asking, busy, hideIdle, onAsk, onDismiss, onConfirm }:
 }) {
   if (asking) {
     return (
-      <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className="shrink-0 rounded-lg border bg-white p-3 shadow-sm">
+      <div role="group" aria-label={LISTENING_GAME_UI.endRoundConfirm} data-testid="listening-end-confirm" className="w-full shrink-0 rounded-lg border bg-white p-3 shadow-sm">
         <p className="text-sm font-medium text-foreground">{LISTENING_GAME_UI.endRoundConfirm}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" className="min-h-10" disabled={busy} onClick={onConfirm} data-testid="listening-end-confirm-yes">

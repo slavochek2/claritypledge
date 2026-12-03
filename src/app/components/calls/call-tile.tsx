@@ -12,7 +12,7 @@
  * - Observers (3+ people, active round) get a small bell on their own tile.
  */
 import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } from 'react';
-import { Bell, Check, ChevronUp } from 'lucide-react';
+import { AudioLines, Bell, Check, ChevronUp } from 'lucide-react';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -291,10 +291,10 @@ function CompactPinnedTile({
             <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="md" />
           )}
         </div>
-        {/* With the principle button in the bottom-right corner, the name stops short of it. */}
+        {/* With the principle button (an icon here) in the bottom-right corner, the name stops short of it. */}
         <span
           data-testid="compact-tile-name"
-          className={cn('absolute bottom-1 left-1 truncate', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-7.5rem)]' : 'max-w-[calc(100%-0.5rem)]')}
+          className={cn('absolute bottom-1 left-1 truncate', TILE_TEXT, listening.onReviewPrinciple ? 'max-w-[calc(100%-3.25rem)]' : 'max-w-[calc(100%-0.5rem)]')}
         >
           {tile.name}
         </span>
@@ -369,12 +369,13 @@ function TileListeningOverlays({
         <span
           data-testid="tile-select-partner-badge"
           className={cn(
-            'pointer-events-none absolute left-1/2 top-1/2 z-20 inline-flex min-h-10 -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-4 text-sm font-semibold text-white shadow-lg',
+            // Visual QA (phones): never wider than the tile; a narrow tile gets the smaller text and the label truncates.
+            'pointer-events-none absolute left-1/2 top-1/2 z-20 inline-flex min-h-10 max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-2.5 text-xs font-semibold text-white shadow-lg [@container_(min-width:200px)]:px-4 [@container_(min-width:200px)]:text-sm',
             listening.isSelectedPartner && 'ring-2 ring-white',
           )}
         >
-          {listening.isSelectedPartner && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-          {listening.isSelectedPartner ? LISTENING_GAME_UI.selectedPartner : LISTENING_GAME_UI.selectToListen}
+          {listening.isSelectedPartner && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          <span className="truncate">{listening.isSelectedPartner ? LISTENING_GAME_UI.selectedPartner : LISTENING_GAME_UI.selectToListen}</span>
         </span>
       )}
     </div>
@@ -410,9 +411,18 @@ function TileMediaAndStatus({
         <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="lg" />
       )}
       {/* UAT 3: Speaking sits on the left beside the name, clear of the card, and hides while a round is open. */}
-      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-5rem)] items-center gap-1">
-        <span className={`truncate ${TILE_TEXT}`}>{tile.name}</span>
-        {tile.isSpeaking && !roundOpen && <span data-testid="call-tile-speaking" className={`shrink-0 ${TILE_TEXT}`}>{speakingLabel}</span>}
+      {/* Visual QA (phones): the row is a width container; on a narrow tile Speaking is an icon (its word stays for screen
+          readers), so the name keeps the room. */}
+      <span className="absolute bottom-2 left-2 right-11 [container-type:inline-size]">
+        <span className="flex min-w-0 items-center gap-1">
+          <span className={`min-w-0 truncate ${TILE_TEXT}`}>{tile.name}</span>
+          {tile.isSpeaking && !roundOpen && (
+            <span data-testid="call-tile-speaking" title={speakingLabel} className={`inline-flex shrink-0 items-center ${TILE_TEXT}`}>
+              <AudioLines className="h-3.5 w-3.5 [@container_(min-width:11rem)]:hidden" aria-hidden="true" />
+              <span className="sr-only [@container_(min-width:11rem)]:not-sr-only">{speakingLabel}</span>
+            </span>
+          )}
+        </span>
       </span>
       {tile.micMuted && <span data-testid="call-tile-muted" className={`absolute left-2 top-2 ${TILE_TEXT}`}>{mutedLabel}</span>}
     </>

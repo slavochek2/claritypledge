@@ -237,6 +237,8 @@ export interface ClarifyDraftsViewProps {
   sourceTitle?: string | null;
   /** The thread's one open state for the topic list (useTopicsOpen); a view drawn alone keeps its own. */
   topicsOpen?: [boolean, () => void];
+  /** The drafts drawn at the thread's last place, so an earlier place can tell whether a row there draws the open list. */
+  lastDrafts?: ClarifyDraft[];
   /** P1733: the topic list of this thread. Absent (the gate fixture, tests of the drafts alone) draws no topics and makes no call. */
   topics?: ClarifyTopicsControl;
 }
@@ -307,6 +309,17 @@ function topicListShown(
   return Boolean(slot && slot.open && !slot.waitOnly && topicSet && showsList(topicSet));
 }
 
+/** Whether "Topics the Mirror found" is on screen anywhere in the thread: a forced list is drawn under its press draft; an
+ *  open one only on a row of the last place (Another point, or the current card's Publish row). Review round 27 (Codex):
+ *  an open state with no such row draws nothing, so the refusal's suggestions must stay. */
+function listDrawnAnywhere(props: ClarifyDraftsViewProps, open: boolean, onToggle: () => void): boolean {
+  const atLast = props.last ? props : { ...props, last: true, drafts: props.lastDrafts ?? [] };
+  const { forced, slot } = topicsPlan(atLast, open, onToggle);
+  if (forced !== null) return true;
+  const { another, here } = rowPlacement(atLast);
+  return (another || here !== null) && topicListShown(null, slot, props.topics?.set);
+}
+
 /** What the thread draws at one place for a set of drafts: pure, so every state can be rendered with no network (and by the P955 gate fixture). */
 export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   const { drafts, all, loaded, failed, onReload, first, actions } = props;
@@ -318,8 +331,7 @@ export function ClarifyDraftsView(props: ClarifyDraftsViewProps) {
   if (drafts.length === 0 && !another && !(first && failed)) return null;
   const { forced, slot } = topicsPlan(props, topicsOpen, toggleTopics);
   // One list at a time across the whole thread: judged as the last place would draw it, wherever this place is.
-  const anywhere = props.last ? { forced, slot } : topicsPlan({ ...props, last: true }, topicsOpen, toggleTopics);
-  const listShown = topicListShown(anywhere.forced, anywhere.slot, props.topics?.set);
+  const listShown = listDrawnAnywhere(props, topicsOpen, toggleTopics);
   const standalone = another && !shared; // that row has Another point and alone carries the slot, so the list never shows twice; else the Publish row carries it (list only, no toggle)
   return (
     <div className="min-w-0 max-w-full space-y-1" data-testid="clarify-drafts">

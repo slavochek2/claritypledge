@@ -314,7 +314,7 @@ function RoundBodyContent({
         </div>
       )}
       {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={endAsk.ask} topic={topic} endControl={endControl} />
+        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={endAsk.ask} topic={topic} endControl={endControl} endAsking={endAsk.asking} />
       )}
       {/* A host watching after the reveal: the same control at the bottom (the pair's sits under their slider). */}
       {revealed && !pairShowsEnd && round.status === 'active' && <div className="mt-auto">{endControl(false)}</div>}

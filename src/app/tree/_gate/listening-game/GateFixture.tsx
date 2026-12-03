@@ -201,9 +201,10 @@ export function GateFixture() {
   const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);
   const game = useMemo(() => buildFixtureGame(phase, openRound, checks), [phase, openRound, checks]);
 
+  // UAT 3: the requested Listener has no side panel (the call opens it only once the round is accepted); the fixture
+  // draws what the call draws, so its pictures can be checked against that.
   const showSidePanel =
     phase === 'drafting' ||
-    phase === 'incoming-request' ||
     phase === 'active-round' ||
     phase === 'verified-10' ||
     phase === 'watcher-thread' ||

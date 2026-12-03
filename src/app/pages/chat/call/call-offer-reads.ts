@@ -34,6 +34,18 @@ interface Entry {
 }
 
 const entries = new Map<string, Entry>();
+const listeners = new Set<() => void>();
+
+/** Called whenever a kept answer changes; reads nothing itself (review round 27: the transcript line's Join follows the
+ *  header's answer without a second read). Returns the unsubscribe. */
+export function subscribeOfferAnswers(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function announce(): void {
+  for (const l of listeners) l();
+}
 const keyOf = (conversationId: string, account: string | null) => `${conversationId}|${account}`;
 
 function entryFor(key: string): Entry {
@@ -87,6 +99,7 @@ export function readOffer(conversationId: string, account: string | null): Promi
       e.failed += 1;
       e.wait = base === undefined ? Infinity : base * (0.5 + Math.random());
     }
+    announce();
     return ok;
   });
   e.inFlight = read;
@@ -98,10 +111,12 @@ export function retryOffer(conversationId: string, account: string | null): bool
   const e = entries.get(keyOf(conversationId, account));
   if (!e || e.answer !== null || e.inFlight || performance.now() - e.at < e.wait) return false;
   e.answer = undefined;
+  announce();
   return true;
 }
 
 /** Tests only: each test starts with nothing read. */
 export function resetOfferReads(): void {
   entries.clear();
+  listeners.clear();
 }

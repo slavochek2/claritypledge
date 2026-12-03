@@ -66,7 +66,7 @@ export function useClarifyParts(summary: ChatSummary, root: ChatMessage | undefi
         drafts={placed.get(id) ?? []} all={drafts} loaded={loaded} failed={thread.failed} name={name} userId={userId}
         mentionedId={mentionId} onMention={setMentionId} actions={actions} onReload={() => void thread.reload()}
         first={id === root.id} last={id === lastPlace} awaitingFirstReply={awaitingFirstReply}
-        sourceTitle={root.forwardSnapshot?.conversationTitle} topics={topics} topicsOpen={topicsOpen}
+        sourceTitle={root.forwardSnapshot?.conversationTitle} topics={topics} topicsOpen={topicsOpen} lastDrafts={placed.get(lastPlace)}
       />
     );
   }

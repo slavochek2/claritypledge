@@ -153,7 +153,8 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
       const v = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={props} />);
       expect(screen.getAllByTestId('tile-review-principle')).toHaveLength(1);
       // The compact tile's name stops short of the button in the same corner row.
-      if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-7.5rem)]');
+      // Changed (UAT 3 visual QA): the compact tile's principle is a 40px icon, so the name stops a little short of it.
+      if (compact) expect(screen.getByTestId('compact-tile-name').className).toContain('max-w-[calc(100%-3.25rem)]');
       v.unmount();
     }
     // Without the button the compact name keeps its full width.

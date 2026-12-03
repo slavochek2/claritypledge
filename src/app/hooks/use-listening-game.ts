@@ -147,8 +147,7 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
   const [rounds, setRounds] = useState<ListeningRound[]>([]);
   const [checksByRound, setChecksByRound] = useState<Map<string, ListeningCheck[]>>(() => new Map());
   const [declineFormOpen, setDeclineFormOpen] = useState(false);
-  const [roundsLoaded, setRoundsLoaded] = useState(false);
-  const markLoaded = useCallback(() => setRoundsLoaded(true), []);
+  const [roundsLoaded, markLoaded] = useRoomLoaded(enabled ? conversationId : null);
   const { ringingUserId, seenRingSeq, triggerRingFeedback } = useRingFeedback();
   const refs = useListeningRefs(rounds, authorNames, onOpenThread);
   const openRound = useMemo(() => rounds.find((r) => r.status === 'pending' || r.status === 'active') ?? null, [rounds]);
@@ -176,4 +175,12 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     selectDraftPartner: draft.selectDraftPartner, startFromPoint, openDeclineForm, closeDeclineForm,
     refresh: loadState, ...actions, ...endAsk, roundsLoaded,
   };
+}
+
+/** Whether the rounds have been read for this room. Review round 27 (Gemini): per room only; a switch of room or a
+ *  disable starts unloaded again, and a late answer for the previous room does not count for the new one. */
+function useRoomLoaded(loadKey: string | null): [boolean, () => void] {
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const markLoaded = useCallback(() => setLoadedFor(loadKey), [loadKey]);
+  return [loadKey !== null && loadedFor === loadKey, markLoaded];
 }

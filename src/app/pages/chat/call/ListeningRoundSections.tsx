@@ -186,38 +186,65 @@ function LegacyExtraChecksCard({ checks, nameOf }: { checks: readonly ListeningC
   );
 }
 
-/** Your own slider value: follows the server until you move it, then leads (debounced commit). */
-/** Your own slider: follows the server, except that while your own move is ahead of it, an answer for a value you
- *  have already moved past is an echo of your earlier position and is not drawn (review: a drag that paused at 8 on its
- *  way to 10 flicked back to 8 when the 8 was confirmed). The server's answer for your latest value releases it. */
+/** How long after your last move the server's older values are treated as echoes of your own saves (300 ms debounce
+ *  plus a round trip, with room). After it, the server's value wins, so a lost save or another device's change shows. */
+const OWN_SLIDER_ECHO_MS = 4000;
+
+/** Your own slider: shows your latest move at once; values the server confirms from moves you have already passed are
+ *  ignored for a short window (review 26), which ends on its own (review 27: an acknowledgment that left the number
+ *  unchanged, or a failed save, must not hold the slider forever). */
 function useLocalSlider(serverMine: number) {
   const [local, setLocal] = useState(serverMine);
   const lastServer = useRef(serverMine);
   const ahead = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (serverMine === lastServer.current) return;
     lastServer.current = serverMine;
     if (ahead.current !== null && serverMine !== ahead.current) return;
     ahead.current = null;
+    clearTimeout(timer.current);
     setLocal(serverMine);
   }, [serverMine]);
   const setMine = useCallback((v: number) => {
     ahead.current = v;
     setLocal(v);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      ahead.current = null;
+      setLocal(lastServer.current);
+    }, OWN_SLIDER_ECHO_MS);
   }, []);
   return [local, setMine] as const;
 }
 
-function OwnSlider({ question, value, onChange, onCommit }: { question: string; value: number; onChange: (v: number) => void; onCommit: (v: number) => void }) {
+/** Your own slider. `lead` is the End round control: on the value row, left of your number, so it costs no height on a
+ *  phone drawer (visual QA at 320px: on its own row it pushed past the drawer). While it asks, the card holds only the
+ *  question and its answers, in the same place, so focus and the control stay put. */
+function OwnSlider({ question, value, onChange, onCommit, lead, asking = false }: {
+  question: string;
+  value: number;
+  onChange: (v: number) => void;
+  onCommit: (v: number) => void;
+  lead?: ReactNode;
+  asking?: boolean;
+}) {
   return (
     <div data-testid="listening-live-sliders" className="shrink-0 space-y-2 rounded-xl border bg-white p-3 shadow-sm sm:p-4">
-      <p className="text-sm font-semibold text-foreground">{question}</p>
+      {!asking && <p className="text-sm font-semibold text-foreground">{question}</p>}
       {/* Short screens (a phone with the pinned pair above) drop the end labels so the journey keeps a visible strip. */}
-      <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden">
-        <span>Not at all</span>
-        <span>Complete cognitive understanding</span>
+      {!asking && (
+        <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden">
+          <span>Not at all</span>
+          <span>Complete cognitive understanding</span>
+        </div>
+      )}
+      <div className="flex min-h-10 items-center justify-between gap-2" data-testid="listening-own-slider-row">
+        {lead}
+        {!asking && <span className="ml-auto text-xl font-light tabular-nums text-gray-900">{value}/10</span>}
       </div>
-      <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} />
+      {!asking && <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} showValue={false} />}
     </div>
   );
 }
@@ -259,24 +286,22 @@ function Celebration({ partnerName, isSpeaker, check1, belief, confidence, onEnd
   );
 }
 
-/** Your own slider (below 10/10, or while adjusting) and the End round control under it. */
-function PairControls({ showSlider, question, value, onChange, onCommit, end }: {
+/** Your own slider (below 10/10, or while adjusting) with the End round control on its value row; at 10/10 only the
+ *  control's question (the success view carries its own End round). */
+function PairControls({ showSlider, question, value, onChange, onCommit, end, endAsking }: {
   showSlider: boolean;
   question: string;
   value: number;
   onChange: (v: number) => void;
   onCommit: (v: number) => void;
   end: ReactNode;
+  endAsking: boolean;
 }) {
-  return (
-    <>
-      {showSlider && <OwnSlider question={question} value={value} onChange={onChange} onCommit={onCommit} />}
-      {end}
-    </>
-  );
+  if (!showSlider) return <>{end}</>;
+  return <OwnSlider question={question} value={value} onChange={onChange} onCommit={onCommit} lead={end} asking={endAsking} />;
 }
 
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd, topic, endControl }: {
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd, topic, endControl, endAsking }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
@@ -289,6 +314,8 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   topic?: ReactNode;
   /** UAT 3: the visible End round control (and its confirmation) under your slider; `hideIdle` while 10/10 shows. */
   endControl?: (hideIdle: boolean) => ReactNode;
+  /** The end question is open: the slider card holds it in place of the slider. */
+  endAsking?: boolean;
 }) {
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
@@ -329,6 +356,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
           onChange={(v) => { setLocalSlider(v); onQueueSlider(v); }}
           onCommit={onCommitSlider}
           end={endControl?.(celebrating)}
+          endAsking={Boolean(endAsking)}
         />
       )}
     </div>

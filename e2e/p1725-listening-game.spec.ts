@@ -72,7 +72,9 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     await expect(page.getByTestId('tile-card-incoming')).toBeVisible();
     await expect(page.getByTestId('tile-accept-round')).toBeVisible();
     await expect(page.getByTestId('tile-not-now')).toBeVisible();
-    await expect(page.getByTestId('listening-not-now')).toBeVisible();
+    // Changed (UAT 3): the requested Listener has no side panel, so the card's Not now is the only one.
+    await expect(page.getByTestId('listening-round-thread')).toHaveCount(0);
+    await expect(page.getByTestId('listening-not-now')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/desktop-1280-incoming.png` });
 
     // 4. Active round: pinned pair + one journey card + only your own slider; no Ring in the bottom bar

@@ -5,7 +5,7 @@
  * the server still records consent on the start). Starting and joining are the same start: the server finds the chat's
  * one open room or opens it (a second tap while one is live joins it, session rule 1).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Clock, Mic, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth';
@@ -26,7 +26,7 @@ import { useRoomCall, callBusy } from '@/app/contexts/call-context';
 import { reportStartFailure, useAutoTranscribe, type AutoJoinRoom } from '@/app/contexts/call-auto-transcribe';
 import { useStoppedHere } from '@/app/contexts/my-stops';
 import { isIOSDevice } from '@/lib/device/is-ios';
-import { cachedOffer } from './call/call-offer-reads';
+import { cachedOffer, subscribeOfferAnswers } from './call/call-offer-reads';
 
 /** How often the live-session line re-reads while the chat is open. */
 const LIVE_POLL_MS = 15_000;
@@ -149,6 +149,9 @@ function useStartInChat(chat: ChatSummary) {
  *  live-session line stays as information. Outside a call (a transcription-only chat) its Join is the way in. */
 function useCallRunsHere(chat: ChatSummary): boolean {
   const ctx = useRoomCall();
+  // Review round 27 (Gemini, Codex): the header's answer can land after this line has drawn; re-render when it does.
+  const [, answered] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => subscribeOfferAnswers(answered), []);
   if (chat.kind === 'dm' || chat.kind === 'mirror' || !ctx) return false;
   // Review (Codex): only when the header shows its call button (not on iOS, and only with the call offered here), which
   // reads the same cached answer; otherwise this line's Join stays, or the person would have no way in.
