@@ -414,7 +414,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 |---|---|---|
 | 1. The call survives the lock | failed 1 run of 1 (2026-12-03, S22; disturbed, see below) | passes under the founder's looser rule (2026-12-03, S25): 3 charging runs and 1 of 2 cable-out runs clean; see below |
 | 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes: started in the app (2026-12-02), and started in Chrome from signed out in both (2026-12-03, below) |
-| 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
+| 3. Google sign-in | passes | sign-in, sign-up and the return pass (2026-12-03, S25); pledge signed, see below |
 | 4. Website changes need no store release | passes | passes |
 | 5. One ring end to end | passes | passes |
 
@@ -468,6 +468,12 @@ with a real person. Accepted risk: a fault seen only in repeat runs or with a re
 - 10-minute charging run on the same connection: sound both ways throughout, locked, no gap.
 - Cable-out run 2: 5 minutes, page hidden in all 30 samples, sound both ways in all 10 checks, call connected at the end.
   The screen lit for 5 s when the cable came out, before the checks began.
+
+**Criterion 3, Capacitor (2026-12-03, S25, TWA link handling off):** Google sign-in returned to the app; Google
+sign-up made a new TEST account and stayed signed in. The founder then signed the pledge in the app; the founder
+notes the pledge is optional and is not part of standard sign-up. With both proof apps handling the same links, Google's
+return opened the TWA instead and the sign-in did not finish, so the two must not share a host.
+The sign-up also showed a terms-acceptance defect in shared site code, tracked separately.
 
 **What each criterion 1 result would mean (the pick rule, worked out 2026-12-03):** TWA passes 1 and
 Capacitor does not: the TWA passes all five and wins (rule 1). Both pass 1: the TWA wins (rule 1 as
