@@ -22,6 +22,8 @@ import {
 interface ReportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Where the keyboard goes when the form closes. */
+  onCloseAutoFocus?: (e: Event) => void;
   kind: ReportKind;
   itemId: string;
   /** For `profile`: the chat's existing block function. Omitted: no block offer. */
@@ -31,7 +33,7 @@ interface ReportDialogProps {
 const PRIMARY = 'min-h-10 bg-blue-600 text-white hover:bg-blue-700';
 const SECONDARY = 'min-h-10 border-blue-600 text-blue-700 hover:bg-blue-50';
 
-export function ReportDialog({ open, onOpenChange, kind, itemId, onBlock }: ReportDialogProps) {
+export function ReportDialog({ open, onOpenChange, onCloseAutoFocus, kind, itemId, onBlock }: ReportDialogProps) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -78,7 +80,7 @@ export function ReportDialog({ open, onOpenChange, kind, itemId, onBlock }: Repo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" data-testid="report-dialog">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" data-testid="report-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         {sent ? (
           <>
             <DialogHeader>

@@ -274,8 +274,18 @@ describe('point placement (P1763)', () => {
     expect(openMenu()).toEqual(['Share']);
   });
 
+  it('closing the form gives the keyboard back to the dots', async () => {
+    render(<CardMenu type="point" id="p1" report={{ authorId: 'a1', viewerId: 'v1' }} />);
+    const dots = screen.getByRole('button', { name: /More actions/ });
+    fireEvent.pointerDown(dots, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Report' }));
+    fireEvent.click(within(await screen.findByTestId('report-dialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByTestId('report-dialog')).toBeNull());
+    await waitFor(() => expect(dots).toHaveFocus());
+  });
+
   it('the authorless allowance is for points only: a story or an unknown author gets no Report', () => {
-    render(<CardMenu type="story" id="s1" report={{ authorId: null, viewerId: 'v1', authorless: true }} />);
+    render(<CardMenu type="story" id="s1" report={{ authorId: null, viewerId: 'v1' }} />);
     expect(openMenu()).toEqual(['Share']);
     cleanup();
     render(<CardMenu type="point" id="p1" report={{ authorId: undefined, viewerId: 'v1' }} />);

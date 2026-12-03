@@ -103,4 +103,25 @@ test.describe('P1763 reports', () => {
     expect(cleared.error).toBeNull();
     expect(cleared.data).toEqual([{ copy: null, note: null, item_id: null, status: 'already_gone' }]);
   });
+
+  test('the daily job closes gone items after six days and deletes 12 months after the decision', async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const base = { reporter_id: reporter.user.id, kind: 'story', reason: 'spam', decided_at: null as string | null };
+    const row = (o: Record<string, unknown>) => ({ ...base, status: 'open', created_at: ago(0), ...o });
+    const made = await supabaseAdmin.from('reports').insert([
+      row({ item_id: pub, created_at: ago(8) }),
+      row({ item_id: crypto.randomUUID(), created_at: ago(8) }),
+      row({ item_id: crypto.randomUUID() }),
+      row({ item_id: priv, status: 'no_action', decided_at: ago(400) }),
+      row({ item_id: priv, status: 'no_action', decided_at: ago(330) }),
+    ]).select('id');
+    expect(made.error).toBeNull();
+    const ids = made.data!.map((r) => r.id as string);
+    expect((await (await signedIn(reporter)).rpc('reports_daily')).error).not.toBeNull();
+    expect((await supabaseAdmin.rpc('reports_daily')).error).toBeNull();
+    const left = await supabaseAdmin.from('reports').select('id, status').in('id', ids);
+    expect(new Map(left.data!.map((r) => [r.id, r.status]))).toEqual(
+      new Map([[ids[0], 'open'], [ids[1], 'already_gone'], [ids[2], 'open'], [ids[4], 'no_action']]),
+    );
+  });
 });

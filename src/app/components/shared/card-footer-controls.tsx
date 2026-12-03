@@ -147,7 +147,7 @@ interface CardMenuProps {
    * P1763: who wrote the card and who is looking. `Report` joins the menu (below Share) only for a signed-in
    * viewer on someone else's card; leave this out where the card is not reportable (a canvas reader's card).
    */
-  report?: { authorId?: string | null; viewerId?: string | null; authorless?: boolean };
+  report?: { authorId?: string | null; viewerId?: string | null };
   /** Positioning in the host row (negative margins so the 44px target does not grow the row). */
   className?: string;
 }
@@ -189,7 +189,7 @@ export function CardMenu({
 }: CardMenuProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const reportable = !!report && (canReport(report.viewerId, report.authorId) || (type === 'point' && !!report.authorless && !!report.viewerId));
+  const reportable = !!report && (canReport(report.viewerId, report.authorId) || (type === 'point' && report.authorId === null && !!report.viewerId));
   /** Tracked only to silence the `More` hint while the menu is open (see below). */
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -224,7 +224,7 @@ export function CardMenu({
             menu: the press that opened the menu left MobileTooltip's long-press timer running
             (the modal made <body> inert, so the pointerup never reached the trigger), the hint
             popped click-locked for 2s, and it swallowed the Escape meant for the menu. */}
-        <MobileTooltip content="More" disabled={menuOpen || shareOpen}>
+        <MobileTooltip content="More" disabled={menuOpen || shareOpen || reportOpen}>
           <DropdownMenuTrigger asChild>
             <button
               ref={triggerRef}
@@ -307,7 +307,7 @@ export function CardMenu({
         }}
       />
       {reportable && reportOpen && (
-        <ReportDialog open onOpenChange={(o) => { setReportOpen(o); if (!o) triggerRef.current?.focus(); }} kind={type} itemId={id} />
+        <ReportDialog open onOpenChange={setReportOpen} onCloseAutoFocus={(e) => { e.preventDefault(); triggerRef.current?.focus(); }} kind={type} itemId={id} />
       )}
     </div>
   );

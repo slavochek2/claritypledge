@@ -15,7 +15,7 @@ export function storyMenuProps(story: { content: string; authorId: string }, aut
 
 /** `authorId === null` is a public point with no author (reportable by any signed-in viewer); `undefined` is unknown. */
 export function pointMenuProps(text: string, authorId: Id, viewerId: Id, fromUserId?: string) {
-  return { description: text.slice(0, 100), fromUserId, report: { authorId, viewerId, authorless: authorId === null } };
+  return { description: text.slice(0, 100), fromUserId, report: { authorId, viewerId } };
 }
 
 /** A point on someone's profile: the profile's owner stands for its author. */
