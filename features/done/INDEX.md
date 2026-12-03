@@ -477,6 +477,7 @@ Last updated: 2026-12-03
 
 ## Infrastructure / Process
 
+- **P1759** (Dec 26) Unified kanban shows cloud devbox worktrees read-only — treat remote worktree data as hostile; show it, never write to it.
 - **P1766** (Dec 03) Review rounds stop by evidence — two clean rounds in a row finish; a counted HIGH stays open until `resolve`; remove before redesign; founder asked only at a round-10 HOLD
 - **P1753** (Dec 02) Tiered builder-aware review roster, freshness-round diet, and hard round-5 stop — `review_receipt.py plan` owns Tier×Round×Builder routing + fail-closed P1630 symlink/repo GLM check; `snapshot` exits 3 with zero writes at round 5 under session+repo `flock`; `By builder` yield split + 30-day falsifier (`INBOX-445`)
 - **P1752** (Dec 02) Codex support for create-spec, dev, and finish — scoped review on shared main, explicit reviewer outcomes, and verified receipts before normal review stamps

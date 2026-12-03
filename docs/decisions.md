@@ -8,6 +8,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: Day card merging is parked; the two-tab protection was dropped (P1758)
+
+**Context:** P1758 shows Day faults with one cause as one card. After about round 17, most review findings came from protecting answers in two open tabs. That layer was removed by founder choice and answer saving was put back to main's behaviour, as far as tested.
+**Decision:** Dropped, in order: the one-tab lock, then the refuse-and-ask check on clashing answers. This reverses the round-8 choice "warn and reload". Accepted limit: with two tabs, the later answer wins. The reduced version was blocked again at round 34 by both reviewers, so it was saved on `feature/p1758-day-cards-one-per-cause` under the stop rule told to the founder beforehand. Not on main.
+**Known blockers, reported by reviewers and not reproduced here:** a save can switch which card is shown (the page keeps a position, not the card); over 500 cards stops every handoff; long fault lists sent in the URL can pass the server's header limit. Likely causes: split cards and URL lists.
+**Alternatives rejected:** shipping with the blockers; another review round on the same design.
+**Consequences:** duplicate cards remain. If resumed: key the page on the card, send fault lists in a request body, and add no tab protection.
+**Falsifier:** if a new build with those two changes still gets blocked for other reasons, splitting a card on answer is the wrong model, not its implementation.
+**References:** P1766 entry below (review stop rule)
+
 ## 2026-12-03 [process]: One outside person was let into calls before the opening conditions were done (P1711, P1750)
 
 **Context:** The founder-only rule (2026-11-30) says calls open to nobody outside the founder's accounts until the INBOX-433 conditions are done. On 2026-12-03 a live one-on-one event could not start: event and new direct chats begin with calls off, and the guest was not on the allow list. Both look like a fault to the people in the call.
