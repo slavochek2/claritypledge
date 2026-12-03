@@ -222,7 +222,7 @@ function stripInvisible(s: string): string {
 }
 
 const CLOCK = /((?<![\p{N}:])(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?![\p{N}:]))/gu;
-const COLON_PHONE = /(?<!\p{N})\+?\(?\p{Nd}(?:[^\p{L}\p{N}]*\p{Nd}){7,}(?!\p{N})/gu;
+const DIGIT_RUN = /(?<!\p{N})\+?\(?\p{Nd}(?:[^\p{L}\p{N}]*\p{Nd}){7,}(?!\p{N})/gu;
 const NOT_WORD = '(?<![\\p{L}\\p{M}\\p{N}])';
 const LABEL = '[\\p{L}\\p{M}\\p{N}-]';
 /** Removed in this order; each pattern takes out the whole token it starts in. */
@@ -252,9 +252,10 @@ export function cleanText(s: string): string {
   let text = stripInvisible(s.replace(/\s+/g, ' ')).normalize('NFKC').replace(/[。．。]/g, '.');
   // IPv6 addresses, one word at a time.
   text = text.split(' ').filter((w) => !/::|\[[\da-f:.]+\]|(?:[\da-f]{1,4}:){4}/i.test(w)).join(' ');
-  // Phone numbers split by colons. Real times are set aside first, so they stay.
-  text = text.split(CLOCK).map((part, i) => (i % 2 ? part : part.replace(COLON_PHONE, ' '))).join('');
   for (const re of REMOVALS) text = text.replace(re, ' ');
+  // Last, so it cannot cut a link or e-mail in half: any other run of 8 digits is a phone number,
+  // unless it is times plus at most two digits (a room number).
+  text = text.replace(DIGIT_RUN, (run) => ((run.replace(CLOCK, ' ').match(/\p{Nd}/gu) ?? []).length <= 2 ? run : ' '));
   return text
     .replace(/\s+/g, ' ')
     .replace(/^[\s\-–—|:,;·]+|[\s\-–—|:,;·]+$/g, '');
