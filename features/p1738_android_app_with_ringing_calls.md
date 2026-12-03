@@ -86,6 +86,34 @@ proof (Open Questions).
 | D17 | 2026-12-03 | Play Console answers: category Communication; target age 18 and over in the store, while the site's own terms stay 16 and over; Google's extra "Restrict Minor Access" switch stays off unless Google requires it. Account deletion uses a section of the privacy policy (`/privacy-policy#delete-your-account`), not a separate page. A Report button and a login for Google's reviewers are planned in their own specs and land before submission. | Founder, after the options were laid out: *"ok lets do it all"* |
 | D18 | 2026-12-03 | Shell: Capacitor (founder, 2026-12-03, "ok" to "do you choose Capacitor?"). Chosen under the looser criterion 1 rule and the pledge removal above; the TWA had one disturbed failing run on another phone; one unexplained 20 s sound gap is an accepted risk to watch | Founder, in chat; test results in this spec |
 
+## The plan, in one place (2026-12-03)
+
+This section tracks the whole Android release across specs. Update it whenever a row changes.
+
+| # | Work | Spec | State 2026-12-03 | Waits for |
+|---|---|---|---|---|
+| 1 | Shell chosen (Capacitor, D18) | this one | done | |
+| 2 | Calls live for everyone | P1711, P1750 | both specs closed; confirm on prod before step 5 | |
+| 3 | Report button | P1763 | app code and database saved, on TEST; places, removal, notices, review open | founder: wording, privacy text |
+| 4 | Reviewer login | P1762 | designed | 3, for the order only |
+| 5 | Real app, sign-in, then ringing | this one (A, B) | proof only | 2 |
+| 6 | "Get the app" page | P1761 | backlog | 5 |
+| 7 | Automatic Android releases | to be written as its own spec | proposal below | 5 |
+| 8 | Internal test, Google review, public | this one | not started | 3 to 7; founder's Console steps |
+
+Each spec keeps its own branch and ships on its own; this spec ships last. P1763 and P1762 may ship first, because
+they also work on the website.
+
+**Automatic releases (proposal; the founder asked for no extra steps and no button):** `/push` stays the only
+command. Website-only pushes release no Android version. If a push changes Android code, a build starts after it: build,
+tests, upload to the internal track, then a staged production rollout, at most one a day with the newest code.
+Google may review it. `/day` shows build failures, rollout state, crashes and Google deadlines, and stays silent otherwise.
+Unproven: production rollout through Google's API on our account, test coverage of ringing without a phone, and
+where the upload key lives. The first production release is made by the founder in the Console.
+
+**Founder's two sittings:** (1) now: the Console checks still open (Store steps 1). (2) When 3 to 6 are built:
+wording, privacy text, listing, the phone run and the first release.
+
 ## Release order
 
 - **Part 0, the shell proof:** settles which shell is used, before any of Part A is built (Solution
