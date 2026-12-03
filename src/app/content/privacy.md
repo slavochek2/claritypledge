@@ -602,9 +602,8 @@ We do not use advertising cookies or cross-site tracking. We use:
   in-progress letter reply draft, preview predictions for docs, and flags such as "first time
   pledge", all so that a refresh does not lose your place. While a transcript you stopped (by hand, or when your call
   ended) is being prepared, the room it belongs to and your account identifier are noted, and used for up to four
-  hours, so the app can tell you when it is ready. Two more flags record whether this browser has been
-  in a call and whether you closed the offer to turn on call notifications, so the offer shows only after a call
-  and not again once closed; they are kept for this browser, whichever account signs in.
+  hours, so the app can tell you when it is ready. One more flag records that the offer to turn on call
+  notifications was closed, so it does not show again; it is kept for this browser, whichever account signs in.
 - **Mixpanel** — a device identifier and session state, to connect events and session
   recordings from the same browser.
 - **Sentry** — a session identifier while an error replay is being captured.

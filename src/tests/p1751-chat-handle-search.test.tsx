@@ -71,7 +71,6 @@ vi.mock('@/app/pages/chat/chat-hooks', async () => {
 });
 vi.mock('@/app/pages/chat/use-clarify-chat', () => ({ useClarifyChat: () => vi.fn() }));
 vi.mock('@/app/pages/chat/call/ChatListCallMark', () => ({ ChatListCallMark: () => null }));
-vi.mock('@/app/pages/chat/call/CallNotifyBanner', () => ({ CallNotifyBanner: () => null }));
 
 import { ChatProvider } from '@/app/pages/chat/chat-provider';
 import { ChatList } from '@/app/pages/chat/ChatList';

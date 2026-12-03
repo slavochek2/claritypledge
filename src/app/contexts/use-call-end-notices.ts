@@ -23,7 +23,6 @@ import { playEndTone } from '@/lib/calls/call-sounds';
 import type { ChatCallEndReason } from '@/app/data/chat-calls';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { CALL_SCREEN_COPY, INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
-import { markCallsUsed } from '@/app/pages/chat/call/call-notify-banner-state';
 import { useRoomCall } from './call-context';
 import { useRoomCapture, type RoomCaptureContextValue } from './room-capture-context';
 import { capturingInChat, startingInChat } from './capture-in-chat';
@@ -364,9 +363,6 @@ export function useTranscriptStopsWithCall(): void {
       const ended = seen.current && (seen.current.conversationId !== conversationId || (status === 'joining' && was !== 'joining'))
         ? seen.current : null;
       const stopped = (ended ? endSeenCall(seen, lateStart, latest.current.capture) : null) ?? left;
-      // The chats list's notification offer may show from now on. Connected only: a join that fails passes through
-      // leaving too (review round 31, Codex 3).
-      if (status === 'in-call' || status === 'reconnecting') markCallsUsed();
       const eventId = latest.current.eventIdOf(conversationId);
       const c = latest.current.capture;
       const takesLateStart = takeLateStart(lateStart, seen.current, conversationId, capturingInChat(c, conversationId, eventId));

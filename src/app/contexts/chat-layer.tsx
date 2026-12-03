@@ -11,6 +11,7 @@ import { CallBarFallback } from '@/app/components/calls/call-bar-slot';
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
+import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
 import { CallProvider } from './call-provider';
 import { useTranscriptStopsWithCall } from './use-call-end-notices';
 
@@ -32,6 +33,8 @@ export function ChatLayer({ children }: { children: ReactNode }) {
         {/* P1711 D21, D24: above every page (portals to the body): the call screen, and the incoming call above it. */}
         <CallScreen />
         <IncomingCall />
+        {/* P1770: after a connected call ends, the one question about call notifications. */}
+        <CallNotifyCard />
       </CallProvider>
     </ChatProvider>
   );

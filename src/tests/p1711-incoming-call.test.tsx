@@ -22,7 +22,7 @@ vi.mock('@/app/contexts/call-context', async (importActual) => ({
 vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => h.perm.value, askNotifications: vi.fn() }));
 
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
-import { markCallsUsed, resetBannerMemory } from '@/app/pages/chat/call/call-notify-banner-state';
+import { noteCallEnded, resetCardMemory } from '@/app/pages/chat/call/call-notify-card-state';
 import { CALL_SCREEN_COPY, INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { fakeCall, fakeCtx, fakeDirect } from './helpers/p1711-call-fakes';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -117,19 +117,16 @@ describe('P1711 IncomingCall', () => {
   it('the ringing card carries no notification offer, even where the browser could still be asked', () => {
     // Round 94 (Gemini 1, Codex 1): the stored call history is put back after, so later tests start with their own.
     // Round 95 (Gemini 3): the permission is set inside `try`, so `finally` always restores it.
-    const used = localStorage.getItem('cp.calls.used');
     try {
       h.perm.value = 'default';
-      markCallsUsed();
+      noteCallEnded('u1');
       show(fakeCtx({ direct: fakeDirect({ incoming: incoming() }) }));
       expect(screen.getByTestId('incoming-call')).toBeTruthy();
       expect(screen.queryByTestId('call-notify-offer')).toBeNull();
       expect(screen.queryByText(CALL_SCREEN_COPY.notifyOffer)).toBeNull();
     } finally {
       h.perm.value = 'granted';
-      if (used === null) localStorage.removeItem('cp.calls.used');
-      else localStorage.setItem('cp.calls.used', used);
-      resetBannerMemory();
+      resetCardMemory();
     }
   });
   it('already in a call, Accept reads "End and accept"', () => {

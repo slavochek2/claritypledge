@@ -53,11 +53,11 @@ export const CALL_SCREEN_COPY = {
   cameraRefused: 'The camera was refused, so your camera is off.', // [copy]
   tapToReturn: 'Tap to return', // [copy]
   newMessage: 'New message', // [copy] screen readers, the Chat button's dot
-  notifyOffer: 'Ring me when this tab is in the background', // [copy]
+  notifyOffer: 'Get a notification when someone calls and this tab is hidden?', // P1770, founder 2026-12-03
   notifyTurnOn: 'Turn on', // [copy]
   onlyWhileOpen: 'Calls ring only while Clarity is open in a browser tab.', // [copy]
-  notifyNotNow: 'Not now', // [copy] screen readers, the offer's close
-  notifyClose: 'Close', // [copy] screen readers, the note's close
+  notifyNotNow: 'Not now', // P1770
+  notifyClose: 'Close', // [copy]
   stopTranscribing: 'Stop transcribing', // [copy] the call screen's Transcribe while it is on
   /** Founder, 2026-11-26 ("Stop with the call"): shown to both people when the call ends with a transcript running. */
   transcriptStopped: 'Transcript stopped with the call. It will appear in the chat.', // [copy]

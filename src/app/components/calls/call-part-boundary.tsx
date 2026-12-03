@@ -32,7 +32,7 @@ export function CallPanelWait({ label, slowText }: { label: string; slowText: st
 
 /** The panel's failure line, announced since focus stays on the Chat control (review round 27, Codex 5). Mounted empty and
  *  filled just after, so it arrives as a change a screen reader announces: a live region mounted with its text can go
- *  unannounced (review round 28, Gemini 3; as LiveSessionAnnouncer and CallNotifyBanner do). */
+ *  unannounced (review round 28, Gemini 3; as LiveSessionAnnouncer and CallNotifyCard do). */
 export function CallPanelFailed({ text }: { text: string }) {
   const [shown, setShown] = useState('');
   useEffect(() => {

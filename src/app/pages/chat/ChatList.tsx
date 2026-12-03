@@ -7,7 +7,6 @@
  * people + admin (searchPeople), and message text (searchMessages) via ChatListSearch.
  */
 import { ChatListCallMark } from './call/ChatListCallMark';
-import { CallNotifyBanner } from './call/CallNotifyBanner';
 import { listPreview } from './chat-preview';
 import { useMemo, useRef, useState } from 'react';
 import { ChevronRight, Plus, QrCode, Search, X } from 'lucide-react';
@@ -136,7 +135,6 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   return (
     <section aria-label="Chats" className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-list">
       <h1 className="sr-only">Home</h1>
-      <CallNotifyBanner />
       <div className="shrink-0 bg-background">
         <div className="flex items-center gap-2 px-3 pb-2 pt-3">
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">

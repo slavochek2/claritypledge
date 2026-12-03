@@ -13,6 +13,7 @@ driver: heuristic
 spec_review_hash: 98abfb2f1b959de96d80e8958bee6b6ff0a0dae065202b3b116919325207fc8c
 spec_review_vendors: [codex, gemini, openrouter]
 completed_at: 2026-11-30
+superseded_by: p1770
 ---
 
 # P1711: In-app calls in the room (step two of P1688)

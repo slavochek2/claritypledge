@@ -2,7 +2,7 @@
  * P1711, the founder's six call fixes (2026-11-26, "All six first", "Stop with the call"):
  * - Transcribe is a main control of the call screen (Mute, Camera, Transcribe, Chat, End), blue and named "Stop transcribing" while on;
  * - "{name} is transcribing · Join" shows on the call screen;
- * - the notification offer is gone from the call screen and is one slim line at the top of the chats list;
+ * - the notification offer is gone from the call screen (P1770: it is a card after the call, p1770-call-notify-card.test.tsx);
  * - Minimise is a filled button, labelled from the sm width up;
  * - when the call ends, the transcript started in it stops, and both people are told; the other person hanging up a
  *   direct call is said in words ("The call has ended."), not only by the tone.
@@ -61,8 +61,7 @@ vi.mock('@/app/pages/chat/ChatTranscribe', () => ({
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { _resetMyStopsForTesting, noteMyStop } from '@/app/contexts/my-stops';
 import { announceOtherEnded, dropStartAfterCallEnded, noteCallTranscribeStart, noteChatTranscribeStart, resetCallEndNotices, useTranscriptStopsWithCall, withdrawCallTranscribeStart } from '@/app/contexts/use-call-end-notices';
-import { CallNotifyBanner } from '@/app/pages/chat/call/CallNotifyBanner';
-import { markCallsUsed, resetBannerMemory } from '@/app/pages/chat/call/call-notify-banner-state';
+import { noteCallEnded, resetCardMemory } from '@/app/pages/chat/call/call-notify-card-state';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { CALL_SCREEN_COPY, INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
 // Test changed (merge of P1722): P1722 removed CHAT_EXPLANATION; the same "Starting…" wording is TRANSCRIBE_STARTING now.
@@ -97,7 +96,7 @@ beforeEach(() => {
   endMyCapture.mockClear();
   localStorage.clear();
   resetCallEndNotices(); // review round 2 (Gemini 4, GLM 6): the module's per-page state never leaks from one test to the next
-  resetBannerMemory(); // review round 3 (Codex 5): the unwritable-storage test leaves its in-memory "hidden" behind otherwise
+  resetCardMemory(); // review round 3 (Codex 5): the unwritable-storage test leaves its in-memory "hidden" behind otherwise
 });
 
 describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)', () => {
@@ -400,7 +399,7 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
 describe('P1711 call screen: no notification offer, and a findable Minimise (founder, 2026-11-26)', () => {
   it('the offer is not on the call screen, even where the browser has not been asked', async () => {
     h.perm.value = 'default';
-    markCallsUsed();
+    noteCallEnded('u1');
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     await screen.findByTestId('call-transcribe');
@@ -423,205 +422,6 @@ describe('P1711 call screen: no notification offer, and a findable Minimise (fou
     h.ctx.value = connected();
     render(withChat(<CallScreen />));
     expect(screen.getByTestId('call-minimise-column').className).not.toContain('min-w-0');
-  });
-});
-
-describe('P1711 the chats list\'s notification offer (founder, 2026-11-26)', () => {
-  it('nothing until this person has been in a call here; then it shows at once, without a reload', () => {
-    h.perm.value = 'default';
-    render(<CallNotifyBanner />);
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-    act(() => markCallsUsed());
-    expect(screen.getByTestId('call-notify-offer').textContent).toContain(CALL_SCREEN_COPY.notifyOffer);
-    // New (review round 13, Gemini 5): the offer is a region named by its own text.
-    expect(screen.getByRole('region', { name: CALL_SCREEN_COPY.notifyOffer })).toBe(screen.getByTestId('call-notify-offer'));
-  });
-  it('nothing once notifications are allowed, or where the browser has none', () => {
-    markCallsUsed();
-    for (const perm of ['granted', 'unsupported']) {
-      h.perm.value = perm;
-      const view = render(<CallNotifyBanner />);
-      expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-      view.unmount();
-    }
-  });
-  // New (review round 14, Codex 3): an iPhone or iPad gets a notice only, never a notification, even where its browser
-  // offers them (a Home Screen app), so the offer would promise ringing that never comes. The first test is the control.
-  it('nothing on an iPhone or iPad, even where the browser offers notifications', () => {
-    h.perm.value = 'default';
-    h.ios.value = true;
-    try {
-      markCallsUsed();
-      render(<CallNotifyBanner />);
-      expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-    } finally {
-      h.ios.value = false;
-    }
-  });
-  it('closed in another tab, or allowed there: this tab\'s line goes too (review, Gemini 6, Codex 5)', () => {
-    h.perm.value = 'default';
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    expect(screen.getByTestId('call-notify-offer')).toBeTruthy();
-    localStorage.setItem('cp.callNotifyBanner.hidden', '1');
-    // Changed (review round 51, Gemini 4 and Codex 4): the event a real browser sends, naming the key and local storage, so
-    // the close is heard through its own key rather than as a storage clear. The setup file's localStorage is a plain object,
-    // which jsdom refuses as `storageArea`, so the area is set afterwards.
-    const closed = Object.defineProperty(new StorageEvent('storage', { key: 'cp.callNotifyBanner.hidden' }), 'storageArea', { value: localStorage });
-    act(() => void window.dispatchEvent(closed));
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-  });
-  it('allowed in another tab: the line goes when this tab is back in front (review, Codex 5)', () => {
-    h.perm.value = 'default';
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    h.perm.value = 'granted';
-    act(() => void window.dispatchEvent(new Event('focus')));
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-  });
-  it('storage that cannot be written (full or blocked): Not now still closes the line for this page (review round 2, Codex 8)', () => {
-    h.perm.value = 'default';
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    // Changed (review round 86, Codex 3): the test setup replaces localStorage with a plain object, so a spy on
-    // Storage.prototype never threw; the throwing write is now on the object the banner writes to, and is checked to run.
-    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
-      throw new Error('QuotaExceededError');
-    });
-    // Restored whatever happens, so a failure here cannot leave later tests with a storage that throws (round 87, Gemini 2).
-    try {
-      fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyNotNow }));
-      expect(set).toHaveBeenCalled();
-    } finally {
-      set.mockRestore();
-    }
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-  });
-  // New (review round 87, Gemini 3): storage blocked for reading and writing from the start (a private window that refuses
-  // it): a call still brings the offer for this page, and Not now still closes it.
-  it('storage blocked for reading and writing from the start: the offer still shows after a call, and Not now closes it', () => {
-    h.perm.value = 'default';
-    const fail = () => { throw new Error('SecurityError'); };
-    const get = vi.spyOn(localStorage, 'getItem').mockImplementation(fail);
-    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(fail);
-    try {
-      markCallsUsed();
-      render(<CallNotifyBanner />);
-      expect(screen.getByTestId('call-notify-offer')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyNotNow }));
-      expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-      expect(get).toHaveBeenCalled();
-      expect(set).toHaveBeenCalled();
-    } finally {
-      get.mockRestore();
-      set.mockRestore();
-    }
-  });
-  it('Not now hides it for good in this browser', () => {
-    h.perm.value = 'default';
-    markCallsUsed();
-    const view = render(<CallNotifyBanner />);
-    fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyNotNow }));
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-    view.unmount();
-    render(<CallNotifyBanner />);
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-  });
-  it('Turn on asks the browser; after a refusal there, the line says calls ring only while Clarity is open', async () => {
-    h.perm.value = 'default';
-    h.askNotifications.mockResolvedValue('denied');
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    // Changed (review round 15, Codex 3): Turn on is focused first, as a real press leaves it; focus now moves only from it.
-    const turnOn = screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyTurnOn });
-    turnOn.focus();
-    // New (review round 15, Codex 4): the status line is there, empty, before the refusal, and is the same element after.
-    const status = screen.getByRole('status');
-    expect(status.textContent).toBe('');
-    await act(async () => {
-      fireEvent.click(turnOn);
-    });
-    expect(h.askNotifications).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('call-notify-note').textContent).toContain(CALL_SCREEN_COPY.onlyWhileOpen);
-    // New (review round 14, Gemini 3): Turn on had focus and is gone, so focus moves to the note's Close, and only the
-    // note's text is the live status, not the button with it.
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyClose }));
-    expect(screen.getByRole('status')).toBe(status);
-    expect(status.textContent).toBe(CALL_SCREEN_COPY.onlyWhileOpen);
-  });
-  // New (review round 16, Gemini 4): a tap that leaves the button unfocused (Safari) still takes focus to Close after a
-  // refusal, as a keyboard press does. jsdom's click does not focus, as Safari's tap does not.
-  it('a tap on Turn on, then a refusal, moves focus to Close', async () => {
-    h.perm.value = 'default';
-    h.askNotifications.mockResolvedValue('denied');
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyTurnOn }));
-    });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyClose }));
-  });
-  // New (review round 16, Codex 3): the tab coming back to front while its own question is open re-reads nothing, so Turn
-  // on is still there when the refusal arrives and focus moves from it to Close.
-  it('a window focus while the browser is asking does not pre-empt the answer', async () => {
-    h.perm.value = 'default';
-    let answer: (p: string) => void = () => {};
-    h.askNotifications.mockImplementation(() => new Promise((r) => { answer = r; }));
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    const turnOn = screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyTurnOn });
-    turnOn.focus();
-    fireEvent.click(turnOn);
-    h.perm.value = 'denied';
-    act(() => { window.dispatchEvent(new Event('focus')); });
-    expect(screen.getByTestId('call-notify-offer')).toBeTruthy();
-    await act(async () => { answer('denied'); });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyClose }));
-  });
-  // New (review round 15, Codex 3): someone who moved on while the browser asked keeps their place.
-  it('a refusal that arrives after focus moved elsewhere leaves focus where it is', async () => {
-    h.perm.value = 'default';
-    let answer: (p: string) => void = () => {};
-    h.askNotifications.mockImplementation(() => new Promise((r) => { answer = r; }));
-    markCallsUsed();
-    render(
-      <>
-        <CallNotifyBanner />
-        <input aria-label="search" />
-      </>,
-    );
-    const turnOn = screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyTurnOn });
-    turnOn.focus();
-    fireEvent.click(turnOn);
-    const search = screen.getByRole('textbox', { name: 'search' });
-    search.focus();
-    await act(async () => { answer('denied'); });
-    expect(screen.getByTestId('call-notify-note')).toBeTruthy();
-    expect(document.activeElement).toBe(search);
-  });
-  // New (review round 4, Codex 11): a second press while the browser's question is open asks nothing more.
-  it('while the browser is asking, Turn on is busy and a second press does not ask again; control: it frees after an answer', async () => {
-    h.perm.value = 'default';
-    let answer: (p: string) => void = () => {};
-    h.askNotifications.mockImplementation(() => new Promise((r) => { answer = r; }));
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    const btn = screen.getByRole('button', { name: CALL_SCREEN_COPY.notifyTurnOn });
-    fireEvent.click(btn);
-    fireEvent.click(btn);
-    expect(h.askNotifications).toHaveBeenCalledTimes(1);
-    expect(btn.getAttribute('aria-busy')).toBe('true');
-    await act(async () => { answer('default'); }); // the browser's prompt was closed without an answer
-    expect(btn.getAttribute('aria-busy')).toBeNull();
-    fireEvent.click(btn);
-    expect(h.askNotifications).toHaveBeenCalledTimes(2);
-  });
-  it('a browser that refused before shows nothing (the note is only for a refusal given here)', () => {
-    h.perm.value = 'denied';
-    markCallsUsed();
-    render(<CallNotifyBanner />);
-    expect(screen.queryByTestId('call-notify-offer')).toBeNull();
-    expect(screen.queryByTestId('call-notify-note')).toBeNull();
   });
 });
 
@@ -1629,18 +1429,5 @@ describe('P1711 "Stop with the call" (founder, 2026-11-26)', () => {
   it('a group call goes on for the others: someone else\'s transcript is not announced to the person leaving', () => {
     run([up({ live: live() as never }), ended]);
     expect(h.toast).not.toHaveBeenCalled();
-  });
-  it('being in a call lets the chats list\'s offer show from now on', () => {
-    run([up()]);
-    expect(localStorage.getItem('cp.calls.used')).toBe('1');
-  });
-  // New (review round 31, Codex 3): a first call that never connected was not a call the person was in.
-  it('a join that fails before it connects does not let the offer show', () => {
-    run([
-      { conversationId: 'c1', call: fakeCall({ status: 'joining' }) },
-      { conversationId: 'c1', call: fakeCall({ status: 'leaving' }) },
-      { conversationId: null, call: fakeCall({ status: 'failed' }) },
-    ]);
-    expect(localStorage.getItem('cp.calls.used')).toBeNull();
   });
 });
