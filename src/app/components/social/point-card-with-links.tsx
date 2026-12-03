@@ -328,7 +328,7 @@ export function PointCardWithLinks({
       type="point"
       id={point.id}
       surface={shareSurface}
-      {...ownerPointMenuProps(point.text, profileOwner, currentUserId)}
+      {...ownerPointMenuProps(point.text, profileOwner, currentUserId, point.firstValidatorId)}
       className="-my-3 -mr-2"
     />
   ) : null;

@@ -147,7 +147,7 @@ interface CardMenuProps {
    * P1763: who wrote the card and who is looking. `Report` joins the menu (below Share) only for a signed-in
    * viewer on someone else's card; leave this out where the card is not reportable (a canvas reader's card).
    */
-  report?: { authorId?: string | null; viewerId?: string | null };
+  report?: { authorId?: string | null; viewerId?: string | null; authorless?: boolean };
   /** Positioning in the host row (negative margins so the 44px target does not grow the row). */
   className?: string;
 }
@@ -189,7 +189,7 @@ export function CardMenu({
 }: CardMenuProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const reportable = !!report && canReport(report.viewerId, report.authorId);
+  const reportable = !!report && (canReport(report.viewerId, report.authorId) || (type === 'point' && !!report.authorless && !!report.viewerId));
   /** Tracked only to silence the `More` hint while the menu is open (see below). */
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);

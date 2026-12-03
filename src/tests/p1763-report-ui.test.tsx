@@ -16,7 +16,13 @@ vi.mock('@/lib/supabase', () => ({ supabase: { rpc } }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('@/app/pages/chat/chat-hooks', () => ({ useChatNavigate: () => vi.fn() }));
 vi.mock('@/app/pages/chat/use-my-round-threads', () => ({ useMyRoundThreads: () => [] }));
-vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1', name: 'Ann' } }) }));
+const sessionRef = vi.hoisted(() => ({ current: { user: { id: 'u1' } } as null | { user: { id: string } } }));
+vi.mock('@/auth', () => ({ useAuth: () => ({ session: sessionRef.current, user: { id: 'u1', name: 'Ann' } }) }));
+vi.mock('@/app/contexts/agent-accounts-context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/contexts/agent-accounts-context')>()),
+  useAgentAccountIds: () => ({ isAgentAccountId: () => false, operatorNameFor: () => null, isLoading: false }),
+}));
+vi.mock('@/app/data/points-service', () => ({ pointsService: { setPosition: vi.fn(async () => undefined) } }));
 vi.mock('@/app/data/chat-live-transcription', () => ({ getChatLiveTranscription: () => Promise.resolve(null) }));
 
 import { ReportDialog } from '@/app/components/report/report-dialog';
@@ -24,6 +30,9 @@ import { CardMenu } from '@/app/components/shared/card-footer-controls';
 import { buildMenuItems, type MenuContext } from '@/app/pages/chat/message-menu-items';
 import { ConversationTop } from '@/app/pages/chat/MyRounds';
 import { canReport } from '@/app/data/reports';
+import { FeedPointCard } from '@/app/components/feed/feed-point-card';
+import { PointCardWithLinks } from '@/app/components/social/point-card-with-links';
+import type { PointWithUserPosition } from '@/app/types';
 import type { ChatMessage } from '@/app/data/chat-service';
 import type { ChatSummary } from '@/app/data/chat-mappers';
 import type { HeaderActions } from '@/app/pages/chat/ConversationHeader';
@@ -33,6 +42,7 @@ const sentReply = { ok: true, reference: 'R-1234', code: 'sent' };
 beforeEach(() => {
   cleanup();
   rpc.mockReset();
+  sessionRef.current = { user: { id: 'u1' } };
 });
 
 describe('ReportDialog', () => {
@@ -195,5 +205,80 @@ describe('direct chat header placement', () => {
 
   it('has no Report in a group chat', () => {
     expect(within(menuOf(group)).queryByRole('menuitem', { name: 'Report' })).toBeNull();
+  });
+});
+
+describe('point placement (P1763)', () => {
+  const openMenu = () => {
+    fireEvent.pointerDown(screen.getByRole('button', { name: /More actions/ }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    return within(screen.getByRole('menu')).getAllByRole('menuitem').map((i) => i.textContent);
+  };
+  const feedPoint = (firstValidatorId: string | null) => ({
+    id: 'pt-1', statement: 'A point.', tags: [], visibility: 'public', firstValidatorId, totalPositions: 0, userPosition: null,
+    positionCounts: { strongly_agree: 0, agree: 0, somewhat_agree: 0, unsure: 0, somewhat_disagree: 0, disagree: 0, strongly_disagree: 0 },
+  }) as unknown as PointWithUserPosition;
+  const profilePoint = (firstValidatorId?: string | null) => ({
+    id: 'pt-1', text: 'A point on a profile.', createdAt: '2026-09-01T00:00:00Z', positions: {}, linkedStoryIds: [], visibility: 'public',
+    ...(firstValidatorId === undefined ? {} : { firstValidatorId }),
+  }) as unknown as Parameters<typeof PointCardWithLinks>[0]['point'];
+  const feed = (fv: string | null) => render(<MemoryRouter><FeedPointCard point={feedPoint(fv)} surface="feed" linkedStories={[]} /></MemoryRouter>);
+  const profile = (point: Parameters<typeof PointCardWithLinks>[0]['point'], ownerId: string, viewer: string | undefined) =>
+    render(<MemoryRouter><PointCardWithLinks point={point} shareSurface="profile" profileOwner={{ id: ownerId, name: 'Maya Rivera' }} currentUserId={viewer} /></MemoryRouter>);
+
+  it('feed: an authorless public point offers Report to a signed-in viewer', () => {
+    feed(null);
+    expect(openMenu()).toEqual(['Share', 'Report']);
+  });
+
+  it('feed: an authorless point shows no Report when signed out', () => {
+    sessionRef.current = null;
+    feed(null);
+    expect(openMenu()).toEqual(['Share']);
+  });
+
+  it('feed: someone else\'s point shows Report, one\'s own never does', () => {
+    feed('other');
+    expect(openMenu()).toEqual(['Share', 'Report']);
+    cleanup();
+    feed('u1');
+    expect(openMenu()).toEqual(['Share']);
+  });
+
+  it('own profile: Report only on points other people wrote (founder placement, own page)', () => {
+    profile(profilePoint(null), 'u1', 'u1');
+    expect(openMenu()).toEqual(['Share', 'Report']);
+    cleanup();
+    profile(profilePoint('someone-else'), 'u1', 'u1');
+    expect(openMenu()).toEqual(['Share', 'Report']);
+    cleanup();
+    profile(profilePoint('u1'), 'u1', 'u1');
+    expect(openMenu()).toEqual(['Share']);
+    cleanup();
+    profile(profilePoint(), 'u1', 'u1');
+    expect(openMenu()).toEqual(['Share']);
+  });
+
+  it('profile card: the viewer\'s own point listed on someone else\'s profile never shows Report', () => {
+    profile(profilePoint('u1'), 'owner-2', 'u1');
+    expect(openMenu()).toEqual(['Share']);
+  });
+
+  it('profile card: someone else\'s profile shows Report; authorless too; signed out never', () => {
+    profile(profilePoint(), 'owner-2', 'u1');
+    expect(openMenu()).toEqual(['Share', 'Report']);
+    cleanup();
+    profile(profilePoint(null), 'owner-2', 'u1');
+    expect(openMenu()).toEqual(['Share', 'Report']);
+    cleanup();
+    profile(profilePoint(null), 'owner-2', undefined);
+    expect(openMenu()).toEqual(['Share']);
+  });
+
+  it('the authorless allowance is for points only: a story or an unknown author gets no Report', () => {
+    render(<CardMenu type="story" id="s1" report={{ authorId: null, viewerId: 'v1', authorless: true }} />);
+    expect(openMenu()).toEqual(['Share']);
+    cleanup();
+    render(<CardMenu type="point" id="p1" report={{ authorId: undefined, viewerId: 'v1' }} />);
+    expect(openMenu()).toEqual(['Share']);
   });
 });
