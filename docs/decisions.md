@@ -8,6 +8,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: A cancelled listening round leaves nothing in the chat (P1774)
+
+**Context:** After a call the event chat said "Message deleted" for rounds that were cancelled. The server removes the line of a round that is cancelled, declined or stopped before its reveal, and the chat treated that like a message a person deleted.
+**Decision:** A removed round line is hidden in the chat and is never a chat's last message in the list. Messages a person deleted still say "Message deleted". A round cancelled while the reader is scrolled up keeps their place.
+**Alternatives rejected:** A "Round cancelled" line: it tells everyone in the chat that someone cancelled or declined. The founder was offered both and answered "ok fix" without naming one; the recommended option was built.
+**Consequences:** Every new reason the server removes a round line is hidden too. Not live until pushed; the database change goes with it. UNTESTED with a real call: the browser check wrote the line to the TEST database. Codex did not review (usage limit).
+**Falsifier:** "Message deleted" shows after a cancelled round, or people ask where a round went.
+**References:** [P1774](../features/done/2026-06-10/p1774_cancelled_listening_round_shows_message_deleted.md) · [P1725](../features/done/2026-06-10/p1725_listening_game_inside_the_call.md)
+
+---
+
 ## 2026-12-03 [product]: Calls are open to every signed-in person (P1750)
 
 **Context:** Calls were founder-only since P1711, until four opening conditions (INBOX-433) were met. A live one-on-one that could not start showed the gate blocked real use.
