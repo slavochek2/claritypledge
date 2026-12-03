@@ -9,6 +9,9 @@ import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-u
 import { signIn } from '../helpers/test-chat';
 import { createTestStory } from '../helpers/test-story';
 import { createTestPoint, deleteTestPoint } from '../helpers/test-point';
+import {
+  createTestDelivery, createTestDoc, createTestLetter, createTestStorySnapshot, deleteTestLetter, getTestStoryVersionId, sealTestLetter,
+} from '../helpers/test-letter';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 
 const MISSING = '00000000-0000-0000-0000-000000000001';
@@ -110,8 +113,11 @@ test.describe('P1763 reports', () => {
     const row = (o: Record<string, unknown>) => ({ ...base, status: 'open', created_at: ago(0), ...o });
     const made = await supabaseAdmin.from('reports').insert([
       row({ item_id: pub, created_at: ago(8) }),
-      row({ item_id: crypto.randomUUID(), created_at: ago(8) }),
-      row({ item_id: crypto.randomUUID() }),
+      // Old report, item first found gone by this run: six days are left.
+      row({ item_id: crypto.randomUUID(), created_at: ago(40) }),
+      row({ item_id: crypto.randomUUID(), created_at: ago(8), gone_at: ago(7) }),
+      // Found gone once, but the item is there again: the six days start over.
+      row({ item_id: priv, created_at: ago(8), gone_at: ago(5) }),
       row({ item_id: priv, status: 'no_action', decided_at: ago(400) }),
       row({ item_id: priv, status: 'no_action', decided_at: ago(330) }),
     ]).select('id');
@@ -119,9 +125,50 @@ test.describe('P1763 reports', () => {
     const ids = made.data!.map((r) => r.id as string);
     expect((await (await signedIn(reporter)).rpc('reports_daily')).error).not.toBeNull();
     expect((await supabaseAdmin.rpc('reports_daily')).error).toBeNull();
-    const left = await supabaseAdmin.from('reports').select('id, status').in('id', ids);
+    const left = await supabaseAdmin.from('reports').select('id, status, gone_at').in('id', ids);
     expect(new Map(left.data!.map((r) => [r.id, r.status]))).toEqual(
-      new Map([[ids[0], 'open'], [ids[1], 'already_gone'], [ids[2], 'open'], [ids[4], 'no_action']]),
+      new Map([[ids[0], 'open'], [ids[1], 'open'], [ids[2], 'already_gone'], [ids[3], 'open'], [ids[5], 'no_action']]),
     );
+    const goneAt = new Map(left.data!.map((r) => [r.id, r.gone_at]));
+    expect(goneAt.get(ids[1])).not.toBeNull();
+    expect(goneAt.get(ids[3])).toBeNull();
+  });
+
+  test('a letter: its receiver reports it, others do not, and the copy holds the sender\'s text only', async () => {
+    const doc = await createTestDoc(author.user.id);
+    const letter = await createTestLetter(author.user.id, doc.id);
+    const open = await createTestLetter(author.user.id, doc.id, { mode: 'one-to-many' });
+    const own = await createTestPoint(author.user.id);
+    const other = await createTestPoint(reporter.user.id);
+    try {
+      const version = await getTestStoryVersionId(priv);
+      await createTestStorySnapshot(letter.id, priv, version, {
+        pointConfig: { points: [{ id: own.id, text: 'P1763 own point' }, { id: other.id, text: 'P1763 other point' }] },
+      });
+      await createTestDelivery(letter.id, { receiverProfileId: reporter.user.id });
+      const c = await signedIn(reporter);
+      expect((await send(c, letter.id, 'letter')).code).toBe('not_available'); // still a draft
+      await sealTestLetter(letter.id);
+      expect((await send(await signedIn(author), letter.id, 'letter')).code).toBe('not_available');
+      expect((await send(c, letter.id, 'letter')).code).toBe('sent');
+      const saved = await supabaseAdmin.from('reports').select('copy, reported_id').eq('item_id', letter.id).single();
+      expect(saved.data!.reported_id).toBe(author.user.id);
+      expect(saved.data!.copy).toBe('P1763 private\n\nP1763 own point');
+
+      // Sent to many: any signed-in reader, and a letter with no story does not fail.
+      expect((await send(c, open.id, 'letter')).code).toBe('not_available');
+      await sealTestLetter(open.id);
+      expect((await send(c, open.id, 'letter')).code).toBe('sent');
+
+      // Delivered to one person: nobody else.
+      await supabaseAdmin.from('letter_deliveries').delete().eq('letter_id', letter.id);
+      expect((await send(c, letter.id, 'letter')).code).toBe('not_available');
+    } finally {
+      await deleteTestLetter(letter.id);
+      await deleteTestLetter(open.id);
+      await supabaseAdmin.from('clarity_docs').delete().eq('id', doc.id);
+      await deleteTestPoint(own.id);
+      await deleteTestPoint(other.id);
+    }
   });
 });
