@@ -94,6 +94,14 @@ Notices (founder, 2026-12-03, "ok" to the recommended option): `/day` shows how 
 the days left on the oldest, never contents. A daily backup email with the same numbers goes to the ops inbox.
 The founder reads reports on the admin page.
 
+Remove and restrict (founder, 2026-12-03, "ok" to the recommended options; exact wording still to approve):
+- Remove replaces the text with "Removed by Clarity Pledge" for everyone, the author included. The original goes to
+  a private store only the founder reads; undo puts it back, and it is deleted when the author deletes their account.
+  Copies (versions, forwards, quotes, sent letters), pictures and recordings get the same. A profile's name, bio,
+  picture and links are replaced the same way.
+- Restrict: the person can still sign in, read, export and delete their account; they cannot post, send messages or
+  letters, or edit their profile. Undo gives it back.
+
 Out: calls and live sessions (founder: no need), badges (founder: not made by users yet).
 Events and groups: founder left to the agent. Left out of this build, because they have no general
 menu now; the Terms email covers them. Recheck against Google's rule before release.
@@ -118,6 +126,7 @@ menu now; the Terms email covers them. Recheck against Google's rule before rele
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
 | Requests | 1 write per report and 1 status read per visit to it: `20 x 2 = 40` a day (proposed cap); founder list: `1` read per open | Opening a menu sends nothing: `0` | `7 surfaces x 2 cases = 14` writes |
+| Daily job | `0` | 1 run a day, in the database: `1 / 24` | `1` direct call |
 | Egress (bytes) | one small reply per report, at 1 KB: `20 x 1 KB = 20 KB` a day | `0` otherwise | `14 x 1 KB = 14 KB` |
 | Log lines | `0` | no cap on refusals; each is counted, not logged one by one | `3` refused cases |
 | Emails | `0` | at most 1 a day in all | `0` (stubbed) |

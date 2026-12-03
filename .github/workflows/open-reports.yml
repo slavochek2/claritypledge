@@ -1,0 +1,146 @@
+name: Open reports
+
+# P1763: the founder's backup nudge. One email a day to the ops inbox while any report is open,
+# holding two numbers: how many are open and how many whole days are left of 7 on the oldest.
+# `/day` shows the same two numbers; this email exists so a day without `/day` does not let the
+# 7-day promise in the Terms lapse unseen.
+#
+# PRIVACY: reports hold people's words and this repo is public. The check prints only the two
+# numbers, and this workflow never writes them to the log, a step output, a summary or an issue.
+# They travel from the script into the email through shell variables and nowhere else. Do not add
+# `echo "$summary"`, `set -x`, or the numbers to an issue body. The only thing ever published is
+# a fixed reason code when the check itself cannot run.
+#
+# A FAILED CHECK MUST NOT LOOK LIKE ZERO. Exit 0 (none open) is the only quiet outcome. Exit 1
+# sends the email. Any other outcome, including a missing exit status, a failed send and a
+# killed step, opens or updates a GitHub issue and turns the run red.
+#
+# Secrets this needs (none are created here, all must exist in Actions secrets):
+#   SUPABASE_READONLY_TOKEN  exists (used by stranded-signups.yml)
+#   OPS_EMAIL                exists (used by alert-escalator.yml)
+#   MAILGUN_DOMAIN           exists (used by alert-escalator.yml)
+#   MAILGUN_SENDING_KEY      exists (used by alert-escalator.yml)
+# UNPROVEN: that the read-only token can SELECT from public.reports. See the migration notes in
+# the P1763 report; the first run (workflow_dispatch) after the migration reaches prod settles it,
+# and a refusal shows up as the reason code readonly_query_failed, not as zero.
+
+on:
+  schedule:
+    - cron: '50 7 * * *' # daily, offset from stranded-signups (07:40)
+  workflow_dispatch:
+
+concurrency:
+  group: open-reports
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  open-reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+
+      - name: Check for open reports and email the numbers
+        id: check
+        env:
+          PROD_SUPABASE_URL: https://besjtuodziykmjidubzw.supabase.co
+          SUPABASE_READONLY_TOKEN: ${{ secrets.SUPABASE_READONLY_TOKEN }}
+          OPS_EMAIL: ${{ secrets.OPS_EMAIL }}
+          MAILGUN_DOMAIN: ${{ secrets.MAILGUN_DOMAIN }}
+          MAILGUN_REGION: eu
+          MAILGUN_SENDING_KEY: ${{ secrets.MAILGUN_SENDING_KEY }}
+        run: |
+          # No `set -x`: nothing in this step may be echoed.
+          set +e
+          line="$(./scripts/check-open-reports.sh 2>/dev/null)"
+          status=$?
+          set -e
+
+          case "$status" in
+            0) exit 0 ;;                       # none open: quiet by design
+            1) ;;                              # open reports: email below
+            *)
+              # Could not run. The reason code (fixed string, no data) is the only thing published.
+              if [[ "$line" =~ ^open_reports_error=([a-z_]+)$ ]]; then
+                echo "reason=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+              else
+                echo "reason=no_reason_code" >> "$GITHUB_OUTPUT"
+              fi
+              exit "$status" ;;
+          esac
+
+          # Exit 1: the line is exactly `open_reports=<N> oldest_days_left=<D>`. Refuse anything
+          # else rather than mail an unknown string.
+          if ! [[ "$line" =~ ^open_reports=([0-9]+)\ oldest_days_left=(-?[0-9]+)$ ]]; then
+            echo "reason=unexpected_output" >> "$GITHUB_OUTPUT"
+            exit 2
+          fi
+          n="${BASH_REMATCH[1]}"; d="${BASH_REMATCH[2]}"
+
+          export REPORT_SUBJECT="Reports waiting for a decision"
+          export REPORT_BODY="Open reports: ${n}
+          Whole days left (of 7) on the oldest: ${d}
+          A negative number means it is overdue.
+          Read them on the admin page. This email carries no content on purpose."
+          # Strip the YAML indentation so the mail body is not indented.
+          REPORT_BODY="$(printf '%s\n' "$REPORT_BODY" | sed 's/^ *//')"
+          export REPORT_BODY
+
+          if ! timeout 60 node --input-type=module -e "
+            import { sendOpsEmail } from './scripts/send-ops-email.mjs';
+            await sendOpsEmail({ subject: process.env.REPORT_SUBJECT, body: process.env.REPORT_BODY });
+          " >/dev/null 2>&1; then
+            # The send error text can carry provider detail; it is not forwarded.
+            echo "reason=email_send_failed" >> "$GITHUB_OUTPUT"
+            exit 3
+          fi
+          # Deliberately no output: not even "sent N".
+
+      # Everything except exit 0 (nothing open) and a successful exit 1 (email sent) lands here.
+      # Exhaustive on purpose: an empty status (killed step, never wrote its output) fires it.
+      - name: Alert that the report check or its email did not work
+        # always(): without a status function a step after a failed step is skipped, which is the
+        # silent outcome this workflow exists to prevent.
+        if: always() && steps.check.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.check.outputs.reason }}
+        run: |
+          TITLE="Open-reports check is not running"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # Author-bound exact-title match, as in stranded-signups.yml (P1155).
+          existing=$(gh issue list --state open --limit 100 --json number,title,author \
+            | jq -r --arg t "$TITLE" '[.[] | select(.title==$t and .author.login=="app/github-actions") | .number] | first // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Still not running (\`${REASON:-no reason code}\`) $RUN_URL"
+          else
+            gh issue create --title "$TITLE" \
+              --body "The daily open-reports check or its email failed, so reports may be waiting unseen. Their 7-day promise is not being watched by this job.
+
+          **Reason:** \`${REASON:-none, the step ended without writing one}\`
+
+          | code | meaning |
+          |---|---|
+          | \`missing_credential\` | SUPABASE_READONLY_TOKEN is absent or empty in Actions secrets |
+          | \`readonly_query_failed\` | the read-only endpoint refused or was unreachable, or the token cannot read public.reports |
+          | \`readonly_role_cannot_see_all_rows\` | the read-only role no longer bypasses row rules, so a count would under-report |
+          | \`unparseable_api_response\` | the reply was not one row of the expected shape |
+          | \`unexpected_output\` | the check printed something other than two numbers |
+          | \`email_send_failed\` | the Mailgun send failed (OPS_EMAIL, MAILGUN_DOMAIN or MAILGUN_SENDING_KEY) |
+          | \`bad_days_limit\` | DAYS_LIMIT is not a whole number |
+          | \`jq_not_installed\` | the runner lost jq |
+
+          Triage: run \`./scripts/check-open-reports.sh\` locally. Run log: $RUN_URL"
+          fi
+
+      # The issue is the alert; this keeps the run itself red so it is never read as a clean day.
+      - name: Fail the run when the check did not work
+        if: always() && steps.check.outcome != 'success'
+        run: exit 1
