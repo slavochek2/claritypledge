@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -9,14 +9,14 @@ changes: p1711
 tags: [redesign, p1711, calls]
 disclosure: public
 created_date: '2026-12-03'
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
 driver: founder
+completed_at: 2026-12-03
 ---
 
 # P1770: Ask about call notifications on a card after a call, not on a strip in Chats
 
-> **Redesign of:** [P1711: In-app calls in rooms](done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md)
+> **Redesign of:** [P1711: In-app calls in rooms](p1711_in_app_calls_in_rooms_step_two.md)
 > **What was wrong:** the offer took a full row at the top of Chats. It stayed there on every visit until closed, away from the call that explains it.
 
 ## Operating Mode
