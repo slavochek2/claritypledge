@@ -71,6 +71,15 @@ const BAD: Bad[] = [
   ['another source named on a line', { description: desc(SRC, 'Source: Facebook', LINK) }, ['sourceLine']],
   ['no source line at all', { description: desc('Hi', LINK) }, ['sourceLine']],
   ['a source line with extra words', { description: desc('Source: Todo.Today and friends', LINK) }, ['sourceLine']],
+  ['"Source - Facebook"', { description: desc(SRC, 'Source - Facebook', LINK) }, ['sourceLine']],
+  ['"Originally from Facebook"', { description: desc(SRC, 'Originally from Facebook', LINK) }, ['sourceLine']],
+  ['a length that makes no sense', { extra: ['DURATION:garbage'] }, ['noDuration']],
+  ['a timed start with a date-only end', { extra: ['DTEND;VALUE=DATE:20261206'] }, ['endValid']],
+  ['a date-only start marked DATE-TIME', { start: 'DTSTART;VALUE=DATE-TIME:20261205' }, ['startValid']],
+  ['a broken fold that reads as a field', { extra: ['Original source: Private Group'] }, ['linesParse']],
+  ['a broken fold that is a link', { extra: ['https://chat.whatsapp.com/x'] }, ['linesParse']],
+  ['a field name with a space', { extra: ['CLASS :PRIVATE'] }, ['linesParse']],
+  ['a dot segment as the link name', { description: desc(SRC, 'https://todo.today/chiang-mai/2026/12/05/%2e%2e') }, ['linkPath']],
   ['"Original source:" on another line', { description: desc(SRC, 'Original source: Facebook', LINK) }, ['sourceLine']],
   ['a bulleted source line', { description: desc('- Source: Todo.Today', LINK) }, ['sourceLine']],
   ['a source line with another emoji', { description: desc('🔥 Source: Todo.Today', LINK) }, ['sourceLine']],
@@ -276,6 +285,9 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Call 081-234-5678 tonight', 'Call tonight'],
     ['Call 081.234.5678 tonight', 'Call tonight'],
     ['Call (081) 234-5678 tonight', 'Call tonight'],
+    ['Call ๐๘๑-๒๓๔-๕๖๗๘ tonight', 'Call tonight'],
+    ['Call ' + ['081', '234', '5678'].join(' - ') + ' tonight', 'Call tonight'],
+    ['Call ' + ['081', '234', '5678'].join('–') + ' tonight', 'Call tonight'],
     [`Call ${PHONE_PLUS} tonight`, 'Call tonight'],
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
@@ -287,7 +299,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     });
   }
 
-  const kept = ['Start 18:30 sharp', 'Doors 18:30-20:00', 'Open 9:00 - 17:00', 'Level 1.5–3 padel', 'Room 12 floor 3', '2 for 1 drinks', 'Call 1234567 ok', 'w/ Ricky Brown', 'Thu 3 Dec, 18:30'];
+  const kept = ['Start 18:30 sharp', 'Doors 18:30-20:00', 'Open 9:00 - 17:00', '5 Dec 2026 - 6 Dec 2026', 'Level 1.5–3 padel', 'Room 12 floor 3', '2 for 1 drinks', 'Call 1234567 ok', 'w/ Ricky Brown', 'Thu 3 Dec, 18:30'];
   for (const text of kept) {
     it(`"${text}" is left as it is`, () => {
       expect(cleanText(text)).toBe(text);

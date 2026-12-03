@@ -124,6 +124,12 @@ function assertNothingLeft(before: HeadState, after: HeadState, to: string) {
   expect(after.descriptions[0]).not.toBe(before.descriptions[0]);
   for (const u of after.ogUrls) expect(u).not.toBe(before.ogUrls[0]);
   for (const t of after.ogTitles) expect(t).not.toBe(before.ogTitles[0]);
+  expect(after.robots, `${to}: one robots tag`).toHaveLength(1);
+  if (to === '/feed') expect(after.robots[0]).toBe('index, follow');
+  for (const [key, values] of Object.entries(after.socialTags)) {
+    expect(values, `${to}: ${key} once`).toHaveLength(1);
+    if (/:(title|description|url)$/.test(key)) expect(values[0], `${to}: ${key} is not the old page's`).not.toBe(before.socialTags[key]?.[0]);
+  }
   // index.html ships one fixed organization block (@graph) on every page; a page with SEO adds one of its own.
   const own = (s: string) => !s.includes('"@graph"');
   expect(after.ldJson.filter((s) => !own(s)), `${to}: the fixed block stays, once`).toHaveLength(1);

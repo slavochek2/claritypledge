@@ -31,7 +31,7 @@ The server sends the same empty frame for every address, and the app fills it in
 ## Appetite
 
 - **Blast radius:** high. It changes the HTML of every covered page.
-- **Reversibility:** remove the build step.
+- **Reversibility:** see Undo under Part 1.
 - **Decision density:** low.
 
 ## Solution
@@ -45,7 +45,7 @@ When we build the site, also make a filled copy of each static page. No server f
 - **Text:** the build renders the same React component the app shows, to plain HTML, with no browser. There is no second copy of the words.
 - **Tags:** `SEO` sets its tags only in the browser today. It must also hand the same values to the build.
 - **File:** the built `index.html`, with that page's title, description, canonical, preview tags and site data, and the text inside `#root`. Text is inserted as plain data, never as a replacement pattern (`$&`).
-- **Undo:** remove the build step and the nine rewrites together.
+- **Undo:** remove the build step, the nine rewrites and the `/filled/` redirect together.
 - **Address:** filled files go in their own folder, after the offline app's file list is made. One rewrite for each page in `vercel.json`, before the catch-all, sends its exact address to its file. No redirect.
 - **Start:** the app replaces the text as it does today. No hydration.
 - **Loading screen:** with JavaScript on, the text stays hidden and the loading screen shows until the app draws. With JavaScript off, a `<noscript>` style shows the text. No head script changes.
@@ -57,8 +57,8 @@ Founder approved on 2026-12-03: show only title, time, place and link. Skip chat
 
 The build reads the calendar once and fills `/cm` the same way. No server function. The list is as fresh as the last release. Visitors still see the live calendar.
 
-- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other line that names a source, in any form, leaves the event out. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
-- **Left out:** cancelled events, repeating events, events marked private, and anything not parsed cleanly.
+- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other line with the word "source" or "originally", or "from" or "via" a known platform, leaves the event out. Other wording cannot be caught. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
+- **Left out:** cancelled events, repeating events, events marked anything but public, events that give a length instead of an end, events with an unknown field, and anything not parsed cleanly.
 - **Text:** links, email addresses and phone numbers are removed from title and place. A word with a dot in it may go too. Title, time, place and link are all escaped.
 - **If the calendar fails, is broken, has no event that qualifies, or takes over 20 seconds:** `/cm` keeps the plain frame, and the release goes on.
 
@@ -115,7 +115,7 @@ The build reads the calendar once and fills `/cm` the same way. No server functi
 - [ ] Moving from a filled page to another page leaves no old title, description, canonical, preview tag, site data or noindex, including a page with no `SEO`
 - [ ] The build fails when one of the eight fixed pages has under 300 characters of text or cannot be rendered
 - [ ] The offline app and the update prompt still use the plain `index.html`. No filled file is in the offline app's file list
-- [ ] `/cm`, JavaScript off: lists a Todo.Today event. Leaves out an event with no link, a chat invite, another source, `http://`, `javascript:`, `todo.today.evil.com`, a `todo.today` link with a user name in front of the host, the bare `todo.today` page, a short link, a cancelled event, a repeating event, and a link only in the place text. Each test fails when its rule is removed
+- [ ] `/cm`, JavaScript off: lists a Todo.Today event. Leaves out an event with no link, a chat invite, another source, `http://`, `javascript:`, `todo.today.evil.com`, a `todo.today` link with a user name in front of the host, the bare `todo.today` page, a short link, a cancelled event, a repeating event, and a link only in the place text. Each test fails when its rules are removed. No link and `javascript:` have no rule to remove: without a web link there is nothing to list. This uses a known calendar; a live calendar with no qualifying event shows the plain frame
 - [ ] Titles with script tags, quotes, closing tags, Thai text and `$&` are shown as text. Links split across lines stay whole
 - [ ] A calendar that hangs, errors or is broken: the build succeeds and `/cm` is the plain frame
 - [ ] Each covered page still opens at its exact address, with no redirect, on a preview deployment. `[post-deploy]` check headers against the plain frame

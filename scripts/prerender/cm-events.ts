@@ -67,6 +67,10 @@ export function unescapeText(s: string): string {
   return s.replace(/\\([nN,;\\])/g, (_m, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 }
 
+/** Every field an event may carry. Anything else (a broken line fold reads as a made-up field) leaves the event out. */
+const KNOWN_FIELD = /^(?:UID|DTSTAMP|DTSTART|DTEND|DURATION|CREATED|LAST-MODIFIED|SEQUENCE|STATUS|SUMMARY|TRANSP|DESCRIPTION|LOCATION|CLASS|METHOD|RRULE|RDATE|EXRULE|EXDATE|RECURRENCE-ID)$/;
+const PARAMS_OK = /^(?:[A-Z0-9-]+=(?:"[^"]*"|[^";:]*)(?:;|$))*$/i;
+
 function parseLine(line: string): Prop | null {
   let inQuote = false;
   for (let i = 0; i < line.length; i++) {
@@ -84,7 +88,9 @@ function parseLine(line: string): Prop | null {
 
 function componentOf(line: string, keyword: 'BEGIN' | 'END'): string | null {
   const p = parseLine(line);
-  return p && p.name === keyword && p.params === '' ? p.value.toUpperCase() : null;
+  if (!p || p.name.trim() !== keyword) return null;
+  if (p.name !== keyword || p.params !== '') throw new Error(`a ${keyword} line that is not clean`);
+  return p.value.toUpperCase();
 }
 
 /** Throws unless the text is exactly one VCALENDAR: first and last non-empty lines are its BEGIN
@@ -131,7 +137,10 @@ export function splitEvents(text: string): { events: RawEvent[]; method: string 
         events.push(current);
         current = null;
       }
-    } else if (current && nested === 0) current.props.push(p);
+    } else if (current && nested === 0) {
+      if (!KNOWN_FIELD.test(p.name) || !PARAMS_OK.test(p.params)) current.unparsed++;
+      current.props.push(p);
+    }
     else if (!current && p.name === 'METHOD') method = p.value.trim().toUpperCase();
   }
   return { events, method };
@@ -157,7 +166,7 @@ function parseWhen(p: Prop | undefined, lenient = false): When | null {
   const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
   const dt = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/.exec(v);
   const num = (s: string | undefined) => parseInt(s ?? '', 10);
-  if (dateOnly && (params.includes('VALUE=DATE') || lenient)) {
+  if (dateOnly && (/(^|;)VALUE=DATE(;|$)/.test(params) && !params.includes('TZID=') || lenient)) {
     const [y, mo, d] = [num(dateOnly[1]), num(dateOnly[2]), num(dateOnly[3])];
     if (!lenient && !validDate(y, mo, d)) return null;
     return { ms: Date.UTC(y, mo - 1, d) - BANGKOK_MS, allDay: true };
@@ -215,7 +224,7 @@ const REMOVALS: RegExp[] = [
   // A single-word host with a port and a path.
   new RegExp(`${NOT_WORD}[\\p{L}][\\p{L}\\p{N}-]*:\\d{2,5}\\/\\S*`, 'gu'),
   // A phone number: 8 or more digits, with spaces, dashes, dots, brackets and a leading plus.
-  /(?<![\p{L}\p{N}])\+?\(?\d(?:[\s.()-]{0,2}\d){7,}(?![\p{N}])/gu,
+  /(?<![\p{L}\p{N}])\+?\(?\p{Nd}(?:[\s.()\p{Pd}/]{0,4}\p{Nd}){7,}(?!\p{N})/gu,
   // Query remnants and bare paths.
   /\S*[?&#][\w.%-]+=\S*/gu,
   /(?<=^|\s)\/\S+/gu,
@@ -260,7 +269,7 @@ const LINK_CHECKS: Record<string, LinkCheck> = {
   linkQueryHash: (raw) => !/[?#]/.test(raw),
   linkPath: (raw) => {
     const p = pathOf(raw);
-    return PATH_SHAPE.test(p) && !/%(?![0-9A-Fa-f]{2})/.test(p) && !raw.includes('\\');
+    return PATH_SHAPE.test(p) && !/%(?![0-9A-F]{2})|%2[EF]|%5C/i.test(p) && !raw.includes('\\');
   },
   linkDate: (raw) => {
     const m = /\/(\d{4})\/(\d{2})\/(\d{2})\//.exec(pathOf(raw));
@@ -284,7 +293,7 @@ function linksIn(text: string): string[] {
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** Any line that names a source at all, whatever comes before it. */
-const SOURCE_NAMED = /\bsources?\b\s*[:：]/i;
+const SOURCE_NAMED = /(?<![\p{L}\p{N}])(?:re)?sourced?s?(?![\p{L}\p{N}])|\boriginally\b|\b(?:via|from)\s+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal)\b/iu;
 
 function sourceLineOk(description: string): boolean {
   const lines = description.split('\n').map((l) => l.trim());
@@ -314,7 +323,7 @@ function gather(ev: RawEvent, off: ReadonlySet<RuleName>): Facts {
   const strictStart = parseWhen(first(ev, 'DTSTART'));
   const start = strictStart ?? (off.has('startValid') ? parseWhen(first(ev, 'DTSTART'), true) : null);
   const endP = parseWhen(first(ev, 'DTEND'));
-  const endGood = endP !== null && start !== null && endP.ms >= start.ms;
+  const endGood = endP !== null && start !== null && endP.allDay === start.allDay && (endP.ms > start.ms || (!start.allDay && endP.ms === start.ms));
   const titleRaw = get('SUMMARY') === undefined ? undefined : unescapeText(get('SUMMARY') as string);
   const place = unescapeText(get('LOCATION') ?? '');
   // Where a link may come from: the description alone, unless that rule is off (tests).
@@ -351,7 +360,7 @@ const RULES: Record<RuleName, (ev: RawEvent, f: Facts, c: Ctx) => boolean> = {
   classPublic: (ev) => values(ev, 'CLASS').every((p) => p.value.trim().toUpperCase() === 'PUBLIC'),
   startValid: (ev, f) => parseWhen(first(ev, 'DTSTART')) !== null && f.start !== null,
   endValid: (_e, f) => !f.endBad,
-  noDuration: (ev) => !(hasProp(ev, 'DTEND') && hasProp(ev, 'DURATION')),
+  noDuration: (ev) => !hasProp(ev, 'DURATION'),
   linesParse: (ev) => ev.unparsed === 0,
   hasSummary: (_e, f) => f.titleRaw !== undefined && f.titleRaw.trim() !== '',
   singleValues: (_e, f) => f.single,
