@@ -5,7 +5,7 @@
  * event_room_members broadcasts, fallback REST load on channel error/timeout, ZERO periodic
  * polling, strict visibility-state gating, and compare-and-set in-call opt-in + rating mutation.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   getMyRoomStatus,
@@ -70,6 +70,9 @@ export function useListeningRoster(
   const [optedInIds, setOptedInIds] = useState<Set<string>>(() => new Set());
   const [rosterLoaded, setRosterLoaded] = useState(false);
   const [selfRoomMemberId, setSelfRoomMemberId] = useState<string | null>(null);
+  // Review round 36: your own latest opt-in choice. A roster read that overlapped one of your writes may have
+  // read the old row, so its answer takes your own membership from here, whenever it arrives.
+  const selfWrite = useRef<{ seq: number; inFlight: number; optedIn: boolean | null }>({ seq: 0, inFlight: 0, optedIn: null });
 
   useEffect(() => {
     if (!enabled || !eventId || !userId) {
@@ -97,13 +100,18 @@ export function useListeningRoster(
           dirty = false;
           if (isHidden()) { staleWhileHidden = true; return; }
           staleWhileHidden = false;
+          const writeSeqAtRead = selfWrite.current.seq;
+          const writeInFlightAtRead = selfWrite.current.inFlight > 0;
+          const writeOverlapped = () =>
+            writeInFlightAtRead || selfWrite.current.inFlight > 0 || selfWrite.current.seq !== writeSeqAtRead;
           const [ids, myStatus] = await Promise.all([
             getEventOptedInUserIds(eventId),
             getMyRoomStatus(eventId).catch(() => null),
           ]);
           if (!alive) return;
           initialDone = true;
-          setOptedInIds(ids);
+          const choice = selfWrite.current.optedIn;
+          setOptedInIds(writeOverlapped() && choice !== null ? withMember(ids, userId, choice) : ids);
           if (myStatus?.id) setSelfRoomMemberId(myStatus.id);
           setRosterLoaded(true);
         } while (dirty && alive);
@@ -213,12 +221,19 @@ export function useListeningRoster(
       }
       // Review round 34 (AC 243): opting out drops your card at once; a refused write puts it back.
       const wasIn = optedInIds.has(userId);
+      const write = selfWrite.current;
+      const seq = ++write.seq;
+      write.optedIn = optedIn;
+      write.inFlight += 1;
       if (!optedIn) setOptedInIds((prev) => withMember(prev, userId, false));
       try {
         await setRoomOptIn(memberId, optedIn, null);
       } catch (err) {
+        if (write.seq === seq) write.optedIn = wasIn;
         if (!optedIn && wasIn) setOptedInIds((prev) => withMember(prev, userId, true));
         throw err;
+      } finally {
+        write.inFlight -= 1;
       }
       // Applied again on success, both ways: a reconnect reload that read the old row mid-write must not win.
       setOptedInIds((prev) => withMember(prev, userId, optedIn));

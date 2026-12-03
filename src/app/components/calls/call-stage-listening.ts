@@ -184,6 +184,8 @@ export function computeGroupStageLayout(opts: {
   reserveH?: number;
   /** Width kept clear on EACH side of the centred tiles (the compact bell in the corner). */
   reserveSideW?: number;
+  /** A short stage puts the pair side by side whatever the breakpoint (a narrow window or phone on its side). */
+  pairSideBySide?: boolean;
   stageW: number;
   stageH: number;
   isDesktop: boolean;
@@ -202,8 +204,9 @@ export function computeGroupStageLayout(opts: {
   const hasGrid = visibleCount > 0;
   const pinnedBandH = hasPinned ? (hasGrid ? Math.floor((innerH - gap) * 0.62) : innerH) : 0;
   const gridBandH = hasGrid ? (hasPinned ? Math.max(88, innerH - pinnedBandH - gap) : innerH) : 0;
-  const pinnedCols = pinnedCount > 1 && isDesktop ? 2 : 1;
-  const pinnedRows = pinnedCount > 1 && !isDesktop ? 2 : 1;
+  const sideBySide = isDesktop || Boolean(opts.pairSideBySide);
+  const pinnedCols = pinnedCount > 1 && sideBySide ? 2 : 1;
+  const pinnedRows = pinnedCount > 1 && !sideBySide ? 2 : 1;
 
   return {
     pinnedDim: hasPinned ? fitTileSize(innerW, pinnedBandH, pinnedCols, pinnedRows, gap) : null,

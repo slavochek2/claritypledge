@@ -142,7 +142,8 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     await expect.poll(measureClipped, { message: 'nothing cut off inside the pinned tiles in short landscape', timeout: 4000 }).toEqual([]);
     // Review round 34 (Codex): an observer also has the bell; on a short stage it sits beside the pair, not under it.
     // Review round 35 (Codex): also a narrower window (640x500) and a current small phone on its side (667x375).
-    for (const size of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 640, height: 500 }]) {
+    // Review round 36 (Codex): 600x400 is below the 640px breakpoint, where the pair uses the compact layout.
+    for (const size of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 640, height: 500 }, { width: 600, height: 400 }]) {
       await page.setViewportSize(size);
       await page.goto('/tree/_gate/listening-game?phase=watcher-thread&tiles=6');
       const bell = page.getByTestId('compact-ring');

@@ -432,6 +432,28 @@ describe('P1725 AC gaps: opting out and starting a round (AC 243, 244, 248)', ()
     expect(result.current.selfOptedIn).toBe(false);
   });
 
+  // Review round 36 (Codex): the other order. The reconnect read starts during the write but its answer lands
+  // after the write succeeded; that late answer still carries the old membership and must not win.
+  it('a reconnect answer that lands after a successful opt-out does not bring your card back', async () => {
+    const write = vi.mocked(setRoomOptIn);
+    let finishWrite: (() => void) | undefined;
+    write.mockImplementationOnce(() => new Promise((resolve) => { finishWrite = () => resolve({ id: 'm1' } as Awaited<ReturnType<typeof setRoomOptIn>>); }));
+    const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+    await waitFor(() => expect(result.current.selfOptedIn).toBe(true));
+    let finishRead: ((ids: Set<string>) => void) | undefined;
+    h.getEventOptedInUserIds.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
+    let pending: Promise<boolean> | undefined;
+    act(() => { pending = result.current.setOptInChoice(false); });
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    await act(async () => { h.subscribed.cb?.('SUBSCRIBED'); });
+    await waitFor(() => expect(finishRead).toBeDefined());
+    await act(async () => { finishWrite?.(); await pending; });
+    expect(result.current.selfOptedIn).toBe(false);
+    await act(async () => { finishRead?.(new Set(['u1', 'u2'])); });
+    expect(result.current.selfOptedIn).toBe(false);
+    expect(result.current.optedInIds.has('u2')).toBe(true);
+  });
+
   it('a refused opt-out puts your card back', async () => {
     const write = vi.mocked(setRoomOptIn);
     write.mockRejectedValueOnce(new Error('network'));

@@ -113,11 +113,13 @@ function splitPinnedTiles(tiles: CallTile[], pinnedIds?: string[]): { pinnedTile
 }
 
 function PinnedPairBand({
-  pinnedTiles, compactPinned, isDesktop, pinnedDim, listening, userId, authorNames, extras,
+  pinnedTiles, compactPinned, fitShort, isDesktop, pinnedDim, listening, userId, authorNames, extras,
 }: {
   extras?: StageListeningExtras;
   pinnedTiles: CallTile[];
   compactPinned: boolean;
+  /** Compact tiles on a short stage: sized to fit side by side instead of full width. */
+  fitShort: boolean;
   isDesktop: boolean;
   pinnedDim: { width: number; height: number } | null;
   listening?: ListeningGameState;
@@ -131,21 +133,21 @@ function PinnedPairBand({
       aria-label="Pinned participants"
       className={cn(
         'flex shrink-0 items-center justify-center',
-        compactPinned ? 'grid w-full grid-cols-1 gap-1.5 [@media(max-height:500px)]:grid-cols-2' : isDesktop ? 'flex-row gap-3' : 'flex-col gap-2',
+        fitShort ? 'flex-row gap-1.5' : compactPinned ? 'grid w-full grid-cols-1 gap-1.5 [@media(max-height:500px)]:grid-cols-2' : isDesktop ? 'flex-row gap-3' : 'flex-col gap-2',
       )}
     >
       {pinnedTiles.map((t) => (
         <div
           key={t.identity}
           data-testid="meeting-pinned-tile"
-          style={compactPinned ? { width: '100%' } : pinnedDim ? { width: `${pinnedDim.width}px`, height: `${pinnedDim.height}px` } : undefined}
+          style={compactPinned && !fitShort ? { width: '100%' } : pinnedDim ? { width: `${pinnedDim.width}px`, height: `${pinnedDim.height}px` } : undefined}
           className="min-w-0 shrink-0"
         >
           <CallTileView
             tile={t}
             speakingLabel={ROOM_CALL_COPY.speaking}
             mutedLabel={ROOM_CALL_COPY.mutedMark}
-            listening={buildTileListeningProps(t, listening, userId, authorNames, compactPinned, extras)}
+            listening={buildTileListeningProps(t, listening, userId, authorNames, compactPinned && !fitShort, extras)}
           />
         </div>
       ))}
@@ -239,10 +241,14 @@ function GroupStage({
   const stageExtras: StageListeningExtras = { ...listeningExtras, participantIds };
   const compactRing = compactStage ? compactRingOf(gridTiles, listening, userId, authorNames, stageExtras) : null;
   // Review round 34: a stage too short to stack the bell under the pair (a phone on its side) puts it in the corner.
-  const ringBeside = Boolean(compactRing) && stageSize.height > 0 && stageSize.height < COMPACT_RING_SHORT_STAGE_PX;
+  // Review round 36: a short stage (under 200px) fits the pair side by side and puts the bell beside it.
+  const shortStage = stageSize.height > 0 && stageSize.height < COMPACT_RING_SHORT_STAGE_PX;
+  const ringBeside = Boolean(compactRing) && shortStage;
+  const fitShortPair = compactPinned && shortStage;
   const { pinnedDim, gridDim } = computeGroupStageLayout({
     reserveH: compactRing && !ringBeside ? COMPACT_RING_RESERVE_PX : 0,
     reserveSideW: ringBeside ? COMPACT_RING_SIDE_PX : 0,
+    pairSideBySide: fitShortPair,
     stageW: stageSize.width,
     stageH: stageSize.height,
     isDesktop,
@@ -271,7 +277,7 @@ function GroupStage({
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />
+      <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} fitShort={fitShortPair} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />
       <CompactRingButton ring={compactRing} beside={ringBeside} />
       {visibleTiles.length > 0 && (
         <div data-testid="call-group-grid" data-rows={rows.map((r) => r.length).join(',')} className="flex w-full shrink-0 flex-col items-center justify-center gap-2 sm:gap-3">

@@ -157,8 +157,9 @@ describe('P1725 redesigned server-side Listening Game invariants (TEST DB)', () 
   }, 60_000);
 
   afterAll(async () => {
-    if (privateStoryId) await supabaseAdmin.from('stories').delete().eq('id', privateStoryId);
-    if (publicStoryId) await supabaseAdmin.from('stories').delete().eq('id', publicStoryId);
+    // Review round 36 (metered-services rule 1): one delete for both stories.
+    const storyIds = [privateStoryId, publicStoryId].filter((id): id is string => Boolean(id));
+    if (storyIds.length) await supabaseAdmin.from('stories').delete().in('id', storyIds);
     if (pointId) await supabaseAdmin.from('points').delete().eq('id', pointId);
     if (callId) await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
     if (eventId) await supabaseAdmin.from('events').delete().eq('id', eventId);
