@@ -412,7 +412,7 @@ with the result, as a risk to accept or a reason to stop, before Part A starts.
 | Criterion | TWA | Capacitor |
 |---|---|---|
 | 1. The call survives the lock | not run: needs P1688's call page on main | not run |
-| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | pending: started in the app it passes (2026-12-02), same Gmail tap of the Brevo link opened inside the Capacitor app, signed in (TWA link handling switched off for the run, then restored); started in Chrome it needs a rerun from signed out |
+| 2. Email sign-in lands in the app | passes (2026-12-02): a Brevo click-tracked link tapped in Gmail opened inside the app, signed in (TEST mail now relays via Brevo; template fixed to link back to app-test) | passes: started in the app (2026-12-02), and started in Chrome from signed out in both (2026-12-03, below) |
 | 3. Google sign-in | passes | sign-in and the return pass; sign-up and the pledge not run |
 | 4. Website changes need no store release | passes | passes |
 | 5. One ring end to end | passes | passes |
@@ -432,9 +432,29 @@ auth-js lock with no timeout, left in place on purpose (`docs/decisions.md`, Off
 The TWA runs inside Chrome and shares that lock, so a stale Chrome tab can freeze sign-in inside
 the app too; the Capacitor app has its own storage and lock. Closing the tabs cleared it.
 
-Criterion 2 passes in both shells for sign-in started in the app; started in Chrome it passes for
-the TWA, and the Capacitor leg still needs a rerun from signed out. Criterion 1 is not run (and Capacitor's sign-up and pledge
-under criterion 3), so the pick rule cannot be applied yet.
+**Capacitor, started in Chrome, from signed out (2026-12-03):** extra test-host tabs closed first (no
+lock held or queued). Signed out through the menu in the app and in Chrome; each page's storage then
+held no session. TWA link handling off, Capacitor on. Link requested in Chrome 01:37:43Z, tapped in
+Gmail 01:38:38Z. The Capacitor app came to the front, signed in (last sign-in 01:38:40Z, native bridge
+present). Chrome stayed signed out, as Solution 2 says. Link handling was switched back on for both.
+
+Criterion 2 now passes in both shells. Still not run: criterion 1 (both shells), and Capacitor's
+sign-up and pledge under criterion 3. **The pick rule cannot be applied yet** (an unrun criterion
+counts as not passed).
+
+**What each criterion 1 result would mean (the pick rule, worked out 2026-12-03):** TWA passes 1 and
+Capacitor does not: the TWA passes all five and wins (rule 1). Both pass 1: the TWA wins (rule 1 as
+things stand, rule 2 if Capacitor's criterion 3 is finished). Only Capacitor passes 1: rule 4 goes to
+the founder, or Capacitor wins under rule 1 once its sign-up and pledge pass. Neither: rule 3, stop.
+So Capacitor's unrun sign-up and pledge matter only in the third case.
+
+**Criterion 1 setup (2026-12-03, ready except the deploy):** both proof apps were rebuilt and
+installed with an ongoing-call service that only adb can start (TWA: call type; Capacitor: call and
+microphone types, plus the microphone permission). Each was started once and reported
+`isForeground=true`. The proof build now carries P1688's call page at `/tree/calls` with the 2-minute
+hidden limit off, and logs visibility to the page's `p1738_vis` storage key. The changes live in
+`vite.proof.config.ts`; the site's sources are not edited. Build K is made locally and not deployed
+(the host still serves F). TEST accepts calls for all accounts, and answered a request from this host.
 
 **Build inputs, checked 2026-11-27 before any download** (registry and advisory reads only; nothing
 installed):
@@ -930,6 +950,56 @@ served from is not decided yet. The privacy policy's "We use no push service" li
 > you. Call connection records are deleted once 35 days have passed since the call ended.
 >
 > Details: [privacy policy](https://claritypledge.com/privacy-policy).
+
+**Play Console checklist (2026-12-03).** Sources: Google's help pages 9859455 (review preparation),
+13327111 (account deletion), 13392821 (service and full-screen declarations), 9866151 (graphics),
+11926878 (target version), read as search extracts, so re-check each in the Console. Account setup is
+done (Store steps 1); the app entry itself is not created.
+
+| Item | State |
+|---|---|
+| App entry (name, language, app, free) | Founder creates it in the Console |
+| Signed bundle, target Android 16 (36) or later | Not built; waits for the pick |
+| Listing text | Draft below |
+| Icon 512x512 PNG; feature graphic 1024x500; at least 2 phone screenshots | Not made. Screenshots need the final app |
+| Category, contact email, website | Proposed: Communication. `[FOUNDER DECISION]` |
+| Privacy policy link | Exists; the Android paragraph waits (founder decision 2026-12-03) |
+| Data safety form | Approved (D16); re-check on the internal-track build |
+| Deletion web address | Text drafted above, awaiting approval. Proposed address `/delete-account`; no such page exists (the site answers 200 for unknown addresses). It must name the app |
+| App access for reviewers | Two test accounts, not created; sign-in is by email link, so reviewers need a way in. Open problem. Note below |
+| Ads | Draft answer: none |
+| Content rating | Draft answers below |
+| Target audience | Proposed 18 and over, unless the site's terms say otherwise. `[FOUNDER DECISION]` |
+| Full-screen alert declaration | Draft below |
+| Call service declaration, with a demo video | Draft below; the video waits for Part B |
+| Government, financial, health features, news | Draft answer: none apply |
+
+*Reviewer access:* Google asks for working demo credentials. An emailed link goes to our mailbox, not
+the reviewer's, and the app has no password sign-in screen (check before relying on it). Options for
+the founder: a reviewer-only sign-in path, or a reusable link. Needs its own security review.
+
+*Listing, draft for approval with the call wording (D13).* Name: Clarity Pledge. Short: "Chat, call
+and check that you understood each other." Full: "Clarity Pledge helps two people check that they
+understand each other. Chat and call, share a story or a point, then say back what you heard until
+the other person agrees you got it. Your phone rings when someone calls you, even when it is
+locked. You need a free account." (The ringing sentence is true only with Part B.)
+
+*Full-screen alert:* "Clarity Pledge lets people receive voice and video calls. The permission shows
+the incoming call screen on a locked phone. It is used for nothing else."
+
+*Call service:* "Keeps a voice or video call connected while the phone is locked or another app is in
+front. The person starts it by answering or placing a call, and it ends with the call. If it were
+stopped, the call would drop."
+
+*Content rating:* people can talk to each other and share text they write: yes. Location sharing: no.
+Purchases in the app: no (D7). Violence, sexual content, drugs, gambling: none supplied by us. Whether
+the app offers block and report must be checked against the code before this form is sent.
+
+*Data safety, extra lines to check:* the approved table lists audio only for recordings and voice
+messages. Calls also send live voice and video, which may need their own answer (video is absent).
+
+*Privacy note, corrected:* the 2026-12-03 founder decision replaces "published with Part B" above for
+the collection part: it goes live the day the first token is saved for a real account.
 
 ## Cost Budget
 

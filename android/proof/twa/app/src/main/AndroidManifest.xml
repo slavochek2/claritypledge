@@ -5,6 +5,9 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
 
     <application
         android:allowBackup="false"
@@ -54,6 +57,13 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- P1738 criterion 1: the ongoing-call service; DUMP means only adb can start it. -->
+        <service
+            android:name=".ProofCallService"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:foregroundServiceType="phoneCall" />
 
         <activity
             android:name=".IncomingCallActivity"

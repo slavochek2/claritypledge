@@ -23,4 +23,36 @@ const markerPlugin: Plugin = {
   },
 };
 
-export default mergeConfig(base, { plugins: [markerPlugin] });
+// Criterion 1 only: puts P1688's development call page in the proof build with its 2-minute hidden
+// limit off, and logs page visibility (plus a 10 s tick, which shows a frozen page as a gap) to
+// localStorage key p1738_vis. The sources are not edited; a source that no longer matches stops the build.
+const CALL_SWAPS: Record<string, [string, string]> = {
+  '/src/app/tree/tree-routes.tsx': ['{import.meta.env.DEV && <Route path="/tree/calls"', '{<Route path="/tree/calls"'],
+  '/src/app/tree/calls/CallProofPage.tsx': ['useCall({ signedIn: !!user, forceRelay: relay })', 'useCall({ signedIn: !!user, forceRelay: relay, hiddenMaxMs: null })'],
+  '/src/App.tsx': ['{import.meta.env.DEV && treeRoutes(LazyRoute)}', '{treeRoutes(LazyRoute)}'],
+};
+const swapped = new Set<string>();
+const callPagePlugin: Plugin = {
+  name: 'p1738-proof-call-page',
+  enforce: 'pre',
+  transform(code, id) {
+    const key = Object.keys(CALL_SWAPS).find((k) => id.split('?')[0].endsWith(k));
+    if (!key) return null;
+    const [from, to] = CALL_SWAPS[key];
+    if (code.split(from).length !== 2) throw new Error(`p1738 proof: ${key} no longer matches`);
+    swapped.add(key);
+    return code.replace(from, to);
+  },
+  buildEnd(error) {
+    if (!error && swapped.size !== Object.keys(CALL_SWAPS).length) throw new Error('p1738 proof: the call page was not included');
+  },
+  transformIndexHtml(html) {
+    const script =
+      `<script>(function(){function w(k){try{var a=JSON.parse(localStorage.getItem('p1738_vis')||'[]');` +
+      `a.push([new Date().toISOString(),k,document.visibilityState]);localStorage.setItem('p1738_vis',JSON.stringify(a.slice(-500)))}catch(e){}}` +
+      `if(location.pathname==='/tree/calls'){w('load');document.addEventListener('visibilitychange',function(){w('change')});setInterval(function(){w('tick')},10000)}})()</script>`;
+    return html.replace('</body>', `${script}</body>`);
+  },
+};
+
+export default mergeConfig(base, { plugins: [markerPlugin, callPagePlugin] });
