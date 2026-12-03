@@ -1,0 +1,129 @@
+---
+status: week
+type: story
+rank: 377
+workstream: events
+created_date: '2026-12-03'
+tags: [calls, chat, points, realtime]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: heuristic
+related:
+  - p1725
+  - p1767
+  - p1631
+spec_review_hash: 8816725dab19b526479c4847f02021844d3d761ba19583c257c412bdf7d479aa
+spec_review_vendors: [gemini, openrouter]
+---
+
+# P1772: A shared point looks like a point everywhere, with the right person's position on it, live
+
+## Problem
+
+**Situation:** In a call with a listening round, a point shows up in three places: before the round, when the Speaker picks it; during the round; and as a card in the chat where someone shared it. Today these look and behave differently.
+
+- Before the round, a picked point is one line of text with "Change" and "Remove" (`ListeningTopicPicker.tsx`).
+- During the round it is the real point card, with one person's position above it: your partner's, or the Speaker's if you are watching (`listening-round-point-owner.ts`). That position is read once when the card opens, and the row is missing if that person holds none or if the read fails (`listening-round-point-read.ts`).
+- In the chat, a public point's card never shows where its sharer stands: nobody's position is passed to it (`PointAttachmentBody` in `AttachmentCard.tsx`). A private point's card in a 1:1 already shows the other person (P1631), read once.
+
+**Complication:** In a live test the founder could not tell where the other person stood, and a change made on one screen did not appear on the other.
+
+> "if it's selected, then it's selected. I can maybe deselect it… but I should see it"
+
+> "when he updates it, the position needs to be updated there as well, right? Live."
+
+They also said positions at the top are "not always" shown and "not updated right away".
+
+**Question:** How do we show one point card in all three places, with the right person's position on it, kept current?
+
+## Appetite
+
+Blast radius: medium. The chat point card is used in every chat, not only calls. Reversibility: high, client code only. Decision density: low; the behaviour below was proposed to the founder, who answered "create a spec" (2026-12-03).
+
+## Solution
+
+1. **Picking shows the card.** Once a listener is picked, choosing a public point shows its full card at once, with a small X (accessible name: the existing "Remove"). The X takes the point off, brings back the button that opens the list, and puts focus on it. To replace: X, then pick again. "Change" goes away. A picked story, or a private point, keeps its one-line preview with the same X. The topic list does not read `visibility` today, so it must, to tell the two apart. On a short phone the card scrolls inside its own area; the number and `Submit` stay on screen, as P1767 item 2 requires.
+2. **Whose position is at the top.**
+
+   | Place | Whose position |
+   |---|---|
+   | Draft, before the round | The person picked to listen |
+   | Round, for the pair | Your partner's |
+   | Round, for a watcher | The Speaker's |
+   | Public point's chat card, and the same card in the chat's Points panel | The person who sent that message, for everyone, also after they left the chat |
+   | Private point's chat card | As P1631 decided: the other person in a 1:1, only when they hold a position; nobody in a group or channel. Now live |
+   | Quoted, forwarded or link-preview card | Unchanged: no row |
+
+   In a round the partner is shown even if a third person shared the point. Two people sharing one point are two cards, each with its own sharer.
+3. **Never silently missing.** In the draft, the round and on a public chat card, a person with no position still has a row, with the owner row's existing "No position" (`quoted-point-card.tsx`). Their name and photo then come from the call or the chat, because there is no position row to take them from, and `AttachmentCard` must be told who sent the message (it is not today). A failed read must be told apart from "no position": today the read turns a failure into an empty list. On failure the row is left out, the card stays, and the next refresh tries again. Deleted account: the row is left out.
+4. **Live, within 5 seconds, no reload**, when a shown person sets, changes or removes a position.
+   - Use the chat's existing Realtime connection. An insert or update on a shown point leads to one re-read of that point, with several events within a second joined into one. The re-read replaces the counts, the viewer's own position and the shown person's position together; replacing only the counts would count the viewer's vote twice (`adjustPositionCounts`).
+   - A removal carries only the row's id, cannot be filtered by point and is sent to every subscriber. Keep the id of each shown row and react only to those. Someone else's removal updates the spread row at the next re-read.
+   - Read positions with both the point ids and the shown people's ids in the filter. Point ids alone would fetch every position in the product on a popular point.
+   - Reads for several chat cards go out as one request. Cards off screen are not read or subscribed.
+   - A hidden tab makes no requests. When it is shown, or the connection comes back, it reads once.
+   - `point_positions` is in the `supabase_realtime` publication, with a generated primary key and default replica identity (checked on self-hosted TEST, 2026-12-03; prod not checked).
+
+## Invariants
+
+- **A position is shown only to people who can already read it** under today's policies: anyone for a public point; for a private point, the people who can read its card, its author, and each holder their own (P1631, 2026-11-12 and 2026-11-13). No new read path, no policy change, no `SECURITY DEFINER` read.
+- **A removal may reach outsiders only as an opaque id** that names no person or point, the rule already set for chat reactions (P1652 in `docs/decisions.md`). `point_positions` must keep its generated primary key and must not get full replica identity.
+- **Sealed 0 to 10 numbers are untouched.** Positions and sealed numbers are different tables; nothing here reads or publishes `call_listening_sealed_ratings` (P1725, 2026-12-02).
+- **Hidden tabs make no requests** (metered-services rule 3), and a read abandoned mid-way makes no more (the existing `gated` reads).
+- **The sharer is the person who sent that message**, never guessed from the point's author.
+
+## Cost Budget
+
+Inputs, read privately at review and never stored here: `O` = chat opens per month, `P` = point cards on screen per open (screen-sized, about 5), `E` = position sets and changes per month on shown points, `V` = people showing that point at the time, the one who changed it included, `X` = removals per month in the whole product, `L` = chat clients connected at the time.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 1 positions read per open (on top of today's reads per card), 1 per return to the tab or reconnect, and 3 per change seen (counts, own, shown person) | `(O x (1 + returns) + E x V x 3) / 730` | 10 opens x 1 + 5 changes x 3 viewers x 3 = 55 |
+| Realtime messages | 1 per change on a shown point, 1 per removal anywhere | `(E x V + X x L) / 730` | 5 x 3 + 2 x 3 = 21 |
+| Egress | open: `P` x 200 bytes = 1 KB; change: 3 x 1 KB; message: 0.5 KB | `(O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB) / 730` | 10 x 1 + 15 x 3.5 + 6 x 0.5 = 66 KB |
+| Log lines | 0 on success; 1 per failed read, no automatic retry | failures x 1 | 0 |
+
+1. **Fits the plan limit today?** Monthly messages `E x V + X x L` against 2 million; monthly egress `O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB` against 5 GB (Free plan row). The builder fills in values privately and records only "fits" or "does not fit" here before shipping.
+2. **Fits at 10x?** `O`, `E` and `X` times 10, and `L` times 10. Recorded the same way. The `X x L` part grows 100 times, so check it first.
+3. **If not:** Supabase Pro, from $25 a month (registry row).
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A removal is missed and a stale position stays | MITIGATE | Match on the kept row id; test a removal, not only a change |
+| Every connected chat gets every removal's id | ACCEPT | Opaque id, same rule as reactions; counted in the budget |
+| P705 (2026-04-14) chose refetch-on-focus over Realtime for positions | ACCEPT | That page is one nobody stays on; a call is a screen two people look at together, and the founder asked for live |
+| Many point cards in one long chat | MITIGATE | One batched read; subscribe only to points on screen |
+| Seeing the partner's position before the round biases the listening | ACCEPT | The round already shows it; the founder asked for it earlier |
+| The sharer deleted their account | ACCEPT | The row is left out, the card stays |
+
+**Non-Goals**
+- Do NOT change who can read a position, a point or a chat.
+- Do NOT change story cards, canvas cards or the feed's own cards.
+- Do NOT change which points can be picked.
+- Do NOT add new text: reuse "Remove" and "No position".
+- Do NOT change the P1767 header, End round or 10/10 screens.
+
+## Acceptance Criteria
+
+- [ ] Picking a public point in a draft shows its full card at once, with an X and no "Change". X removes it and focus is on the list button. At 375x667, 320x640, 768x1024 and 1280x800 the slider and `Submit` are fully inside the viewport without scrolling (measured).
+- [ ] The row at the top names the right person in every place in the table, including when a third person shared the point, when two people shared the same point, when roles are swapped, for a watcher, and after the sharer left the chat.
+- [ ] In the draft, the round and a public chat card, someone with no position shows their name and "No position". With the positions read made to fail, the row is absent and "No position" is not shown.
+- [ ] With two signed-in browsers: one person sets, changes and then removes a position, and the other sees each of the three within 5 seconds with no reload, in the round, in the draft and on the chat card. The viewer's own vote is never counted twice.
+- [ ] A private point's card in a 1:1 still shows the other person's position, now live, and no row in a group. A signed-in person outside the chat receives no insert or update for it over Realtime, and for a removal at most an id (with a control: the same person does receive events for a public point).
+- [ ] A hidden tab makes no request, and showing it reads once. Opening a chat with 10 point cards on screen adds one positions request, not ten.
+
+## Done-When
+
+- [ ] On prod the publication includes `point_positions`, with default replica identity, checked by a read-only query before shipping.
+- [ ] The Cost Budget verdicts are filled in as "fits" or "does not fit".
+- [ ] Before and after pictures at 375, 320, 768x1024 and desktop are shown to the founder.
+
+## Related
+
+P1725 (built the round card) · P1767 (the phone layout rule this must keep; build this after it is on main) · P1631 (who can read a private point).
