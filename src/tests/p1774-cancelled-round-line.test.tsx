@@ -3,7 +3,7 @@
  * @description P1774: a listening round that was cancelled or declined leaves no trace in the chat or the chat list.
  * A message a person deleted keeps saying "Message deleted" (the control in every block).
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ChatSummary } from '@/app/data/chat-service';
@@ -30,13 +30,14 @@ const m = (id: string, createdAt: string, over: Partial<ChatMessage> = {}): Chat
 const gone = { isDeleted: true, body: null, deletedAt: '2026-12-03T10:00:00.000Z' };
 const cancelled = (id: string, at: string) => m(id, at, { ...gone, systemKind: 'listening_round' });
 
-function mount(messages: ChatMessage[]) {
+function tree(messages: ChatMessage[]) {
   const conv = {
     status: 'ready', messages, stats: new Map(), hasMore: false, loadingEarlier: false, loadEarlier: vi.fn(), ensureLoaded: vi.fn(), lookup: vi.fn(), getLoaded: vi.fn(),
     syncVersion: 0, retrySend: vi.fn(), discard: vi.fn(), edit: vi.fn(), reload: vi.fn(),
   } as unknown as ConversationApi;
-  return render(<MemoryRouter><MessageList conv={conv} actions={{} as never} viewerId="me" authors={{}} label="Messages" empty="Nothing here yet" /></MemoryRouter>);
+  return <MemoryRouter><MessageList conv={conv} actions={{} as never} viewerId="me" authors={{}} label="Messages" empty="Nothing here yet" /></MemoryRouter>;
 }
+const mount = (messages: ChatMessage[]) => render(tree(messages));
 
 describe('P1774 chat', () => {
   it('a cancelled round leaves no row and no day divider', () => {
@@ -55,6 +56,46 @@ describe('P1774 chat', () => {
   it('CONTROL: a message a person deleted, and another removed system line, still say so', () => {
     mount([m('p', '2026-12-01T10:00:00.000Z', gone), m('s', '2026-12-01T10:01:00.000Z', { ...gone, systemKind: 'round_thread' })]);
     expect(screen.getAllByText('Message deleted')).toHaveLength(2);
+  });
+});
+
+describe('P1774 a round cancelled while the reader is scrolled up', () => {
+  const at = (id: string, minute: number, author: string, over: Partial<ChatMessage> = {}) => m(id, `2026-12-01T10:0${minute}:00.000Z`, { authorId: author, ...over });
+  const goneLine = { ...cancelled('x', '2026-12-01T10:02:00.000Z'), authorId: 'u2' };
+  function scrolledUp(start: ChatMessage[]) {
+    const r = mount(start);
+    const el = document.querySelector('ul[role="log"]')!.parentElement!.parentElement as HTMLElement;
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 400 });
+    el.scrollTop = 100;
+    fireEvent.scroll(el);
+    return { el, show: (next: ChatMessage[]) => r.rerender(tree(next)) };
+  }
+  const line = at('x', 2, 'u2', { systemKind: 'listening_round' });
+
+  it.each(['me', 'u2'])('keeps the place and counts nothing (last remaining message by %s)', (author) => {
+    const a = at('a', 1, author);
+    const { el, show } = scrolledUp([a, line]);
+    show([a, goneLine]);
+    expect(el.scrollTop).toBe(100);
+    expect(screen.queryByText(/1 new/)).toBeNull();
+    expect(screen.queryByLabelText(/, \d+ new$/)).toBeNull();
+  });
+
+  it('a line counted on arrival is uncounted when it goes', () => {
+    const a = at('a', 1, 'u2');
+    const { show } = scrolledUp([a]);
+    show([a, line]);
+    expect(screen.getByLabelText('Jump to the newest message, 1 new')).toBeInTheDocument();
+    show([a, goneLine]);
+    expect(screen.queryByLabelText(/, \d+ new$/)).toBeNull();
+  });
+
+  it('CONTROL: a message arriving with the removal still counts', () => {
+    const a = at('a', 1, 'u2');
+    const { show } = scrolledUp([a, line]);
+    show([a, goneLine, at('b', 3, 'u2')]);
+    expect(screen.getByLabelText('Jump to the newest message, 1 new')).toBeInTheDocument();
   });
 });
 

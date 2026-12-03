@@ -17,6 +17,7 @@ import type { ChatMessage } from '@/app/data/chat-service';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { CountBadge, Divider, InlineError, MessagesSkeleton } from './chat-kit';
 import { leadPlacement } from './lead-placement';
+import { tailChange } from './round-line-left';
 import { MessageRow, type MessageActions } from './MessageRow';
 import { CallLineRow } from './call/CallLineRow';
 import { isCallSystemKind } from './call/call-line';
@@ -200,17 +201,16 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
       if (place && node) el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - place.offset;
       else el.scrollTop += el.scrollHeight - p.height;
     } else if (last !== p.last) {
-      const tail = messages[messages.length - 1];
-      const own = !!tail && tail.authorId === viewerId;
-      if (own || stick.current) {
+      const change = tailChange(merged, p.last, messages[messages.length - 1], viewerId, stick.current);
+      if (change === 'follow') {
         el.scrollTop = el.scrollHeight;
         stick.current = true;
-      } else if (tail && !isLocal(tail)) {
-        setNewCount((n) => n + 1);
+      } else if (change !== 'none') {
+        setNewCount((n) => Math.max(0, n + (change === 'count' ? 1 : -1)));
       }
     }
     prev.current = { first, last, height: el.scrollHeight, ready: true };
-  }, [messages, status, viewerId, targetId]);
+  }, [messages, merged, status, viewerId, targetId]);
 
   // Late-loading content (attachment cards, avatars) must not leave the reader short of the bottom, and a resized
   // window re-decides the jump-down button without waiting for a scroll.
