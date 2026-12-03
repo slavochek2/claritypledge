@@ -54,6 +54,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/compare/:slug': 'private',
   '/admin/users': 'private',
   '/admin/topics': 'private',
+  '/admin/reports': 'private',
   '/topics': 'unchanged',
   '/pledgers': 'public',
   '/s/:code': 'unchanged',

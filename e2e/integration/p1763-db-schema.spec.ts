@@ -1,0 +1,106 @@
+/**
+ * @file p1763-db-schema.spec.ts
+ * @description P1763 reports, against the real TEST database: who may report what, what the reporter gets back,
+ * what nobody may read, and the daily cap.
+ */
+import { test, expect } from '@playwright/test';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { signIn } from '../helpers/test-chat';
+import { createTestStory } from '../helpers/test-story';
+import { createTestPoint, deleteTestPoint } from '../helpers/test-point';
+import { supabaseAdmin } from '../helpers/supabase-admin';
+
+const MISSING = '00000000-0000-0000-0000-000000000001';
+const newClient = () =>
+  createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+
+const signedIn = async (u: TestUser): Promise<SupabaseClient> => (await signIn(u)).client;
+
+test.describe('P1763 reports', () => {
+  test.setTimeout(90_000);
+  let author: TestUser;
+  let reporter: TestUser;
+  let pub: string;
+  let priv: string;
+
+  test.beforeEach(async () => {
+    author = await createTestUser({ withProfile: true });
+    reporter = await createTestUser({ withProfile: true });
+    pub = (await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 public' })).id;
+    priv = (await createTestStory(author.user.id, { visibility: 'private', content: 'P1763 private' })).id;
+  });
+  test.afterEach(async () => {
+    await supabaseAdmin.from('reports').delete().eq('reporter_id', reporter.user.id);
+    await deleteTestUser(reporter.user.id);
+    await deleteTestUser(author.user.id);
+  });
+
+  const send = async (c: SupabaseClient, id: string, kind = 'story') => {
+    const { data, error } = await c.rpc('submit_report', { p_kind: kind, p_item_id: id, p_reason: 'spam', p_note: 'n' });
+    expect(error).toBeNull();
+    return data as { ok: boolean; code: string; reference: string | null };
+  };
+
+  test('a visible item is reported once; hidden and missing get the same reply', async () => {
+    const c = await signedIn(reporter);
+    const first = await send(c, pub);
+    expect(first).toMatchObject({ ok: true, code: 'sent' });
+    expect((await send(c, pub)).reference).toBe(first.reference);
+    const hidden = await send(c, priv);
+    expect(hidden).toEqual(await send(c, MISSING));
+    expect(hidden).toMatchObject({ ok: false, code: 'not_available', reference: null });
+    expect((await send(c, reporter.user.id, 'profile')).code).toBe('not_available');
+
+    const mine = await c.rpc('my_reports');
+    expect(mine.error).toBeNull();
+    expect(mine.data).toHaveLength(1);
+    expect(Object.keys(mine.data![0]).sort()).toEqual(['created_at', 'reason', 'reference', 'status']);
+
+    // After a decision the same item can be reported again.
+    const decided = await supabaseAdmin.from('reports')
+      .update({ status: 'no_action', decided_at: new Date().toISOString() }).eq('reference', first.reference!).select('id');
+    expect(decided.data).toHaveLength(1);
+    expect((await send(c, pub)).reference).not.toBe(first.reference);
+
+    // A repeat checks the item again. Story and point visibility cannot change, so the item is removed here;
+    // losing access to a chat is not covered by this test.
+    const point = await createTestPoint(author.user.id);
+    expect((await send(c, point.id, 'point')).code).toBe('sent');
+    await deleteTestPoint(point.id);
+    expect((await send(c, point.id, 'point')).code).toBe('not_available');
+  });
+
+  test('nobody but the admin reads or decides', async () => {
+    const c = await signedIn(reporter);
+    expect((await send(c, pub)).ok).toBe(true);
+    for (const who of [c, await signedIn(author), newClient()]) {
+      for (const table of ['reports', 'report_attempts']) {
+        expect((await who.from(table).select('*')).error?.code, table).toBe('42501');
+      }
+      expect((await who.rpc('admin_list_reports')).error).not.toBeNull();
+      expect((await who.rpc('admin_decide_report', { p_id: MISSING, p_status: 'removed' })).error).not.toBeNull();
+      expect((await who.rpc('_report_read', { p_kind: 'story', p_item_id: pub })).error).not.toBeNull();
+    }
+    expect((await newClient().rpc('submit_report', { p_kind: 'story', p_item_id: pub, p_reason: 'spam' })).error).not.toBeNull();
+    const theirs = await (await signedIn(author)).rpc('my_reports');
+    expect(theirs.error).toBeNull();
+    expect(theirs.data).toEqual([]);
+  });
+
+  test('every attempt counts, and two at the cap keep only one', async () => {
+    const c = await signedIn(reporter);
+    for (let i = 0; i < 19; i++) expect((await send(c, MISSING)).code).toBe('not_available');
+    const codes = (await Promise.all([send(c, pub), send(c, author.user.id, 'profile')])).map((r) => r.code).sort();
+    expect(codes).toEqual(['daily_limit', 'sent']);
+  });
+
+  test('when the reported person leaves, the copy, note and item id go', async () => {
+    const c = await signedIn(reporter);
+    const { reference } = await send(c, pub);
+    const cleared = await supabaseAdmin.from('reports').update({ reported_id: null }).eq('reference', reference!)
+      .select('copy, note, item_id, status');
+    expect(cleared.error).toBeNull();
+    expect(cleared.data).toEqual([{ copy: null, note: null, item_id: null, status: 'already_gone' }]);
+  });
+});

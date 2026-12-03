@@ -90,6 +90,10 @@ The main places, hidden in a menu that already exists; never a visible button. A
 | A person, from a profile | the existing Share menu on the profile, if it shows on other people's profiles |
 | A letter as received | its existing menu if there is one; otherwise one small three-dots menu |
 
+Notices (founder, 2026-12-03, "ok" to the recommended option): `/day` shows how many reports are waiting and
+the days left on the oldest, never contents. A daily backup email with the same numbers goes to the ops inbox.
+The founder reads reports on the admin page.
+
 Out: calls and live sessions (founder: no need), badges (founder: not made by users yet).
 Events and groups: founder left to the agent. Left out of this build, because they have no general
 menu now; the Terms email covers them. Recheck against Google's rule before release.
