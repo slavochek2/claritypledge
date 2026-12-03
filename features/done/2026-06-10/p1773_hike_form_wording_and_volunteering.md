@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 378
 workstream: events
 created_date: '2026-12-03'
 tags: [events, registration, hikes]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ driver: heuristic
 related:
   - p1675
   - p1714
+completed_at: 2026-12-03
 ---
 
 # P1773: The hike form says why it asks, and volunteering is a Yes/No
