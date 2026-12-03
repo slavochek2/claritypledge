@@ -1,49 +1,16 @@
-import { Helmet } from "react-helmet-async";
-import { useEffect } from "react";
-import { SAME_AS_URLS } from "./layout/social-links";
-import { BASE_URL, applyNoIndex, restoreDefaultHead, setCanonical, setRobots } from "./seo-head";
-
-interface SEOProps {
-  title?: string;
-  description?: string;
-  url?: string;
-  image?: string;
-  type?: "website" | "profile" | "article";
-  noIndex?: boolean;
-  // For profile pages
-  profile?: {
-    name: string;
-    role?: string;
-    signedAt?: string;
-  };
-  // For article pages
-  article?: {
-    headline: string;
-    author: string;
-    authorUrl?: string;
-    datePublished: string;
-    dateModified?: string;
-  };
-}
-
-const DEFAULT_TITLE = "Clarity Pledge - Commit to Clear Communication";
-const DEFAULT_DESCRIPTION =
-  "Reveal and bridge the understanding gap with your business partner, before it costs you the partnership.";
-const DEFAULT_IMAGE = "https://claritypledge.com/clarity-pledge-icon.png";
-
-// Organization schema - used on all pages
-const organizationSchema = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: "Clarity Pledge",
-  url: BASE_URL,
-  logo: DEFAULT_IMAGE,
-  description:
-    "Help you and your business partner reveal and bridge the gaps in how well you understand each other.",
-  // Entity-linking: tells search engines these external profiles are the same
-  // organization. Single source of truth in layout/social-links.ts.
-  sameAs: SAME_AS_URLS,
-};
+import { useContext, useEffect } from "react";
+import { SeoCollectorContext } from "./seo-collector";
+import { buildSeoHead, type MetaTag, type SEOProps } from "./seo-values";
+import {
+  INDEX_HTML_TITLE,
+  addJsonLd,
+  applyNoIndex,
+  clearFilledHead,
+  resetPlainMeta,
+  restoreDefaultHead,
+  setCanonical,
+  setRobots,
+} from "./seo-head";
 
 // ── Direct meta tag helpers (React 19 / react-helmet-async compatibility) ──────
 //
@@ -58,8 +25,11 @@ const organizationSchema = {
 // it would land next to another one, and crawlers discard a page with two canonicals.
 // seo-head.ts updates a single tag in place instead. index.html ships no canonical (the app
 // adds the homepage one at startup, ensureHomepageCanonical) and one static robots tag.
+//
+// The values themselves come from buildSeoHead (seo-values.ts). The build step renders a page
+// without a browser and reads the same values through SeoCollectorContext.
 
-function setMeta(attr: "name" | "property", key: string, value: string) {
+function setMeta({ attr, key, content }: MetaTag) {
   let el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
   if (!el) {
     el = document.createElement("meta");
@@ -67,182 +37,58 @@ function setMeta(attr: "name" | "property", key: string, value: string) {
     el.setAttribute("data-rh", "true");
     document.head.appendChild(el);
   }
-  el.setAttribute("content", value);
+  el.setAttribute("content", content);
 }
 
-function removeMeta(attr: "name" | "property", key: string) {
+function removeMeta({ attr, key }: MetaTag) {
   const el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"][data-rh="true"]`);
   if (el) el.remove();
 }
 
-export function SEO({
-  title,
-  description = DEFAULT_DESCRIPTION,
-  url,
-  image = DEFAULT_IMAGE,
-  type = "website",
-  noIndex = false,
-  profile,
-  article,
-}: SEOProps) {
-  // Build longer, more descriptive titles for better SEO (optimal: 50-60 chars)
-  let fullTitle: string;
-  if (title) {
-    // For profile pages, make title more descriptive
-    if (profile) {
-      fullTitle = `${title}'s Clarity Pledge - Public Commitment to Clear Communication`;
-    } else {
-      fullTitle = `${title} | Clarity Pledge`;
-    }
-  } else {
-    fullTitle = DEFAULT_TITLE;
-  }
-
-  const fullUrl = url ? `${BASE_URL}${url}` : BASE_URL;
-
-  // Build JSON-LD structured data
-  const jsonLdSchemas: object[] = [organizationSchema];
-
-  // Add ProfilePage schema for profile pages
-  if (profile) {
-    const profileSchema = {
-      "@context": "https://schema.org",
-      "@type": "ProfilePage",
-      mainEntity: {
-        "@type": "Person",
-        name: profile.name,
-        ...(profile.role && { jobTitle: profile.role }),
-        url: fullUrl,
-      },
-      dateCreated: profile.signedAt,
-      description: description,
-    };
-    jsonLdSchemas.push(profileSchema);
-  }
-
-  // Add Article schema for article pages
-  if (article) {
-    // Ensure dates have timezone for Google Rich Results
-    const formatDateWithTimezone = (date: string) => {
-      // If already has time component, return as is
-      if (date.includes("T")) return date;
-      // Add midnight UTC timezone
-      return `${date}T00:00:00Z`;
-    };
-
-    const articleSchema = {
-      "@context": "https://schema.org",
-      "@type": "Article",
-      headline: article.headline,
-      author: {
-        "@type": "Person",
-        name: article.author,
-        ...(article.authorUrl && { url: article.authorUrl }),
-      },
-      publisher: organizationSchema,
-      datePublished: formatDateWithTimezone(article.datePublished),
-      ...(article.dateModified && { dateModified: formatDateWithTimezone(article.dateModified) }),
-      description: description,
-      mainEntityOfPage: {
-        "@type": "WebPage",
-        "@id": fullUrl,
-      },
-      image: image,
-    };
-    jsonLdSchemas.push(articleSchema);
-  }
-
-  // Add WebSite schema for homepage
-  if (url === "/" || !url) {
-    const webSiteSchema = {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      name: "Clarity Pledge",
-      url: BASE_URL,
-      description: DEFAULT_DESCRIPTION,
-      potentialAction: {
-        "@type": "SearchAction",
-        target: {
-          "@type": "EntryPoint",
-          urlTemplate: `${BASE_URL}/pledgers?search={search_term_string}`,
-        },
-        "query-input": "required name=search_term_string",
-      },
-    };
-    jsonLdSchemas.push(webSiteSchema);
-  }
-
-  const imageWidth = image?.includes('/banners/') ? "1200" : "512";
-  const imageHeight = image?.includes('/banners/') ? "630" : "512";
+export function SEO(props: SEOProps) {
+  const { title, metas, canonical, robots, jsonLd } = buildSeoHead(props);
+  const collector = useContext(SeoCollectorContext);
+  collector?.collect({ title, metas, canonical, robots, jsonLd });
 
   // Apply meta tags directly to avoid react-helmet-async / React 19 incompatibility.
   // React 19 extracts <meta> children from the Helmet render tree, so Helmet never
   // gets to call updateTags() for them. Direct DOM manipulation is the reliable path.
+  const metasKey = JSON.stringify(metas);
+  const jsonLdText = JSON.stringify(jsonLd);
   useEffect(() => {
-    // name-based meta
-    setMeta("name", "title", fullTitle);
-    setMeta("name", "description", description);
-
-    // Open Graph
-    setMeta("property", "og:type", type);
-    setMeta("property", "og:url", fullUrl);
-    setMeta("property", "og:title", fullTitle);
-    setMeta("property", "og:description", description);
-    setMeta("property", "og:image", image ?? DEFAULT_IMAGE);
-    setMeta("property", "og:image:width", imageWidth);
-    setMeta("property", "og:image:height", imageHeight);
-    setMeta("property", "og:site_name", "Clarity Pledge");
-
-    // Twitter
-    setMeta("name", "twitter:card", "summary_large_image");
-    setMeta("name", "twitter:url", fullUrl);
-    setMeta("name", "twitter:title", fullTitle);
-    setMeta("name", "twitter:description", description);
-    setMeta("name", "twitter:image", image ?? DEFAULT_IMAGE);
-
+    // A filled page's own head goes first, then this page's values are written over the plain one.
+    clearFilledHead();
+    if (document.title !== title) document.title = title;
+    metas.forEach(setMeta);
+    const removeJsonLd = addJsonLd(jsonLdText);
     // Robots and canonical: one tag each, updated in place. A noindex page has no canonical.
-    if (noIndex) {
+    if (canonical === null) {
       applyNoIndex();
     } else {
-      setRobots("index, follow");
-      setCanonical(fullUrl);
+      setRobots(robots);
+      setCanonical(canonical);
     }
 
     return () => {
-      // On unmount, remove dynamically added meta tags so stale tags don't linger
-      // after SPA navigation. Only remove tags we added (data-rh="true").
-      removeMeta("name", "title");
-      removeMeta("name", "description");
-      removeMeta("property", "og:type");
-      removeMeta("property", "og:url");
-      removeMeta("property", "og:title");
-      removeMeta("property", "og:description");
-      removeMeta("property", "og:image");
-      removeMeta("property", "og:image:width");
-      removeMeta("property", "og:image:height");
-      removeMeta("property", "og:site_name");
-      removeMeta("name", "twitter:card");
-      removeMeta("name", "twitter:url");
-      removeMeta("name", "twitter:title");
-      removeMeta("name", "twitter:description");
-      removeMeta("name", "twitter:image");
+      removeJsonLd();
+      // On unmount, remove dynamically added meta tags so stale tags don't linger after SPA
+      // navigation (only the ones we added, data-rh="true"). The title and description that
+      // index.html ships stay in place, so they go back to its plain text instead.
+      metas.forEach((m) => {
+        removeMeta(m);
+        if (m.attr === "name") resetPlainMeta(m.key);
+      });
+      if (document.title === title) document.title = INDEX_HTML_TITLE;
       // A noindex set for one page must not outlive it, and the canonical goes back to the
       // homepage: a route without its own <SEO> then names the homepage rather than inheriting
       // the previous route's URL, and is indexable again.
       restoreDefaultHead();
     };
-  }, [fullTitle, description, type, fullUrl, image, imageWidth, imageHeight, noIndex]);
+    // metasKey stands for metas (a new array each render, same content).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, metasKey, jsonLdText, canonical, robots]);
 
-  return (
-    <Helmet>
-      {/* <title> is handled by Helmet — React 19 natively dedupes title to <head> */}
-      <title>{fullTitle}</title>
-      {/* No <link rel="canonical"> and no robots <meta> here: seo-head.ts owns both (see above). */}
-
-      {/* JSON-LD Structured Data */}
-      <script type="application/ld+json">
-        {JSON.stringify(jsonLdSchemas.length === 1 ? jsonLdSchemas[0] : jsonLdSchemas)}
-      </script>
-    </Helmet>
-  );
+  // Nothing is drawn. The effect above owns every tag: Helmet re-asserts the last title and can keep
+  // the last structured data after its page unmounts.
+  return null;
 }

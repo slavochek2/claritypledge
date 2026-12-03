@@ -14,6 +14,7 @@ import { refuseHostedTestRun } from './scripts/lib/hosted-test-guard.mjs'
 import { sizeTestWorkers, configShouldSize, dropInvalidMaxWorkersEnv } from './scripts/lib/test-worker-share.mjs'
 import { UNIT_TEST_ENV } from './src/tests/unit-test-env'
 import { testFunctionsCheckPlugin } from './src/dev/test-functions-plugin'
+import { prerenderPlugin } from './scripts/prerender/plugin'
 
 // P1666: a unit run sees the same VITE_* values on a laptop as in CI, which has no env file and
 // no exports. envDir:false (below) keeps env files out; this drops VITE_* values exported in the
@@ -328,6 +329,8 @@ export default defineConfig({
         enabled: false, // Don't run SW in dev
       },
     }),
+    // P1765: last, so the service worker's file list exists first. Writes dist/filled/<page>.html.
+    prerenderPlugin(),
   ],
   resolve: {
     // Prevent duplicate React instances when worktree node_modules/ exists

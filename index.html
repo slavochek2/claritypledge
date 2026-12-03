@@ -404,7 +404,9 @@
         opacity: 1;
         transition: opacity 0.4s ease-out, visibility 0s linear 0.4s;
       }
-      #root:not(:empty) ~ #app-shell-loader {
+      /* A filled page (P1765) has text in #root from the start, marked data-filled until the app's
+         first commit; the loader stays up over that text and hides as before once the mark goes. */
+      #root:not(:empty):not([data-filled]) ~ #app-shell-loader {
         opacity: 0;
         visibility: hidden;
         pointer-events: none;

@@ -34,7 +34,8 @@ export function ChiangMaiPage() {
   // request starts, so nobody owned the window in between and the calendar box
   // painted blank. The overlay is shared with /intro rather than copied.
   const [isDesktop, setIsDesktop] = useState(
-    () => window.matchMedia(DESKTOP_QUERY).matches
+    // The guard lets the build render this page to HTML without a browser (P1765); a browser takes the same path as before.
+    () => typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches
   );
 
   useEffect(() => {

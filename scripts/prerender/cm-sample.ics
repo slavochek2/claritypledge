@@ -1,0 +1,38 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//sample//not a real calendar//EN
+BEGIN:VEVENT
+UID:sample-one@example.invalid
+DTSTART:20260110T110000Z
+DTEND:20260110T130000Z
+SUMMARY:Sample event one
+LOCATION:Sample place one
+DESCRIPTION:This is a fake sample.\n📰 Source: Todo.Today\nhttps://todo.today/chiang-mai/2026/01/10/sample-one
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-two@example.invalid
+DTSTART;TZID=Asia/Bangkok:20260112T190000
+SUMMARY:Sample event two
+DESCRIPTION:Fake.\nSource: Todo.Today\nhttps://todo.today/chiang-mai/2026/01/12/sample-two
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-three@example.invalid
+DTSTART;VALUE=DATE:20260120
+SUMMARY:Sample event three
+LOCATION:Sample place three
+DESCRIPTION:Fake.\nSource: Todo.Today\nhttps://todo.today/chiang-mai/2026/01/20/sample-three
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-chat@example.invalid
+DTSTART:20260111T110000Z
+SUMMARY:Sample chat-only event
+DESCRIPTION:Join the fake chat https://chat.example.invalid/invite
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-cancelled@example.invalid
+DTSTART:20260111T120000Z
+STATUS:CANCELLED
+SUMMARY:Sample cancelled event
+DESCRIPTION:Source: Todo.Today\nhttps://todo.today/chiang-mai/2026/01/11/sample-cancelled
+END:VEVENT
+END:VCALENDAR

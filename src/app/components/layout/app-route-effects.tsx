@@ -9,6 +9,7 @@ import { useAuth } from '@/auth';
 import { OfflinePackPreloader } from '@/app/components/offline/offline-pack-preloader';
 import { useTrackView } from '@/hooks/use-track-view';
 import { viewEventFor } from './route-view-events';
+import { FilledHeadCleanup } from './filled-head-cleanup';
 
 function RouteViewEvents() {
   const { pathname } = useLocation();
@@ -24,6 +25,7 @@ export function AppRouteEffects() {
     <>
       <OfflinePackPreloader />
       <RouteViewEvents />
+      <FilledHeadCleanup />
     </>
   );
 }

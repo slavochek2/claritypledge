@@ -182,6 +182,11 @@
       "source": "/lamphun",
       "destination": "/api/series-redirect?series=lamphun",
       "permanent": false
+    },
+    {
+      "source": "/filled/:name.html",
+      "destination": "/:name",
+      "permanent": true
     }
   ],
   "rewrites": [
@@ -251,6 +256,15 @@
       ],
       "destination": "/api/og?path=/change-managers"
     },
+    { "source": "/builders", "destination": "/filled/builders.html" },
+    { "source": "/communities", "destination": "/filled/communities.html" },
+    { "source": "/hiring", "destination": "/filled/hiring.html" },
+    { "source": "/founder", "destination": "/filled/founder.html" },
+    { "source": "/coach", "destination": "/filled/coach.html" },
+    { "source": "/manifesto", "destination": "/filled/manifesto.html" },
+    { "source": "/about", "destination": "/filled/about.html" },
+    { "source": "/pricing", "destination": "/filled/pricing.html" },
+    { "source": "/cm", "destination": "/filled/cm.html" },
     {
       "source": "/((?!api|_next|.*\\..*).*)",
       "destination": "/index.html"

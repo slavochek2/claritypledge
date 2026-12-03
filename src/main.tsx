@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect } from "react";
 import * as ReactDOM from "react-dom";
 import { createRoot } from "react-dom/client";
 import * as Sentry from "@sentry/react";
@@ -74,6 +74,11 @@ window.ReactDOM = ReactDOM;
 
 // eslint-disable-next-line react-refresh/only-export-components
 function Main() {
+  // P1765: a page the build filled in marks #root data-filled so the loader stays above its text.
+  // The first commit is the app's own first paint (the Suspense fallback included), so the mark goes.
+  useLayoutEffect(() => {
+    document.getElementById("root")?.removeAttribute("data-filled");
+  }, []);
   return (
     <React.StrictMode>
       <App />
