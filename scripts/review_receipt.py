@@ -546,6 +546,7 @@ def cmd_snapshot(argv):
         body["chain_session"] = chain_session
     if _code_keys(groups):
         body["rule"] = RULE
+        body["heads"] = {t: _git(t, "rev-parse", "HEAD") for t in sorted(_snap_tops(body))}
         body["tns"] = time.time_ns()  # orders a job's rounds; `ts` only has whole seconds
     with _snapshot_locks(groups, chain_session):
         hold, seen = _hold_message(groups)
@@ -800,13 +801,14 @@ def _verdict(rounds, keys):
     return out
 
 
-def _reopen(body, v):
-    """A serious bug recorded after the receipt: take the receipt back for the files it names."""
-    rels = {h["rel"] for h in v["open"]}
-    for rf, m in body["groups"].items():
-        hit = {k: "reopened" for k, (p, h) in m.items() if k.split("::", 1)[-1] in rels and _latest(rf).get(k) == h}
+def _reopen(body, rounds):
+    """A serious bug recorded after a receipt of its file: take that receipt back."""
+    bugs = [h for r in rounds for h in r["open"]]
+    keys = {t + "::" + h["rel"] for h in bugs for t in _snap_tops(body)}
+    for rf in body["groups"]:
+        hit = {k: "reopened" for k, h in _latest(rf).items() if k in keys and h != "reopened"}
         if hit:
-            _append(rf, {"ts": _now(), "files": hit, "reopened": ", ".join(h["id"] for h in v["open"])})
+            _append(rf, {"ts": _now(), "files": hit, "reopened": ", ".join(h["id"] for h in bugs)})
             print("REOPENED: no longer reviewed: " + ", ".join(sorted(k.split("::", 1)[-1] for k in hit)))
 
 
@@ -818,11 +820,11 @@ def _print_job(body):
         return
     try:
         rounds = _job_rounds(body["groups"])
+        _reopen(body, rounds)
         newest = max((r for r in rounds if not r["done"]), key=lambda r: r["tns"], default=None)
         if newest and newest["tns"] > body["tns"]:
             rounds, keys = _job_rounds(newest["groups"]), newest["keys"]
         v = _verdict(rounds, keys)
-        _reopen(body, v)
     except Exception as e:
         _warn(f"review job state unavailable ({type(e).__name__}: {e})")
         return
@@ -840,8 +842,11 @@ def _changed_since(body):
         for path, h in m.values():
             if fingerprint(path) != h:
                 return True
-    tops = sorted(_snap_tops(body))
-    return bool(tops) and any(_git(t, "rev-parse", "HEAD") != body.get("head") for t in tops)
+    for top, then in (body.get("heads") or {}).items():
+        now = _git(top, "rev-parse", "HEAD")
+        if then and now and now != then:
+            return True
+    return False
 
 
 def cmd_resolve(argv):
@@ -878,9 +883,13 @@ def cmd_resolve(argv):
         print("review_receipt: REFUSED (resolve) — nothing changed since that review, so nothing is fixed "
               "(commit the fix if it is in another file; if the claim was wrong, --as disproved)", file=sys.stderr)
         return 1
-    _append_line(os.path.join(common, RESOLUTIONS_NAME), json.dumps(
-        {"ts": _now(), "session": _session(), "snapshot": base, "id": opts["--id"], "as": opts["--as"],
-         "how": opts["--how"][:500], "raisers": ids[opts["--id"]]}, separators=(",", ":")))
+    try:
+        _append_line(os.path.join(common, RESOLUTIONS_NAME), json.dumps(
+            {"ts": _now(), "session": _session(), "snapshot": base, "id": opts["--id"], "as": opts["--as"],
+             "how": opts["--how"][:500], "raisers": ids[opts["--id"]]}, separators=(",", ":")))
+    except OSError as e:
+        print(f"review_receipt: REFUSED (resolve) — cannot record it ({e})", file=sys.stderr)
+        return 1
     print(f"review_receipt: {opts['--id']} recorded as {opts['--as']}")
     _print_job(body)
     return 0
@@ -1458,8 +1467,7 @@ def cmd_write(argv):
             if not v["open"] and not unreviewed([p for m in body["groups"].values() for p, _h in m.values()]):
                 print("review_receipt: already recorded; nothing to add")
                 return 0
-            # else a late bug took the receipt back (_reopen); once it is disproved, record it again
-            why = "recorded before this was found: " + v["why"] if v["open"] else None
+            why = "a bug was found after it was recorded; take a new snapshot" + (" (" + v["why"] + ")" if v["open"] else "")
         elif not any(r["name"] == os.path.basename(snap) and not r["done"] for r in rounds):
             why = "the founder waived this round, or it is too old; take a new snapshot"
         else:

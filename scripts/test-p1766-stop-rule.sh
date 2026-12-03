@@ -143,8 +143,9 @@ def open_bugs():
     check("fixed does not clean its own round", verdict(x) == "CONTINUE", x.stdout)
     x = r.resolve(s, "disproved"); check("disproved cleans its round", verdict(x) == "FINISH", x.stdout)
     w = r.write(s); check("...and write works", w.returncode == 0, w.stderr)
-    r = Repo(); s = r.round([A, "src/b.ts"], [D("src/b.ts")]); r.resolve(s, "fixed", how="the file was removed, nothing uses it")
-    r.git("rm", "-q", "-f", "src/b.ts"); r.round([A, "src/b.ts"]); s = r.round([A, "src/b.ts"]); w = r.write(s)
+    r = Repo(); s = r.round([A, "src/b.ts"], [D("src/b.ts")]); r.git("rm", "-q", "-f", "src/b.ts")
+    x = r.resolve(s, "fixed", how="the file was removed, nothing uses it", edit=False); check("removing the file counts as a fix", x.returncode == 0, x.stderr)
+    r.round([A, "src/b.ts"]); s = r.round([A, "src/b.ts"]); w = r.write(s)
     check("a removed file can be resolved and finished", w.returncode == 0, w.stderr)
     r = Repo(); s = r.round([A], [D(A)]); os.makedirs(os.path.join(r.top, ".git"), exist_ok=True)
     open(os.path.join(r.top, ".git", ".review-resolutions"), "a").write("{broken\n")
@@ -212,9 +213,18 @@ def forgotten_bugs():
         t = r.run("tally", "--snapshot", s, "--kind", "finish", "--prompt-file", r.prompt, *sum([["--reviewer", k + "=" + v] for k, v in rv.items()], []), "--evidence", *ev, "--no-defects")
     check("two real reviews with the same words finish", r.write(s, ev).returncode == 0, t.stdout + t.stderr)
 
+    r = Repo(); r.round([A]); s = r.snap(A); r.tally(s, codex=False); g = r.lastev; r.write(s, g); c = r.ev("codex")
+    t = late(r, s, g + [c], D(A, by="codex")); r.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
+    x = r.resolve(s, "fixed"); w = r.write(s, g + [c]); check("a late bug called fixed needs new rounds", x.returncode == 0 and w.returncode == 1 and r.run("check", A).returncode == 1, w.stderr)
+    r.round([A]); s = r.round([A]); check("...and two new ones do it", r.write(s).returncode == 0)
+    r = Repo(); r.round([B]); s = r.round([B]); r.write(s); r.round([A]); s = r.snap(A); r.tally(s, codex=False); g = r.lastev; r.write(s, g)
+    late(r, s, g + [r.ev("codex")], D(B, by="codex")); check("a late bug in another file takes that file's receipt back", r.run("check", B).returncode == 1)
+    r = Repo(); r.round([A, B]); s = r.snap(A, B); r.tally(s, codex=False); g = r.lastev; r.write(s, g); r.edit(A); r.round([A])
+    late(r, s, g + [r.ev("codex")], D(B, by="codex")); check("...also when a newer round left it out", r.run("check", B).returncode == 1)
     r = Repo(); r.round([A]); s = r.snap(A); t = r.tally(s, codex=False); g = r.lastev; r.write(s, g); c = r.ev("codex")
     t = late(r, s, g + [c], D(A, by="codex")); r.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
-    r.resolve(s, "disproved"); w = r.write(s, g + [c]); check("a late bug that was disproved gives the receipt back", w.returncode == 0 and r.run("check", A).returncode == 0, w.stderr)
+    r.resolve(s, "disproved"); w = r.write(s, g + [c]); check("a disproved late bug needs two new rounds too", w.returncode == 1 and "new snapshot" in w.stderr, w.stderr)
+    r.round([A]); s = r.round([A]); check("...which finish it", r.write(s).returncode == 0 and r.run("check", A).returncode == 0)
 
 def small_faults():
     r, q, B = Repo(), Repo(), "src/b.ts"; fa, fb = os.path.join(r.top, A), os.path.join(q.top, B)
@@ -222,6 +232,9 @@ def small_faults():
     for _ in range(2): s = r.snap(fa, fb); r.tally(s)
     w = r.write(s); check("one waiver over two repos covers both", w.returncode == 0, w.stderr)
     r = Repo(); s = r.round([A], [D(A)]); x = r.resolve(s, "fixed", edit=False)
+    r2, q2 = Repo(), Repo(); q2.git("commit", "-q", "--allow-empty", "-m", "other"); f1, f2 = os.path.join(r2.top, A), os.path.join(q2.top, A); s2 = r2.snap(f1, f2); t2 = r2.tally(s2, [D(f1)])
+    r2.seen[s2] = [l.split()[1] for l in t2.stdout.splitlines() if l.startswith("HIGH ")]; y = r2.resolve(s2, "fixed", edit=False)
+    check("...also over two repos at different commits", y.returncode == 1, y.stdout)
     check("fixed is refused when nothing changed", x.returncode == 1 and "nothing changed" in x.stderr, x.stderr)
     r.edit(A); x = r.resolve(s, "fixed", edit=False); check("...and accepted after an edit", x.returncode == 0, x.stderr)
     r, q, B = Repo(), Repo(), "src/b.ts"; s = r.snap(os.path.join(r.top, A), os.path.join(q.top, B)); r.tally(s); q.sess = "s2"
@@ -244,6 +257,8 @@ def small_faults():
         r = Repo(); G = "scripts/x-gate.sh"; r.round([G]); r.round([G], [D(f, state="unverified")]); check("Tier 3 path written as " + f, verdict(r.t) == "CONTINUE", r.t.stdout)
     r = Repo(); s0 = r.round(["src/b.ts"], [D(A), D("src/shared.ts", summary="other")]); ids = r.ids(s0); r.resolve(s0, "disproved", idx=0); r.round([A]); s = r.round([A])
     w = r.write(s); check("another job's bug in a third file does not block this one", w.returncode == 0, w.stderr)
+    r = Repo(); s = r.round([A], [D(A)]); r.edit(A); f = os.path.join(r.top, ".git", ".review-resolutions"); open(f, "w").close(); os.chmod(f, 0)
+    x = r.resolve(s, "fixed", edit=False); os.chmod(f, 0o600); check("an unwritable resolution store refuses cleanly", x.returncode == 1 and "REFUSED" in x.stderr and "Traceback" not in x.stderr, x.stderr)
     r = Repo(); r.round([A]); s = r.round([A]); open(os.path.join(r.top, ".git", ".review-receipts"), "ab").write(b'null\n[]\n3\n{"waived":"founder","files":1}\n{"files":[1]}\n\xff\xfe\n')
     w = r.write(s); check("bad receipt lines never block", w.returncode == 0, w.stderr)
     r = Repo(); s = r.snap(A); p = os.path.join(r.out, "f.json"); json.dump([D(A, by="codex")], open(p, "w")); fr = r.ev("codex")

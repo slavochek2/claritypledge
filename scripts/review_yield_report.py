@@ -155,6 +155,7 @@ def stop_rule_section(win, common, start, end):
         except OSError:
             return
     done = list({r.get("snapshot"): r for r in lines(".review-receipts") if r.get("rule") and inside(r.get("ts"))}.values())
+    back = sum(1 for r in lines(".review-receipts") if r.get("reopened") and inside(r.get("ts")))
     held, store = [], os.path.join(common, ".review-snapshots")
     for n in sorted(os.listdir(store)) if os.path.isdir(store) else []:
         try:
@@ -170,9 +171,9 @@ def stop_rule_section(win, common, start, end):
             if "HIGH" in (d.get("raised_by") or {}).values()
             and not (d.get("state") == "verified" and d.get("severity") == "HIGH")]
     return ["", "Stop rule (P1766)",
-            "  rounds %d, finished %d, of those Gemini only %d, held answers %d" % (
-                len(rounds), len(done), sum(not r.get("codex") for r in done), len(held))] + held + [
-            "  serious claims lowered, dropped or unverified: %d" % len(soft)] + soft
+            "  rounds %d, finished %d, of those Gemini only %d, taken back by a late bug %d, held answers %d" % (
+                len(rounds), len(done), sum(not r.get("codex") for r in done), back, len(held))] + held + [
+            "  reviewer HIGHs recorded as lowered, dropped or unverified: %d" % len(soft)] + soft
 
 
 def analyze(records):

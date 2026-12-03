@@ -642,7 +642,7 @@ After both gate checks pass:
    # Shell variables do not survive between tool calls, so these two are COPIED from what the
    # review step printed (P1662) — never re-read here: HEAD and the tree may have moved since.
    SHA="<REVIEWED_SHA printed at the last review snapshot>"     # what that round read (P1505, P1766)
-   CLEAN="<true|false printed at the review snapshot>"     # tree state the reviewers read (P1662)
+   CLEAN="<true|false printed at the last review snapshot>"     # tree state the reviewers read (P1662)
    # /finish Step 6b: clears the P1505 Stop-hook gate; refuses while the job is not finished (P1734, P1766)
    python3 scripts/review_receipt.py write --snapshot <latest snapshot path> --evidence <ask-model output files> &&
      echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":$FOUND,\"issues_fixed\":$FIXED}" >> "$GIT_COMMON_DIR/.finish-reviewed"

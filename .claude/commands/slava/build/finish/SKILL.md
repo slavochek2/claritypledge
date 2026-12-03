@@ -232,6 +232,7 @@ information only.
 
 | Verdict | Do |
 |---|---|
+| `REOPENED:` line | A bug came in after the receipt. Fix or disprove it, then review again until `FINISH`. |
 | `CONTINUE` | Fix or resolve what it names, then one more round (Freshness, below). A clean round still needs a second clean one. |
 | `FINISH` | Two clean rounds in a row and no serious bug open. Write down the small findings of this round, do not fix them, and go to Step 6. |
 | `INCOMPLETE` | Neither Gemini nor Codex ran. Follow Failures below; it counts neither way. |
@@ -247,7 +248,8 @@ information only.
   for this part? Does something else already protect against it? Would a person hit it in normal use? If it is an
   extra that is already covered, remove it and tell the founder in one line. If it was asked for, build it a simpler
   way. Ask first only when users would notice (P1758: ten rounds on an extra the server already covered).
-- **Documents get one review.** Put changed prose in the first snapshot only; leave it out of later ones. It needs no receipt. Every later snapshot
+- **Documents get one review.** Put changed prose in the first snapshot only; leave it out of later ones. It needs no receipt; a change to documents only
+  ends after its one review, with no `VERDICT:` line and no Step 6b. Every later snapshot
   holds **every code file of the job**, not only the fixed ones.
 
 **Roster summary (owned by `scripts/review_receipt.py plan` — always run `plan`, never hand-compute):**
@@ -348,8 +350,8 @@ independent review of this content ran, not that the code is clean.
     too, since uniqueness counts every reviewer in the round. The defect's severity is the highest one triage
     upheld: it defaults to the highest given, so when triage rejects that rating add `"severity": "<the upheld
     one>"`. Leave out of the defects file any defect already recorded in the `--after` round; the tally does not
-    deduplicate across rounds. Leave out only a defect that **counted** there (it stays open until
-    `resolve`). One that was unverified or lowered and is now confirmed is recorded again, as confirmed.
+    deduplicate across rounds. Leave out only a defect that is **still open** there (it stays open until
+    `resolve`). One seen again after it was resolved, or confirmed after it was unverified or lowered, is recorded again.
   - The tally keeps a copy of each defect file as the reviewers saw it, for the monthly re-check.
   - A freshness round passes `--after <the previous snapshot>`, which needs a reviewed tally.
   - A round is recorded once. A snapshot taken by mistake, before any reviewer ran, is closed with
