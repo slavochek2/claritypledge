@@ -222,9 +222,10 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      // P1765: e2e/filled/ likewise needs its own production build and config.
       // P1369: e2e/offline/ needs a production build (service worker) and has its own config.
       // P1608: e2e/live/ holds paid, explicit-command-only tests with their own config (playwright.p1608.config.ts).
-      testIgnore: ['**/integration/**', '**/offline/**', '**/e2e/live/**', ...(serverWidePattern ? [serverWidePattern] : [])],
+      testIgnore: ['**/integration/**', '**/offline/**', '**/filled/**', '**/e2e/live/**', ...(serverWidePattern ? [serverWidePattern] : [])],
       use: chromiumUse,
     },
     {
@@ -237,7 +238,7 @@ export default defineConfig({
     ...(serverWidePattern ? [{
       name: 'serverwide',
       testMatch: serverWidePattern,
-      testIgnore: ['**/offline/**'],
+      testIgnore: ['**/offline/**', '**/filled/**'],
       fullyParallel: false,
       workers: 1,
       use: chromiumUse,

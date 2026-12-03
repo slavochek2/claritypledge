@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: 16f86e79843a4ed321eea20101659602a972fbcbbd81912e9fbdfdb9ea67640b
+spec_review_hash: c18e7c6f28ba1e1cf75b403423d81387741caabcabaa49687b48ec071e2050fe
 spec_review_vendors: [codex, gemini]
 ---
 
@@ -57,7 +57,7 @@ Founder approved on 2026-12-03: show only title, time, place and link. Skip chat
 
 The build reads the calendar once and fills `/cm` the same way. No server function. The list is as fresh as the last release. Visitors still see the live calendar.
 
-- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other line with the word "source" or "originally", or "from" or "via" a known platform, leaves the event out. Other wording cannot be caught. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
+- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other mention of a source, or of a known platform (Facebook, WhatsApp, Meetup and others), leaves the event out. An unknown platform cannot be caught. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
 - **Left out:** cancelled events, repeating events, events marked anything but public, events that give a length instead of an end, events with an unknown field, and anything not parsed cleanly.
 - **Text:** links, email addresses and phone numbers are removed from title and place. A word with a dot in it may go too. Title, time, place and link are all escaped.
 - **If the calendar fails, is broken, has no event that qualifies, or takes over 20 seconds:** `/cm` keeps the plain frame, and the release goes on.

@@ -70,7 +70,7 @@ export function unescapeText(s: string): string {
 
 /** Every field an event may carry. Anything else (a broken line fold reads as a made-up field) leaves the event out. */
 const KNOWN_FIELD = /^(?:UID|DTSTAMP|DTSTART|DTEND|DURATION|CREATED|LAST-MODIFIED|SEQUENCE|STATUS|SUMMARY|TRANSP|DESCRIPTION|LOCATION|CLASS|METHOD|RRULE|RDATE|EXRULE|EXDATE|RECURRENCE-ID)$/;
-const PARAMS_OK = /^(?:[A-Z0-9-]+=(?:"[^"]*"|[^";:]*)(?:;|$))*$/i;
+const PARAMS_OK = /^(?:[A-Z0-9-]+=(?:"[^"]*"|[^";:]*)(?:;(?=.)|$))*$/i;
 
 function parseLine(line: string): Prop | null {
   let inQuote = false;
@@ -80,6 +80,7 @@ function parseLine(line: string): Prop | null {
     else if (c === ':' && !inQuote) {
       const head = line.slice(0, i);
       const semi = head.indexOf(';');
+      if (head.endsWith(';')) return null;
       const name = (semi === -1 ? head : head.slice(0, semi)).toUpperCase();
       return { name, params: semi === -1 ? '' : head.slice(semi + 1), value: line.slice(i + 1) };
     }
@@ -244,6 +245,8 @@ const REMOVALS: RegExp[] = [
 export function cleanText(s: string): string {
   // Browsers read these as the dot in a web address.
   let text = stripInvisible(s.replace(/\s+/g, ' ')).normalize('NFKC').replace(/[。．。]/g, '.');
+  // IPv6 addresses, one word at a time.
+  text = text.split(' ').filter((w) => !/::|\[[\da-f:.]+\]|(?:[\da-f]{1,4}:){4}/i.test(w)).join(' ');
   for (const re of REMOVALS) text = text.replace(re, ' ');
   return text
     .replace(/\s+/g, ' ')
@@ -304,7 +307,9 @@ function linksIn(text: string): string[] {
 
 const SOURCE_OK = /^(?:📰\s*)?Source: Todo\.Today$/;
 /** Any line that names a source at all, whatever comes before it. */
-const SOURCE_NAMED = /source|originally|^\P{L}*(?:via|from)\s*\P{L}*[:：]|(?<![\p{L}\p{N}])(?:via|from)[^\p{L}\p{N}]+(?:facebook|whatsapp|telegram|line|instagram|meetup|luma|sola|discord|signal|google|eventbrite|twitter|x|ticketmelon|playtomic|couchsurfing)(?![\p{L}\p{N}])/iu;
+/** Another platform named anywhere in the description leaves the event out: it may have come from
+ *  there, and no list of wordings ("via", "shared from", ...) is complete. */
+const SOURCE_NAMED = /source|originally|facebook|fb\.|whatsapp|wa\.me|telegram|t\.me|instagram|meetup|luma|lu\.ma|sola\.day|discord|eventbrite|ticketmelon|playtomic|couchsurfing|twitter|google calendar|^\P{L}*(?:via|from)\s*\P{L}*[:：]|(?<![\p{L}\p{N}])(?:via|from)[^\p{L}\p{N}]+(?:line|sola|signal|google|x)(?![\p{L}\p{N}])/iu;
 
 function sourceLineOk(description: string): boolean {
   const lines = description.split('\n').map((l) => l.trim());

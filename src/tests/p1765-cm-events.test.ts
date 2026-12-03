@@ -50,7 +50,7 @@ const SRC = '📰 Source: Todo.Today';
 type Bad = [string, Spec, RuleName[]];
 const BAD: Bad[] = [
   ['no link', { description: desc('Hi', SRC) }, []],
-  ['a chat invite', { description: desc(SRC, 'https://chat.whatsapp.com/AbCdEf123') }, ['linkHost', 'linkPath']],
+  ['a chat invite', { description: desc(SRC, 'https://chat.whatsapp.com/AbCdEf123') }, ['sourceLine', 'linkHost', 'linkPath']],
   ['http:// instead of https://', { description: desc(SRC, 'http://todo.today/chiang-mai/2026/12/05/some-event') }, ['linkScheme']],
   ['an ftp:// link to the right host', { description: desc(SRC, 'ftp://todo.today/chiang-mai/2026/12/05/some-event') }, ['linkScheme']],
   ['a javascript: link', { description: desc(SRC, 'javascript:alert(1)') }, []],
@@ -88,6 +88,9 @@ const BAD: Bad[] = [
   ['two time zones', { start: 'DTSTART;TZID=Asia/Bangkok;TZID=America/New_York:20261205T110000' }, ['startValid']],
   ['a title far too long', { summary: 'word '.repeat(9000) }, ['shortFields']],
   ['an underscore before "via"', { description: desc(SRC, '_via Facebook_', LINK) }, ['sourceLine']],
+  ['a platform address', { description: desc(SRC, 'Shared via www.facebook.com', LINK) }, ['sourceLine']],
+  ['a platform named after other words', { description: desc(SRC, 'From a private Facebook group', LINK) }, ['sourceLine']],
+  ['an empty parameter', { extra: ['CLASS;:PUBLIC'] }, ['linesParse']],
   ['"via Google Calendar"', { description: desc(SRC, 'via Google Calendar', LINK) }, ['sourceLine']],
   ['a timestamp marked as a date', { start: 'DTSTART;VALUE=DATE:20261205T110000Z' }, ['startValid']],
   ['an event with an excluded date', { extra: ['EXDATE:20261205T110000Z'] }, ['notRecurring']],
@@ -308,6 +311,8 @@ describe('cleanText: what is taken out of a title or a place', () => {
     ['Info ?utm_source=x&a=b here', 'Info here'],
     ['See /path/to/thing ok', 'See ok'],
     ['Dr.Mark talk', 'talk'],
+    ['Hall [2001:db8::1]:8080/private-invite now', 'Hall now'],
+    ['Hall 2001:db8:0:0:0:0:0:1 now', 'Hall now'],
     ['Hall chat。example/invite now', 'Hall now'],
   ];
   for (const [input, expected] of removed) {
@@ -316,7 +321,7 @@ describe('cleanText: what is taken out of a title or a place', () => {
     });
   }
 
-  const kept = ['Start 18:30 sharp', 'Doors 18:30-20:00', 'Open 9:00 - 17:00', '5 Dec 2026 - 6 Dec 2026', 'Level 1.5–3 padel', 'Room 12 floor 3', '2 for 1 drinks', 'Call 1234567 ok', 'w/ Ricky Brown', 'Thu 3 Dec, 18:30'];
+  const kept = ['Start 18:30 sharp', 'Doors 18:30-20:00', 'Open 9:00 - 17:00', '5 Dec 2026 - 6 Dec 2026', 'Level 1.5–3 padel', 'Room 12 floor 3', '2 for 1 drinks', 'Call 1234567 ok', 'w/ Ricky Brown', 'Thu 3 Dec, 18:30', 'Start 18:30:00'];
   for (const text of kept) {
     it(`"${text}" is left as it is`, () => {
       expect(cleanText(text)).toBe(text);
