@@ -5015,16 +5015,7 @@ src/tests/p1631-uat-publish-reveal.test.tsx, "CONTROL: a search jump to an older
 
 ---
 
-## Before calls open beyond the founder: P1711's four opening conditions, plus Ring-me on first call end
-
-**ID:** INBOX-433
-**Date:** 2026-11-30
-**Status:** proposed
-**due:** month
-
-P1711 shipped founder-only under a founder waiver (2026-11-30). Before calls open to anyone outside the founder's own accounts, four conditions from the closed P1711 spec must be done: spending protection (monthly minute and data caps) in place and tested; the privacy items (requirement 9); founder approval of every call label, message and the privacy line; the Cost Budget table filled with arithmetic and the paid-tier decision. The "Ring me" offer was moved to a card after a call by P1770 (2026-12-03); it has not been tried on a real two-person call.
-
----
+<!-- Resolved 2026-12-03: "Before calls open beyond the founder" (INBOX-433): caps tested (P1711 tests), privacy, wording and cost decided (P1750), card after a call (P1770) — see decisions.md 2026-12-03 [product] -->
 
 ## metered-services rule 6 still says test traffic spends the hosted TEST organisation's free quota
 

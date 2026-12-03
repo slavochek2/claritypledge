@@ -8,6 +8,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: Calls are open to every signed-in person (P1750)
+
+**Context:** Calls were founder-only since P1711, until four opening conditions (INBOX-433) were met. A live one-on-one that could not start showed the gate blocked real use.
+**Decision:** Direct, group and event chats have calls on, old and new; mirror chats never do, enforced by the database. Stay on the free call plan: calls stop when the month's allowance is used up. Call wording stays. The Privacy Policy names the true place of connection records (European Union, Frankfurt, up to 60 days; service logs and a copy with shortened addresses in the United States). No member notice: it corrects a location, and the 60 days were already stated. The call provider's agent recording setting was found on and switched off with the founder's approval; the dashboard showed no agents.
+**Alternatives rejected:** A paid call plan. Waiting for a second review round: the founder chose to ship and review after if needed.
+**Consequences:** Setting founder-only back on closes calls at once for everyone off the allow list. Review of the last commit (privacy text, one test) did not run before release. UNTESTED at release: a prod call by someone never on the allow list, and a chat of each kind newly made on prod.
+**Falsifier:** A signed-in person in a direct, group or event chat is refused as "not open", or a mirror chat shows a call button.
+**References:** [P1750](../features/done/2026-06-10/p1750_calls_go_live_for_everyone.md) · [P1711](../features/done/2026-06-10/p1711_in_app_calls_in_rooms_step_two.md)
+
+---
+
 ## 2026-12-03 [product]: The after-event feedback email is removed for every event (P1771)
 
 **Context:** P1675 stopped the email for hikes. Every other founder-hosted event still sent a link to an old Tally form two hours after the end, although feedback is now collected in the app. The founder saw one after a one-on-one.
@@ -59,6 +70,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** P1766 entry below (review stop rule)
 
 ## 2026-12-03 [process]: One outside person was let into calls before the opening conditions were done (P1711, P1750)
+
+**Reversed 2026-12-03, see "Calls are open to every signed-in person (P1750)".**
 
 **Context:** The founder-only rule (2026-11-30) says calls open to nobody outside the founder's accounts until the INBOX-433 conditions are done. On 2026-12-03 a live one-on-one event could not start: event and new direct chats begin with calls off, and the guest was not on the allow list. Both look like a fault to the people in the call.
 **Decision:** The founder allowed one guest account by hand, after being given a sentence to tell the guest about the call company keeping connection records. Calls were switched on for that event and one direct chat. Everyone else stays blocked. The founder reports the call worked.
@@ -214,6 +227,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1749](../features/done/) · `src/lib/calls/call-loader.ts` · `src/tests/p1749-call-engine-lazy.test.ts`
 
 ## 2026-11-30 [process]: P1711 calls in chats ship founder-only on the founder's hands-on testing, not per-criterion evidence (P1711)
+
+**Reversed in part 2026-12-03, see "Calls are open to every signed-in person (P1750)". Still in force: how the closed spec's waived ticks are read.**
 
 **Context:** The ship gate needs every completion box ticked; P1711 had 52, about 4 with written evidence. The founder had tested calls hands-on all day: "we tested it, it works ... just ship it."
 **Decision:** Every box is ticked with a `[waiver]` stamp naming the founder's acceptance (2026-11-30). Four items are marked NOT done and become opening conditions before calls reach anyone outside the founder's own accounts: spending caps in place and tested, the privacy items, founder sign-off of labels and the privacy line, the Cost Budget table. Filed as INBOX-433. Calls stay off in every chat for everyone else, which is what contains the unproven items.

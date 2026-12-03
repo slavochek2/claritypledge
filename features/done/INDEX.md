@@ -6,6 +6,7 @@ Last updated: 2026-12-03
 ---
 
 ## Live Session / Real-time
+- **P1750** (Dec 03) Calls open to everyone — read the vendor's live settings before release; a recording switch was on
 - **P1770** (Dec 03) Call notification card after a call — hide during a ring, never unmount, or a pending refusal loses its note
 - **P1746** (Dec 02) Meeting rooms for online events — unified onto P1711 full-screen CallScreen + Google Meet centered-row CallStage, 90-seat host-reserved DB limits, RFC 5545 calendar exports, and short `/m/:id` links (UUID range lookup; `:id` avoids P1692 `:code` redaction)
 - **P1749** (Nov 30) Lazy-load livekit-client out of the app shell — prod-only Sentry DSN hid shell bloat locally; engine loads via import() at join
