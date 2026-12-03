@@ -8,6 +8,23 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [process]: One outside person was let into calls before the opening conditions were done (P1711, P1750)
+
+**Context:** The founder-only rule (2026-11-30) says calls open to nobody outside the founder's accounts until the INBOX-433 conditions are done. On 2026-12-03 a live one-on-one event could not start: event and new direct chats begin with calls off, and the guest was not on the allow list. Both look like a fault to the people in the call.
+**Decision:** The founder allowed one guest account by hand, after being given a sentence to tell the guest about the call company keeping connection records. Calls were switched on for that event and one direct chat. Everyone else stays blocked. The founder reports the call worked.
+**Alternatives rejected:** Opening calls to everyone on the spot (privacy text, wording and cost rule not approved). Moving the conversation to another call tool for good.
+**Consequences:** The falsifier in 2026-11-30 ("a non-founder account reaching the call service while INBOX-433 is open") fired, by the founder's choice. It shows the gate now blocks real use. The entry stays on the allow list until the founder removes it. Not recorded: whether the guest was told.
+**Falsifier:** A second outside person needs a hand-made exception before P1750 ships.
+**References:** [P1750](../features/p1750_calls_go_live_for_everyone.md) · 2026-11-30 [process] (P1711) · [P1760](../features/done/2026-06-10/p1760_call_pass_refuses_non_event_calls.md)
+
+## 2026-12-03 [process]: A CI run that fails by timing gets a fix, not only a retry; root type checks read nothing (P1725)
+
+**Context:** Pushing P1725 took two CI runs and P1760's push failed a third. Three separate causes, none in what was being pushed when they first failed: work that finished after its test ended (twice), and a test that read text before it loaded. Separately, a "type check passes" claim was made from the root tsconfig, whose `files` list is empty, so it checked nothing.
+**Decision:** When CI fails by timing, name the cause, fix it with a control that fails, and only then push again. A type check counts only when run on the app's own config and compared with the base.
+**Alternatives rejected:** Retrying until green: each retry costs about 17 minutes and hides the fault. The first failure was retried once while its fix was being built.
+**Consequences:** The same shape (async work that writes state after unmount) may exist elsewhere; no sweep was done. UNTESTED: that these fixes make CI reliable. **Falsifier:** another unmount-after-test failure in CI within 30 days.
+**References:** `src/app/components/letters/use-unmount-cleared-timer.ts` · `src/app/pages/chat/call/ListeningRoundThreadView.tsx`
+
 ## 2026-12-03 [process]: Reviews stop on evidence: two clean rounds in a row, and the founder is asked only at round 10 (P1766)
 
 **Context:** P1743 (round 10), then P1753 (round 5), stopped long review loops to ask the founder: continue, ship or stop. The founder could not judge that question: from 2026-11-30 to 2026-12-03, 17 were answered; 16 carried a recommended option and it was picked every time. Loops still ran to 28 (P1758), 37 (P1725) and 50 (P1744) rounds. Founder: "I have no basis to deny anything. So it costs only time for me to approve."
