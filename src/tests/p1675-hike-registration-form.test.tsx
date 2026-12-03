@@ -218,7 +218,7 @@ describe('P1675 hike form: transport, seats and roles', () => {
     pick('hike-when-now'); pick('hike-transport-motorbike'); pick('hike-volunteer-yes');
     submit();
     expect(document.activeElement).toBe(screen.getByTestId('hike-help-lead')); // not the No radio
-    expect(screen.getByTestId('missing-help').textContent).toBe('Choose how you would like to help, or choose No.');
+    expect(screen.getByTestId('missing-help').textContent).toBe('Choose how you would like to help.');
     expect(onSubmit).not.toHaveBeenCalled();
     pick('hike-volunteer-no'); submit();
     expect(onSubmit).toHaveBeenCalledTimes(1);

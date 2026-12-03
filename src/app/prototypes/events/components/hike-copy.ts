@@ -87,7 +87,7 @@ export const HIKE_MISSING = {
   when: 'Choose when you will do it.',
   transport: 'Choose how you are coming.',
   seats: 'Say how many free seats you have, from 0 to 20.',
-  help: 'Choose how you would like to help, or choose No.',
+  help: 'Choose how you would like to help.',
   other: 'Say how you would like to help, in a few words.',
 } as const;
 export const HIKE_CLOSED_UNFINISHED = "You're not registered yet.";
