@@ -42,7 +42,7 @@ export interface SeoHeadValues {
   jsonLd: object | object[];
 }
 
-export const DEFAULT_TITLE = "Clarity Pledge - Commit to Clear Communication";
+export const DEFAULT_TITLE = "Clarity Pledge: Verify understanding before you agree or disagree";
 export const DEFAULT_DESCRIPTION =
   "Reveal and bridge the understanding gap with your business partner, before it costs you the partnership.";
 export const DEFAULT_IMAGE = "https://claritypledge.com/clarity-pledge-icon.png";

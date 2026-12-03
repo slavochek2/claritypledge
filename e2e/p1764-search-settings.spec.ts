@@ -71,8 +71,8 @@ test.describe('P1764 search engine settings', () => {
   }
 
   // Every tag but the canonical must stay what the live site showed before this release.
-  const SITE_TITLE = 'Clarity Pledge - Commit to Clear Communication';
-  const SITE_DESCRIPTION = 'Join professionals worldwide in a public commitment to clear, honest communication. Sign the pledge, get your shareable certificate, and collect endorsements from colleagues.';
+  const SITE_TITLE = 'Clarity Pledge: Verify understanding before you agree or disagree';
+  const SITE_DESCRIPTION = 'Verify shared understanding before you agree or disagree on high-stakes matters.';
   const FEED_TITLE = 'Home — ClarityPledge | Clarity Pledge';
   const FEED_DESCRIPTION = 'Browse public stories and points shared by the ClarityPledge community.';
   const ICON = `${BASE}/clarity-pledge-icon.png`;
@@ -193,7 +193,7 @@ test.describe('P1764 seeded pages', () => {
     await expect(page.getByRole('heading', { name: visible.title })).toBeVisible({ timeout: 15000 });
     await expect.poll(() => canonicalHrefs(page)).toEqual([BASE]);
     const robots = await robotsContents(page);
-    expect(await tagList(page)).toEqual(['description=Join professionals worldwide in a public commitment to clear, honest communication. Sign the pledge, get your shareable certificate, and collect endorsements from colleagues.', 'robots=index, follow', 'title=Clarity Pledge - Commit to Clear Communication']);
+    expect(await tagList(page)).toEqual(['description=Verify shared understanding before you agree or disagree on high-stakes matters.', 'robots=index, follow', 'title=Clarity Pledge: Verify understanding before you agree or disagree']);
     expect(robots).toHaveLength(1);
     expect(robots[0]).not.toContain('noindex');
   });

@@ -260,7 +260,7 @@ export default defineConfig({
       manifest: {
         name: 'Clarity Pledge',
         short_name: 'Clarity',
-        description: 'Commit to clear, honest communication. Sign the pledge and get your shareable certificate.',
+        description: 'Verify shared understanding before you agree or disagree on high-stakes matters.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

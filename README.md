@@ -1,5 +1,7 @@
 # ClarityPledge
 
+Verify shared understanding before you agree or disagree on high-stakes matters.
+
 > Every person, including you, has a need to be understood. And almost no one gets enough of it — especially from the people who disagree with them.
 >
 > We crave honesty in relationships that matter to us. But when people share honestly and are rarely understood the way they mean it, they stop sharing. Not because they lose courage. Because honesty without verification of understanding collapses from the inside.

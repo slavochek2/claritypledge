@@ -82,9 +82,9 @@ export function addJsonLd(json: string): () => void {
 export const FILLED_ATTR = "data-filled";
 
 /** What index.html itself ships (a test checks both against the file). */
-export const INDEX_HTML_TITLE = "Clarity Pledge - Commit to Clear Communication";
+export const INDEX_HTML_TITLE = "Clarity Pledge: Verify understanding before you agree or disagree";
 export const INDEX_HTML_DESCRIPTION =
-  "Join professionals worldwide in a public commitment to clear, honest communication. Sign the pledge, get your shareable certificate, and collect endorsements from colleagues.";
+  "Verify shared understanding before you agree or disagree on high-stakes matters.";
 
 const PLAIN_META_DEFAULTS: Record<string, string> = {
   title: INDEX_HTML_TITLE,

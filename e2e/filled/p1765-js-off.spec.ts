@@ -22,7 +22,7 @@ test.describe('JavaScript off', () => {
       expect(head.title).toBe(p.title);
       expect(head.canonicals).toEqual([`https://claritypledge.com${p.path}`]);
       expect(head.descriptions).toHaveLength(1);
-      expect(head.descriptions[0]).not.toContain('Join professionals worldwide');
+      expect(head.descriptions[0]).not.toContain('Verify shared understanding before you agree or disagree on high-stakes matters.');
       expect(head.ogUrls).toEqual([`https://claritypledge.com${p.path}`]);
       expect(head.robots).toEqual(['index, follow']);
 
