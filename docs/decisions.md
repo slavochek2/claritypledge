@@ -8,6 +8,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [product]: The hike form says why it asks, and volunteering is a Yes/No (P1773)
+
+**Context:** The 2026-12-06 hike had few registrations. Some people opened the form and left; the cause is not proven. The form asked for a required introduction without saying why, and showed the role list to everyone.
+**Decision:** The opening text says the hike is part of the Clarity Practice community, why everyone learns one way to check understanding first, and that nobody has to agree with it or use it. It calls it "a short introduction" and links nowhere, so people stay in the form. Help is now "Do you want to consider volunteering?", No by default; Yes shows the roles. No stores an empty help answer, as "Participant" did. Replaces P1675 R3 (a cleared Transport lead now keeps Yes), R12 and R16. Applies to every hike that asks.
+**Alternatives rejected:** Waiting for the next hike. Asking for roles after registration. Linking the community page. Dropping the introduction.
+**Consequences:** UNTESTED. Roles are less visible, so fewer people may volunteer. **Falsifier:** over the next 2 hikes with a comparable announcement, the share who finish after opening the form does not rise above the 2026-12-06 hike's 6 of 9.
+**References:** [p1773](../features/done/2026-06-10/p1773_hike_form_wording_and_volunteering.md), [p1714](../features/p1714_registration_form_open_count.md)
+
+---
+
 ## 2026-12-03 [product]: Call notifications are asked for on a card after a call, with no settings row (P1770)
 
 **Context:** The permanent "Ring me" strip in Chats was rejected on 2026-11-30 ("In-call UX choices for P1711"), and the offer was to move to after a call. It had not been built.
@@ -1225,6 +1235,8 @@ The withdrawal of the film's claim from public writing stands.
 **References:** [p1631](../features/p1631_mirror_drafts_reviewable_point_set.md) · [p1688](../features/p1688_in_app_audio_video_calls_in_rooms.md) · [docs/events/badges/](events/badges/) · 2026-11-09 [product] (role card) · 2026-09-28 [product] (online fishbowl) · 2026-11-02, 2026-11-06, 2026-11-10 [product]
 **Details private:** .private/docs/decisions.md 2026-11-17 "The change-lead session waits for our own call: named contacts, list and costs"
 ## 2026-11-17 [product]: Every hike is a Clarity Hike, and registering commits to the short introduction (P1675)
+
+**Reversed in part 2026-12-03, see "The hike form says why it asks, and volunteering is a Yes/No (P1773)". Still in force: the required introduction and the stored answers.**
 
 **Context:** On the 2026-11-08 hike 4 of 20 registered people did the optional introduction and the founder rated it 5/10. Founder: "if people are not willing to do 15 minutes and I'm not charging them, then having random people ... So I guess all hikes become clarity hikes."
 **Decision:** (1) The series' public name is "Clarity Hike" for every hike, open or members-only; the internal series id stays `social-hike`. (2) Reserve opens a form: when you will do the introduction (now, or later with a reminder; only "now" once the reminder can no longer go out), how you are coming (required; drivers give free seats and are asked to post them in the WhatsApp group), and an optional help role (Lead, Sweep, Welcomer, Transport lead only for "I need a ride", Other). A chosen role's founder-approved instructions are shown and emailed. (3) The opening line is "A hike for people who do a short introduction first, so we have better conversations on the trail. Children welcome with a registered adult." (4) Nobody is turned away on the day; the room never blocks. (5) Members-only events (visible to all, only members register, others invited to join) are a separate later spec.

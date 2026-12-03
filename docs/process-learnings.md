@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 453
+**Next ID:** 454
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5232,5 +5232,16 @@ From the last clean code review. In review_receipt.py: a write that fails halfwa
 **due:** week
 
 Track event_rsvp_completed when registerForHike succeeds (use-registration-step.ts:131). Every hike sign-up since launch is uncounted: 27-30 Nov had 10 clicks, 6 saved in prod, 0 counted. Also one sales-mastermind registration on 2026-11-26 was saved but not counted, cause unknown: check that path too. Until fixed, the weekly RSVP numbers under-count. Past rows cannot be added by the client.
+
+---
+
+## Record the last question reached on the hike form (with P1714)
+
+**ID:** INBOX-453
+**Date:** 2026-12-03
+**Status:** proposed
+**due:** week
+
+P1714 counts form opens but not where people stop. Also record the last question answered, without storing the answers. Done when the host can see, per hike, at which question people left. Drop it if P1714 is withdrawn.
 
 ---
