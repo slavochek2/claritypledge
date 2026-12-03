@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 drafted_by: opus
 exec_model: opus
@@ -9,8 +9,8 @@ changes: p1711
 tags: [redesign, p1711, calls]
 disclosure: public
 created_date: '2026-12-03'
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 driver: founder
 ---
 
@@ -99,16 +99,16 @@ Ringing, the notification itself, end-of-call messages, the call screen, the inc
 
 ## Acceptance Criteria
 
-- [ ] Chats shows no notification strip
-- [ ] After a connected call ends, the card shows for both people, on any page
-- [ ] A call that never connects, or a page load, brings no card
-- [ ] Not now closes it for good; an earlier Not now on the strip counts
-- [ ] Turn on asks the browser once per press; every answer behaves as in Redesign
-- [ ] Nothing shows when granted, already refused, unsupported, or on iPhone and iPad
-- [ ] The card takes no focus, and hides during a call or ring
-- [ ] It fits at 320, 375 and desktop width without covering the phone's bottom navigation
-- [ ] The privacy page describes what the browser stores now
-- [ ] Existing P1711 tests pass, apart from the strip's own tests, rewritten for the card
+- [x] Chats shows no notification strip. Evidence: `src/tests/p1711-chat-list-offer.test.tsx`
+- [x] After a connected call ends, the card shows for both people, on any page. Evidence: `src/tests/p1770-call-notify-card.test.tsx` (each person's own tab notes its own call's end; mounted for every page in `chat-layer.tsx`; not tried on a real two-person call)
+- [x] A call that never connects, or a page load, brings no card. Evidence: `src/tests/p1770-call-notify-card.test.tsx`
+- [x] Not now closes it for good; an earlier Not now on the strip counts. Evidence: `src/tests/p1770-call-notify-card.test.tsx` and `e2e/p1770-call-notify-card.spec.ts`
+- [x] Turn on asks the browser once per press; every answer behaves as in Redesign. Evidence: `src/tests/p1770-call-notify-card.test.tsx`
+- [x] Nothing shows when granted, already refused, unsupported, or on iPhone and iPad. Evidence: `src/tests/p1770-call-notify-card.test.tsx`
+- [x] The card takes no focus, and hides during a call or ring. Evidence: `src/tests/p1770-call-notify-card.test.tsx` and `e2e/p1770-call-notify-card.spec.ts`
+- [x] It fits at 320, 375 and desktop width without covering the phone's bottom navigation. Evidence: `e2e/p1770-call-notify-card.spec.ts`, 3 passed at 320, 375, 1280; screenshots reviewed twice
+- [x] The privacy page describes what the browser stores now. Evidence: `src/app/content/privacy.md`; the old flag is cleared
+- [x] Existing P1711 tests pass, apart from the strip's own tests, rewritten for the card. Evidence: 1139 of 1139 in the p1770, p1711 and p955 files; pre-commit full suite passed on 83e3b4ee0
 
 ## Cost Budget
 
