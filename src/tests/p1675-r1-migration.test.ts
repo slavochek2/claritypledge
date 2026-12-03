@@ -91,40 +91,49 @@ describe('P1675 R6 migration: hike questions per event', () => {
   });
 });
 
-describe('P1675 R7: a hike never schedules a feedback email (send-event-emails source)', () => {
-  const src = readFileSync(INDEX, 'utf8');
+describe('P1771: no event schedules or sends a feedback email (source; supersedes P1675 R7)', () => {
+  const shared = (f: string) => readFileSync(join(ROOT, 'supabase', 'functions', '_shared', f), 'utf8');
+  const sources = {
+    send: readFileSync(INDEX, 'utf8'),
+    dispatch: readFileSync(join(ROOT, 'supabase', 'functions', 'dispatch-event-emails', 'index.ts'), 'utf8'),
+    row: shared('event-dispatch.ts'),
+    helpers: shared('email-helpers.ts'),
+  };
+  type Sources = typeof sources;
 
-  function feedbackChecks(code: string): string[] {
+  function checks(s: Sources): string[] {
     const failed: string[] = [];
-    if (!/if \(event\.host_id === FEEDBACK_HOST_ID && !isHike\(event\)\) \{/.test(code)) failed.push('registration path skips hikes');
-    if (!/feedbackScheduledAt = event\.host_id === FEEDBACK_HOST_ID && !hikeEvent/.test(code)) failed.push('update path computes none for hikes');
-    if (!/if \(!hikeEvent\) \{\s+if \(feedbackScheduledAt && feedbackScheduledAt > now\) \{/.test(code)) failed.push('update leaves the column untouched for hikes');
-    if (!/\.select\('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, series_slug, flow'\)/.test(code)) failed.push('update reads flow');
-    // the dispatcher skips a hike before any claim (behaviour is tested in the Deno suite)
-    const disp = readFileSync(join(ROOT, 'supabase', 'functions', '_shared', 'event-dispatch.ts'), 'utf8');
-    if (disp.indexOf("return 'skipped:hike'") < 0 || disp.indexOf("return 'skipped:hike'") > disp.indexOf("claimMessage(\n    supabase, rsvp, 'feedback'")) failed.push('dispatcher skips hike before claim');
-    // a non-hike still schedules, in both paths
-    if (!/update\(\{ feedback_scheduled_at: feedbackScheduledAt\.toISOString\(\) \}\)/.test(code)) failed.push('registration still schedules');
-    if (!/updatePayload\.feedback_scheduled_at = feedbackScheduledAt\.toISOString\(\);/.test(code)) failed.push('update still schedules');
+    const writes = s.send.match(/feedback_scheduled_at\s*[:=][^\n]*/g) ?? [];
+    if (writes.length !== 1 || !/= null;/.test(writes[0])) failed.push('only write clears the time');
+    if (/feedback_scheduled_at/.test(s.dispatch)) failed.push('cron never selects feedback');
+    if (/dispatchFeedback|due\.feedback/.test(s.row)) failed.push('dispatcher never sends feedback');
+    if (/tally|buildFeedback/i.test(s.helpers)) failed.push('no Tally link or builder');
+    if (!/'backfill_event_id' in body\) \{\s+return new Response\([^\n]+\{\s+status: 400,/.test(s.dispatch)) failed.push('backfill refused');
+    if (s.dispatch.indexOf("'backfill_event_id' in body") > s.dispatch.indexOf('await runDispatch(')) failed.push('refused before the run');
+    if ((s.send.match(/await cancelScheduledEmail\(feedbackId\)/g) ?? []).length !== 2) failed.push('cancel and edit withdraw');
+    if ((s.send.match(/\['reminder', 'feedback', 'starting_soon'\]/g) ?? []).length !== 2) failed.push('uncancel and edit clear');
     return failed;
   }
 
   it('meets every contract', () => {
-    expect(feedbackChecks(src)).toEqual([]);
+    expect(checks(sources)).toEqual([]);
   });
 
   it('each contract fails on a mutated copy of the real file', () => {
-    const mutations: Array<[string, string]> = [
-      ['registration path skips hikes', src.replace('event.host_id === FEEDBACK_HOST_ID && !isHike(event)) {', 'event.host_id === FEEDBACK_HOST_ID) {')],
-      ['update path computes none for hikes', src.replace('FEEDBACK_HOST_ID && !hikeEvent', 'FEEDBACK_HOST_ID')],
-      ['update leaves the column untouched for hikes', src.replace('if (!hikeEvent) {', 'if (true) {')],
-      ['update reads flow', src.replace(', host_id, series_slug, flow\')', ', host_id\')')],
-      ['registration still schedules', src.replace('update({ feedback_scheduled_at: feedbackScheduledAt.toISOString() })', 'update({})')],
-      ['update still schedules', src.replace('updatePayload.feedback_scheduled_at = feedbackScheduledAt.toISOString();', '')],
+    const mutations: Array<[string, keyof Sources, (t: string) => string]> = [
+      ['only write clears the time', 'send', (t) => t.replace('feedback_scheduled_at = null;', 'feedback_scheduled_at = isoIfFuture(reminderScheduledAt, now);')],
+      ['cron never selects feedback', 'dispatch', (t) => t.replace('reminder_scheduled_at, reminder', 'reminder_scheduled_at, feedback_scheduled_at, reminder')],
+      ['dispatcher never sends feedback', 'row', (t) => t.replace('if (due.reminder)', 'if (due.feedback)')],
+      ['no Tally link or builder', 'helpers', (t) => `${t}\nconst u = 'https://tally.so/r/x';`],
+      ['backfill refused', 'dispatch', (t) => t.replace('status: 400', 'status: 200')],
+      ['refused before the run', 'dispatch', (t) => t.replace("'backfill_event_id' in body", 'false') + "\n// 'backfill_event_id' in body"],
+      ['cancel and edit withdraw', 'send', (t) => t.replace('await cancelScheduledEmail(feedbackId)', '')],
+      ['uncancel and edit clear', 'send', (t) => t.replace("['reminder', 'feedback', 'starting_soon']", "['reminder', 'starting_soon']")],
     ];
-    for (const [name, mutated] of mutations) {
-      expect(mutated, `mutation for ${name} changed nothing`).not.toBe(src);
-      expect(feedbackChecks(mutated), `mutation for ${name}`).toContain(name);
+    for (const [name, key, mutate] of mutations) {
+      const mutated = mutate(sources[key]);
+      expect(mutated, `mutation for ${name} changed nothing`).not.toBe(sources[key]);
+      expect(checks({ ...sources, [key]: mutated }), `mutation for ${name}`).toContain(name);
     }
   });
 });

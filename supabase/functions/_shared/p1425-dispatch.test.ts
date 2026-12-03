@@ -11,7 +11,7 @@
 // the real database for several ticks and count what reached "Mailgun".
 import { assert, assertEquals, assertFalse } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { createClient } from '@supabase/supabase-js';
-import { cancelScheduledEmail, FEEDBACK_HOST_ID, type SupabaseClient } from './email-helpers.ts';
+import { cancelScheduledEmail, type SupabaseClient } from './email-helpers.ts';
 import { DISPATCH_WINDOW_MS, dispatchReminder, dispatchRsvp, dueKinds, isErrorOutcome, type RsvpRow } from './event-dispatch.ts';
 import { claimMessage, claimToken, clearMessageIds, setMessageIds, writeBackMessage } from './rsvp-message-ids.ts';
 
@@ -20,6 +20,8 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ANON = Deno.env.get('VITE_SUPABASE_ANON_KEY') ?? '';
 const LIVE = !!URL_ && !!SERVICE && Deno.env.get('MAILGUN_API_KEY') === 'stub';
 
+// The founder's profile: exists on TEST, so the fixtures can host and register as it.
+const HOST_ID = 'a99042ef-e740-446a-8734-389c8589cc17';
 const HOUR = 60 * 60 * 1000;
 
 // ── pure: which kinds are due ────────────────────────────────────────────────
@@ -27,21 +29,20 @@ const HOUR = 60 * 60 * 1000;
 const NOW = new Date('2026-10-03T10:00:00Z');
 const iso = (h: number) => new Date(NOW.getTime() + h * HOUR).toISOString();
 const row = (over: Partial<RsvpRow> = {}) => ({
-  reminder_scheduled_at: null, feedback_scheduled_at: null,
-  reminder_attempted_at: null, feedback_attempted_at: null, mailgun_message_ids: null, ...over,
+  reminder_scheduled_at: null, reminder_attempted_at: null, mailgun_message_ids: null, ...over,
 });
 
-Deno.test('dueKinds: feedback beyond 72h is NOT due even when the reminder is (the incident shape)', () => {
-  // Clarity Night #2 on 2026-10-03 10:00 UTC: reminder at +49.5h, feedback at +77.5h.
-  assertEquals(dueKinds(row({ reminder_scheduled_at: iso(49.5), feedback_scheduled_at: iso(77.5) }), NOW),
-    { reminder: true, feedback: false });
+Deno.test('P1771 dueKinds: a due feedback time is ignored; the reminder on the same row is still due', () => {
+  const withFeedback = (h: number, over: Partial<RsvpRow> = {}) => ({ ...row(over), feedback_scheduled_at: iso(h), feedback_attempted_at: null });
+  assertEquals(dueKinds(withFeedback(10, { reminder_scheduled_at: iso(5) }), NOW), { reminder: true });
+  assertEquals(dueKinds(withFeedback(10), NOW), { reminder: false });
 });
 Deno.test('dueKinds: sent / fresh PENDING not due; stuck PENDING due; past not due', () => {
   assertFalse(dueKinds(row({ reminder_scheduled_at: iso(5), mailgun_message_ids: { reminder: '<x>' } }), NOW).reminder);
   assertFalse(dueKinds(row({ reminder_scheduled_at: iso(5), mailgun_message_ids: { reminder: 'PENDING' }, reminder_attempted_at: iso(-0.1) }), NOW).reminder);
   assert(dueKinds(row({ reminder_scheduled_at: iso(5), mailgun_message_ids: { reminder: 'PENDING' }, reminder_attempted_at: iso(-8) }), NOW).reminder);
   assertFalse(dueKinds(row({ reminder_scheduled_at: iso(-1) }), NOW).reminder);
-  assert(dueKinds(row({ feedback_scheduled_at: iso(72) }), NOW).feedback); // boundary is inclusive
+  assert(dueKinds(row({ reminder_scheduled_at: iso(72) }), NOW).reminder); // boundary is inclusive
 });
 
 // ── live: real dispatch against the test DB, Mailgun stubbed ─────────────────
@@ -92,7 +93,7 @@ async function withEvent(
     duration_minutes: 120,
     timezone: 'Asia/Bangkok',
     location: 'Test venue, Chiang Mai',
-    host_id: FEEDBACK_HOST_ID,
+    host_id: HOST_ID,
     preparation_enabled: false,
   }).select('id, datetime, duration_minutes').single();
   if (evErr) throw evErr;
@@ -104,7 +105,7 @@ async function withEvent(
     };
     const { data: rsvp, error: rErr } = await sb.from('event_rsvps').insert({
       event_id: ev.id,
-      profile_id: FEEDBACK_HOST_ID,
+      profile_id: HOST_ID,
       reminder_scheduled_at: fx.reminderAt,
       feedback_scheduled_at: fx.feedbackAt,
     }).select('id').single();
@@ -148,7 +149,7 @@ Deno.test({
 });
 
 Deno.test({
-  name: 'live: reminder and feedback due in the SAME tick → both stored, second tick sends nothing',
+  name: 'live: P1771: reminder and feedback both due → only the reminder is sent, once',
   ignore: !LIVE,
   sanitizeOps: false,
   sanitizeResources: false,
@@ -157,13 +158,13 @@ Deno.test({
     try {
       await withEvent(30, async (sb, rsvpId) => {
         await tick(sb, rsvpId);
-        assertEquals(mg.sent.length, 2);
+        assertEquals(mg.sent.length, 1);
         const first = await ids(sb, rsvpId);
         assertEquals(first.reminder, '<p1425-1@stub>');
-        assertEquals(first.feedback, '<p1425-2@stub>');
+        assertEquals(first.feedback, undefined);
         await tick(sb, rsvpId);
         await tick(sb, rsvpId);
-        assertEquals(mg.sent.length, 2, `extra sends: ${JSON.stringify(mg.sent.slice(2))}`);
+        assertEquals(mg.sent.length, 1, `extra sends: ${JSON.stringify(mg.sent.slice(1))}`);
       });
     } finally { mg.restore(); }
   },
@@ -226,7 +227,7 @@ Deno.test({
   sanitizeResources: false,
   fn: async () => {
     await withEvent(30, async (sb, rsvpId, eventId, fx) => {
-      const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+      const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
       const a = await claimMessage(sb, row, 'reminder', null, null, new Date(Date.now() - 5000), HOUR, fx.reminderAt);
       assertEquals(a.status, 'claimed');
       // handleUpdate resets the row, then the next tick claims the replacement reminder
@@ -263,7 +264,7 @@ Deno.test({
         const claimedAt = await stickClaim(sb, rsvpId, 8);
         // the original claimer's send went out and was logged, but its write-back never landed
         const { error } = await sb.from('email_send_log').insert({
-          event_id: eventId, profile_id: FEEDBACK_HOST_ID, email_type: 'reminder', status: 'sent',
+          event_id: eventId, profile_id: HOST_ID, email_type: 'reminder', status: 'sent',
           mailgun_message_id: '<logged@stub>', claim_token: claimedAt,
         });
         if (error) throw error;
@@ -304,7 +305,7 @@ Deno.test({
   fn: async () => {
     await withEvent(30, async (sb, rsvpId, eventId, fx) => {
       assertEquals(await setMessageIds(sb, rsvpId, 'reminder', null, { reminder: 'PENDING' }, { attemptedAt: null }), 'ok');
-      const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+      const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
       // both ticks read the same stuck state (PENDING, attempted_at NULL)
       const [a, b] = await Promise.all([
         claimMessage(sb, row, 'reminder', 'PENDING', null, new Date(), HOUR, fx.reminderAt),
@@ -370,11 +371,11 @@ Deno.test({
     const mg = stubMailgun();
     try {
       await withEvent(30, async (sb, rsvpId) => {
-        assertEquals(await tick(sb, rsvpId), ['sent', 'sent']); // reminder + feedback scheduled
+        assertEquals(await tick(sb, rsvpId), ['sent']); // reminder scheduled
         // handleCancel withdraws them at Mailgun but leaves the ids; handleUncancel now clears them
         await clearMessageIds(sb, rsvpId, ['reminder', 'feedback', 'starting_soon'], async () => {});
-        assertEquals(await tick(sb, rsvpId), ['sent', 'sent']);
-        assertEquals(mg.sent.length, 4);
+        assertEquals(await tick(sb, rsvpId), ['sent']);
+        assertEquals(mg.sent.length, 2);
       });
     } finally { mg.restore(); }
   },
@@ -421,7 +422,7 @@ Deno.test({
   sanitizeResources: false,
   fn: async () => {
     await withEvent(30, async (sb, rsvpId, eventId, fx) => {
-      const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+      const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
       const D1 = fx.start;
       const claim = await claimMessage(sb, row, 'starting_soon', null, null, new Date(), 10 * 60_000, fx.start, { starting_soon_for: D1 });
       assertEquals(claim.status, 'claimed');
@@ -451,7 +452,7 @@ Deno.test({
         // another claim's send (previous schedule, finished late): logged AFTER this claim, other token
         const claimedAt = await stickClaim(sb, rsvpId, 1);
         const { error } = await sb.from('email_send_log').insert({
-          event_id: eventId, profile_id: FEEDBACK_HOST_ID, email_type: 'reminder', status: 'sent',
+          event_id: eventId, profile_id: HOST_ID, email_type: 'reminder', status: 'sent',
           mailgun_message_id: '<old-schedule@stub>',
           claim_token: new Date(new Date(claimedAt).getTime() - 3 * HOUR).toISOString(),
         });
@@ -505,7 +506,7 @@ Deno.test({
   sanitizeResources: false,
   fn: async () => {
     await withEvent(30, async (sb, rsvpId, eventId, fx) => {
-      const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+      const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
       // the host moves the event a day later; handleUpdate rewrites *_scheduled_at
       const moved = new Date(new Date(fx.start).getTime() + 24 * HOUR).toISOString();
       const newReminder = new Date(new Date(fx.reminderAt).getTime() + 24 * HOUR).toISOString();
@@ -531,7 +532,7 @@ Deno.test({
   sanitizeResources: false,
   fn: async () => {
     await withEvent(30, async (sb, rsvpId, eventId, fx) => {
-      const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+      const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
       const a = await claimMessage(sb, row, 'reminder', null, null, new Date(Date.now() - 5000), HOUR, fx.reminderAt);
       if (a.status !== 'claimed') throw new Error('claim A failed');
       // reset Y clears A; B claims
@@ -554,7 +555,7 @@ Deno.test({
     const mg = stubMailgun();
     try {
       await withEvent(30, async (sb, rsvpId, eventId) => {
-        assertEquals(await tick(sb, rsvpId), ['sent', 'sent']);
+        assertEquals(await tick(sb, rsvpId), ['sent']);
         const { data } = await sb.from('event_rsvps').select('reminder_attempted_at').eq('id', rsvpId).single();
         const { data: log } = await sb.from('email_send_log').select('claim_token, mailgun_message_id')
           .eq('event_id', eventId).eq('email_type', 'reminder').single();
@@ -574,7 +575,7 @@ Deno.test({
   sanitizeResources: false,
   fn: async () => {
     await withEvent(30, async (sb, rsvpId, eventId, fx) => {
-      const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+      const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
       const resetStarted = new Date(Date.now() - 2000);
       // after the reset began, the cron claims starting-soon for the (new) start
       const b = await claimMessage(sb, row, 'starting_soon', null, null, new Date(), 10 * 60_000, fx.start, { starting_soon_for: fx.start });
@@ -595,12 +596,12 @@ Deno.test({
     const mg = stubMailgun();
     try {
       await withEvent(30, async (sb, rsvpId, eventId, fx) => {
-        const row = { id: rsvpId, event_id: eventId, profile_id: FEEDBACK_HOST_ID };
+        const row = { id: rsvpId, event_id: eventId, profile_id: HOST_ID };
         const S1 = 'S1-old-start';
         const at = new Date(Date.now() - HOUR).toISOString();
         assertEquals(await setMessageIds(sb, rsvpId, 'starting_soon', null, { starting_soon: 'PENDING', starting_soon_for: S1 }, { attemptedAt: at }), 'ok');
         await sb.from('email_send_log').insert({
-          event_id: eventId, profile_id: FEEDBACK_HOST_ID, email_type: 'starting_soon', status: 'sent',
+          event_id: eventId, profile_id: HOST_ID, email_type: 'starting_soon', status: 'sent',
           mailgun_message_id: '<s-old@stub>', claim_token: at,
         });
         const r = await claimMessage(sb, row, 'starting_soon', 'PENDING', at, new Date(), 10 * 60_000, fx.start, { starting_soon_for: fx.start });

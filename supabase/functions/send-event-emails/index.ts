@@ -8,7 +8,6 @@ import {
   buildUncancel,
   buildUpdate,
   cancelScheduledEmail,
-  FEEDBACK_HOST_ID,
   logEmailSend,
   sendEmail,
   SENT_NO_ID,
@@ -146,21 +145,6 @@ async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: str
       }
     }
   }
-
-  // 3. Feedback — store scheduled time for gated host only; cron dispatches.
-  // P1675 R7: a hike never schedules a feedback email (the host points people to feedback at the end of the event).
-  if (event.host_id === FEEDBACK_HOST_ID && !isHike(event)) {
-    const feedbackScheduledAt = new Date(
-      eventDatetime.getTime() + (event.duration_minutes ?? 60) * 60 * 1000 + 2 * 60 * 60 * 1000,
-    );
-    if (feedbackScheduledAt > now) {
-      await supabase
-        .from('event_rsvps')
-        .update({ feedback_scheduled_at: feedbackScheduledAt.toISOString() })
-        .eq('event_id', eventId)
-        .eq('profile_id', userId);
-    }
-  }
 }
 
 async function handleCancel(supabase: SupabaseClient, eventId: string, req: Request) {
@@ -278,11 +262,7 @@ async function handleUpdate(supabase: SupabaseClient, eventId: string, req: Requ
 
   // Recompute scheduled times for the new event datetime
   const reminderScheduledAt = new Date(eventDatetime.getTime() - 24 * 60 * 60 * 1000);
-  // P1675 R7: for a hike feedback_scheduled_at is left untouched below (never re-set, existing rows not nulled).
   const hikeEvent = isHike(event);
-  const feedbackScheduledAt = event.host_id === FEEDBACK_HOST_ID && !hikeEvent
-    ? new Date(eventDatetime.getTime() + (event.duration_minutes ?? 60) * 60 * 1000 + 2 * 60 * 60 * 1000)
-    : null;
 
   // P1675 R19: one read of the event's hike answers, not one per recipient (a failed read leaves every update email unchanged).
   // null (not a hike, or a failed read) gives every recipient the unchanged email through hikeWhenOf.
@@ -330,14 +310,8 @@ async function handleUpdate(supabase: SupabaseClient, eventId: string, req: Requ
     const updatePayload: Record<string, unknown> = {};
 
     updatePayload.reminder_scheduled_at = isoIfFuture(reminderScheduledAt, now);
-
-    if (!hikeEvent) {
-      if (feedbackScheduledAt && feedbackScheduledAt > now) {
-        updatePayload.feedback_scheduled_at = feedbackScheduledAt.toISOString();
-      } else {
-        updatePayload.feedback_scheduled_at = null;
-      }
-    }
+    // P1771: no event sends a feedback email; a time stored before that change is cleared.
+    updatePayload.feedback_scheduled_at = null;
 
     // P1425: the schedule write is checked. Resetting the ids after a FAILED schedule write would
     // leave the new event time beside the old *_scheduled_at, which the dispatcher's drift check

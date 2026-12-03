@@ -189,7 +189,7 @@ list is also seen only by the host and registered attendees. If the host gives y
 move to the list of people coming. You stay on that list after the event. Cancelling, or
 deleting your account, takes you off it.
 
-We send event emails (confirmations, reminders, follow-ups) to your account email. Hosts may
+We send event emails (confirmations, reminders, updates) to your account email. Hosts may
 attach private information to an event (for example a WhatsApp group link) that is shown only
 to registered attendees; anything you share inside such a group is processed by WhatsApp under
 its own terms, not by us. Group membership and the organizer role are stored and visible to
@@ -442,9 +442,9 @@ acknowledge your payment.
 
 - **Contact and application forms** on our site are delivered by Web3Forms, which receives
   exactly what you submit.
-- **Event feedback** is collected in the app itself (see Events and groups). Older event emails
-  may still link to a feedback form hosted by Tally, which receives what you submit together with
-  the event identifier.
+- **Event feedback** is collected in the app itself (see Events and groups). Event emails
+  no longer link to a Tally form. Ones sent before this change may still do so; Tally receives what
+  you submit there together with the event identifier.
 - **Intro call booking** is an embedded Google Calendar appointment page; what you enter there
   is processed by Google.
 - **Blog and newsletter.** Our blog runs on Ghost, which we host ourselves on Google Cloud.
@@ -557,7 +557,7 @@ by the person's name, never the bare name on its own.
 | Vercel | Website hosting and share-card images | Server logs | Global edge network |
 | Stripe | Donations and paid offers | Payment details (entered on Stripe) | Stripe's infrastructure |
 | Web3Forms | Contact and application forms | What you submit | Provider's infrastructure |
-| Tally | Event feedback forms | What you submit | European Union |
+| Tally | Event feedback forms linked from older emails | What you submit | European Union |
 | Unsplash | Stock photo search for banners | Title keywords only | United States |
 | YouTube (privacy-enhanced embed) | Story videos | Viewing data once you press play | Google's global infrastructure |
 | Google Calendar | Intro call booking | What you enter on the booking page | Google's global infrastructure |

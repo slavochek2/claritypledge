@@ -1,5 +1,5 @@
 /**
- * Reminder and feedback dispatch for one RSVP — the per-row half of dispatch-event-emails.
+ * Reminder dispatch for one RSVP — the per-row half of dispatch-event-emails.
  *
  * P1425: moved out of dispatch-event-emails/index.ts so it can be exercised by a test (index.ts
  * calls serve() on import). Two changes ride with the move, both from the 2026-10-03 incident in
@@ -14,12 +14,11 @@
  *      query matches a row if ANY kind is due; the old per-row check then sent feedback whenever it
  *      was unsent, including > 72h ahead, where Mailgun rejects `o:deliverytime`. Each rejection
  *      went through the same erasing write, which is what turned one duplicate into thirteen.
+ *
+ * P1771: the after-event feedback email is gone. A stored feedback_scheduled_at never causes a send.
  */
 import {
-  buildFeedback,
   buildReminder,
-  FEEDBACK_HOST_ID,
-  feedbackFrom,
   logEmailSend,
   sendEmail,
   type EventRow,
@@ -48,35 +47,21 @@ export interface RsvpRow {
   event_id: string;
   profile_id: string | null;
   reminder_scheduled_at: string | null;
-  feedback_scheduled_at: string | null;
   reminder_attempted_at: string | null;
-  feedback_attempted_at: string | null;
   mailgun_message_ids: Record<string, string> | null;
   profiles: { email: string; name: string | null } | null;
   events: EventRow & { status: string; host_id: string | null };
 }
 
 /**
- * P1256: why dispatchFeedback reports an outcome instead of returning void.
- *
- * It has five silent bail-outs (no email, not scheduled, host not gated, time drift,
- * already claimed). While it returned void, the backfill could only count how many rows
- * it had HANDED to it — so a run in which all 8 were skipped on the drift check reported
- * `dispatched: 8, errors: 0`, identical to a run in which 8 emails went out. logEmailSend
- * is skipped on a bail too, so the send log was empty either way, and empty is exactly
- * what it looked like before the backfill ran. The operator's only signal agreed with
- * both worlds.
- *
- * P1425: dispatchReminder reports one too, so the cron's `dispatched` counts emails Mailgun
- * accepted rather than rows handed over.
+ * Why a dispatch reports an outcome instead of returning void: the cron's `dispatched` counts emails
+ * Mailgun accepted rather than rows handed over, and a skip says why (P1256, P1425).
  */
 export type DispatchOutcome =
   | 'sent'
   | 'failed:mailgun'
   | 'skipped:no-email'
   | 'skipped:not-scheduled'
-  | 'skipped:host-not-gated'
-  | 'skipped:hike' // P1675 R7: hikes never send a feedback email
   | 'skipped:time-drift'
   | 'skipped:already-claimed'
   | 'skipped:already-sent' // a stuck claim whose send WAS recorded: id repaired, nothing re-sent
@@ -101,7 +86,7 @@ export function dueKinds(
   rsvp: Omit<RsvpRow, 'id' | 'event_id' | 'profile_id' | 'profiles' | 'events'>,
   now: Date,
   windowEnd: Date = new Date(now.getTime() + DISPATCH_WINDOW_MS),
-): { reminder: boolean; feedback: boolean } {
+): { reminder: boolean } {
   const ids = rsvp.mailgun_message_ids ?? {};
   const inWindow = (t: string | null) => {
     if (!t) return false;
@@ -112,7 +97,6 @@ export function dueKinds(
     v == null || (v === 'PENDING' && isStuckPending(attemptedAt, now));
   return {
     reminder: inWindow(rsvp.reminder_scheduled_at) && unsent(ids.reminder, rsvp.reminder_attempted_at),
-    feedback: inWindow(rsvp.feedback_scheduled_at) && unsent(ids.feedback, rsvp.feedback_attempted_at),
   };
 }
 
@@ -203,73 +187,6 @@ export async function dispatchReminder(
   return stored === 'error' ? 'error:writeback' : 'sent';
 }
 
-export async function dispatchFeedback(
-  supabase: SupabaseClient,
-  rsvp: RsvpRow,
-  now: Date,
-  /**
-   * P1256 backfill: send NOW rather than handing Mailgun the stored
-   * `feedback_scheduled_at` as `o:deliverytime`. On the normal path that stored
-   * time is in the future and scheduling is the whole point; on the backfill path
-   * it is in the PAST, and a past `o:deliverytime` is not a thing worth relying on
-   * — this drops the header instead of betting on how Mailgun rounds it.
-   * Every other guard (host gate, drift check, atomic claim, send log) is shared.
-   */
-  immediate = false,
-): Promise<DispatchOutcome> {
-  const { events: event, profile_id: profileId, profiles: profileData } = rsvp;
-  const email = profileData?.email;
-  if (!email) return 'skipped:no-email';
-  if (!rsvp.feedback_scheduled_at) return 'skipped:not-scheduled';
-
-  // P1675 R7: no hike gets a feedback email, including rows scheduled before the deploy. Returned before any claim or write.
-  if (isHike(event)) return 'skipped:hike';
-
-  // Gate: only dispatch feedback for gated host
-  if (event.host_id !== FEEDBACK_HOST_ID) return 'skipped:host-not-gated';
-
-  // Validate stored time
-  const expectedFeedback = new Date(
-    new Date(event.datetime).getTime() + (event.duration_minutes ?? 60) * 60 * 1000 + 2 * 60 * 60 * 1000,
-  );
-  if (!withinDrift(rsvp.feedback_scheduled_at, expectedFeedback)) {
-    console.warn(`Skipping feedback for rsvp ${rsvp.id}: stored time drifts >30min from expected`);
-    return 'skipped:time-drift';
-  }
-
-  const claim = await claimMessage(
-    supabase, rsvp, 'feedback', rsvp.mailgun_message_ids?.feedback, rsvp.feedback_attempted_at, now,
-    STUCK_PENDING_THRESHOLD_MS, rsvp.feedback_scheduled_at,
-  );
-  if (claim.status !== 'claimed') return claimOutcome(claim.status);
-
-  // Fetch host name for feedbackFrom sender
-  const { data: host } = await supabase
-    .from('profiles')
-    .select('name')
-    .eq('id', event.host_id)
-    .single();
-
-  const from = feedbackFrom(host?.name as string | null);
-  const deliverAt = immediate ? undefined : new Date(rsvp.feedback_scheduled_at);
-  const feedback = buildFeedback(event, profileData?.name);
-  const messageId = await sendEmail({ to: email, ...feedback, from, deliverAt });
-
-  const stored = await writeBackMessage(supabase, rsvp.id, 'feedback', claim.token, { feedback: messageId ?? null });
-
-  await logEmailSend(supabase, {
-    eventId: rsvp.event_id,
-    profileId,
-    emailType: 'feedback',
-    claimToken: claim.token,
-    messageId,
-    errorMessage: messageId ? undefined : 'Mailgun returned null message ID',
-  });
-
-  if (!messageId) return 'failed:mailgun';
-  return stored === 'error' ? 'error:writeback' : 'sent';
-}
-
 function claimOutcome(status: 'held' | 'repaired' | 'error'): DispatchOutcome {
   return status === 'held' ? 'skipped:already-claimed' : status === 'repaired' ? 'skipped:already-sent' : 'error:db';
 }
@@ -300,6 +217,5 @@ export async function dispatchRsvp(
     }
   };
   if (due.reminder) await run('reminder', () => dispatchReminder(supabase, rsvp, now));
-  if (due.feedback) await run('feedback', () => dispatchFeedback(supabase, rsvp, now));
   return outcomes;
 }

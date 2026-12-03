@@ -183,43 +183,7 @@ Deno.test('R7: a lookup that throws costs only the link, never the email (return
   assertEquals(await loadGroupChatUrl(throwing, 'e', 'p'), null);
 });
 
-// ── Round 2: dispatcher skips hike feedback; hike preparation emails state no minute count ──
-
-import { FEEDBACK_HOST_ID } from './email-helpers.ts';
-import { dispatchFeedback, type RsvpRow } from './event-dispatch.ts';
-
-function feedbackRow(series_slug: string, flow?: string): RsvpRow {
-  const start = new Date(Date.now() - 5 * 3600_000);
-  const scheduled = new Date(start.getTime() + 240 * 60_000 + 2 * 3600_000).toISOString();
-  return {
-    id: 'r', event_id: 'e', profile_id: 'p', reminder_scheduled_at: null, feedback_scheduled_at: scheduled,
-    reminder_attempted_at: null, feedback_attempted_at: null, mailgun_message_ids: null,
-    profiles: { email: 'test@example.com', name: 'T' },
-    events: { ...base, datetime: start.toISOString(), host_id: FEEDBACK_HOST_ID, status: 'upcoming', series_slug, ...(flow ? { flow } : {}) },
-  } as unknown as RsvpRow;
-}
-function recordingClient() {
-  const calls: string[] = [];
-  const client = {
-    rpc: (name: string) => { calls.push(`rpc:${name}`); return Promise.resolve({ data: null, error: { message: 'stub' } }); },
-    from: (t: string) => { calls.push(`from:${t}`); throw new Error('no table access expected'); },
-  };
-  return { client: client as never, calls };
-}
-
-Deno.test('R7: dispatchFeedback skips a hike (series_slug or flow) before any claim; a non-hike still reaches the claim', async () => {
-  for (const row of [feedbackRow('social-hike'), feedbackRow('clarity-night', 'social-hike')]) {
-    const { client, calls } = recordingClient();
-    assertEquals(await dispatchFeedback(client, row, new Date(), true), 'skipped:hike');
-    assertEquals(calls, []); // no claim rpc, no table read or update
-  }
-  for (const row of [feedbackRow('clarity-night'), feedbackRow('sales-mastermind')]) {
-    const { client, calls } = recordingClient();
-    const out = await dispatchFeedback(client, row, new Date(), true);
-    assert(out !== 'skipped:hike');
-    assert(calls.length > 0, 'control: a non-hike goes on to the claim');
-  }
-});
+// ── Round 2: hike preparation emails state no minute count ──
 
 const MINUTES = /\d+\s*-?\s*minutes?/i;
 const allText = (e: { subject: string; html: string; text: string }) => `${e.subject}\n${e.text}\n${e.html}`;

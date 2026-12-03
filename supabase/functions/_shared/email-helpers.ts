@@ -31,12 +31,7 @@ function mailgunApiKey(): string {
  */
 export const SENT_NO_ID = 'SENT_NO_ID';
 
-const TALLY_FORM_ID = Deno.env.get('TALLY_FORM_ID') ?? 'QKDN91';
-
 export const FROM = `Clarity Pledge Events <events@${Deno.env.get('MAILGUN_DOMAIN') ?? ''}>`;
-
-// Only send feedback emails for events hosted by this profile.
-export const FEEDBACK_HOST_ID = 'a99042ef-e740-446a-8734-389c8589cc17';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -80,16 +75,6 @@ export function escapeHtml(s: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-// Feedback emails send from the host's name for Gmail Primary tab placement.
-export function feedbackFrom(hostName: string | null | undefined): string {
-  const domain = mailgunDomain();
-  const from = `Clarity Pledge Events <events@${domain}>`;
-  const name = hostName?.trim();
-  if (!name) return from;
-  const safe = name.replace(/[\\"\r\n]/g, '');
-  return `"${safe}" <events@${domain}>`;
 }
 
 // ── HTML email base template ──────────────────────────────────────────────────
@@ -172,10 +157,6 @@ export function formatDate(datetime: string, timezone: string | null): string {
   } catch {
     return new Date(datetime).toUTCString();
   }
-}
-
-function tallyUrl(eventId: string): string {
-  return `https://tally.so/r/${TALLY_FORM_ID}?event_id=${eventId}`;
 }
 
 /** The "View event page" paragraph, or nothing when the event has no page. */
@@ -485,20 +466,6 @@ export function buildStartingSoon(
   return { subject, html, text };
 }
 
-export function buildFeedback(event: EventRow, name?: string | null): { subject: string; html: string; text: string } {
-  const subject = `How was ${event.title}?`;
-  const feedbackUrl = tallyUrl(event.id);
-  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#111827;">
-  <p>${greeting(name)}</p>
-  <p>Thanks for joining the event: &ldquo;${escapeHtml(event.title)}&rdquo;. I'd love to hear how it went for you — it takes about a minute.</p>
-  <p><a href="${escapeHtml(feedbackUrl)}">Share your feedback</a></p>
-  <p>Thank you,<br>Slava<br><br>Vyacheslav Ladischenski<br>Founder of ClarityPledge</p>
-</div>`;
-  const first = firstName(name);
-  const text = `${first ? `Hi ${first},\n\n` : ''}Thanks for joining the event: "${event.title}". I'd love to hear how it went for you — it takes about a minute:\n\n${feedbackUrl}\n\nThank you,\nSlava\n\nVyacheslav Ladischenski\nFounder of ClarityPledge`;
-  return { subject, html, text };
-}
-
 export function buildCancellation(event: EventRow, name?: string | null, base: string = linkBaseFor()): { subject: string; html: string; text: string } {
   const subject = `Event cancelled: ${event.title}`;
   const html = htmlEmail(subject, `
@@ -596,11 +563,7 @@ export async function sendEmail(opts: {
   const json = await res.json() as { id?: string };
   // P1256: 2xx WITHOUT an id is a SENT email, and must not be reported as `null` —
   // null is the caller's signal for "not sent", and a send recorded as not-sent gets
-  // retried. That is harmless on the forward-looking cron path (the row falls out of
-  // its `scheduled_at > now()` window anyway) but not on the backfill path, which is
-  // explicitly re-runnable and selects on `mailgun_message_ids->>feedback IS NULL` —
-  // there, a missing id means the attendee is mailed again on the next invocation.
-  // Found by hostile review before deploy, not in production.
+  // retried, so the attendee could be mailed twice.
   return json.id ?? SENT_NO_ID;
 }
 
