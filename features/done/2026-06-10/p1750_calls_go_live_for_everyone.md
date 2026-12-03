@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 369
 workstream: calls
 created_date: '2026-12-01'
 tags: [calls, migration, livekit, go-live]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: 2cf97b2b4a73d2f32f4c7a35acd3aee545281a7efcde9ad9f49674a02a6c2aa7
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-03
 ---
 
 # P1750: Open in-app calls to everyone on prod (P1711 go-live)
