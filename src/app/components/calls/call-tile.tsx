@@ -24,7 +24,8 @@ import { TilePrinciple } from './call-tile-principle';
 // The name row stops short of what sits bottom-right: the card at its size on this tile; during a round, an observer's
 // bell beside it too (review round 29).
 const NAME_RESERVE = 'right-12 [@container_(min-height:150px)]:right-[4.5rem] [@container_(min-height:210px)]:right-20';
-const NAME_RESERVE_ROUND = 'right-24 [@container_(min-height:150px)]:right-[7.5rem] [@container_(min-height:210px)]:right-32';
+// A tile too narrow for both keeps the name (round 30: 88px tiles in a crowded short window); the bell may cover it.
+const NAME_RESERVE_ROUND = 'right-12 [@container_(min-width:200px)]:right-24 [@container_(min-height:150px)]:right-[7.5rem] [@container_(min-height:210px)]:right-32';
 const TILE_TEXT = 'rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white';
 
 export interface CallTileListeningProps {

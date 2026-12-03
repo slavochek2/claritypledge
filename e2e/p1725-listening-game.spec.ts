@@ -174,7 +174,11 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
         await page.waitForTimeout(700); // let the card slide-in finish before the picture
         // Review round 28 (Codex): each select chip stays inside its tile (the tile's overflow-hidden would hide a clip).
         // Review round 29: drafting must show chips, so the check cannot pass with none drawn.
-        if (phase === 'drafting') expect(await page.getByTestId('tile-select-partner-badge').count()).toBeGreaterThan(0);
+        if (phase === 'drafting') {
+          const chips = page.getByTestId('tile-select-partner-badge');
+          expect(await chips.count()).toBeGreaterThan(0);
+          for (let i = 0; i < (await chips.count()); i++) await expect(chips.nth(i)).toBeVisible(); // round 30: not hidden
+        }
         const chipOutside = await page.evaluate(() =>
           [...document.querySelectorAll('[data-testid="tile-select-partner-badge"]')].some((chip) => {
             const tile = chip.closest('[data-testid="call-tile"]');

@@ -93,12 +93,16 @@ export function useListeningLoader(opts: {
     enabled, conversationId, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
     pendingSliderRef, lastFlushedSliderRef, sliderWriteSeqRef, setRounds, setChecksByRound, onLoaded,
   } = opts;
+  // Review round 30 (Codex): the call this loader serves now; a read that answers after the call changed is dropped.
+  const liveConversation = useRef<string | null>(null);
+  useEffect(() => { liveConversation.current = enabled ? conversationId : null; }, [enabled, conversationId]);
   const loadState = useCallback(async () => {
     if (!enabled || !conversationId) return;
     if (isHidden()) { staleWhileHiddenRef.current = true; return; }
     staleWhileHiddenRef.current = false;
     try {
       const state = await getConversationListeningState(conversationId);
+      if (liveConversation.current !== conversationId) return;
       for (const r of state.rounds) {
         if (!seenRingSeq.current.has(r.id)) seenRingSeq.current.set(r.id, r.ringSeq);
         if (!prevRoundStatus.current.has(r.id)) prevRoundStatus.current.set(r.id, r.status);
@@ -157,8 +161,14 @@ export function useListeningRealtimeSync(opts: {
     roundsRef, pendingSliderRef, lastFlushedSliderRef, seenRingSeq, prevRoundStatus, staleWhileHiddenRef,
     authorNamesRef, onOpenThreadRef,
   } = opts;
+  // Review round 30 (Codex): a different call on the same mounted screen starts from nothing, as a disabled game does,
+  // so the earlier call's rounds (an open one blocks a new draft) never carry over.
+  const servedConversation = useRef<string | null>(null);
   useEffect(() => {
-    if (!enabled || !conversationId || !userId) {
+    const live: string | null = enabled && conversationId && userId ? conversationId : null;
+    const switched = servedConversation.current !== null && servedConversation.current !== live;
+    servedConversation.current = live;
+    if (!live || switched) {
       setRounds([]);
       setChecksByRound(new Map());
       clearDraft();
@@ -168,8 +178,8 @@ export function useListeningRealtimeSync(opts: {
       seenRingSeq.current.clear();
       prevRoundStatus.current.clear();
       staleWhileHiddenRef.current = false;
-      return;
     }
+    if (!live || !conversationId || !userId) return;
     const refreshIfVisible = () => {
       if (isHidden()) { staleWhileHiddenRef.current = true; return; }
       void loadState();

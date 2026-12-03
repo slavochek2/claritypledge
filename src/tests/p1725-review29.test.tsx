@@ -205,8 +205,9 @@ describe('tile name row reserve', () => {
     expect(idle?.classList.contains('right-12')).toBe(true);
     expect(idle?.classList.contains('right-24')).toBe(false);
     cleanup();
+    // Review 30: a tile narrower than 200px keeps the plain reserve so the name still shows; wider tiles reserve the bell.
     const round = rowOf(true);
-    expect(round?.classList.contains('right-24')).toBe(true);
-    expect(round?.classList.contains('right-12')).toBe(false);
+    expect(round?.classList.contains('right-12')).toBe(true);
+    expect(round?.classList.contains('[@container_(min-width:200px)]:right-24')).toBe(true);
   });
 });
