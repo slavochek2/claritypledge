@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: sonnet
 exec_effort: high
 driver: anomaly
-spec_review_hash: b8e8c649cedc9f35a8c5e06fe14e3de676d1308aa4b330a7841cd95392286119
+spec_review_hash: b903f08dd8af6a09a1df6c7c5a2c90611c7988411fdb6f4d71a347223bdcbc34
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -55,7 +55,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
    - A page the app marks noindex has no canonical. A private address marked only by the server's header keeps the homepage one, as today.
    - `/builders` names itself. Update its test (`p1671-fable-live-pages.test.tsx`).
    - `seo-canonical.test.tsx` starts from the real `index.html`. Its rule "no `url` means homepage" stays. Update the comments in `seo.tsx`.
-2. **Noindex.** One owner, `SEO`, in one place: the robots tag inside `<Helmet>` goes away. The flag clears when the visitor moves to a real page, including one with no `SEO`.
+2. **Noindex.** One owner, `seo-head.ts`: `SEO` and the missing-page tags all set it there, and the robots tag inside `<Helmet>` goes away. The flag clears when the visitor moves to a real page, including one with no `SEO`.
 3. **Pricing.** Remove the `/pricing` redirect from `vercel.json`. The app still sends `/program` and `/offers` to `/pricing`.
 4. **Sitemap.** One static file, listing exactly: `/builders`, `/communities`, `/hiring`, `/founder`, `/coach`, `/pricing`, `/manifesto`, `/about`, `/sign-pledge`, `/pledgers`, `/groups`, `/cm`, `/privacy-policy`, `/terms-of-service`.
    `/feed` leaves the list, because its canonical is `/`. `/` stays off it too, because it sends signed-out visitors to `/feed`. `/pledgers` shows names but is on today's list, so it stays.
@@ -85,7 +85,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
 - Do NOT turn feed cards into links.
 - Do NOT change noindex on `/hospitals`, `/change-managers` or `/intro`.
 - Do NOT block pages in `robots.txt`. Google cannot read a flag on a page it may not open.
-- Do NOT change visible text, layout or who may open a page.
+- Do NOT change visible text, layout or who may open a page, except the 404 page in step 6.
 
 ## Invariants
 
@@ -95,17 +95,17 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
 
 ## Done-When
 
-- [ ] The built `index.html` has no canonical
-- [ ] `/builders` names itself. A group page still names itself on its Events tab
-- [ ] `/feed`, `/events/list`, a visible event page and a page with no `SEO` each show exactly one canonical: the homepage. Their other tags match today's
-- [ ] A page the app marks noindex has no canonical. Moving between pages with a `url`, without one, and with noindex always leaves the right one
-- [ ] Tests start from the real `index.html` head: noindex appears, then clears on the next real page
-- [ ] A hidden event still opens by link and stays noindex
-- [ ] `vercel.json` has no redirect from `/pricing`, `/program` or `/offers`. In a browser, `/program` and `/offers` land on `/pricing`
-- [ ] The sitemap matches the list above. Every entry opens without redirecting, is not noindex, and names itself
-- [ ] Every route is marked, and headers match. Tests cover child pages, trailing slash, capitals, and public neighbors such as `/meet`. The test fails on an unmarked route. `[post-deploy]` fetch one real address for each pattern
-- [ ] For events, groups, profiles, points and stories: a missing one is noindex, and a simulated 500 error is not
-- [ ] `/cm` has the approved description, and the card shows the same number
+- [x] The built `index.html` has no canonical
+- [x] `/builders` names itself. A group page still names itself on its Events tab
+- [x] `/feed`, `/events/list`, a visible event page and a page with no `SEO` each show exactly one canonical: the homepage. Their other tags match today's
+- [x] A page the app marks noindex has no canonical. Moving between pages with a `url`, without one, and with noindex always leaves the right one
+- [x] Tests start from the real `index.html` head: noindex appears, then clears on the next real page
+- [x] A hidden event still opens by link and stays noindex
+- [x] `vercel.json` has no redirect from `/pricing`, `/program` or `/offers`. In a browser, `/program` and `/offers` land on `/pricing`
+- [x] The sitemap matches the list above. Every entry opens without redirecting, is not noindex, and names itself
+- [ ] Every route is marked, and headers match. Tests cover child pages, trailing slash, capitals, and public neighbors such as `/meet`. The test fails on an unmarked route. `[post-deploy]` fetch one real address for each pattern: each has the header, and `/meet` does not
+- [x] For events, groups, profiles, points and stories: a missing one is noindex, and a simulated 500 error is not
+- [x] `/cm` has the approved description, and the card shows the same number
 
 ## Related
 
