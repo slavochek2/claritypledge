@@ -334,6 +334,9 @@ def limit():
     s = r.round([A]); check("...and round 11 clean finishes", verdict(r.t) == "FINISH" and r.write(s).returncode == 0, r.t.stdout)
     r = Repo(); r.round([A]); r.snap(A, flags=["--after-hold", "founder: cut the tab rule from this job"])
     check("--after-hold when not held resets nothing", "not held" in r.last.stderr, r.last.stderr)
+    r = Repo(); r.round([A], [D(A)]); s = r.snap(A, flags=("--after-hold", "founder: not needed yet at all")); r.tally(s, [D(A)])
+    for _ in range(8): r.round([A], [D(A)])
+    check("...and gives no extra rounds", not r.snap(A) and r.last.returncode == 3, r.last.stderr)
 
 def incomplete():
     r = Repo(); r.round([A]); s = r.snap(A); t = r.tally(s, gemini=False, codex=False)

@@ -809,7 +809,7 @@ def _reopen(body, rounds):
         hit = {k: "reopened" for k, h in _latest(rf).items() if k in keys and h != "reopened"}
         if hit:
             _append(rf, {"ts": _now(), "files": hit, "reopened": ", ".join(h["id"] for h in bugs)})
-            print("REOPENED: no longer reviewed: " + ", ".join(sorted(k.split("::", 1)[-1] for k in hit)))
+            print("REOPENED: do not ship, no longer reviewed: " + ", ".join(sorted(k.split("::", 1)[-1] for k in hit)))
 
 
 def _print_job(body):

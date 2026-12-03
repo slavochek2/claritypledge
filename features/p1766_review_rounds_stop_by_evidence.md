@@ -127,7 +127,7 @@ Per job: shortest 2 rounds x $0.26 = $0.52; longest before the founder is asked 
 
 ## Known limits (code review, 2026-12-03)
 
-Accepted, with the reason in the tally: a renamed file or another worktree starts a new job; a reused worktree slot or a second session sharing a file can lend or add a round; an open bug is read for 30 days; a file left out of a later round gets no receipt; the same path in two repos of one snapshot shares a bug (it blocks, it never ships); file name case on macOS; an untallied round of another session.
+Accepted, with the reason in the tally: a renamed file or another worktree starts a new job; a reused worktree slot or a second session sharing a file can lend or add a round; an open bug is read for 30 days; a file left out of a later round gets no receipt; the same path in two repos of one snapshot shares a bug (it blocks, it never ships); file name case on macOS; an untallied round of another session; a receipt for one file ends the rounds of a wider job; an unrelated commit lets `resolve --as fixed` pass; a bug recorded after the receipt (2 of 1,013 receipts had a later tally, none of those with a verified HIGH) takes the receipt back, but not one in another repo, not if it lands within the same instant as `write`, not the `/ship` stamp (gate 2.7 is a non-goal; the line says do not ship), and rounds already recorded may count.
 
 ## Rollback Strategy
 
