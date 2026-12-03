@@ -249,7 +249,10 @@ const REMOVALS: RegExp[] = [
 /** Title or place text with links, e-mail addresses, phone numbers and invisible characters taken out. */
 export function cleanText(s: string): string {
   // Browsers read these as the dot in a web address.
-  let text = stripInvisible(s.replace(/\s+/g, ' ')).replace(/(?<!\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})\p{Default_Ignorable_Code_Point}/gu, '').normalize('NFKC').replace(/[。．。]/g, '.');
+  let text = stripInvisible(s.normalize('NFKC').replace(/\s+/g, ' '))
+    // Only a joiner or a variation mark right after an emoji stays.
+    .replace(/(?:(?<!\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})|(?!\u200d|\ufe0f))\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/[。．。]/g, '.');
   // IPv6 addresses, one word at a time.
   text = text.split(' ').filter((w) => !/::|\[[\da-f:.]+\]|(?:[\da-f]{1,4}:){4}/i.test(w)).join(' ');
   for (const re of REMOVALS) text = text.replace(re, ' ');
