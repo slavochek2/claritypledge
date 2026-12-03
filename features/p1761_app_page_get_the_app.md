@@ -58,10 +58,8 @@ A public route `/app`, usable signed out, in the visitor layout. The device chec
 0. **Build after P1738.** Its store-app check (`src/lib/store-app.ts`) is only on the P1738 branch. This
    page uses that check, and P1738 D12's "is the app installed" answer, and adds no check of its own.
    Android means "not iPhone or iPad, and not a computer", as the install hook already decides.
-1. **A button or an automatic jump is open.** The table and criteria below assume a button, the
-   agent's recommendation: the person sees where they are going and can pick the web version. If the
-   founder picks the jump, both change.
-   `[FOUNDER DECISION: button, or straight to Google Play without a tap?]`
+1. **A button, not an automatic jump** (founder, 2026-12-03: *"yeah, the button is fine"*). The person
+   sees where they are going and can pick the web version.
 2. **"App is public" is a build setting, off by default.** It is turned on the day Google publishes
    the app. Name: `VITE_ANDROID_APP_PUBLIC`. P1738 D12's browser offer reads the same one.
 3. **Wrong-device escape.** An Android phone in "desktop site" mode, and a Chromebook, count as
@@ -115,7 +113,7 @@ A public route `/app`, usable signed out, in the visitor layout. The device chec
 
 | Option | Verdict |
 |---|---|
-| Automatic redirect on Android | Open: a founder decision above. It hides the web version and breaks for phones without Google Play |
+| Automatic redirect on Android | Rejected by the founder, 2026-12-03. It hides the web version and breaks for phones without Google Play |
 | Send the Google Play link directly | Rejected by the request: it fails on iPhone and computers |
 | Reuse the avatar menu only | Rejected: signed-out people have no avatar menu, and there is nothing to link to |
 
