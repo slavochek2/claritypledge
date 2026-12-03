@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 376
 workstream: infrastructure
 created_date: '2026-12-03'
 tags: [events, email, removal]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, finish, kdd, ship]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: 8816d30edbbed4abe47aa4f9d9271db90fa8f0d920a320559b4dde87ba7efd73
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-03
 ---
 
 # P1771: Remove the after-event feedback email
