@@ -1,0 +1,459 @@
+/**
+ * @file p1725-ac-gaps.test.tsx
+ * @description P1725 acceptance-criteria gaps (UAT round 2 + 3 wording): one asserting test per claim the code
+ * implements. Each `it` names its spec line. Claims the code does not implement as worded are reported, not tested.
+ */
+import { MemoryRouter } from 'react-router-dom';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatSummary } from '@/app/data/chat-service';
+import type { CallContextValue } from '@/app/contexts/call-context';
+import type { CallTile } from '@/lib/calls/use-call';
+import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-types';
+
+const h = vi.hoisted(() => ({
+  ctx: { value: null as unknown },
+  desktop: { value: true },
+  game: { value: null as unknown },
+  endListeningRound: vi.fn(),
+  updateListeningSlider: vi.fn(),
+  startListeningRound: vi.fn(),
+  getListeningDeclineReason: vi.fn(),
+  getEventOptedInUserIds: vi.fn(),
+  toast: Object.assign(vi.fn(), { error: vi.fn() }),
+}));
+const pointsMock = vi.hoisted(() => ({
+  getPoint: vi.fn(),
+  getPositionCounts: vi.fn(),
+  getMyPosition: vi.fn(),
+  getPositionsForPoint: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({ toast: h.toast }));
+vi.mock('@/lib/calls/listening-bell', () => ({ primeListeningBell: vi.fn() }));
+vi.mock('@/app/contexts/call-context', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/contexts/call-context')>()),
+  useRoomCall: () => h.ctx.value as CallContextValue | null,
+}));
+vi.mock('@/app/hooks/use-media-query', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/hooks/use-media-query')>()),
+  useMediaQuery: () => h.desktop.value,
+}));
+vi.mock('@/app/contexts/room-capture-context', () => ({
+  useRoomCapture: () => ({ open: vi.fn(), stopping: false, phase: 'capturing', roomId: 'r1', conversationId: 'c1', barVisible: false }),
+}));
+vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true }));
+vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
+vi.mock('@/app/components/session/capture-level-meter', () => ({
+  CaptureLevelMeter: () => <span data-testid="meter" />,
+}));
+vi.mock('@/app/pages/chat/ConversationPane', () => ({ ConversationPane: () => <div data-testid="conversation-stand-in" /> }));
+vi.mock('@/app/pages/chat/ThreadPanel', () => ({
+  ThreadPanel: ({ rootId }: { rootId: string }) => <div data-testid="thread-stand-in" data-root={rootId} />,
+}));
+vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: () => null }));
+vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => 'granted', askNotifications: vi.fn() }));
+vi.mock('@/app/hooks/use-listening-game', () => ({ useListeningGame: () => h.game.value }));
+vi.mock('@/lib/supabase', () => {
+  const channel: Record<string, unknown> = {};
+  channel.on = () => channel;
+  channel.subscribe = (cb: (s: string) => void) => { cb('SUBSCRIBED'); return channel; };
+  const query: Record<string, unknown> = {};
+  query.select = () => query;
+  query.eq = () => query;
+  query.maybeSingle = () => Promise.resolve({ data: { host_id: 'u9' } });
+  return { supabase: { channel: () => channel, removeChannel: vi.fn(), from: () => query, rpc: () => Promise.resolve({ data: null, error: null }) } };
+});
+vi.mock('@/app/data/event-room-service', () => ({
+  getMyRoomStatus: vi.fn().mockResolvedValue({ id: 'm1' }),
+  joinEventRoom: vi.fn().mockResolvedValue({ id: 'm1' }),
+  setRoomOptIn: vi.fn().mockResolvedValue(undefined),
+  setRoomRating: vi.fn().mockResolvedValue(undefined),
+  tryRoomRoster: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/data/call-listening-game')>()),
+  endListeningRound: h.endListeningRound,
+  updateListeningSlider: h.updateListeningSlider,
+  startListeningRound: h.startListeningRound,
+  getListeningDeclineReason: h.getListeningDeclineReason,
+  getEventOptedInUserIds: h.getEventOptedInUserIds,
+  listEligibleRoundTopics: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('@/app/data/points-service', () => ({ pointsService: pointsMock }));
+vi.mock('@/app/components/feed/feed-point-card', () => ({
+  FeedPointCard: ({ point }: { point: { statement: string } }) => <div data-testid="feed-point-card">{point.statement}</div>,
+}));
+
+import { CallTileView } from '@/app/components/calls/call-tile';
+import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
+import { CallStage } from '@/app/components/calls/CallStage';
+import { CallScreen } from '@/app/components/calls/CallScreen';
+import { CallControls } from '@/app/components/calls/CallControls';
+import { CallTranscribePill } from '@/app/components/calls/CallTranscribePill';
+import { useListeningActions } from '@/app/hooks/use-listening-actions';
+import { useListeningRoster } from '@/app/hooks/use-listening-roster';
+import { applyRoundSideEffects } from '@/app/hooks/use-listening-round-events';
+import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
+import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
+import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
+
+beforeEach(() => {
+  pointsMock.getPoint.mockResolvedValue({ statement: 'Point pt1' });
+  pointsMock.getPositionCounts.mockResolvedValue({ agree: 1, disagree: 0 });
+  pointsMock.getMyPosition.mockResolvedValue(null);
+  pointsMock.getPositionsForPoint.mockResolvedValue([]);
+  h.getEventOptedInUserIds.mockResolvedValue(new Set(['u1', 'u2']));
+  h.desktop.value = true;
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  h.ctx.value = null;
+  h.game.value = null;
+});
+
+const AUTHORS: Record<string, ChatAuthor> = {
+  u1: { id: 'u1', name: 'Elif', slug: 'elif', avatarUrl: null, avatarColor: null, hasPledged: true },
+  u2: { id: 'u2', name: 'Tessa', slug: 'tessa', avatarUrl: null, avatarColor: null, hasPledged: true },
+  u3: { id: 'u3', name: 'Oskar', slug: 'oskar', avatarUrl: null, avatarColor: null, hasPledged: true },
+};
+
+function makeTile(id: string, name: string, overrides: Partial<CallTile> = {}): CallTile {
+  return { identity: id, name, isLocal: false, isSpeaking: false, micMuted: false, video: null, ...overrides };
+}
+
+function makeRound(overrides: Partial<ListeningRound> = {}): ListeningRound {
+  return {
+    id: 'r1', callId: 'c1', conversationId: 'conv1', eventId: 'ev1', threadRootId: 'root1', pointId: null, storyId: null,
+    starterId: 'u1', partnerId: 'u2', speakerId: 'u1', listenerId: 'u2', speakerCard: 'speaker', listenerCard: 'listener',
+    status: 'active', currentCheckIndex: 1, speakerSlider: null, listenerSlider: null, verified10At: null, lastRingBy: null,
+    lastRingAt: null, stateVersion: 1, ringSeq: 0, endedBy: null, endReason: null, createdAt: '2026-12-02T10:00:00Z',
+    acceptedAt: '2026-12-02T10:00:05Z', endedAt: null,
+    ...overrides,
+  };
+}
+
+function makeCheck(overrides: Partial<ListeningCheck> = {}): ListeningCheck {
+  return {
+    id: 'chk1', roundId: 'r1', conversationId: 'conv1', checkIndex: 1, askedBy: 'u1', speakerId: 'u1', listenerId: 'u2',
+    speakerAnswered: true, listenerAnswered: false, speakerRating: null, listenerRating: null, verifiedUnderstanding: null,
+    ratingGap: null, revealedAt: null, createdAt: '2026-12-02T10:00:00Z',
+    ...overrides,
+  };
+}
+
+function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameState {
+  const noop = () => vi.fn().mockResolvedValue(undefined);
+  return {
+    enabled: true, eventId: 'ev1', hostId: 'u9', isHost: false, optedInIds: new Set(['u1', 'u2', 'u3']), selfOptedIn: true,
+    rosterLoaded: true, selfRoomMemberId: 'm1', openRound: null, activeRound: null, rounds: [], checksByRound: new Map(),
+    drafting: false, draftPartnerId: null, draftPointId: null, draftStoryId: null, declineFormOpen: false, ringingUserId: null,
+    busyAction: null, endAskedFor: null, roundsLoaded: true, openDraft: vi.fn(), cancelDraft: vi.fn(), selectDraftPartner: vi.fn(),
+    selectDraftTopic: vi.fn(), submitDraftStart: noop(), startFromPoint: vi.fn(), accept: noop(), decline: noop(),
+    cancelRound: noop(), ring: noop(), submitRating: noop(), queueSliderValue: vi.fn(), commitSliderValue: noop(),
+    endRound: noop(), endOnLeave: noop(), askEndRound: vi.fn(), dismissEndAsk: vi.fn(), refresh: noop(),
+    optInFromCall: vi.fn(), setOptInChoice: vi.fn(),
+    ...overrides,
+  } as unknown as ListeningGameState;
+}
+
+const renderThread = (game: ListeningGameState, viewerId: string) =>
+  render(
+    <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+      <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId={viewerId} authors={AUTHORS} onBackToChat={vi.fn()} />
+    </ListeningGameContext.Provider>,
+  );
+
+const tileFor = (id: string, game: ListeningGameState, participantIds: string[], showNotice = vi.fn()) =>
+  buildTileListeningProps(makeTile(id, AUTHORS[id]?.name ?? id), game, 'u1', { u1: 'Elif', u2: 'Tessa', u3: 'Oskar' }, false, { participantIds, showNotice });
+
+describe('P1725 AC gaps: the strap and the own card (AC 234)', () => {
+  // AC 234: your own idle card is larger than another opted-in person's idle card.
+  it('own idle card carries the larger size classes than another person\'s idle card', () => {
+    render(
+      <>
+        <CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted"
+          listening={{ hasCard: true, cardSide: null, isSelf: true, canSlideUp: true, onSlideUp: vi.fn(), canSlideDown: false }} />
+        <CallTileView tile={makeTile('u2', 'Tessa')} speakingLabel="Speaking" mutedLabel="Muted"
+          listening={{ hasCard: true, cardSide: null, canSlideUp: false, canSlideDown: false }} />
+      </>,
+    );
+    const [own, other] = screen.getAllByTestId('tile-card-idle-strap').map((s) => s.parentElement!);
+    expect(own!.className).toContain('w-9');
+    expect(own!.className).toContain('[@container_(min-height:210px)]:w-16');
+    expect(other!.className).toContain('w-8');
+    expect(other!.className).not.toContain('w-16');
+  });
+
+  // AC 234: with nobody else opted in, raising your strap starts no draft (no chips, no panel), only the notice.
+  it('raising the strap with nobody else opted in starts no draft and shows "No one else has opted in yet"', () => {
+    const game = makeGame({ optedInIds: new Set(['u1']) });
+    const showNotice = vi.fn();
+    const props = tileFor('u1', game, ['u1', 'u2'], showNotice)!;
+    expect(props.canSlideUp).toBe(true);
+    props.onSlideUp!();
+    expect(game.openDraft).not.toHaveBeenCalled();
+    expect(showNotice).toHaveBeenCalledWith('u1', LISTENING_GAME_UI.nobodyElseOptedIn);
+    // Control: with someone else opted in the same pull does start the draft.
+    const withOthers = makeGame();
+    tileFor('u1', withOthers, ['u1', 'u2'])!.onSlideUp!();
+    expect(withOthers.openDraft).toHaveBeenCalledTimes(1);
+  });
+
+  // AC 234: pulling the raised strap down cancels a draft, and cancels your own pending request.
+  it('pulling the raised strap down cancels a draft, and calls cancelRound on your own pending request', () => {
+    const drafting = makeGame({ drafting: true });
+    const draftProps = tileFor('u1', drafting, ['u1', 'u2'])!;
+    const { unmount } = render(
+      <CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={draftProps} />,
+    );
+    expect(draftProps.cardSide).toBe('speaker');
+    fireEvent.click(screen.getByTestId('role-card-strap'));
+    expect(drafting.cancelDraft).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const pendingRound = makeRound({ status: 'pending', acceptedAt: null });
+    const pending = makeGame({ openRound: pendingRound, rounds: [pendingRound] });
+    render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={tileFor('u1', pending, ['u1', 'u2'])!} />);
+    fireEvent.click(screen.getByTestId('role-card-strap'));
+    expect(pending.cancelRound).toHaveBeenCalledWith('r1');
+  });
+});
+
+describe('P1725 AC gaps: decline notices and ended notice (AC 235, 248)', () => {
+  // AC 235 (as built): after Not now the Speaker is told with declinedNotice text, as a toast (not on the Speaker's tile).
+  it('the Speaker is told "{name}: not now" when the listener declines (toast; the tile carries no such text)', async () => {
+    h.getListeningDeclineReason.mockResolvedValue('Not now');
+    applyRoundSideEffects({
+      incoming: makeRound({ status: 'declined' }), prevStatus: 'pending', userId: 'u1', authorNames: { u2: 'Tessa' },
+      clearDraft: vi.fn(), closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn(),
+    });
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.declinedNotice('Tessa', 'Not now')));
+    expect(LISTENING_GAME_UI.declinedNotice('Tessa', 'Not now')).toBe('Tessa: not now');
+    const tile = tileFor('u1', makeGame(), ['u1', 'u2'])!;
+    render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={tile} />);
+    expect(screen.queryByText(/not now/i)).not.toBeInTheDocument();
+  });
+
+  // AC 248: the partner (not the one who ended) sees the ended notice naming who ended it.
+  it('the partner sees "{name} ended the round" (toast on the transition, and the ended line in the panel); the ender sees no toast', () => {
+    const ended = makeRound({ status: 'ended', endedBy: 'u1', endedAt: '2026-12-02T10:05:00Z' });
+    const args = { incoming: ended, prevStatus: 'active' as const, authorNames: { u1: 'Elif', u2: 'Tessa' }, clearDraft: vi.fn(), closeDeclineForm: vi.fn(), clearPendingSlider: vi.fn() };
+    applyRoundSideEffects({ ...args, userId: 'u1' });
+    expect(h.toast).not.toHaveBeenCalled();
+    applyRoundSideEffects({ ...args, userId: 'u2' });
+    expect(h.toast).toHaveBeenCalledWith('Elif ended the round');
+
+    const check = makeCheck({ listenerAnswered: true, speakerRating: 8, listenerRating: 4, verifiedUnderstanding: 4, ratingGap: 4, revealedAt: '2026-12-02T10:01:00Z' });
+    renderThread(makeGame({ rounds: [ended], checksByRound: new Map([['r1', [check]]]) }), 'u2');
+    expect(screen.getByTestId('listening-ended-notice')).toHaveTextContent('Elif ended the round');
+  });
+});
+
+describe('P1725 AC gaps: bell and tile order (AC 237, 249)', () => {
+  const activeRound = makeRound({ status: 'active' });
+  const active = () => makeGame({ openRound: activeRound, activeRound, rounds: [activeRound] });
+
+  // AC 237: in a 2-person call no bell on an observer tile; with 3+ the observer's own tile has it.
+  it('the observer\'s own tile has the bell only with 3+ people, never in a 2-person call, never for the pair', () => {
+    const observerView = (userId: string, participantIds: string[], game = active()) =>
+      buildTileListeningProps(makeTile('u3', 'Oskar'), game, userId, {}, false, { participantIds });
+    expect(observerView('u3', ['u3', 'u1'])?.ringAction).toBeNull();
+    expect(observerView('u3', ['u3', 'u1', 'u2'])?.ringAction).toBeTruthy();
+    // Someone else's tile never carries your bell, and a pair member has none.
+    expect(observerView('u1', ['u3', 'u1', 'u2'])?.ringAction).toBeNull();
+    const pairTile = buildTileListeningProps(makeTile('u1', 'Elif'), active(), 'u1', {}, false, { participantIds: ['u1', 'u2', 'u3'] });
+    expect(pairTile?.ringAction).toBeNull();
+    render(<CallTileView tile={makeTile('u3', 'Oskar', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={observerView('u3', ['u3', 'u1', 'u2'])!} />);
+    expect(screen.getByTestId('tile-ring')).toBeInTheDocument();
+  });
+
+  // AC 249: outside an active round no tile shows the bell (a pending round, and no round).
+  it('no tile shows the bell while a round is only pending or when there is no round', () => {
+    const pending = makeRound({ status: 'pending', acceptedAt: null });
+    const games = [makeGame({ openRound: pending, rounds: [pending] }), makeGame()];
+    for (const game of games) {
+      for (const id of ['u1', 'u2', 'u3']) {
+        const props = buildTileListeningProps(makeTile(id, id), game, id, {}, false, { participantIds: ['u1', 'u2', 'u3', 'u4'] });
+        expect(props?.ringAction).toBeNull();
+      }
+    }
+    render(<CallTileView tile={makeTile('u3', 'Oskar', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted"
+      listening={buildTileListeningProps(makeTile('u3', 'Oskar'), games[0]!, 'u3', {}, false, { participantIds: ['u1', 'u2', 'u3', 'u4'] })!} />);
+    expect(screen.queryByTestId('tile-ring')).not.toBeInTheDocument();
+  });
+
+  // AC 237: the local participant's tile renders first in the grid.
+  it('the local tile is first in the group grid even when it is last in the call\'s tile list', () => {
+    const tiles = [makeTile('u2', 'Tessa'), makeTile('u3', 'Oskar'), makeTile('u1', 'Elif', { isLocal: true })];
+    render(<CallStage model={{ mode: 'group', conversationId: 'c1', chat: undefined, name: 'Room', direct: false, status: '', message: null }}
+      call={fakeCall({ status: 'in-call', tiles })} preview={null} onOk={vi.fn()} isDesktopOverride userId="u1" />);
+    const order = screen.getAllByTestId('call-tile').map((t) => t.getAttribute('data-identity'));
+    expect(order).toEqual(['u1', 'u2', 'u3']);
+  });
+});
+
+describe('P1725 AC gaps: call chrome (AC 238)', () => {
+  // AC 238: no red dot, Clarify has no agent picture, Open room is an icon with no visible text label.
+  it('the transcribe pill has no red dot, Clarify has no image, and Open room is an icon-only button', () => {
+    const { container } = render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
+    const pill = screen.getByTestId('call-transcribe-pill');
+    expect(pill.querySelector('[class*="bg-red"], [class*="text-red"]')).toBeNull();
+    expect(pill.textContent).not.toContain('🔴');
+    const clarify = screen.getByTestId('call-transcribe-clarify');
+    expect(clarify.querySelector('img, [data-testid*="avatar"], [class*="avatar"]')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    const open = screen.getByTestId('call-transcribe-open-room');
+    expect(open.querySelector('svg')).not.toBeNull();
+    expect(open.textContent?.trim()).toBe('');
+    expect(open.getAttribute('aria-label')).toBe(LISTENING_GAME_UI.openTranscriptRoom);
+  });
+
+  // AC 238: Transcribe is hidden while on when hideTranscribeWhileOn is true, shown when off.
+  it('CallControls hides Transcribe while transcription is on (hideTranscribeWhileOn) and shows it when off', () => {
+    const bar = (on: boolean, hide: boolean) =>
+      render(
+        <CallControls
+          model={{ mode: 'connected', direct: false } as never}
+          ctx={fakeCtx({ call: fakeCall({ status: 'in-call' }) })}
+          chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()}
+          transcribe={{ on, starting: false, start: vi.fn(), stop: vi.fn() }}
+          listeningBar={{ hideTranscribeWhileOn: hide }}
+        />,
+      );
+    const on = bar(true, true);
+    expect(screen.queryByTestId('call-transcribe')).not.toBeInTheDocument();
+    on.unmount();
+    const off = bar(false, true);
+    expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
+    off.unmount();
+    bar(true, false);
+    expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
+  });
+});
+
+describe('P1725 AC gaps: the round panel (AC 239, 252)', () => {
+  // AC 239: a point-linked round renders the linked point card.
+  it('a point-linked round shows the point card in the round panel', async () => {
+    const round = makeRound({ status: 'pending', acceptedAt: null, pointId: 'pt1' });
+    renderThread(makeGame({ openRound: round, rounds: [round] }), 'u1');
+    expect(await screen.findByTestId('listening-round-point-card')).toHaveTextContent('Point pt1');
+  });
+
+  // AC 252: before the reveal the sealed number is never in the DOM for the speaker or a watcher.
+  it('before the reveal the listener\'s submitted number is absent from the DOM for the speaker and for a watcher', () => {
+    const round = makeRound({ status: 'active' });
+    // The check row carries a number although it is not revealed (revealedAt null): the view must not print it.
+    const check = makeCheck({ speakerAnswered: true, listenerAnswered: true, speakerRating: 3, listenerRating: 9, revealedAt: null });
+    const game = makeGame({ openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [check]]]) });
+    for (const viewer of ['u1', 'u3']) {
+      const view = renderThread(game, viewer);
+      expect(view.container.textContent).not.toMatch(/(?<!\d)9(?!\d)/);
+      view.unmount();
+    }
+    // Control: once revealed the same number is shown to a watcher.
+    const revealedRound = makeRound({ status: 'active', speakerSlider: 3, listenerSlider: 9 });
+    const revealed = makeCheck({ speakerAnswered: true, listenerAnswered: true, speakerRating: 3, listenerRating: 9, verifiedUnderstanding: 9, ratingGap: 6, revealedAt: '2026-12-02T10:01:00Z' });
+    const view = renderThread(makeGame({ openRound: revealedRound, activeRound: revealedRound, rounds: [revealedRound], checksByRound: new Map([['r1', [revealed]]]) }), 'u3');
+    expect(view.container.textContent).toMatch(/(?<!\d)9(?!\d)/);
+  });
+});
+
+describe('P1725 AC gaps: opting out and starting a round (AC 243, 244, 248)', () => {
+  // AC 243: opting out removes your own card from your tile at once, from the roster hook's local state.
+  it('setOptInChoice(false) drops your id from the roster at once, so your tile has no card', async () => {
+    const { result } = renderHook(() => useListeningRoster(true, 'ev1', 'u1', 'Elif'));
+    await waitFor(() => expect(result.current.rosterLoaded).toBe(true));
+    expect(result.current.selfOptedIn).toBe(true);
+    const before = buildTileListeningProps(makeTile('u1', 'Elif'), makeGame({ optedInIds: result.current.optedInIds }), 'u1', {}, false);
+    expect(before?.hasCard).toBe(true);
+    await act(async () => { await result.current.setOptInChoice(false); });
+    expect(result.current.selfOptedIn).toBe(false);
+    const after = buildTileListeningProps(makeTile('u1', 'Elif'), makeGame({ optedInIds: result.current.optedInIds }), 'u1', {}, false);
+    expect(after?.hasCard).toBe(false);
+    render(<CallTileView tile={makeTile('u1', 'Elif', { isLocal: true })} speakingLabel="Speaking" mutedLabel="Muted" listening={after!} />);
+    expect(screen.queryByTestId('tile-card-down')).not.toBeInTheDocument();
+  });
+
+  const actionsOpts = (over: Record<string, unknown> = {}) => ({
+    conversationId: 'conv1', userId: 'u2', isHost: false, rounds: [] as ListeningRound[], openRound: null, activeRound: null,
+    checksByRound: new Map<string, ListeningCheck[]>(),
+    draft: { draftPartnerId: 'u2', draftPointId: null, draftStoryId: null, clearDraft: vi.fn() },
+    setRounds: vi.fn(), setChecksByRound: vi.fn(), setDeclineFormOpen: vi.fn(),
+    prevRoundStatus: { current: new Map() }, pendingSliderRef: { current: null as { roundId: string; value: number } | null },
+    lastFlushedSliderRef: { current: null }, sliderWriteSeqRef: { current: 0 }, onOpenThreadRef: { current: undefined },
+    triggerRingFeedback: vi.fn(), loadState: vi.fn().mockResolvedValue(undefined),
+    ...over,
+  });
+
+  // AC 244: a refusal with "already open" clears the local draft and shows the roundAlreadyOpenNotice toast.
+  it('starting a round refused with "already open" clears the draft and shows the already-open notice (not an error toast)', async () => {
+    h.startListeningRound.mockRejectedValue(new Error('listening_game: a round is already open'));
+    const opts = actionsOpts();
+    const { result } = renderHook(() => useListeningActions(opts as never));
+    await act(async () => { await result.current.submitDraftStart(7); });
+    expect(opts.draft.clearDraft).toHaveBeenCalledTimes(1);
+    expect(h.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.roundAlreadyOpenNotice());
+    expect(h.toast.error).not.toHaveBeenCalled();
+    expect(opts.loadState).toHaveBeenCalledTimes(1);
+  });
+
+  // AC 248: ending with a slider change pending sends that value with the end call itself (no lost final score).
+  it('ending a revealed round with a pending slider value passes it as the final slider to the end call, with no separate write', async () => {
+    const round = makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 5 });
+    const check = makeCheck({ listenerAnswered: true, speakerRating: 8, listenerRating: 4, revealedAt: '2026-12-02T10:01:00Z' });
+    const updated = { ...round, status: 'ended' as const };
+    h.endListeningRound.mockResolvedValue(updated);
+    const opts = actionsOpts({ rounds: [round], openRound: round, activeRound: round, checksByRound: new Map([['r1', [check]]]) });
+    opts.pendingSliderRef.current = { roundId: 'r1', value: 7 };
+    const { result } = renderHook(() => useListeningActions(opts as never));
+    await act(async () => { await result.current.endRound('r1'); });
+    expect(h.endListeningRound).toHaveBeenCalledTimes(1);
+    expect(h.endListeningRound).toHaveBeenCalledWith('r1', 'ended', 7);
+    expect(h.updateListeningSlider).not.toHaveBeenCalled();
+    expect(opts.pendingSliderRef.current).toBeNull();
+    // A pending value for another round is not sent.
+    opts.pendingSliderRef.current = { roundId: 'other', value: 2 };
+    await act(async () => { await result.current.endRound('r1'); });
+    expect(h.endListeningRound).toHaveBeenLastCalledWith('r1', 'ended', null);
+  });
+});
+
+describe('P1725 AC gaps: Chat in the call bar (AC 251)', () => {
+  const eventChat = { conversationId: 'conv-ev', kind: 'event', unreadCount: 0, event: { id: 'ev1', title: 'Fishbowl' } } as unknown as ChatSummary;
+  const tiles = [makeTile('u1', 'Elif', { isLocal: true }), makeTile('u2', 'Tessa'), makeTile('u3', 'Oskar')];
+  const open = (game: ListeningGameState) => {
+    h.game.value = game;
+    h.ctx.value = fakeCtx({ conversationId: 'conv-ev', screenOpen: true, call: fakeCall({ status: 'in-call', tiles: tiles as never }) });
+    const chat = { chats: [eventChat], goToChat: vi.fn(), userId: 'u1', authors: AUTHORS } as unknown as ChatContextValue;
+    return render(
+      <ChatContext.Provider value={chat}>
+        <MemoryRouter><CallScreen /></MemoryRouter>
+      </ChatContext.Provider>,
+    );
+  };
+
+  // AC 251: Chat during a pending or active round opens the round's thread in the panel.
+  it.each(['pending', 'active'] as const)('clicking Chat during a %s round opens that round\'s thread in the panel', async (status) => {
+    const round = makeRound({ status, threadRootId: 'root-xyz', acceptedAt: status === 'active' ? '2026-12-02T10:00:05Z' : null });
+    open(makeGame({ openRound: round, activeRound: status === 'active' ? round : null, rounds: [round] }));
+    expect(screen.queryByTestId('call-chat-panel')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('call-chat'));
+    const thread = await screen.findByTestId('thread-stand-in');
+    expect(thread.getAttribute('data-root')).toBe('root-xyz');
+    expect(screen.queryByTestId('conversation-stand-in')).not.toBeInTheDocument();
+  });
+
+  // AC 251 (control): with no round Chat opens the plain chat, not a thread.
+  it('with no round, Chat opens the plain chat', async () => {
+    open(makeGame());
+    fireEvent.click(await screen.findByTestId('call-chat'));
+    expect(await screen.findByTestId('conversation-stand-in')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread-stand-in')).not.toBeInTheDocument();
+  });
+});
