@@ -842,7 +842,7 @@ export const realEventsService: EventsService = {
       return false;
     }
 
-    // Fire-and-forget: send confirmation + schedule reminder and feedback emails
+    // Fire-and-forget: send confirmation + schedule the reminder email
     invokeEventEmails('rsvp', eventId, profileId);
 
     return true;

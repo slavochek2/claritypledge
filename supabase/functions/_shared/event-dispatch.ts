@@ -197,8 +197,8 @@ export function isErrorOutcome(o: DispatchOutcome): boolean {
 }
 
 /**
- * One cron tick's work for one row: each kind that is due, reminder first. A throw in one kind is
- * recorded and does not hide the other kind's outcome from the cron's counts.
+ * One cron tick's work for one row: the reminder, when due. A throw is
+ * recorded as an outcome, so the cron counts it as an error.
  */
 export async function dispatchRsvp(
   supabase: SupabaseClient,

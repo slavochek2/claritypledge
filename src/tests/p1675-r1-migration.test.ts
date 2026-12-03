@@ -107,10 +107,11 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
     if (writes.length !== 1 || !/= null;/.test(writes[0])) failed.push('only write clears the time');
     if (/feedback_scheduled_at/.test(s.dispatch)) failed.push('cron never selects feedback');
     if (/dispatchFeedback|due\.feedback/.test(s.row)) failed.push('dispatcher never sends feedback');
-    if (/tally|buildFeedback/i.test(s.helpers)) failed.push('no Tally link or builder');
-    if (!/'backfill_event_id' in body\) \{\s+return new Response\([^\n]+\{\s+status: 400,/.test(s.dispatch)) failed.push('backfill refused');
+    if (/tally|buildFeedback/i.test(s.helpers + s.send + s.dispatch + s.row)) failed.push('no Tally link or builder');
+    if (!/if \(typeof body === 'object' && body !== null && 'backfill_event_id' in body\) \{\s+return new Response\([^\n]+\{\s+status: 400,/.test(s.dispatch)) failed.push('backfill refused');
     if (s.dispatch.indexOf("'backfill_event_id' in body") > s.dispatch.indexOf('await runDispatch(')) failed.push('refused before the run');
-    if ((s.send.match(/await cancelScheduledEmail\(feedbackId\)/g) ?? []).length !== 2) failed.push('cancel and edit withdraw');
+    if (!/\.select\('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, series_slug, flow'\)/.test(s.send)) failed.push('edit reads flow');
+    if ((s.send.match(/if \(isCancellableId\(feedbackId\)\) await cancelScheduledEmail\(feedbackId\)/g) ?? []).length !== 2) failed.push('cancel and edit withdraw');
     if ((s.send.match(/\['reminder', 'feedback', 'starting_soon'\]/g) ?? []).length !== 2) failed.push('uncancel and edit clear');
     return failed;
   }
@@ -126,6 +127,10 @@ describe('P1771: no event schedules or sends a feedback email (source; supersede
       ['dispatcher never sends feedback', 'row', (t) => t.replace('if (due.reminder)', 'if (due.feedback)')],
       ['no Tally link or builder', 'helpers', (t) => `${t}\nconst u = 'https://tally.so/r/x';`],
       ['backfill refused', 'dispatch', (t) => t.replace('status: 400', 'status: 200')],
+      ['backfill refused', 'dispatch', (t) => t.replace("&& 'backfill_event_id' in body", "&& typeof Reflect.get(body, 'backfill_event_id') === 'string' && 'backfill_event_id' in body")],
+      ['no Tally link or builder', 'send', (t) => `${t}\nconst u = 'https://tally.so/r/x';`],
+      ['edit reads flow', 'send', (t) => t.replace(", host_id, series_slug, flow')", ", host_id, series_slug')")],
+      ['cancel and edit withdraw', 'send', (t) => t.replace('if (isCancellableId(feedbackId))', 'if (false)')],
       ['refused before the run', 'dispatch', (t) => t.replace("'backfill_event_id' in body", 'false') + "\n// 'backfill_event_id' in body"],
       ['cancel and edit withdraw', 'send', (t) => t.replace('await cancelScheduledEmail(feedbackId)', '')],
       ['uncancel and edit clear', 'send', (t) => t.replace("['reminder', 'feedback', 'starting_soon']", "['reminder', 'starting_soon']")],
