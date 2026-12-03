@@ -84,8 +84,9 @@ import {
   CardExpander,
   CardFooterActions,
   CardMenu,
+  storyMenuProps,
   CardSlotLink,
-} from '@/app/components/shared/card-footer-controls';
+} from '@/app/components/shared/card-footer-kit';
 import { SourceGroup, type GroupPlayer } from '@/app/components/shared/source-group';
 import { groupBySource } from '@/lib/group-by-source';
 import { storyTextForDisplay } from '@/lib/story-quotes';
@@ -1686,8 +1687,7 @@ function StoryCardFull({
                   type="story"
                   id={story.id}
                   surface="profile"
-                  title={`${author.name}'s story`}
-                  description={story.content.slice(0, 100)}
+                  {...storyMenuProps(story, author.name, currentUserId)}
                   onEdit={isOwnStory ? handleEditStart : undefined}
                   onDelete={isOwnStory ? handleDelete : undefined}
                   deleting={isDeleting}

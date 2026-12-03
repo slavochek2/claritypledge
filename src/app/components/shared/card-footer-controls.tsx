@@ -42,7 +42,7 @@
  * So: place the footer controls inside such a row.
  */
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowRight, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
+import { ArrowRight, Flag, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +50,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { analytics } from '@/lib/mixpanel';
+import { canReport } from '@/app/data/reports';
+import { ReportDialog } from '@/app/components/report/report-dialog';
+import { REPORT_MENU_LABEL } from '@/app/content/report-copy';
 import { MobileTooltip } from './mobile-tooltip';
 import { ShareDialog, type ShareSurface } from './ShareDialog';
 import { CARD_FOCUS_RING, NESTED_DETAILS_BUTTON_CLASS } from './card-action-classes';
@@ -140,6 +143,11 @@ interface CardMenuProps {
   onDelete?: () => void;
   /** Disables `Delete` while a delete is in flight. */
   deleting?: boolean;
+  /**
+   * P1763: who wrote the card and who is looking. `Report` joins the menu (below Share) only for a signed-in
+   * viewer on someone else's card; leave this out where the card is not reportable (a canvas reader's card).
+   */
+  report?: { authorId?: string | null; viewerId?: string | null };
   /** Positioning in the host row (negative margins so the 44px target does not grow the row). */
   className?: string;
 }
@@ -176,14 +184,17 @@ export function CardMenu({
   onEdit,
   onDelete,
   deleting = false,
+  report,
   className = '',
 }: CardMenuProps) {
   const [shareOpen, setShareOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const reportable = !!report && canReport(report.viewerId, report.authorId);
   /** Tracked only to silence the `More` hint while the menu is open (see below). */
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   /** The item chosen in the menu, run once the menu has closed (see above). */
-  const pendingRef = useRef<'share' | 'edit' | 'delete' | null>(null);
+  const pendingRef = useRef<'share' | 'edit' | 'delete' | 'report' | null>(null);
 
   const runPending = () => {
     const action = pendingRef.current;
@@ -192,6 +203,8 @@ export function CardMenu({
       // `profile` is never a card type, and the event documents story | point only.
       if (surface) analytics.track('feed_card_shared', { type, id, surface });
       setShareOpen(true);
+    } else if (action === 'report') {
+      setReportOpen(true);
     } else if (action === 'edit') {
       onEdit?.();
     } else if (action === 'delete') {
@@ -230,7 +243,7 @@ export function CardMenu({
             // Default: focus returns to the trigger. Share and Edit move it elsewhere themselves;
             // Delete keeps the default so focus is on the ⋯ when the confirmation closes.
             const action = runPending();
-            if (action === 'share' || action === 'edit') e.preventDefault();
+            if (action === 'share' || action === 'edit' || action === 'report') e.preventDefault();
           }}
         >
           <DropdownMenuItem
@@ -242,6 +255,17 @@ export function CardMenu({
             <Share2 aria-hidden="true" />
             Share
           </DropdownMenuItem>
+          {reportable && (
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onSelect={() => {
+                pendingRef.current = 'report';
+              }}
+            >
+              <Flag aria-hidden="true" />
+              {REPORT_MENU_LABEL}
+            </DropdownMenuItem>
+          )}
           {onEdit && (
             <DropdownMenuItem
               className="cursor-pointer"
@@ -282,6 +306,9 @@ export function CardMenu({
           triggerRef.current?.focus();
         }}
       />
+      {reportable && reportOpen && (
+        <ReportDialog open onOpenChange={(o) => { setReportOpen(o); if (!o) triggerRef.current?.focus(); }} kind={type} itemId={id} />
+      )}
     </div>
   );
 }

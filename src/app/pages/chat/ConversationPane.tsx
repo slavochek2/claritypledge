@@ -191,6 +191,7 @@ function useHeaderActions(summary: ChatSummary, onBack: () => void, onMarkUnread
     },
     onMarkUnread,
     onBlock: () => d.setBlocking(true),
+    onReport: () => d.setReporting(true),
     onUnblock: () => unblockPerson(chat.unblock, summary.other),
     onRename: () => d.setRenaming(true),
     onMirrorInfo: summary.kind === 'mirror' ? () => d.setInfoOpen(true) : undefined,

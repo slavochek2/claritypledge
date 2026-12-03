@@ -9,7 +9,8 @@ export function useConversationDialogs() {
   const [renaming, setRenaming] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  return { attaching, setAttaching, renaming, setRenaming, blocking, setBlocking, infoOpen, setInfoOpen };
+  const [reporting, setReporting] = useState(false);
+  return { reporting, setReporting, attaching, setAttaching, renaming, setRenaming, blocking, setBlocking, infoOpen, setInfoOpen };
 }
 
 export type ConversationDialogFlags = ReturnType<typeof useConversationDialogs>;

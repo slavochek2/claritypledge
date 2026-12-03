@@ -1,3 +1,4 @@
+import { AdminReportsPage, AdminUsersPage, AdminTopicsPage } from "@/app/pages/admin-lazy";
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from "react-router-dom";
 import { lazy, Suspense, Component, ReactNode, useState, useEffect } from "react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
@@ -105,8 +106,6 @@ const EventHostPage = lazy(() => import("@/app/prototypes/events/rounds/EventHos
 const PreparePage = lazy(() => import("@/app/prototypes/events/prep/PreparePage").then(m => ({ default: m.PreparePage })));
 const NotFoundPage = lazy(() => import("@/app/pages/not-found-page").then(m => ({ default: m.NotFoundPage })));
 const VideoSummaryPage = lazy(() => import("@/app/pages/video-summary-page").then(m => ({ default: m.VideoSummaryPage })));
-const AdminUsersPage = lazy(() => import("@/app/pages/admin-users-page").then(m => ({ default: m.AdminUsersPage })));
-const AdminTopicsPage = lazy(() => import("@/app/pages/admin-topics-page").then(m => ({ default: m.AdminTopicsPage })));
 const TopicsPage = lazy(() => import("@/app/pages/topics-page").then(m => ({ default: m.TopicsPage })));
 const CoachPartnershipPage = lazy(() => import("@/app/pages/coach-partnership-page").then(m => ({ default: m.CoachPartnershipPage })));
 const ProgramPage = lazy(() => import("@/app/pages/program-page").then(m => ({ default: m.ProgramPage })));
@@ -296,6 +295,9 @@ function LazyRoute({ children, stable = false }: { children: ReactNode; stable?:
     </ChunkErrorBoundary>
   );
 }
+
+/** The founder-only pages share one frame. */
+const adminPage = (page: ReactNode) => <ClarityLandingLayout surface="product"><LazyRoute>{page}</LazyRoute></ClarityLandingLayout>;
 
 // ErrorFallback renders OUTSIDE Router context (Sentry.ErrorBoundary wraps Router)
 // so it cannot use any router hooks like useLocation, useNavigate, etc.
@@ -688,21 +690,19 @@ export default function ClarityPledgeApp() {
         {/* P1381: founder-only. Gated in Postgres (admin_list_users → assert_admin); non-admins get NotFound. Not linked anywhere. */}
         <Route
           path="/admin/users"
-          element={
-            <ClarityLandingLayout surface="product">
-              <LazyRoute><AdminUsersPage /></LazyRoute>
-            </ClarityLandingLayout>
-          }
+          element={adminPage(<AdminUsersPage />)}
+        />
+
+        {/* P1763: founder-only report review. Gated in Postgres (admin_list_reports -> assert_admin); non-admins get NotFound. Not linked anywhere. */}
+        <Route
+          path="/admin/reports"
+          element={adminPage(<AdminReportsPage />)}
         />
 
         {/* P1347: founder-only topic publishing + suggestions. Gated in Postgres (assert_admin). */}
         <Route
           path="/admin/topics"
-          element={
-            <ClarityLandingLayout surface="product">
-              <LazyRoute><AdminTopicsPage /></LazyRoute>
-            </ClarityLandingLayout>
-          }
+          element={adminPage(<AdminTopicsPage />)}
         />
 
         {/* P1347: attendees rate next Clarity Night topics. Public; rating needs no sign-in. */}

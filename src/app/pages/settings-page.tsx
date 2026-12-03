@@ -13,7 +13,23 @@ import { ClarityPageLoader } from "@/components/ui/clarity-loader";
 import { analytics } from "@/lib/mixpanel";
 import { Button } from "@/components/ui/button";
 import { PageFrame, PageHeader } from "@/app/components/layout/page-header";
+import { YourReportsSection } from "@/app/components/report/your-reports-section";
 import { ProfilePhotoField } from "@/app/components/profile/profile-photo-field";
+
+function NoPledgeNote() {
+  return (
+    <div className="text-sm">
+      <span className="text-muted-foreground">You don&apos;t have an active pledge. </span>
+      <Link to="/sign-pledge" className="text-primary hover:underline">
+        Take the Clarity Pledge
+      </Link>
+    </div>
+  );
+}
+
+function ReportsOf({ user }: { user: { id: string } | null }) {
+  return user ? <YourReportsSection userId={user.id} /> : null;
+}
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -432,14 +448,12 @@ export function SettingsPage() {
             )}
           </div>
         ) : (
-          <div className="text-sm">
-            <span className="text-muted-foreground">You don&apos;t have an active pledge. </span>
-            <Link to="/sign-pledge" className="text-primary hover:underline">
-              Take the Clarity Pledge
-            </Link>
-          </div>
+          <NoPledgeNote />
         )}
       </div>
+
+      {/* P1763: the reporter's own reports and decisions */}
+      <ReportsOf user={user} />
 
       {/* P520: Account deletion */}
       <div className="mt-12 rounded-lg border border-destructive/40 p-4">

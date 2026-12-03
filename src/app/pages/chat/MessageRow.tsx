@@ -59,6 +59,8 @@ export interface MessageActions {
   /** Absent inside the mirror itself. */
   onClarify?: (m: ChatMessage) => void;
   onMarkUnread: () => void;
+  /** P1763: opens the Report form for a message. Absent where Report is not offered. */
+  onReport?: (m: ChatMessage) => void;
   onEdit: (id: string, body: string) => Promise<void>;
   onDelete: (m: ChatMessage) => void;
   onRetry: (localId: string) => void;
@@ -92,6 +94,15 @@ interface Props {
    * to it). Only the viewer can see it; it takes no actions there, since it is not a message of the channel.
    */
   privateHere?: boolean;
+}
+
+function menuReactionsOf(rx: ReturnType<typeof useMessageReactions>, viewerId: string) {
+  return rx.enabled ? { mine: new Set(rx.reactions.filter((r) => r.profileId === viewerId).map((r) => r.emoji)), onPick: rx.toggle } : undefined;
+}
+
+/** Opens the edit box with the message's words, and no error left from an earlier try. */
+function clearThen(setError: (e: null) => void, setDraft: (b: string) => void) {
+  return (b: string) => { setError(null); setDraft(b); };
 }
 
 export function MessageRow({ msg, mine, viewerId, author, authors, compact, prevMessageId, continuesTranscription, highlight, stat, actions, inThread = false, privateHere = false }: Props) {
@@ -155,9 +166,9 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
   // P1652: reactions take the message's ACTUAL chat (never the mirror; a private mirror row is a mirror row), and never a private row or an unsent one.
   // Not before the chats have loaded: until then the mirror chat is unknown, and a mirror row must never get a control or a read.
   const rx = useMessageReactions(server?.id, chatsStatus === 'ready' && live && !privateHere && server?.conversationId !== mirrorChat?.conversationId, viewerId);
-  const items = buildMenuItems({ server, live, privateHere, agent, mine, ownerOnly, mirrorChat, voiceNote: !!voiceNote, actions, startEdit: (b) => { setEditError(null); setDraft(b); } });
+  const items = buildMenuItems({ server, live, privateHere, agent, mine, viewerId, ownerOnly, mirrorChat, voiceNote: !!voiceNote, actions, startEdit: clearThen(setEditError, setDraft) });
   // The reactions strip on top of the menu: the React picker's emoji, the viewer's own marked.
-  const menuReactions = rx.enabled ? { mine: new Set(rx.reactions.filter((r) => r.profileId === viewerId).map((r) => r.emoji)), onPick: rx.toggle } : undefined;
+  const menuReactions = menuReactionsOf(rx, viewerId);
 
   const save = async () => {
     if (!server || draft === null) return;

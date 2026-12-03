@@ -30,8 +30,9 @@ import {
   CardExpander,
   CardFooterActions,
   CardMenu,
+  storyMenuProps,
   CardSlotLink,
-} from '@/app/components/shared/card-footer-controls';
+} from '@/app/components/shared/card-footer-kit';
 import type { GroupPlayer } from '@/app/components/shared/source-group';
 import { UNRESOLVED_WRITE_MESSAGE, canSendWrite, isNetworkWriteFailure } from '@/app/hooks/use-online-write-guard';
 import {
@@ -318,8 +319,7 @@ function FullFeedStoryCard({
                 type="story"
                 id={story.id}
                 surface={surface}
-                title={`${story.authorName}'s story`}
-                description={story.content.slice(0, 100)}
+                {...storyMenuProps(story, story.authorName, currentUserId)}
                 className="-mt-2 -mr-2"
               />
             </div>

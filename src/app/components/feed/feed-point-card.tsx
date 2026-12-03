@@ -24,8 +24,9 @@ import {
   CardExpander,
   CardFooterActions,
   CardMenu,
+  pointMenuProps,
   CardSlotLink,
-} from '@/app/components/shared/card-footer-controls';
+} from '@/app/components/shared/card-footer-kit';
 import { ADD_STORY_COPY } from '@/app/components/shared/presentational/card-footer';
 import type { PointWithUserPosition, PositionType, StoryWithAuthor } from '@/app/types';
 import { useAuth } from '@/auth';
@@ -176,16 +177,15 @@ function addStoryCopyFor(conditions: boolean[], position: Parameters<typeof getP
 const isCanvasOwnerOnOwnPoint = (viewerId: string | undefined, owner: FeedPointCardOwner | undefined, canvas: FeedPointCardCanvas | undefined): boolean =>
   !!viewerId && !!owner && viewerId === owner.id && !!canvas && !canvas.reader;
 
-/** The card's ⋯ (Share). `hidden`: a canvas reader's card, or a chat attachment of a point that is not public (P1722). */
-function PointCardMenu({ point, surface, owner, hidden }: { point: PointWithUserPosition; surface: NonNullable<FeedPointCardProps['surface']>; owner?: FeedPointCardOwner; hidden: boolean }) {
+/** The card's ⋯ (Share, and Report for a signed-in viewer; `viewerId` is left out on a `shareOnly` card, which carries Share alone). `hidden`: a canvas reader's card, or a chat attachment of a point that is not public (P1722). */
+function PointCardMenu({ point, surface, owner, hidden, viewerId, shareOnly }: { point: PointWithUserPosition; surface: NonNullable<FeedPointCardProps['surface']>; owner?: FeedPointCardOwner; hidden: boolean; shareOnly?: boolean; viewerId?: string }) {
   if (hidden) return null;
   return (
     <CardMenu
       type="point"
       id={point.id}
       surface={surface}
-      description={point.statement.slice(0, 100)}
-      fromUserId={owner?.id}
+      {...pointMenuProps(point.statement, point.firstValidatorId, shareOnly ? undefined : viewerId, owner?.id)}
       className={owner ? '-my-3 -mr-2' : '-mt-2 -mr-2'}
     />
   );
@@ -334,7 +334,7 @@ function FullFeedPointCard({ point, activeTag, onPointRemoved, linkedStories, su
     ? (isOwnView ? 'Your story' : 'Their story')
     : `${shownStories?.length ?? 0} ${shownStories?.length === 1 ? 'story' : 'stories'}`;
 
-  const menu = <PointCardMenu point={point} surface={surface} owner={owner} hidden={!!canvas?.reader || (!!shareOnly && point.visibility !== 'public')} />;
+  const menu = <PointCardMenu viewerId={viewerId} shareOnly={shareOnly} point={point} surface={surface} owner={owner} hidden={!!canvas?.reader || (!!shareOnly && point.visibility !== 'public')} />;
 
   /* A confirmed vote is the viewer's position again: it also ends a withdrawal (P1420 round 3).
      Without this, re-voting after a removal kept `withdrawn` set — the stale fetched position was

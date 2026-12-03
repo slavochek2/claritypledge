@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { type ChatMessage, type ChatSummary } from '@/app/data/chat-service';
 import { ConfirmDialog, ForwardDialog } from './ChatDialogs';
+import { ReportDialog } from '@/app/components/report/report-dialog';
 import type { ListActions } from './MessageList';
 import { useChat } from './chat-state';
 import { startClarify } from '@/app/data/clarify-service';
@@ -29,6 +30,7 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
   const leave = useLeaveChat();
   const [forwardSource, setForwardSource] = useState<ChatMessage | null>(null);
   const [deleteSource, setDeleteSource] = useState<ChatMessage | null>(null);
+  const [reportSource, setReportSource] = useState<ChatMessage | null>(null);
   const { chats, authors, setManualUnread, refresh, goToChat } = chat;
   const navigate = useNavigate();
   const location = useLocation();
@@ -50,6 +52,7 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
       onThread,
       onForward: setForwardSource,
       onDelete: setDeleteSource,
+      onReport: setReportSource,
       onMarkUnread: () => {
         // Leave first: an open chat marks itself read again the moment it sees the flag. Step back over the
         // chat's entries (replace when there is nothing to step back to), so Back does not return and read it.
@@ -90,6 +93,9 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
             toast('Forwarded', { action: { label: 'Open', onClick: () => goToChat(chatPath(target.conversationId), 'follow') } })
           }
         />
+      )}
+      {reportSource && (
+        <ReportDialog open onOpenChange={(o) => { if (!o) setReportSource(null); }} kind="chat_message" itemId={reportSource.id} />
       )}
       {deleteSource && (
         <ConfirmDialog

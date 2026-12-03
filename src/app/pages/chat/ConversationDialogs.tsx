@@ -5,6 +5,7 @@
 import { toast } from 'sonner';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
+import { ReportDialog } from '@/app/components/report/report-dialog';
 import { AttachDialog, ConfirmDialog, RenameMirrorDialog } from './ChatDialogs';
 import { attachConversationId } from './attach-canvases';
 import { MirrorInfoDialog } from './MirrorInfoDialog';
@@ -36,6 +37,15 @@ export function ConversationDialogs({ summary, d, onPick }: { summary: ChatSumma
           role={mirrorRole(summary)}
           onClose={() => d.setRenaming(false)}
           onSaved={() => void chat.refresh()}
+        />
+      )}
+      {d.reporting && blockId && other && (
+        <ReportDialog
+          open
+          onOpenChange={(o) => { if (!o) d.setReporting(false); }}
+          kind="profile"
+          itemId={blockId}
+          onBlock={async () => { await chat.block(blockId); toast(`Blocked ${other.name}`); }}
         />
       )}
       {d.blocking && blockId && other && (

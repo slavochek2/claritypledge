@@ -40,9 +40,10 @@ import {
   CardExpander,
   CardFooterActions,
   CardMenu,
+  ownerPointMenuProps,
   CardSlotLink,
   NestedDetailsButton,
-} from '@/app/components/shared/card-footer-controls';
+} from '@/app/components/shared/card-footer-kit';
 import type { ShareSurface } from '@/app/components/shared/ShareDialog';
 import { useLazyStoryPlayer } from '@/app/hooks/use-lazy-story-player';
 import { normalizeVideoQuotes } from '@/lib/video';
@@ -327,8 +328,7 @@ export function PointCardWithLinks({
       type="point"
       id={point.id}
       surface={shareSurface}
-      description={point.text.slice(0, 100)}
-      fromUserId={profileOwner?.id}
+      {...ownerPointMenuProps(point.text, profileOwner, currentUserId)}
       className="-my-3 -mr-2"
     />
   ) : null;

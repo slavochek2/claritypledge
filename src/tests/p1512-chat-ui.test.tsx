@@ -3052,7 +3052,7 @@ describe('message actions: toolbar and More', () => {
     await screen.findByText('mine');
     fireEvent.pointerUp(screen.getByText('theirs'));
     fireEvent.click(within(toolbarOf('theirs')).getByRole('button', { name: 'More actions' }));
-    expect(menuNames()).toEqual(['Clarify', 'Reply', 'Reply in thread', 'Forward', 'Copy text']);
+    expect(menuNames()).toEqual(['Clarify', 'Reply', 'Reply in thread', 'Forward', 'Copy text', 'Report']);
     const strip = within(screen.getByRole('menu')).getByTestId('menu-reactions');
     expect(within(strip).getAllByRole('menuitem').map((i) => i.getAttribute('data-emoji'))).toEqual(['👍', '❤️', '😂', '😮', '😢', '🙏']);
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -3086,7 +3086,7 @@ describe('message actions: toolbar and More', () => {
     renderChat('/chats/c/g1', [mirror(), channel], { g1: [msg('g1', 'p-grace', 'not mine')] });
     await screen.findByText('not mine');
     await menuOn('not mine');
-    expect(menuNames()).toEqual(['Clarify', 'Reply', 'Reply in thread', 'Forward', 'Copy text']);
+    expect(menuNames()).toEqual(['Clarify', 'Reply', 'Reply in thread', 'Forward', 'Copy text', 'Report']);
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'More' }));

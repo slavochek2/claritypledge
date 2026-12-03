@@ -7,7 +7,7 @@
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Ban, CircleDot, ExternalLink, MoreHorizontal, Pin, UserRound } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDot, ExternalLink, Flag, MoreHorizontal, Pin, UserRound } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { ChatSummary } from '@/app/data/chat-service';
 import type { RoundThread } from '@/app/data/chat-round-threads';
@@ -21,12 +21,15 @@ import { MirrorMenuItems } from './MirrorMenuItems';
 import { viewerTime } from '@/lib/viewer-time';
 import { TranscribeHeaderButton } from './ChatTranscribe';
 import { profilePath } from '@/lib/profile-path';
+import { REPORT_MENU_LABEL } from '@/app/content/report-copy';
 
 export interface HeaderActions {
   onBack: () => void;
   onArchive: () => void;
   onMarkUnread: () => void;
   onBlock: () => void;
+  /** P1763: opens the Report form for the other person (a direct chat). */
+  onReport?: () => void;
   onUnblock: () => void;
   onRename: () => void;
   /** P1520: the mirror's name opens its info panel (face, name, Rename, New portrait). */
@@ -206,6 +209,12 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
           {canBlock && (
             <>
               <DropdownMenuSeparator />
+              {actions.onReport && (
+                <DropdownMenuItem className="min-h-10" onSelect={actions.onReport}>
+                  <Flag className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {REPORT_MENU_LABEL}
+                </DropdownMenuItem>
+              )}
               {blocked ? (
                 <DropdownMenuItem className="min-h-10" onSelect={actions.onUnblock}>
                   <Ban className="mr-2 h-4 w-4" aria-hidden="true" />

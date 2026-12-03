@@ -242,7 +242,7 @@ describe("P1366 — someone else's story card on a profile", () => {
     await renderProfile();
     await user.click(menuTrigger());
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Share']);
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Share', 'Report']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Share' }));
     await screen.findByRole('dialog');
     expect(track).toHaveBeenCalledWith('feed_card_shared', { type: 'story', id: 'story-1', surface: 'profile' });
