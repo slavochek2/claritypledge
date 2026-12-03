@@ -50,27 +50,33 @@ migration). Decision density: a few, listed below.
 1. **Where Report appears,** for signed-in people, in each item's existing menu: a profile, a story, a
    point, a letter, a chat message, a direct chat (the person), and an agent's post. The build first
    lists every place people's words appear (including canvas, groups, live sessions, rooms, event pages,
-   explain-backs and badges) as in or out, with the reason, for the founder to approve. Places without a menu
+   explain-backs and badges) as in or out, with the reason, for the founder to approve; with it, what is copied for each kind (text only, never files or images, whose id is kept instead), and what remove and restrict mean for it. Before a place is marked out, it is checked against Google's rule for shown posts and for blocking their author. Places without a menu
    (known: letters as the recipient reads them) get one.
-2. **The form:** a reason from a short list, an optional note, and, for a person, an offer to block them.
+2. **The form:** a reason from a short list, an optional note, and, for a person, an offer of today's chat block, unchanged.
    `[FOUNDER DECISION: button, reason list and confirmation wording]`
 3. **The record:** one row per reporter and item, while a report is open, so a repeat press adds nothing; after a
    decision a new report is allowed. The server, never the browser, copies the text in the same step that
-   checks access. The note and the copy have size limits and are shown as plain text.
+   checks access. The note is at most 1,000 characters and the copy 5,000 (longer is cut and marked), shown as plain text.
 4. **The review:** a founder-only list, gated in the database like the existing admin pages, with three
    outcomes: no action, restrict, or remove, defined per kind of item and reversible. The founder gets one
-   email a day while reports are open, with no content in it. `[FOUNDER DECISION: review deadline; proposed 7 days]`
-   `[FOUNDER DECISION: is remove one press, or done by hand at first?]`
-5. **The answer:** `[FOUNDER DECISION: in the app (assumed below) or by email]`
+   email a day while reports are open, with no content in it. Every report is decided within 7 days (founder, 2026-12-03).
+   Remove and restrict are done by hand at first (founder, 2026-12-03): the founder runs one tested, reversible
+   step per kind of item, and only then marks the decision. Undo updates the decision too. One state per item records what is in force; undoing one decision leaves it while another still applies.
+   The daily email holds only counts, and how many days are left on the oldest.
+5. **The answer:** the reporter sees the decision in the app (founder, 2026-12-03), in a "Your reports" list in
+   Settings with a dot when a decision is new, showing only a reference number (also in the confirmation), reason, date and status, through a function that returns nothing else.
 6. **Signed-out visitors** keep the email address in the Terms, linked from public pages.
    `[FOUNDER DECISION: which public pages show it]`
 7. **Limits:** a cap on reports per person per day, checked in the database.
-   `[FOUNDER DECISION: the cap; proposed 20]`
+   The cap is 20 a day (founder, 2026-12-03). Every attempt counts the same: new, repeat, missing or not visible,
+   so the cap reveals nothing. The attempt is counted even when the report is refused (a refusal returns a reply, it does not roll back). A repeat checks access again.
 8. **Privacy, before launch.** The policy says we open chats only when the law requires it, and that deleted
    text is gone. A saved report breaks both, so both passages are rewritten with the legal basis.
-   `[FOUNDER DECISION: may a report copy a private message?]`
-   `[FOUNDER DECISION: retention; proposed 12 months after the decision, with a daily job that deletes]`
-   `[FOUNDER DECISION: when the reported person deletes their account, is the copied text deleted at once (proposed) or kept?]`
+   A report may copy only the private message being reported (founder, 2026-12-03).
+   Reports are kept 12 months after the decision, then a daily job deletes them (founder, 2026-12-03).
+   When the reported person deletes their account, the copied text is deleted at once (founder, 2026-12-03),
+   and so is the note, which may quote it. For an agent's post, the owner is the reported person. A report being
+   sent at that moment cannot recreate the copy. An undecided report is kept until it is decided.
 
 ## Risks / Non-Goals
 
@@ -78,8 +84,8 @@ migration). Decision density: a few, listed below.
 |---|---|---|
 | Reports used to harass | MITIGATE | Daily cap, one per item, no automatic removal |
 | Copying reported private text widens who can read it | MITIGATE | Only reports of things the reporter can see; admin-only; retention limit; policy line first |
-| Nobody reads the reports | MITIGATE | Email on arrival, and an open count in the daily run |
-| Account deletion | MITIGATE | When a reporter leaves, an open report stays with no name on it. Reports about a leaver follow the decision above. Both tested |
+| Nobody reads the reports | MITIGATE | One email a day while reports are open |
+| Account deletion | MITIGATE | When a reporter leaves, open and decided reports stay with the reporter's id and note removed. Reports about a leaver follow the decision above. Both tested |
 | Recorded audio and calls can also break the rules | DEFER | Reporting the person covers them; reporting one clip waits for demand |
 
 **Non-Goals**
@@ -99,12 +105,12 @@ migration). Decision density: a few, listed below.
 ## Acceptance Criteria
 
 - [ ] Each surface in Solution 1 has Report, and sending one shows a confirmation.
-- [ ] Reporting the same item twice creates one report.
+- [ ] Reporting the same item twice while the report is open creates one report; after a decision a new one is allowed.
 - [ ] Reporting a person offers Block, and Block works from there.
-- [ ] A person who cannot see an item cannot report it, tested by calling the server directly.
-- [ ] A signed-in person who is not the admin cannot read any report made by someone else.
+- [ ] A person who cannot see an item cannot report it, tested by calling the server directly; a missing item gets the same reply, and a repeat after losing access does too.
+- [ ] A signed-in person who is not the admin cannot read any report row, including their own, by direct read or live event; the reporter gets only reason, date and status.
 - [ ] The founder sees the report and decides, and the reporter gets the decision.
-- [ ] After remove, the item is gone for other viewers; after undo it is back.
+- [ ] For each kind, after remove or restrict the approved effect is seen by other viewers, and undo reverses it and updates the status.
 - [ ] The reported person gets no row, live event, email or notice about a report.
 - [ ] Two simultaneous reports at the cap: only one is kept.
 - [ ] The report past the daily cap is refused with a plain message.
@@ -112,7 +118,11 @@ migration). Decision density: a few, listed below.
 
 ## Done-When
 
-- [ ] Each place on the approved list is opened in a test and its Report is used.
+- [ ] Each place marked in is opened in a test and its Report is used; each place marked out shows none.
+- [ ] The daily email shows the days left on the oldest report, before the 7 days end, tested.
+- [ ] If the decision write fails after the step ran, the report stays open and can be decided again.
+- [ ] A mix of new, repeat, missing and not visible attempts uses up the same 20.
+- [ ] Account deletion, of reporter and of reported person, leaves no id, note or copy that should be gone, tested with a report sent at the same moment.
 - [ ] Expired reports are deleted by the daily job, tested.
 - [ ] Founder decisions above are recorded here, and the policy line is approved.
 - [ ] Access rules are tested for the reporter, the reported person, an unrelated person and a signed-out visitor.
