@@ -20,12 +20,9 @@ import { useAuth } from '@/auth';
 import { supabase } from '@/lib/supabase';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { CheckCircle2 } from 'lucide-react';
-import { CURRENT_TERMS_VERSION } from '@/lib/constants';
-import { POSITION_VALUES, type PositionType } from '@/app/types';
 import {
   confirmLetterResponse,
   getLetterForPublicReading,
-  requestLetterResponseSignin,
 } from '@/app/data/letters-service';
 
 // ============================================================================
@@ -121,49 +118,12 @@ export function LetterResponseConfirmPage() {
 
     setPageState('confirming');
 
-    // Try confirm directly first (pending row may already exist — email path via edge function).
-    // Fall back to sessionStorage draft only when not_found (Google OAuth path).
+    // Google readers have no stored reply: the server answers `expired` and the sign-up page
+    // submits their draft (P714, P935).
     const run = async () => {
-      const first = await confirmLetterResponse(letterId);
-
-      // Email path: pending row exists → done. Clean up sessionStorage draft.
-      if ('ok' in first && first.ok) {
-        sessionStorage.removeItem(`letter-response-draft-${letterId}`);
-        return first;
-      }
-
-      const firstErr = (first as { error: string }).error;
-
-      // Google OAuth path: no pending row → write it from sessionStorage, then retry.
-      if (firstErr === 'not_found') {
-        const draftKey = `letter-response-draft-${letterId}`;
-        const draftJson = sessionStorage.getItem(draftKey);
-        if (draftJson) {
-          const draft = JSON.parse(draftJson) as {
-            ratings: Array<{ storyId: string; rating: number }>;
-            positions: Array<{ pointId: string; position: string }>;
-          };
-          const userName = (session.user.user_metadata?.name as string | undefined)
-            ?? session.user.email
-            ?? 'Reader';
-          await requestLetterResponseSignin({
-            letterId,
-            name: userName,
-            email: session.user.email ?? '',
-            termsAccepted: true,
-            termsVersion: CURRENT_TERMS_VERSION,
-            ratings: draft.ratings,
-            positions: draft.positions.map((p) => ({
-              pointId: p.pointId,
-              position: POSITION_VALUES[p.position as PositionType] ?? 0,
-            })),
-          });
-          sessionStorage.removeItem(draftKey);
-          return confirmLetterResponse(letterId);
-        }
-      }
-
-      return first;
+      const result = await confirmLetterResponse(letterId);
+      if ('ok' in result && result.ok) sessionStorage.removeItem(`letter-response-draft-${letterId}`);
+      return result;
     };
 
     run()

@@ -14,6 +14,7 @@ import { CheckCircle2Icon, InfoIcon, RefreshCwIcon } from "lucide-react";
 import { signInWithEmail } from "@/app/data/api";
 import { requestLetterResponseSignin, submitLetterResponseAuthenticated } from "@/app/data/letters-service";
 import { CURRENT_TERMS_VERSION } from "@/lib/constants";
+import { rememberSignupTick } from "@/app/data/signup-tick";
 import { POSITION_VALUES, type PositionType } from "@/app/types";
 import { analytics } from "@/lib/mixpanel";
 import { getPositionVerb } from "@/lib/auth-gate-utils";
@@ -22,6 +23,41 @@ import { useAuth } from "@/auth";
 import { isSafeReturnPath } from "@/auth/redirect-allowlist";
 import { pathSegment, profilePath } from "@/lib/profile-path";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
+
+function readAuthGateParams(searchParams: URLSearchParams) {
+  const found: Record<string, string> = {};
+  for (const key of ['pointId', 'position', 'pointTitle', 'letterId']) {
+    const val = searchParams.get(key);
+    if (val) found[key] = val;
+  }
+  return found;
+}
+
+function buildSignupLinkOptions(redirect: string | null, action: string | null, name: string, extraParams: Record<string, string>) {
+  return {
+    redirect: redirect || undefined,
+    action: action || undefined,
+    name: name.trim(),
+    extraParams: Object.keys(extraParams).length > 0 ? extraParams : undefined,
+  };
+}
+
+// P955 (P1229 D8): the submit button is always enabled, so every incomplete state has
+// to name itself here — a bare `return` would look like a dead button.
+function findSignupProblem(name: string, email: string, termsAccepted: boolean): string | null {
+  if (!name) return "Please enter your name";
+  if (!email) return "Please enter your email address";
+  if (!termsAccepted) return "Please accept the Terms and Privacy Policy to continue";
+  if (name.length < 2) return "Please enter your name";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Please enter a valid email address";
+  return null;
+}
+
+/** After each email that was sent, which needs the box ticked. The tick counts as long as that link lives. */
+function noteLinkSent(email: string, event: string, detail?: { source: string }) {
+  rememberSignupTick(email);
+  analytics.track(event, detail);
+}
 
 export function SignupPage() {
   const location = useLocation();
@@ -45,11 +81,7 @@ export function SignupPage() {
   const actionParam = searchParams.get('action');
 
   // P458 / P684: Collect auth-gate params to forward through OAuth/magic-link callback
-  const authGateExtraParams: Record<string, string> = {};
-  for (const key of ['pointId', 'position', 'pointTitle', 'letterId']) {
-    const val = searchParams.get(key);
-    if (val) authGateExtraParams[key] = val;
-  }
+  const authGateExtraParams = readAuthGateParams(searchParams);
 
   useEffect(() => {
     analytics.track('signup_page_viewed', {
@@ -137,34 +169,14 @@ export function SignupPage() {
     setTermsAccepted(false);
   }, [location.key]);
 
+  const signupLinkOptions = () => buildSignupLinkOptions(redirectParam, actionParam, name, authGateExtraParams);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // P955 (P1229 D8): the submit button is always enabled, so every incomplete state has
-    // to name itself here — a bare `return` would look like a dead button.
-    if (!name.trim()) {
-      setError("Please enter your name");
-      return;
-    }
-    if (!email.trim()) {
-      setError("Please enter your email address");
-      return;
-    }
-    if (!termsAccepted) {
-      setError("Please accept the Terms and Privacy Policy to continue");
-      return;
-    }
-
-    // Validate name (at least 2 characters)
-    if (name.trim().length < 2) {
-      setError("Please enter your name");
-      return;
-    }
-
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      setError("Please enter a valid email address");
+    const problem = findSignupProblem(name.trim(), email.trim(), termsAccepted);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -199,33 +211,26 @@ export function SignupPage() {
           })),
         });
 
-        analytics.track('signup_magic_link_sent', { source: 'letter-response' });
-        setIsSubmitting(false);
+        noteLinkSent(email, 'signup_magic_link_sent', { source: 'letter-response' });
         setIsSubmitted(true);
       } else {
         // Standard signup: PKCE magic link
-        const { error } = await signInWithEmail(email, 'signup', {
-          redirect: redirectParam || undefined,
-          action: actionParam || undefined,
-          name: name.trim(),
-          extraParams: Object.keys(authGateExtraParams).length > 0 ? authGateExtraParams : undefined,
-        });
+        const { error } = await signInWithEmail(email, 'signup', signupLinkOptions());
 
         if (error) {
           analytics.track('signup_magic_link_error', {
             error_type: error.message.includes('rate') ? 'rate_limited' : 'unknown',
           });
           setError(error.message);
-          setIsSubmitting(false);
         } else {
-          analytics.track('signup_magic_link_sent');
-          setIsSubmitting(false);
+          noteLinkSent(email, 'signup_magic_link_sent');
           setIsSubmitted(true);
         }
       }
     } catch (err: unknown) {
       analytics.track('signup_magic_link_error', { error_type: 'network_error' });
       setError(err instanceof Error ? err.message : "An unexpected error occurred. Please try again.");
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -236,16 +241,11 @@ export function SignupPage() {
     setResendError("");
     setResendSuccess(false);
     try {
-      const { error } = await signInWithEmail(email, 'signup', {
-        redirect: redirectParam || undefined,
-        action: actionParam || undefined,
-        name: name.trim(),
-        extraParams: Object.keys(authGateExtraParams).length > 0 ? authGateExtraParams : undefined,
-      });
+      const { error } = await signInWithEmail(email, 'signup', signupLinkOptions());
       if (error) {
         setResendError("Failed to send. Please try again.");
       } else {
-        analytics.track('signup_magic_link_resent');
+        noteLinkSent(email, 'signup_magic_link_resent');
         setResendSuccess(true);
       }
     } catch {

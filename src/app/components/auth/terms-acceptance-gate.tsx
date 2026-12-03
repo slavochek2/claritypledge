@@ -4,6 +4,8 @@ import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { useAuth } from '@/auth/AuthContext';
 import { needsTermsAcceptance, recordTermsAcceptance } from '@/app/data/api';
 import { getAcceptedTermsVersion } from '@/app/data/terms-accepted';
+import { useOnTermsAccepted } from '@/app/data/terms-accepted-event';
+import { forgetSignupTick, saveSignupTick } from '@/app/data/signup-tick';
 import { TermsUpdateDialog } from '@/app/components/live-meeting/terms-update-dialog';
 import { TermsNoticeBanner } from '@/app/components/legal/terms-notice-banner';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
@@ -51,6 +53,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
   const [isAccepting, setIsAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState<string | null>(null);
   const gateShownTrackedRef = useRef<string | null>(null);
+  const answeredRef = useRef(false);
 
   const isExemptPath = isGateExempt(location.pathname);
 
@@ -67,14 +70,17 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     }
     const userId = user.id;
     let cancelled = false;
+    answeredRef.current = false;
     needsTermsAcceptance(userId).then(async (needs) => {
       if (!needs) return;
+      // P1768: they ticked the sign-up form's box in this browser. Not saved? Then ask, below.
+      if (await saveSignupTick(userId).catch((err) => { reportAcceptFailure(err); return false; })) return;
       const accepted = await getAcceptedTermsVersion(userId);
       if (accepted === CURRENT_TERMS_VERSION) return; // accepted between the two reads
       const next = termsPrompt(accepted);
       // Guard against user-switch races: if the user changed while the query
       // was in flight, discard the result rather than apply it to the wrong user.
-      if (!cancelled && user.id === userId) {
+      if (!cancelled && !answeredRef.current && user.id === userId) {
         setPrompt(next);
         setShowDialog(true);
         if (gateShownTrackedRef.current !== userId) {
@@ -87,6 +93,12 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
       cancelled = true;
     };
   }, [user, isLoading, isExemptPath]);
+
+  // Answered in another popup on this page. A read still on its way must not open this one again.
+  useOnTermsAccepted(user?.id, () => {
+    answeredRef.current = true;
+    setShowDialog(false);
+  });
 
   const handleAccept = async () => {
     if (!user) return;
@@ -127,6 +139,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
   // Doing the dialog flip up front would re-render children with an authed user
   // for the duration of the signOut round-trip.
   const handleCancel = async () => {
+    forgetSignupTick(); // a "no" here outweighs an earlier tick
     await signOut();
   };
 

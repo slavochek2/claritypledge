@@ -19,14 +19,12 @@
  *
  * References:
  * - Two-client pattern: create-and-open-letter/index.ts
- * - IP hash helper: _shared/hash-ip.ts (P683)
  * - Pending row schema: migrations/20260412000002_p684_public_reading_and_pending.sql
  * - story_verifications insert shape: migrations/20260412000001_p684_anon_rpc_auth_guard.sql line 101
  */
 
 import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { hashIp, extractClientIp } from '../_shared/hash-ip.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { lettersOwnEntries } from './own-entries.ts';
 
@@ -61,7 +59,6 @@ interface PendingRow {
   name: string;
   ratings_json: RatingEntry[];
   positions_json: PositionEntry[];
-  terms_version: string;
   expires_at: string;
 }
 
@@ -79,7 +76,6 @@ serve(async (req: Request) => {
     // ── Env guard ──────────────────────────────────────────────────────────────
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    const ipHashSecret = Deno.env.get('IP_HASH_SECRET') ?? '';
 
     if (!supabaseUrl || !serviceRoleKey) {
       console.error('[confirm-letter-response] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
@@ -122,7 +118,7 @@ serve(async (req: Request) => {
     // ── Step 3: Look up pending row ────────────────────────────────────────────
     const { data: pending, error: pendingError } = await serviceClient
       .from('letter_response_pending')
-      .select('user_id, letter_id, name, ratings_json, positions_json, terms_version, expires_at')
+      .select('user_id, letter_id, name, ratings_json, positions_json, expires_at')
       .eq('user_id', user.id)
       .eq('letter_id', letterId)
       .maybeSingle();
@@ -315,29 +311,8 @@ serve(async (req: Request) => {
       }
     }
 
-    // ── Step 7d: Insert terms_acceptances ─────────────────────────────────────
-    // ON CONFLICT DO NOTHING — user may already have accepted this terms version
-    // via a prior flow (e.g., one-to-one letter acceptance).
-    const clientIp = extractClientIp(req);
-    const ipHash = await hashIp(clientIp, ipHashSecret);
-    const userAgent = req.headers.get('user-agent') ?? 'unknown';
-
-    const { error: termsInsertError } = await serviceClient
-      .from('terms_acceptances')
-      .upsert(
-        {
-          user_id: user.id,
-          terms_version: pendingRow.terms_version,
-          ip_hash: ipHash,
-          user_agent: userAgent,
-        },
-        { onConflict: 'user_id,terms_version', ignoreDuplicates: true },
-      );
-
-    if (termsInsertError) {
-      console.error('[confirm-letter-response] terms_acceptances insert error:', termsInsertError.message);
-      return jsonResponse({ error: 'Something went wrong. Please try again.' }, 500, corsHeaders);
-    }
+    // P1768: no terms acceptance is saved here. A stored reply does not prove who ticked the box,
+    // because anyone can type an address. The reader's own browser saves it, or the popup asks.
 
     // ── Step 8: Delete pending row ─────────────────────────────────────────────
     const { error: deleteError } = await serviceClient

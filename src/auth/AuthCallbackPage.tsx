@@ -27,8 +27,8 @@ import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
 import { AlertCircleIcon } from "lucide-react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
-import { slugifyName, getProfile, rsvpToEvent, markSelfVerified, setMyPledge, replayLetterPositions, consumePendingTermsAcceptance } from "@/app/data/api";
-import { CURRENT_TERMS_VERSION } from "@/lib/constants";
+import { slugifyName, getProfile, rsvpToEvent, markSelfVerified, setMyPledge, replayLetterPositions } from "@/app/data/api";
+import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
 import { isSafeRedirectPath } from "./redirect-allowlist";
 import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-text";
 import { CURRENT_COA_VERSION } from "@/app/content/coa-versions";
@@ -170,21 +170,16 @@ export function AuthCallbackPage() {
       // For returning users, the profile from useAuth might not be loaded yet.
       // Fetch directly to ensure we preserve existing slugs for returning users.
       // This prevents generating a new slug when an existing user re-verifies.
-      // P1542 round 10b (speed): the two reads by id below are independent, so they are sent together. A PostgREST
-      // builder sends nothing until something calls its then(); Promise.resolve() does that at once (on the next
-      // microtask), so the terms read is in flight while the profile is read. It never rejects (PostgREST resolves with
-      // { data, error }), and the Promise.all means a throwing getProfile cannot leave it unobserved.
-      const termsRead = Promise.resolve(
-        supabase
-          .from('profiles')
-          .select('accepted_terms_version')
-          .eq('id', authUser.id)
-          .maybeSingle(),
-      );
-      const [fetchedProfile, { data: existingTermsRow }] = await Promise.all([
+      // P1542 round 10b (speed): the two reads by id below are independent, so they are sent together. The terms read
+      // never rejects, and the Promise.all means a throwing getProfile cannot leave it unobserved.
+      const [fetchedProfile, terms] = await Promise.all([
         user ? Promise.resolve(user) : getProfile(authUser.id),
-        termsRead,
+        readSavedTerms(authUser.id),
       ]);
+      if (terms.failed) {
+        setStatus("Error creating profile. Please contact support.");
+        return;
+      }
       let existingProfile = fetchedProfile;
 
       // P895: derive from the authoritative fetch — context user may be null on
@@ -195,11 +190,9 @@ export function AuthCallbackPage() {
 
       // P832: Read existing accepted_terms_version separately — the Profile type
       // does not expose it. Returning users must keep whatever they previously
-      // accepted; only new rows default to CURRENT_TERMS_VERSION. Without this,
-      // every OAuth callback silently bumps every returning user to the current
-      // version, defeating the TermsAcceptanceGate re-acceptance modal.
-      const preservedTermsVersion =
-        existingTermsRow?.accepted_terms_version ?? CURRENT_TERMS_VERSION;
+      // accepted. P1768: a new row gets NO version here. A version is saved only with an
+      // answer the person gave; without one, TermsAcceptanceGate asks on the next page.
+      let preservedTermsVersion = terms.version;
 
       // Handle /live user migration: If no profile found by ID, check by email.
       // This handles the case where a /live user (anonymous auth) logs in via magic link
@@ -240,6 +233,7 @@ export function AuthCallbackPage() {
           }
 
           migrateFromLegacyProfile = true;
+          preservedTermsVersion = profileByEmail.accepted_terms_version ?? null; // P1768: theirs, carried over
 
           // Use data from old profile for the new one
           existingProfile = {
@@ -356,7 +350,7 @@ export function AuthCallbackPage() {
         // new signups get the current version via the pointer.
         pledge_version: existingProfile?.pledgeVersion ?? CURRENT_PLEDGE_VERSION,
         // P832: Preserve returning user's stored version so a v1.2 row stays v1.2
-        // and the TermsAcceptanceGate fires. New rows fall back to CURRENT_TERMS_VERSION.
+        // and the TermsAcceptanceGate fires. P1768: a new row stays empty until the person accepts.
         accepted_terms_version: preservedTermsVersion,
       };
 
@@ -486,20 +480,7 @@ export function AuthCallbackPage() {
       else if (hasPledged && !pledgeApplied) console.warn('⚠️ set_my_pledge(true) was rejected — caller not verified');
       if (replayErr) console.warn('⚠️ replay_letter_positions failed (non-fatal):', replayErr.message);
 
-      // P1487: a new letter reader or agreement partner accepted the terms before they had a
-      // session; the server kept the version when it minted this sign-in link and put a nonce in
-      // the link, forwarded here as `terms_nonce`. Record it now, once — only a sign-in through
-      // that link can. Non-fatal, like the two calls above.
-      const termsNonce = urlParams.get('terms_nonce');
-      if (termsNonce) {
-        await consumePendingTermsAcceptance(termsNonce);
-        // Spent: take it out of the address bar (and so out of any later capture of this URL).
-        const cleaned = new URLSearchParams(window.location.search);
-        cleaned.delete('terms_nonce');
-        const qs = cleaned.toString();
-        window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? `?${qs}` : ''));
-      }
-
+      await consumeTermsNonce(urlParams.get('terms_nonce'));
       // Fire analytics async — don't block the redirect on network I/O
       const registrationSource = source || (isReturningUser ? 'returning' : 'pledge');
       analytics.identify(authUser.id);

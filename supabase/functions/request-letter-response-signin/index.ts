@@ -435,7 +435,7 @@ serve(async (req: Request) => {
         avatar_color: newUserAvatarColor,
         is_verified: true,
         has_pledged: false,
-        accepted_terms_version: termsVersion,
+        accepted_terms_version: null, // P1768: anyone can type an address here; asked after sign-in
         pledge_version: 2,
       });
 
@@ -505,7 +505,7 @@ serve(async (req: Request) => {
           avatar_color: avatarColor,
           is_verified: true,
           has_pledged: false,
-          accepted_terms_version: termsVersion,
+          accepted_terms_version: null, // P1768: anyone can type an address here; asked after sign-in
           pledge_version: 2,
         });
 

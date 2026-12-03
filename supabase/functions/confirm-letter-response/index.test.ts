@@ -202,7 +202,7 @@ Deno.test('a complete response to the letter is written completely', opts, async
       [POINT_3, READER, 'unsure'],
     ],
   );
-  assertEquals(out.db.written('terms_acceptances', 'upsert').length, 1);
+  assertEquals(out.db.written('terms_acceptances', 'upsert').length, 0, 'P1768: a stored reply does not prove who ticked');
   assertEquals(out.db.rows('letter_response_pending').length, 0, 'the stored response is removed once confirmed');
 });
 
@@ -364,4 +364,15 @@ Deno.test('a letter whose sealed stories take more than one read is still answer
   assertEquals(res.status, 200);
   assertEquals(storyIds(ctx.db.written('story_verifications', 'insert')), [STORY_1, STORY_2]);
   assertEquals(pointIds(ctx.db.written('letter_point_responses', 'insert')), [POINT_1, POINT_2, POINT_3]);
+});
+
+// P1768: anyone can type an address into the reply form, so confirming marks nobody as accepting.
+Deno.test('P1768: confirming a stored reply saves no terms record and no version', opts, async () => {
+  for (const version of [null, 'v1.6']) {
+    const ctx = setup({ ratings: [], positions: [] });
+    ctx.db.rows('profiles').push({ id: READER, accepted_terms_version: version });
+    assertEquals((await ctx.send()).status, 200);
+    assertEquals(ctx.db.writes.filter((w) => ['terms_acceptances', 'profiles'].includes(w.table)).length, 0);
+    assertEquals(ctx.db.rows('profiles').find((r) => r.id === READER)?.accepted_terms_version, version);
+  }
 });

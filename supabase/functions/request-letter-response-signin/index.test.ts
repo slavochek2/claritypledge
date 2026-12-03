@@ -320,3 +320,25 @@ Deno.test('a full response to a letter whose sealed stories take more than one r
   assertEquals(res.status, 200);
   assertEquals(ctx.db.rows('letter_response_pending').length, 1);
 });
+
+// P1768: anyone can type an address here, so nothing is accepted for it.
+Deno.test('P1768: asking for the link saves no terms version on the new profile', opts, async () => {
+  const ctx = setup();
+  assertEquals((await ctx.send()).status, 200);
+  const profiles = ctx.db.written('profiles', 'insert');
+  assertEquals(profiles.length, 1);
+  assertEquals(profiles[0].accepted_terms_version, null);
+  assertEquals(ctx.db.rows('letter_response_pending')[0].terms_version, SERVER_CURRENT_TERMS_VERSION);
+});
+
+Deno.test('P1768: an account left without a profile gets one with no terms version', opts, async () => {
+  const ctx = setup();
+  assertEquals((await ctx.send()).status, 200);
+  ctx.db.rows('profiles').splice(0); // the profile is missing, the account is not
+  const before = ctx.db.written('profiles', 'insert').length;
+  assertEquals((await ctx.send()).status, 200);
+  const added = ctx.db.written('profiles', 'insert').slice(before);
+  assertEquals(added.length, 1);
+  assertEquals(added[0].accepted_terms_version, null);
+  assertEquals(ctx.db.createdUsers.length, 1, 'the second request used the same account');
+});

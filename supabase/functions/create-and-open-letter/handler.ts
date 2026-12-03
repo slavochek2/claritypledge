@@ -305,7 +305,7 @@ export function createHandler(deps: OpenLetterDeps): (req: Request) => Promise<R
           avatar_color: recoveryAvatarColor,
           is_verified: true,
           has_pledged: false,
-          accepted_terms_version: termsVersion,
+          accepted_terms_version: null, // P1768: not proven to be this person; asked after sign-in
           pledge_version: 2,
         });
 

@@ -1001,7 +1001,7 @@ export async function submitLetterResponseAuthenticated(
   letterId: string,
   ratings: RatingEntry[],
   positions: PositionEntry[],
-  termsVersion: string,
+  _termsVersion?: string, // P1768: no longer saved
 ): Promise<string> {
   // P692: use getSession(), not getUser() — avoids auth race on letter flow
   const {
@@ -1146,23 +1146,8 @@ export async function submitLetterResponseAuthenticated(
     }
   }
 
-  // 5. Insert terms_acceptances row (ignore duplicate on (user_id, terms_version))
-  const { error: termsError } = await supabase
-    .from('terms_acceptances')
-    .upsert(
-      {
-        user_id: user.id,
-        terms_version: termsVersion,
-        ip_hash: null, // Client-side IP hash not reliable; server-side preferred for audits
-        user_agent: navigator.userAgent,
-      },
-      { onConflict: 'user_id,terms_version', ignoreDuplicates: true }
-    );
-
-  if (termsError) {
-    // Non-fatal: log but don't block — terms row is secondary to delivery + responses
-    logDbError('submitLetterResponseAuthenticated.terms', termsError);
-  }
+  // P1768: no acceptance record here. Nobody is asked about terms on this path; the terms popup
+  // asks and saves its own record.
 
   return deliveryId;
 }

@@ -129,6 +129,18 @@ describe('P708: submitLetterResponseAuthenticated dual-write to point_positions'
     );
   });
 
+  // P1768: nobody is asked about terms on this path, so it may not say they accepted.
+  it('a signed-in reply writes no terms record and no profile', async () => {
+    setupAuthSession();
+    setupFromMocks();
+    mockRpc.mockResolvedValue({ data: DELIVERY_ID, error: null } as never);
+    await submitLetterResponseAuthenticated(LETTER_ID, [{ storyId: 's-1', rating: 7 }], [{ pointId: 'point-1', position: 'agree' }], 'v2.0');
+    const tables = mockFrom.mock.calls.map(([t]) => t as string);
+    expect(tables).toContain('story_verifications');
+    expect(tables).not.toContain('terms_acceptances');
+    expect(tables).not.toContain('profiles');
+  });
+
   // ---------------------------------------------------------------------------
   // Upsert order: letter_point_responses insert BEFORE point_positions upsert
   // ---------------------------------------------------------------------------

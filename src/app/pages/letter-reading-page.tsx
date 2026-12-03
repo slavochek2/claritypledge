@@ -17,17 +17,16 @@ import { reportUnlessBlip } from '@/lib/report-unless-blip';
 import { useAuth } from '@/auth';
 import { supabase } from '@/lib/supabase';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { logDbError } from '../data/db-error-logger';
 import { CertificatePageShell } from '@/app/components/layout/certificate-page-shell';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { LetterCover } from '@/app/components/letters/letter-cover';
 import { LetterCompletionSummary } from '@/app/components/letters/letter-completion-summary';
 import { LetterStaleTermsModal } from '@/app/components/letters/letter-stale-terms-modal';
-import { recordTermsAcceptance } from '@/app/data/api';
+import { useLetterStaleTerms } from '@/app/components/letters/use-letter-stale-terms';
 import { LetterCheckEmail } from '@/app/components/letters/letter-check-email';
 import { LetterFlowContent } from '@/app/components/letters/letter-flow-content';
 import type { PointProfileOwner } from '@/app/components/social/point-card-with-links';
-import { CURRENT_TERMS_VERSION, ACCEPTED_TERMS_VERSIONS } from '@/lib/constants';
+import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 import { useLetterReadingState, loadState as loadReadingState, loadLocalState } from '@/app/hooks/useLetterReadingState';
 import { countTotalPoints, estimateReadingMinutes } from '@/app/utils/letter-reading-utils';
 import { letterUsesPredictions, predictionsForMode, resolveResponsesMode } from '@/app/utils/letter-prediction-policy';
@@ -148,8 +147,6 @@ export function LetterReadingPage() {
 
   // P683: TOS consent
   const [consentError, setConsentError] = useState<string | null>(null);
-  const [showStaleTerms, setShowStaleTerms] = useState(false);
-  const [staleTermsResolved, setStaleTermsResolved] = useState(false);
 
   /** Show the stored copy of this letter (read-only public reading), or needs-connection. */
   const showOfflineCopy = useCallback(async (): Promise<void> => {
@@ -683,37 +680,8 @@ export function LetterReadingPage() {
     }
   }, [token, delivery, navigate]);
 
-  // P683: check stale terms for authenticated users before opening
-  useEffect(() => {
-    if (!currentUser || !letter || staleTermsResolved) return;
-    if (viewState !== 'cover') return;
-
-    (async () => {
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('accepted_terms_version')
-          .eq('id', currentUser.id)
-          .single();
-        if (error) {
-          // Unknown terms state: don't auto-open the modal; the click-time
-          // gate on "Open letter" still applies (staleTermsResolved stays false).
-          logDbError('letter-reading stale-terms check', error);
-          return;
-        }
-        const current = data?.accepted_terms_version;
-        if (!current || !(ACCEPTED_TERMS_VERSIONS as readonly string[]).includes(current)) {
-          setShowStaleTerms(true);
-        } else {
-          setStaleTermsResolved(true);
-        }
-      } catch (err) {
-        // supabase-js resolves query failures as { error }, so a throw here is
-        // not expected; log it and leave the click-time gate in charge.
-        console.error('[letter-reading] Stale terms check threw:', err);
-      }
-    })();
-  }, [currentUser, letter, viewState, staleTermsResolved]);
+  const { showStaleTerms, setShowStaleTerms, staleTermsResolved, handleStaleTermsAccept } =
+    useLetterStaleTerms(currentUser, letter, viewState);
 
   // Auto-skip cover when the user has in-progress reading state in sessionStorage
   useEffect(() => {
@@ -750,18 +718,6 @@ export function LetterReadingPage() {
       setViewState('reading');
     }
   }, [pageState, viewState, letter, snapshots.length]);
-
-  const handleStaleTermsAccept = useCallback(async () => {
-    if (!currentUser) return;
-    try {
-      await recordTermsAcceptance(currentUser.id);
-      setShowStaleTerms(false);
-      setStaleTermsResolved(true);
-    } catch (err) {
-      console.error('[letter-reading] Stale terms accept failed:', err);
-      toast.error('Could not save your acceptance. Please try again.');
-    }
-  }, [currentUser]);
 
   // ---- Error states ----
 

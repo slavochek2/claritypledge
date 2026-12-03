@@ -3,6 +3,7 @@
  * TDD tests for P37.2a Recording Consent Mechanism API functions
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { CURRENT_TERMS_VERSION } from '@/lib/constants';
 
 // Mock supabase before importing the module that uses it
 vi.mock('@/lib/supabase', () => ({
@@ -173,7 +174,7 @@ describe('Consent API Functions', () => {
         if (table === 'profiles') {
           return { update: mockUpdate } as any;
         }
-        return {} as any;
+        return { insert: vi.fn().mockResolvedValue({ error: null }) } as any;
       });
 
       mockFetch.mockRejectedValue(new Error('Network error'));
@@ -185,30 +186,57 @@ describe('Consent API Functions', () => {
       );
     });
 
-    it('should NOT throw when audit insert fails (non-critical)', async () => {
-      const mockUpdate = vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-      });
-      const mockInsert = vi.fn().mockResolvedValue({
-        error: { message: 'Audit insert failed' }
-      });
-
-      vi.mocked(supabase.from).mockImplementation((table: string) => {
-        if (table === 'profiles') {
-          return { update: mockUpdate } as any;
-        }
-        if (table === 'terms_acceptances') {
-          return { insert: mockInsert } as any;
-        }
-        return {} as any;
-      });
-
+    // P1768: this test used to say a failed record is fine. A saved version without a record is
+    // the defect, so the record now comes first and its failure stops the save.
+    it('saves no version when the record cannot be saved', async () => {
+      const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+      const mockInsert = vi.fn().mockResolvedValue({ error: { message: 'Audit insert failed' } });
+      vi.mocked(supabase.from).mockImplementation((table: string) =>
+        (table === 'profiles' ? { update: mockUpdate } : { insert: mockInsert }) as any);
       mockFetch.mockRejectedValue(new Error('Network error'));
 
       const { recordTermsAcceptance } = await import('@/app/data/api');
+      await expect(recordTermsAcceptance('a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d')).rejects.toThrow('Failed to record terms acceptance');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
 
-      // Should not throw even if audit fails
-      await expect(recordTermsAcceptance('a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d')).resolves.not.toThrow();
+    it('a record that already exists is not an error: the version is saved', async () => {
+      const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+      const mockInsert = vi.fn().mockResolvedValue({ error: { code: '23505', message: 'duplicate key' } });
+      vi.mocked(supabase.from).mockImplementation((table: string) =>
+        (table === 'profiles' ? { update: mockUpdate } : { insert: mockInsert }) as any);
+      mockFetch.mockRejectedValue(new Error('Network error'));
+
+      const { recordTermsAcceptance } = await import('@/app/data/api');
+      await recordTermsAcceptance('a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d');
+      expect(mockUpdate).toHaveBeenCalledWith({ accepted_terms_version: CURRENT_TERMS_VERSION });
+    });
+  });
+
+  // P1768: the function writes the record; the profile's version must follow it, or ask again.
+  describe('consumePendingTermsAcceptance', () => {
+    const run = async (rpcResult: unknown, accounts: string[] = ['u1', 'u1']) => {
+      const eq = vi.fn().mockResolvedValue({ error: null });
+      const update = vi.fn().mockReturnValue({ eq });
+      vi.mocked(supabase.from).mockImplementation(() => ({ update }) as any);
+      (supabase as any).rpc = vi.fn().mockResolvedValue(rpcResult);
+      (supabase as any).auth = { ...(supabase as any).auth, getSession: vi.fn().mockImplementation(async () => ({ data: { session: accounts.length ? { user: { id: accounts.shift() } } : null } })) };
+      const { consumePendingTermsAcceptance } = await import('@/app/data/api');
+      await consumePendingTermsAcceptance('n'.repeat(48));
+      return { update, eq };
+    };
+    it('saves the recorded version on the profile', async () => {
+      const { update, eq } = await run({ data: CURRENT_TERMS_VERSION, error: null });
+      expect(update).toHaveBeenCalledWith({ accepted_terms_version: CURRENT_TERMS_VERSION });
+      expect(eq).toHaveBeenCalledWith('id', 'u1');
+    });
+    it.each([['another account signed in meanwhile', ['u1', 'u2']], ['they signed out meanwhile', ['u1']], ['nobody was signed in', []]])('saves no version when %s', async (_name, accounts) => {
+      const { update } = await run({ data: CURRENT_TERMS_VERSION, error: null }, accounts);
+      expect(update).not.toHaveBeenCalled();
+    });
+    it.each([[{ data: null, error: null }], [{ data: null, error: { message: 'x' } }], [{ data: 'v1.9', error: null }]])('saves nothing when nothing was recorded for the current terms', async (r) => {
+      const { update } = await run(r);
+      expect(update).not.toHaveBeenCalled();
     });
   });
 

@@ -17,6 +17,9 @@ import { earCountOf } from './ear-count';
 import { letterUsesPredictions } from '@/app/utils/letter-prediction-policy';
 import type { LetterMode } from '@/app/types';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
+import { hashIP, isValidUUID } from './consent-helpers';
+import { getRandomColor, signupMetadata } from './signup-metadata';
+export { consumePendingTermsAcceptance, recordTermsAcceptance } from './terms-records';
 import { CURRENT_PLEDGE_VERSION } from '@/app/content/pledge-text';
 import * as Sentry from '@sentry/react';
 import { logDbError } from './db-error-logger';
@@ -458,7 +461,7 @@ export async function signInWithEmail(
     options: {
       emailRedirectTo: redirectUrl,
       // Pass user metadata for signup flow (name for profile creation)
-      data: options?.name ? { name: options.name, avatar_color: getRandomColor() } : undefined,
+      data: signupMetadata(options?.name),
       ...(options?.shouldCreateUser === false ? { shouldCreateUser: false } : {}),
     },
   });
@@ -648,16 +651,6 @@ export function mapProfileFromDb(dbProfile: DbProfile, reciprocations: number = 
     bannerGenerationAttempted: dbProfile.banner_generation_attempted ?? false, // P504
     isTestAccount: dbProfile.is_test_account ?? false, // P1133: Mixpanel is_internal tagging
   };
-}
-
-/**
- * A private helper function to select a random color from a predefined palette.
- * This is used to assign a default avatar color to new users.
- * @returns {string} A hex color code.
- */
-function getRandomColor() {
-  const colors = ["#0044CC", "#002B5C", "#FFD700", "#FF6B6B", "#4ECDC4"];
-  return colors[Math.floor(Math.random() * colors.length)];
 }
 
 /**
@@ -3810,14 +3803,6 @@ export async function uploadSessionRecording(
 // P37.2a: Consent Mechanism API Functions
 // ============================================================================
 
-/** UUID v4 regex for input validation */
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/** Validates that a string is a valid UUID v4 */
-function isValidUUID(value: string): boolean {
-  return UUID_REGEX.test(value);
-}
-
 /**
  * Check if user needs to accept updated terms.
  * @param userId - The user's UUID
@@ -3837,64 +3822,6 @@ export async function needsTermsAcceptance(userId: string): Promise<boolean> {
   if (error || !data) return true;
 
   return data.accepted_terms_version !== CURRENT_TERMS_VERSION;
-}
-
-/**
- * P1487: record, once, a terms acceptance the user made before they had a session (a new letter
- * reader or agreement partner who accepted, then proved their address through the emailed
- * sign-in link). `termsNonce` is the value that link carried; the version recorded comes from
- * intent the server stored when it minted that link — the client chooses nothing. Without the
- * nonce of that very link nothing is recorded. Non-fatal: a failure is logged, never thrown.
- */
-export async function consumePendingTermsAcceptance(termsNonce: string): Promise<void> {
-  const { error } = await supabase.rpc('consume_pending_terms_acceptance', { p_nonce: termsNonce });
-  if (error) console.error('Failed to record pending terms acceptance:', error.message);
-}
-
-/**
- * Record terms acceptance for a user.
- * Updates profile and creates audit trail entry.
- * @param userId - The user's UUID
- * @param mode - 'explicit' (clicked Agree and continue on the blocking popup) or 'notice'
- *   (clicked Continue on the non-blocking banner; continued use is acceptance)
- */
-export async function recordTermsAcceptance(
-  userId: string,
-  mode: 'explicit' | 'notice' = 'explicit'
-): Promise<void> {
-  if (!isValidUUID(userId)) {
-    throw new Error('Invalid userId format');
-  }
-
-  const ipHash = await hashIP();
-
-  // Update profile
-  const { error: profileError } = await supabase
-    .from('profiles')
-    .update({ accepted_terms_version: CURRENT_TERMS_VERSION })
-    .eq('id', userId);
-
-  if (profileError) {
-    console.error('Failed to update profile terms version:', profileError);
-    throw new Error('Failed to record terms acceptance');
-  }
-
-  // Insert audit record
-  const { error: auditError } = await supabase
-    .from('terms_acceptances')
-    .insert({
-      user_id: userId,
-      terms_version: CURRENT_TERMS_VERSION,
-      ip_hash: ipHash,
-      user_agent: navigator.userAgent,
-      acceptance_mode: mode,
-    });
-
-  if (auditError) {
-    console.error('Failed to insert terms acceptance audit:', auditError);
-    // Don't throw - profile was updated, audit is secondary
-  }
-
 }
 
 /**
@@ -3960,35 +3887,6 @@ export async function verifySessionConsent(
   }
 
   return true;
-}
-
-/**
- * Hash IP address for audit trail (with timeout).
- * Falls back gracefully if IP lookup fails or times out.
- * @returns Hashed IP or fallback identifier
- */
-async function hashIP(): Promise<string> {
-  try {
-    // 3 second timeout to prevent blocking join flow
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-    const response = await fetch('https://api.ipify.org?format=json', {
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const { ip } = await response.json();
-
-    const encoder = new TextEncoder();
-    const data = encoder.encode(ip);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  } catch {
-    // Fallback: use random identifier (still unique per request)
-    return `browser_${crypto.randomUUID()}`;
-  }
 }
 
 // ============================================================================
