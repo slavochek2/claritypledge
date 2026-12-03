@@ -70,7 +70,8 @@ class Repo:
         return s
     def ids(self, snap):
         return self.seen.get(snap, [])
-    def resolve(self, snap, as_, idx=0, how=WHY):
+    def resolve(self, snap, as_, idx=0, how=WHY, edit=True):
+        if as_ == "fixed" and edit: self.git("commit", "-q", "--allow-empty", "-m", "fix")
         return self.run("resolve", "--snapshot", snap, "--id", self.ids(snap)[idx], "--as", as_, "--how", how)
     def snaps(self):
         d = os.path.join(self.top, ".git", ".review-snapshots")
@@ -192,6 +193,7 @@ def forgotten_bugs():
                      *sum([["--reviewer", k + "=" + v] for k, v in rv.items()], []), "--evidence", *ev, "--defects", p)
     r = Repo(); r.round([A]); s = r.snap(A); r.tally(s, codex=False); g = r.lastev; r.write(s, g)
     t = late(r, s, g + [r.ev("codex")], D(A, by="codex")); check("a late HIGH after the receipt is named", "open serious bug" in t.stdout, t.stdout + t.stderr)
+    check("...the file is unreviewed again", r.run("check", A).returncode == 1)
     w = r.write(s, g); check("...writing again is refused", w.returncode == 1 and "open" in w.stderr, w.stderr)
     r.round([A]); s = r.round([A]); w = r.write(s); check("...and the next job too", w.returncode == 1 and "open" in w.stderr, w.stderr)
     r = Repo(); s = r.snap(A); t = r.tally(s, [D(A)], codex=False); g = r.lastev; r.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
@@ -201,12 +203,48 @@ def forgotten_bugs():
     r = Repo(); s1 = r.snap(A); s2 = r.snap(A); ev = [r.ev("gemini"), r.ev("codex")]
     for s in (s1, s2):
         t = r.run("tally", "--snapshot", s, "--kind", "finish", "--prompt-file", r.prompt, *sum([["--reviewer", k + "=" + v] for k, v in rv.items()], []), "--evidence", *ev, "--no-defects")
-    w = r.write(s2, ev); check("one review is never two clean rounds", w.returncode == 1 and "same review" in w.stderr, w.stderr + t.stderr)
+    w = r.write(s2, ev); check("one review is never two clean rounds", w.returncode == 1 and "review once more" in w.stderr, w.stderr + t.stderr)
+    s = r.round([A]); check("...and one more real round finishes it", r.write(s).returncode == 0)
+    r = Repo(); same = lambda: [r.ev(v) for v in ("gemini", "codex")]
+    for _ in range(2):
+        s = r.snap(A); ev = same()
+        for p in ev: t = open(p).readline(); open(p, "w").write(t + "No findings.\n")
+        t = r.run("tally", "--snapshot", s, "--kind", "finish", "--prompt-file", r.prompt, *sum([["--reviewer", k + "=" + v] for k, v in rv.items()], []), "--evidence", *ev, "--no-defects")
+    check("two real reviews with the same words finish", r.write(s, ev).returncode == 0, t.stdout + t.stderr)
+
+    r = Repo(); r.round([A]); s = r.snap(A); t = r.tally(s, codex=False); g = r.lastev; r.write(s, g); c = r.ev("codex")
+    t = late(r, s, g + [c], D(A, by="codex")); r.seen[s] = [l.split()[1] for l in t.stdout.splitlines() if l.startswith("HIGH ")]
+    r.resolve(s, "disproved"); w = r.write(s, g + [c]); check("a late bug that was disproved gives the receipt back", w.returncode == 0 and r.run("check", A).returncode == 0, w.stderr)
 
 def small_faults():
-    for f in ("scripts/x-gate.sh:12", "`scripts/x-gate.sh`", "scripts/x-gate.sh:12-14"):
+    r, q, B = Repo(), Repo(), "src/b.ts"; fa, fb = os.path.join(r.top, A), os.path.join(q.top, B)
+    s = r.snap(fa, fb); r.tally(s, [D(fa), D(fb)]); w = r.run("waive", "--reason", "founder: accept both", "--", fa, fb)
+    for _ in range(2): s = r.snap(fa, fb); r.tally(s)
+    w = r.write(s); check("one waiver over two repos covers both", w.returncode == 0, w.stderr)
+    r = Repo(); s = r.round([A], [D(A)]); x = r.resolve(s, "fixed", edit=False)
+    check("fixed is refused when nothing changed", x.returncode == 1 and "nothing changed" in x.stderr, x.stderr)
+    r.edit(A); x = r.resolve(s, "fixed", edit=False); check("...and accepted after an edit", x.returncode == 0, x.stderr)
+    r, q, B = Repo(), Repo(), "src/b.ts"; s = r.snap(os.path.join(r.top, A), os.path.join(q.top, B)); r.tally(s); q.sess = "s2"
+    q.round([B]); s = q.round([B]); os.chmod(os.path.join(r.top, ".git", ".review-tallies"), 0); w = q.write(s)
+    os.chmod(os.path.join(r.top, ".git", ".review-tallies"), 0o600)
+    check("an unreadable store of the other repo never finishes", w.returncode == 1 and "unreadable" in w.stderr, w.stderr)
+    r = Repo()
+    for _ in range(9): r.round([A], [D(A)])
+    r.round([B], [D(A)]); r.round([B]); r.run("waive", "--reason", "founder: accept it", "--", B); r.round([A], [D(A)])
+    r.snap(A); check("another job's waiver does not lift this job's hold", r.last.returncode == 3, r.last.stderr)
+    r = Repo()
+    for _ in range(9): r.round([A], [D(A)])
+    for _ in range(10): r.round([B], [D(B)])
+    s = r.snap(B, flags=("--after-hold", "founder: keep going, it matters")); r.tally(s, [D(A)]); r.round([A], [D(A)])
+    r.snap(A); check("another job's held answer does not lift this job's hold", r.last.returncode == 3, r.last.stderr)
+    r = Repo(); r.round([A]); r.round([A]); r.round([B], [D(A)]); r.run("waive", "--reason", "founder: accept it", "--", B)
+    r.round([A]); check("...nor hide its bug", verdict(r.t) == "CONTINUE" and "open" in r.t.stdout, r.t.stdout)
+    r = Repo(); r.round([B], [D(A, sev="LOW")]); r.round([A]); s = r.round([A]); check("a LOW named in another job changes nothing", r.write(s).returncode == 0)
+    for f in ("scripts/x-gate.sh:12", "`scripts/x-gate.sh`", "scripts/x-gate.sh:12-14", "`scripts/x-gate.sh`:12", "`scripts/x-gate.sh:12`", "scripts/x-gate.sh#L12", "scripts/x-gate.sh:12,14"):
         r = Repo(); G = "scripts/x-gate.sh"; r.round([G]); r.round([G], [D(f, state="unverified")]); check("Tier 3 path written as " + f, verdict(r.t) == "CONTINUE", r.t.stdout)
-    r = Repo(); r.round([A]); s = r.round([A]); open(os.path.join(r.top, ".git", ".review-receipts"), "ab").write(b'null\n[]\n3\n\xff\xfe\n')
+    r = Repo(); s0 = r.round(["src/b.ts"], [D(A), D("src/shared.ts", summary="other")]); ids = r.ids(s0); r.resolve(s0, "disproved", idx=0); r.round([A]); s = r.round([A])
+    w = r.write(s); check("another job's bug in a third file does not block this one", w.returncode == 0, w.stderr)
+    r = Repo(); r.round([A]); s = r.round([A]); open(os.path.join(r.top, ".git", ".review-receipts"), "ab").write(b'null\n[]\n3\n{"waived":"founder","files":1}\n{"files":[1]}\n\xff\xfe\n')
     w = r.write(s); check("bad receipt lines never block", w.returncode == 0, w.stderr)
     r = Repo(); s = r.snap(A); p = os.path.join(r.out, "f.json"); json.dump([D(A, by="codex")], open(p, "w")); fr = r.ev("codex")
     text = open(fr).read().replace("exit=0", "exit=3"); open(fr, "w").write(text)

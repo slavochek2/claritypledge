@@ -37,9 +37,15 @@ echo "export const c = 1;" > src/locked.ts
 echo "export const d = 1;" > src/gone.ts
 git add -A && git commit -q -m seed
 
-snap="$(python3 scripts/review_receipt.py snapshot -- src/reviewed.ts src/gone.ts)"
 ev="$work/evidence.txt"
-printf 'ASK-MODEL: vendor=gemini requested=x served=x verified=served effort=low exit=0\nno findings\n' > "$ev"
+echo prompt > "$work/prompt.txt"
+for _ in 1 2; do  # P1766: two clean rounds before a receipt
+  snap="$(python3 scripts/review_receipt.py snapshot -- src/reviewed.ts src/gone.ts)"
+  printf 'ASK-MODEL: vendor=gemini requested=x served=x verified=served effort=low exit=0\nno findings\n' > "$ev"
+  python3 scripts/review_receipt.py tally --snapshot "$snap" --kind finish --prompt-file "$work/prompt.txt" \
+    --reviewer gemini=ok --reviewer glm='skipped (test)' --reviewer codex='not triggered' \
+    --reviewer opus='not triggered' --evidence "$ev" --no-defects > /dev/null
+done
 python3 scripts/review_receipt.py write --snapshot "$snap" --evidence "$ev" > /dev/null
 rm src/gone.ts
 chmod 000 src/locked.ts

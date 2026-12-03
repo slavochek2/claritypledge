@@ -192,8 +192,8 @@ def _latest(receipts_file):
                     rec = json.loads(line)
                 except Exception:
                     continue
-                for rel, h in (rec.get("files") or {}).items():
-                    latest[rel] = h
+                if isinstance(rec, dict) and isinstance(rec.get("files"), dict):
+                    latest.update(rec["files"])
     except FileNotFoundError:
         pass
     return latest
@@ -470,21 +470,23 @@ def _round_info(groups, snap_name, chain_session=None):
 
 
 def _hold_message(groups):
-    """Why this job is held for the founder (P1766), else None. Reading more never finishes a job,
-    so an unreadable store lets the snapshot through; `write` is the one that fails closed."""
+    """(why this job is held for the founder, or None; its recorded rounds) (P1766). Reading more never
+    finishes a job, so an unreadable store lets the snapshot through; `write` is the one that fails closed."""
     keys = _code_keys(groups)
     if not keys:
-        return None
+        return None, []
     try:
-        v = _verdict(_job_rounds(groups), keys)
+        rounds = _job_rounds(groups)
+        v = _verdict(rounds, keys)
     except Exception as e:
         _warn(f"review job state unavailable ({type(e).__name__}: {e})")
-        return None
+        return None, []
+    seen = [r["name"] for r in rounds if not r["done"]]
     if v["verdict"] != "HOLD":
-        return None
-    return (f"HOLD: {v['counted']} review rounds and this job is not clean ({v['why']}). Nothing was written. "
+        return None, seen
+    return ((f"HOLD: {v['counted']} review rounds and this job is not clean ({v['why']}). Nothing was written. "
             "Ask the founder one product question: cut that part or delay? Then "
-            "snapshot --after-hold \"<the founder's answer>\" -- FILE... (P1766)")
+            "snapshot --after-hold \"<the founder's answer>\" -- FILE... (P1766)"), seen)
 
 
 def cmd_snapshot(argv):
@@ -546,7 +548,9 @@ def cmd_snapshot(argv):
         body["rule"] = RULE
         body["tns"] = time.time_ns()  # orders a job's rounds; `ts` only has whole seconds
     with _snapshot_locks(groups, chain_session):
-        hold = _hold_message(groups)
+        hold, seen = _hold_message(groups)
+        if seen:
+            body["seen"] = seen  # rounds recorded before this one began: one review is never two rounds
         if hold and held_answer is None:
             _warn(hold)
             return 3
@@ -574,7 +578,7 @@ def cmd_snapshot(argv):
                 except OSError:
                     pass
             raise
-        if chain_session:
+        if chain_session or len(groups) > 1:
             # Indexed under every repo the snapshot covers, so a later write/count in any of them sees it.
             # If indexing fails after the snapshot was published, remove the orphaned JSON so the caller
             # never leaves an unreturned snapshot behind.
@@ -582,7 +586,7 @@ def cmd_snapshot(argv):
                 for rf in groups:
                     idx_dir = os.path.join(os.path.dirname(rf), SNAPSHOT_DIR, SESSIONS_SUBDIR)
                     os.makedirs(idx_dir, exist_ok=True)
-                    _append_line(os.path.join(idx_dir, _safe_id(chain_session) + ".txt"), path)
+                    _append_line(os.path.join(idx_dir, _safe_id(chain_session or "none") + ".txt"), path)
             except Exception:
                 try:
                     os.unlink(path)
@@ -608,7 +612,8 @@ def _code_keys(groups):
 
 def _defect_rel(file_, tops):
     """A defect's file as a repo-relative path, so `./a/../b.sh` and an absolute path mean the file."""
-    rel = posixpath.normpath(_norm_rel(re.sub(r"(:\d+([-:]\d+)?)+$", "", file_.strip().strip("`"))))
+    file_ = re.sub(r"(#L|:)\d+[-:,#L\d]*$", "", file_.replace("`", "").strip())
+    rel = posixpath.normpath(_norm_rel(file_))
     for top in sorted(tops, key=len, reverse=True):
         if rel.startswith(top + "/"):
             return rel[len(top) + 1:]
@@ -664,6 +669,24 @@ def _receipted(receipts_file):
     return out - {None}
 
 
+def _waivers(receipts_file):
+    """Founder waivers: (nanoseconds or None, ts, files). A line that cannot be read waives nothing."""
+    out = []
+    try:
+        with open(receipts_file, errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    if r.get("waived"):
+                        at = r.get("tns")
+                        out.append((at if isinstance(at, int) else None, str(r.get("ts") or ""), set(dict(r["files"]))))
+                except Exception:
+                    continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
 def _job_rounds(groups):
     """The reviewed /finish rounds of the job these files belong to, oldest first (P1766): tallies of
     rule-marked snapshots from the last 30 days that share a non-prose file. Any session, any branch;
@@ -671,25 +694,14 @@ def _job_rounds(groups):
     no longer counts as a round, but a bug in it stays open until it is resolved or waived."""
     keys = _code_keys(groups)
     cutoff = _now_epoch() - JOB_WINDOW_DAYS * 86400
-    rounds, done_tns, held_tns = [], 0, 0
+    rounds, done_tns, held_tns, stores, waivers_of = [], 0, 0, {}, {}
     for rf in groups:
         common = os.path.dirname(rf)
         store = os.path.join(common, SNAPSHOT_DIR)
         if not os.path.isdir(store):
             continue
-        tallies, resolved = _tallies(common), _resolutions(common)
-        receipted, waivers = _receipted(rf), []
-        try:
-            with open(rf, errors="replace") as f:
-                for line in f:
-                    try:
-                        r = json.loads(line)
-                    except Exception:
-                        continue
-                    if isinstance(r, dict) and r.get("waived"):
-                        waivers.append((r.get("tns"), r.get("ts") or "", set(r.get("files") or {})))
-        except FileNotFoundError:
-            pass
+        stores[common] = (_tallies(common), _resolutions(common))
+        receipted = _receipted(rf)
         paths = {n: os.path.join(store, n) for n in os.listdir(store) if n.endswith(".json")}
         for p in _indexed_elsewhere(common):  # a snapshot of several repos lives in the first one's store
             paths.setdefault(os.path.basename(p), p)
@@ -701,22 +713,27 @@ def _job_rounds(groups):
                 if body.get("rule") != RULE or calendar.timegm(time.strptime(body["ts"], "%Y-%m-%dT%H:%M:%SZ")) < cutoff:
                     continue
                 mine, tops = _code_keys(body.get("groups")), _snap_tops(body)
-                owner = _snapshot_common(p)
-                rec = (tallies if owner == common else _tallies(owner)).get(name)
-                found = {t + "::" + _defect_rel(d["file"], tops) for d in (rec or {}).get("defects") or [] for t in tops}
-                if not (mine | found) & keys:  # a bug named in one of these files counts wherever it was raised
-                    continue
-                done_resolved = resolved if owner == common else _resolutions(owner)
-                tns = int(body["tns"])
+                tns, owner = int(body["tns"]), _snapshot_common(p)
             except Exception:
                 continue  # unreadable: no round, so never a clean one
+            if owner not in stores:  # outside the try: an unreadable store of another repo stops the caller
+                stores[owner] = (_tallies(owner), _resolutions(owner))
+            rec, done_resolved = stores[owner][0].get(name), stores[owner][1]
+            found = {t + "::" + _defect_rel(d["file"], tops)
+                     for d in (rec or {}).get("defects") or [] if _counts(d, body) for t in tops}
+            if not (mine | found) & keys:  # a bug named in one of these files counts wherever it was raised
+                continue
+            shares = bool(mine & keys)
             # A founder waiver covers the files it names: all of them ends the job, some accept only theirs.
-            accepted = set().union(*[f for at, ts, f in waivers if (at > tns if at else ts >= body["ts"])])
-            if name in receipted or mine <= accepted:
+            accepted = set()
+            for g in body["groups"]:  # every repo the round covers
+                waivers = waivers_of.setdefault(g, _waivers(g) if g not in waivers_of else None)
+                accepted.update(*[f for at, ts, f in waivers if (at > tns if at else ts >= body["ts"])])
+            if shares and (name in receipted or mine <= accepted):
                 done_tns = max(done_tns, tns)
             if not rec or rec.get("status") != "reviewed" or rec.get("kind") != "finish":
                 continue
-            if body.get("held_answer"):
+            if shares and body.get("held_answer"):
                 held_tns = max(held_tns, tns)
             highs = []
             for d in rec.get("defects") or []:
@@ -732,11 +749,11 @@ def _job_rounds(groups):
                                   or ("waived" if any(t + "::" + rel in accepted for t in tops) else None)})
             live = [h for h in highs if h["as"] != "disproved"]
             ran = any((rec.get("reviewers") or {}).get(v) == "ok" for v in FLOOR_VENDORS)
-            rounds.append({"name": name, "tns": tns, "keys": mine, "groups": body["groups"], "shares": bool(mine & keys), "highs": highs, "live": live,
+            rounds.append({"name": name, "tns": tns, "keys": mine, "groups": body["groups"], "shares": shares, "highs": highs, "live": live,
                            "open": [h for h in live if h["as"] is None],
                            "clean": ran and not live, "incomplete": not ran and not live,
                            "codex": (rec.get("reviewers") or {}).get("codex") == "ok",
-                           "evidence": {a.get("hash") for a in rec.get("attempts") or [] if a.get("hash") and a.get("ok")}})
+                           "seen": set(body.get("seen") or [])})
     rounds = sorted({r["name"]: r for r in rounds}.values(), key=lambda r: r["tns"])
     for r in rounds:
         r["done"] = r["tns"] <= done_tns or not r["shares"]
@@ -767,8 +784,8 @@ def _verdict(rounds, keys):
         out["why"] = "open serious bug " + ", ".join(f"{h['id']} ({h['rel']})" for h in opened)
     elif len(counted) < 2 or not (counted[-1]["clean"] and counted[-2]["clean"]):
         out["why"] = "needs two clean rounds in a row"
-    elif counted[-1]["evidence"] & counted[-2]["evidence"]:
-        out["why"] = "the last two rounds are the same review; run the reviewers again"
+    elif counted[-2]["name"] not in counted[-1]["seen"]:
+        out["why"] = "the last round started before the one before it was recorded; review once more"
     elif missing:
         out["why"] = "needs two clean rounds in a row on every file; the earlier one did not hold " + ", ".join(missing)
     elif live[-1]["incomplete"]:
@@ -783,6 +800,16 @@ def _verdict(rounds, keys):
     return out
 
 
+def _reopen(body, v):
+    """A serious bug recorded after the receipt: take the receipt back for the files it names."""
+    rels = {h["rel"] for h in v["open"]}
+    for rf, m in body["groups"].items():
+        hit = {k: "reopened" for k, (p, h) in m.items() if k.split("::", 1)[-1] in rels and _latest(rf).get(k) == h}
+        if hit:
+            _append(rf, {"ts": _now(), "files": hit, "reopened": ", ".join(h["id"] for h in v["open"])})
+            print("REOPENED: no longer reviewed: " + ", ".join(sorted(k.split("::", 1)[-1] for k in hit)))
+
+
 def _print_job(body):
     """After a tally or resolve: open bugs, the same-file notice and the verdict. The verdict is for the
     job's newest round, so resolving an old bug never says FINISH for files a later round added."""
@@ -795,6 +822,7 @@ def _print_job(body):
         if newest and newest["tns"] > body["tns"]:
             rounds, keys = _job_rounds(newest["groups"]), newest["keys"]
         v = _verdict(rounds, keys)
+        _reopen(body, v)
     except Exception as e:
         _warn(f"review job state unavailable ({type(e).__name__}: {e})")
         return
@@ -804,6 +832,16 @@ def _print_job(body):
               "for this part, does something else already cover it, would a person hit it?")
     print("VERDICT: " + v["verdict"] + (f" ({v['why']})" if v["why"] else "")
           + f" [{v['counted']} of {ROUND_LIMIT} rounds]")
+
+
+def _changed_since(body):
+    """Did any reviewed file, or the commit they were read at, change since this snapshot?"""
+    for m in (body.get("groups") or {}).values():
+        for path, h in m.values():
+            if fingerprint(path) != h:
+                return True
+    tops = sorted(_snap_tops(body))
+    return bool(tops) and any(_git(t, "rev-parse", "HEAD") != body.get("head") for t in tops)
 
 
 def cmd_resolve(argv):
@@ -835,6 +873,10 @@ def cmd_resolve(argv):
     if opts["--id"] not in ids:
         print(f"review_receipt: REFUSED (resolve) — {opts['--id']} is not a counted serious bug of {base} "
               f"(its ids: {', '.join(sorted(ids)) or 'none'})", file=sys.stderr)
+        return 1
+    if opts["--as"] == "fixed" and not _changed_since(body):
+        print("review_receipt: REFUSED (resolve) — nothing changed since that review, so nothing is fixed "
+              "(commit the fix if it is in another file; if the claim was wrong, --as disproved)", file=sys.stderr)
         return 1
     _append_line(os.path.join(common, RESOLUTIONS_NAME), json.dumps(
         {"ts": _now(), "session": _session(), "snapshot": base, "id": opts["--id"], "as": opts["--as"],
@@ -1413,10 +1455,11 @@ def cmd_write(argv):
         elif any(r["tns"] > body["tns"] and r["shares"] for r in rounds):
             why = "this job has a newer round; pass that one"
         elif all(os.path.basename(snap) in _receipted(rf) for rf in body["groups"]):
-            if not v["open"]:
+            if not v["open"] and not unreviewed([p for m in body["groups"].values() for p, _h in m.values()]):
                 print("review_receipt: already recorded; nothing to add")
                 return 0
-            why = "recorded before this was found: " + v["why"]
+            # else a late bug took the receipt back (_reopen); once it is disproved, record it again
+            why = "recorded before this was found: " + v["why"] if v["open"] else None
         elif not any(r["name"] == os.path.basename(snap) and not r["done"] for r in rounds):
             why = "the founder waived this round, or it is too old; take a new snapshot"
         else:

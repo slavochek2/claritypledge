@@ -154,7 +154,7 @@ def stop_rule_section(win, common, start, end):
                         yield r
         except OSError:
             return
-    done = [r for r in lines(".review-receipts") if r.get("rule") and inside(r.get("ts"))]
+    done = list({r.get("snapshot"): r for r in lines(".review-receipts") if r.get("rule") and inside(r.get("ts"))}.values())
     held, store = [], os.path.join(common, ".review-snapshots")
     for n in sorted(os.listdir(store)) if os.path.isdir(store) else []:
         try:

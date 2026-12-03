@@ -208,7 +208,7 @@ low. Under-reviewing costs the founder's attention later, and that costs more th
 for Opus, an `Agent` (or `claude -p --model opus` in non-Claude harnesses).
 
 **0. Plan, capture tree state, and snapshot first.**
-1. Capture `REVIEWED_SHA` and `REVIEWED_CLEAN` **independently** (never gated on `snapshot &&`, so they remain available for a founder waiver):
+1. Before **every** snapshot, capture `REVIEWED_SHA` and `REVIEWED_CLEAN` **independently** (never gated on `snapshot &&`, so they remain available for a founder waiver):
    ```bash
    echo "REVIEWED_SHA=$(git rev-parse HEAD) REVIEWED_CLEAN=$(scripts/finish-skip-check.sh --tree-state)"
    ```
@@ -241,7 +241,7 @@ information only.
   unverified on a Tier 3 file. A HIGH in a document (a `.md` outside dot-directories, except `CLAUDE.md`, `AGENTS.md`,
   `GEMINI.md`, `SKILL.md`) that was in the snapshot never counts.
 - **Close a serious bug** with `python3 scripts/review_receipt.py resolve --snapshot <its round> --id <id from tally>
-  --as fixed|disproved --how "<20+ characters>"`. `fixed` after the fix is made; `disproved` when the claim was wrong,
+  --as fixed|disproved --how "<20+ characters>"`. `fixed` after the fix is made (refused while nothing changed); `disproved` when the claim was wrong,
   which also makes that round clean. An open one blocks `write`.
 - **The same file had a serious bug three rounds in a row** (`NOTICE:`): **remove before redesign.** Did the founder ask
   for this part? Does something else already protect against it? Would a person hit it in normal use? If it is an
@@ -446,8 +446,8 @@ GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 # Copied from what the Step 4b snapshot printed: shell variables do not survive between tool
 # calls, and HEAD or the tree may have moved since the review (P1505, P1662).
-SHA="<REVIEWED_SHA printed at the Step 4b snapshot>"
-CLEAN="<true|false printed at the Step 4b snapshot>"
+SHA="<REVIEWED_SHA printed at the last Step 4b snapshot>"
+CLEAN="<true|false printed at the last Step 4b snapshot>"
 PN="p{N}"   # the spec reviewed; "-" only when there genuinely is none
 python3 scripts/review_receipt.py write --snapshot <path from Step 4b.0> --evidence <each ask-model output file from this round> &&
   echo "{\"type\":\"code\",\"pn\":\"$PN\",\"branch\":\"$BRANCH\",\"sha\":\"$SHA\",\"clean\":$CLEAN,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"issues_found\":2,\"issues_fixed\":2}" >> "$GIT_COMMON_DIR/.finish-reviewed"

@@ -109,6 +109,26 @@ Limits: one week; severity and `verified` are self-declared; a later finding may
 **Non-Goals**
 - Do NOT change first-round rosters, tiers, the GLM gate, the Stop hook, ship gate 2.7, or the spec-review flow beyond removing its round-5 ask.
 
+## Cost Budget
+
+Metered: Gemini `gemini-4-carbon`, $4.00 input and $20.00 output per 1M tokens from 2026-12-01 (registry row "Gemini API"). Codex, Opus and GLM use their existing lanes and are called in no new place except the Codex freshness round (subscription, no price per call). No users, egress, log lines or database calls: scripts run locally. Size of one review: 50,000 input and 3,000 output tokens, near the 90th percentile of 251 recorded prompts (176,086 bytes / 4 = 44,000 tokens; median 54,292 bytes / 4 = 13,600). Hidden thinking tokens are not reported and not counted.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 0 | 0 (no timer; a round runs only when an agent asks for one) | 0 (the suites call no vendor) |
+| Egress, log lines | 0 | 0 | 0 |
+| Gemini tokens x price | 0 | one round: 0.05 x $4.00 + 0.003 x $20.00 = $0.26 | 0 |
+
+Per job: shortest 2 rounds x $0.26 = $0.52; longest before the founder is asked 10 x $0.26 = $2.60, then $2.60 per held answer. One re-run per failed review doubles a round at most: 2 x $0.26 = $0.52.
+
+1. **Fits today?** Yes. The replayed week falls from 210 rounds x $0.26 = $54.60 to about 146 x $0.26 = $37.96, so it reduces net traffic. Monthly = rounds per month x $0.26, inside the spend already accepted.
+2. **Fits at 10x?** Ten times the jobs cost ten times as much under either rule; this one stays below the old one.
+3. No upgrade needed.
+
+## Known limits (code review, 2026-12-03)
+
+Accepted, with the reason in the tally: a renamed file or another worktree starts a new job; a reused worktree slot or a second session sharing a file can lend or add a round; an open bug is read for 30 days; a file left out of a later round gets no receipt; the same path in two repos of one snapshot shares a bug (it blocks, it never ships); file name case on macOS; an untallied round of another session.
+
 ## Rollback Strategy
 
 Revert the commits. New fields are optional; older scripts ignore them.
