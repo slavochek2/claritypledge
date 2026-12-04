@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 380
 workstream: events
 created_date: '2026-12-03'
 tags: [calls, listening-game, chat]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, dev.2, ship]
 drafted_by: opus
 exec_model: opus
@@ -18,6 +17,7 @@ related:
   - p1772
 spec_review_hash: 9fcbcb9ab5d75f06115db1cf15c1f6c265284d57eeb39deac40cfef20a867ff2
 spec_review_vendors: [gemini]
+completed_at: 2026-12-04
 ---
 
 # P1776: The Listening Game works in one-on-one and group calls
