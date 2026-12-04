@@ -4,9 +4,11 @@
  * container-fit tile dimension calculator extracted from CallStage.tsx.
  */
 import type { CallTile } from '@/lib/calls/use-call';
+import { getRoleCardSide, type RoleCardId, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { getParticipantCardSide, isRoundCheckRevealed } from '@/app/data/call-listening-game';
 import type { CallTileListeningProps } from './call-tile';
+import { optedInOthers, soleOptedInOther } from '@/app/hooks/listening-partners';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 function resolveTileCardSide(
@@ -49,6 +51,8 @@ function buildSlideDownAction(
     active && isSelf && (active.speakerId === userId || (active.listenerId === userId && (openRevealed || listening.isHost))),
   );
   if (canActiveSlideDown && active) {
+    // P1767: while your own screen shows the 10/10 view, the strap ends at once, as End round does there.
+    if (listening.successShownFor === active.id) return { canSlideDown: true, onSlideDown: () => void listening.endRound(active.id) };
     // UAT 3: ending asks first; the round's panel opens on the confirmation.
     return { canSlideDown: true, onSlideDown: () => listening.askEndRound(active.id) };
   }
@@ -84,19 +88,17 @@ function buildRingAction(
   return { busy: listening.busyAction === 'ring', onRing: () => void listening.ring() };
 }
 
-function othersOptedInHere(listening: ListeningGameState, selfId: string, participantIds: readonly string[]): boolean {
-  return participantIds.some((id) => id !== selfId && listening.optedInIds.has(id));
-}
-
-/** Pull your own card up: start a draft, or say no one else here has opted in. */
+/** Pull your own card up: start a draft (with the only possible listener already picked), or say no one else here has opted in. */
 function buildStartAction(listening: ListeningGameState, identity: string, extras: StageListeningExtras | undefined) {
   const participantIds = extras?.participantIds ?? [];
   return () => {
-    if (participantIds.length > 0 && !othersOptedInHere(listening, identity, participantIds)) {
+    if (participantIds.length > 0 && optedInOthers(listening.optedInIds, identity, participantIds).length === 0) {
       extras?.showNotice?.(identity, LISTENING_GAME_UI.nobodyElseOptedIn);
       return;
     }
-    listening.openDraft();
+    const sole = soleOptedInOther(listening.optedInIds, identity, participantIds);
+    if (sole) listening.openDraft({ partnerId: sole });
+    else listening.openDraft();
   };
 }
 
@@ -107,11 +109,25 @@ function principleBesideCard(listening: ListeningGameState, userId: string | nul
   return !(open && open.status === 'pending' && open.partnerId === userId);
 }
 
-function buildPartnerSelection(listening: ListeningGameState, identity: string, canSelectAsPartner: boolean) {
+/** Tiles to choose from while drafting. The only possible listener, already picked, is no choice (P1767). */
+function canPickTile(listening: ListeningGameState, identity: string, userId: string | null | undefined, participantIds: readonly string[]): boolean {
+  if (listening.openRound || !listening.drafting || identity === userId || !listening.optedInIds.has(identity)) return false;
+  const pickedSole = listening.draftPartnerId === identity && soleOptedInOther(listening.optedInIds, userId, participantIds) === identity;
+  return !pickedSole;
+}
+
+/** The picked person still counts only while here and opted in: the draft keeps a pick that left, and asks again. */
+function pickStillHere(listening: ListeningGameState, userId: string | null | undefined, participantIds: readonly string[]): boolean {
+  const pick = listening.draftPartnerId;
+  return pick !== null && optedInOthers(listening.optedInIds, userId, participantIds).includes(pick);
+}
+
+function buildPartnerSelection(listening: ListeningGameState, identity: string, canSelectAsPartner: boolean, partnerPicked: boolean) {
   return {
     canSelectAsPartner,
     isSelectedPartner: canSelectAsPartner && listening.draftPartnerId === identity,
-    onSelectPartner: canSelectAsPartner ? () => listening.selectDraftPartner(identity) : undefined,
+    partnerPicked,
+    onSelectPartner: canSelectAsPartner ? () => listening.selectDraftPartner(listening.draftPartnerId === identity ? null : identity) : undefined,
   };
 }
 
@@ -140,7 +156,7 @@ export function buildTileListeningProps(
   const hasCard = listening.optedInIds.has(tile.identity);
   const isSelf = Boolean(userId && tile.identity === userId);
   const canSlideUp = Boolean(!listening.openRound && !listening.drafting && isSelf && hasCard);
-  const canSelectAsPartner = Boolean(!listening.openRound && listening.drafting && !isSelf && hasCard);
+  const canSelectAsPartner = canPickTile(listening, tile.identity, userId, extras?.participantIds ?? []);
   return {
     hasCard,
     cardSide: resolveTileCardSide(listening, tile.identity, isSelf, hasCard),
@@ -148,12 +164,13 @@ export function buildTileListeningProps(
     canSlideUp,
     onSlideUp: canSlideUp ? buildStartAction(listening, tile.identity, extras) : undefined,
     ...buildSlideDownAction(listening, userId, isSelf),
-    ...buildPartnerSelection(listening, tile.identity, canSelectAsPartner),
+    ...buildPartnerSelection(listening, tile.identity, canSelectAsPartner, pickStillHere(listening, userId, extras?.participantIds ?? [])),
     incomingRequest: buildIncomingRequest(listening, userId, isSelf, authorNames),
     isRinging: Boolean(listening.activeRound && listening.ringingUserId === tile.identity),
     ringAction: buildRingAction(listening, tile.identity, isSelf, extras?.participantIds.length ?? 0),
     ...buildRoomTileExtras(tile.identity, isSelf, !hasCard || principleBesideCard(listening, userId), extras),
     roundOpen: Boolean(listening.openRound),
+    hideIdleCard: Boolean(listening.activeRound),
     compactPinned,
   };
 }
@@ -212,4 +229,15 @@ export function computeGroupStageLayout(opts: {
     pinnedDim: hasPinned ? fitTileSize(innerW, pinnedBandH, pinnedCols, pinnedRows, gap) : null,
     gridDim: hasGrid ? fitTileSize(innerW, gridBandH, maxCols, numRows, gap) : null,
   };
+}
+
+/**
+ * P1767 (founder, after the third live test): in a call the screen already asks the Speaker's question, so the
+ * Listener's card gives the Speaker the next step instead. The printed card and the game page keep the question.
+ */
+const CALL_LISTENER_JOB = ["Explain what's missing.", 'Ask questions to test understanding.'];
+
+export function callRoleCardSide(id: RoleCardId): RoleCardSide {
+  const side = getRoleCardSide(id);
+  return id === 'listener' ? { ...side, job: CALL_LISTENER_JOB } as unknown as RoleCardSide : side;
 }

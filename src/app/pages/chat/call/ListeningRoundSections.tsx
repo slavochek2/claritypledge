@@ -1,38 +1,45 @@
 /**
  * @file ListeningRoundSections.tsx
  * @description P1725 (UAT round 2): the listening-round panel body, built like /live's free mode:
- * - one "journey to understanding" card at the top: the starting numbers in black dots, a live
- *   row in blue dots that moves as either slider moves (FreeModeView's own look);
+ * - one "journey to understanding" card at the top: a line per person, black dots where they started and
+ *   blue ones as either slider moves, then the shared understanding under it (founder, P1767);
  * - only your own slider at the bottom; at 10 & 10 it gives way to the success view with
- *   End round and an Adjust link;
+ *   an Adjust link (P1767: End round is in the panel's header, in every state);
  * - while waiting, the Speaker's Cancel sits right under the waiting line; the Listener's
  *   request reads "pull your card up" with a small Not now.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
 import { SliderTrack } from '@/app/components/partners/slider-track';
 import { FreeModeSuccess } from '@/app/components/partners/free-mode-success';
 import { getFirstName } from '@/app/components/partners/shared';
+import { cn } from '@/lib/utils';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
-import { LISTENING_GAME_UI } from './call-listening-copy';
+import { LISTENING_GAME_UI, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
 
-function DotBar({ value, live }: { value: number; live: boolean }) {
+/** Ten dots: black to where the person started, blue what they gained since, hollow what they lost (founder, P1767). */
+function DotBar({ start, now }: { start: number; now: number }) {
   return (
-    <span className="inline-flex shrink-0 gap-px text-[10px] tracking-tight sm:text-xs" aria-hidden="true">
-      {Array.from({ length: 10 }, (_, i) => (
-        <span key={i} className={i < value ? (live ? 'text-blue-500' : 'text-foreground') : 'text-gray-300'}>●</span>
-      ))}
+    <span className="inline-flex shrink-0 gap-px text-[10px] tracking-tight sm:text-xs" aria-hidden="true" data-testid="journey-dots">
+      {Array.from({ length: 10 }, (_, i) => {
+        if (i < Math.min(start, now)) return <span key={i} className="text-foreground">●</span>;
+        if (i < now) return <span key={i} className="text-blue-500">●</span>;
+        return <span key={i} className={i < start ? 'text-foreground' : 'text-gray-300'}>{i < start ? '○' : '●'}</span>;
+      })}
     </span>
   );
 }
 
-function JourneyRow({ label, value, live, strong }: { label: string; value: number; live: boolean; strong?: boolean }) {
+/** One person on one line: where they started and where they are now. */
+function JourneyRow({ label, start, now, strong }: { label: string; start: number; now: number; strong?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-2 text-sm" data-testid={live ? 'journey-live-row' : 'journey-start-row'}>
-      <span className={strong ? 'min-w-0 flex-1 truncate font-semibold text-foreground' : 'min-w-0 flex-1 truncate text-muted-foreground'}>{label}</span>
-      <DotBar value={value} live={live} />
-      <span className="ml-1 w-6 text-right font-medium tabular-nums">{value}</span>
+    <div className="flex items-center gap-2 text-sm" data-testid="journey-row">
+      <span className={cn('min-w-0 flex-1 truncate', strong ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{label}</span>
+      <DotBar start={start} now={now} />
+      <span className="w-12 shrink-0 whitespace-nowrap text-right tabular-nums text-foreground">
+        {start} <span aria-hidden="true">→</span><span className="sr-only">, now</span> <span className="font-semibold text-blue-700">{now}</span>
+      </span>
     </div>
   );
 }
@@ -42,12 +49,24 @@ type Viewer = 'speaker' | 'listener' | 'watcher';
 function journeyLabels(viewer: Viewer, speakerName: string, listenerName: string) {
   const sp = getFirstName(speakerName);
   const li = getFirstName(listenerName);
-  if (viewer === 'speaker') return { heading: <>{li}&apos;s journey to <span className="font-semibold text-foreground">understand you</span></>, confidence: `${li}'s confidence`, belief: 'Your belief' };
-  if (viewer === 'listener') return { heading: <>Your journey to <span className="font-semibold text-foreground">understand {sp}</span></>, confidence: 'Your confidence', belief: `${sp}'s belief` };
-  return { heading: <>{li}&apos;s journey to <span className="font-semibold text-foreground">understand {sp}</span></>, confidence: `${li}'s confidence`, belief: `${sp}'s belief` };
+  if (viewer === 'speaker') return { heading: <>{li}&apos;s journey to <span className="font-semibold text-foreground">understand you</span></>, confidence: `${li}'s belief`, belief: 'Your belief' };
+  if (viewer === 'listener') return { heading: <>Your journey to <span className="font-semibold text-foreground">understand {sp}</span></>, confidence: 'Your belief', belief: `${sp}'s belief` };
+  return { heading: <>{li}&apos;s journey to <span className="font-semibold text-foreground">understand {sp}</span></>, confidence: `${li}'s belief`, belief: `${sp}'s belief` };
 }
 
-/** /live free mode's journey card: starting check in black, the live row in blue. */
+/** The lower of the two numbers: what the pair is trying to raise (founder, P1767). */
+function SharedUnderstanding({ value }: { value: number }) {
+  return (
+    <p data-testid="listening-shared-understanding" className="max-[340px]:[@media(max-height:700px)]:order-first mt-1.5 flex items-baseline justify-between gap-2 border-t border-border pt-1 sm:mt-2 sm:pt-1.5 max-sm:[@media(max-height:700px)]:mt-0 max-sm:[@media(max-height:700px)]:border-t-0 max-sm:[@media(max-height:700px)]:pt-0">
+      <span className="text-sm font-semibold text-foreground">{LISTENING_GAME_UI.sharedUnderstanding}</span>
+      <span className="text-2xl font-bold tabular-nums leading-7 text-blue-700 max-sm:[@media(max-height:700px)]:text-xl max-sm:[@media(max-height:700px)]:leading-6">
+        {value}<span className="text-base font-medium text-muted-foreground">/10</span>
+      </span>
+    </p>
+  );
+}
+
+/** The journey (a line each, from the starting number to the live one), and under it what the pair has reached. */
 export function RoundJourneyCard({ viewer, speakerName, listenerName, check1, liveBelief, liveConfidence }: {
   viewer: Viewer;
   speakerName: string;
@@ -58,16 +77,13 @@ export function RoundJourneyCard({ viewer, speakerName, listenerName, check1, li
 }) {
   const labels = journeyLabels(viewer, speakerName, listenerName);
   return (
-    <div data-testid="listening-journey-section" className="rounded-lg border border-border bg-muted/50 p-4 text-left">
-      <p className="mb-3 text-center text-sm text-muted-foreground">{labels.heading}</p>
-      <div className="mb-2 space-y-1 border-b border-border/50 pb-2">
-        <JourneyRow label={labels.confidence} value={check1.listenerRating ?? 0} live={false} />
-        <JourneyRow label={labels.belief} value={check1.speakerRating ?? 0} live={false} strong />
+    <div data-testid="listening-journey-section" className="flex flex-col rounded-lg border border-border bg-muted/50 px-4 py-2.5 text-left max-sm:py-1.5 max-sm:[@media(max-height:700px)]:px-3 max-sm:[@media(max-height:700px)]:py-0.5">
+      <p className="mb-1.5 text-center text-sm text-muted-foreground max-sm:hidden">{labels.heading}</p>
+      <div className="space-y-1 max-sm:space-y-0.5 [@media(max-height:700px)]:space-y-0">
+        <JourneyRow label={labels.confidence} start={check1.listenerRating ?? 0} now={liveConfidence} strong={viewer === 'listener'} />
+        <JourneyRow label={labels.belief} start={check1.speakerRating ?? 0} now={liveBelief} strong={viewer !== 'listener'} />
       </div>
-      <div className="space-y-1 pt-1">
-        <JourneyRow label={labels.confidence} value={liveConfidence} live />
-        <JourneyRow label={labels.belief} value={liveBelief} live strong />
-      </div>
+      <SharedUnderstanding value={Math.min(liveBelief, liveConfidence)} />
     </div>
   );
 }
@@ -123,34 +139,33 @@ export function PendingSection({ round, viewerId, busy, nameOf, onCancel, onNotN
   );
 }
 
-export function ActivePreRevealSection({ round, viewerId, busy, nameOf, onSubmitRating, onCancel }: {
+export function ActivePreRevealSection({ round, viewerId, busy, nameOf, onSubmitRating }: {
   round: ListeningRound;
   viewerId: string;
   busy: string | null;
   nameOf: (id: string) => string;
   onSubmitRating: (rating: number) => void;
-  onCancel: () => void;
 }) {
   if (round.listenerId === viewerId) {
     return (
       <div data-testid="listening-listener-rating-card">
         <ComprehensionRatingCard
           key={`${round.id}:check1`}
-          question={LISTENING_GAME_UI.listenerQuestion(nameOf(round.speakerId), Boolean(round.pointId))}
+          question={LISTENING_GAME_UI.listenerQuestion(nameOf(round.speakerId), roundTopicKind(round.pointId, round.storyId))}
           onSelect={onSubmitRating}
           disabled={busy !== null}
           submitLabel={LISTENING_GAME_UI.submitRating}
           emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
           scale="slider"
-          className="border p-4 shadow-sm"
-          questionClassName="text-sm font-semibold leading-snug text-foreground text-left"
+          className={cn('border p-4 shadow-sm [@media(max-height:700px)]:space-y-2 [@media(max-height:700px)]:p-2 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0', roundTopicKind(round.pointId, round.storyId) && '[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden [@media(max-height:700px)]:[&_.border-t]:pt-0')}
+          questionClassName={questionClass(roundTopicKind(round.pointId, round.storyId))}
         />
       </div>
     );
   }
   const isSpeaker = round.speakerId === viewerId;
   return (
-    <WaitingCard testId="listening-waiting-reveal" onCancel={isSpeaker ? onCancel : undefined} cancelBusy={busy !== null}>
+    <WaitingCard testId="listening-waiting-reveal">
       {isSpeaker && <p className="text-xs font-medium text-blue-700" data-testid="listening-answered-hidden">{LISTENING_GAME_UI.answeredHidden}</p>}
       <p className="text-sm text-muted-foreground">{LISTENING_GAME_UI.waitingForListenerRating(nameOf(round.listenerId))}</p>
     </WaitingCard>
@@ -178,8 +193,8 @@ function LegacyExtraChecksCard({ checks, nameOf }: { checks: readonly ListeningC
       {extra.map((c) => (
         <div key={c.id} className="space-y-1 border-t pt-2 first:border-t-0 first:pt-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Check {c.checkIndex}</p>
-          <JourneyRow label={nameOf(c.speakerId)} value={c.speakerRating ?? 0} live={false} />
-          <JourneyRow label={nameOf(c.listenerId)} value={c.listenerRating ?? 0} live={false} />
+          <JourneyRow label={nameOf(c.speakerId)} start={c.speakerRating ?? 0} now={c.speakerRating ?? 0} />
+          <JourneyRow label={nameOf(c.listenerId)} start={c.listenerRating ?? 0} now={c.listenerRating ?? 0} />
         </div>
       ))}
     </div>
@@ -219,89 +234,71 @@ function useLocalSlider(serverMine: number) {
   return [local, setMine] as const;
 }
 
-/** Your own slider. `lead` is the End round control: on the value row, left of your number, so it costs no height on a
- *  phone drawer (visual QA at 320px: on its own row it pushed past the drawer). While it asks, the card holds only the
- *  question and its answers, in the same place, so focus and the control stay put. */
-function OwnSlider({ question, value, onChange, onCommit, lead, asking = false }: {
+/** Your own slider. */
+function OwnSlider({ question, kind, value, onChange, onCommit }: {
   question: string;
+  kind: RoundTopicKind;
   value: number;
   onChange: (v: number) => void;
   onCommit: (v: number) => void;
-  lead?: ReactNode;
-  asking?: boolean;
 }) {
   return (
-    <div data-testid="listening-live-sliders" className="shrink-0 space-y-2 rounded-xl border bg-white p-3 shadow-sm sm:p-4">
-      {!asking && <p className="text-sm font-semibold text-foreground">{question}</p>}
+    <div data-testid="listening-live-sliders" className="shrink-0 space-y-2 rounded-xl border bg-white p-3 shadow-sm sm:p-4 max-sm:[@media(max-height:700px)]:space-y-0 max-sm:[@media(max-height:700px)]:px-3 max-sm:[@media(max-height:700px)]:py-0.5">
+      <p className={questionClass(kind)}>{question}</p>
       {/* Short screens (a phone with the pinned pair above) drop the end labels so the journey keeps a visible strip. */}
-      {!asking && (
-        <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden">
-          <span>Not at all</span>
-          <span>Complete cognitive understanding</span>
-        </div>
-      )}
-      <div className="flex min-h-10 items-center justify-between gap-2" data-testid="listening-own-slider-row">
-        {lead}
-        {!asking && <span className="ml-auto text-xl font-light tabular-nums text-gray-900">{value}/10</span>}
+      <div className="flex justify-between text-xs text-muted-foreground [@media(max-height:700px)]:hidden">
+        <span>Not at all</span>
+        <span>Complete cognitive understanding</span>
       </div>
-      {!asking && <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} showValue={false} />}
+      <div className="max-sm:flex max-sm:items-center max-sm:gap-3">
+        <div className="flex min-h-8 shrink-0 items-center justify-end max-sm:order-2" data-testid="listening-own-slider-row">
+          <span className="text-xl font-light tabular-nums text-gray-900 max-sm:min-w-[3.25rem] max-sm:text-right">{value}/10</span>
+        </div>
+        <div className="min-w-0 max-sm:flex-1">
+          <SliderTrack value={value} onChange={onChange} onDebouncedChange={onCommit} debounceMs={300} ariaLabel={question} showValue={false} />
+        </div>
+      </div>
     </div>
   );
 }
 
-function Celebration({ partnerName, isSpeaker, check1, belief, confidence, onEnd, onAdjust }: {
+/** The 10/10 view. Ending is the next step here, so its button is the main one (founder): it stays on screen while the
+ *  card above it scrolls, and the header shows none meanwhile. It opens at the top, on the good news. With no `onEnd`
+ *  (a phone held sideways has no room for it) the header keeps End round instead. */
+function Celebration({ partnerName, isSpeaker, check1, belief, confidence, ending, onEnd }: {
   partnerName: string;
   isSpeaker: boolean;
   check1: ListeningCheck;
   belief: number;
   confidence: number;
-  onEnd: () => void;
-  onAdjust: () => void;
+  ending: boolean;
+  onEnd?: () => void;
 }) {
-  // On a short drawer the success view scrolls; open it at its end, so End round and Adjust are on screen.
-  const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
-  }, []);
   const reachedOnInitialCheck = check1.speakerRating === 10 && check1.listenerRating === 10;
   const rounds = reachedOnInitialCheck ? [] : [{ label: '1', listenerConfidence: check1.listenerRating ?? 0, speakerBelief: check1.speakerRating ?? 0 }];
   return (
-    <div ref={scrollRef} className="min-h-0 shrink overflow-y-auto rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
-      <FreeModeSuccess
-        partnerName={getFirstName(partnerName)}
-        isChecker={isSpeaker}
-        rounds={rounds}
-        onContinue={onEnd}
-        continueLabel={LISTENING_GAME_UI.endRound}
-        finalListenerConfidence={confidence}
-        finalSpeakerBelief={belief}
-      />
-      <div className="pb-3 text-center">
-        <button type="button" data-testid="listening-adjust" onClick={onAdjust} className="min-h-10 px-3 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-          {LISTENING_GAME_UI.adjust}
-        </button>
+    <div className="flex min-h-0 shrink flex-col rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
+      <div className="min-h-0 shrink overflow-y-auto [&>div]:pb-0 [@media(max-height:700px)]:[&_.text-4xl]:hidden [@media(max-height:700px)]:[&>div]:pt-2 max-sm:[@media(max-height:700px)]:[&_.bg-green-50]:hidden max-sm:[@media(max-height:700px)]:[&_.text-center]:mb-2 max-sm:[@media(max-height:700px)]:[&_.text-center]:space-y-0">
+        <FreeModeSuccess
+          partnerName={getFirstName(partnerName)}
+          isChecker={isSpeaker}
+          rounds={rounds}
+          finalListenerConfidence={confidence}
+          finalSpeakerBelief={belief}
+        />
       </div>
+      {onEnd && (
+        <div className="flex shrink-0 flex-col gap-1 px-4 pb-2 pt-2 [@media(max-height:700px)]:flex-row [@media(max-height:700px)]:border-t [@media(max-height:700px)]:border-green-200 [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1">
+          <Button type="button" className="min-h-10 w-full [@media(max-height:700px)]:w-auto [@media(max-height:700px)]:flex-1" disabled={ending} onClick={onEnd} data-testid="listening-end-round-main">
+            {LISTENING_GAME_UI.endRound}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
-/** Your own slider (below 10/10, or while adjusting) with the End round control on its value row; at 10/10 only the
- *  control's question (the success view carries its own End round). */
-function PairControls({ showSlider, question, value, onChange, onCommit, end, endAsking }: {
-  showSlider: boolean;
-  question: string;
-  value: number;
-  onChange: (v: number) => void;
-  onCommit: (v: number) => void;
-  end: ReactNode;
-  endAsking: boolean;
-}) {
-  if (!showSlider) return <>{end}</>;
-  return <OwnSlider question={question} value={value} onChange={onChange} onCommit={onCommit} lead={end} asking={endAsking} />;
-}
-
-export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onEnd, topic, endControl, endAsking }: {
+export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, nameOf, onQueueSlider, onCommitSlider, onCelebrating, ending, onEnd, topic }: {
   round: ListeningRound;
   check1: ListeningCheck;
   checks?: readonly ListeningCheck[];
@@ -309,13 +306,12 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   nameOf: (id: string) => string;
   onQueueSlider: (value: number) => void;
   onCommitSlider: (value: number) => void;
-  onEnd: () => void;
+  /** P1767: the 10/10 view is (or is no longer) on screen: ending from it asks nothing. */
+  onCelebrating?: (shown: boolean) => void;
+  ending: boolean;
+  onEnd?: () => void;
   /** The round's point or story, shown under the journey as in /live. */
   topic?: ReactNode;
-  /** UAT 3: the visible End round control (and its confirmation) under your slider; `hideIdle` while 10/10 shows. */
-  endControl?: (hideIdle: boolean) => ReactNode;
-  /** The end question is open: the slider card holds it in place of the slider. */
-  endAsking?: boolean;
 }) {
   const isSpeaker = round.speakerId === viewerId;
   const isPair = isInRoundPair(round, viewerId);
@@ -323,40 +319,42 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
   const speakerName = nameOf(round.speakerId);
   const listenerName = nameOf(round.listenerId);
   const partnerName = isSpeaker ? listenerName : speakerName;
+  const ownQuestion = isSpeaker ? LISTENING_GAME_UI.speakerQuestion : LISTENING_GAME_UI.listenerQuestion;
   const { serverBelief, serverConfidence } = resolveServerScores(round, check1, checks);
   const [localSlider, setLocalSlider] = useLocalSlider(isSpeaker ? serverBelief : serverConfidence);
-  const [adjusting, setAdjusting] = useState(false);
 
   const isLivePair = round.status === 'active' && isPair;
   const belief = isLivePair && isSpeaker ? localSlider : serverBelief;
   const confidence = isLivePair && !isSpeaker ? localSlider : serverConfidence;
   const bothTen = belief === 10 && confidence === 10;
-  useEffect(() => { if (!bothTen) setAdjusting(false); }, [bothTen]);
-  const celebrating = isLivePair && bothTen && !adjusting;
+  const celebrating = isLivePair && bothTen;
+  useLayoutEffect(() => {
+    onCelebrating?.(celebrating);
+    return () => onCelebrating?.(false);
+  }, [celebrating, onCelebrating]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 max-sm:[@media(max-height:700px)]:gap-1.5">
       {/* Information scrolls if the screen is short; your slider (or the 10/10 view) below never leaves the screen. */}
-      <div className={celebrating ? 'flex shrink-0 flex-col gap-3' : 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto'} data-testid="listening-round-info">
+      <div className={celebrating ? 'flex shrink-0 flex-col gap-3' : 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [@media(max-height:700px)]:gap-1.5'} data-testid="listening-round-info">
         {/* The success view carries its own journey; one journey on screen at a time. */}
         {!celebrating && (
           <RoundJourneyCard viewer={viewer} speakerName={speakerName} listenerName={listenerName} check1={check1} liveBelief={belief} liveConfidence={confidence} />
         )}
         <LegacyExtraChecksCard checks={checks} nameOf={nameOf} />
-        {topic}
+        {/* At 10/10 the point has done its job: the good news gets the room (founder, P1767). */}
+        {!celebrating && topic}
       </div>
       {celebrating && (
-        <Celebration partnerName={partnerName} isSpeaker={isSpeaker} check1={check1} belief={belief} confidence={confidence} onEnd={onEnd} onAdjust={() => setAdjusting(true)} />
+        <Celebration partnerName={partnerName} isSpeaker={isSpeaker} check1={check1} belief={belief} confidence={confidence} ending={ending} onEnd={onEnd} />
       )}
-      {isLivePair && (
-        <PairControls
-          showSlider={!bothTen || adjusting}
-          question={LISTENING_GAME_UI.yourSliderLabel(isSpeaker, getFirstName(partnerName))}
+      {isLivePair && !celebrating && (
+        <OwnSlider
+          question={ownQuestion(partnerName, roundTopicKind(round.pointId, round.storyId))}
+          kind={roundTopicKind(round.pointId, round.storyId)}
           value={localSlider}
           onChange={(v) => { setLocalSlider(v); onQueueSlider(v); }}
           onCommit={onCommitSlider}
-          end={endControl?.(celebrating)}
-          endAsking={Boolean(endAsking)}
         />
       )}
     </div>

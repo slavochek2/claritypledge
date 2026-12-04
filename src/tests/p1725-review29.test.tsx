@@ -10,7 +10,7 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ScreenModel } from '@/app/components/calls/call-screen-model';
 import { CallTileView, type CallTileListeningProps } from '@/app/components/calls/call-tile';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
-import { EndRoundControl } from '@/app/pages/chat/call/ListeningEndRound';
+import { EndRoundQuestion } from '@/app/pages/chat/call/ListeningEndRound';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { useListeningGame, type ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -160,18 +160,18 @@ describe('call panel follows its key', () => {
 });
 
 describe('end question dismissal after a remount', () => {
-  it('Review 29: question opened from the slider row, partner reaches 10, Keep going puts focus on the success view End round', () => {
+  it('Review 29: question opened mid-round, partner reaches 10, Keep going puts focus on the success view\'s End round', () => {
     const below = makeRound({ speakerSlider: 5, listenerSlider: 10 });
     const check = makeCheck({ speakerRating: 5, listenerRating: 10 });
     const { rerender } = render(<Stateful round={below} check1={check} viewerId="u2" />);
-    const end = within(screen.getByTestId('listening-own-slider-row')).getByTestId('listening-end-round-button');
+    const end = within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button');
     end.focus();
     fireEvent.click(end);
     rerender(<Stateful round={{ ...below, speakerSlider: 10 }} check1={check} viewerId="u2" />);
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
     expect(screen.queryByTestId('listening-end-confirm')).not.toBeInTheDocument();
-    const successEnd = within(screen.getByTestId('listening-verified-10')).getByRole('button', { name: LISTENING_GAME_UI.endRound });
+    const successEnd = within(screen.getByTestId('listening-verified-10')).getByTestId('listening-end-round-main');
     expect(document.activeElement).toBe(successEnd);
     expect(document.activeElement).not.toBe(document.body);
   });
@@ -179,7 +179,7 @@ describe('end question dismissal after a remount', () => {
 
 describe('confirmation buttons are one column', () => {
   it('Review 29: End round sits first in a flex-col container with no row layout at any width', () => {
-    render(<EndRoundControl asking busy={false} onAsk={vi.fn()} onDismiss={vi.fn()} onConfirm={vi.fn()} />);
+    render(<EndRoundQuestion busy={false} onDismiss={vi.fn()} onConfirm={vi.fn()} />);
     const yes = screen.getByTestId('listening-end-confirm-yes');
     const box = yes.parentElement!;
     expect(box.classList.contains('flex-col')).toBe(true);

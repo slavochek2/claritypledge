@@ -22,8 +22,8 @@ interface FreeModeSuccessProps {
   isChecker: boolean;
   rounds: FreeRoundRecord[];
   storyTitle?: string;
-  /** "Continue" — triggers dual-ack pattern (or unilateral End round in P1725 call mode) */
-  onContinue: () => void;
+  /** "Continue" — triggers dual-ack pattern. Omitted in a call (P1767): End round is in the panel's header, so no button. */
+  onContinue?: () => void;
   continueLabel?: string;
   isWaiting?: boolean;
   /** P600: Speaker's re-rated belief after paraphrase */
@@ -111,7 +111,7 @@ export function FreeModeSuccess({
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground w-4 text-right mr-2">{round.label}</span>
               <span className="text-muted-foreground flex-1">
-                {isChecker ? `${partnerName}'s confidence` : 'Your confidence'}
+                {isChecker ? `${partnerName}'s belief` : 'Your belief'}
               </span>
               <DotBar value={round.listenerConfidence} />
               <span className="font-medium tabular-nums w-6 text-right ml-1">{round.listenerConfidence}</span>
@@ -143,7 +143,7 @@ export function FreeModeSuccess({
         <div className="space-y-1 pt-1">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground flex-1" data-testid="final-listener-label">
-              {isChecker ? `${partnerName}'s confidence` : 'Your confidence'}
+              {isChecker ? `${partnerName}'s belief` : 'Your belief'}
             </span>
             <DotBar value={finalListenerConfidence} />
             <span className="font-medium tabular-nums w-6 text-right ml-1" data-testid="final-listener-value">{finalListenerConfidence}</span>
@@ -159,7 +159,7 @@ export function FreeModeSuccess({
       </div>
 
       {/* Continue button + dual-ack waiting — matches guided mode */}
-      <div className="w-full space-y-3">
+      {onContinue && <div className="w-full space-y-3">
         <Button
           size="lg"
           className="w-full"
@@ -176,7 +176,7 @@ export function FreeModeSuccess({
             </p>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

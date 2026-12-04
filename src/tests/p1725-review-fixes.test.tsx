@@ -22,6 +22,7 @@ import { PointListeningSummariesContext } from '@/app/pages/chat/call/ListeningG
 import { PendingSection } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningTopicPicker } from '@/app/pages/chat/call/ListeningTopicPicker';
 import { ListeningRoundPointCard } from '@/app/pages/chat/call/ListeningRoundPointCard';
+import { forgetAllPointReads } from '@/app/pages/chat/call/listening-round-point-kept';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
 import { ActivePreRevealSection } from '@/app/pages/chat/call/ListeningRoundSections';
 import { roundPointOwnerId } from '@/app/pages/chat/call/listening-round-point-owner';
@@ -52,6 +53,7 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
 }));
 
 beforeEach(() => {
+  forgetAllPointReads();
   topicsMock.listEligibleRoundTopics.mockResolvedValue([]);
   pointsMock.getPoint.mockReturnValue(new Promise(() => undefined));
   pointsMock.getPositionCounts.mockResolvedValue({ agree: 1, disagree: 0 });
@@ -134,7 +136,7 @@ describe('P1725 review fixes — principle stays reachable when opted in', () =>
   });
 
   // Changed (UAT 3): one labelled button in the same place for everyone: blue "Review principle" before opting in,
-  // a quiet outlined "Principle ✓" after (it was an icon on a card, a separate button on an idle tile).
+  // a quieter, darker blue "Principle ✓" after (P1767) (it was an icon on a card, a separate button on an idle tile).
   it('renders as one labelled button on the idle tile, on a raised card, and on the compact pinned tile', () => {
     const idle = buildTileListeningProps(self, makeGame(), 'u2', {}, false, extras)!;
     const view = render(<CallTileView tile={self} speakingLabel="Speaking" mutedLabel="Muted" listening={idle} />);
@@ -231,14 +233,14 @@ describe('P1725 review fixes — topic picker', () => {
     render(
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- a test listener standing in for the call panel
       <div onKeyDown={outer}>
-        <ListeningTopicPicker topics={[]} loading selected={null} onSelect={vi.fn()} />
+        <ListeningTopicPicker topics={[]} loading selected={null} viewerId="u1" partnerId="u2" onSelect={vi.fn()} />
       </div>,
     );
     fireEvent.click(screen.getByTestId('listening-topic-open'));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-topic-sheet')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-loading')).toHaveTextContent(LISTENING_GAME_UI.loadingTopics);
     fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('listening-topic-sheet')).not.toBeInTheDocument();
     expect(outer).not.toHaveBeenCalled();
     expect(screen.getByTestId('listening-topic-open')).toHaveFocus();
   });
@@ -508,14 +510,14 @@ describe('P1725 review fixes — the round point card', () => {
   });
 });
 
-describe('P1725 review fixes — the Speaker waiting for the Listener\'s answer can cancel', () => {
-  it('pre-reveal waiting card has Cancel', () => {
-    const onCancel = vi.fn();
+// Changed (P1767): the accepted wait has no Cancel of its own; End round in the header ends it.
+describe('P1725 review fixes — the Speaker waiting for the Listener\'s answer', () => {
+  it('pre-reveal waiting card has no Cancel', () => {
     render(
-      <ActivePreRevealSection round={makeRound({ status: 'active' })} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} onCancel={onCancel} />,
+      <ActivePreRevealSection round={makeRound({ status: 'active' })} viewerId="u1" busy={null} nameOf={(id) => id} onSubmitRating={vi.fn()} />,
     );
-    fireEvent.click(screen.getByTestId('listening-waiting-cancel'));
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('listening-waiting-reveal')).toBeInTheDocument();
+    expect(screen.queryByTestId('listening-waiting-cancel')).not.toBeInTheDocument();
   });
 });
 
@@ -535,16 +537,16 @@ describe('P1725 review fixes — the draft panel', () => {
     expect(screen.queryByTestId('listening-draft-partners')).not.toBeInTheDocument();
   });
 
-  it('while the topic sheet is open, the draft it covers is inert', async () => {
+  it('the search opens in place: the header and the number stay usable, and the number steps aside only on a phone', async () => {
     const game = makeGame({ drafting: true, draftPartnerId: 'u2' });
     render(<ListeningDraftPanel conversationId="conv1" userId="u1" game={game} tiles={tiles.slice(0, 2)} authorNames={{ u2: 'Tessa' }} />);
     const rating = await screen.findByTestId('listening-draft-rating');
-    expect(rating).not.toHaveAttribute('inert');
     fireEvent.click(screen.getByTestId('listening-topic-open'));
-    expect(screen.getByTestId('listening-draft-rating')).toHaveAttribute('inert');
-    expect(screen.getByTestId('listening-draft-listener').closest('[inert]')).not.toBeNull();
+    expect(screen.getByTestId('listening-topic-sheet').className).not.toContain('absolute');
+    expect(screen.getByTestId('listening-panel-header').closest('[inert]')).toBeNull();
+    expect(rating.className).toContain('max-md:hidden');
     fireEvent.keyDown(screen.getByTestId('listening-topic-search'), { key: 'Escape' });
-    expect(screen.getByTestId('listening-draft-rating')).not.toHaveAttribute('inert');
+    expect(rating.className).not.toContain('max-md:hidden');
   });
 
   it('the Speaker\'s Submit without a number asks for one and starts nothing', async () => {

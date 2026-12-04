@@ -10,12 +10,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
-import { listEligibleRoundTopics, type EligibleRoundTopic } from '@/app/data/call-listening-game';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import type { CallTile } from '@/lib/calls/use-call';
-import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { LISTENING_GAME_UI, questionClass, roundTopicKind } from '@/app/pages/chat/call/call-listening-copy';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningTopicPicker } from './ListeningTopicPicker';
+import { useRoundTopics } from './round-topics';
 
 /** Above this many candidates some may sit on another grid page (mobile shows 4 tiles a page). */
 const LIST_PARTNERS_ABOVE = 3;
@@ -28,21 +28,6 @@ interface Props {
   game: ListeningGameState;
   tiles: readonly CallTile[];
   authorNames: Record<string, string>;
-}
-
-function useRoundTopics(conversationId: string, userId: string) {
-  const [topics, setTopics] = useState<EligibleRoundTopic[]>([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    void listEligibleRoundTopics(conversationId, userId)
-      .then((list) => { if (alive) setTopics(list); })
-      .catch(() => { if (alive) setTopics([]); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, [conversationId, userId]);
-  return { topics, loading };
 }
 
 function PartnerChips({ partners, selectedId, onSelect }: {
@@ -82,28 +67,29 @@ function ListenerSection({ partners, selected, game, someOffPage }: {
   selected: { id: string; name: string } | null;
   game: ListeningGameState;
 }) {
+  // P1767: once the only possible listener is picked there is nothing to list.
+  const listed = partners.length > 0 && !(partners.length === 1 && selected) && (partners.length > LIST_PARTNERS_ABOVE || someOffPage);
+  // The pick shows on their tile, and the question below names them (founder): no "Listener: name" line.
+  if (selected && !listed) return null;
   return (
     <section className="space-y-2" aria-label={LISTENING_GAME_UI.listenerLabel}>
       {partners.length === 0 ? (
         <p className="rounded-lg border bg-white p-3 text-xs text-muted-foreground" data-testid="listening-draft-no-partners">
           {LISTENING_GAME_UI.noOptedInPartners}
         </p>
-      ) : selected ? (
-        <p className="text-sm" data-testid="listening-draft-listener">
-          <span className="text-muted-foreground">{LISTENING_GAME_UI.listenerLabel}: </span>
-          <span className="font-semibold">{selected.name}</span>
-        </p>
-      ) : (
+      ) : !selected && (
         <p className="text-sm font-medium text-foreground" data-testid="listening-draft-choose-hint">
           {LISTENING_GAME_UI.chooseListenerHint}
         </p>
       )}
-      {partners.length > 0 && (partners.length > LIST_PARTNERS_ABOVE || someOffPage) && (
+      {listed && (
         <PartnerChips partners={partners} selectedId={game.draftPartnerId} onSelect={game.selectDraftPartner} />
       )}
     </section>
   );
 }
+
+const SHORT_PHONE_ROW = '[@media(max-height:700px)]:flex-row [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:content-start [@media(max-height:700px)]:items-center [@media(max-height:700px)]:justify-between [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-1.5';
 
 export function ListeningDraftPanel({ conversationId, userId, game, tiles, authorNames }: Props) {
   const { topics, loading } = useRoundTopics(conversationId, userId);
@@ -116,17 +102,19 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
   }, [tiles, userId, game.optedInIds, authorNames]);
   const selectedPartner = partners.find((p) => p.id === game.draftPartnerId) ?? null;
   const selectedTopic = topics.find((t) => (t.kind === 'point' ? t.id === game.draftPointId : t.id === game.draftStoryId)) ?? null;
-  // While the topic sheet covers the draft, what it covers is inert: no focus, no clicks, skipped by Tab.
+  // The search opens in place (founder, P1767); on a phone the number steps aside meanwhile, keeping its value.
   const [pickerOpen, setPickerOpen] = useState(false);
+  // The search goes with its listener (left, opted out).
+  const hasPartner = selectedPartner !== null;
+  useEffect(() => { if (!hasPartner) setPickerOpen(false); }, [hasPartner]);
 
   return (
     <div data-testid="listening-draft-panel" className="relative flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      <div inert={pickerOpen}>
-        <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
-      </div>
+      <ListeningPanelHeader onClose={game.cancelDraft} closeLabel={LISTENING_GAME_UI.cancel} />
       {/* A phone's drawer can be shorter than the draft: it scrolls rather than run under the call controls. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-        <div inert={pickerOpen}>
+      {/* P1767: on a short phone the listener and the point or story share a line, so both show above the number. */}
+      <div className={`flex min-h-0 flex-1 flex-col gap-3 px-3 py-3 ${pickerOpen ? 'overflow-hidden' : `overflow-y-auto ${SHORT_PHONE_ROW}`}`}>
+        <div className={pickerOpen ? 'hidden' : 'empty:hidden'}>
           <ListenerSection partners={partners} selected={selectedPartner} game={game} someOffPage={tiles.length > TILES_ON_ONE_PAGE} />
         </div>
         {/* UAT 3: the point or story is offered only once a listener is picked. */}
@@ -135,6 +123,8 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
             topics={topics}
             loading={loading}
             selected={selectedTopic}
+            viewerId={userId}
+            partnerId={selectedPartner.id}
             onSelect={(t) => game.selectDraftTopic(t?.kind === 'point' ? t.id : null, t?.kind === 'story' ? t.id : null)}
             onOpenChange={setPickerOpen}
           />
@@ -142,17 +132,17 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
       </div>
       {/* UAT 3: the panel's actions sit at the bottom (score, Submit), never at the top. */}
       {selectedPartner && (
-        <div data-testid="listening-draft-rating" inert={pickerOpen} className="shrink-0 border-t bg-slate-50/80 px-3 py-3">
+        <div data-testid="listening-draft-rating" className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
           <ComprehensionRatingCard
             key={selectedPartner.id}
-            question={LISTENING_GAME_UI.speakerQuestion(selectedPartner.name, Boolean(game.draftPointId))}
+            question={LISTENING_GAME_UI.speakerQuestion(selectedPartner.name, roundTopicKind(game.draftPointId, game.draftStoryId))}
             onSelect={(rating) => void game.submitDraftStart(rating)}
             disabled={game.busyAction === 'start'}
             submitLabel={game.busyAction === 'start' ? 'Sending…' : LISTENING_GAME_UI.submitRating}
             emptySubmitHint={LISTENING_GAME_UI.pickNumberFirst}
             scale="slider"
-            className="border p-3 shadow-sm sm:p-3.5"
-            questionClassName="text-sm font-semibold leading-snug text-foreground text-left"
+            className="border p-3 shadow-sm sm:p-3.5 [@media(max-height:700px)]:space-y-2 [@media(max-height:700px)]:p-2 max-[340px]:[@media(max-height:700px)]:[&_div.text-muted-foreground]:hidden max-[340px]:[@media(max-height:700px)]:[&_.border-t]:pt-0"
+            questionClassName={questionClass(roundTopicKind(game.draftPointId, game.draftStoryId))}
           />
         </div>
       )}

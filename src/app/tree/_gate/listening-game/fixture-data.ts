@@ -1,0 +1,208 @@
+/**
+ * @file fixture-data.ts
+ * @description The gate fixture's fake people, round, checks and game state (GateFixture.tsx). Obviously fake values only.
+ */
+import type { ChatSummary } from '@/app/data/chat-service';
+import type { CallTile, UseCall } from '@/lib/calls/use-call';
+import type { ListeningGameState } from '@/app/hooks/use-listening-game';
+import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-game';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
+
+export const FAKE_AUTHORS: Record<string, ChatAuthor> = {
+  'user-id-1': { id: 'user-id-1', name: 'Test Speaker', slug: 'test-speaker', avatarUrl: null, avatarColor: null, hasPledged: true },
+  'user-id-2': { id: 'user-id-2', name: 'Test Listener', slug: 'test-listener', avatarUrl: null, avatarColor: null, hasPledged: true },
+  'user-id-3': { id: 'user-id-3', name: 'Test Member', slug: 'test-member', avatarUrl: null, avatarColor: null, hasPledged: true },
+  'user-id-4': { id: 'user-id-4', name: 'Test Guest', slug: 'test-guest', avatarUrl: null, avatarColor: null, hasPledged: false },
+  'user-id-5': { id: 'user-id-5', name: 'Test Observer A', slug: 'test-obs-a', avatarUrl: null, avatarColor: null, hasPledged: false },
+  'user-id-6': { id: 'user-id-6', name: 'Test Observer B', slug: 'test-obs-b', avatarUrl: null, avatarColor: null, hasPledged: true },
+  // AC 242: the zero-scroll check runs up to 9 tiles.
+  'user-id-7': { id: 'user-id-7', name: 'Test Observer C', slug: 'test-obs-c', avatarUrl: null, avatarColor: null, hasPledged: false },
+  'user-id-8': { id: 'user-id-8', name: 'Test Observer D', slug: 'test-obs-d', avatarUrl: null, avatarColor: null, hasPledged: true },
+  'user-id-9': { id: 'user-id-9', name: 'Test Observer E', slug: 'test-obs-e', avatarUrl: null, avatarColor: null, hasPledged: false },
+};
+
+export const AUTHOR_NAMES = Object.fromEntries(Object.entries(FAKE_AUTHORS).map(([k, v]) => [k, v.name]));
+
+export const MAX_TILES = 90;
+
+/** The nine named people, then `user-id-10`… up to a full 90-person meeting. */
+function tileIds(count: number): string[] {
+  return Array.from({ length: count }, (_, i) => `user-id-${i + 1}`);
+}
+
+export function makeTiles(count: number, localId: string, speakingId?: string): CallTile[] {
+  return tileIds(count)
+    .map((id, idx) => ({
+      identity: id,
+      name: FAKE_AUTHORS[id]?.name ?? `Test Person ${idx + 1}`,
+      isLocal: id === localId,
+      isSpeaking: id === speakingId,
+      micMuted: idx === 3,
+      video: null,
+    }));
+}
+
+export function makeFakeCall(tiles: CallTile[]): UseCall {
+  const noop = async () => {};
+  return {
+    status: 'in-call',
+    failure: null,
+    muted: false,
+    cameraOn: false,
+    cameraPending: false,
+    cameraError: false,
+    cameraSendFailed: false,
+    micLost: false,
+    audioBlocked: false,
+    tiles,
+    join: noop,
+    leave: noop,
+    endedByServer: noop,
+    toggleMute: noop,
+    toggleCamera: noop,
+    reacquireMic: noop,
+    startAudio: noop,
+  };
+}
+
+/** No revealed number yet: the request is open, or accepted and waiting for the Listener's answer. */
+function isUnanswered(phase: string): boolean {
+  return phase === 'incoming-request' || phase === 'speaker-waiting' || phase === 'listener-answer';
+}
+
+export function viewerFor(phase: string): string {
+  if (phase === 'watcher-thread') return 'user-id-3';
+  if (phase === 'host-watcher') return 'user-id-5';
+  return phase === 'incoming-request' || phase === 'listener-answer' ? 'user-id-2' : 'user-id-1';
+}
+
+export const FIXTURE_POINT_ID = '00000000-0000-4000-8000-000000000001';
+
+export function buildFixtureRound(phase: string, withPoint = false): ListeningRound | null {
+  if (phase === 'cards-down' || phase === 'drafting' || phase === 'two-idle') return null;
+  const isPending = phase === 'incoming-request';
+  const is10 = phase === 'verified-10';
+  return {
+    id: 'round-id-1',
+    callId: 'call-id-1',
+    conversationId: 'conv-id-1',
+    eventId: 'event-id-1',
+    threadRootId: 'root-msg-1',
+    pointId: withPoint ? FIXTURE_POINT_ID : null,
+    storyId: null,
+    starterId: 'user-id-1',
+    partnerId: 'user-id-2',
+    speakerId: 'user-id-1',
+    listenerId: 'user-id-2',
+    speakerCard: 'speaker',
+    listenerCard: 'listener',
+    status: isPending ? 'pending' : 'active',
+    currentCheckIndex: 1,
+    speakerSlider: isUnanswered(phase) ? null : is10 ? 10 : 8,
+    listenerSlider: isUnanswered(phase) ? null : is10 ? 10 : 5,
+    verified10At: is10 ? '2026-01-01T12:04:00Z' : null,
+    lastRingBy: phase === 'ring-active' ? 'user-id-4' : null,
+    lastRingAt: phase === 'ring-active' ? '2026-01-01T12:01:00Z' : null,
+    stateVersion: 2,
+    ringSeq: phase === 'ring-active' ? 1 : 0,
+    endedBy: null,
+    endReason: null,
+    createdAt: '2026-01-01T12:00:00Z',
+    acceptedAt: isPending ? null : '2026-01-01T12:00:10Z',
+    endedAt: null,
+  };
+}
+
+export function buildFixtureChecks(phase: string, openRound: ListeningRound | null): ListeningCheck[] {
+  if (!openRound) return [];
+  const isPending = isUnanswered(phase);
+  return [
+    {
+      id: 'check-1',
+      roundId: 'round-id-1',
+      conversationId: 'conv-id-1',
+      checkIndex: 1,
+      askedBy: 'user-id-1',
+      speakerId: 'user-id-1',
+      listenerId: 'user-id-2',
+      speakerAnswered: true,
+      listenerAnswered: !isPending,
+      speakerRating: isPending ? null : 8,
+      listenerRating: isPending ? null : 4,
+      verifiedUnderstanding: isPending ? null : 4,
+      ratingGap: isPending ? null : 4,
+      revealedAt: isPending ? null : '2026-01-01T12:02:00Z',
+      createdAt: '2026-01-01T12:00:00Z',
+    },
+  ];
+}
+
+export function buildFixtureGame(phase: string, openRound: ListeningRound | null, checks: ListeningCheck[]): ListeningGameState {
+  const noop = async () => {};
+  const activeRound = openRound?.status === 'active' ? openRound : null;
+  return {
+    enabled: true,
+    eventId: 'event-id-1',
+    hostId: 'user-id-5',
+    isHost: phase === 'host-watcher',
+    optedInIds: new Set(['user-id-1', 'user-id-2', 'user-id-3', 'user-id-6']),
+    selfOptedIn: true,
+    rosterLoaded: true,
+    selfRoomMemberId: 'member-1',
+    openRound,
+    activeRound,
+    rounds: openRound ? [openRound] : [],
+    checksByRound: openRound ? new Map([[openRound.id, checks]]) : new Map(),
+    drafting: phase === 'drafting',
+    draftPartnerId: phase === 'drafting' ? 'user-id-2' : null,
+    draftPointId: null,
+    draftStoryId: null,
+    declineFormOpen: false,
+    ringingUserId: phase === 'ring-active' ? 'user-id-4' : null,
+    busyAction: null,
+    openDraft: () => {},
+    cancelDraft: () => {},
+    selectDraftPartner: () => {},
+    selectDraftTopic: () => {},
+    submitDraftStart: noop,
+    startFromPoint: () => {},
+    openDeclineForm: () => {},
+    closeDeclineForm: () => {},
+    accept: noop,
+    decline: noop,
+    cancelRound: noop,
+    ring: noop,
+    submitRating: noop,
+    queueSliderValue: () => {},
+    commitSliderValue: noop,
+    endRound: noop,
+    endOnLeave: noop,
+    endAskedFor: null,
+    roundsLoaded: true,
+    askEndRound: () => {},
+    dismissEndAsk: () => {},
+    successShownFor: null,
+    noteSuccessShown: () => {},
+    optInFromCall: async () => true,
+    setOptInChoice: async () => true,
+    refresh: noop,
+  };
+}
+
+/** P1767: the chat as the call reads it, with `unread` messages not opened yet. */
+export function makeFakeChat(unread: number): ChatSummary {
+  return {
+    conversationId: 'conv-id-1',
+    kind: 'event',
+    unreadCount: unread,
+    lastMessage: {
+      id: `message-id-${unread}`,
+      authorId: 'user-id-2',
+      authorName: 'Test Listener',
+      body: 'Here is the page I meant, and why I think it matters for what we said a minute ago about the plan',
+      kind: 'message',
+      isDeleted: false,
+      createdAt: '2026-01-01T12:00:00Z',
+    },
+  } as unknown as ChatSummary;
+}

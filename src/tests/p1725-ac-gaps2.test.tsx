@@ -301,19 +301,15 @@ describe('P1725 AC gaps 2: bell, strap, journey (AC 249, 234, 239)', () => {
     expect(screen.getByTestId('role-card-strap').className).toContain('bg-neutral-950');
   });
 
-  // AC 239: the starting rows use the dark dot class, the live row the blue one.
-  it('the journey card paints starting dots text-foreground and the live dots text-blue-500', () => {
-    render(<RoundJourneyCard viewer="watcher" speakerName="Elif" listenerName="Tessa" check1={makeCheck({ speakerRating: 6, listenerRating: 3 })} liveBelief={8} liveConfidence={5} />);
-    const filled = (row: HTMLElement) => Array.from(row.querySelectorAll('span[aria-hidden="true"] > span')).filter((d) => !d.className.includes('text-gray-300'));
-    for (const row of screen.getAllByTestId('journey-start-row')) {
-      const dots = filled(row);
-      expect(dots.length).toBeGreaterThan(0);
-      for (const d of dots) { expect(d.className).toContain('text-foreground'); expect(d.className).not.toContain('text-blue-500'); }
-    }
-    for (const row of screen.getAllByTestId('journey-live-row')) {
-      const dots = filled(row);
-      expect(dots.length).toBeGreaterThan(0);
-      for (const d of dots) expect(d.className).toContain('text-blue-500');
-    }
+  // AC 239, changed (founder, P1767 third live test): one line a person, black to the start, blue for the gain, hollow for a loss.
+  it('the journey paints the start in text-foreground, the gain in text-blue-500 and a loss hollow', () => {
+    render(<RoundJourneyCard viewer="watcher" speakerName="Elif" listenerName="Tessa" check1={makeCheck({ speakerRating: 6, listenerRating: 7 })} liveBelief={8} liveConfidence={5} />);
+    const rows = screen.getAllByTestId('journey-row');
+    expect(rows).toHaveLength(2);
+    const dots = (row: HTMLElement) => Array.from(row.querySelectorAll('[data-testid="journey-dots"] > span')).map((d) =>
+      d.textContent === '○' ? 'lost' : d.className.includes('text-blue-500') ? 'gain' : d.className.includes('text-foreground') ? 'start' : 'empty');
+    const want = (start: number, gain: number, lost: number) => [...Array(start).fill('start'), ...Array(gain).fill('gain'), ...Array(lost).fill('lost'), ...Array(10 - start - gain - lost).fill('empty')];
+    expect(dots(rows[0]!)).toEqual(want(5, 0, 2));
+    expect(dots(rows[1]!)).toEqual(want(6, 2, 0));
   });
 });

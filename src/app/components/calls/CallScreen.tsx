@@ -184,8 +184,9 @@ function CallScreenMainColumn({
   onEnd: () => void;
 }) {
   const mainPad = isEventCall ? 'pt-14' : '';
+  // P1767: while drafting on a phone the tiles leave room for the number (two people stack, and pushed it under the bar).
   const mainClass = mobileDrawer
-    ? `relative shrink-0 overflow-hidden [@media(max-height:500px)]:max-h-[42dvh] ${mainPad}`
+    ? `relative shrink-0 overflow-hidden ${game.listening.drafting ? 'max-h-[38dvh]' : '[@media(max-height:500px)]:max-h-[42dvh]'} ${mainPad}`
     : `relative min-h-0 flex-1 overflow-hidden ${mainPad}`;
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

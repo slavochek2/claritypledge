@@ -39,6 +39,15 @@ export async function listEligibleRoundTopics(
   userId: string,
 ): Promise<EligibleRoundTopic[]> {
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return [];
+  // P1767: your own stories need nothing from the chat, so they are read at the same time.
+  const ownStories = Promise.resolve(untypedSupabase
+      .from('stories')
+      .select('id, content')
+      .eq('author_id', userId)
+      .eq('visibility', 'public')
+      .order('created_at', { ascending: false })
+      .limit(10));
+  ownStories.catch(() => undefined);
   const { data: attData, error: attErr } = await untypedSupabase
     .from('chat_messages')
     .select('attachment_kind, attachment_id, created_at')
@@ -76,13 +85,7 @@ export async function listEligibleRoundTopics(
     chatStoryIds.length > 0
       ? untypedSupabase.from('stories').select('id, content').in('id', chatStoryIds)
       : Promise.resolve({ data: [], error: null }),
-    untypedSupabase
-      .from('stories')
-      .select('id, content')
-      .eq('author_id', userId)
-      .eq('visibility', 'public')
-      .order('created_at', { ascending: false })
-      .limit(10),
+    ownStories,
   ]);
 
   const seenStories = new Set<string>();

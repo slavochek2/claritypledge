@@ -4,7 +4,7 @@
  * the chat state, the media query and the notification offer are stand-ins; no engine, no devices.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,6 +66,7 @@ vi.mock('@/app/contexts/offline-status-context', async (importActual) => ({
 
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { RoundButton } from '@/app/components/calls/RoundButton';
+import { EndRoundQuestion } from '@/app/pages/chat/call/ListeningEndRound';
 import { CallPanelFailed } from '@/app/components/calls/call-part-boundary';
 import { forgetCallPartReports } from '@/app/components/calls/call-part-reports';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
@@ -168,6 +169,24 @@ describe('P1711 CallScreen', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(ctx.setScreenOpen).toHaveBeenCalledWith(false);
   });
+  // P1767 review: the question is opened by pulling the strap, so focus is on a call control, outside the panel.
+  it('Escape with the end question open answers the question and leaves the call open; the next Escape minimises', () => {
+    const ctx = connected();
+    show(ctx);
+    function Question() {
+      const [open, setOpen] = useState(true);
+      return open ? <EndRoundQuestion busy={false} onDismiss={() => setOpen(false)} onConfirm={vi.fn()} /> : null;
+    }
+    render(<Question />);
+    const control = within(screen.getByTestId('call-screen')).getByTestId('call-minimise');
+    control.focus();
+    fireEvent.keyDown(control, { key: 'Escape' });
+    expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
+    expect(ctx.setScreenOpen).not.toHaveBeenCalledWith(false);
+    expect(document.activeElement).toBe(control);
+    fireEvent.keyDown(control, { key: 'Escape' });
+    expect(ctx.setScreenOpen).toHaveBeenCalledWith(false);
+  });
   it('Escape with the incoming card up leaves the screen open under it (review round 5e, Gemini 4)', () => {
     const ctx = connected();
     show(ctx);
@@ -233,7 +252,8 @@ describe('P1711 CallScreen', () => {
   it('an unread message names itself in the Chat tooltip, and the chat panel Close has a tooltip', async () => {
     h.ctx.value = connected();
     render(tree([{ ...dm, unreadCount: 2 } as ChatSummary]));
-    expect(screen.getByTestId('call-chat').getAttribute('title')).toBe(`${CALL_SCREEN_COPY.chat} (${CALL_SCREEN_COPY.newMessage})`);
+    expect(screen.getByTestId('call-chat').getAttribute('title')).toBe(`${CALL_SCREEN_COPY.chat} (${CALL_SCREEN_COPY.newMessages(2)})`);
+    expect(screen.getByTestId('round-button-count').textContent).toBe('2');
     cleanup();
     h.desktop.value = true;
     show(connected());

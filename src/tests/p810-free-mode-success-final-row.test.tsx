@@ -72,7 +72,7 @@ describe('P810: FreeModeSuccess final row renders actual stored slider values', 
     expect(screen.getByTestId('final-listener-value').textContent).toBe('8');
     expect(screen.getByTestId('final-speaker-value').textContent).toBe('5');
     // Labels switch: checker's partner is the listener
-    expect(screen.getByTestId('final-listener-label').textContent).toContain("Alex's confidence");
+    expect(screen.getByTestId('final-listener-label').textContent).toContain("Alex's belief");
     expect(screen.getByTestId('final-speaker-label').textContent).toContain('Your belief');
   });
 });

@@ -99,6 +99,9 @@ export function applyRoundSideEffects(opts: {
   clearPendingSlider: (roundId: string) => void;
 }): void {
   const { incoming, prevStatus, userId, authorNames, onOpenThread, clearDraft, closeDeclineForm, clearPendingSlider } = opts;
+  // P1767: your own new request replaces the draft with its round at once, so nothing else shows until Submit answers.
+  const ownRequest = incoming.status === 'pending' && prevStatus !== 'pending' && incoming.starterId === userId;
+  if (ownRequest && incoming.threadRootId) onOpenThread?.(incoming.threadRootId);
   if (incoming.status === 'pending' || incoming.status === 'active') clearDraft();
   if (incoming.status !== 'pending') closeDeclineForm();
   maybeAutoOpenThread(incoming, prevStatus, userId, onOpenThread);

@@ -9,6 +9,8 @@ import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { useListeningGame } from '@/app/hooks/use-listening-game';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
+import { markRoundRoot } from '@/app/pages/chat/call/known-round-roots';
+import { usePreloadRoundTopics } from '@/app/pages/chat/call/round-topics';
 import type { ScreenModel } from './call-screen-model';
 import { recallCallPanel, rememberCallPanel } from './call-panel-memory';
 
@@ -68,6 +70,7 @@ export function useCallListeningWiring({
   /** The round itself opening its panel (accepted, started): remember what was there first. */
   const openRoundPanel = useCallback((rootId: string) => {
     if (beforeRound.current === null) beforeRound.current = chatOpenRef.current;
+    markRoundRoot(rootId);
     openThreadInCall(rootId);
   }, [openThreadInCall]);
 
@@ -88,9 +91,9 @@ export function useCallListeningWiring({
 
   const handleStartFromPoint = useCallback(
     (pointId: string) => {
-      listening.startFromPoint(pointId);
+      listening.startFromPoint(pointId, ctx.call.tiles.map((t) => t.identity));
     },
-    [listening],
+    [listening, ctx.call.tiles],
   );
 
   const handlePublishedInCall = useCallback(() => {
@@ -102,11 +105,12 @@ export function useCallListeningWiring({
   const listeningCtxValue = useMemo(
     () => ({
       game: listening,
+      authorNames,
       openThreadInCall,
       startFromPoint: handleStartFromPoint,
       onPublishedInCall: isEventCall ? handlePublishedInCall : undefined,
     }),
-    [listening, openThreadInCall, handleStartFromPoint, isEventCall, handlePublishedInCall],
+    [listening, authorNames, openThreadInCall, handleStartFromPoint, isEventCall, handlePublishedInCall],
   );
 
   const pinnedIds = useMemo(
@@ -115,6 +119,10 @@ export function useCallListeningWiring({
   );
 
   const openRoundThreadId = listening.openRound?.threadRootId ?? null;
+  useEffect(() => { markRoundRoot(openRoundThreadId); }, [openRoundThreadId]);
+  const ready = listening.enabled && listening.selfOptedIn;
+  usePreloadRoundTopics(model.conversationId, userId, ready);
+  usePreloadRoundPanel(ready);
   useReturnToChatWhenRoundCloses(openRoundThreadId, activeThreadId, setActiveThreadId);
   const showsOtherRound = showsClosedRound(activeThreadId, openRoundThreadId, listening.rounds);
   useRestorePanelAfterRound(Boolean(openRoundThreadId || listening.drafting), beforeRound, setChatOpen, setActiveThreadId, listening.roundsLoaded, showsOtherRound);
@@ -137,6 +145,11 @@ export function useCallListeningWiring({
     listeningCtxValue,
     pinnedIds,
   };
+}
+
+/** P1767: the round's panel is fetched before the first round, so opening it does not wait for code. */
+function usePreloadRoundPanel(on: boolean) {
+  useEffect(() => { if (on) void import('@/app/pages/chat/ThreadPanel').catch(() => undefined); }, [on]);
 }
 
 /** The panel shows a listening round's thread, and not the round open now (a chat thread the person opened is theirs). */

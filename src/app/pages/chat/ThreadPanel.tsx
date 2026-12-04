@@ -28,6 +28,7 @@ import { useClarifyLayout } from './use-clarify-layout';
 import { useThreadClose } from './use-thread-close';
 import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call/call-listening-copy';
+import { isKnownRoundRoot } from './call/known-round-roots';
 import { ListeningRoundThreadView } from './call/ListeningRoundThreadView';
 
 /** Why this thread takes no replies, or null. */
@@ -137,7 +138,7 @@ export function ThreadPanel({ summary, rootId, highlightId, onClose, onBackToCha
   const reveal = useRevealPublished(); // after a publish: the chat or thread with the new card focused; the Clarify panel closes with it
   const clarify = useClarifyParts(summary, root, chat.userId, conv.server, reveal, focusable);
   const layout = useClarifyLayout({ summary, status: conv.status, isClarify: clarify.isClarify, clarifyPanel, fill, leftArea: !!onBackToChat, onClarifyThread });
-  const isListeningRound = isListeningRoundSystemKind(root?.systemKind);
+  const isListeningRound = isListeningRoundSystemKind(root?.systemKind) || isKnownRoundRoot(rootId);
 
   if (retired) return <RetiredThread />;
 

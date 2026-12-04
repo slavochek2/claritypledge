@@ -4,18 +4,39 @@
  * event calls. Placeholder copy items awaiting founder sign-off carry `// [copy]`.
  */
 
+import { getFirstName } from '@/app/components/partners/utils';
+
 const who = (name: string | null | undefined) => name?.trim() || 'Someone';
+
+/** What a round is about; null = nothing attached. */
+export type RoundTopicKind = 'point' | 'story' | null;
+
+const QUESTION = 'text-left text-lg font-semibold leading-snug text-foreground';
+const QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-base max-[340px]:[@media(max-height:700px)]:text-sm';
+/** About a point or story the question is twice as long: at the normal size it pushed the point off a short phone. */
+const LONG_QUESTION_SHORT_PHONE = '[@media(max-height:700px)]:text-sm';
+
+/** The question is the panel's main line (founder, P1767); a short phone gets one size less, two for a long question. */
+export const questionClass = (kind: RoundTopicKind) => `${QUESTION} ${kind ? LONG_QUESTION_SHORT_PHONE : QUESTION_SHORT_PHONE}`;
+
+export const roundTopicKind = (pointId: string | null | undefined, storyId: string | null | undefined): RoundTopicKind =>
+  pointId ? 'point' : storyId ? 'story' : null;
+
+const first = (name: string | null | undefined) => getFirstName(who(name));
+
+const topicObject = (whose: string, topic: RoundTopicKind, storyWhose = whose) => {
+  if (topic === 'point') return `the experience or reasoning behind ${whose} position on this point`;
+  return topic === 'story' ? `${whose} intended meaning behind ${storyWhose} story` : `${whose} intended meaning`;
+};
 
 export const LISTENING_GAME_UI = {
   // Core questions (matches /live & P1725 UI Contract)
-  speakerQuestion: (listenerName: string, hasPoint = false) =>
-    hasPoint
-      ? `How well do you believe ${who(listenerName)} understands your reasoning on this point?` // [copy]
-      : `How well do you think ${who(listenerName)} understands you?`,
-  listenerQuestion: (speakerName: string, hasPoint = false) =>
-    hasPoint
-      ? `How well do you believe you understand ${who(speakerName)}'s reasoning on this point?` // [copy]
-      : `How well do you believe you understand the experience or reasoning that led ${who(speakerName)} to their position?`, // founder UAT 3
+  // One question per topic, worded the same for both people, before the answers and while the sliders move
+  // (founder, P1767). The first name only, so the sealed question and the live one read alike.
+  speakerQuestion: (listenerName: string, topic: RoundTopicKind = null) =>
+    `How well do you believe ${first(listenerName)} understands ${topicObject('your', topic)}?`,
+  listenerQuestion: (speakerName: string, topic: RoundTopicKind = null) =>
+    `How well do you believe you understand ${topicObject(`${first(speakerName)}'s`, topic, 'their')}?`,
   answeredHidden: 'Answered · hidden',
   endRound: 'End round',
   endRoundConfirm: 'End this round for both of you?', // UAT 3 confirmation [copy]
@@ -41,16 +62,17 @@ export const LISTENING_GAME_UI = {
   cardIdleLabel: 'Role card — slide or tap strap up to start as Speaker', // [copy]
   slideStrapUp: 'Start as Speaker', // [copy]
   slideStrapDown: 'End round', // [copy]
-  selectToListen: 'Select to listen', // [copy]
-  selectedPartner: 'Selected listener', // [copy]
+  selectToListen: 'Select as listener', // founder, P1767
+  selectShort: 'Select', // [copy]
+  selectedPartner: 'Selected as listener', // founder, P1767
   cancel: 'Cancel', // [copy]
   accept: 'Accept', // [copy]
   decline: 'Decline', // [copy]
   submitRating: 'Submit', // [copy]
   respond: 'Respond', // [copy]
   pullUpToSpeak: 'Request to listen', // founder UAT 3
-  pullUp: 'Pull up', // [copy]
-  pullUpToListen: 'Pull your strap up to listen', // [copy]
+  pullUp: 'Accept to listen', // founder, P1767
+  pullUpToListen: 'Accept to listen', // founder, P1767
   incomingAsk: (speakerName: string) => `${who(speakerName)} asks you to listen`, // [copy]
   notNow: 'Not now', // [copy]
   /** Sent as the pair-only decline reason, which the server requires to be non-empty. */
@@ -62,14 +84,14 @@ export const LISTENING_GAME_UI = {
   listenerLabel: 'Listener', // [copy]
   addTopic: 'Add a point or story', // [copy]
   changeTopic: 'Change', // [copy]
+  closeSearch: 'Close search', // [copy]
   removeTopic: 'Remove', // [copy]
   searchTopics: 'Search points and stories', // [copy]
   noTopicsFound: 'Nothing matches', // [copy]
   loadingTopics: 'Loading points and stories…', // [copy]
-  adjust: 'Adjust', // [copy]
-  waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to pull up their card…`, // [copy]
-  waitingAsListener: (speakerName: string) => `${who(speakerName)} asks you to listen. Pull your card up to answer.`, // [copy]
-  waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call and pull your card up to answer.`, // [copy]
+  waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to accept…`, // [copy]
+  waitingAsListener: (speakerName: string) => `${who(speakerName)} asks you to listen. Accept on your own video.`, // [copy]
+  waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call and accept on your own video.`, // [copy]
   journeyNow: 'Now', // [copy]
 
   // Mini-/live panel
@@ -103,11 +125,6 @@ export const LISTENING_GAME_UI = {
   roundPendingBadge: 'Requested', // [copy]
   roundEndedBadge: 'Ended', // [copy]
   liveSlidersHeading: 'Live understanding', // [copy]
-  yourSliderLabel: (isSpeaker: boolean, partnerName: string) =>
-    isSpeaker
-      ? `How well do you believe ${who(partnerName)} understands you?`
-      : `How well do you believe you understand the experience or reasoning that led ${who(partnerName)} to their position?`, // founder UAT 3
-  partnerSliderLabel: (isSpeaker: boolean, partnerName: string) =>
-    isSpeaker ? `${who(partnerName)}'s confidence` : `${who(partnerName)}'s belief`,
+  sharedUnderstanding: 'Shared understanding', // founder, P1767: the lower of the two numbers
   watcherSliderHeading: 'Current understanding', // [copy]
 } as const;

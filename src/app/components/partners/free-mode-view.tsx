@@ -195,7 +195,7 @@ export function FreeModeView({
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground w-4 text-right mr-2">{round.label}</span>
                   <span className="text-muted-foreground flex-1">
-                    {isChecker ? `${displayPartnerName}'s confidence` : 'Your confidence'}
+                    {isChecker ? `${displayPartnerName}'s belief` : 'Your belief'}
                   </span>
                   <DotBar value={round.listenerConfidence} />
                   <span className="font-medium tabular-nums w-6 text-right ml-1">{round.listenerConfidence}</span>
@@ -227,7 +227,7 @@ export function FreeModeView({
             <div className="space-y-1 pt-1">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground flex-1">
-                  {isChecker ? `${displayPartnerName}'s confidence` : 'Your confidence'}
+                  {isChecker ? `${displayPartnerName}'s belief` : 'Your belief'}
                 </span>
                 <DotBar value={liveListenerConfidence} filledClass="text-blue-500" />
                 <span className="font-medium tabular-nums w-6 text-right ml-1">{liveListenerConfidence}</span>

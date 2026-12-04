@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { CallChatNotice } from './CallChatNotice';
 import { RoundButton } from './RoundButton';
 import type { ScreenModel } from './call-screen-model';
 
@@ -94,11 +95,31 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
   );
 }
 
+/** Opens and closes the chat; closed, it says how many messages are unread. */
+function ChatControl({ model, chatOpen, chatDot, onChat }: Pick<Props, 'model' | 'chatOpen' | 'chatDot' | 'onChat'>) {
+  const unread = model.chat?.unreadCount ?? 0;
+  return (
+    <RoundButton
+      testId="call-chat"
+      narrow
+      showLabel="sm"
+      label={chatOpen ? CALL_SCREEN_COPY.closeChat : CALL_SCREEN_COPY.chat}
+      tone={chatOpen ? 'active' : 'neutral'}
+      dot={chatDot && !chatOpen}
+      count={chatOpen ? 0 : unread}
+      dotLabel={unread > 1 ? CALL_SCREEN_COPY.newMessages(unread) : CALL_SCREEN_COPY.newMessage}
+      icon={<MessageSquare className={ICON} />}
+      onClick={onChat}
+    />
+  );
+}
+
 function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe, listeningBar }: Props) {
   const { call } = ctx;
   const leaving = call.status === 'leaving';
   return (
     <div className={IN_CALL_ROW} data-testid="call-controls-bar">
+      <CallChatNotice chat={model.chat} chatOpen={chatOpen} onOpen={onChat} />
       {!call.micLost && (
         <RoundButton testId="chat-call-mute" narrow showLabel="sm" label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
       )}
@@ -113,7 +134,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
         onClick={() => void call.toggleCamera()}
       />
       {!(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />}
-      <RoundButton testId="call-chat" narrow showLabel="sm" label={chatOpen ? CALL_SCREEN_COPY.closeChat : CALL_SCREEN_COPY.chat} tone={chatOpen ? 'active' : 'neutral'} dot={chatDot && !chatOpen} dotLabel={CALL_SCREEN_COPY.newMessage} icon={<MessageSquare className={ICON} />} onClick={onChat} />
+      <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
       <Gap />
       <RoundButton testId="chat-call-leave" narrow showLabel="sm" label={model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </div>

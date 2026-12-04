@@ -1,8 +1,8 @@
 /**
  * @file call-tile-principle.tsx
  * @description P1725 UAT 3 (founder): the principle is one labelled button, in the same place on your own tile for
- * everyone (bottom-left, above your name): blue "Review principle" before you opt in, a quiet outlined "Principle ✓"
- * after. It opens the same overlay either way (review it, or opt out). It sits inside the tile's size container, so a
+ * everyone (bottom-left, above your name): blue "Review principle" before you opt in, a quieter, darker blue "Principle ✓"
+ * after (P1767). It opens the same overlay either way (review it, or opt out). It sits inside the tile's size container, so a
  * short tile (a phone grid) shows it as a 40px icon in the same place, clear of the avatar (the label is its name).
  */
 import { Check, FileText } from 'lucide-react';
@@ -25,7 +25,7 @@ export function TilePrinciple({ optedIn, onClick, className }: { optedIn: boolea
         // icon button; the label stays its accessible name (sr-only), and shows again once the tile is tall enough.
         'z-20 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-full text-xs font-semibold shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white [@container_(min-height:150px)]:px-3',
         optedIn
-          ? 'border border-blue-300/70 bg-neutral-900/70 text-white/90 hover:bg-neutral-800'
+          ? 'border border-blue-400 bg-blue-900 text-white hover:bg-blue-800'
           : 'bg-blue-600 text-white hover:bg-blue-700',
         className,
       )}

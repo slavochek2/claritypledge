@@ -1,14 +1,18 @@
 /**
  * @file ListeningTopicPicker.tsx
  * @description P1725 (UAT round 2): the optional point-or-story choice for a listening round.
- * A single button in the draft panel; pressing it opens a search sheet over the panel (as /live's
- * picker does), so the panel itself never lists every story and never scrolls. Once a topic is
- * chosen the button becomes a compact row with Change and Remove.
+ * A single button in the draft panel; pressing it opens a search and its list in the same place (as /live's
+ * picker does, founder P1767): the panel stays, and only the list scrolls. Once a topic is
+ * chosen it shows as the round will show it (the point card; one line where there is little room), with Change and
+ * Remove under it.
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ArrowLeft, Plus, Search } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
+import { useMediaQuery } from '@/app/hooks/use-media-query';
 import { LISTENING_GAME_UI } from './call-listening-copy';
+import { ListeningRoundPointCard } from './ListeningRoundPointCard';
 
 function KindBadge({ kind }: { kind: EligibleRoundTopic['kind'] }) {
   return (
@@ -19,8 +23,7 @@ function KindBadge({ kind }: { kind: EligibleRoundTopic['kind'] }) {
 }
 
 /**
- * Escape, from inside the sheet, closes it and goes no further (so the call panel stays open). Tab is not trapped:
- * the draft under the sheet is inert (ListeningDraftPanel), and the call's own controls stay reachable by keyboard.
+ * Escape, from inside the search, closes it and goes no further (so the call panel stays open).
  */
 function useSheetEscape(sheet: RefObject<HTMLDivElement | null>, onClose: () => void) {
   const close = useRef(onClose);
@@ -59,21 +62,13 @@ function PickerSheet({
   return (
     <div
       data-testid="listening-topic-sheet"
-      role="dialog"
+      role="group"
       aria-label={LISTENING_GAME_UI.searchTopics}
       ref={sheet}
-      className="absolute inset-0 z-20 flex flex-col bg-white"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white"
     >
-      <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2">
-        <button
-          type="button"
-          aria-label={LISTENING_GAME_UI.roundThreadTitle}
-          onClick={onClose}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
-        <label className="flex min-h-10 flex-1 items-center gap-2 rounded-full border px-3 focus-within:ring-2 focus-within:ring-ring">
+      <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-1">
+        <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="sr-only">{LISTENING_GAME_UI.searchTopics}</span>
           <input
@@ -85,6 +80,14 @@ function PickerSheet({
             className="min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm"
           />
         </label>
+        <button
+          type="button"
+          aria-label={LISTENING_GAME_UI.closeSearch}
+          onClick={onClose}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto p-2">
         {loading && filtered.length === 0 && (
@@ -111,26 +114,37 @@ function PickerSheet({
   );
 }
 
+/** A window with room for the card; a phone or a short window shows the choice as one row with its buttons. */
+const ROOMY = '(min-width: 640px) and (min-height: 701px)';
+const TIGHT_ONLY = 'flex min-w-0 flex-1 items-start sm:hidden [@media(max-height:700px)]:flex';
+const TIGHT_ROW = 'flex items-center justify-end gap-1 text-sm max-sm:rounded-lg max-sm:border max-sm:bg-white max-sm:px-3 max-sm:py-1 [@media(max-height:700px)]:rounded-lg [@media(max-height:700px)]:border [@media(max-height:700px)]:bg-white [@media(max-height:700px)]:px-3 [@media(max-height:700px)]:py-1';
+
 export function ListeningTopicPicker({
   topics,
   loading,
   selected,
+  viewerId,
+  partnerId,
   onSelect,
   onOpenChange,
 }: {
   topics: readonly EligibleRoundTopic[];
   loading: boolean;
   selected: EligibleRoundTopic | null;
+  viewerId: string;
+  /** The picked listener, whose position the point card shows, as in the round. */
+  partnerId: string | null;
   onSelect: (topic: EligibleRoundTopic | null) => void;
-  /** The sheet covers the draft; the panel makes what it covers inert while it is open. */
+  /** The panel gives the open search its room. */
   onOpenChange?: (open: boolean) => void;
 }) {
+  const roomy = useMediaQuery(ROOMY);
   const [open, setOpenState] = useState(false);
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);
   };
-  // When the sheet closes, focus goes back to the button that opened it (Add, or Change).
+  // When the search closes, focus goes back to the button that opened it (Add, or Change).
   const trigger = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
@@ -158,30 +172,30 @@ export function ListeningTopicPicker({
   }
   if (selected) {
     return (
-      <div data-testid="listening-topic-selected" className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm">
-        <span className="flex min-w-0 flex-1 items-start">
-          <KindBadge kind={selected.kind} />
-          <span className="line-clamp-2 min-w-0">{selected.label}</span>
-        </span>
-        <button ref={trigger} type="button" onClick={() => setOpen(true)} className="min-h-9 shrink-0 rounded-md px-2 text-xs font-medium text-blue-700 hover:bg-blue-50">
-          {LISTENING_GAME_UI.changeTopic}
-        </button>
-        <button type="button" data-testid="listening-topic-remove" onClick={() => onSelect(null)} className="min-h-9 shrink-0 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted">
-          {LISTENING_GAME_UI.removeTopic}
-        </button>
+      <div data-testid="listening-topic-selected" className="shrink-0">
+        {roomy && (selected.kind === 'point'
+            ? <ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} />
+            : <div className="flex items-start rounded-lg border bg-white px-3 py-2 text-sm shadow-sm"><KindBadge kind="story" /><span className="line-clamp-3 min-w-0">{selected.label}</span></div>)}
+        <div className={TIGHT_ROW}>
+          <span className={TIGHT_ONLY}>
+            <KindBadge kind={selected.kind} />
+            <span className="line-clamp-2 min-w-0">{selected.label}</span>
+          </span>
+          <button ref={trigger} type="button" onClick={() => setOpen(true)} className="min-h-10 shrink-0 rounded-md px-3 text-sm font-medium max-sm:px-2 max-sm:text-xs text-blue-700 hover:bg-blue-50">
+            {LISTENING_GAME_UI.changeTopic}
+          </button>
+          <button type="button" data-testid="listening-topic-remove" onClick={() => onSelect(null)} className="min-h-10 shrink-0 rounded-md px-3 text-sm font-medium max-sm:px-2 max-sm:text-xs text-muted-foreground hover:bg-muted">
+            {LISTENING_GAME_UI.removeTopic}
+          </button>
+        </div>
       </div>
     );
   }
   return (
-    <button
-      ref={trigger}
-      type="button"
-      data-testid="listening-topic-open"
-      onClick={() => setOpen(true)}
-      className="inline-flex min-h-10 w-fit items-center gap-1.5 rounded-full border border-blue-300 px-3 text-xs font-medium text-blue-700 hover:border-blue-500 hover:bg-blue-50"
-    >
-      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+    // Optional, so secondary: blue-bordered and a little down from the header (founder, P1767).
+    <Button ref={trigger} type="button" variant="outline" data-testid="listening-topic-open" onClick={() => setOpen(true)} className="mx-auto mt-10 min-h-10 w-fit shrink-0 [@media(max-height:700px)]:mt-0">
+      <Plus className="h-4 w-4" aria-hidden="true" />
       {LISTENING_GAME_UI.addTopic}
-    </button>
+    </Button>
   );
 }

@@ -54,6 +54,7 @@ export const CALL_SCREEN_COPY = {
   tapToReturn: 'Tap to return', // [copy]
   newMessage: 'New message', // [copy] screen readers, the Chat button's dot
   notifyOffer: 'Get a notification when someone calls and this tab is hidden?', // P1770, founder 2026-12-03
+  newMessages: (n: number) => `${n} new messages`, // [copy]
   notifyTurnOn: 'Turn on', // [copy]
   onlyWhileOpen: 'Calls ring only while Clarity is open in a browser tab.', // [copy]
   notifyNotNow: 'Not now', // P1770

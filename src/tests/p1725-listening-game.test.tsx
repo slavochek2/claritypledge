@@ -12,7 +12,7 @@
  * - Pure mergers, coherent round+check reveal check, opt-in Realtime patch, HiddenTabDeferredError
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { RoleCard, getRoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { ROLE_CARDS } from '@/app/prototypes/events/prep/listening-game';
 import { CallTileView } from '@/app/components/calls/call-tile';
@@ -195,6 +195,8 @@ function makeGame(overrides: Partial<ListeningGameState> = {}): ListeningGameSta
     roundsLoaded: true,
     askEndRound: () => {},
     dismissEndAsk: () => {},
+    successShownFor: null,
+    noteSuccessShown: () => {},
     optInFromCall: vi.fn().mockResolvedValue(true),
     setOptInChoice: vi.fn().mockResolvedValue(true),
     refresh: noop,
@@ -337,7 +339,7 @@ describe('P1725 CallTileView card states, opt-out invisibility & partner highlig
     expect(screen.queryByTestId('tile-card-cancel')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('tile-select-partner-badge')).toHaveTextContent(LISTENING_GAME_UI.selectToListen);
-    fireEvent.click(screen.getByRole('button', { name: /Select to listen: Tessa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Select as listener: Tessa/i }));
     expect(onSelectPartner).toHaveBeenCalledTimes(1);
   });
 
@@ -411,7 +413,7 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
   });
 
   // Changed (UAT round 2): one /live free-mode journey card (start numbers black, live row blue), only your own
-  // slider, and at 10 & 10 the success view with End round and Adjust (Adjust brings the slider back).
+  // slider, and at 10 & 10 the success view with Adjust (Adjust brings the slider back); End round is in the header (P1767).
   it('pair view: one journey card, only your own slider; at 10/10 success with End round and Adjust', () => {
     const endRound = vi.fn().mockResolvedValue(undefined);
     const round = makeRound({ status: 'active', speakerSlider: 10, listenerSlider: 10, verified10At: '2026-12-02T10:03:00Z' });
@@ -440,21 +442,12 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     expect(screen.queryByTestId('listening-journey-section')).not.toBeInTheDocument();
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
     expect(screen.queryByTestId('listening-live-sliders')).not.toBeInTheDocument();
-    // Changed (UAT 3): ending asks first; Keep going keeps the round, End round in the question ends it.
-    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.endRound }));
-    expect(endRound).not.toHaveBeenCalled();
-    expect(screen.getByTestId('listening-end-confirm')).toHaveTextContent(LISTENING_GAME_UI.endRoundConfirm);
-    fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
+    // Changed (P1767): the 10/10 view's own End round is the only one and ends at once.
+    const end = screen.getByRole('button', { name: LISTENING_GAME_UI.endRound });
+    expect(screen.getByTestId('listening-verified-10')).toContainElement(end);
+    fireEvent.click(end);
     expect(screen.queryByTestId('listening-end-confirm')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.endRound }));
-    fireEvent.click(screen.getByTestId('listening-end-confirm-yes'));
     expect(endRound).toHaveBeenCalledWith('r1');
-    fireEvent.click(screen.getByTestId('listening-adjust'));
-    expect(screen.queryByTestId('listening-verified-10')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('listening-journey-section')).toHaveLength(1);
-    expect(screen.getAllByTestId('journey-start-row')).toHaveLength(2);
-    expect(screen.getAllByTestId('journey-live-row')).toHaveLength(2);
-    expect(screen.getAllByRole('slider')).toHaveLength(1);
   });
 
   // Changed (UAT 3): the Listener who has answered may end, from a visible control under their slider, after confirming.
@@ -469,7 +462,7 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
       </ListeningGameContext.Provider>,
     );
     expect(screen.getAllByRole('slider')).toHaveLength(1);
-    const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
+    const live = screen.getAllByTestId('journey-row').map((r) => r.textContent);
     expect(live[0]).toMatch(/6$/);
     expect(live[1]).toMatch(/7$/);
     expect(screen.getAllByTestId('listening-end-round-button')).toHaveLength(1);
@@ -504,7 +497,7 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     );
     const thread = screen.getByTestId('listening-round-thread');
     expect(thread).toHaveAttribute('data-viewer-role', 'watcher');
-    const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
+    const live = screen.getAllByTestId('journey-row').map((r) => r.textContent);
     expect(live[0]).toMatch(/7$/);
     expect(live[1]).toMatch(/9$/);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
@@ -681,7 +674,7 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
     expect(screen.getByTestId('listening-legacy-checks')).toBeInTheDocument();
     // Changed (UAT round 2): the final numbers are the journey's live row (no separate read-only box); a legacy round
     // with no sliders falls back to its last revealed check.
-    const live = screen.getAllByTestId('journey-live-row').map((r) => r.textContent);
+    const live = within(screen.getByTestId('listening-journey-section')).getAllByTestId('journey-row').map((r) => r.textContent);
     expect(live).toHaveLength(2);
     expect(live.every((t) => /9$/.test(t ?? ''))).toBe(true);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();

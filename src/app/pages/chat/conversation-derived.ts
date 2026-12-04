@@ -18,7 +18,7 @@ export function conversationCopy(summary: ChatSummary): { placeholder: string; e
   const other = summary.other;
   const first = (other?.name ?? '').split(' ')[0] ?? '';
   const placeholder =
-    summary.kind === 'dm' ? `Message ${first || 'them'}` : summary.kind === 'group' ? `Message ${summary.org?.name ?? 'the group'}` : summary.kind === 'event' ? `Message ${summary.event?.title ?? 'the event'}` : 'Write to your mirror agent';
+    summary.kind === 'dm' ? `Message ${first || 'them'}` : summary.kind === 'group' ? `Message ${summary.org?.name ?? 'the group'}` : summary.kind === 'event' ? 'Message participants' : 'Write to your mirror agent';
   const empty =
     summary.kind === 'dm'
       ? `No messages yet. Say hello${first ? ` to ${first}` : ''}.`

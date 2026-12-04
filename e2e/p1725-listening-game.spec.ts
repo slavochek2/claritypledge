@@ -87,8 +87,8 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     await expect(page.getByTestId('listening-journey-section')).toHaveCount(1);
     await expect(page.getByTestId('listening-live-sliders')).toBeVisible();
     await expect(page.getByRole('slider')).toHaveCount(1);
-    // UAT 3: ending is a visible control under your slider, and it asks first.
-    await expect(page.getByTestId('listening-end-round-button')).toBeVisible();
+    // P1767: ending is one control in the panel's header, and it asks first.
+    await expect(page.getByTestId('listening-panel-header').getByTestId('listening-end-round-button')).toBeVisible();
     await page.getByTestId('listening-end-round-button').click();
     await expect(page.getByTestId('listening-end-confirm')).toBeVisible();
     await page.getByTestId('listening-end-confirm-no').click();
@@ -97,11 +97,11 @@ test.describe('P1725 redesigned multi-viewport layout & zero-scroll invariants',
     expect(activeOverflow).toBe(false);
     await page.screenshot({ path: `${SHOTS}/desktop-1280-active-round.png` });
 
-    // 5. Verified 10/10: success with End round and Adjust; the slider gives way until Adjust
+    // 5. Verified 10/10: success with End round (P1767); the slider gives way
     await page.goto('/tree/_gate/listening-game?phase=verified-10&tiles=4');
     await expect(page.getByTestId('listening-verified-10')).toBeVisible();
     await expect(page.getByTestId('listening-live-sliders')).toHaveCount(0);
-    await expect(page.getByTestId('listening-adjust')).toBeVisible();
+    await expect(page.getByTestId('listening-end-round-main')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/desktop-1280-verified-10.png` });
 
     // Watcher (3+ people, not in the pair): the bell is on their own tile; the panel holds no round buttons
@@ -387,13 +387,13 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       await expect(pageA.getByTestId('listening-live-sliders')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-live-sliders')).toBeVisible({ timeout: 15_000 });
 
-      // Both sliders reach 10 -> the success view offers End round (ending otherwise is the strap)
+      // Both sliders reach 10 -> the success view with its End round
       const spClient2 = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
       await spClient2.auth.signInWithPassword({ email: speaker.email, password: TEST_PASSWORD });
       const { error: s1 } = await spClient2.rpc('lg_update_slider', { p_round_id: roundId, p_value: 10 });
       if (s1) throw s1;
       // UAT round 3: the second person reaches 10 by dragging their own slider (the real gesture), and it holds.
-      await expect(pageB.getByTestId('journey-live-row').first()).toBeVisible({ timeout: 15_000 });
+      await expect(pageB.getByTestId('journey-row').first()).toBeVisible({ timeout: 15_000 });
       const track = pageB.getByRole('slider');
       const box = (await track.boundingBox())!;
       await pageB.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
@@ -408,10 +408,8 @@ test.describe('P1725 redesigned two-party live flow against TEST Supabase', () =
       await pageB.waitForTimeout(2_000);
       await expect(pageB.getByTestId('listening-verified-10')).toBeVisible();
       await expect(pageA.getByTestId('listening-verified-10')).toBeVisible({ timeout: 15_000 });
-      await pageB.getByRole('button', { name: 'End round' }).click();
-      // UAT 3: ending asks first; the round ends only on the confirmation.
-      await expect(pageB.getByTestId('listening-end-confirm')).toBeVisible();
-      await pageB.getByTestId('listening-end-confirm-yes').click();
+      await pageB.getByTestId('listening-end-round-main').click();
+      // P1767: from the 10/10 view it ends at once, with no question.
       await expect(pageA.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
       await expect(pageB.getByTestId('listening-ended-notice')).toBeVisible({ timeout: 15_000 });
     } finally {

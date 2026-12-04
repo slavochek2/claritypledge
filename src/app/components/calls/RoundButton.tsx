@@ -21,6 +21,18 @@ const TONES: Record<Tone, readonly [string, string]> = {
   end: ['bg-red-600 text-white', 'hover:bg-red-700'],
 };
 
+/** What is new behind the control: how many, or a dot when there is no number. */
+function NewMark({ dot, count }: { dot: boolean; count: number }) {
+  if (count > 0) {
+    return (
+      <span aria-hidden="true" data-testid="round-button-count" className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-bold text-white ring-2 ring-white">
+        {count > 99 ? '99+' : count}
+      </span>
+    );
+  }
+  return dot ? <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-neutral-900" /> : null;
+}
+
 /** A round call control: an icon in a 56 px circle (44 px on the strip), its label under it (or for screen readers only). */
 export function RoundButton({
   label,
@@ -31,6 +43,7 @@ export function RoundButton({
   small = false,
   busy = false,
   dot = false,
+  count = 0,
   testId,
   dotLabel,
   autoFocus,
@@ -45,13 +58,15 @@ export function RoundButton({
   small?: boolean;
   busy?: boolean;
   dot?: boolean;
+  /** Unread messages: the number replaces the dot. */
+  count?: number;
   testId?: string;
   dotLabel?: string;
   autoFocus?: boolean;
   /** P1711: a 48 px circle below the sm width, so the five in-call controls fit at 320 px; 56 px from sm up. */
   narrow?: boolean;
 }) {
-  const name = dot && dotLabel ? `${label} (${dotLabel})` : label;
+  const name = (dot || count > 0) && dotLabel ? `${label} (${dotLabel})` : label;
   return (
     <div className="flex flex-col items-center gap-1.5">
       <button
@@ -83,7 +98,7 @@ export function RoundButton({
         )}
       >
         {icon}
-        {dot && <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-neutral-900" />}
+        <NewMark dot={dot} count={count} />
       </button>
       {showLabel && <span className={cn('max-w-[6.5rem] truncate text-xs text-white/80', showLabel === 'sm' && 'hidden sm:block')}>{label}</span>}
     </div>

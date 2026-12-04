@@ -64,6 +64,18 @@ export interface ComprehensionRatingCardProps {
   sliderLabel?: string;
 }
 
+/**
+ * P1767: the slider's number row, at one height from the start: empty until a number is picked ("–/10" looked like a minus,
+ * founder), and the "pick a number" hint on one line beside it, so neither the first move nor the hint moves anything.
+ */
+function SliderNumberRow({ rating, hint }: { rating: number | null; hint: string | null }) {
+  return (
+    <div className="flex h-8 w-full items-center justify-between gap-2" data-testid="rating-number-row">
+      {hint ? <p role="alert" data-testid="rating-empty-hint" className="truncate text-xs font-medium text-blue-700">{hint}</p> : <span />}
+      {rating !== null && <span className="shrink-0 text-xl font-light tabular-nums text-gray-900">{rating}/10</span>}
+    </div>
+  );
+}
 
 /** The 0-10 scale with its end labels; with `emptyHint`, the scale is ringed and the hint says why Submit did nothing. */
 function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRating, onSelect, disabled, wrap, slider }: {
@@ -87,12 +99,13 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
       <div className={`flex w-full justify-center rounded-lg ${emptyHint ? 'ring-2 ring-blue-500 ring-offset-2' : ''}`} data-testid={marked ? 'rating-scale' : undefined}>
         {slider !== null ? (
           <div className="w-full max-w-sm px-1 pt-1">
+            <SliderNumberRow rating={selectedRating} hint={emptyHint} />
             <SliderTrack
               value={selectedRating ?? 5}
               onChange={onSelect}
               readonly={disabled}
               muted={selectedRating === null}
-              showValue={selectedRating !== null}
+              showValue={false}
               expandedHitArea
               ariaLabel={slider}
             />
@@ -101,7 +114,7 @@ function RatingScaleBlock({ lowLabel, highLabel, emptyHint, marked, selectedRati
           <RatingButtons selectedValue={selectedRating} onSelect={onSelect} disabled={disabled} wrap={wrap} />
         )}
       </div>
-      {emptyHint && (
+      {emptyHint && slider === null && (
         <p role="alert" data-testid="rating-empty-hint" className="text-xs font-medium text-blue-700">{emptyHint}</p>
       )}
     </>

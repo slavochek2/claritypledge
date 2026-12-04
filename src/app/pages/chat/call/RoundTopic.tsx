@@ -1,0 +1,54 @@
+/**
+ * @file RoundTopic.tsx
+ * @description The round's point or story. Where there is little room (a phone, or a short window) it is one
+ * line that opens on a tap, so it does not push the round down (founder, P1767).
+ */
+import { useId, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { ListeningRound } from '@/app/data/call-listening-game';
+import { ListeningRoundPointCard } from './ListeningRoundPointCard';
+import { roundPointOwnerId } from './listening-round-point-owner';
+import { keptTopicText } from './round-topics';
+
+type TopicPreview = { kind: 'point' | 'story'; id: string; text: string } | null;
+
+function KindLabel({ kind }: { kind: 'point' | 'story' }) {
+  return <span className="mr-1.5 shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{kind}</span>;
+}
+
+export function RoundTopic({ round, viewerId, topicPreview }: { round: ListeningRound; viewerId: string; topicPreview: TopicPreview }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const kind = round.pointId ? 'point' : round.storyId ? 'story' : topicPreview?.kind;
+  if (!kind) return null;
+  // The Speaker picked it from their list a moment ago: its words are known before the round's own preview arrives.
+  const text = topicPreview?.text ?? keptTopicText(viewerId, kind, round.pointId ?? round.storyId ?? '');
+  if (kind === 'story' && !text) return null;
+  return (
+    <div className="shrink-0" data-testid="listening-round-topic">
+      <button
+        type="button"
+        data-testid="listening-topic-line"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-10 w-full items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm sm:hidden [@media(max-height:700px)]:flex"
+      >
+        <KindLabel kind={kind} />
+        <span className="min-w-0 flex-1 truncate text-foreground">{text ?? ''}</span>
+        <ChevronDown className={cn('ml-1 h-4 w-4 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
+      </button>
+      <div id={bodyId} className={open ? 'max-sm:mt-2 [@media(max-height:700px)]:mt-2' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}>
+        {round.pointId ? (
+          <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={roundPointOwnerId(round, viewerId)} fallbackText={text} />
+        ) : (
+          <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
+            <KindLabel kind={kind} />
+            <span className="text-foreground">{text}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

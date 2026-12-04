@@ -10,6 +10,7 @@
 import { ChevronRight, Sparkles } from 'lucide-react';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { parseListeningRoundLine, type ListeningCheck, type ListeningRound, type PointListeningSummary } from '@/app/data/call-listening-game';
+import { markRoundRoot } from './known-round-roots';
 import { messageTime } from '../chat-view-model';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { useContext } from 'react';
@@ -68,7 +69,7 @@ export function ListeningRoundLineRow({ id, body, authorId, authors, createdAt, 
     <li data-msg={id} data-testid="listening-round-line" className="flex justify-center px-2 py-1.5">
       <button
         type="button"
-        onClick={onOpen}
+        onClick={() => { markRoundRoot(id); onOpen(); }}
         data-testid="listening-round-line-open"
         className="inline-flex min-h-10 max-w-full items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-left text-[13px] text-foreground transition-colors hover:bg-blue-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >

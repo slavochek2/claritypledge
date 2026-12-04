@@ -1,9 +1,8 @@
 /**
  * @file ListeningRoundThreadView.tsx
  * @description P1725: the listening-round panel inside the call side panel (and a round thread
- * opened from chat). UAT round 2: header is "Listening round" + X only (X goes back to chat);
- * cancelling and ending happen on your card's strap, plus Cancel under a waiting line, End round
- * on the 10/10 view, and a host-only End round for a host outside the pair.
+ * opened from chat). The header holds "Listening round", End round (P1767: its one place, whenever the viewer may end)
+ * and X (back to chat). A request still waiting has the Speaker's Cancel under the waiting line.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -34,10 +33,9 @@ import { LISTENING_GAME_UI } from './call-listening-copy';
 import { useListeningGameContext } from './ListeningGameContext';
 import { ActivePreRevealSection, PendingSection, PostRevealLiveSliders } from './ListeningRoundSections';
 import { ListeningPanelHeader } from './ListeningPanelHeader';
-import { EndRoundControl } from './ListeningEndRound';
-import { useEndRoundAsk } from './use-end-round-ask';
-import { ListeningRoundPointCard } from './ListeningRoundPointCard';
-import { roundPointOwnerId } from './listening-round-point-owner';
+import { ListeningRoundPanel } from './ListeningRoundPanel';
+import { RoundTopic } from './RoundTopic';
+import { useRoundNames } from './use-round-names';
 
 interface Props {
   conversationId: string;
@@ -248,31 +246,8 @@ function RoundTerminalBanner({
   return null;
 }
 
-function canViewerEndRound(round: ListeningRound, viewerId: string, isHost: boolean, revealed: boolean): boolean {
-  if (round.status !== 'pending' && round.status !== 'active') return false;
-  if (round.speakerId === viewerId || isHost) return true;
-  return round.status === 'active' && round.listenerId === viewerId && revealed;
-}
-
-function RoundTopic({ round, viewerId, topicPreview }: {
-  round: ListeningRound;
-  viewerId: string;
-  topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
-}) {
-  if (round.pointId) {
-    return <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={roundPointOwnerId(round, viewerId)} fallbackText={topicPreview?.text ?? null} />;
-  }
-  if (!topicPreview) return null;
-  return (
-    <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
-      <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{topicPreview.kind}</span>
-      <span className="text-foreground">{topicPreview.text}</span>
-    </div>
-  );
-}
-
 function RoundBodyContent({
-  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, canEnd, endAsk, inCall,
+  round, check1, checks, revealed, viewerId, nameOf, handlers, declineReason, onQueueSlider, topicPreview, onCelebrating, ownEnd, inCall,
 }: {
   round: ListeningRound;
   check1: ListeningCheck | null;
@@ -284,27 +259,15 @@ function RoundBodyContent({
   declineReason: string | null;
   onQueueSlider: (v: number) => void;
   topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
-  /** The viewer may end this active round: the Speaker, the Listener once answered, a host (UAT 3). */
-  canEnd: boolean;
-  endAsk: ReturnType<typeof useEndRoundAsk>;
+  onCelebrating: (shown: boolean) => void;
+  ownEnd: boolean;
   /** Inside the expanded call (the tiles, and so the strap, are on screen). */
   inCall: boolean;
 }) {
   const showPostReveal = (round.status === 'active' || round.status === 'ended') && revealed && check1;
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
-  const endControl = (hideIdle: boolean) => canEnd ? (
-    <EndRoundControl
-      asking={endAsk.asking}
-      busy={handlers.busy !== null}
-      hideIdle={hideIdle}
-      onAsk={endAsk.ask}
-      onDismiss={endAsk.dismiss}
-      onConfirm={() => { endAsk.dismiss(); handlers.onEndOrCancel(); }}
-    />
-  ) : null;
-  const pairShowsEnd = showPostReveal && isInRoundPair(round, viewerId) && round.status === 'active';
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
       {!showPostReveal && topic}
       {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom, never at the top. */}
       {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
@@ -312,17 +275,13 @@ function RoundBodyContent({
           {round.status === 'pending' ? (
             <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} inCall={inCall} />
           ) : (
-            // Review (Codex): once accepted the round is running, so the Speaker's Cancel ends it: it asks first, like every other end.
-            <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} onCancel={endAsk.ask} />
+            <ActivePreRevealSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onSubmitRating={handlers.onSubmitRating} />
           )}
-          {round.status === 'active' && endControl(round.speakerId === viewerId)}
         </div>
       )}
       {showPostReveal && (
-        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onEnd={endAsk.ask} topic={topic} endControl={endControl} endAsking={endAsk.asking} />
+        <PostRevealLiveSliders round={round} check1={check1} checks={checks} viewerId={viewerId} nameOf={nameOf} onQueueSlider={onQueueSlider} onCommitSlider={handlers.onCommitSlider} onCelebrating={onCelebrating} ending={handlers.busy !== null} onEnd={ownEnd ? handlers.onEndOrCancel : undefined} topic={topic} />
       )}
-      {/* A host watching after the reveal: the same control at the bottom (the pair's sits under their slider). */}
-      {revealed && !pairShowsEnd && round.status === 'active' && <div className="mt-auto">{endControl(false)}</div>}
       <RoundTerminalBanner round={round} nameOf={nameOf} declineReason={declineReason} />
     </div>
   );
@@ -358,15 +317,17 @@ function ThreadShell({
 }
 
 export function ListeningRoundThreadView({ conversationId, rootId, viewerId, authors, onBackToChat, onClose }: Props) {
-  const liveGame = useListeningGameContext()?.game ?? null;
+  const callCtx = useListeningGameContext();
+  const liveGame = callCtx?.game ?? null;
+  const callNames = callCtx?.authorNames;
   const hasLive = Boolean(liveGame?.rounds.some((r) => r.threadRootId === rootId));
   const standalone = useStandaloneListeningRound(conversationId, rootId, hasLive);
   const { round, checks, check1 } = resolveRoundAndChecks(liveGame, rootId, standalone);
   const revealed = isRoundCheckRevealed(round, checks);
+  useRoundNames(round);
   const topicPreview = useTopicPreview(round?.id, round?.pointId, round?.storyId);
   const declineReason = useDeclineReason(round, viewerId);
   const handlers = useThreadHandlers(round, revealed, liveGame, standalone);
-  const endAsk = useEndRoundAsk(Boolean(round && liveGame?.endAskedFor === round.id), liveGame?.dismissEndAsk);
 
   if (standalone.loading) {
     return (
@@ -393,28 +354,32 @@ export function ListeningRoundThreadView({ conversationId, rootId, viewerId, aut
     );
   }
 
-  const nameOf = (id: string) => authors[id]?.name || 'Participant';
-  const canEnd = round.status === 'active' && canViewerEndRound(round, viewerId, Boolean(liveGame?.isHost), revealed);
-  const close = onBackToChat ?? onClose;
-
+  const nameOf = (id: string) => authors[id]?.name || callNames?.[id] || 'Participant';
   return (
-    <div data-testid="listening-round-thread" data-round-status={round.status} data-viewer-role={isInRoundPair(round, viewerId) ? 'pair' : 'watcher'} className="flex min-h-0 flex-1 flex-col bg-slate-50/80 text-foreground">
-      {close && <ListeningPanelHeader onClose={close} closeLabel={LISTENING_GAME_UI.backToChat} />}
-      <RoundBodyContent
-        round={round}
-        check1={check1}
-        checks={checks}
-        revealed={revealed}
-        viewerId={viewerId}
-        nameOf={nameOf}
-        handlers={handlers}
-        declineReason={declineReason}
-        canEnd={canEnd}
-        endAsk={endAsk}
-        onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
-        inCall={liveGame !== null}
-        topicPreview={topicPreview}
-      />
-    </div>
+    <ListeningRoundPanel
+      round={round}
+      viewerId={viewerId}
+      revealed={revealed}
+      liveGame={liveGame}
+      handlers={handlers}
+      close={onBackToChat ?? onClose}
+      body={(onCelebrating, ownEnd) => (
+        <RoundBodyContent
+          round={round}
+          check1={check1}
+          checks={checks}
+          revealed={revealed}
+          viewerId={viewerId}
+          nameOf={nameOf}
+          handlers={handlers}
+          declineReason={declineReason}
+          onCelebrating={onCelebrating}
+          ownEnd={ownEnd}
+          onQueueSlider={(v) => liveGame?.queueSliderValue(round.id, v)}
+          inCall={liveGame !== null}
+          topicPreview={topicPreview}
+        />
+      )}
+    />
   );
 }

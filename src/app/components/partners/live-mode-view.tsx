@@ -2097,12 +2097,12 @@ export function JourneyToUnderstanding({
               {/* Speaker view: show listener's confidence (if available), then your belief */}
               {hasResponderRating && shouldRevealResponderRating ? (
                 <RatingDisplay
-                  label={<span className="text-muted-foreground">{displayPartnerName}'s confidence</span>}
+                  label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
                   rating={responderRating}
                 />
               ) : (
                 <RatingDisplayPending
-                  label={<span className="text-muted-foreground">{displayPartnerName}'s confidence</span>}
+                  label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
                   absent={!hasResponderRating && !hideUntilBothSubmitted}
                 />
               )}
@@ -2123,12 +2123,12 @@ export function JourneyToUnderstanding({
               {/* Listener view: show your confidence (if available), then speaker's belief */}
               {hasResponderRating && shouldRevealResponderRating ? (
                 <RatingDisplay
-                  label={<span className="text-muted-foreground">Your confidence</span>}
+                  label={<span className="text-muted-foreground">Your belief</span>}
                   rating={responderRating}
                 />
               ) : (
                 <RatingDisplayPending
-                  label={<span className="text-muted-foreground">Your confidence</span>}
+                  label={<span className="text-muted-foreground">Your belief</span>}
                   absent={!hasResponderRating && !hideUntilBothSubmitted}
                 />
               )}
@@ -2194,12 +2194,12 @@ export function JourneyToUnderstanding({
                 {/* Speaker view: show listener's confidence first (one-time, muted), then your belief */}
                 {hasResponderRating && shouldRevealResponderRating ? (
                   <RatingDisplay
-                    label={<span className="text-muted-foreground">{displayPartnerName}'s confidence</span>}
+                    label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
                     rating={responderRating}
                   />
                 ) : (
                   <RatingDisplayPending
-                    label={<span className="text-muted-foreground">{displayPartnerName}'s confidence</span>}
+                    label={<span className="text-muted-foreground">{displayPartnerName}'s belief</span>}
                     absent={!hasResponderRating && !hideUntilBothSubmitted}
                   />
                 )}
@@ -2220,12 +2220,12 @@ export function JourneyToUnderstanding({
                 {/* Listener view: show your confidence first, then speaker's belief (bold) */}
                 {hasResponderRating && shouldRevealResponderRating ? (
                   <RatingDisplay
-                    label={<span className="text-muted-foreground">Your confidence</span>}
+                    label={<span className="text-muted-foreground">Your belief</span>}
                     rating={responderRating}
                   />
                 ) : (
                   <RatingDisplayPending
-                    label={<span className="text-muted-foreground">Your confidence</span>}
+                    label={<span className="text-muted-foreground">Your belief</span>}
                     absent={!hasResponderRating && !hideUntilBothSubmitted}
                   />
                 )}

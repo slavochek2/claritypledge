@@ -129,7 +129,7 @@ const nameOf = (id: string) => AUTHORS[id]?.name ?? 'P';
 
 describe('own slider echo window', () => {
   const ui = (r: ListeningRound) => (
-    <PostRevealLiveSliders round={r} check1={makeCheck()} viewerId="u2" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} onEnd={vi.fn()} />
+    <PostRevealLiveSliders round={r} check1={makeCheck()} viewerId="u2" nameOf={nameOf} onQueueSlider={vi.fn()} onCommitSlider={vi.fn()} ending={false} onEnd={vi.fn()} />
   );
   const now = () => screen.getByRole('slider').getAttribute('aria-valuenow');
   const key = (k: string) => fireEvent.keyDown(screen.getByRole('slider'), { key: k });
@@ -186,31 +186,31 @@ describe('End round on the slider card and focus', () => {
     );
   }
 
-  it('Review 27: End round sits on the slider card\'s value row, asks inside the card in place of the slider, and Keep going restores both', () => {
+  // Changed (P1767): End round moved to the header; its question lies over the content, so the slider stays in place.
+  it('Review 27: End round sits in the header, its question leaves the slider in place, and Keep going closes it', () => {
     render(<Stateful round={makeRound({ status: 'active', speakerSlider: 5, listenerSlider: 6 })} check1={makeCheck()} viewerId="u2" />);
-    const card = screen.getByTestId('listening-live-sliders');
-    const row = within(card).getByTestId('listening-own-slider-row');
-    const end = within(row).getByTestId('listening-end-round-button');
+    const end = within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button');
     expect(screen.getAllByTestId('listening-end-round-button')).toHaveLength(1);
     end.focus();
     fireEvent.click(end);
-    expect(within(screen.getByTestId('listening-live-sliders')).getByTestId('listening-end-confirm')).toBeInTheDocument();
-    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByTestId('listening-live-sliders').closest('[inert]')).not.toBeNull();
+    expect(screen.getByTestId('listening-end-confirm').closest('[inert]')).toBeNull();
+    expect(within(screen.getByTestId('listening-live-sliders')).getAllByRole('slider', { hidden: true })).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByTestId('listening-end-confirm-no'));
     fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
-    expect(screen.getByRole('slider')).toBeInTheDocument();
+    expect(screen.getByRole('slider').closest('[inert]')).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId('listening-end-round-button'));
   });
 
-  it('Review 27: the question opened from the waiting Cancel hands focus back to that Cancel', () => {
+  it('Review 27: the question opened on the accepted wait hands focus back to End round', () => {
     const check1 = makeCheck({ speakerAnswered: true, listenerAnswered: false, revealedAt: null });
     render(<Stateful round={makeRound({ status: 'active' })} check1={check1} viewerId="u1" />);
-    const cancel = screen.getByTestId('listening-waiting-cancel');
-    cancel.focus();
-    fireEvent.click(cancel);
+    const end = screen.getByTestId('listening-end-round-button');
+    end.focus();
+    fireEvent.click(end);
     expect(document.activeElement).toBe(screen.getByTestId('listening-end-confirm-no'));
     fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
-    expect(document.activeElement).toBe(screen.getByTestId('listening-waiting-cancel'));
+    expect(document.activeElement).toBe(screen.getByTestId('listening-end-round-button'));
   });
 });
 

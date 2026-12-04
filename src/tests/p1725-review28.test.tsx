@@ -8,7 +8,7 @@ import { useRestorePanelAfterRound } from '@/app/components/calls/use-call-liste
 import { TilePrinciple } from '@/app/components/calls/call-tile-principle';
 import { CallTileView } from '@/app/components/calls/call-tile';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
-import { EndRoundControl } from '@/app/pages/chat/call/ListeningEndRound';
+import { EndRoundButton, EndRoundQuestion } from '@/app/pages/chat/call/ListeningEndRound';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { useListeningGame, type ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -167,15 +167,13 @@ describe('useRestorePanelAfterRound re-seeds when unloaded', () => {
 });
 
 describe('end question focus', () => {
-  it('Review 28: at 10/10 the celebration End round asks, focus goes to Keep going, and Keep going returns it to the celebration End round', () => {
+  // Changed (P1767): from the 10/10 view End round is in the header and ends without asking.
+  it('Review 28, P1767: at 10/10 the success view carries the one End round, it ends at once, and the header has none', () => {
     render(<Stateful round={makeRound({ speakerSlider: 10, listenerSlider: 10 })} check1={makeCheck({ speakerRating: 10, listenerRating: 10 })} viewerId="u1" />);
-    const end = within(screen.getByTestId('listening-verified-10')).getByRole('button', { name: LISTENING_GAME_UI.endRound });
-    end.focus();
-    fireEvent.click(end);
-    expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
-    expect(document.activeElement).toBe(screen.getByTestId('listening-end-confirm-no'));
-    fireEvent.click(screen.getByTestId('listening-end-confirm-no'));
-    expect(document.activeElement).toBe(within(screen.getByTestId('listening-verified-10')).getByRole('button', { name: LISTENING_GAME_UI.endRound }));
+    expect(within(screen.getByTestId('listening-panel-header')).queryByTestId('listening-end-round-button')).toBeNull();
+    expect(screen.getAllByRole('button', { name: LISTENING_GAME_UI.endRound })).toHaveLength(1);
+    fireEvent.click(within(screen.getByTestId('listening-verified-10')).getByRole('button', { name: LISTENING_GAME_UI.endRound }));
+    expect(screen.queryByTestId('listening-end-confirm')).toBeNull();
   });
 
   it('Review 28: a Listener at 10 with the partner reaching 10 while the question is open keeps the question and focus on Keep going', () => {
@@ -183,7 +181,7 @@ describe('end question focus', () => {
     const check = makeCheck({ speakerRating: 5, listenerRating: 10 });
     const { rerender } = render(<Stateful round={below} check1={check} viewerId="u2" />);
     expect(screen.getByRole('slider')).toBeInTheDocument();
-    const end = within(screen.getByTestId('listening-own-slider-row')).getByTestId('listening-end-round-button');
+    const end = within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button');
     end.focus();
     fireEvent.click(end);
     expect(document.activeElement).toBe(screen.getByTestId('listening-end-confirm-no'));
@@ -196,7 +194,7 @@ describe('end question focus', () => {
 });
 
 describe('confirmation buttons', () => {
-  const asking = () => render(<EndRoundControl asking busy={false} onAsk={vi.fn()} onDismiss={vi.fn()} onConfirm={vi.fn()} />);
+  const asking = () => render(<EndRoundQuestion busy={false} onDismiss={vi.fn()} onConfirm={vi.fn()} />);
 
   it('Review 28: End round comes before Keep going in the DOM, and the labels are the copy', () => {
     asking();
@@ -213,7 +211,7 @@ describe('confirmation buttons', () => {
     expect(no.className).toContain('hover:bg-accent');
     expect(no.classList.contains('border')).toBe(false);
     unmount();
-    render(<EndRoundControl asking={false} busy={false} onAsk={vi.fn()} onDismiss={vi.fn()} onConfirm={vi.fn()} />);
+    render(<EndRoundButton asking={false} busy={false} onClick={vi.fn()} />);
     expect(screen.getByTestId('listening-end-round-button').classList.contains('border')).toBe(true);
   });
 });

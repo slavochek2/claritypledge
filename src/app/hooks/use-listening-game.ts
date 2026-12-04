@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-game';
 import { primeListeningBell } from '@/lib/calls/listening-bell';
+import { soleOptedInOther } from './listening-partners';
 import { useListeningRoster } from './use-listening-roster';
 import { useListeningActions } from './use-listening-actions';
 import { useListeningLoader, useListeningRealtimeSync, useListeningRefs, useRingFeedback } from './use-listening-sync';
@@ -34,7 +35,7 @@ export interface ListeningGameState {
   selectDraftPartner: (partnerId: string | null) => void;
   selectDraftTopic: (pointId: string | null, storyId: string | null) => void;
   submitDraftStart: (speakerRating: number) => Promise<void>;
-  startFromPoint: (pointId: string) => void;
+  startFromPoint: (pointId: string, participantIds?: readonly string[]) => void;
   accept: (roundId: string) => Promise<void>;
   decline: (roundId: string, reason: string) => Promise<void>;
   openDeclineForm: () => void;
@@ -52,6 +53,9 @@ export interface ListeningGameState {
   /** Ask to end: opens the round's panel on the confirmation. */
   askEndRound: (roundId: string) => void;
   dismissEndAsk: () => void;
+  /** P1767: the round whose 10/10 view is on this person's screen: ending it asks nothing. */
+  successShownFor: string | null;
+  noteSuccessShown: (roundId: string | null) => void;
   endOnLeave: () => Promise<void>;
   optInFromCall: (comprehensionRating?: number | null) => Promise<boolean>;
   setOptInChoice: (optedIn: boolean) => Promise<boolean>;
@@ -137,7 +141,8 @@ function useEndAsk(rounds: readonly ListeningRound[], onOpenThread?: (rootId: st
   const dismissEndAsk = useCallback(() => setEndAskedFor(null), []);
   const stillActive = rounds.some((r) => r.id === endAskedFor && r.status === 'active');
   useEffect(() => { if (endAskedFor && !stillActive) setEndAskedFor(null); }, [endAskedFor, stillActive]);
-  return { endAskedFor, askEndRound, dismissEndAsk };
+  const [successShownFor, noteSuccessShown] = useState<string | null>(null);
+  return { endAskedFor, askEndRound, dismissEndAsk, successShownFor, noteSuccessShown };
 }
 
 export function useListeningGame(input: UseListeningGameInput): ListeningGameState {
@@ -164,7 +169,11 @@ export function useListeningGame(input: UseListeningGameInput): ListeningGameSta
     conversationId, userId, isHost: roster.isHost, rounds, openRound, activeRound, checksByRound,
     draft, setRounds, setChecksByRound, setDeclineFormOpen, ...refs, triggerRingFeedback, loadState,
   });
-  const startFromPoint = useCallback((pointId: string) => draft.openDraft({ pointId, storyId: null }), [draft]);
+  const startFromPoint = useCallback((pointId: string, participantIds: readonly string[] = []) => {
+    // A new draft only: a point started from an open draft changes its topic, never the listener already picked.
+    const sole = draft.drafting ? null : soleOptedInOther(roster.optedInIds, userId, participantIds);
+    draft.openDraft({ pointId, storyId: null, ...(sole ? { partnerId: sole } : {}) });
+  }, [draft, roster.optedInIds, userId]);
   const endAsk = useEndAsk(rounds, onOpenThread);
   const openDeclineForm = useCallback(() => setDeclineFormOpen(true), []);
   const closeDeclineForm = useCallback(() => setDeclineFormOpen(false), []);

@@ -5,10 +5,16 @@
  * in the owner row above it (the Speaker's, for a watcher), as on a profile's points. A story topic keeps a
  * one-line preview.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { FeedPointCard, type FeedPointCardOwner } from '@/app/components/feed/feed-point-card';
+import { PointCardShell } from '@/app/components/shared/presentational/point-card-shell';
+import { PointOwnerQuoteRow } from '@/app/components/shared/point-owner-header';
+import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { PointWithUserPosition } from '@/app/types';
 import { HIDE_CARD_CHROME } from '../AttachmentCard';
+import { ChatContext } from '../chat-state';
+import { keepPointRead, keptPointRead, forgetPointRead } from './listening-round-point-kept';
 import { readRoundPoint } from './listening-round-point-read';
 
 /** Metered-services rule 3: a hidden tab makes no requests; the reads wait until the tab is shown. */
@@ -57,6 +63,7 @@ function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null
     const settle = (next: Omit<PointRead, 'key' | 'visit'>) => {
       if (inflight.current.get(key) !== ctrl) return;
       inflight.current.delete(key);
+      if (next.point) keepPointRead(key, { point: next.point, owner: next.owner });
       setRead({ key, visit: n, ...next });
     };
     void readRoundPoint(pointId, viewerId, ownerId, ctrl.signal).then(
@@ -66,8 +73,35 @@ function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null
   }, [key, visible, readThisVisit, visit.n, pointId, viewerId, ownerId]);
   const fresh = readThisVisit ? read : null;
   const earlierSuccess = read?.key === key && !read.failed ? read : null;
-  const shown = fresh ?? earlierSuccess;
-  return { point: shown?.point ?? null, owner: shown?.owner ?? null, failed: fresh?.failed ?? false };
+  // P1767: the same point read a moment ago (the draft's card) shows at once while it is read again.
+  const kept = keptPointRead(key);
+  const shown = fresh ?? earlierSuccess ?? (read?.key === key ? null : kept);
+  return { point: shown?.point ?? null, owner: shown?.owner ?? null, failed: fresh?.failed ?? false, key };
+}
+
+/** The card shows three lines of a long point and opens on "show more"; the round needs the rest of the room. */
+const THREE_LINES = '[&_[class*=line-clamp-]]:line-clamp-3';
+
+function asOwner(author: ChatAuthor | undefined): FeedPointCardOwner | undefined {
+  if (!author) return undefined;
+  return { id: author.id, name: author.name, avatarUrl: author.avatarUrl ?? undefined, avatarColor: author.avatarColor ?? undefined, hasPledged: author.hasPledged, position: null, isAgent: false };
+}
+
+/** The card's own shape while it is read (P1767): the words if they are known, and the buttons' place. */
+function PointCardPlaceholder({ text, quoted, owner, loading }: { text: string | null; quoted: boolean; owner: FeedPointCardOwner | undefined; loading: boolean }) {
+  return (
+    <div data-testid={text ? 'listening-topic-preview' : 'listening-round-point-loading'} aria-busy={loading} className="[&_[data-testid=point-owner-no-position]]:invisible">
+      <PointCardShell
+        quoted={quoted}
+        header={quoted && (owner ? <PointOwnerQuoteRow owner={owner} inList isAgent={false} identityPending={false} showEar={false} wrapName /> : <Skeleton className="mb-2 h-5 w-32" />)}
+        statement={text
+          ? <p className="line-clamp-3 min-w-0 flex-1 break-words text-base font-medium text-foreground">{text}</p>
+          : <Skeleton className="h-12 flex-1" />}
+      >
+        {loading && <Skeleton className="mt-2 h-10 w-full" />}
+      </PointCardShell>
+    </div>
+  );
 }
 
 export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackText }: {
@@ -77,17 +111,18 @@ export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackTe
   ownerId: string | null;
   fallbackText: string | null;
 }) {
-  const { point, owner, failed } = useRoundPoint(pointId, viewerId, ownerId);
+  const { point, owner, failed, key } = useRoundPoint(pointId, viewerId, ownerId);
+  const authors = useContext(ChatContext)?.authors;
+  const named = owner ?? asOwner(ownerId ? authors?.[ownerId] : undefined);
   if (!point) {
-    if (fallbackText) {
-      return <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">{fallbackText}</div>;
-    }
-    // While loading, hold the card's place so the panel does not jump when it arrives; a failed read leaves nothing.
-    return failed ? null : <div data-testid="listening-round-point-loading" aria-hidden="true" className="h-16 rounded-lg border bg-white/70" />;
+    // A failed read leaves the words, or nothing.
+    if (failed && !fallbackText) return null;
+    return <PointCardPlaceholder text={fallbackText} quoted={ownerId !== null} owner={named} loading={!failed} />;
   }
   return (
-    <div data-testid="listening-round-point-card" className={HIDE_CARD_CHROME}>
-      <FeedPointCard point={point} owner={owner ?? undefined} />
+    <div data-testid="listening-round-point-card" className={`${HIDE_CARD_CHROME} ${THREE_LINES}`}>
+      {/* P1767: in a round the one thing to do on the card is your position, so no spread and no footer (they cost a scrollbar). */}
+      <FeedPointCard point={point} owner={named} spread={false} decideOnly onPositionSaved={() => forgetPointRead(key)} />
     </div>
   );
 }

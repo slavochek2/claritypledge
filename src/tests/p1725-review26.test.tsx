@@ -7,7 +7,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
 import { TilePrinciple } from '@/app/components/calls/call-tile-principle';
-import { EndRoundControl } from '@/app/pages/chat/call/ListeningEndRound';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { PostRevealLiveSliders } from '@/app/pages/chat/call/ListeningRoundSections';
 import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
@@ -153,12 +152,11 @@ describe('unrevealed active round', () => {
     return game;
   };
 
-  it('Review 26: the Speaker\'s Cancel under the waiting card asks first, and only the yes ends the round', () => {
+  // Changed (P1767): the accepted wait's one way out is End round in the header; it still asks first.
+  it('Review 26: the waiting Speaker\'s End round asks first, and only the yes ends the round', () => {
     const game = renderRound('u1', false);
-    expect(screen.queryAllByTestId('listening-end-round-button')).toHaveLength(0);
-    const actions = screen.getByTestId('listening-round-actions');
-    expect(actions.className).toContain('mt-auto');
-    fireEvent.click(screen.getByTestId('listening-waiting-cancel'));
+    expect(screen.queryByTestId('listening-waiting-cancel')).toBeNull();
+    fireEvent.click(screen.getByTestId('listening-end-round-button'));
     expect(game.cancelRound).not.toHaveBeenCalled();
     expect(game.endRound).not.toHaveBeenCalled();
     expect(screen.getByTestId('listening-end-confirm')).toBeInTheDocument();
@@ -166,11 +164,11 @@ describe('unrevealed active round', () => {
     expect(game.endRound).toHaveBeenCalledWith('r1');
   });
 
-  it('Review 26: a host outside the pair sees exactly one End round, inside the actions block', () => {
+  it('Review 26: a host outside the pair sees exactly one End round, in the header', () => {
     renderRound('u3', true);
     const buttons = screen.getAllByTestId('listening-end-round-button');
     expect(buttons).toHaveLength(1);
-    expect(within(screen.getByTestId('listening-round-actions')).getByTestId('listening-end-round-button')).toBe(buttons[0]);
+    expect(within(screen.getByTestId('listening-panel-header')).getByTestId('listening-end-round-button')).toBe(buttons[0]);
   });
 });
 
@@ -186,13 +184,20 @@ describe('TilePrinciple', () => {
   });
 });
 
-describe('EndRoundControl focus', () => {
-  function Host({ withOutside = false }: { withOutside?: boolean }) {
-    const [asking, setAsking] = useState(false);
+describe('End round focus', () => {
+  function Host() {
+    const [asked, setAsked] = useState<string | null>(null);
+    const round = makeRound({ status: 'active' });
+    const game = makeGame({
+      openRound: round, activeRound: round, rounds: [round], checksByRound: new Map([['r1', [makeCheck()]]]),
+      endAskedFor: asked, askEndRound: (id: string) => setAsked(id), dismissEndAsk: () => setAsked(null),
+    } as Partial<ListeningGameState>);
     return (
       <>
-        {withOutside && <button type="button" data-testid="outside" onClick={() => setAsking(true)}>outside</button>}
-        <EndRoundControl asking={asking} busy={false} onAsk={() => setAsking(true)} onDismiss={() => setAsking(false)} onConfirm={vi.fn()} />
+        <button type="button" data-testid="outside" onClick={() => setAsked('r1')}>outside</button>
+        <ListeningGameContext.Provider value={{ game, openThreadInCall: vi.fn(), startFromPoint: vi.fn() }}>
+          <ListeningRoundThreadView conversationId="conv1" rootId="root1" viewerId="u1" authors={AUTHORS} onBackToChat={vi.fn()} />
+        </ListeningGameContext.Provider>
       </>
     );
   }
@@ -207,8 +212,8 @@ describe('EndRoundControl focus', () => {
     expect(document.activeElement).toBe(screen.getByTestId('listening-end-round-button'));
   });
 
-  it('Review 26: a question opened while focus is outside the control does not take focus', () => {
-    render(<Host withOutside />);
+  it('Review 26: a question opened while focus is outside the panel does not take focus', () => {
+    render(<Host />);
     const outside = screen.getByTestId('outside');
     outside.focus();
     fireEvent.click(outside);
@@ -296,7 +301,7 @@ describe('own slider echoes', () => {
     const check1 = makeCheck();
     const onQueueSlider = vi.fn();
     const ui = (r: ListeningRound) => (
-      <PostRevealLiveSliders round={r} check1={check1} viewerId="u2" nameOf={(id) => AUTHORS[id]?.name ?? 'P'} onQueueSlider={onQueueSlider} onCommitSlider={vi.fn()} onEnd={vi.fn()} />
+      <PostRevealLiveSliders round={r} check1={check1} viewerId="u2" nameOf={(id) => AUTHORS[id]?.name ?? 'P'} onQueueSlider={onQueueSlider} onCommitSlider={vi.fn()} ending={false} onEnd={vi.fn()} />
     );
     const { rerender } = render(ui(round));
     const slider = () => screen.getByRole('slider');

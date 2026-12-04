@@ -10,6 +10,8 @@ import type { PointListeningSummary } from '@/app/data/call-listening-game';
 export interface ListeningGameContextValue {
   /** Active call listening game state (null outside an active event call). */
   game: ListeningGameState | null;
+  /** Names of the people in the call, for anybody the chat has not loaded yet. */
+  authorNames?: Record<string, string>;
   /** Open a thread inside the call's chat panel/drawer without leaving the call. */
   openThreadInCall?: (rootId: string) => void;
   /** Open a point-linked listening round partner picker from a point card inside an active event call. */

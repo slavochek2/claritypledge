@@ -17,7 +17,8 @@ import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
 import type { CallTile } from '@/lib/calls/use-call';
 import type { CardSide } from '@/app/data/call-listening-game';
-import { CardStrapBar, getRoleCardSide, RoleCard, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
+import { callRoleCardSide } from './call-stage-listening';
+import { CardStrapBar, RoleCard, type RoleCardSide } from '@/app/prototypes/events/prep/RoleCards';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { TilePrinciple } from './call-tile-principle';
 
@@ -43,6 +44,8 @@ export interface CallTileListeningProps {
   /** Valid opted-in partner target while local Speaker is drafting (non-opted-in tiles untouched). */
   canSelectAsPartner?: boolean;
   isSelectedPartner?: boolean;
+  /** Somebody is picked: the other tiles' "Select as listener" steps back. */
+  partnerPicked?: boolean;
   onSelectPartner?: () => void;
   /** Incoming pending request on the Listener's own tile (never auto-expanded until they pull up). */
   incomingRequest?: {
@@ -61,6 +64,8 @@ export interface CallTileListeningProps {
   notice?: string | null;
   /** A round is open in the room: the Speaking badge hides (UAT 3), the cards carry the room. */
   roundOpen?: boolean;
+  /** P1767 (founder): while a round runs, an idle card is not drawn; the person still counts as opted in (`hasCard`). */
+  hideIdleCard?: boolean;
   compactPinned?: boolean;
 }
 
@@ -140,7 +145,8 @@ function MiniCard({ size, highlight = false }: { size: 'own' | 'other'; highligh
         size === 'own'
           ? 'w-9 border-white/70 bg-neutral-100 [@container_(min-height:150px)]:w-14 [@container_(min-height:210px)]:w-16'
           : 'w-8 border-white/30 bg-neutral-300/85 [@container_(min-height:150px)]:w-9',
-        highlight && 'ring-4 ring-blue-500',
+        // Under the request sits a Not now, so its card needs a taller tile to grow.
+        highlight && 'ring-4 ring-blue-500 [@container_(min-height:150px)]:w-9 [@container_(min-height:185px)]:w-14 [@container_(min-height:240px)]:w-16',
       )}
     >
       <span aria-hidden="true" className={cn('mt-[18%] h-1 rounded-full bg-neutral-400', size === 'own' ? 'w-8' : 'w-4')} />
@@ -164,7 +170,7 @@ function OwnIdleCard({ onSlideUp }: { onSlideUp?: () => void }) {
     >
       <span
         data-testid="tile-pull-up-cue"
-        className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white shadow"
+        className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow group-hover:bg-blue-700"
       >
         <ChevronUp className="h-3.5 w-3.5 motion-safe:animate-bounce" style={{ animationIterationCount: 4 }} aria-hidden="true" />
         <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUpToSpeak}</span>
@@ -187,13 +193,17 @@ function TileCardIncoming({ incoming }: { incoming: NonNullable<CallTileListenin
         title={LISTENING_GAME_UI.pullUpToListen}
         disabled={incoming.busy}
         {...pull}
-        className="flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none disabled:opacity-60"
+        className="flex cursor-grab flex-col items-center gap-1 rounded-xl p-1 isolate active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white touch-none disabled:opacity-60"
       >
-        <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+        {/* Somebody is waiting for this tap (founder, P1767): larger than the idle cue, ringed, with a soft halo
+            (never a fade: a half-faded button reads as switched off). */}
+        <span className="relative inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow-lg ring-2 ring-white max-sm:[@container_(min-height:150px)]:px-3 max-sm:[@container_(min-height:150px)]:py-1 max-sm:[@container_(min-height:150px)]:text-sm [@container_(min-height:190px)]:gap-1 [@container_(min-height:190px)]:px-4 [@container_(min-height:190px)]:py-1.5 [@container_(min-height:190px)]:text-base max-sm:[@container_(min-height:190px)]:px-4 max-sm:[@container_(min-height:190px)]:py-1.5 max-sm:[@container_(min-height:190px)]:text-base">
+          <span aria-hidden="true" className="absolute -inset-1.5 -z-10 rounded-full bg-blue-400/70 motion-safe:animate-pulse" />
           <ChevronUp className="h-3.5 w-3.5 motion-safe:animate-bounce" aria-hidden="true" />
-          <span className="max-sm:sr-only">{LISTENING_GAME_UI.pullUp}</span>
+          <span className="whitespace-nowrap max-sm:hidden">{LISTENING_GAME_UI.pullUp}</span>
+          <span className="sm:hidden" aria-hidden="true">{LISTENING_GAME_UI.accept}</span>
         </span>
-        <span className="motion-safe:animate-pulse"><MiniCard size="own" highlight /></span>
+        <MiniCard size="own" highlight />
       </button>
       <button
         type="button"
@@ -331,11 +341,11 @@ function TileBottomRight({ children }: { children: ReactNode }) {
 }
 
 function TileIdleArea({ listening }: { listening: CallTileListeningProps }) {
-  const { hasCard, isSelf, incomingRequest, canSlideUp, onSlideUp, ringAction } = listening;
+  const { hasCard, isSelf, incomingRequest, canSlideUp, onSlideUp, ringAction, hideIdleCard } = listening;
   let main: ReactNode = null;
   if (hasCard && incomingRequest) main = <TileCardIncoming incoming={incomingRequest} />;
   else if (hasCard && isSelf && canSlideUp) main = <OwnIdleCard onSlideUp={onSlideUp} />;
-  else if (hasCard) {
+  else if (hasCard && !hideIdleCard) {
     main = (
       <div data-testid="tile-card-down" aria-label={LISTENING_GAME_UI.cardIdleLabel} className="pointer-events-none">
         {/* The large card is the invitation to pull; a card that cannot be pulled right now stays small. */}
@@ -376,12 +386,27 @@ function TileListeningOverlays({
           data-testid="tile-select-partner-badge"
           className={cn(
             // Visual QA (phones): never wider than the tile; a narrow tile gets the smaller text and the label truncates.
-            'pointer-events-none absolute left-1/2 top-1/2 z-20 inline-flex min-h-10 max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-2.5 text-xs font-semibold text-white shadow-lg [@container_(min-width:200px)]:px-4 [@container_(min-width:200px)]:text-sm',
-            listening.isSelectedPartner && 'ring-2 ring-white',
+            // P1767: on a short tile it sits above the middle, clear of the name.
+            'pointer-events-none absolute left-1/2 top-[36%] [@container_(min-height:120px)]:top-1/2 z-20 inline-flex min-h-10 max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-2 text-xs font-semibold text-white shadow-lg [@container_(min-width:200px)]:px-4 [@container_(min-width:200px)]:text-sm',
+            (listening.isSelectedPartner || !listening.partnerPicked) && 'ring-2 ring-white',
+            // Somebody else is picked: still there to switch to, but quiet (founder, P1767).
+            listening.partnerPicked && !listening.isSelectedPartner && 'border border-blue-400 bg-blue-950 font-medium text-blue-100 shadow-none',
+            !listening.partnerPicked && '[@container_(min-height:120px)]:min-h-12 [@container_(min-width:200px)]:px-6 [@container_(min-width:200px)]:text-base',
           )}
         >
           {listening.isSelectedPartner && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-          <span className="truncate">{listening.isSelectedPartner ? LISTENING_GAME_UI.selectedPartner : LISTENING_GAME_UI.selectToListen}</span>
+          {listening.isSelectedPartner ? (
+            <>
+              {/* A narrow tile has no room for the whole label (the tile's own name carries it). */}
+              <span className="truncate [@container_(min-width:200px)]:hidden">{LISTENING_GAME_UI.listenerLabel}</span>
+              <span className="hidden truncate [@container_(min-width:200px)]:inline">{LISTENING_GAME_UI.selectedPartner}</span>
+            </>
+          ) : (
+            <>
+              <span className="truncate [@container_(min-width:120px)]:hidden">{LISTENING_GAME_UI.selectShort}</span>
+              <span className="hidden truncate [@container_(min-width:120px)]:inline">{LISTENING_GAME_UI.selectToListen}</span>
+            </>
+          )}
         </span>
       )}
     </div>
@@ -392,7 +417,7 @@ function resolveCardStateAttr(listening: CallTileListeningProps | undefined): st
   if (!listening?.hasCard) return 'none';
   if (listening.cardSide) return listening.cardSide;
   if (listening.incomingRequest) return 'incoming';
-  return 'down';
+  return listening.hideIdleCard ? 'none' : 'down';
 }
 
 function TileMediaAndStatus({
@@ -401,12 +426,15 @@ function TileMediaAndStatus({
   speakingLabel,
   mutedLabel,
   roundOpen,
+  choose,
 }: {
   tile: CallTile;
   videoRef: RefObject<HTMLVideoElement | null>;
   speakingLabel: string;
   mutedLabel: string;
   roundOpen: boolean;
+  /** A person to pick while nobody is picked yet. */
+  choose: boolean;
 }) {
   return (
     <>
@@ -416,6 +444,8 @@ function TileMediaAndStatus({
       ) : (
         <PersonAvatar person={{ name: tile.name, hasPledged: false }} size="lg" />
       )}
+      {/* The tile behind "Select as listener" darkens, so the button stands out from a blue avatar (founder, P1767); the name stays bright. */}
+      {choose && <span aria-hidden="true" data-testid="tile-choose-dim" className="pointer-events-none absolute inset-0 bg-black/55" />}
       {/* UAT 3: Speaking sits on the left beside the name, clear of the card, and hides while a round is open. */}
       {/* Visual QA (phones): the row is a width container; on a narrow tile Speaking is an icon (its word stays for screen
           readers), so the name keeps the room. */}
@@ -455,12 +485,21 @@ function resolvePartnerRing(listening: CallTileListeningProps | undefined): stri
   if (!listening?.canSelectAsPartner) return '';
   return listening.isSelectedPartner
     ? 'ring-3 ring-blue-500 ring-offset-2 ring-offset-neutral-900'
-    : 'ring-2 ring-blue-400/90 hover:ring-blue-400';
+    : cn('hover:ring-blue-400', listening.partnerPicked ? '' : 'ring-4 ring-blue-500');
+}
+
+/** A person to pick while nobody is picked yet. */
+function isChoosing(listening: CallTileListeningProps | undefined): boolean {
+  return Boolean(listening?.canSelectAsPartner && !listening.partnerPicked);
+}
+
+function partnerLabel(listening: CallTileListeningProps | undefined): string {
+  return listening?.isSelectedPartner ? LISTENING_GAME_UI.selectedPartner : LISTENING_GAME_UI.selectToListen;
 }
 
 export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: CallTileViewProps) {
   const ref = useRef<HTMLVideoElement>(null);
-  const sideSpec = listening?.hasCard && listening.cardSide ? getRoleCardSide(listening.cardSide) : null;
+  const sideSpec = listening?.hasCard && listening.cardSide ? callRoleCardSide(listening.cardSide) : null;
   const isCompactPinned = Boolean(listening?.compactPinned && sideSpec);
   useEffect(() => {
     const el = ref.current;
@@ -493,7 +532,7 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
   const dataAttrs = buildTileDataAttrs(tile, listening);
   const body = (
     <>
-      <TileMediaAndStatus tile={tile} videoRef={ref} speakingLabel={speakingLabel} mutedLabel={mutedLabel} roundOpen={Boolean(listening?.roundOpen)} />
+      <TileMediaAndStatus tile={tile} videoRef={ref} speakingLabel={speakingLabel} mutedLabel={mutedLabel} roundOpen={Boolean(listening?.roundOpen)} choose={isChoosing(listening)} />
       {listening && <TileListeningOverlays listening={listening} sideSpec={sideSpec} />}
     </>
   );
@@ -505,8 +544,9 @@ export function CallTileView({ tile, speakingLabel, mutedLabel, listening }: Cal
         tabIndex={0}
         {...dataAttrs}
         data-partner-selectable="true"
+        aria-pressed={Boolean(listening?.isSelectedPartner)}
         data-partner-selected={listening?.isSelectedPartner ? 'true' : undefined}
-        aria-label={`${LISTENING_GAME_UI.selectToListen}: ${tile.name}`}
+        aria-label={`${partnerLabel(listening)}: ${tile.name}`}
         onClick={() => listening?.onSelectPartner?.()}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
