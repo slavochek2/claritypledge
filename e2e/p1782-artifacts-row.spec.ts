@@ -68,7 +68,8 @@ async function rowFits(page: Page, buttons: string[]) {
   expect(Math.abs(tops[0] - tops[1])).toBeLessThan(8);
 }
 
-for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as const) {
+// 640: the narrowest width with the open field in the row (P1792)
+for (const [label, width] of [['desktop', 1440], ['640', 640], ['375', 375], ['320', 320]] as const) {
   test(`header row fits at ${label}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 800 });
     await setTestSession(page, owner.email);

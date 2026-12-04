@@ -930,6 +930,13 @@ describe('Artifacts page: split by kind', () => {
         resize(false);
         expect(screen.getByRole('searchbox')).toHaveValue('trust');
         expect(screen.getByRole('button', { name: 'New letter' })).toHaveFocus();
+        // idle: the focused control that goes away hands focus to the one that replaces it, both ways
+        await u.click(screen.getByRole('button', { name: 'Close search' }));
+        screen.getByRole('button', { name: 'Search artifacts' }).focus();
+        resize(true);
+        expect(screen.getByRole('searchbox')).toHaveFocus();
+        resize(false);
+        expect(screen.getByRole('button', { name: 'Search artifacts' })).toHaveFocus();
       });
 
       it('choosing a tab while searching empties the field and opens that tab', async () => {
