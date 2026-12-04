@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
-const signInWithOAuth = vi.hoisted(() => vi.fn(async () => ({ error: null })));
+const signInWithOAuth = vi.hoisted(() => vi.fn(async (_opts: { options: { redirectTo: string } }) => ({ error: null })));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { signInWithOAuth } } }));
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
@@ -27,16 +27,16 @@ function Where() { const l = useLocation(); return <p>at {l.pathname}{l.search}<
 describe('Google sign-in from the store app', () => {
   it('Google returns to the given page; without one, to /auth/callback', async () => {
     await signInWithGoogle('login', { redirect: '/me' });
-    expect(signInWithOAuth.mock.calls[0][0].options.redirectTo).toBe(`${window.location.origin}/auth/callback?source=login&redirect=%2Fme`);
+    expect(signInWithOAuth.mock.calls[0]![0].options.redirectTo).toBe(`${window.location.origin}/auth/callback?source=login&redirect=%2Fme`);
     await signInWithGoogle('login', { redirect: '/me', to: '/auth/app-return' });
-    expect(signInWithOAuth.mock.calls[1][0].options.redirectTo).toBe(`${window.location.origin}/auth/app-return?source=login&redirect=%2Fme`);
+    expect(signInWithOAuth.mock.calls[1]![0].options.redirectTo).toBe(`${window.location.origin}/auth/app-return?source=login&redirect=%2Fme`);
   });
 
   it('the Google button asks for /auth/app-return only inside the app', async () => {
     const { GoogleAuthButton } = await import('@/app/components/auth/google-auth-button');
     const { fireEvent } = await import('@testing-library/react');
     const press = async () => {
-      const r = render(<MemoryRouter><GoogleAuthButton source="login" /></MemoryRouter>);
+      const r = render(<MemoryRouter><GoogleAuthButton context="login" source="login" /></MemoryRouter>);
       fireEvent.click(screen.getByRole('button'));
       await new Promise((ok) => setTimeout(ok, 0));
       r.unmount();

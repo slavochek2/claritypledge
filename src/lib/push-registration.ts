@@ -51,6 +51,7 @@ function readMemory(): Memory {
 function writeMemory(m: Memory): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(m));
+    fallback = null; // storage works again: it is the one record
   } catch {
     fallback = m; // storage unavailable: this page load still limits itself
   }
@@ -111,6 +112,9 @@ function recordFailure(now: number): 'failed' {
 }
 
 async function attempt(userId: string, now: number): Promise<RegisterResult> {
+  // A failure is recorded at the time it happened, not when the attempt began (the lookup and call can be slow).
+  const started = Date.now();
+  const failedNow = () => now + (Date.now() - started);
   const app = getStoreAppInfo();
   if (!app || app.shell !== 'capacitor' || pageHidden()) return 'skipped';
   // After a failure, wait before anything else, the token lookup included (it can reach Firebase).
@@ -119,7 +123,7 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   // The person may have signed out, switched account or left the app while the app answered.
   if (currentUser !== userId || pageHidden()) return 'skipped';
   // No token (Firebase unreachable, or the app refused): waits like a failed server call.
-  if (!info) return recordFailure(now);
+  if (!info) return recordFailure(failedNow());
   const wantRegistered = info.notificationsEnabled === true;
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
@@ -129,7 +133,7 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
     ? await supabase.rpc('register_push_token', { p_token: info.token, p_shell: 'capacitor', p_app_version: typeof info.version === 'string' ? info.version : null })
     : await supabase.rpc('unregister_push_token', { p_token: removeToken });
   if (currentUser !== userId) return error ? 'failed' : wantRegistered ? 'registered' : 'unregistered';
-  if (error) return recordFailure(now);
+  if (error) return recordFailure(failedNow());
   writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
   return wantRegistered ? 'registered' : 'unregistered';
 }

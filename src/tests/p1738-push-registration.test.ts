@@ -103,6 +103,24 @@ describe('registerThisPhone', () => {
     set.mockRestore();
   });
 
+  it('once storage works again, its record is used, not the stale in-memory one', async () => {
+    app(ON);
+    const set = vi.spyOn(window.localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    expect(await registerThisPhone('user-1', 0)).toBe('registered');
+    set.mockRestore();
+    expect(await registerThisPhone('user-1', 1000 + REREGISTER_AFTER_MS)).toBe('registered');
+    expect(await registerThisPhone('user-1', 2000 + REREGISTER_AFTER_MS)).toBe('already');
+  });
+
+  it('a slow failure is recorded when it happened, so its wait is not already used up', async () => {
+    app(ON);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    rpc.mockImplementationOnce(async () => { vi.setSystemTime(Date.now() + 6 * 60 * 1000); return { error: { message: 'down' } }; });
+    expect(await registerThisPhone('user-1', 0)).toBe('failed');
+    expect(await registerThisPhone('user-1', 7 * 60 * 1000)).toBe('skipped');
+    vi.useRealTimers();
+  });
+
   it('a registration time in the future (clock moved back) does not stop the refresh', async () => {
     app(ON);
     expect(await registerThisPhone('user-1', 7 * 24 * 60 * 60 * 1000)).toBe('registered');

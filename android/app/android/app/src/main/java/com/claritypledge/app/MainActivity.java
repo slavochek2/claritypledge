@@ -85,12 +85,13 @@ public class MainActivity extends BridgeActivity {
         if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
-    /** Same scheme, host and path (query and fragment ignored), or nothing pending. */
+    /** Same host, path and query (the query carries the sign-in code; the fragment is ignored), or nothing pending. */
     private static boolean samePage(String loaded, String pending) {
         if (pending == null) return true;
         if (loaded == null) return false;
         Uri a = Uri.parse(loaded), b = Uri.parse(pending);
-        return String.valueOf(a.getHost()).equals(b.getHost()) && String.valueOf(a.getPath()).replaceAll("/$", "").equals(String.valueOf(b.getPath()).replaceAll("/$", ""));
+        return String.valueOf(a.getHost()).equals(b.getHost()) && String.valueOf(a.getPath()).replaceAll("/$", "").equals(String.valueOf(b.getPath()).replaceAll("/$", ""))
+            && String.valueOf(a.getEncodedQuery()).equals(String.valueOf(b.getEncodedQuery()));
     }
 
     @Override
