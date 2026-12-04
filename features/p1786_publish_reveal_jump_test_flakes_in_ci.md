@@ -10,8 +10,8 @@ exec_model: sonnet
 exec_effort: medium
 tags: [chat, tests, flaky, ci]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1786-reproduce.test.tsx
   root_cause: "MessageList jumpTo looks for the paged-in row once, one frame after ensureLoaded resolves, and gives up silently if the row has not rendered yet"

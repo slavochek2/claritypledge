@@ -1,0 +1,46 @@
+/**
+ * P1786: a search jump whose ensureLoaded resolves before the paged-in row is on screen (React renders the hook's
+ * setState in a later task; a due frame can run first) must still land on the row, not give up after one frame.
+ */
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ChatMessage } from '@/app/data/chat-mappers';
+
+const toastFn = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastFn }));
+vi.mock('@/app/pages/chat/MessageRow', () => ({ MessageRow: ({ msg }: { msg: ChatMessage }) => <li data-msg={msg.id}>{msg.body}</li> }));
+
+import { MessageList } from '@/app/pages/chat/MessageList';
+import type { useConversationMessages } from '@/app/pages/chat/use-conversation';
+
+type Conv = ReturnType<typeof useConversationMessages>;
+const ME = 'user-id-1234';
+const row = (id: string, n: number) => ({
+  id, conversationId: 'conv-id-1234', authorId: ME, body: id, createdAt: new Date(Date.UTC(2026, 0, 1, 10, 0, n)).toISOString(), editedAt: null,
+  deletedAt: null, isDeleted: false, replyToId: null, threadRootId: null, forwardedFromMessageId: null, forwardAuthorId: null, forwardSnapshot: null,
+  kind: 'message', attachmentKind: null, attachmentId: null, clientId: null, contextConversationId: null,
+}) as unknown as ChatMessage;
+const conv = (messages: ChatMessage[], ensureLoaded: Conv['ensureLoaded']) => ({
+  status: 'ready', messages, server: messages, stats: new Map(), hasMore: false, loadingEarlier: false, loadEarlier: vi.fn(async () => 0), ensureLoaded,
+  lookup: vi.fn(), getLoaded: (id: string) => messages.find((m) => m.id === id), syncVersion: 0, retrySend: vi.fn(), discard: vi.fn(), edit: vi.fn(), reload: vi.fn(),
+}) as unknown as Conv;
+const list = (c: Conv) => <MessageList conv={c} actions={{} as never} viewerId={ME} authors={{}} label="Messages" targetId="old-1" empty={null} />;
+
+const scrolled = vi.fn();
+beforeEach(() => {
+  toastFn.mockClear();
+  scrolled.mockClear();
+  Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.getAttribute('data-msg')); } as typeof Element.prototype.scrollIntoView;
+});
+afterEach(cleanup);
+
+it('a jump lands on the paged-in row even when the row renders a few frames after ensureLoaded resolves', async () => {
+  let messages = [row('m3', 3), row('m4', 4)];
+  const ensureLoaded = vi.fn(async (id: string) => { messages = [row('old-1', 1), ...messages]; return id === 'old-1'; });
+  const view = render(list(conv(messages, ensureLoaded)));
+  await waitFor(() => expect(ensureLoaded).toHaveBeenCalledWith('old-1'));
+  await new Promise((r) => setTimeout(r, 50)); // the render lands after the frame jumpTo waited for
+  view.rerender(list(conv(messages, ensureLoaded)));
+  await waitFor(() => expect(scrolled).toHaveBeenCalledWith('old-1'));
+  expect(toastFn).not.toHaveBeenCalled();
+});

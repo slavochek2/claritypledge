@@ -36,6 +36,8 @@ export type ListActions = Omit<MessageActions, 'onJumpTo' | 'lookup' | 'getLoade
 const BOTTOM_SLOP_PX = 80;
 const TOP_LOAD_PX = 60;
 const FLASH_MS = 2500;
+/** How many frames a jump waits for a row it just paged in to render (about half a second). */
+const JUMP_WAIT_FRAMES = 30;
 
 interface Props {
   conv: ConversationApi;
@@ -166,8 +168,12 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
           toast("That message isn't loaded, and could not be found further back.");
           return;
         }
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        node = find();
+        // P1786: ensureLoaded's state update renders in a later task, and a due frame can run first, so look again
+        // on each frame for a short while instead of once.
+        for (let i = 0; i < JUMP_WAIT_FRAMES && !node; i++) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          node = find();
+        }
       }
       if (!node) return;
       node.scrollIntoView?.({ block: 'center' });
