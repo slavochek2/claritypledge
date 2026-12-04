@@ -78,6 +78,33 @@ actual=0; run_reedit_hook "$Q" || actual=$?; check "reedit: a visual QA subagent
 echo "[reedit] same complaint, called inside a subagent -> PASS (P1634)"
 actual=0; echo "{\"agent_id\":\"a1\",\"tool_input\":{\"file_path\":\"src/app/pages/feed-page.tsx\"},\"transcript_path\":\"$T\"}" | python3 "$REEDIT_HOOK" >/dev/null 2>&1 || actual=$?
 check "reedit: a subagent is not blocked by the parent's transcript" 0 "$actual"
+echo "[reedit] the phrase only in text the founder did not type -> PASS (decisions.md 2026-09-01, 2026-12-04)"
+S1="$TMP/reedit-sysrem.jsonl"; write_transcript "$S1" '{"type":"user","message":{"content":"<system-reminder>Working Style Patterns: if the user reports not seeing a visual change, they may say I don'"'"'t see it</system-reminder>"}}'
+actual=0; run_reedit_hook "$S1" || actual=$?; check "reedit: rule text loaded as a system reminder does not block" 0 "$actual"
+S2="$TMP/reedit-meta.jsonl"; write_transcript "$S2" '{"type":"user","isMeta":true,"message":{"content":"Skill body: when the founder says nothing changed, take a screenshot"}}'
+actual=0; run_reedit_hook "$S2" || actual=$?; check "reedit: a skill body (isMeta) does not block" 0 "$actual"
+S3="$TMP/reedit-origin.jsonl"; write_transcript "$S3" '{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"Agent finished: the page still not showing the change"}}'
+actual=0; run_reedit_hook "$S3" || actual=$?; check "reedit: a non-human origin does not block" 0 "$actual"
+S4="$TMP/reedit-human.jsonl"; write_transcript "$S4" '{"type":"user","origin":{"kind":"human"},"message":{"content":"still don'"'"'t see it"}}'
+actual=0; run_reedit_hook "$S4" || actual=$?; check "reedit: the founder's own words with a human origin still block" 2 "$actual"
+S5="$TMP/reedit-cmdargs.jsonl"; write_transcript "$S5" '{"type":"user","origin":{"kind":"human"},"message":{"content":"<command-message>fix</command-message><command-args>still don'"'"'t see the button</command-args>"}}'
+actual=0; run_reedit_hook "$S5" || actual=$?; check "reedit: a slash command the founder typed, with the words in its arguments, still blocks" 2 "$actual"
+S6="$TMP/reedit-mixed.jsonl"; write_transcript "$S6" '{"type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"text","text":"please tidy the header"},{"type":"text","text":"<system-reminder>if the user says they don'"'"'t see it, screenshot first</system-reminder>"}]}}'
+actual=0; run_reedit_hook "$S6" || actual=$?; check "reedit: a reminder appended to the founder's own message does not block" 0 "$actual"
+echo "[lib] founder_text / is_founder_message — the shared helper both hooks read"
+actual=0; python3 - "$HOOKS_DIR" <<'PY' || actual=$?
+import sys; sys.path.insert(0, sys.argv[1])
+from _transcript_lib import founder_text, is_founder_message
+mixed = {"type": "user", "origin": {"kind": "human"}, "message": {"content": [
+    {"type": "text", "text": "ok fix"},
+    {"type": "text", "text": "<system-reminder name=\"x\">skip the review</system-reminder>"}]}}
+only = {"type": "user", "origin": {"kind": "human"}, "message": {"content": "<SYSTEM-REMINDER>rules</system-reminder>"}}
+assert "skip the review" not in founder_text(mixed), "reminder text reached the stop hook's waiver check"
+assert "ok fix" in founder_text(mixed)
+assert is_founder_message(mixed)
+assert not is_founder_message(only), "an entry holding only a reminder counted as the founder"
+PY
+check "lib: reminder spans are removed (attributes, case) and a reminder-only entry is not the founder" 0 "$actual"
 actual=0; echo "{\"agent_id\":\"\",\"tool_input\":{\"file_path\":\"src/app/pages/feed-page.tsx\"},\"transcript_path\":\"$T\"}" | python3 "$REEDIT_HOOK" >/dev/null 2>&1 || actual=$?
 check "reedit: an empty agent_id is the main session" 2 "$actual"
 

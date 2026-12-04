@@ -42,6 +42,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _transcript_lib import (
     BROWSER_TOOL_PREFIXES,
+    founder_text,
+    is_founder_message,
     extract_text,
     extract_tool_uses,
     get_message_content,
@@ -270,27 +272,6 @@ def incomplete_block_due(session_id):
     return True
 
 
-def is_founder_message(entry):
-    """A message the founder typed. Skill bodies (isMeta), task notifications, system
-    reminders and tool results are user-TYPE entries too, and must never count as the
-    founder's words (P1505 review round 2: /finish's own text read as a waiver)."""
-    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isCompactSummary"):
-        return False
-    origin = entry.get("origin")
-    if isinstance(origin, dict) and origin.get("kind") and origin.get("kind") != "human":
-        return False
-    text = extract_text(get_message_content(entry)).strip()
-    if not text:
-        return False
-    # Entries with no `origin` (older CLIs, peer messages) are judged by their opening text.
-    return not text.startswith((
-        "<task-notification", "<system-reminder", "Base directory for this skill",
-        "Another Claude session", "<teammate-message", "<local-command-stdout", "<command-name",
-        "<command-message", "<bash-stdout", "<bash-input", "[Request interrupted",
-        "This session is being continued from a previous conversation",
-    ))
-
-
 def founder_waived(text):
     text = QUOTED_RE.sub(" ", text or "")
     for m in WAIVE_RE.finditer(text):
@@ -420,7 +401,7 @@ def unreviewed_edits(transcript_path, entries, turn_text, session_id=None):
         reason = None
         for entry in reversed(entries):
             if is_founder_message(entry):
-                text = extract_text(get_message_content(entry))
+                text = founder_text(entry)
                 if founder_waived(text):
                     reason = "founder: " + text.strip()[:120]
                 break

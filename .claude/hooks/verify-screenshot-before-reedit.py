@@ -21,6 +21,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _transcript_lib import (
     BROWSER_TOOL_PREFIXES,
+    founder_text,
+    is_founder_message,
     extract_text,
     extract_tool_uses,
     get_message_content,
@@ -83,8 +85,10 @@ def main():
     for entry in entries:
         etype = entry.get("type")
         content = get_message_content(entry)
-        if etype == "user":
-            text = extract_text(content)
+        # Only words the founder typed count: rule text loaded as a system reminder, skill
+        # bodies and task notifications are user-TYPE entries too (decisions.md 2026-09-01, 2026-12-04).
+        if etype == "user" and is_founder_message(entry):
+            text = founder_text(entry)
             if text and NOT_SEEING_RE.search(text):
                 flagged = True
                 evidence_after_flag = False
@@ -99,7 +103,10 @@ def main():
     sys.stderr.write(
         "BLOCKED: the founder reported not seeing a UI change, and no screenshot/QA "
         "check has run since. Per visual-qa.md / CLAUDE.md 'Working Style Patterns' -- "
-        "take a screenshot (/screenshot-debug or a browser tool) before editing again.\n"
+        "take a screenshot (/screenshot-debug or a browser tool) before editing again. "
+        "If the founder said no such thing this session, tell them this check misfired; "
+        "do not make the same edit another way (Bash, a script) without looking at the "
+        "screen first.\n"
     )
     sys.exit(2)
 
