@@ -1,16 +1,16 @@
 ---
-status: week
+status: all-done
 type: task
 rank: 389
 created_date: '2026-12-04'
 tags: [alerts, ci, monitoring, selfhosted]
 disclosure: public
 intent: cold-start
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
+completed_at: 2026-12-04
 ---
 
 # P1791: Producer-freshness tolerances match what GitHub cron actually delivers
