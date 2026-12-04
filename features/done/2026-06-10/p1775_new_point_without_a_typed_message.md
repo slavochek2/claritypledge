@@ -1,11 +1,10 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 379
 created_date: '2026-12-03'
 tags: [chat, clarify, calls]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ driver: anomaly
 related: [p1631, p1711, p1722, p1632]
 spec_review_hash: 0a5e72fa8e10a93b7685a5a0813831343fa6319a866b711ce85e90c787b9cefa
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-04
 ---
 
 # P1775: New point works in a chat or call where nobody has typed
