@@ -467,6 +467,12 @@ export function filterByQuery(rows: ArtifactRow[], query: string): ArtifactRow[]
   return rows.filter(r => r.title.toLowerCase().includes(q));
 }
 
+/** Search over every list at once, newest first. An empty query finds nothing: the page then shows the open list. */
+export function searchAll(lists: readonly ArtifactRow[][], query: string): ArtifactRow[] {
+  if (!query.trim()) return [];
+  return lists.flatMap(rows => filterByQuery(rows, query)).sort(newestFirst);
+}
+
 /**
  * Whether a list's chip carries a dot: Received and Shared with me while a row is unread (minus keys the person has
  * already opened on this page), Sent while a sent letter has something new. Drafts and Mine never do.

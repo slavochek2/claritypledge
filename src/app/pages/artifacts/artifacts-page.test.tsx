@@ -66,6 +66,7 @@ vi.mock('@/app/components/letters/letter-receiver-modal', () => ({
 
 import { toast } from 'sonner';
 import { isSafeRedirectPath } from '@/auth/redirect-allowlist';
+import { listMyCanvasDraftState } from '@/app/data/canvas-open-drafts';
 import { ArtifactsPage } from './artifacts-page';
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -105,6 +106,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.invite.current = null;
   mocks.auth.current = null;
+  vi.mocked(listMyCanvasDraftState).mockResolvedValue({ drafts: [], newestSeqs: {} });
   mocks.getDocsByUserOrThrow.mockResolvedValue([doc()]);
   mocks.getAllSentLettersOrThrow.mockResolvedValue([sentLetter]);
   mocks.getDeliveriesForLettersOrThrow.mockResolvedValue({ l1: [delivery()] });
@@ -801,80 +803,144 @@ describe('Artifacts page: split by kind', () => {
     });
   });
 
-  describe('search covers the current list only', () => {
-    it('expands in place, filters titles, and closing clears it; the title and New letter stay', async () => {
-      const u = user();
-      mocks.getDocsByUserOrThrow.mockResolvedValue([doc(), doc({ id: 'd2', title: 'Something else' })]);
+  describe('P1782: the tabs lead the page', () => {
+    it('tabs, search and New share the header row; the h1 is for screen readers only', async () => {
       renderPage();
       await screen.findByText('Draft about trust');
+      const header = document.querySelector('[data-page-header]') as HTMLElement;
+      expect(within(header).getByRole('heading', { level: 1, name: 'Artifacts' })).toHaveClass('sr-only');
+      expect(document.querySelectorAll('h1')).toHaveLength(1);
+      const list = within(header).getByRole('tablist');
+      const search = within(header).getByRole('button', { name: 'Search artifacts' });
+      const create = within(header).getByRole('button', { name: 'New letter' });
+      expect(list.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(search.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(list).queryAllByRole('button')).toHaveLength(0); // only tabs inside the tablist
+    });
+  });
+
+  describe('P1782: search covers every list of both tabs', () => {
+    const openSearch = async (u: ReturnType<typeof user>, text?: string) => {
       await u.click(screen.getByRole('button', { name: 'Search artifacts' }));
-      expect(screen.getByRole('heading', { level: 1, name: 'Artifacts' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'New letter' })).toBeInTheDocument();
-      await u.type(screen.getByRole('searchbox', { name: 'Search artifacts by title' }), 'TRUST');
-      expect(titles()).toEqual(['Draft about trust']);
-      await u.clear(screen.getByRole('searchbox'));
-      await u.type(screen.getByRole('searchbox'), 'zzz');
-      expect(screen.getByText('No drafts match “zzz”.')).toBeInTheDocument();
-      await u.click(screen.getByRole('button', { name: 'Close search' }));
-      expect(screen.queryByRole('searchbox')).toBeNull();
-      expect(rows()).toHaveLength(2);
+      if (text) await u.type(screen.getByRole('searchbox', { name: 'Search artifacts by title' }), text);
+    };
+    const metas = () => screen.getAllByTestId('artifact-meta').map(m => m.textContent);
+
+    it('finds a title from every list, and each result names its tab and list', async () => {
+      const u = user();
+      const at = (h: number) => ago(h * H);
+      vi.mocked(listMyCanvasDraftState).mockResolvedValue({
+        drafts: [{ draftId: 'cd1', canvasName: 'zed_open', versionName: 'zed_open_v2', conversationId: 'cv', threadRootId: 'tr', nextSeq: 1, revision: 1 }],
+        newestSeqs: {},
+      });
+      mocks.getDocsByUserOrThrow.mockResolvedValue([doc({ title: 'Zed draft', updated_at: at(1) })]);
+      mocks.getAllSentLettersOrThrow.mockResolvedValue([{ ...sentLetter, doc_title: 'Zed sent' }]);
+      mocks.getAllReceivedLetters.mockResolvedValue([received({ title: 'Zed received' })]);
+      mocks.listMyCanvases.mockResolvedValue([{ canvasId: null, name: 'zed_mine', generalAccess: 'link', hasAudience: false, lastEdit: at(72) }]);
+      mocks.listSharedWithMe.mockResolvedValue([
+        { canvasId: 'c1', name: 'zed_shared', ownerId: 'o1', ownerName: 'Tom', ownerSlug: 'tom', ownerAvatarUrl: null, ownerAvatarColor: null, via: 'person', viaName: null, sharedAt: at(5), unread: true },
+      ]);
+      renderPage('/artifacts?tab=letters&list=received');
+      await screen.findByText('Zed received');
+      await openSearch(u, 'ZED');
+      await waitFor(() => expect(rows()).toHaveLength(6));
+      const places = metas().map(m => m!.split(' · ').slice(0, 2).join(' · '));
+      expect([...places].sort()).toEqual(
+        ['Canvases · Drafts', 'Canvases · Mine', 'Canvases · Shared with me', 'Letters · Drafts', 'Letters · Received', 'Letters · Sent'],
+      );
     });
 
-    it('a title from another list does not match: on Received, "trust" (a draft) finds nothing and the line names the list', async () => {
+    it('opening search on Letters loads the canvases, so a canvas is found from there', async () => {
+      const u = user();
+      renderPage();
+      await screen.findByText('Draft about trust');
+      expect(mocks.listMyCanvases).not.toHaveBeenCalled();
+      await openSearch(u, 'sales');
+      await waitFor(() => expect(titles()).toEqual(['Sales map']));
+      expect(metas()[0]).toMatch(/^Canvases · Mine · /);
+    });
+
+    it('before anything is typed the open list stays; the tabs and New give their row to the field', async () => {
+      const u = user();
+      renderPage();
+      await screen.findByText('Draft about trust');
+      await openSearch(u);
+      expect(titles()).toEqual(['Draft about trust']);
+      expect(metas()[0]).not.toContain('Letters · Drafts');
+      expect(screen.getByRole('searchbox')).toHaveFocus();
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'New letter' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: 'Artifacts' })).toBeInTheDocument();
+    });
+
+    it.each(['click', 'Escape'])('closing by %s brings back the same tab and list, clears the text and returns focus', async how => {
       const u = user();
       renderPage('/artifacts?tab=letters&list=received');
       await screen.findByText('Note from Mara');
-      await u.click(screen.getByRole('button', { name: 'Search artifacts' }));
-      await u.type(screen.getByRole('searchbox'), 'trust');
-      // plain text naming the scope (this list), not a dashed box
-      const line = screen.getByText('No received letters match “trust”.');
-      expect(line.className).not.toMatch(/dashed|border/);
-      expect(line.parentElement!.className).not.toMatch(/dashed|border/);
-      expect(rows()).toHaveLength(0);
+      await openSearch(u, 'trust');
+      expect(titles()).toEqual(['Draft about trust']);
+      if (how === 'Escape') await u.keyboard('{Escape}');
+      else await u.click(screen.getByRole('button', { name: 'Close search' }));
+      expect(titles()).toEqual(['Note from Mara']);
+      expect(loc()).toBe('/artifacts?tab=letters&list=received');
+      expect(chip('Received')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Search artifacts' })).toHaveFocus();
+      await openSearch(u);
+      expect(screen.getByRole('searchbox')).toHaveValue('');
     });
 
-    it('the same query keeps applying to the list you switch to, and Clear search clears it', async () => {
+    it('nothing matches: one plain line, and Clear search empties the field and shows the open list', async () => {
       const u = user();
       renderPage();
       await screen.findByText('Draft about trust');
-      await u.click(screen.getByRole('button', { name: 'Search artifacts' }));
-      await u.type(screen.getByRole('searchbox'), 'hello');
-      expect(screen.getByText('No drafts match “hello”.')).toBeInTheDocument();
-      await u.click(chip('Sent'));
-      expect(titles()).toEqual(['Hello Tom']);
-      await u.click(chip('Drafts'));
+      await openSearch(u, 'zzz');
+      const line = await screen.findByText('No canvases or letters match “zzz”.');
+      expect(line.parentElement!.className).not.toMatch(/dashed|border/);
       await u.click(screen.getByRole('button', { name: 'Clear search' }));
       expect(screen.getByRole('searchbox')).toHaveValue('');
+      expect(screen.getByRole('searchbox')).toHaveFocus();
       expect(titles()).toEqual(['Draft about trust']);
-      expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
-      expect(loc()).toBe('/artifacts?tab=letters'); // only the query is cleared; the list stays
     });
 
-    it('search keeps one style at every width: magnifier shown, blue focus ring, title and New letter untouched', async () => {
+    it('never says nothing matches while a list is loading', async () => {
+      const u = user();
+      mocks.listMyCanvases.mockReturnValue(new Promise(() => {}));
+      renderPage();
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'zzz');
+      expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+      expect(screen.queryByText(/match “zzz”/)).toBeNull();
+      await u.clear(screen.getByRole('searchbox'));
+      await u.type(screen.getByRole('searchbox'), 'trust');
+      expect(titles()).toEqual(['Draft about trust']); // what has loaded shows at once
+      expect(screen.getByText('Loading more…')).toBeInTheDocument();
+    });
+
+    it('a list that failed adds the retry line, with or without results', async () => {
+      const u = user();
+      mocks.getAllReceivedLetters.mockRejectedValue(new Error('x'));
+      renderPage();
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'trust');
+      expect(await screen.findByText('Some items could not be loaded.')).toBeInTheDocument();
+      expect(titles()).toEqual(['Draft about trust']);
+      mocks.getAllReceivedLetters.mockResolvedValue([received({ title: 'Trust me' })]);
+      await u.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(titles()).toEqual(['Trust me', 'Draft about trust']));
+      expect(screen.queryByText('Some items could not be loaded.')).toBeNull();
+    });
+
+    it('the close button has a 40px hit area and the field keeps its style', async () => {
       const u = user();
       renderPage();
       await screen.findByText('Draft about trust');
-      await u.click(screen.getByRole('button', { name: 'Search artifacts' }));
-      const box = screen.getByRole('searchbox');
-      expect(box.className).toContain('focus-visible:ring-blue-600');
-      expect(box.className).not.toContain('focus-visible:ring-2');
-      expect(box.parentElement!.querySelector('svg.lucide-search')!.getAttribute('class')).not.toMatch(/hidden/);
-      expect(screen.getByRole('heading', { level: 1, name: 'Artifacts' })).toBeVisible();
-      expect(screen.getByRole('button', { name: 'New letter' })).toBeVisible();
-    });
-
-    it('the search clear button has a 40px hit area and the field keeps a minimum width on a phone', async () => {
-      const u = user();
-      renderPage();
-      await screen.findByText('Draft about trust');
-      await u.click(screen.getByRole('button', { name: 'Search artifacts' }));
+      await openSearch(u);
       const close = screen.getByRole('button', { name: 'Close search' });
       expect(close.className).toMatch(/\bh-10\b/);
       expect(close.className).toMatch(/\bw-10\b/);
-      expect(screen.getByRole('search').className).toMatch(/min-w-\[130px\]/);
-      // while searching, the long label waits for sm and the narrowest phones drop to the "+" (the button keeps its aria-label)
-      expect(screen.getByText('New', { selector: 'span.sm\\:hidden' }).className).toMatch(/max-\[340px\]:hidden/);
-      expect(screen.getByText('New letter').className).toMatch(/\bhidden\b.*\bsm:inline\b/);
+      const box = screen.getByRole('searchbox');
+      expect(box.className).toContain('focus-visible:ring-blue-600');
+      expect(box.className).not.toContain('focus-visible:ring-2');
     });
   });
 
@@ -898,14 +964,13 @@ describe('Artifacts page: split by kind', () => {
       expect(screen.getByRole('button', { name: 'New letter' })).toBeInTheDocument();
     });
 
-    it('reads "+ New letter" from 360px up and "+ New" below, with the plus kept; the aria-label is always "New letter"', async () => {
+    it('P1782: reads "+ New letter" from 640px, "+ New" from 360px and "+" below; the aria-label is always "New letter"', async () => {
       renderPage();
       await screen.findByText('Draft about trust');
       const btn = screen.getByRole('button', { name: 'New letter' });
       expect(btn.querySelector('svg.lucide-plus')).not.toBeNull();
-      expect(within(btn).getByText('New letter').className).toMatch(/\bhidden\b.*min-\[360px\]:inline/);
-      expect(within(btn).getByText('New').className).toMatch(/min-\[360px\]:hidden/);
-      expect(within(btn).getByText('New').className).not.toMatch(/max-\[340px\]:hidden/); // only hidden while the search field is open
+      expect(within(btn).getByText('New letter').className).toMatch(/\bhidden\b.*sm:inline/);
+      expect(within(btn).getByText('New').className).toMatch(/\bhidden\b.*min-\[360px\]:inline.*sm:hidden/);
     });
 
     it('Canvases shows no New button, in either of its lists', async () => {

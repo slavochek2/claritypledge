@@ -11,14 +11,15 @@ import { Button } from '@/components/ui/button';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { NEW_CANVAS_LABEL } from '@/app/pages/chat/canvas-thread-copy';
 import { useCanvasDraftAvailability } from '@/app/pages/chat/use-canvas-availability';
+import { NEW_BUTTON, NewLabel } from './artifacts-new-label';
 import { useStartCanvas } from '@/app/pages/chat/use-start-canvas';
 
-export function NewCanvasButton({ searchOpen }: { searchOpen: boolean }) {
+export function NewCanvasButton() {
   // The chat provider is app-wide; without it (nothing signed in) there is no mirror to start a canvas with.
-  return useContext(ChatContext) ? <NewCanvasAction searchOpen={searchOpen} /> : null;
+  return useContext(ChatContext) ? <NewCanvasAction /> : null;
 }
 
-function NewCanvasAction({ searchOpen }: { searchOpen: boolean }) {
+function NewCanvasAction() {
   const available = useCanvasDraftAvailability() === true;
   const { start, dialog } = useStartCanvas();
   // A second tap while the first is starting must not start twice. The button stays enabled (no dead primary, P955) and says
@@ -40,14 +41,11 @@ function NewCanvasAction({ searchOpen }: { searchOpen: boolean }) {
             setStarting(false);
           });
         }}
-        className="h-10 shrink-0 gap-1.5 px-2.5 sm:px-3"
+        className={NEW_BUTTON}
         data-testid="artifacts-new-canvas"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
-        {/* "New canvas" from 360px up, "New" below; with the search field open the long label waits for sm and the
-            narrowest phones drop to the "+", so the field keeps its width (as New letter). */}
-        <span className={searchOpen ? 'hidden sm:inline' : 'hidden min-[360px]:inline'}>{NEW_CANVAS_LABEL}</span>
-        <span className={searchOpen ? 'sm:hidden max-[340px]:hidden' : 'min-[360px]:hidden'}>New</span>
+        <NewLabel full={NEW_CANVAS_LABEL} />
       </Button>
       {dialog}
     </>

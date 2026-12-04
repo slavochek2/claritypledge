@@ -4,7 +4,7 @@
  *
  * Tabs Letters | Canvases (`?tab=letters|canvases`, default letters, replace history); inside Letters a filter
  * Drafts · Sent · Received (`&list=`, default drafts), inside Canvases Drafts · Mine · Shared with me (default mine; P1536 W5). One list
- * at a time, title search across the current list. One row per item; the row body is not a link, its buttons act (a "…", a
+ * at a time; title search covers every list of both tabs (P1782, artifacts-search-results.tsx). One row per item; the row body is not a link, its buttons act (a "…", a
  * secondary and a primary; see artifact-row-actions.tsx) and a sent row opens in place to show who it went to. Old `tab=yours|shared&type=` links are rewritten in place. The data and every rule live in
  * artifacts-view-model.ts and use-artifacts-data.ts; this file is layout and wiring.
  */
@@ -26,13 +26,14 @@ import { useOpenLiveInvite, type OpenLiveInvite } from '@/app/hooks/useOpenLiveI
 import { ARTIFACTS_READ_EVENT } from '@/app/hooks/useUnreadSharedCount';
 import type { ContentVisibility } from '@/app/types';
 import { ArtifactsHeader } from './artifacts-header';
+import { LIST_LABEL, TAB_LABEL } from './artifacts-labels';
+import { ArtifactSearchResults } from './artifacts-search-results';
 import { ArtifactListRow } from './artifact-row';
 import { useArtifactsData, type ListData } from './use-artifacts-data';
 import {
   ARTIFACT_TABS,
   DEFAULT_LIST,
   TAB_LISTS,
-  filterByQuery,
   listHasDot,
   listParam,
   resolveArtifactsLocation,
@@ -43,27 +44,8 @@ import {
   type ArtifactsModel,
 } from './artifacts-view-model';
 
-const TAB_LABEL: Record<ArtifactTab, string> = { letters: 'Letters', canvases: 'Canvases' };
-const LIST_LABEL: Record<ArtifactList, string> = {
-  drafts: 'Drafts',
-  sent: 'Sent',
-  received: 'Received',
-  'canvas-drafts': 'Drafts',
-  mine: 'Mine',
-  shared: 'Shared with me',
-};
-// What a "no match" line calls the items of each list.
-const LIST_NOUN: Record<ArtifactList, string> = {
-  drafts: 'drafts',
-  sent: 'sent letters',
-  received: 'received letters',
-  'canvas-drafts': 'canvas drafts',
-  mine: 'canvases',
-  shared: 'canvases shared with me',
-};
-
 const TAB_TRIGGER =
-  'min-h-11 rounded-none border-b-2 border-transparent px-4 py-3 data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none';
+  'min-h-11 rounded-none border-b-2 border-transparent px-2.5 py-3 text-base sm:px-4 data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none';
 
 export function ArtifactsPage() {
   const navigate = useNavigate();
@@ -109,9 +91,11 @@ interface ViewProps {
 function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
   const navigate = useNavigate();
   const { invite } = useOpenLiveInvite();
-  const data = useArtifactsData(userId, userSlug, tab === 'canvases');
   const [searchOpen, setSearchOpen] = useState(false);
+  // Search covers both tabs, so an open search needs the canvases too.
+  const data = useArtifactsData(userId, userSlug, tab === 'canvases' || searchOpen);
   const [query, setQuery] = useState('');
+  const [focusKey, setFocusKey] = useState(0);
   const [creating, setCreating] = useState(false);
   // Keys opened on this page: the unread dot clears at once, before the server answers.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -237,25 +221,24 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
       <PageFrame size="reading" className="pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">
         {/* Capped so the unread dot at each row's right edge stays near the content on wide screens. */}
         <div className="max-w-3xl">
-        <ArtifactsHeader
-          searchOpen={searchOpen}
-          query={query}
-          onOpenSearch={() => setSearchOpen(true)}
-          onCloseSearch={closeSearch}
-          onQuery={setQuery}
-          showNewLetter={tab === 'letters'}
-          showNewCanvas={tab === 'canvases'}
-          creating={creating}
-          onCreateLetter={visibility => void handleCreateLetter(visibility)}
-        />
-
         {/* The live invite sits above both tabs: it is a session to join, not an item of either list. */}
         {invite && !invite.closedAt && <LiveInviteRow invite={invite} />}
 
         <Tabs value={tab} onValueChange={handleTab}>
-          {/* Not sticky: header, tabs and filter scroll together, as on Feed and Chats. */}
-          <div>
-            <TabsList className="h-auto w-full justify-start rounded-none border-b bg-transparent p-0">
+          {/* Not sticky: the row and the filter scroll together, as on Feed and Chats. */}
+          <ArtifactsHeader
+            searchOpen={searchOpen}
+            query={query}
+            onOpenSearch={() => setSearchOpen(true)}
+            onCloseSearch={closeSearch}
+            onQuery={setQuery}
+            focusKey={focusKey}
+            showNewLetter={tab === 'letters'}
+            showNewCanvas={tab === 'canvases'}
+            creating={creating}
+            onCreateLetter={visibility => void handleCreateLetter(visibility)}
+          >
+            <TabsList className="h-auto justify-start rounded-none bg-transparent p-0">
               {ARTIFACT_TABS.map(t => {
                 const dot = tabHasDot(t, model);
                 return (
@@ -266,27 +249,36 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
                 );
               })}
             </TabsList>
-          </div>
+          </ArtifactsHeader>
 
-          {ARTIFACT_TABS.map(t => (
-            <TabsContent key={t} value={t} className="mt-0">
-              <ListFilter
-                tab={t}
-                value={list}
-                model={model}
-                onChange={next => update({ tab: t, list: next })}
-              />
-              <ListBody
-                list={list}
-                data={lists[list]}
-                query={query}
-                userSlug={userSlug}
-                onOpen={handleOpen}
-                onRefresh={data.refresh}
-                onClearSearch={() => setQuery('')}
-              />
-            </TabsContent>
-          ))}
+          {searchOpen && query.trim() ? (
+            <ArtifactSearchResults
+              lists={lists}
+              query={query}
+              userSlug={userSlug}
+              onOpen={handleOpen}
+              onRefresh={data.refresh}
+              onClear={() => { setQuery(''); setFocusKey(k => k + 1); }}
+            />
+          ) : (
+            ARTIFACT_TABS.map(t => (
+              <TabsContent key={t} value={t} className="mt-0">
+                <ListFilter
+                  tab={t}
+                  value={list}
+                  model={model}
+                  onChange={next => update({ tab: t, list: next })}
+                />
+                <ListBody
+                  list={list}
+                  data={lists[list]}
+                  userSlug={userSlug}
+                  onOpen={handleOpen}
+                  onRefresh={data.refresh}
+                />
+              </TabsContent>
+            ))
+          )}
         </Tabs>
         </div>
       </PageFrame>
@@ -337,14 +329,12 @@ function ListFilter({
 interface ListProps {
   list: ArtifactList;
   data: ListData;
-  query: string;
   userSlug: string | null;
   onOpen: (row: ArtifactRow) => void;
   onRefresh: () => Promise<void>;
-  onClearSearch: () => void;
 }
 
-function ListBody({ list, data, query, userSlug, onOpen, onRefresh, onClearSearch }: ListProps) {
+function ListBody({ list, data, userSlug, onOpen, onRefresh }: ListProps) {
   const refresh = () => { void onRefresh(); };
 
   if (data.status === 'loading' || data.status === 'error') {
@@ -366,7 +356,7 @@ function ListBody({ list, data, query, userSlug, onOpen, onRefresh, onClearSearc
     );
   }
 
-  const rows = filterByQuery(data.rows, query);
+  const { rows } = data;
 
   return (
     <div>
@@ -383,7 +373,7 @@ function ListBody({ list, data, query, userSlug, onOpen, onRefresh, onClearSearc
         <p role="status" className="pb-2 text-sm text-muted-foreground">Loading more…</p>
       )}
       {rows.length === 0 ? (
-        data.pending ? null : <EmptyLine list={list} total={data.rows.length} query={query} onClear={onClearSearch} />
+        data.pending ? null : <EmptyLine list={list} />
       ) : (
         <ul className="flex flex-col divide-y divide-border" aria-label={LIST_LABEL[list]}>
           {rows.map(row => (
@@ -396,22 +386,8 @@ function ListBody({ list, data, query, userSlug, onOpen, onRefresh, onClearSearc
 }
 
 /** [FOUNDER DECISION: all empty-state copy is a placeholder.] */
-function EmptyLine({
-  list, total, query, onClear,
-}: { list: ArtifactList; total: number; query: string; onClear: () => void }) {
+function EmptyLine({ list }: { list: ArtifactList }) {
   const box = 'flex flex-col items-center gap-2 px-4 py-12 text-center text-sm text-muted-foreground';
-  const q = query.trim();
-  if (q && total > 0) {
-    // Name the scope: the search covers this list only.
-    return (
-      <div className={box}>
-        <p>{`No ${LIST_NOUN[list]} match “${q}”.`}</p>
-        <button type="button" onClick={onClear} className="inline-flex min-h-10 items-center rounded-sm px-2 font-medium text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          Clear search
-        </button>
-      </div>
-    );
-  }
   switch (list) {
     case 'received':
     case 'shared':

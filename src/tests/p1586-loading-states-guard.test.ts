@@ -245,6 +245,10 @@ const ALLOWLIST: Record<string, { counts: Partial<Record<Kind, number>>; why: st
     counts: { 'loading-text': 1, 'null-while-loading': 1 },
     why: 'Spec §2 operation: "Loading more…" under the list after "Show more" (:376). The first load uses the section skeleton. Also: Not a wait: `if (!user) return null` comes after `if (!sessionChecked || isLoading) return <ClarityPageLoader />`; the effect above has already sent the signed-out visitor to /login.',
   },
+  'src/app/pages/artifacts/artifacts-search-results.tsx': {
+    counts: { 'loading-text': 1 },
+    why: 'P1782, the same operation as artifacts-page.tsx: "Loading more…" above search results already shown while another list is still answering. With nothing to show yet, the section skeleton is used.',
+  },
   'src/app/pages/chat/MessageList.tsx': {
     counts: { 'loading-text': 1 },
     why: 'Spec §2 operation: the load-earlier-messages button reads "Loading…" while it works.',

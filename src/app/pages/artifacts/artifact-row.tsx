@@ -16,13 +16,15 @@ import type { ArtifactRow as Row } from './artifacts-view-model';
 
 interface Props {
   row: Row;
+  /** Search results: the tab and list the row lives in, before its meta line. */
+  place?: string;
   userSlug: string | null;
   /** The row was opened: the page clears its dot. */
   onOpen: (row: Row) => void;
   onChanged: () => void;
 }
 
-export function ArtifactListRow({ row, userSlug, onOpen, onChanged }: Props) {
+export function ArtifactListRow({ row, place, userSlug, onOpen, onChanged }: Props) {
   const isNew = row.unread || row.hasNew;
   // The title is the strongest text on the row; bolder still while something is new, with the dot before it.
   const titleWeight = isNew ? 'font-semibold' : 'font-medium';
@@ -64,7 +66,7 @@ export function ArtifactListRow({ row, userSlug, onOpen, onChanged }: Props) {
         {row.visibility && (
           <span className="mt-[3px] flex shrink-0"><InlineVisibilityIcon visibility={row.visibility} /></span>
         )}
-        <p data-testid="artifact-meta" className="min-w-0">{row.meta}</p>
+        <p data-testid="artifact-meta" className="min-w-0">{place ? `${place} · ${row.meta}` : row.meta}</p>
         {row.draftTag && <CanvasDraftTag />}
       </div>
     </li>

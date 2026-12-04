@@ -5,6 +5,7 @@ import {
   canvasMeta,
   draftMeta,
   filterByQuery,
+  searchAll,
   listHasDot,
   resolveArtifactsLocation,
   tabHasDot,
@@ -18,6 +19,7 @@ import {
   type ArtifactsSource,
 } from './artifacts-view-model';
 import type { ClarityDoc, InboxItem, LetterDelivery } from '@/app/types';
+import type { ArtifactRow } from './artifacts-view-model';
 import type { CanvasSharedWithMe, MyCanvasRow } from '@/app/data/canvas-service';
 import { canvasTitle } from '@/lib/canvas-boxes';
 
@@ -569,5 +571,14 @@ describe('url state', () => {
 
   it('a stray type on a new-style link is ignored, not rewritten', () => {
     expect(loc('tab=canvases&type=letters')).toMatchObject({ tab: 'canvases', list: 'mine', legacy: false });
+  });
+});
+
+describe('P1782 searchAll', () => {
+  const r = (key: string, title: string, sortAt: number) => ({ key, title, sortAt }) as ArtifactRow;
+  it('searches every list, newest first, and an empty query finds nothing', () => {
+    const lists = [[r('a', 'Trust old', 1), r('b', 'Other', 9)], [r('c', 'trust new', 5)], []];
+    expect(searchAll(lists, ' TRUST ').map(x => x.key)).toEqual(['c', 'a']);
+    expect(searchAll(lists, '   ')).toEqual([]);
   });
 });
