@@ -23,7 +23,8 @@ _rr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_rr)
 EVIDENCE_RE, VENDOR_RE, FLOOR_VENDORS = _rr.EVIDENCE_RE, _rr.VENDOR_RE, _rr.FLOOR_VENDORS
 
-BOX_RE = re.compile(r"^(\s*[-*]\s+)\[[xX ]\]")
+BOX_RE = re.compile(r"^(\s*[-*+]\s+)\[[xX ]\]")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
 # Same bullet set as ship-gates.sh gate 2.5 (`[-*+]`), so a box the gate counts is a box this skips.
 OWED_RE = re.compile(r"^(\s*)[-*+]\s+\[[xX ]\]\s+Browser check owed:")
 HEADING_RE = re.compile(r"^(#+)[ \t]+(.*)$")
@@ -60,9 +61,12 @@ def _body_hash(text):
     out = []
     level = None      # heading depth of the completion section we are in, or None
     owed_indent = None  # indent of the owed box whose continuation lines we are skipping
+    in_fence = False  # inside a ``` or ~~~ block: a '# comment' there is not a heading
     for ln in body.split("\n"):
         ln = ln.rstrip()
-        h = HEADING_RE.match(ln)
+        if FENCE_RE.match(ln):
+            in_fence = not in_fence
+        h = None if in_fence else HEADING_RE.match(ln)
         if h:
             depth, text = len(h.group(1)), h.group(2).lower()
             if text.startswith(COMPLETION_HEADINGS):
@@ -73,14 +77,18 @@ def _body_hash(text):
         # record a look still to happen, not a change to what was reviewed, so they never make
         # the spec review stale. Skipped: the box form, inside a completion section (the scope
         # gate 2.5 counts), plus its wrapped or nested continuation lines (indented deeper,
-        # up to a blank line). The phrase in prose, or a box elsewhere in the spec, still counts.
+        # up to a blank line). A checkbox nested under it is a criterion, not a continuation,
+        # so it ends the skip and is hashed. The phrase in prose, a box elsewhere in the spec,
+        # or a box quoted inside a code fence still counts.
         if owed_indent is not None:
-            if ln and len(ln) - len(ln.lstrip()) > owed_indent:
+            wide = ln.expandtabs(4)
+            if ln and len(wide) - len(wide.lstrip()) > owed_indent and not (
+                    BOX_RE.match(ln) and not OWED_RE.match(ln)):
                 continue
             owed_indent = None
-        m = OWED_RE.match(ln) if level is not None else None
+        m = OWED_RE.match(ln) if level is not None and not in_fence else None
         if m:
-            owed_indent = len(m.group(1))
+            owed_indent = len(m.group(1).expandtabs(4))
             continue
         ln = BOX_RE.sub(lambda m: m.group(1) + "[ ]", ln)
         out.append(ln)

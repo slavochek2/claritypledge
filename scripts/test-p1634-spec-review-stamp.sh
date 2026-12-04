@@ -78,6 +78,20 @@ printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n- [ ] Browser che
 check "an owed box outside a completion section still changes hash" changed "$(dif "$dbase" "$S")"
 printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n## Done-When\n- [ ] one\n## Notes\ntail\n- [ ] Browser check owed: after the section\n' > "$S"
 check "the completion section closes at the next same-level heading" changed "$(dif "$dbase" "$S")"
+# Round 2 review: a '# comment' inside a code fence is not a heading, a checkbox nested under an
+# owed box is a criterion, + boxes normalize like - and *, and tab indents compare as columns.
+fz() { printf -- '---\nstatus: draft\n---\n# T\n## Done-When\n- [ ] one\n```bash\n# check RLS\nrun it\n```\n%s## Notes\ntail\n' "$1" > "$2"; }
+fz '' "$TMP/fz0.md"; fz $'- [ ] Browser check owed: / in host view — x\n' "$S"
+check "a # comment inside a fence does not close the section" "$(hs "$TMP/fz0.md")" "$(hs "$S")"
+printf -- '---\nstatus: draft\n---\n# T\n## Solution\n```bash\n# Acceptance criteria\n```\n- [ ] Browser check owed: in the solution\n## Done-When\n- [ ] one\n' > "$S"
+printf -- '---\nstatus: draft\n---\n# T\n## Solution\n```bash\n# Acceptance criteria\n```\n## Done-When\n- [ ] one\n' > "$TMP/fz1.md"
+check "a fenced '# Acceptance criteria' does not open a section" changed "$(dif "$(hs "$TMP/fz1.md")" "$S")"
+mkd "$S" "$(printf -- '- [ ] Browser check owed: / in host view — x\n  - [ ] Admin bypasses rate limit')"
+check "a checkbox nested under an owed check still changes hash" changed "$(dif "$dbase" "$S")"
+mkd "$S" '+ [ ] two'; pa="$(hs "$S")"; mkd "$S" '+ [x] two'
+check "ticking a + box does not change hash" "$pa" "$(hs "$S")"
+mkd "$S" "$(printf -- '  - [ ] Browser check owed: / in host view — x\n\ton both viewports')"
+check "a tab-indented continuation is skipped" same "$(dif "$dbase" "$S")"
 
 echo "[check]"
 mk "$S"; check "missing" "missing" "$(python3 "$H" check "$S")"; check "missing exit" 1 "$(rc python3 "$H" check "$S")"
