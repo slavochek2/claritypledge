@@ -6,6 +6,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { EventWithHost } from '@/app/types';
 import { CALL_CAMERA_CONSTRAINTS, type CallFailure } from '@/lib/calls/use-call';
+import { exactConstraints, openWithWish, rememberDevice, trackDeviceId } from '@/lib/calls/call-devices';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { getRunningCall, onChatCall, type ChatCall } from '@/app/data/chat-calls';
 import { getMyChats } from '@/app/data/chat-service';
@@ -169,7 +170,7 @@ export function useEventCallState(
     if (!conversationId) return;
     let cancelled = false;
     getRunningCall(conversationId)
-      .then((row) => { if (!cancelled) setLiveRow(row); })
+      .then((row) => { if (!cancelled) setLiveRow(row ?? null); })
       .catch(() => {});
     const off = onChatCall((c) => {
       if (c.conversationId !== conversationId) return;
@@ -200,6 +201,9 @@ export interface LocalMediaState {
   micDenied: boolean;
   toggleCamera: () => Promise<void>;
   toggleMic: () => void;
+  /** P1777 D1: a camera chosen by hand. On: the preview moves to exactly that one (kept if it fails). Off: remembered. */
+  switchCamera: (deviceId: string) => Promise<boolean>;
+  deviceInUse: (kind: 'mic' | 'cam') => string | null;
   retryMic: () => Promise<boolean>;
   stopPreview: () => void;
 }
@@ -233,7 +237,7 @@ export function useLocalMediaCheck(active: boolean): LocalMediaState {
       return false;
     }
     try {
-      const s = await md.getUserMedia({ audio: true });
+      const s = await openWithWish('mic');
       s.getTracks().forEach((t) => t.stop());
       if (!isCancelled?.()) {
         setMicDenied(false);
@@ -256,7 +260,7 @@ export function useLocalMediaCheck(active: boolean): LocalMediaState {
       return;
     }
     try {
-      const s = await md.getUserMedia({ video: CALL_CAMERA_CONSTRAINTS });
+      const s = await openWithWish('cam', CALL_CAMERA_CONSTRAINTS);
       if (isCancelled?.()) {
         s.getTracks().forEach((t) => t.stop());
         return;
@@ -302,5 +306,29 @@ export function useLocalMediaCheck(active: boolean): LocalMediaState {
 
   const retryMic = useCallback(() => probeMic(), [probeMic]);
 
-  return { previewStream, cameraOn, cameraDenied, micMuted, micDenied, toggleCamera, toggleMic, retryMic, stopPreview };
+  const switchCamera = useCallback(async (deviceId: string) => {
+    const old = streamRef.current;
+    if (!old) {
+      rememberDevice('cam', deviceId);
+      return true;
+    }
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({ video: exactConstraints(deviceId, CALL_CAMERA_CONSTRAINTS) });
+      if (streamRef.current !== old) {
+        next.getTracks().forEach((t) => t.stop()); // turned off meanwhile: never shown
+        return false;
+      }
+      streamRef.current = next;
+      setPreviewStream(next);
+      old.getTracks().forEach((t) => t.stop());
+      rememberDevice('cam', deviceId);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const deviceInUse = useCallback((kind: 'mic' | 'cam') => (kind === 'cam' ? trackDeviceId(streamRef.current?.getVideoTracks()[0]) : null), []);
+
+  return { previewStream, cameraOn, cameraDenied, micMuted, micDenied, toggleCamera, toggleMic, switchCamera, deviceInUse, retryMic, stopPreview };
 }

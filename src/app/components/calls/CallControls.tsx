@@ -7,9 +7,14 @@
  *   banner stops it), Chat, Leave/End call. Ring and Review principle live on the tiles (P1725 UAT 2).
  * - outcomes: Call again and Close; refusal: Close.
  */
+import type { ReactNode } from 'react';
 import { Captions, MessageSquare, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { Button } from '@/components/ui/button';
+import { switchMic } from '@/lib/audio/mic-owner';
+import { rememberDevice, type DeviceKind } from '@/lib/calls/call-devices';
+import { DeviceMenu } from './DeviceMenu';
+import type { DeviceActions } from './device-menu-model';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
@@ -52,6 +57,26 @@ interface Props {
   listeningBar?: ListeningBarActions | null;
 }
 
+/** P1777 D1: from sm up, an arrow beside the button; on a phone the one sheet control carries all lists. */
+function WithArrow({ children, section, actions }: { children: ReactNode; section: 'mic' | 'cam'; actions: DeviceActions | null }) {
+  if (!actions) return <>{children}</>;
+  return (
+    <div className="flex items-start gap-1">
+      {children}
+      <DeviceMenu variant="arrow" sections={[section]} actions={actions} className="hidden sm:flex" />
+    </div>
+  );
+}
+
+function PhoneDevices({ actions }: { actions: DeviceActions | null }) {
+  if (!actions) return null;
+  return (
+    <div className="flex flex-col items-center sm:hidden">
+      <DeviceMenu variant="sheet" sections={['mic', 'cam']} actions={actions} />
+    </div>
+  );
+}
+
 function OutcomeControls({ model, ctx }: Pick<Props, 'model' | 'ctx'>) {
   const { direct } = ctx;
   return (
@@ -68,11 +93,29 @@ function OutcomeControls({ model, ctx }: Pick<Props, 'model' | 'ctx'>) {
   );
 }
 
+function ringingActions(direct: CallContextValue['direct']): DeviceActions {
+  return {
+    // A speaker chosen while ringing is remembered; the call sends its sound there when it joins (call-join.ts).
+    pick: (kind: DeviceKind, id: string) => {
+      if (kind === 'mic') return switchMic(id);
+      if (kind === 'cam') return direct.switchPreCamera(id);
+      rememberDevice('speaker', id);
+      return Promise.resolve(true);
+    },
+  };
+}
+
 function RingingControls({ direct }: { direct: CallContextValue['direct'] }) {
+  const actions = ringingActions(direct);
   return (
     <div className={ROW}>
-      <RoundButton testId="call-mute" showLabel="sm" label={direct.preMuted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={direct.preMuted ? 'active' : 'neutral'} icon={direct.preMuted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={direct.togglePreMute} />
-      <RoundButton testId="call-camera" showLabel="sm" label={direct.preCameraOn ? ROOM_CALL_COPY.turnCameraOff : ROOM_CALL_COPY.turnCameraOn} tone={direct.preCameraOn ? 'neutral' : 'active'} icon={direct.preCameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />} onClick={direct.togglePreCamera} />
+      <WithArrow section="mic" actions={actions}>
+        <RoundButton testId="call-mute" showLabel="sm" label={direct.preMuted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={direct.preMuted ? 'active' : 'neutral'} icon={direct.preMuted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={direct.togglePreMute} />
+      </WithArrow>
+      <WithArrow section="cam" actions={actions}>
+        <RoundButton testId="call-camera" showLabel="sm" label={direct.preCameraOn ? ROOM_CALL_COPY.turnCameraOff : ROOM_CALL_COPY.turnCameraOn} tone={direct.preCameraOn ? 'neutral' : 'active'} icon={direct.preCameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />} onClick={direct.togglePreCamera} />
+      </WithArrow>
+      <PhoneDevices actions={actions} />
       <Gap />
       <RoundButton testId="call-cancel" showLabel="sm" label={CALL_SCREEN_COPY.cancel} tone="end" icon={<PhoneOff className={ICON} />} onClick={direct.closeOutgoing} />
     </div>
@@ -125,15 +168,29 @@ function ChatControl({ model, chatOpen, chatDot, onChat }: Pick<Props, 'model' |
   );
 }
 
+/** P1777 D1: offered once the call is up (connecting, the join opens the remembered devices itself). */
+function callActions(call: CallContextValue['call']): DeviceActions | null {
+  if (call.status !== 'in-call' && call.status !== 'reconnecting') return null;
+  return {
+    pick: (kind: DeviceKind, id: string) => (kind === 'mic' ? call.switchMic(id) : kind === 'cam' ? call.switchCamera(id) : call.setSpeaker(id)),
+    inUse: call.deviceInUse,
+  };
+}
+
 function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe, listeningBar }: Props) {
   const { call } = ctx;
   const leaving = call.status === 'leaving';
+  const actions = callActions(call);
   return (
     <div className={IN_CALL_ROW} data-testid="call-controls-bar">
       <CallChatNotice chat={model.chat} chatOpen={chatOpen} onOpen={onChat} />
-      {!call.micLost && (
-        <RoundButton testId="chat-call-mute" narrow showLabel="sm" label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
-      )}
+      {/* P1777: with the microphone lost the mute button hides, and the list stays reachable from the arrow. */}
+      <WithArrow section="mic" actions={actions}>
+        {!call.micLost && (
+          <RoundButton testId="chat-call-mute" narrow showLabel="sm" label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
+        )}
+      </WithArrow>
+      <WithArrow section="cam" actions={actions}>
       <RoundButton
         testId="chat-call-camera"
         narrow
@@ -144,6 +201,8 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
         icon={call.cameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />}
         onClick={() => void call.toggleCamera()}
       />
+      </WithArrow>
+      <PhoneDevices actions={actions} />
       {!(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />}
       <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
       <Gap />
@@ -155,7 +214,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
 export function CallControls(props: Props) {
   const { model, ctx } = props;
   if (model.mode === 'outcome' || model.mode === 'refused') return <OutcomeControls model={model} ctx={ctx} />;
-  if (model.mode === 'ended') return null;
+  if (model.mode === 'ended' || model.mode === 'left') return null;
   if (model.mode === 'ringing') return <RingingControls direct={ctx.direct} />;
   return <InCallControls {...props} />;
 }

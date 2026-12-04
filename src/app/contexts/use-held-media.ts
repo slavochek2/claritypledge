@@ -4,8 +4,9 @@
  * at Call or Accept, shown as the caller's preview, muted or turned off from the ringing screen, and let go once the join
  * is up or has given up. Split from use-direct-call-flow.ts (review round 4, quality ratchet).
  */
-import { useCallback, useRef, useState } from 'react';
-import { acquireMic } from '@/lib/audio/mic-owner';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { acquireMic, onMicSwitch } from '@/lib/audio/mic-owner';
+import { exactConstraints, openWithWish, rememberDevice } from '@/lib/calls/call-devices';
 import { CALL_CAMERA_CONSTRAINTS } from '@/lib/calls/use-call';
 import { ringLive, stopStream, type Outgoing, type Ref, type Taken } from './direct-call-shared';
 
@@ -78,7 +79,7 @@ export function useHeldMedia(outRef: Ref<Outgoing | null>, outSeq: Ref<number>) 
     let refused = false;
     if (video && !heldCam.current) {
       try {
-        const cam = await navigator.mediaDevices.getUserMedia({ video: CALL_CAMERA_CONSTRAINTS });
+        const cam = await openWithWish('cam', CALL_CAMERA_CONSTRAINTS);
         if (!alive() || heldCam.current) {
           stopStream(cam);
           if (!alive()) return giveUpOwnMic(heldMic, took, borrow);
@@ -115,8 +116,7 @@ export function useHeldMedia(outRef: Ref<Outgoing | null>, outSeq: Ref<number>) 
     }
     camPending.current = true;
     const attempt = outSeq.current;
-    void navigator.mediaDevices
-      .getUserMedia({ video: CALL_CAMERA_CONSTRAINTS })
+    void openWithWish('cam', CALL_CAMERA_CONSTRAINTS)
       .then((s) => {
         camPending.current = false;
         // Ringing ended (or moved on to an outcome, or another attempt) while the camera opened: let it go.
@@ -137,7 +137,45 @@ export function useHeldMedia(outRef: Ref<Outgoing | null>, outSeq: Ref<number>) 
       });
   }, [outRef, outSeq]);
 
+  // P1777: a microphone chosen on the ringing screen moves the held one with it; a Mute chosen there still holds.
+  useEffect(() => onMicSwitch((take) => {
+    const old = heldMic.current;
+    if (!old) return true;
+    const next = take();
+    next.getAudioTracks().forEach((t) => (t.enabled = !preMutedRef.current));
+    heldMic.current = next;
+    stopStream(old);
+    return true;
+  }), []);
+
+  const switchPreCamera = useCallback(async (deviceId: string) => {
+    const old = heldCam.current;
+    if (!old || camPending.current) {
+      if (!old) rememberDevice('cam', deviceId);
+      return !old;
+    }
+    camPending.current = true;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({ video: exactConstraints(deviceId, CALL_CAMERA_CONSTRAINTS) });
+      // Turned off, or let go, while the new camera opened: the new one is never shown.
+      if (heldCam.current !== old) {
+        stopStream(next);
+        return false;
+      }
+      heldCam.current = next;
+      setPreview(next);
+      stopStream(old);
+      rememberDevice('cam', deviceId);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      camPending.current = false;
+    }
+  }, []);
+
   return {
+    switchPreCamera,
     preview, setPreview, cameraRefused, setCameraRefused, preMuted, preMutedRef, setPreMuted, clearPreMute,
     heldMic, heldCam, wantVideo, releaseHeld, takeMedia, togglePreMute, togglePreCamera,
   };

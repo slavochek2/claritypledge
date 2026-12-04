@@ -6,7 +6,8 @@
  * - `refused`: the ring (or the microphone) was refused: the message and Close;
  * - `connecting`: answered, the engine joining or nobody else's tile yet;
  * - `direct` / `group`: in the call;
- * - `ended`: an abnormal end's message with OK (D24's end messages).
+ * - `ended`: an abnormal end's message with OK (D24's end messages);
+ * - `left` (P1777 D3): the person pressed Leave; Rejoin until the call has ended, and the way back.
  */
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { callBusy } from '@/app/contexts/call-context';
@@ -15,7 +16,18 @@ import { CALL_SCREEN_COPY, formatCallTimer } from '@/app/pages/chat/call/call-sc
 import { endMessage } from '@/app/pages/chat/call/call-room-copy';
 import { chatName, refusalMessage } from './call-ui-kit';
 
-export type ScreenMode = 'ringing' | 'outcome' | 'refused' | 'connecting' | 'direct' | 'group' | 'ended';
+/** P1777 D3 copy (founder, 2026-12-04: "yes, say 'You left the call'"; the meeting form for events, as recommended). */
+export const AFTER_LEAVE_COPY = {
+  leftMeeting: 'You left the meeting',
+  leftCall: 'You left the call',
+  meetingEnded: 'This meeting has ended.',
+  callEnded: 'This call has ended.',
+  rejoin: 'Rejoin',
+  backToEvent: 'Back to event',
+  backToChat: 'Back to chat',
+} as const; // [copy]
+
+export type ScreenMode = 'ringing' | 'outcome' | 'refused' | 'connecting' | 'direct' | 'group' | 'ended' | 'left';
 
 export interface ScreenModel {
   mode: ScreenMode;
@@ -63,11 +75,20 @@ function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>,
   return { ...base, mode: 'ringing', status: out.phase === 'ringing' ? CALL_SCREEN_COPY.ringing : CALL_SCREEN_COPY.calling };
 }
 
+function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[]): ScreenModel {
+  const chat = chats.find((c) => c.conversationId === left.conversationId);
+  const isEvent = chat?.kind === 'event';
+  const message = left.ended ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : isEvent ? AFTER_LEAVE_COPY.leftMeeting : AFTER_LEAVE_COPY.leftCall;
+  return { conversationId: left.conversationId, chat, name: chatName(chat), direct: false, mode: 'left', status: '', message };
+}
+
 export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[], now: number): ScreenModel | null {
   const out = ctx.direct.outgoing;
   // Review round 4 (quality ratchet): the outgoing branch is its own helper.
   if (out) return outgoingModel(out, chats);
   const { call } = ctx;
+  // P1777 D3: after Leave, until the person acts. A Rejoin that failed lands on the end message below instead.
+  if (ctx.left && !callBusy(call.status)) return leftModel(ctx.left, chats);
   const id = ctx.conversationId ?? (call.status === 'failed' ? ctx.lastConversationId : null);
   if (!id) return null;
   const chat = chats.find((c) => c.conversationId === id);

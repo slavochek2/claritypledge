@@ -13,6 +13,11 @@ import type { EventWithHost } from '@/app/types';
 import type { ChatCall } from '@/app/data/chat-calls';
 import { StreamVideo } from '@/app/components/calls/CallVideo';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { DeviceMenu } from '@/app/components/calls/DeviceMenu';
+import { switchMic } from '@/lib/audio/mic-owner';
+import { rememberDevice } from '@/lib/calls/call-devices';
+
+const rememberSpeaker = (id: string) => rememberDevice('speaker', id);
 import { offersPreparation } from '../series-recipes';
 import { usePrepState } from '../prep/use-prep-state';
 import { formatScheduleLine, type LocalMediaState } from './meeting-room-model';
@@ -120,6 +125,8 @@ export function InlineMeetingPrep({ event, onBack }: { event: EventWithHost; onB
 
 function LobbyPreviewCard({ media }: { media: LocalMediaState }) {
   const muted = media.micMuted || media.micDenied;
+  // P1777 D1: the lobby keeps its two buttons; the arrows beside them choose the devices. No call connection is made.
+  const actions = { pick: (kind: 'mic' | 'cam' | 'speaker', id: string) => (kind === 'cam' ? media.switchCamera(id) : kind === 'mic' ? switchMic(id) : Promise.resolve(true).then(() => { rememberSpeaker(id); return true; })), inUse: media.deviceInUse };
   return (
     <div className="overflow-hidden rounded-xl border bg-muted">
       <div className="relative flex aspect-video w-full items-center justify-center bg-neutral-900 text-white">
@@ -137,10 +144,14 @@ function LobbyPreviewCard({ media }: { media: LocalMediaState }) {
           {muted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
           {muted ? 'Muted' : 'Mic on'}
         </Button>
+        <DeviceMenu variant="arrow" tone="light" sections={['mic']} actions={actions} className="hidden sm:flex" />
         <Button type="button" variant="outline" size="sm" className="min-h-10 gap-1.5" onClick={() => void media.toggleCamera()} data-testid="lobby-camera-toggle">
           {media.cameraOn ? <Video className="h-4 w-4" aria-hidden="true" /> : <VideoOff className="h-4 w-4" aria-hidden="true" />}
           {media.cameraOn ? 'Camera on' : 'Camera off'}
         </Button>
+        <DeviceMenu variant="arrow" tone="light" sections={['cam']} actions={actions} className="hidden sm:flex" />
+        {/* P1777 D1: on a phone the two arrows do not fit beside the buttons; one control opens both lists. */}
+        <DeviceMenu variant="sheet" tone="light" sections={['mic', 'cam']} actions={actions} className="sm:hidden" />
       </div>
     </div>
   );

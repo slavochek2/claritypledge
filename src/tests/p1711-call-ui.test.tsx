@@ -12,13 +12,14 @@ const h = vi.hoisted(() => {
     status: 'idle', failure: null as string | null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
     cameraSendFailed: false, micLost: false, audioBlocked: false, tiles: [] as unknown[],
     toggleMute: vi.fn(), toggleCamera: vi.fn(), reacquireMic: vi.fn(), startAudio: vi.fn(),
+    deviceError: null, switchMic: vi.fn(), switchCamera: vi.fn(), setSpeaker: vi.fn(), deviceInUse: vi.fn(() => null),
   };
   const ctx = {
     call, account: 'u1' as string | null, conversationId: null as string | null, lastConversationId: null as string | null, endReason: null as string | null, running: new Map<string, unknown>(),
     readChat: vi.fn(), start: vi.fn(), leave: vi.fn(), panelShown: null as string | null, showPanel: vi.fn(), dismissed: false, dismiss: vi.fn(), live: null as { starterName: string } | null,
     // P1711 D22/D24: the context now carries the ringing flow, the ring action and the call screen's open flag.
     direct: { outgoing: null as unknown, incoming: null as unknown, preMuted: false, togglePreMute: vi.fn(), closeOutgoing: vi.fn(), calls: new Map() },
-    ring: vi.fn(), screenOpen: false, setScreenOpen: vi.fn(),
+    ring: vi.fn(), screenOpen: false, setScreenOpen: vi.fn(), left: null, rejoin: vi.fn(), closeLeft: vi.fn(),
   };
   const chatState = { chats: [] as unknown[], goToChat: vi.fn(), subscribe: vi.fn((_fn: (e: { type: string }) => void) => () => {}) }; // typed so a test can capture the listener
   return { call, ctx, chatState, ctxOn: { value: true }, ios: { value: false }, offered: vi.fn(), holds: { value: false } };

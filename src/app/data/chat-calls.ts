@@ -81,7 +81,9 @@ export function isRinging(call: ChatCall): boolean {
 const COLUMNS = 'id, conversation_id, started_at, ends_at, ended_at, end_reason, started_by, video, ring_until, rang_at, answered_at, people';
 
 /** The chat's running call, or null (none, no access, or the read failed: no call control is the safe answer). */
-export async function getRunningCall(conversationId: string): Promise<ChatCall | null> {
+/** The chat's running call, null when there is none, undefined when the read failed (unknown: callers keep what they had;
+ *  P1777 review, Codex 2: a failed read must not read as "the call ended"). */
+export async function getRunningCall(conversationId: string): Promise<ChatCall | null | undefined> {
   const { data, error } = await supabase
     .from('chat_calls')
     .select(COLUMNS)
@@ -90,7 +92,7 @@ export async function getRunningCall(conversationId: string): Promise<ChatCall |
     .maybeSingle();
   if (error) {
     console.warn('[calls] running call read failed:', error.message);
-    return null;
+    return undefined;
   }
   const row = data as ChatCallRow | null;
   return row?.conversation_id ? mapChatCallRow({ ...row, conversation_id: row.conversation_id }) : null;

@@ -1,0 +1,108 @@
+/**
+ * @file CallPeoplePanel.tsx
+ * @description P1777: who is in the call. Side panel on desktop, full-height drawer on a phone.
+ * A row with a profile address opens it in a new tab so the call goes on.
+ */
+import { profilePath } from '@/lib/profile-path';
+import { useEffect, useRef, useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { MicOff, X } from 'lucide-react';
+import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
+import { filterPeople, type CallPerson } from './use-call-people';
+
+const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const ROW = 'flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5';
+
+function PersonRow({ person }: { person: CallPerson }) {
+  const content = (
+    <>
+      <GravatarAvatar
+        name={person.name}
+        photoUrl={person.avatarUrl ?? undefined}
+        avatarColor={person.avatarColor ?? undefined}
+        isPledger={person.hasPledged}
+        size="sm"
+      />
+      <span className={`min-w-0 flex-1 truncate text-sm font-medium ${person.slug ? 'text-blue-700 underline-offset-2 group-hover:underline' : ''}`}>{person.name}</span>
+      {person.isLocal && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
+      {person.micMuted && (
+        <span className="shrink-0 text-muted-foreground">
+          <MicOff className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">Microphone off</span>
+        </span>
+      )}
+    </>
+  );
+  return (
+    <li data-testid="call-people-row" data-identity={person.identity}>
+      {person.slug ? (
+        <a
+          href={profilePath(person.slug)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${person.name}'s profile in a new tab`}
+          className={`${ROW} group hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+        >
+          {content}
+        </a>
+      ) : (
+        <div className={ROW}>{content}</div>
+      )}
+    </li>
+  );
+}
+
+export function CallPeoplePanel({ people, onClose, mobileDrawer }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean }) {
+  const [query, setQuery] = useState('');
+  const shown = filterPeople(people, query);
+  const root = useRef<HTMLElement>(null);
+  // Focus moves into the list when it opens (review: Codex 10): on a phone it covers the call, so Tab and Escape act here.
+  useEffect(() => { root.current?.focus(); }, []);
+  const containerClass = mobileDrawer
+    ? 'flex min-h-0 flex-1 flex-col border-t border-white/15 bg-background text-foreground outline-none shadow-2xl'
+    : 'flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]';
+  return (
+    // Escape handling only; the focusable controls inside are the interactive elements.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <aside
+      ref={root}
+      aria-label="People"
+      tabIndex={-1}
+      data-testid="call-people-panel"
+      className={containerClass}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">People ({people.length})</h2>
+        <button type="button" aria-label="Close people" title="Close people" data-testid="call-people-close" onClick={onClose} className={HEAD_BTN}>
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="shrink-0 border-b p-3">
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Find a person"
+          placeholder="Find a person"
+          data-testid="call-people-search"
+          className="min-h-10"
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {shown.length === 0 ? (
+          <p className="px-3 py-2 text-sm text-muted-foreground">Nobody by that name</p>
+        ) : (
+          <ul className="flex flex-col gap-0.5">
+            {shown.map((p) => <PersonRow key={p.identity} person={p} />)}
+          </ul>
+        )}
+      </div>
+    </aside>
+  );
+}

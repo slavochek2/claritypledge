@@ -164,6 +164,8 @@ export interface UseCall {
   micLost: boolean;
   /** The browser refused to play remote audio; show a control that calls `startAudio`. */
   audioBlocked: boolean;
+  /** P1777: the last device chosen by hand could not be used; the old one stayed. Cleared by the next switch. */
+  deviceError: 'mic' | 'cam' | 'speaker' | null;
   tiles: CallTile[];
   /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
@@ -175,6 +177,14 @@ export interface UseCall {
   /** After "microphone lost": opens the microphone again. Runs only when called, never by itself. */
   reacquireMic: () => Promise<void>;
   startAudio: () => Promise<void>;
+  /** P1777 D1: switches to exactly this camera while it is on; while it is off, only remembers it (it stays off). */
+  /** P1777: a microphone chosen by hand in a call; a failure (the device would not open) shows the call's notice. */
+  switchMic: (deviceId: string) => Promise<boolean>;
+  switchCamera: (deviceId: string) => Promise<boolean>;
+  /** P1777 D1: sends the call's sound to this speaker. */
+  setSpeaker: (deviceId: string) => Promise<boolean>;
+  /** P1777: the device this call reads from now, when the browser says (for the menu's check mark). */
+  deviceInUse: (kind: 'mic' | 'cam') => string | null;
 }
 
 /** Everything one attempt has opened, so one function can release it all, safely more than once. */

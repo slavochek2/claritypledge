@@ -449,5 +449,6 @@ function mediaApi(media: HeldMedia, directOnScreen: boolean) {
     togglePreMute: media.togglePreMute,
     preCameraOn: media.preview !== null,
     togglePreCamera: media.togglePreCamera,
+    switchPreCamera: media.switchPreCamera,
   };
 }

@@ -15,6 +15,6 @@ setLogLevel(LogLevel.warn);
 
 export { LocalAudioTrack, Room };
 export { startCallLimits, wireRoomEvents } from './call-join';
-export { muteSteps, publishMic, reacquireMicSteps } from './call-mic';
+export { muteSteps, publishMic, reacquireMicSteps, switchCameraSteps, switchMicSteps } from './call-mic';
 export { publishCamera, releaseCamera, releaseLate, releaseSession } from './call-session';
 export { tilesOf } from './call-engine';

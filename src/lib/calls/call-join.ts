@@ -15,6 +15,7 @@ import {
   type RemoteAudio,
 } from './call-engine';
 import type { Session } from './call-session';
+import { applySpeaker } from './call-devices';
 
 /** Never used: the hidden limit is not armed when it is null. Present only so the timer's type is a number. */
 const HIDDEN_FALLBACK_MS = 2 * 60 * 1000;
@@ -72,6 +73,7 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   const onAudioIn = (track: RemoteAudio) => {
     if (stale() || track.kind !== Track.Kind.Audio || mine.audio.has(track)) return;
     const el = track.attach();
+    void applySpeaker(el); // P1777: the remembered speaker, where the browser can choose one
     mine.audio.set(track, el);
     document.body.appendChild(el);
   };

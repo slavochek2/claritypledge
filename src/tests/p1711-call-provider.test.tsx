@@ -297,6 +297,14 @@ describe('P1711 call provider: running calls', () => {
     expect(h.getRunning).toHaveBeenCalledWith('c1');
     expect(ctx?.running.has('c1')).toBe(false);
   });
+  it('P1777: a readChat that FAILED (undefined) keeps the running call: a network error is not "the call ended"', async () => {
+    h.getRunning.mockResolvedValue(undefined);
+    mount();
+    await emit(row());
+    ctx?.readChat('c1');
+    await flush();
+    expect(ctx?.running.get('c1')?.id).toBe('call-1');
+  });
   it('readChat with a running call adds it', async () => {
     h.getRunning.mockResolvedValue(mapChatCallRow({ ...row(), conversation_id: 'c9' }));
     mount();

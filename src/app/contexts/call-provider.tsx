@@ -22,6 +22,7 @@ import { useDirectCallFlow } from './use-direct-call-flow';
 import { useServerEndReason } from './use-server-end-reason';
 import { ringLive } from './direct-call-shared';
 import { useRingSignals } from './use-ring-signals';
+import { useAfterLeave } from './use-after-leave';
 
 /** How often the call bar's transcribing line re-reads while visible (D10: the chat's own poll stops off screen). */
 const LIVE_POLL_MS = 15_000;
@@ -70,7 +71,7 @@ function useRunningCalls(account: string | null) {
   const readChat = useCallback((conversationId: string) => {
     const rev = bumpRev(conversationId);
     void getRunningCall(conversationId).then((answer) => {
-      if (revs.current.get(conversationId) !== rev) return;
+      if (revs.current.get(conversationId) !== rev || answer === undefined) return; // a failed read changes nothing
       // Review round 12 (Gemini 1): a call that ended while the read was out counts as no call, so it also clears a
       // stale entry the tab still had for this chat (one whose end event never arrived).
       const call = answer && ended.current.has(answer.id) ? null : answer;
@@ -319,16 +320,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     await start(id, opts);
   }, [account, closeOutgoing, hangUpDirect, start]);
 
-  const leave = useCallback(async () => {
-    ++attempt.current; // review round 13 (Gemini 1): a switch still waiting on the old call's leave does not join after this
-    closeOutgoing();
-    hangUpDirect(); // D23: End call ends a direct call for both; a no-op otherwise
-    await leaveCall();
-  }, [leaveCall, closeOutgoing, hangUpDirect]);
+  // P1777 D3: a Leave pressed on the call screen keeps the screen, with Rejoin (use-after-leave.ts).
+  const { left: leftCall, rejoin, closeLeft, leave } = useAfterLeave(call, running, readChat, startRoom, screenOpen, account, conversationId, attempt, closeOutgoing, hangUpDirect);
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
-  const open = busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed);
+  const open = busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null;
   useEffect(() => {
     if (!open) setScreenOpen(false);
   }, [open]);
@@ -339,8 +336,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const live = useCallLive(conversationId, (call.status === 'in-call' || call.status === 'reconnecting') && barShown, liveBump);
 
   const value = useMemo<CallContextValue>(
-    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen }),
-    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen],
+    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen }),
+    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
 }

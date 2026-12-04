@@ -29,6 +29,7 @@ export function fakeDirect(over: Partial<DirectFlow> = {}): DirectFlow {
     togglePreMute: vi.fn(),
     preCameraOn: false,
     togglePreCamera: vi.fn(),
+    switchPreCamera: vi.fn().mockResolvedValue(true),
     ...over,
   };
 }
@@ -38,6 +39,7 @@ export function fakeCall(over: Partial<UseCall> = {}): UseCall {
     status: 'idle', failure: null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
     cameraSendFailed: false, micLost: false, audioBlocked: false, tiles: [],
     toggleMute: vi.fn(), toggleCamera: vi.fn(), reacquireMic: vi.fn(), startAudio: vi.fn(),
+    deviceError: null, switchMic: vi.fn().mockResolvedValue(true), switchCamera: vi.fn().mockResolvedValue(true), setSpeaker: vi.fn().mockResolvedValue(true), deviceInUse: vi.fn(() => null),
     ...over,
   } as unknown as UseCall;
 }
@@ -64,6 +66,7 @@ export function fakeCtx(over: Partial<CallContextValue> = {}): CallContextValue 
     ring: vi.fn(),
     screenOpen: false,
     setScreenOpen: vi.fn(),
+    left: null, rejoin: vi.fn().mockResolvedValue(undefined), closeLeft: vi.fn(),
     ...over,
   };
 }

@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 381
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, chat, meeting-room, devices]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -78,13 +78,13 @@ Blast radius: medium. Every call shares this screen, and the microphone is share
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Profile addresses: 1 read per opening of the people list, for people not already loaded. `Rejoin`: 1 pass, as any join | `(list openings + rejoins) / 730 per month` | 4 openings + 2 rejoins = 6 |
-| Egress | 1 KB per person in the list, at most 90 people = 90 KB | `openings x people x 1 KB` | 4 x 3 x 1 KB = 12 KB |
+| Requests | Profile addresses: 1 read per opening of the people list, for people not already loaded. `Rejoin`: 1 read of the running call (it refuses to start a new one), then 1 pass, as any join | `(list openings + rejoins) / 730 per month` | Feature: 5 list openings + 5 rejoins (each 1 read + 1 pass) + 5 status reads after Leave = 20. Fixture: 2 first joins, 2 users created and 2 deleted, the org and chat set up and removed (about 8). Total about 28 (counted from `e2e/p1777-call-devices-people-left.spec.ts`) |
+| Egress | 1 KB per person in the list, at most 90 people = 90 KB | `openings x people x 1 KB` | 5 x 2 x 1 KB = 10 KB |
 | Log lines | 1 per failed read, no retry | failures x 1 | 0 |
 | Call minutes | 0 new: switching a device keeps the same connection; the leave screen holds none | 0 | 2 people x 5 minutes = 10 |
 
-1. **Fits the plan limit today?** `openings per month x people x 1 KB` against 5 GB, and call minutes unchanged against 5,000 (Build plan row). The builder records "fits" or "does not fit" here.
-2. **Fits at 10x?** Same formula, openings times 10. Recorded the same way.
+1. **Fits the plan limit today?** `openings per month x people x 1 KB` against 5 GB, and call minutes unchanged against 5,000 (Build plan row). **Fits.** As built, a list opening reads only people not already loaded (the chat's own author list counts as loaded), at most once per opening, no retry. A generous month of 500 openings x 20 people x 1 KB = 10 MB, 0.2% of 5 GB. Call minutes: 0 new (a device switch swaps the track on the same connection; the leave screen holds none; Rejoin is one pass, as any join).
+2. **Fits at 10x?** Same formula, openings times 10. **Fits.** 100 MB, 2% of 5 GB; call minutes still 0 new.
 3. **If not:** Supabase Pro, from $25 a month; LiveKit Ship, from $50 a month.
 
 ## Risks / Non-Goals

@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { DEVICE_MENU_COPY } from './device-menu-model';
 
 function MicAgain({ call }: { call: UseCall }) {
   const [asking, setAsking] = useState(false);
@@ -30,7 +31,8 @@ function MicAgain({ call }: { call: UseCall }) {
 }
 
 export function CallNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
-  const camera = call.cameraError ? (call.cameraSendFailed ? ROOM_CALL_COPY.cameraSendFailed : ROOM_CALL_COPY.cameraError) : null;
+  // P1777: a device chosen by hand that could not be used says so here; the old one stays on.
+  const camera = call.cameraError ? (call.cameraSendFailed ? ROOM_CALL_COPY.cameraSendFailed : ROOM_CALL_COPY.cameraError) : call.deviceError ? DEVICE_MENU_COPY.failed : null;
   if (!call.micLost && !camera && !call.audioBlocked && !extra) return null;
   return (
     <div className="flex flex-col items-center gap-2 px-4 text-center text-sm text-white">

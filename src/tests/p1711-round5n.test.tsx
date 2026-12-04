@@ -35,7 +35,7 @@ vi.mock('@/app/data/chat-calls', () => ({
   onChatCallGone: () => () => {},
   onChatResync: () => () => {},
 }));
-vi.mock('@/lib/audio/mic-owner', () => ({ acquireMic: () => h.acquireMic() }));
+vi.mock('@/lib/audio/mic-owner', () => ({ onMicSwitch: () => () => undefined, acquireMic: () => h.acquireMic() }));
 vi.mock('@/lib/calls/call-sounds', () => ({ playEndTone: vi.fn(), primeCallSound: vi.fn() }));
 vi.mock('@/lib/device/is-ios', () => ({ isIOSDevice: () => false }));
 vi.mock('@/lib/calls/use-call', () => ({ CALL_CAMERA_CONSTRAINTS: {} }));

@@ -29,7 +29,15 @@ export interface CallContextValue {
   readChat: (conversationId: string) => void;
   /** Starts or joins this chat's call; in a call elsewhere, leaves that one first ("switch to this call"). */
   start: (conversationId: string, opts?: JoinOptions) => Promise<void>;
-  leave: () => Promise<void>;
+  /** `afterLeave`: the person pressed Leave on the call screen (P1777 D3): the screen stays, with Rejoin. */
+  leave: (opts?: { afterLeave?: boolean }) => Promise<void>;
+  /** P1777 D3: the call the person just left from the call screen, until they act; null otherwise. Holds no connection,
+   *  microphone or camera. `ended` once this tab knows the call has ended (its live call state). */
+  left: LeftCall | null;
+  /** Joins the left call again, with the microphone and camera as they were. */
+  rejoin: () => Promise<void>;
+  /** Closes the after-leaving screen. */
+  closeLeft: () => void;
   /** The chat whose call panel is on screen now (its pane is shown, not hidden behind a thread on a narrow screen); the
    * bar hides for that chat only (review round 6, Opus M1: a path check hid the bar inside a thread, where no panel shows). */
   panelShown: string | null;
@@ -56,6 +64,13 @@ export interface CallContextValue {
   /** D24: the call screen covers the window (true) or is minimised to the strip (false). */
   screenOpen: boolean;
   setScreenOpen: (open: boolean) => void;
+}
+
+export interface LeftCall {
+  conversationId: string;
+  muted: boolean;
+  cameraOn: boolean;
+  ended: boolean;
 }
 
 export const CallContext = createContext<CallContextValue | null>(null);

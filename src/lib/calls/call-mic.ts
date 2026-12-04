@@ -138,6 +138,78 @@ export async function reacquireMicSteps(c: MicCtx): Promise<void> {
 }
 
 /**
+ * P1777 D1: a microphone chosen by hand during the call. The new device is already open (mic-owner opened it first);
+ * here the published track's source is swapped in place, so the other people hear the new microphone on the same
+ * publication, and the person's mute choice carries over (a switch never unmutes). A failed swap stops the new copy and
+ * keeps the old one. Also ends "microphone lost": the dead track is swapped for a live one.
+ */
+export async function switchMicSteps(c: MicCtx, take: () => MediaStream): Promise<boolean> {
+  const { s, room, live } = c;
+  const published = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+  if (!published) return false;
+  const stream = take();
+  const fresh = stream.getAudioTracks()[0]?.clone();
+  const dropNew = () => {
+    fresh?.stop();
+    stream.getTracks().forEach((t) => t.stop());
+  };
+  if (!fresh) {
+    dropNew();
+    return false;
+  }
+  fresh.enabled = !s.muted;
+  try {
+    await published.replaceTrack(fresh, true);
+  } catch {
+    dropNew();
+    return false;
+  }
+  // Left while the swap was pending (review: Codex 4): teardown already stopped what the session held, so the new copy
+  // would stay open on a retired call. Let it go here.
+  if (!live()) {
+    dropNew();
+    return false;
+  }
+  const old = s.clone;
+  const oldStream = s.micStream;
+  s.clone = fresh;
+  s.micStream = stream;
+  old?.stop();
+  oldStream?.getTracks().forEach((t) => t.stop());
+  c.watchMic(s, fresh);
+  fresh.enabled = !s.muted; // a press during the swap: the latest choice
+  c.setLost(false);
+  c.setMuted(s.muted);
+  c.setTiles(tilesOf(room, s.muted));
+  return true;
+}
+
+/**
+ * P1777 D1: a camera chosen by hand while the camera is on. `track` is the new camera, already open; the published video
+ * is swapped in place and the old camera stopped. False (the new track stopped, the old one kept) when the swap failed.
+ */
+export async function switchCameraSteps(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean = () => true): Promise<boolean> {
+  const published = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+  if (!published) {
+    track.stop();
+    return false;
+  }
+  try {
+    await published.replaceTrack(track, true);
+  } catch {
+    track.stop();
+    return false;
+  }
+  if (!live()) {
+    track.stop(); // left while the swap was pending: teardown already stopped the session's cameras
+    return false;
+  }
+  for (const old of s.videoTracks.splice(0)) if (old !== track) old.stop();
+  s.videoTracks.push(track);
+  return true;
+}
+
+/**
  * Publishes this call's microphone copy (P1711). A mute chosen before the call (while it rang, or pressed while it
  * connects) holds from the first publish: the engine switches a raw track it wraps back on, so a muted start publishes
  * the engine's own wrapper, muted before the publish (the replacement path below does the same). Then the published

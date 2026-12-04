@@ -14,6 +14,8 @@
  * and the stream handed back is the one the browser returned.
  */
 
+import { exactConstraints, openWithWish, rememberDevice } from '@/lib/calls/call-devices';
+
 /** Tracks handed out that may still be live. Stopped ones are dropped on the next acquire. */
 const handedOut = new Set<MediaStreamTrack>();
 
@@ -23,11 +25,12 @@ let opening: Promise<MediaStream> | null = null;
 function liveTrack(): MediaStreamTrack | null {
   let found: MediaStreamTrack | null = null;
   // Every entry is checked, not only up to the first live one, so stopped copies do not pile up
-  // behind a long-lived track.
+  // behind a long-lived track. P1777: the NEWEST live track is copied, so after a device switch a
+  // new consumer gets the chosen microphone even while an old copy is still being let go.
   for (const track of handedOut) {
     // A track that cannot be copied cannot be shared: forget it and let the caller open the
     // device, which is what happened before this module existed.
-    if (track.readyState === 'live' && typeof track.clone === 'function') found ??= track;
+    if (track.readyState === 'live' && typeof track.clone === 'function') found = track;
     else handedOut.delete(track);
   }
   return found;
@@ -60,9 +63,10 @@ export async function acquireMic(): Promise<MediaStream> {
       // The other caller's opening failed; it reports that itself. Fall through and try our own.
     }
   }
-  // Plain { audio: true }, never a stored deviceId (see room-capture-context: a stale id fails
-  // after an unplug, and the OS default is what we want).
-  const mine = navigator.mediaDevices.getUserMedia({ audio: true });
+  // P1777: the remembered microphone as a WISH ({ ideal }), and once more with plain { audio: true }
+  // if that request fails: a stale id after an unplug must never fail the opening (room-capture-context,
+  // the USB-C microphone entry). With nothing remembered this is the plain request it always was.
+  const mine = openWithWish('mic');
   opening = mine;
   try {
     const stream = await mine;
@@ -71,6 +75,67 @@ export async function acquireMic(): Promise<MediaStream> {
     return stream;
   } finally {
     if (opening === mine) opening = null;
+  }
+}
+
+/** A consumer that follows a switch made by hand. `take` hands it its own copy of the new microphone (call it at most
+ *  once, synchronously); it then lets go of its old tracks itself. Resolves false when it could not move (it keeps the
+ *  old one, and has stopped any copy it took). */
+export type MicSwitchListener = (take: () => MediaStream) => Promise<boolean> | boolean;
+const switchListeners = new Set<MicSwitchListener>();
+/** Listeners that follow the switch only once every other listener took it (the transcript): a refused call switch then
+ *  leaves the whole tab on the old microphone, never the call on one and the transcript on another. */
+const followListeners = new Set<MicSwitchListener>();
+
+export function onMicSwitch(listener: MicSwitchListener, opts?: { follow?: boolean }): () => void {
+  const set = opts?.follow ? followListeners : switchListeners;
+  set.add(listener);
+  return () => set.delete(listener);
+}
+
+let switching: Promise<boolean> | null = null;
+
+/**
+ * P1777 D1: a microphone chosen by hand. Opens exactly that device FIRST, so a refusal or a missing device changes
+ * nothing; then every consumer (a call, the transcript, a ringing call's held microphone) moves to a copy of it together,
+ * and lets go of its old copy, so no silent copy stays on the old device. True when the device opened and no consumer
+ * refused; the choice is remembered only then. No consumer: only the choice is remembered (the next opening uses it).
+ */
+export async function switchMic(deviceId: string): Promise<boolean> {
+  while (switching) await switching.catch(() => false);
+  const run = (async () => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: exactConstraints(deviceId) });
+    } catch {
+      return false;
+    }
+    const source = stream.getAudioTracks()[0];
+    if (!source) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    const take = () => copyOf(source);
+    const runAll = (set: Set<MicSwitchListener>) => Promise.all([...set].map(async (listener) => {
+      try {
+        return await listener(take);
+      } catch {
+        return false;
+      }
+    }));
+    const first = await runAll(switchListeners);
+    const results = first.every(Boolean) ? first.concat(await runAll(followListeners)) : first;
+    // The copies hold the device open; the opening itself is let go (a source is released once every track on it stops).
+    stream.getTracks().forEach((t) => t.stop());
+    const ok = results.every(Boolean);
+    if (ok) rememberDevice('mic', deviceId);
+    return ok;
+  })();
+  switching = run;
+  try {
+    return await run;
+  } finally {
+    if (switching === run) switching = null;
   }
 }
 
@@ -113,6 +178,9 @@ export function resetMicOwnerForTests(): void {
   handedOut.clear();
   opening = null;
   callHolds = false;
+  switching = null;
+  switchListeners.clear();
+  followListeners.clear();
   holdListeners.clear();
   startingListeners.clear();
 }

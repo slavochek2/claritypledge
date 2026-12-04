@@ -68,12 +68,14 @@ import {
   writeStoredCapture,
   type StoredCapture,
 } from './room-capture-storage';
-import { createSerialSender, createSliceRecorder, type SliceRecorder } from '@/lib/audio/slice-recorder';
+import { createSerialSender, createSliceRecorder } from '@/lib/audio/slice-recorder';
 import { openCapturedRoom } from '@/app/data/event-chat-path';
 import { endGraceMs } from '@/lib/audio-upload-budget';
 import { startTapWithRetry, stillResuming } from './room-capture-tap';
+import { useFollowMicSwitch } from './room-capture-switch';
+import { emptyHandles, releaseDeadStream, type MediaHandles } from './room-capture-handles';
 import { useSpeakingCue } from './room-capture-speaking';
-import { endUploadRun, pumpUploadQueue, queueUpload, resumeUploads, useUploadNotices, type UploadJob } from './room-capture-uploads';
+import { endUploadRun, pumpUploadQueue, queueUpload, resumeUploads, useUploadNotices } from './room-capture-uploads';
 import { makeUploadIo } from './room-capture-upload-io';
 import { isImmersiveLetterRoute } from '@/app/layouts/immersive-letter-route';
 import {
@@ -85,7 +87,6 @@ import {
   captureReducer,
   hasActiveLiveSession,
   shouldPauseForLocation,
-  type CaptureLock,
   type CapturePhase,
   type CaptureRoomInfo,
   viewOfCapture,
@@ -211,27 +212,6 @@ export function useRoomCapture(): RoomCaptureContextValue {
 /** How long End waits for the final archive chunk to upload before telling the server the
  *  capture ended. gcs-signed-url refuses uploads once capture_ended_at is set, so an end RPC
  *  sent first made the tail — and any queued chunks — undeliverable (external review). */
-
-interface MediaHandles {
-  stream: MediaStream | null;
-  slices: SliceRecorder | null;
-  /** Set only while stopMedia stops the tap: the final archive chunk it emits synchronously is
-   *  uploaded (as the last one) for a person's own End, and dropped otherwise. */
-  tail: { record: StoredCapture | null; flush: boolean } | null;
-  uploadQueue: UploadJob[];
-  uploading: boolean;
-  lock: CaptureLock | null;
-  lastLoudAt: number;
-  /** P1388: last time the input carried any signal at all (above SILENCE_RMS_FLOOR). */
-  lastSignalAt: number;
-}
-
-function emptyHandles(): MediaHandles {
-  return {
-    stream: null, slices: null, tail: null,
-    uploadQueue: [], uploading: false, lock: null, lastLoudAt: 0, lastSignalAt: 0,
-  };
-}
 
 export function RoomCaptureProvider({ children }: { children: ReactNode }) {
   const { user, sessionChecked } = useAuth();
@@ -468,16 +448,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
   /** The new mic may already have died while it was starting (a flaky Bluetooth / USB-C mic);
    *  its 'ended' fired while reconnectingRef blocked a second recovery. Treat that as lost —
    *  never report "still recording" on a dead track (adversarial review 2, HIGH). */
-  const releaseIfDead = useCallback((): boolean => {
-    const h = media.current;
-    if (!h.stream || h.stream.getTracks().every((t) => t.readyState !== 'ended')) return false;
-    h.slices?.stop();
-    h.slices = null;
-    h.stream.getTracks().forEach((t) => t.stop());
-    h.stream = null;
-    setMicLost(true);
-    return true;
-  }, []);
+  const releaseIfDead = useCallback((): boolean => releaseDeadStream(media.current, () => setMicLost(true)), []);
 
   const recoverFromTrackEnded = useCallback(async (roomId: string) => {
     const h = media.current;
@@ -507,6 +478,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     }
   }, [startMedia, releaseIfDead]);
   trackEndedRef.current = (roomId: string) => void recoverFromTrackEnded(roomId);
+
+  useFollowMicSwitch(media, storedRef, reconnectingRef, genRef, pausedRef, trackEndedRef, startSlices, setMicLost, setTapDown);
 
   /**
    * After a failed recovery the bar says "nothing is being recorded", so capture must not come

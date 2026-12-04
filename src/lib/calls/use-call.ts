@@ -18,6 +18,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { acquireMic } from '@/lib/audio/mic-owner';
+import { openWithWish } from './call-devices';
+import { useCallDevices } from './use-call-devices';
 import { requestCallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
@@ -62,7 +64,8 @@ export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, UseCallD
 const defaultDeps: UseCallDeps = {
   requestPass: (id, signal) => requestCallPass(id, { signal }),
   acquireMic,
-  openCamera: () => navigator.mediaDevices.getUserMedia({ video: CALL_CAMERA_CONSTRAINTS }),
+  // P1777: the remembered camera as a wish, the default if it is gone.
+  openCamera: () => openWithWish('cam', CALL_CAMERA_CONSTRAINTS),
   createRoom: (options) => new (runtime().Room)(options),
   wrapMicTrack: (track) => new (runtime().LocalAudioTrack)(track, undefined, true),
 };
@@ -80,6 +83,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const [cameraSendFailed, setCameraSendFailed] = useState(false);
   const [micLost, setMicLost] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
   const [tiles, setTiles] = useState<CallTile[]>([]);
   const gen = useRef(0);
   /** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
@@ -116,6 +120,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setCameraError(false);
     setCameraSendFailed(false);
     setAudioBlocked(false);
+    setDeviceError(null);
     setLost(false);
   }, [setLost]);
 
@@ -355,18 +360,8 @@ export function useCall(options: UseCallOptions): UseCall {
     }
   }, [setLost, watchMic]);
 
-  /** Starts remote audio the browser refused to play. Runs only on the person's press (a browser needs one). */
-  const startAudio = useCallback(async () => {
-    const s = session.current;
-    const room = s.room;
-    if (!room) return;
-    try {
-      await room.startAudio();
-    } catch {
-      // still blocked: the button stays
-    }
-    if (session.current === s) setAudioBlocked(!room.canPlaybackAudio);
-  }, []);
+  // P1777 D1: device choice (use-call-devices.ts).
+  const { switchMic, switchCamera, setSpeaker, deviceInUse, startAudio } = useCallDevices(session, gen, statusRef, depsRef, watchMic, setLost, setMuted, setTiles, setDeviceError, setCameraPending, setAudioBlocked);
 
   // Sign-out leaves the call.
   useEffect(() => {
@@ -388,8 +383,8 @@ export function useCall(options: UseCallOptions): UseCall {
   }, [resetFlags]);
 
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, tiles,
-    join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio,
+    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles,
+    join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
   };
 }
 

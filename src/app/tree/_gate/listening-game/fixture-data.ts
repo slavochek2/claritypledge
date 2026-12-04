@@ -62,6 +62,11 @@ export function makeFakeCall(tiles: CallTile[]): UseCall {
     toggleCamera: noop,
     reacquireMic: noop,
     startAudio: noop,
+    deviceError: null,
+    switchMic: async () => true,
+    switchCamera: async () => true,
+    setSpeaker: async () => true,
+    deviceInUse: () => null,
   };
 }
 

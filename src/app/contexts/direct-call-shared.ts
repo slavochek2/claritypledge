@@ -67,6 +67,9 @@ export interface DirectFlow {
   /** The caller's camera is on while ringing (a video call, or turned on while ringing). */
   preCameraOn: boolean;
   togglePreCamera: () => void;
+  /** P1777 D1: a camera chosen on the ringing screen. On: the preview moves to it (the old one stays if it fails). Off:
+   *  remembered only, and it stays off. */
+  switchPreCamera: (deviceId: string) => Promise<boolean>;
 }
 
 export interface DirectFlowDeps {

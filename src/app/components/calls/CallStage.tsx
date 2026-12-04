@@ -3,7 +3,7 @@
  * @description P1711 D24 + P1746 + P1725 (2026-12-02 redesign): the middle of the call screen.
  * Container-measured zero-scroll group/event stage (`h-full w-full overflow-hidden`).
  */
-import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/person-avatar';
@@ -309,6 +309,8 @@ export function CallStage(props: {
   authorNames?: Record<string, string>;
   compactStage?: boolean;
   listeningExtras?: Omit<StageListeningExtras, 'participantIds'>;
+  /** P1777 D3: the actions under "You left" (mode `left`). */
+  afterLeave?: ReactNode;
 }) {
   const { model, call, preview, onOk } = props;
   if (model.mode === 'direct') return <DirectStage model={model} call={call} />;
@@ -323,6 +325,7 @@ export function CallStage(props: {
         {model.mode === 'ended' && (
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}
+        {model.mode === 'left' && props.afterLeave}
       </div>
     </div>
   );
