@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 387
 severity: medium
@@ -10,7 +10,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [chat, tests, flaky, ci]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1786-reproduce.test.tsx
@@ -21,6 +20,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-04
 date_resolved: '2026-12-04'
 resolution: "jumpTo waits up to 30 frames for a paged-in row, and stops if a newer jump starts or the list unmounts"
+completed_at: 2026-12-04
 ---
 
 # P1786: The publish-reveal search-jump test fails at random and blocks pushes
