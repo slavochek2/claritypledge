@@ -6,8 +6,8 @@ created_date: '2026-12-04'
 tags: [alerts, ci, monitoring, selfhosted]
 disclosure: public
 intent: cold-start
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -59,7 +59,15 @@ Recommendation: C for a TEST server; revisit if a TEST outage goes unnoticed for
 
 ## Done-When
 
-- [ ] Every `max_age_hours` in `.github/alert-registry.json` is 36, with the measured reason in `_note`.
-- [ ] `node scripts/test-alert-escalator.mjs` exits 0, and exits non-zero when one tolerance is set back to 3h.
-- [ ] `bash scripts/test-escalator-exit-codes.sh` exits 0.
-- [ ] After ship and push, the next `alert-escalator.yml` run sends no "stalled producer" mail while every producer has run within 36h.
+- [x] Every `max_age_hours` in `.github/alert-registry.json` is 36, with the measured reason in `_note`.
+- [x] `node scripts/test-alert-escalator.mjs` exits 0, and exits non-zero when one tolerance is set back to 3h.
+- [x] `bash scripts/test-escalator-exit-codes.sh` exits 0.
+- Post-push check (not a ship gate; cannot be observed before the push, filed in docs/process-learnings.md): after ship and push, the next `alert-escalator.yml` run sends no "stalled producer" mail while every producer has run within 36h.
+
+
+## Evidence (2026-12-04)
+
+- Registry: all 10 `workflow-last-run` entries read 36 (python dump in the main session).
+- `node scripts/test-alert-escalator.mjs`: 33 passed, 0 failed; with one tolerance at 3h it exits 1 (2 P1791 tests fail); with one at 999h it fails the new 48h upper bound (32 passed, 1 failed).
+- `bash scripts/test-escalator-exit-codes.sh`: exit 0.
+- Review: /finish two rounds, verdict FINISH (Gemini ok both rounds, GLM ok round 1, Codex failed/missing on usage limit).
