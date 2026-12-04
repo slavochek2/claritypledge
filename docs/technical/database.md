@@ -761,6 +761,15 @@ An event's flow is `events.flow` (`clarity-night` | `social-hike` | `sales-maste
 
 `events.hike_registration text NOT NULL DEFAULT 'all'` (P1675 R18; CHECK `optional` \| `when` \| `when_transport` \| `all`): what a hike asks before the seat. `optional` is one tap (no form, no answers row, no 24-hour rule); `when` asks the when question only; `when_transport` adds how they are coming; `all` asks every question. Replaces R6's `hike_asks_transport` and `hike_asks_help` (dropped; backfill: both on to `all`, transport only to `when_transport`, neither to `when`, help only to `all`). An ordinary public event setting written by the host through the events UPDATE path; ignored for events that are not hikes. `register_for_hike` reads it: `optional` returns the code `'optional'` before any write; `when` stores transport, free seats, help and Other NULL; `when_transport` stores help and Other NULL; whatever the client sends. The seat trigger `_event_rsvps_need_answers` requires an answers row for a hike only when the preset is not `optional`. A host changing the preset later never alters stored answers or seats (see `event_hike_answers`). Migration: `20261118200000_p1675_hike_registration_preset.sql`. Test: `src/tests/p1675-r18-preset.test.ts`.
 
+### chat_listening_optins (P1776, migrations `20261204060808`, `20261204081340`)
+
+A person's yes to the Listening Game in one dm or group chat. Columns: `id uuid` PK (generated), `conversation_id` (FK `chat_conversations`, `CASCADE`), `user_id` (FK `profiles`, `CASCADE`), `opted_in boolean`, `updated_at`. `UNIQUE (conversation_id, user_id)`.
+
+- **Surrogate key on purpose** (as `chat_message_reactions`): Realtime sends a DELETE's primary key to every subscriber without RLS; a (conversation, user) key would leak who is in which dm. In the `supabase_realtime` publication.
+- **RLS:** select for current members of the chat (`chat_my_access()`); `authenticated` has SELECT only. Written only by `lg_set_chat_optin(p_conversation_id, p_opted_in)`; the members list with answers, 50 a page, by `lg_get_chat_optins(p_conversation_id, p_after, p_limit)`. Mirror and event chats are refused (events keep `event_room_members.opted_in`).
+- **Triggers:** a no ends the person's open round in that chat; leaving the organisation (`membership` delete) sets the yes to false and ends rounds (`end_reason 'left'`); a dm block ends the pair's round (`'blocked'`).
+- **Rounds outside events:** `call_listening_rounds.event_id` is NULL for dm and group rounds (no host); `end_reason` also allows `'blocked'`. Server switch: `_lg_chat_game_on()` (STABLE; replace with `SELECT false` to turn the game off outside events).
+
 ### chat_message_reactions (P1652, migration `20261109120000`)
 
 One emoji reaction per (message, person, emoji). Columns: `id uuid` PK (generated), `message_id` (FK `chat_messages`, `CASCADE`), `profile_id` (FK `profiles`, `CASCADE`, so account erasure removes a person's reactions), `emoji text` (CHECK: one of `👍 ❤️ 😂 😮 😢 🙏`; the client constant is `REACTION_EMOJI`), `created_at`. `UNIQUE (message_id, profile_id, emoji)`; index on `profile_id`.

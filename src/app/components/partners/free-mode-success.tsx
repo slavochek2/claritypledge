@@ -40,6 +40,8 @@ interface FreeModeSuccessProps {
   finalListenerConfidence: number;
   /** P810: Actual stored speaker belief for the final row (from liveState.freeSlider*) */
   finalSpeakerBelief: number;
+  /** P1776 (founder): a call counts no explain-back rounds (the sliders move live), so it shows no "Achieved in N rounds". */
+  hideRoundCount?: boolean;
 }
 
 export function FreeModeSuccess({
@@ -57,6 +59,7 @@ export function FreeModeSuccess({
   isCertifier,
   finalListenerConfidence,
   finalSpeakerBelief,
+  hideRoundCount,
 }: FreeModeSuccessProps) {
   // Role-aware headline — matches guided mode celebration
   const headline = isChecker
@@ -91,7 +94,7 @@ export function FreeModeSuccess({
       <div className="text-center space-y-2 mb-4">
         <div className="text-4xl">🎉</div>
         <h2 className="text-xl font-semibold text-green-600">{headline}</h2>
-        <p className="text-sm text-muted-foreground">{roundsMessage}</p>
+        {!hideRoundCount && <p className="text-sm text-muted-foreground">{roundsMessage}</p>}
         {storyTitle && (
           <p className="text-sm text-muted-foreground">{storyTitle}</p>
         )}

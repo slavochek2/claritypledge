@@ -4,6 +4,8 @@
  * Synthetic fake identities (user-id-1..6). Switch state via `?phase=`:
  *   cards-down | drafting | incoming-request | active-round | verified-10 | ring-active | mobile-drawer | watcher-thread
  * P1767: speaker-waiting (accepted, not answered) | listener-answer | host-watcher | two-idle (a draft that really opens).
+ * P1776: `kind=dm` is a one-on-one call. It is the meeting room stage in every phase (D4): two equal tiles, the same
+ * principle button and cards as the event fixture. `before-yes`: you have not said yes yet. `video=1` gives both tiles video.
  * `tiles` goes to 90 (the paged meeting). `point=1`: the round is about a point. `unread=N`: N messages arrive.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -11,6 +13,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { CallStage } from '@/app/components/calls/CallStage';
 import { CallControls } from '@/app/components/calls/CallControls';
+import { EventRoomPrincipleOverlay } from '@/app/components/calls/EventRoomPrincipleOverlay';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { ListeningRoundThreadView } from '@/app/pages/chat/call/ListeningRoundThreadView';
 import { ListeningDraftPanel } from '@/app/pages/chat/call/ListeningDraftPanel';
@@ -64,6 +67,9 @@ export function GateFixture() {
   const phase = params.get('phase') ?? 'active-round';
   const tileCount = Number(params.get('tiles') ?? '6');
   const showTranscribe = params.get('transcribe') !== '0';
+  const dm = dmView(params);
+  const { isDm, withVideo } = dm;
+  const [principleOpen, setPrincipleOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
 
   useEffect(() => {
@@ -74,13 +80,19 @@ export function GateFixture() {
   }, []);
 
   const viewerId = viewerFor(phase);
-  const tiles = useMemo(() => makeTiles(Math.max(1, Math.min(MAX_TILES, tileCount)), viewerId, 'user-id-2'), [tileCount, viewerId]);
+  const tiles = useMemo(
+    () => makeTiles(isDm ? 2 : Math.max(1, Math.min(MAX_TILES, tileCount)), viewerId, 'user-id-2', withVideo),
+    [tileCount, viewerId, isDm, withVideo],
+  );
   const fakeCall = useMemo(() => makeFakeCall(tiles), [tiles]);
   const withPoint = params.get('point') === '1';
   const chat = useArrivingChat(Number(params.get('unread') ?? '0'));
-  const openRound = useMemo(() => buildFixtureRound(phase, withPoint), [phase, withPoint]);
+  const openRound = useMemo(() => withoutEvent(buildFixtureRound(phase, withPoint), isDm), [phase, withPoint, isDm]);
   const checks = useMemo(() => buildFixtureChecks(phase, openRound), [phase, openRound]);
-  const base = useMemo(() => ({ ...buildFixtureGame(phase, openRound, checks), draftPointId: withPoint ? FIXTURE_POINT_ID : null }), [phase, openRound, checks, withPoint]);
+  const base = useMemo(
+    () => ({ ...withoutEvent(buildFixtureGame(phase, openRound, checks), isDm), draftPointId: withPoint ? FIXTURE_POINT_ID : null }),
+    [phase, openRound, checks, withPoint, isDm],
+  );
   const game = useFixtureInteractions(phase, base);
 
   // UAT 3: the requested Listener has no side panel (the call opens it only once the round is accepted); the fixture
@@ -130,7 +142,7 @@ export function GateFixture() {
 
           <main className={mobileDrawer ? `relative shrink-0 overflow-hidden pt-14 ${game.drafting ? 'max-h-[38dvh]' : '[@media(max-height:500px)]:max-h-[42dvh]'}` : 'relative min-h-0 flex-1 overflow-hidden pt-14'}>
             <CallStage
-              model={{ mode: 'group', conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false, chat: undefined, message: null }}
+              model={{ ...dm.model, chat: undefined }}
               call={fakeCall}
               preview={null}
               onOk={() => {}}
@@ -139,7 +151,7 @@ export function GateFixture() {
               userId={viewerId}
               authorNames={AUTHOR_NAMES}
               compactStage={mobileDrawer && Boolean(game.activeRound)}
-              listeningExtras={{ onReviewPrinciple: () => {} }}
+              listeningExtras={{ onReviewPrinciple: () => setPrincipleOpen(true) }}
             />
           </main>
 
@@ -154,7 +166,7 @@ export function GateFixture() {
 
           {/* Real production CallControls bar so 320px/375px/1280px layout checks verify production overflow behavior */}
           <CallControls
-            model={{ mode: 'group', conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false, chat, message: null }}
+            model={{ ...dm.model, chat }}
             ctx={{ call: fakeCall, direct: { preview: null, cameraRefused: false, preMuted: false, preCameraOn: false, togglePreMute: () => {}, togglePreCamera: () => {}, accept: () => {}, decline: () => {}, closeOutgoing: () => {} } } as unknown as CallContextValue}
             chatOpen={showSidePanel}
             chatDot={false}
@@ -173,8 +185,40 @@ export function GateFixture() {
             {panelBody}
           </aside>
         )}
+        {isDm && <DmPrinciple open={principleOpen} game={game} onClose={() => setPrincipleOpen(false)} />}
       </div>
     </ListeningGameContext.Provider>
+  );
+}
+
+/** P1776: `kind=dm` is a one-on-one call, drawn on the same meeting room stage as an event call (D4). */
+function dmView(params: URLSearchParams) {
+  const isDm = params.get('kind') === 'dm';
+  const withVideo = params.get('video') === '1';
+  const model = isDm
+    ? { mode: 'direct' as const, conversationId: 'conv-id-1', name: 'Test Listener', status: '04:12', direct: true, message: null }
+    : { mode: 'group' as const, conversationId: 'conv-id-1', name: 'Event Meeting', status: '04:12', direct: false, message: null };
+  return { isDm, withVideo, model };
+}
+
+/** Outside events a round and the game carry no event (and no host). */
+function withoutEvent<T extends object | null>(value: T, isDm: boolean): T {
+  return value && isDm ? { ...value, eventId: null, ...('hostId' in value ? { hostId: null } : {}) } : value;
+}
+
+function DmPrinciple({ open, game, onClose }: { open: boolean; game: { selfOptedIn: boolean; optedInIds: ReadonlySet<string> }; onClose: () => void }) {
+  return (
+    <EventRoomPrincipleOverlay
+      open={open}
+      eventId={null}
+      chatConversationId="conv-id-1"
+      selfOptedIn={game.selfOptedIn}
+      optedInIds={game.optedInIds}
+      rosterLoaded
+      callName="Test Listener"
+      onClose={onClose}
+      onSelectChoice={async () => true}
+    />
   );
 }
 

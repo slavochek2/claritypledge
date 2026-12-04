@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: Every Listening Game call is the meeting room, and the round must fit a phone (P1776)
+
+**Context:** Founder UAT of the game in one-on-one and group calls: the one-on-one call had its own layout (a corner principle button, tiles only after the second yes), and on a phone the round panel scrolled and the "5/10" number row took a whole line. The 10/10 screen also said "Achieved in N rounds", which in a call is always 1 or 2 (first rating plus the final), so it said nothing.
+**Decision:** (1) A game call of any kind (dm, group, event) uses the meeting room stage from the start: equal tiles, the principle button on the tile, the same cards. No one-on-one layout. (2) On a phone the picked number sits in the slider thumb (with a bubble above it while a finger holds it), and a one-on-one or group call hides its name-and-timer block while the round is open, but keeps its top row (Minimise, the transcript Stop) and keeps the name block while reconnecting or while the other person transcribes. Tapping Submit before picking moves nothing. (3) A call's 10/10 screen shows no round count; /live keeps it. (4) The ⓘ next to "Shared understanding" carries the founder-approved definition: shared understanding is the lower of the listener's and the speaker's numbers, verified once both rated after the listener explained it back, because the lower number is the only level each knows the other knows too.
+**Alternatives rejected:** the event room's floating top row on phone one-on-ones (frees about 44px but drops the transcript Stop; left as a founder question); shrinking the tiles at 320px (not approved; the round still scrolls about 74px there); a second-finger guard on the slider (added in review, removed: it could lock the slider after a missed release, and nobody asked for it).
+**Consequences:** One stage for every game call means one set of layout tests (dm vs event fixture compared box for box at four sizes). `SliderTrack`'s `valueInThumb` is opt-in; other sliders are unchanged.
+**References:** [p1776 spec](../features/p1776_listening_game_in_chat_calls.md)
+
 ## 2026-12-04 [technical]: A side panel that holds work in progress is hidden, never unmounted, under an overlay (P1777)
 
 **Context:** P1777's people list replaced the call's chat panel by unmounting it. The chat panel holds the listening round's draft, whose open search and other local state were lost on every open and close of the list. A test reproduced it on desktop and phone before the fix.

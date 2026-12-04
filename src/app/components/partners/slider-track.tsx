@@ -4,7 +4,7 @@
  * Custom pointer-event-based slider (0-10) with large touch target,
  * debounced live_state writes, and keyboard accessibility.
  */
-import { useCallback, useId, useMemo, useRef, useEffect } from 'react';
+import { useCallback, useId, useMemo, useRef, useEffect, useState } from 'react';
 
 interface SliderTrackProps {
   /** Current value (0-10) */
@@ -19,6 +19,8 @@ interface SliderTrackProps {
   debounceMs?: number;
   /** Whether to render the "{value}/10" numeral above the track. Default true (free mode). */
   showValue?: boolean;
+  /** P1776 (founder, phone): the picked number inside the thumb instead of a row of its own; nothing while untouched (`muted`). */
+  valueInThumb?: boolean;
   /** Accessible name for the slider. Default "Understanding rating" (free mode). */
   ariaLabel?: string;
   /** P1077: when set, renders a tick + label at the midpoint (5/10) — e.g. "Neutral". */
@@ -207,6 +209,25 @@ function ghostPositions(
   });
 }
 
+/** The thumb; `value` set puts the picked number inside it (P1776), nothing while untouched (`muted`). */
+function SliderThumb({ pct, muted, value, numbered, dragging }: { pct: number; muted: boolean; value: number; numbered?: boolean; dragging: boolean }) {
+  return (
+    <div
+      className={`absolute top-1/2 -translate-y-1/2 flex w-7 h-7 items-center justify-center rounded-full shadow-md ring-4 ring-white ${numbered && dragging ? '' : 'transition-all duration-150'} ${
+        muted ? 'bg-white border-2 border-slate-300' : numbered ? 'bg-blue-600' : 'bg-blue-500'
+      }`}
+      style={{ left: `calc(${pct}% - 14px)` }}
+    >
+      {numbered && !muted && (
+        <span data-testid="slider-thumb-value" aria-hidden="true" className="text-xs font-semibold leading-none tabular-nums text-white">{value}</span>
+      )}
+      {numbered && dragging && (
+        <span data-testid="slider-drag-value" aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 rounded-md bg-gray-900 px-2 py-0.5 text-sm font-semibold tabular-nums text-white shadow">{value}</span>
+      )}
+    </div>
+  );
+}
+
 export function SliderTrack({
   value,
   onChange,
@@ -214,6 +235,7 @@ export function SliderTrack({
   readonly = false,
   debounceMs = 300,
   showValue = true,
+  valueInThumb,
   ariaLabel = 'Understanding rating',
   midpointLabel,
   poleLabels,
@@ -224,6 +246,8 @@ export function SliderTrack({
   othersLabel,
 }: SliderTrackProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  // P1776: while a finger holds the thumb it covers the number inside it, so the number also shows above.
+  const [dragging, setDragging] = useState(false);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingValue = useRef<number | null>(null);
 
@@ -266,12 +290,13 @@ export function SliderTrack({
   }, [onChange, onDebouncedChange, debounceMs]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
-    if (readonly) return;
+    if (readonly || e.button > 0) return; // P1776: a right-click picks nothing
     e.preventDefault();
     const newVal = computeValue(e.clientX);
     if (newVal !== null) emitChange(newVal);
 
     endDrag.current?.();
+    setDragging(e.pointerType !== 'mouse'); // only a finger hides the number in the thumb
     const onMove = (ev: PointerEvent) => {
       const v = computeValue(ev.clientX);
       if (v !== null) emitChange(v);
@@ -279,11 +304,15 @@ export function SliderTrack({
     const onUp = () => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
       if (endDrag.current === onUp) endDrag.current = null;
+      setDragging(false);
     };
     endDrag.current = onUp;
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
+    // A touch the phone takes over (a scroll, a notification) ends with pointercancel, not pointerup.
+    document.addEventListener('pointercancel', onUp);
   }, [readonly, computeValue, emitChange]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -417,12 +446,7 @@ export function SliderTrack({
           )}
           {/* Thumb — hollow/muted until the first interaction (P1077), so "never
               touched" is visually distinct from "deliberately left at Neutral". */}
-          <div
-            className={`absolute top-1/2 -translate-y-1/2 w-7 h-7 rounded-full shadow-md ring-4 ring-white transition-all duration-150 ${
-              muted ? 'bg-white border-2 border-slate-300' : 'bg-blue-500'
-            }`}
-            style={{ left: `calc(${pct}% - 14px)` }}
-          />
+          <SliderThumb pct={pct} muted={muted} value={value} numbered={valueInThumb} dragging={dragging} />
         </div>
       </div>
       {(midpointLabel || poleLabels) && (

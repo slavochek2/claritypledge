@@ -53,12 +53,12 @@ function journeyLabels(viewer: Viewer, speakerName: string, listenerName: string
 }
 
 /** The lower of the two numbers: what the pair is trying to raise (founder, P1767). */
-function SharedUnderstanding({ value, watcher }: { value: number; watcher: boolean }) {
+function SharedUnderstanding({ value }: { value: number }) {
   return (
     <div data-testid="listening-shared-understanding" className="max-[340px]:[@media(max-height:700px)]:order-first mt-1.5 flex items-center justify-between gap-2 border-t border-border pt-1 sm:mt-2 sm:pt-1.5 max-sm:[@media(max-height:700px)]:mt-0 max-sm:[@media(max-height:700px)]:border-t-0 max-sm:[@media(max-height:700px)]:pt-0">
       <span className="inline-flex items-center gap-0.5 text-sm font-semibold text-foreground">
         {LISTENING_GAME_UI.sharedUnderstanding}
-        <SharedUnderstandingInfo watcher={watcher} />
+        <SharedUnderstandingInfo />
       </span>
       <span className="text-2xl font-bold tabular-nums leading-7 text-blue-700 max-sm:[@media(max-height:700px)]:text-xl max-sm:[@media(max-height:700px)]:leading-6">
         {value}<span className="text-base font-medium text-muted-foreground">/10</span>
@@ -84,7 +84,7 @@ export function RoundJourneyCard({ viewer, speakerName, listenerName, check1, li
         <JourneyRow label={labels.confidence} start={check1.listenerRating ?? 0} now={liveConfidence} strong={viewer === 'listener'} />
         <JourneyRow label={labels.belief} start={check1.speakerRating ?? 0} now={liveBelief} strong={viewer !== 'listener'} />
       </div>
-      <SharedUnderstanding value={Math.min(liveBelief, liveConfidence)} watcher={viewer === 'watcher'} />
+      <SharedUnderstanding value={Math.min(liveBelief, liveConfidence)} />
     </div>
   );
 }
@@ -286,6 +286,7 @@ function Celebration({ partnerName, isSpeaker, check1, belief, confidence, endin
           rounds={rounds}
           finalListenerConfidence={confidence}
           finalSpeakerBelief={belief}
+          hideRoundCount
         />
       </div>
       {onEnd && (

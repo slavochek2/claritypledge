@@ -18,6 +18,7 @@ export function useCallListeningWiring({
   ctx,
   model,
   isEventCall,
+  isGameCall = isEventCall,
   userId,
   authors,
   chatOpen,
@@ -28,6 +29,8 @@ export function useCallListeningWiring({
   ctx: CallContextValue;
   model: ScreenModel;
   isEventCall: boolean;
+  /** P1776: the game is offered here (an event call, or a one-on-one or group call). */
+  isGameCall?: boolean;
   userId: string;
   authors?: Record<string, ChatAuthor>;
   chatOpen: boolean;
@@ -75,9 +78,10 @@ export function useCallListeningWiring({
   }, [openThreadInCall]);
 
   const listening = useListeningGame({
-    conversationId: isEventCall ? model.conversationId : null,
+    conversationId: isGameCall ? model.conversationId : null,
     eventId: isEventCall ? model.chat?.event?.id ?? null : null,
-    inCall: isEventCall && ctx.call.status !== 'leaving',
+    chatGame: isGameCall && !isEventCall,
+    inCall: isGameCall && ctx.call.status !== 'leaving',
     userId: userId || null,
     userName: (userId && authorNames[userId]) || 'Participant',
     authorNames,
@@ -86,8 +90,8 @@ export function useCallListeningWiring({
   });
 
   useEffect(() => {
-    if (!isEventCall && principleOpen) setPrincipleOpen(false);
-  }, [isEventCall, principleOpen]);
+    if (!isGameCall && principleOpen) setPrincipleOpen(false);
+  }, [isGameCall, principleOpen]);
 
   const handleStartFromPoint = useCallback(
     (pointId: string) => {

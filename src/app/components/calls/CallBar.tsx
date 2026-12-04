@@ -17,6 +17,7 @@ import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import type { ChatSummary } from '@/app/data/chat-service';
 import { endMyOpenListeningRound } from '@/app/data/call-listening-game';
+import { chatOffersListeningGame } from '@/app/data/call-listening-chat';
 import { screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 // Green-700 keeps white text above 4.5:1. The buttons drop to a second line rather than squeeze the name on a narrow phone.
@@ -29,7 +30,7 @@ function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: 
   const muted = ringing ? direct.preMuted : call.muted;
   const toggleMute = ringing ? direct.togglePreMute : () => void call.toggleMute();
   const leaveCall = () => {
-    if (model.chat?.kind === 'event') void endMyOpenListeningRound(model.conversationId);
+    if (chatOffersListeningGame(model.chat?.kind)) void endMyOpenListeningRound(model.conversationId);
     void ctx.leave();
   };
   const end = ringing ? direct.closeOutgoing : leaveCall;

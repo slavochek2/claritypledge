@@ -313,8 +313,9 @@ export function CallStage(props: {
   afterLeave?: ReactNode;
 }) {
   const { model, call, preview, onOk } = props;
-  if (model.mode === 'direct') return <DirectStage model={model} call={call} />;
-  if (model.mode === 'group') return <GroupStage {...props} />;
+  // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
+  if (model.mode === 'direct' && !props.listening?.enabled) return <DirectStage model={model} call={call} />;
+  if (model.mode === 'direct' || model.mode === 'group') return <GroupStage {...props} />;
   return (
     <div className="relative flex h-full w-full items-center justify-center">
       {preview && model.mode === 'ringing' && (

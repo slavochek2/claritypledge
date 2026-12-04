@@ -106,22 +106,68 @@ describe('P1767 item 1: the number moves nothing', () => {
     <ComprehensionRatingCard question="How well?" onSelect={vi.fn()} emptySubmitHint="Pick a number first" {...(scale ? { scale } : {})} />
   );
 
-  it('the number row is empty and full height before the first move, and the hint shows inside that same row', () => {
+  it('P1776 (founder): no number row; the number shows in the thumb, and the hint covers the end labels without moving anything', () => {
     render(<Card scale="slider" />);
-    const row = screen.getByTestId('rating-number-row');
-    expect(row).toHaveTextContent(/^$/);
-    expect(row.className).toContain('h-8');
+    expect(screen.queryByTestId('rating-number-row')).toBeNull();
+    expect(screen.queryByTestId('slider-thumb-value')).toBeNull();
+    const labels = within(screen.getByTestId('rating-label-row')).getByText('Not at all').parentElement!;
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
-    expect(within(row).getByTestId('rating-empty-hint')).toBeInTheDocument();
+    expect(within(screen.getByTestId('rating-label-row')).getByTestId('rating-empty-hint')).toBeInTheDocument();
     expect(screen.getAllByTestId('rating-empty-hint')).toHaveLength(1);
+    // The labels keep their place (and height) under the hint.
+    expect(labels.className).toContain('opacity-0');
     fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
-    expect(screen.getByTestId('rating-number-row')).toHaveTextContent('6/10');
+    expect(screen.getByTestId('slider-thumb-value')).toHaveTextContent(/^6$/);
+    expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('6');
     expect(screen.queryByTestId('rating-empty-hint')).toBeNull();
+    expect(labels.className).not.toContain('opacity-0');
   });
 
-  it('the 0-10 buttons have no number row', () => {
+  it('P1776: while a finger holds the thumb the number also shows above it, and goes when it lets go', () => {
+    render(<Card scale="slider" />);
+    const slider = screen.getByRole('slider');
+    Object.defineProperty(slider, 'getBoundingClientRect', { value: () => ({ left: 0, width: 100, top: 0, height: 10, right: 100, bottom: 10 }) });
+    expect(screen.queryByTestId('slider-drag-value')).toBeNull();
+    fireEvent.pointerDown(slider, { clientX: 80 });
+    expect(screen.getByTestId('slider-drag-value')).toHaveTextContent(/^8$/);
+    expect(screen.getByTestId('slider-thumb-value')).toHaveTextContent(/^8$/);
+    fireEvent.pointerUp(document);
+    expect(screen.queryByTestId('slider-drag-value')).toBeNull();
+    expect(screen.getByTestId('slider-thumb-value')).toHaveTextContent(/^8$/);
+  });
+
+  it('P1776: a mouse drag shows no bubble (the pointer leaves the number in the thumb readable)', () => {
+    render(<Card scale="slider" />);
+    const slider = screen.getByRole('slider');
+    Object.defineProperty(slider, 'getBoundingClientRect', { value: () => ({ left: 0, width: 100, top: 0, height: 10, right: 100, bottom: 10 }) });
+    fireEvent.pointerDown(slider, { clientX: 40, pointerType: 'mouse' });
+    expect(screen.getByTestId('slider-thumb-value')).toHaveTextContent(/^4$/);
+    expect(screen.queryByTestId('slider-drag-value')).toBeNull();
+  });
+
+  it('P1776: a right-click picks nothing', () => {
+    render(<Card scale="slider" />);
+    const slider = screen.getByRole('slider');
+    Object.defineProperty(slider, 'getBoundingClientRect', { value: () => ({ left: 0, width: 100, top: 0, height: 10, right: 100, bottom: 10 }) });
+    fireEvent.pointerDown(slider, { clientX: 50, button: 2 });
+    expect(screen.queryByTestId('slider-thumb-value')).toBeNull();
+    expect(screen.queryByTestId('slider-drag-value')).toBeNull();
+  });
+
+  it('P1776: a touch the phone cancels also takes the number above the thumb away', () => {
+    render(<Card scale="slider" />);
+    const slider = screen.getByRole('slider');
+    Object.defineProperty(slider, 'getBoundingClientRect', { value: () => ({ left: 0, width: 100, top: 0, height: 10, right: 100, bottom: 10 }) });
+    fireEvent.pointerDown(slider, { clientX: 30 });
+    expect(screen.getByTestId('slider-drag-value')).toHaveTextContent(/^3$/);
+    fireEvent.pointerCancel(document);
+    expect(screen.queryByTestId('slider-drag-value')).toBeNull();
+  });
+
+  it('the 0-10 buttons have no number row and no thumb', () => {
     render(<Card />);
     expect(screen.queryByTestId('rating-number-row')).toBeNull();
+    expect(screen.queryByTestId('slider-thumb-value')).toBeNull();
   });
 });
 
@@ -377,6 +423,8 @@ describe('P1767: the point gives way to the good news', () => {
     render(<PostRevealLiveSliders {...base} round={makeRound({ speakerSlider: 10, listenerSlider: 10 })} />);
     expect(screen.getByTestId('listening-verified-10')).toBeInTheDocument();
     expect(screen.queryByText('the point')).toBeNull();
+    // P1776 (founder): a call counts no explain-back rounds, so no "Achieved in N rounds".
+    expect(screen.getByTestId('listening-verified-10').textContent).not.toMatch(/Achieved in/);
   });
 });
 

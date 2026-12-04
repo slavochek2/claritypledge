@@ -11,7 +11,7 @@ import { Info } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 
-export function SharedUnderstandingInfo({ watcher }: { watcher: boolean }) {
+export function SharedUnderstandingInfo() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const onOpenChange = (next: boolean) => {
@@ -32,8 +32,12 @@ export function SharedUnderstandingInfo({ watcher }: { watcher: boolean }) {
         className="w-[min(18rem,calc(100vw-1rem))] max-h-[var(--radix-popover-content-available-height)] space-y-2 overflow-y-auto text-sm"
         data-testid="shared-understanding-info-sheet"
       >
-        <p>{watcher ? LISTENING_GAME_UI.sharedInfoShortWatcher : LISTENING_GAME_UI.sharedInfoShort}</p>
-        {expanded && <p data-testid="shared-understanding-info-long" className="text-muted-foreground">{LISTENING_GAME_UI.sharedInfoLong}</p>}
+        <p>{LISTENING_GAME_UI.sharedInfoShort}</p>
+        {expanded && (
+          <div data-testid="shared-understanding-info-long" className="space-y-2 text-muted-foreground">
+            {LISTENING_GAME_UI.sharedInfoLong.map((line) => <p key={line}>{line}</p>)}
+          </div>
+        )}
         <button
           type="button"
           aria-expanded={expanded}

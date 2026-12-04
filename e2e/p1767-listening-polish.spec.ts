@@ -54,7 +54,7 @@ for (const [w, h] of WIDTHS) {
       expect(await cardParts(page)).toEqual(untouched);
       const b = (await slider.boundingBox())!;
       await slider.click({ position: { x: b.width * 0.7, y: b.height / 2 } });
-      await expect(page.getByTestId('rating-number-row')).toHaveText('7/10');
+      await expect(page.getByTestId('slider-thumb-value')).toHaveText('7');
       await expect(page.getByTestId('rating-empty-hint')).toHaveCount(0);
       expect(await cardParts(page)).toEqual(untouched);
     });

@@ -30,7 +30,10 @@ function tileIds(count: number): string[] {
   return Array.from({ length: count }, (_, i) => `user-id-${i + 1}`);
 }
 
-export function makeTiles(count: number, localId: string, speakingId?: string): CallTile[] {
+/** P1776: a stand-in camera track (a blank video element), so the one-on-one stage shows its small self view. */
+const FAKE_VIDEO_TRACK = { attach: (el: HTMLElement) => el, detach: () => [] } as unknown as NonNullable<CallTile['video']>;
+
+export function makeTiles(count: number, localId: string, speakingId?: string, withVideo = false): CallTile[] {
   return tileIds(count)
     .map((id, idx) => ({
       identity: id,
@@ -38,7 +41,7 @@ export function makeTiles(count: number, localId: string, speakingId?: string): 
       isLocal: id === localId,
       isSpeaking: id === speakingId,
       micMuted: idx === 3,
-      video: null,
+      video: withVideo ? FAKE_VIDEO_TRACK : null,
     }));
 }
 
@@ -84,7 +87,7 @@ export function viewerFor(phase: string): string {
 export const FIXTURE_POINT_ID = '00000000-0000-4000-8000-000000000001';
 
 export function buildFixtureRound(phase: string, withPoint = false): ListeningRound | null {
-  if (phase === 'cards-down' || phase === 'drafting' || phase === 'two-idle') return null;
+  if (phase === 'cards-down' || phase === 'drafting' || phase === 'two-idle' || phase === 'before-yes') return null;
   const isPending = phase === 'incoming-request';
   const is10 = phase === 'verified-10';
   return {
@@ -150,8 +153,9 @@ export function buildFixtureGame(phase: string, openRound: ListeningRound | null
     eventId: 'event-id-1',
     hostId: 'user-id-5',
     isHost: phase === 'host-watcher',
-    optedInIds: new Set(['user-id-1', 'user-id-2', 'user-id-3', 'user-id-6']),
-    selfOptedIn: true,
+    // P1776 `before-yes` (one-on-one, only the other person has said yes): you have not.
+    optedInIds: phase === 'before-yes' ? new Set(['user-id-2']) : new Set(['user-id-1', 'user-id-2', 'user-id-3', 'user-id-6']),
+    selfOptedIn: phase !== 'before-yes',
     rosterLoaded: true,
     selfRoomMemberId: 'member-1',
     openRound,

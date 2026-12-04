@@ -7,6 +7,7 @@ import type { ListeningCheck, ListeningRound } from '@/app/data/call-listening-g
 import { primeListeningBell } from '@/lib/calls/listening-bell';
 import { soleOptedInOther } from './listening-partners';
 import { useListeningRoster } from './use-listening-roster';
+import { useChatListeningRoster } from './use-chat-listening-roster';
 import { useListeningActions } from './use-listening-actions';
 import { useListeningLoader, useListeningRealtimeSync, useListeningRefs, useRingFeedback } from './use-listening-sync';
 
@@ -65,6 +66,8 @@ export interface ListeningGameState {
 interface UseListeningGameInput {
   conversationId: string | null;
   eventId: string | null;
+  /** P1776: a one-on-one or group chat plays with that chat's own yes (no event). */
+  chatGame?: boolean;
   inCall: boolean;
   userId: string | null;
   userName: string;
@@ -145,10 +148,19 @@ function useEndAsk(rounds: readonly ListeningRound[], onOpenThread?: (rootId: st
   return { endAskedFor, askEndRound, dismissEndAsk, successShownFor, noteSuccessShown };
 }
 
+/** P1776: an event plays with the event's yes; a one-on-one or group chat with its own. */
+function useGameRoster(opts: UseListeningGameInput) {
+  const { conversationId, eventId, chatGame = false, inCall, userId, userName } = opts;
+  const inChat = Boolean(chatGame && !eventId);
+  const enabled = Boolean(inCall && conversationId && (eventId || inChat) && userId);
+  const eventRoster = useListeningRoster(enabled && !inChat, eventId, userId, userName);
+  const chatRoster = useChatListeningRoster(enabled && inChat, conversationId, userId);
+  return { enabled, roster: inChat ? chatRoster : eventRoster };
+}
+
 export function useListeningGame(input: UseListeningGameInput): ListeningGameState {
-  const { conversationId, eventId, inCall, userId, userName, authorNames, onOpenThread, onOpenDraftPanel } = input;
-  const enabled = Boolean(inCall && conversationId && eventId && userId);
-  const roster = useListeningRoster(enabled, eventId, userId, userName);
+  const { conversationId, eventId, userId, authorNames, onOpenThread, onOpenDraftPanel } = input;
+  const { enabled, roster } = useGameRoster(input);
   const [rounds, setRounds] = useState<ListeningRound[]>([]);
   const [checksByRound, setChecksByRound] = useState<Map<string, ListeningCheck[]>>(() => new Map());
   const [declineFormOpen, setDeclineFormOpen] = useState(false);

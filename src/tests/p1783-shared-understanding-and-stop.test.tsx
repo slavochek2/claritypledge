@@ -40,17 +40,23 @@ describe('the ⓘ says why the shared number is the lower one', () => {
     expect(info.className).toMatch(/\bw-10\b/);
     fireEvent.click(info);
     const sheet = await screen.findByTestId('shared-understanding-info-sheet');
-    expect(sheet.textContent).toContain('The lower of your two numbers. Understanding is only shared as far as you both believe it.');
+    expect(sheet.textContent).toContain("Shared understanding is the lower of the listener's and the speaker's numbers. It's verified once both have given their number after the listener explained it back.");
     expect(screen.queryByTestId('shared-understanding-info-long')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Why?' }));
-    expect(screen.getByTestId('shared-understanding-info-long').textContent).toBe(LISTENING_GAME_UI.sharedInfoLong);
+    const long = screen.getByTestId('shared-understanding-info-long');
+    expect([...long.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Assumed shared understanding: each believes the listener understands, but nobody has checked.',
+      "Verified shared understanding: the listener explained the experience or reasoning behind the speaker's story back in their own words, and both then gave a number.",
+      'If the listener says 9 and the speaker says 3, their shared understanding is 3, the lower of the two numbers.',
+      "Why the lower one? Because it's the only level that's common knowledge: both know it, and both know that they both know it. The listener can't claim that for 9, because the speaker said 3.",
+    ]);
     expect(screen.getByRole('button', { name: 'Less' })).toBeTruthy();
   });
 
-  it('a watcher reads "their"', async () => {
+  it('a watcher reads the same text (it names the listener and the speaker)', async () => {
     card('watcher');
     fireEvent.click(screen.getByRole('button', { name: LISTENING_GAME_UI.sharedInfoLabel }));
-    expect((await screen.findByTestId('shared-understanding-info-sheet')).textContent).toContain('The lower of their two numbers. Understanding is only shared as far as they both believe it.');
+    expect((await screen.findByTestId('shared-understanding-info-sheet')).textContent).toContain(LISTENING_GAME_UI.sharedInfoShort);
   });
 
   it('Escape closes it, focus returns to the ⓘ, and opening again starts from the short answer', async () => {

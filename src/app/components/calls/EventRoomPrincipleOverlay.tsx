@@ -19,6 +19,7 @@ import { PRIMARY_BUTTON_CLASS } from '@/app/components/agreements/meeting-princi
 import { sectionsForLevel, type MeetingTermsLevel } from '@/app/content/meeting-terms';
 import { PersonRow } from '@/app/components/shared/PersonRow';
 import { tryRoomRoster } from '@/app/data/event-room-service';
+import { CHAT_OPTINS_PAGE, getChatOptinsPage, type ChatOptinMember } from '@/app/data/call-listening-chat';
 import type { EventRoomMember } from '@/app/types';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
@@ -31,6 +32,8 @@ const PRINCIPLE_TITLE = 'Clarity Meeting Principle';
 interface Props {
   open: boolean;
   eventId: string | null;
+  /** P1776: a one-on-one or group chat; its members and their answers, 50 at a time. */
+  chatConversationId?: string | null;
   selfOptedIn: boolean;
   optedInIds?: ReadonlySet<string>;
   rosterLoaded?: boolean;
@@ -70,8 +73,64 @@ function RosterSection({ title, testId, members }: { title: string; testId: stri
   );
 }
 
+/** A chat member shown as the event roster's row. */
+function chatMemberRow(conversationId: string, m: ChatOptinMember): EventRoomMember {
+  return {
+    id: m.userId, eventId: conversationId, profileId: m.userId, displayName: m.name, optedIn: m.optedIn,
+    readinessValue: null, comprehensionRating: null, joinedAt: '', profileSlug: m.slug,
+    profileAvatarColor: m.avatarColor, profileAvatarUrl: m.avatarUrl, profileHasPledged: m.hasPledged, profileEarCount: m.earsCount,
+  } as EventRoomMember;
+}
+
+async function tryChatPage(conversationId: string, after: string | null): Promise<EventRoomMember[] | null> {
+  try {
+    return (await getChatOptinsPage(conversationId, after)).map((m) => chatMemberRow(conversationId, m));
+  } catch {
+    return null;
+  }
+}
+
+function fetchFirstRosterPage(eventId: string | null, chatConversationId: string | null): Promise<EventRoomMember[] | null> {
+  return eventId ? tryRoomRoster(eventId) : tryChatPage(chatConversationId as string, null);
+}
+
+/** P1776: a large group's members load 50 at a time; a full page means there may be more. */
+function MoreMembers({ conversationId, roster, setRoster }: {
+  conversationId: string;
+  roster: EventRoomMember[];
+  setRoster: React.Dispatch<React.SetStateAction<EventRoomMember[]>>;
+}) {
+  const [lastPageFull, setLastPageFull] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hasMore = lastPageFull ?? roster.length === CHAT_OPTINS_PAGE;
+  if (!hasMore) return null;
+  const loadMore = async () => {
+    const last = roster[roster.length - 1];
+    if (!last) return;
+    setBusy(true);
+    setFailed(false);
+    const page = await tryChatPage(conversationId, last.id);
+    setFailed(!page);
+    if (page) {
+      setRoster((prev) => [...prev, ...page.filter((m) => !prev.some((p) => p.id === m.id))]);
+      setLastPageFull(page.length === CHAT_OPTINS_PAGE);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-1">
+      {failed && <p role="status" data-testid="principle-roster-more-error" className="text-sm text-muted-foreground">Could not load more people.</p>}
+      <Button type="button" variant="outline" size="sm" data-testid="principle-roster-more" disabled={busy} aria-busy={busy || undefined} onClick={() => void loadMore()}>
+        {failed ? 'Try again' : 'Show more'}
+      </Button>
+    </div>
+  );
+}
+
 function OverlayBody({
   eventId,
+  chatConversationId = null,
   selfOptedIn,
   optedInIds,
   rosterLoaded = false,
@@ -96,7 +155,7 @@ function OverlayBody({
   useEffect(() => () => { mountedRef.current = false; }, []);
 
   const loadRoster = useCallback(async (showSpinner = false) => {
-    if (!eventId) {
+    if (!eventId && !chatConversationId) {
       setRoster([]);
       setLoading(false);
       return;
@@ -108,14 +167,14 @@ function OverlayBody({
     deferredHiddenRef.current = false;
     if (showSpinner) setLoading(true);
     setRosterError(false);
-    const list = await tryRoomRoster(eventId);
+    const list = await fetchFirstRosterPage(eventId, chatConversationId);
     if (list === null) {
       setRosterError(true);
     } else {
       setRoster(list);
     }
     setLoading(false);
-  }, [eventId]);
+  }, [eventId, chatConversationId]);
 
   useEffect(() => {
     void loadRoster();
@@ -214,7 +273,7 @@ function OverlayBody({
             <CertificateFrame
               ariaLabel={PRINCIPLE_TITLE}
               title={PRINCIPLE_TITLE}
-              kicker="Event agreement"
+              kicker={eventId ? 'Event agreement' : 'Call agreement'}
               epigraph="We all crave being understood. Let's commit to listen."
             >
               <CertificateOathBody sections={sectionsForLevel(PRINCIPLE_LEVEL)} />
@@ -242,6 +301,7 @@ function OverlayBody({
                 <RosterSection title="Opted in" testId="principle-roster-in" members={inMembers} />
                 <RosterSection title="Opted out" testId="principle-roster-out" members={outMembers} />
                 <RosterSection title="Undecided" testId="principle-roster-undecided" members={undecidedMembers} />
+                {chatConversationId && <MoreMembers conversationId={chatConversationId} roster={roster} setRoster={setRoster} />}
               </>
             )}
           </aside>

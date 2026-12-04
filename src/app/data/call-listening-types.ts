@@ -7,13 +7,14 @@ import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 export type CardSide = 'speaker' | 'listener';
 export type ListeningRoundStatus = 'pending' | 'active' | 'declined' | 'cancelled' | 'ended';
-export type ListeningRoundEndReason = 'ended' | 'declined' | 'cancelled' | 'left' | 'call_ended' | 'opt_out';
+export type ListeningRoundEndReason = 'ended' | 'declined' | 'cancelled' | 'left' | 'call_ended' | 'opt_out' | 'blocked';
 
 export interface ListeningRoundRow {
   id: string;
   call_id: string | null;
   conversation_id: string;
-  event_id: string;
+  /** P1776: null outside event chats. */
+  event_id: string | null;
   thread_root_id: string | null;
   point_id: string | null;
   story_id?: string | null;
@@ -43,7 +44,8 @@ export interface ListeningRound {
   id: string;
   callId: string | null;
   conversationId: string;
-  eventId: string;
+  /** P1776: null in one-on-one and group chats. */
+  eventId: string | null;
   threadRootId: string | null;
   pointId: string | null;
   storyId: string | null;
