@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 381
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, chat, meeting-room, devices]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -19,6 +18,7 @@ related:
   - p1748
 spec_review_hash: 6eaafc884a1232bef06c7e1d14031c820b380619940c8ee5723a7016a598ee64
 spec_review_vendors: [gemini]
+completed_at: 2026-12-04
 ---
 
 # P1777: Choose your microphone, camera and speaker, see who is in the call, and rejoin after leaving
