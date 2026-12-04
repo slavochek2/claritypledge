@@ -93,6 +93,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The results panel is named after the open tab although it lists both tabs, and New sits between the search icon and the field in keyboard order; both accepted. Falsifier: if people search and then cannot tell which tab they are on, the pressed icon is not enough.
 **References:** [p1784](../features/done/2026-06-10/p1784_artifacts_search_below_tabs.md)
 
+## 2026-12-04 [product]: A Stop that ends a transcript for others asks first; one-on-one calls use the meeting pill (P1783)
+
+**Context:** In a call or a shared transcript, any one person's Stop ends the recording for everyone, with no warning. A first test showed the short bar's icon Stop skipping the question, and one-on-one calls still showed the page's blue bar while meetings showed a pill.
+**Decision:** Every Stop that can end a transcript for someone else (the call's Transcribe button, the call pill, the room's full and short bar, the transcript room page) asks "This stops the transcription for everyone. Stop?", focus on Cancel. Before asking, it counts the other live seats; alone (or only with an agent, which never takes a seat) it stops at once, and if the count cannot be read it asks. Stop always ends your own recording at once; if the server misses it, the others stop within 10 minutes by the server sweep. One-on-one calls carry the meeting pill, with Minimise in the same always-present top row; the pill keeps what the bar said: the starter's name, red warnings on every screen, a blue Reconnect mic, and a Stop for a transcript running in another chat. Below 360 px the starter's line becomes a dot, as on the bar.
+**Alternatives rejected:** asking on every Stop even when alone (the founder: no question with only the mirror agent); keeping the blue bar in one-on-one calls; the pill without warnings (a dead mic would go unnoticed); a "could not stop, try again" path (the recorder never fails a stop locally).
+**Consequences:** A new Stop surface must use `useStopQuestion` + `ConfirmStopDialog`. Known limits are in the spec: a join inside the count's round trip is stopped unasked; a seat not yet cleaned up over-asks; the offline bar's Stop does not ask.
+**References:** [p1783 spec](../features/p1783_shared_understanding_explained_and_safe_stop.md)
+
+## 2026-12-04 [technical]: ConfirmDialog has an opt-in alert mode; confirmation questions reuse it rather than copy it (P1783)
+
+**Context:** The Stop question was first built as its own dialog, a near copy of `shared/confirm-dialog.tsx` (no close animation, hidden close button, footer). Three review rounds flagged the duplicate; the founder asked to unify.
+**Decision:** `ConfirmDialog` gains `alert` (role=alertdialog + aria-modal, focus starts on Cancel, cannot be dismissed while `isLoading`) and `testIds`. `ConfirmStopDialog` is a thin wrapper: busy state, the stop call, and a same-tick busy ref so an Escape at the instant of Stop cannot close it. Off, both props change nothing for the existing callers (tested). The call screen's Escape stands down for an aria-modal alertdialog, so an alert question inside a call cancels without minimising it.
+**Alternatives rejected:** keeping a separate dialog; a `canClose` callback prop (the wrapper's ref already covers the same-tick case).
+**Consequences:** Narrows 2026-03-24 "useBlocker incompatible with BrowserRouter" on one point: a question whose safe answer is Cancel can use `ConfirmDialog` with `variant="default"` (blue action, ghost Cancel) and `alert`, instead of an inline Dialog. `alert` also makes the dialog count as a modal card for the call screen's Escape and focus handling; only use it for a question that must hold the screen.
+**References:** `src/app/components/shared/confirm-dialog.tsx`, `src/app/components/session/confirm-stop-dialog.tsx`, `src/tests/p1783-confirm-dialog-alert.test.tsx`
+
 ## 2026-12-04 [product]: Artifacts opens with its two tabs, and search covers everything (P1782)
 
 **Reversed in part 2026-12-04, see "Artifacts search opens below the tabs, not over them (P1784)". Still in force: tabs lead the page, search covers every list.**
@@ -36655,6 +36671,8 @@ If `UNION ALL`, old column names, or removed logic is visible — the migration 
 **References:** `src/app/pages/clarity-live-page.tsx` (useState initializer + completedRounds computation)
 
 ## 2026-03-24 [technical]: useBlocker incompatible with BrowserRouter — use popstate+pushState pattern (P584)
+
+**Reversed in part 2026-12-04, see "ConfirmDialog has an opt-in alert mode; confirmation questions reuse it rather than copy it (P1783)". Still in force: the popstate+pushState navigation-guard pattern.**
 
 **Context:** P584 needed a navigation guard to prevent users from leaving during audio upload. Spec initially called for React Router's `useBlocker`.
 **Decision:** `useBlocker` requires `createBrowserRouter` (data router). This app uses `BrowserRouter`. Use popstate+pushState pattern instead (push dummy history entry, intercept popstate, show Dialog). This pattern was already proven in P427 (`story-detail-page.tsx:878`).
