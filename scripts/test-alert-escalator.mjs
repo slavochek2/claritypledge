@@ -240,5 +240,32 @@ t('SEND: a CRLF header value is refused, not sanitized silently', () => {
   assert.throws(() => assertHeaderSafe('subject', 'a\r\nBcc: x'), SendError);
 });
 
+// --- P1791: freshness tolerance must absorb GitHub's real schedule delivery ----------
+// GitHub runs scheduled workflows best-effort. Measured over 30 days to 2026-12-04, the
+// longest gap between scheduled runs was 26.7-32.5h for every producer in this registry,
+// whatever its cron (hourly, 6-hourly, daily). A tolerance under that gap is a guaranteed
+// false "stalled producer" mail. Members are read from the registry, not listed here.
+const MEASURED_WORST_GAP_HOURS = 32.5;
+t('P1791: every producer-freshness tolerance exceeds the measured GitHub delivery gap', () => {
+  const reg = JSON.parse(readFileSync('.github/alert-registry.json', 'utf8'));
+  const entries = reg.checks.filter((c) => c.kind === 'workflow-last-run').flatMap((c) => c.workflows);
+  assert.ok(entries.some((w) => w.file === 'selfhosted-health.yml'), 'selfhosted-health.yml must be watched');
+  const tooTight = entries.filter((w) => w.max_age_hours <= MEASURED_WORST_GAP_HOURS);
+  assert.deepEqual(tooTight.map((w) => `${w.file}=${w.max_age_hours}h`), [],
+    'tolerance at or under the measured GitHub schedule gap fires on a healthy producer');
+});
+
+t('P1791: a 31h-old run of a daily producer is NOT stalled under the shipped registry', () => {
+  const reg = JSON.parse(readFileSync('.github/alert-registry.json', 'utf8'));
+  const check = reg.checks.find((c) => c.kind === 'workflow-last-run');
+  const now = Date.parse('2026-12-04T12:00:00Z');
+  const runsByFile = Object.fromEntries(check.workflows.map((w) =>
+    [w.file, { runs: [{ createdAt: new Date(now - 31 * 3_600_000).toISOString() }] }]));
+  assert.deepEqual(evaluateWorkflowLastRun(check, runsByFile, now), []);
+  // ...and a producer that really stopped (40h) still alerts.
+  runsByFile['selfhosted-health.yml'] = { runs: [{ createdAt: new Date(now - 40 * 3_600_000).toISOString() }] };
+  assert.equal(evaluateWorkflowLastRun(check, runsByFile, now).length, 1);
+});
+
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);

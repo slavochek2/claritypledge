@@ -94,18 +94,18 @@
     {
       "id": "producer-freshness",
       "kind": "workflow-last-run",
-      "_note": "A producer that stopped running makes silence read as health. Tolerance is per-workflow because the schedules differ: 6-hourly jobs get 8h, daily jobs get 25h, the hourly selfhosted-health gets 3h.",
+      "_note": "A producer that stopped running makes silence read as health. Tolerance is NOT the cron cadence: GitHub delivers this repo's scheduled runs best-effort, and P1791 measured (30 days to 2026-12-04) a longest gap of 26.7-32.5h for EVERY producer, hourly, 6-hourly and daily alike. So every producer gets 36h: the measured worst gap plus margin. A tighter number is a guaranteed false alarm, not a tighter check. scripts/test-alert-escalator.mjs pins the floor.",
       "workflows": [
-        { "file": "check-deploy-drift.yml",  "max_age_hours": 25 },
-        { "file": "backup-staleness.yml",    "max_age_hours": 25 },
-        { "file": "db-backup.yml",           "max_age_hours": 25 },
-        { "file": "stranded-signups.yml",    "max_age_hours": 25 },
-        { "file": "auth-canary.yml",         "max_age_hours": 8 },
-        { "file": "csp-smoke.yml",           "max_age_hours": 8 },
-        { "file": "prod-health-smoke.yml",   "max_age_hours": 8 },
-        { "file": "edge-smoke.yml",         "max_age_hours": 8 },
-        { "file": "cron-health.yml",         "max_age_hours": 8 },
-        { "file": "selfhosted-health.yml",   "max_age_hours": 3 }
+        { "file": "check-deploy-drift.yml",  "max_age_hours": 36 },
+        { "file": "backup-staleness.yml",    "max_age_hours": 36 },
+        { "file": "db-backup.yml",           "max_age_hours": 36 },
+        { "file": "stranded-signups.yml",    "max_age_hours": 36 },
+        { "file": "auth-canary.yml",         "max_age_hours": 36 },
+        { "file": "csp-smoke.yml",           "max_age_hours": 36 },
+        { "file": "prod-health-smoke.yml",   "max_age_hours": 36 },
+        { "file": "edge-smoke.yml",         "max_age_hours": 36 },
+        { "file": "cron-health.yml",         "max_age_hours": 36 },
+        { "file": "selfhosted-health.yml",   "max_age_hours": 36 }
       ]
     }
   ]

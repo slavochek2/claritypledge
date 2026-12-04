@@ -21,7 +21,7 @@ name: Self-hosted TEST health
 
 on:
   schedule:
-    - cron: '17 * * * *' # hourly
+    - cron: '17 * * * *' # asked hourly; GitHub delivers ~1-5/day best-effort (P1791). Freshness tolerance in alert-registry.json is 36h, not 1h.
   workflow_dispatch:
     inputs:
       host:
