@@ -236,7 +236,8 @@ function CallScreenMainColumn({
           } : undefined}
         />
       </main>
-      {mobileDrawer && !people.open && <CallChatPanel {...panelProps} mobileDrawer />}
+      {/* P1777: hidden, never unmounted, under the list, so an open round keeps its state (its search, its score). */}
+      {mobileDrawer && <div className={people.open ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} mobileDrawer /></div>}
       {/* P1777 D2: on a phone the list is a full-height drawer over the call, which goes on behind it. */}
       {people.open && !isDesktop && (
         <div className="absolute inset-0 z-40 flex flex-col bg-neutral-900">
@@ -316,7 +317,7 @@ function ScreenSideOverlays({
   people: PeopleWiring;
   isDesktop: boolean;
 }) {
-  // P1777 D2: the list replaces the chat panel while open; closing it shows what was open (a round stays open behind it).
+  // P1777 D2: the list takes the chat panel's place while open; the panel is only hidden, so a round keeps its state behind it.
   const peopleSide = inCall && isDesktop && people.open;
   return (
     <>
@@ -326,7 +327,7 @@ function ScreenSideOverlays({
         </CallPartBoundary>
       )}
       {peopleSide && <CallPeoplePanel people={people.list} onClose={people.close} />}
-      {panel && !peopleSide && <CallChatPanel {...panelProps} />}
+      {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} /></div>}
       {isEventCall && (
         <EventRoomPrincipleOverlay
           open={game.principleOpen}

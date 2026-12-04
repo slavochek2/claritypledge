@@ -106,7 +106,7 @@ Blast radius: medium. Every call shares this screen, and the microphone is share
 
 ## Acceptance Criteria
 
-- [ ] With two fake microphones, choosing the other one during a call is heard by the other person within 3 seconds, and the transcript keeps running on it. The same before joining, in the lobby. — **In-call part: E2E (all live audio on the target device after a switch). Lobby part: unit tests only, no E2E yet.**
+- [x] With two fake microphones, choosing the other one during a call is heard by the other person within 3 seconds, and the transcript keeps running on it. The same before joining, in the lobby. — **In-call: E2E (all live audio on the target device after a switch). Lobby: e2e/p1777-lobby-mic.spec.ts — the chosen mic is the only one requested at Join and B hears A within 3 s. Limit: Chromium's fake mics report `default` for a preferred (`ideal`) device, so the live track's device id cannot be checked there; `ideal` is kept on purpose so a missing remembered mic falls back to the default.**
 - [x] With two cameras, choosing the other changes the picture on both screens; a camera that is off stays off.
 - [x] A remembered microphone that no longer exists: joining works on the default, with no error screen.
 - [x] A switch that fails keeps the old device working and still selected.
@@ -115,7 +115,7 @@ Blast radius: medium. Every call shares this screen, and the microphone is share
 - [x] Unplugging the microphone in use shows today's notice; choosing another from the list, or the notice's button, brings sound back.
 - [x] Where the browser cannot switch speakers, the speaker list is absent.
 - [x] The people list shows everyone in the call, updates when someone joins or leaves without a reload, finds by name, and each row opens that person's profile in a new tab while the call continues.
-- [ ] With a round open, opening and closing the people list leaves the round as it was. — **Not tested yet: no test opens the people list during a round.**
+- [x] With a round open, opening and closing the people list leaves the round as it was. — **Bug found and fixed: the list unmounted the round (its open search was lost). Now hidden, not unmounted. src/tests/p1777-people-during-round.test.tsx, desktop and phone, failed before the fix, passes after.**
 - [x] After Leave, the screen with `Rejoin` is still there after 2 minutes, holds no connection, microphone or camera, and `Rejoin` returns to the same call. When the call ends while the screen is open, `Rejoin` goes away without a reload.
 - [x] Each other ending keeps its present screen.
 - [x] At 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen fit, every control is at least 40px high, and the menus work by keyboard.
