@@ -52,7 +52,8 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
   const heldSearch = useRef(false);
   if (typeof document !== 'undefined' && wasWide.current !== wide) {
     const a = document.activeElement;
-    heldSearch.current = !!a && (a === inputRef.current || a === openButtonRef.current);
+    // the field, its ✕ buttons (all inside a role="search" box) or the search icon
+    heldSearch.current = !!a && (a === openButtonRef.current || !!a.closest('[role="search"]'));
   }
   // Opening moves focus into the field; closing hands it back to the button that opened it.
   useEffect(() => {

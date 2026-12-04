@@ -937,6 +937,12 @@ describe('Artifacts page: split by kind', () => {
         expect(screen.getByRole('searchbox')).toHaveFocus();
         resize(false);
         expect(screen.getByRole('button', { name: 'Search artifacts' })).toHaveFocus();
+        // a focused ✕ that goes away also hands focus to the field
+        resize(true);
+        await u.type(screen.getByRole('searchbox'), 'tr');
+        screen.getByRole('button', { name: 'Clear the search field' }).focus();
+        resize(false);
+        expect(screen.getByRole('searchbox')).toHaveFocus();
         // nothing focused: a resize does not pull focus into search
         (document.activeElement as HTMLElement).blur();
         resize(true);
