@@ -81,4 +81,5 @@ Blast radius: normal (New point in every chat kind, and the start of Clarify thr
 |---|---|
 | Requests per press | 1 function call (unchanged) |
 | Model calls | 1 per owner reply (unchanged); same per-person daily limit as every Clarify run. No timer, loop or retry is added |
+| Test traffic per run | `p1775-new-point-no-anchor.test.ts` on TEST only: 19 test users created, signed in and deleted, plus about 200 function and table calls. No model call (results are hand-written), no prod traffic |
 | New daily cost | The press is reachable in more chats, but the per-person limit in `_clarify_*` caps it, so the worst case per person is unchanged |

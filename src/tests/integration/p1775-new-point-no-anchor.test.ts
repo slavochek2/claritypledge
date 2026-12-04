@@ -250,43 +250,58 @@ describe('P1775 access, retry and controls', () => {
     await settle(a);
   });
 
-  it('review F1: deleting the thread root never turns the thread into a read of the source chat', async () => {
+  it('review F1: deleting the thread root never turns a queued run into a read of the source chat, and later replies are refused', async () => {
     const owner = await mk('rootdel');
     const other = await mk('rootdel other');
     const conv = await dm(owner, other);
     const s = await press(owner, conv);
-    const card = await replyToCard(owner, s.thread_root_id, `${TAG} root delete claim`, 'root delete');
+    const r = await ok(owner.c, 'clarify_message', { p_thread_root: s.thread_root_id, p_text: `${TAG} root delete claim` });
     await typed(conv, other, `${TAG} typed by other after`);
     expect((await rpc(owner.c, 'delete_chat_message', { p_message: s.thread_root_id })).error).toBeNull();
-    await settle(owner);
-    const another = await ok(owner.c, 'clarify_another', { p_thread_root: s.thread_root_id });
-    expect(another.status).toBe('started');
-    const run = await beginRun(owner, another.draft_id);
+    expect((await msgRow(s.thread_root_id))!.deleted_at).not.toBeNull();
+    const run = await beginRun(owner, r.draft_id);
     expect(run.status).toBe('run');
     expect(run.surrounding_chat, 'no line of the source chat').toEqual([]);
-    expect(run.source_message.id).toBe(card.reply);
+    expect(run.source_message.id).toBe(r.message_id);
     await settle(owner);
-    // and with the reply deleted too, the run is refused rather than re-anchored on someone else's line
-    expect((await rpc(owner.c, 'delete_chat_message', { p_message: card.reply })).error).toBeNull();
-    const again = await ok(owner.c, 'clarify_another', { p_thread_root: s.thread_root_id });
-    expect(again.status).toBe('started');
-    expect((await beginRun(owner, again.draft_id)).status).toBe('gone');
-    expect((await draftRow(again.draft_id)).source_message_id).toBe(card.reply);
+    for (const [fn, args] of [['clarify_message', { p_text: `${TAG} after delete` }], ['clarify_another', {}]] as const) {
+      const x = await rpc(owner.c, fn, { p_thread_root: s.thread_root_id, ...args });
+      expect(x.error?.code, `${fn} after the root is deleted`).toBe('42501');
+    }
   });
 
-  it('review Codex #4: an anchored New point whose anchor is deleted never re-anchors on a transcribed line', async () => {
-    const owner = await mk('reanchor');
-    const other = await mk('reanchor other');
+  it('review Codex #4: an anchored New point whose anchor and root are deleted never re-anchors on another line', async () => {
+    for (const delRoot of [false, true]) {
+      const owner = await mk(`reanchor ${delRoot}`);
+      const other = await mk(`reanchor other ${delRoot}`);
+      const conv = await dm(owner, other);
+      const anchor = await typed(conv, other, `${TAG} typed anchor to delete`);
+      const s = await press(owner, conv);
+      expect((await msgRow(s.thread_root_id))!.forwarded_from_message_id).toBe(anchor);
+      await typed(conv, other, `${TAG} spoken after the press`, { is_transcription: true });
+      const r = await ok(owner.c, 'clarify_message', { p_thread_root: s.thread_root_id, p_text: `${TAG} reply` });
+      expect((await rpc(other.c, 'delete_chat_message', { p_message: anchor })).error).toBeNull();
+      expect((await msgRow(anchor))!.deleted_at, 'the anchor is really deleted').not.toBeNull();
+      if (delRoot) expect((await rpc(owner.c, 'delete_chat_message', { p_message: s.thread_root_id })).error).toBeNull();
+      expect((await beginRun(owner, r.draft_id)).status, 'only a transcribed line is left: no anchor').toBe('gone');
+      expect((await draftRow(r.draft_id)).error_code).toBe('source_gone');
+      expect((await draftRow(r.draft_id)).source_message_id).toBe(anchor);
+      await settle(owner);
+    }
+  });
+
+  it('CONTROL for the re-anchor probe: a whole-chat Clarify (not New point) in a DM still re-anchors on a spoken line', async () => {
+    const owner = await mk('reanchor control');
+    const other = await mk('reanchor control other');
     const conv = await dm(owner, other);
     const anchor = await typed(conv, other, `${TAG} typed anchor to delete`);
-    const s = await press(owner, conv);
-    expect((await msgRow(s.thread_root_id))!.forwarded_from_message_id).toBe(anchor);
-    await typed(conv, other, `${TAG} spoken after the press`, { is_transcription: true });
-    await admin.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', anchor);
-    const r = await ok(owner.c, 'clarify_message', { p_thread_root: s.thread_root_id, p_text: `${TAG} reply` });
-    await beginRun(owner, r.draft_id);
-    const src = (await draftRow(r.draft_id)).source_message_id as string;
-    expect((await msgRow(src))!.is_transcription, 'the transcribed line is never the new anchor').toBe(false);
+    await settle(owner);
+    const s = await ok(owner.c, 'clarify_start_chat', { p_conversation: conv, p_draft: true });
+    expect(s.status).toBe('started');
+    const spoken = await typed(conv, other, `${TAG} spoken after the press`, { is_transcription: true, created_at: new Date(Date.now() - 1000).toISOString() });
+    expect((await rpc(other.c, 'delete_chat_message', { p_message: anchor })).error).toBeNull();
+    expect((await beginRun(owner, s.draft_id)).status).toBe('run');
+    expect((await draftRow(s.draft_id)).source_message_id).toBe(spoken);
     await settle(owner);
   });
 
