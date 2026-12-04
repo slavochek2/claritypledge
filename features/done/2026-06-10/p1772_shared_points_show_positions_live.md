@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 377
 workstream: events
 created_date: '2026-12-03'
 tags: [calls, chat, points, realtime]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -18,6 +17,7 @@ related:
   - p1631
 spec_review_hash: 036f5f947a0420e28e9c3c666be7e0b0ee8dd974955b19c2611e0731fbdc3308
 spec_review_vendors: [gemini]
+completed_at: 2026-12-04
 ---
 
 # P1772: A shared point looks like a point everywhere, with the right person's position on it, live
