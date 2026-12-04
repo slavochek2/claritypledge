@@ -12,8 +12,8 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: f54eb3af989e944d858c8911dfa7674185610c6fa2cdf1481b3da5e9328c656d
-spec_review_vendors: [codex, gemini, openrouter]
+spec_review_hash: 0afeff53ae22a75022f0f42bf07c7bc239be0f00b049080a801f22247ec342c2
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1765: Public pages arrive already filled in
