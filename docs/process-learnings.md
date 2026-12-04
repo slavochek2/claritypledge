@@ -2610,27 +2610,9 @@ Still open on 2026-11-30 (/day cp.reflect).
 
 ---
 
-## Every page polls letter shortcodes and events every few seconds
+<!-- cleared by /day 2026-12-04: "Every page polls letter shortcodes and events every few seconds", resolved: P1522 added the idle request budget e2e (e2e/p1522-idle-request-budget.spec.ts); no refetchInterval or setInterval left in the shortcode, short-link or event-link data modules. Founder decision 2026-12-04 -->
 
-**ID:** INBOX-200
-**Date:** 2026-10-20
-**Status:** proposed
-**due:** week
-
-Measured on the live site and on localhost (signed out, /feed, 20s after the page settled): resolve_letter_shortcode is called about every 2.5s, events about every 5s, and on the live site get_letter_for_public_reading about every 2.5s too; signed in, the feed also refetches stories, points and point_positions about every 4s. The page therefore never goes network-idle, which costs phone battery and database load and makes every e2e that waits for networkidle time out (found while triaging P1512 e2e). Find the pollers (likely a letter-shortcode resolver and the events widget), switch them to on-focus or Realtime, and drop this once a 20s idle window shows no repeating requests.
-
----
-
-## Check Supabase org quota before 11 Nov restriction
-
-**ID:** INBOX-201
-**Date:** 2026-10-20
-**Status:** proposed
-**due:** week
-
-Around 5 Nov open the Supabase usage page for the production organisation. If it still shows over quota (grace period from the Sep-Oct cycle), upgrade to Pro (about 35 USD/month with two projects, 25 with one) before 11 Nov, or production requests start returning 402. Droppable once the usage page shows the organisation within its limits.
-
----
+<!-- cleared by /day 2026-12-04: "Check Supabase org quota before 11 Nov restriction", dropped: founder stopped the Supabase charges; done, do not raise again (2026-12-04) -->
 
 ## P1512 follow-up: Clarify in flight while switching chats
 
@@ -2654,16 +2636,7 @@ P1522 shipped before its test-user purge finished (founder call, so the egress f
 
 ---
 
-## Edge function CORS rejects the w9 and w10 dev servers (ports 5900, 6050)
-
-**ID:** INBOX-205
-**Date:** 2026-10-20
-**Status:** proposed
-**due:** week
-
-supabase/functions/_shared/cors.ts DEV_ORIGIN_RE accepts 5001, 5100-5799 and 5800-5899, but scripts/lib/worktree-port.mjs gives w9 port 5900 and w10 port 6050, so every edge function call from those worktrees' dev servers fails its CORS preflight (found by P1520's e2e from w9: the mirror reads as off locally). Fix: accept every port the worktree scheme can produce, with a test that derives the ports from worktree-port.mjs (gate 7e). Droppable if worktrees stop going past w8.
-
----
+<!-- cleared by /day 2026-12-04: "Edge function CORS rejects the w9 and w10 dev servers (ports 5900, 6050)", resolved: commit b96a2891b (P1705); supabase/functions/_shared/cors.test.ts 11 passed 0 failed on 2026-12-04. Founder decision 2026-12-04 -->
 
 <!-- cleared by /day 2026-10-24: "Sentry: Error invoking postMessage, Java object is gone, on the Social Hike event page [day:d0e2fed3]", check cp.sentry ran and reported ok -->
 
