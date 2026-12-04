@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 disclosure: public
 drafted_by: opus
@@ -13,13 +13,13 @@ tags:
   - p1782
   - artifacts
 created_date: 2026-12-04
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
+completed_at: 2026-12-04
 ---
 
 # P1784: Artifacts search opens below the tabs, not over them
 
-> **Redesign of:** [P1782: Artifacts opens with its two tabs, and search covers everything](done/2026-06-10/p1782_artifacts_tabs_first_search_all.md)
+> **Redesign of:** [P1782: Artifacts opens with its two tabs, and search covers everything](p1782_artifacts_tabs_first_search_all.md)
 > **What was wrong:** opening search replaced the whole first row with the field. The Canvases/Letters tabs and the New button disappeared until search closed.
 
 ## Operating Mode
