@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 375
 workstream: infrastructure
 created_date: '2026-12-03'
 tags: [git-ops, ship, deploy-manifest, merge-conflicts]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 44ca25c16572366025df9593f3541cc25cc4f0f618f034d00f5a1f188c6d20e0
 spec_review_vendors: [codex, gemini]
+completed_at: 2026-12-04
 ---
 
 # P1769: `/ship` resolves version-list clashes in the deploy manifest, and warns about clashes before touching main
