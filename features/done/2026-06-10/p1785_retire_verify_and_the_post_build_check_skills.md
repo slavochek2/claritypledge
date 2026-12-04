@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 386
 workstream: process
 created_date: '2026-12-04'
 tags: [skills, verify, process, retirement]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 775f14f802565ab85f54019b6640313a2d1e18a0e46c3e748915bf08dc3fb53c
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-04
 ---
 
 # P1785: Retire /verify and the unused post-build check skills; a change no browser saw cannot ship
