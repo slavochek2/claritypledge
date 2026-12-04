@@ -68,7 +68,7 @@ Blast radius: normal (New point in every chat kind, and the start of Clarify thr
 ## Acceptance Criteria
 
 - [x] In a DM, a group and an event chat with no messages at all, + → New point opens the Mirror thread, and the owner's reply produces a draft.
-- [ ] The same works in a call's chat panel (DM, group and event calls) where people only spoke and nothing was typed, on a computer and on a phone, both while the call runs and after its spoken lines have been posted. The spoken lines are not sent to the model.
+- [x] The same works in a call's chat panel (DM, group and event calls) where people only spoke and nothing was typed, on a computer and on a phone, both while the call runs and after its spoken lines have been posted. The spoken lines are not sent to the model.
 - [x] Publishing that draft posts the card in the chat where New point was pressed, for each of the three chat kinds. Public and private both work.
 - [x] Before Publish, a second member of the chat sees nothing new in it and can't read the owner's thread.
 - [x] A person removed from the chat after the press is refused at the reply and at Publish, and nothing is posted.
