@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ---
 
@@ -251,6 +251,8 @@ Last updated: 2026-12-03
 - **P968** (Jun 28) Prepare-letter prediction walk reuses reading components (finishes P665) — Radix `DialogOverlay` is null under `modal={false}` so a dimmed scrim needs `modal` (reverses P688 for the recipient dialog, which now overlays the draft page via compose's `location.state` contract instead of a blank `/compose` page); one primary action per view → Seal in `FixedBottomBar`, Preview demoted to outline; renaming a CTA label ("Next Story"→"Continue") breaks `getByRole` selectors — sweep E2E specs
 
 ## Navigation & Routing
+- **P1765** (Dec 04) Public pages arrive filled in — keep filled text hidden until the app draws; a block list never ends, cut the list
+- **P1764** (Dec 04) Search engine settings — no canonical in index.html; wait for the tag in tests, text appears first
 - **P1549** (Nov 26) Learn, then decide: the path into membership — One decision when joining; reused event content carried an opt-in that changed nothing.
 - **P1421** (Oct 26) Header stable while profile loads — same-shape placeholders, gated on a per-device verified marker cleared on sign-out
 - **P1392** (Oct 26) Feed-first homepage, discovery-call CTA, Events in menu — "/" redirect orphaned the "/"-keyed footer, hero offset and ?referrer invites; grep pathname === "/" before moving a homepage

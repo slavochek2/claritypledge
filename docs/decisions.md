@@ -8,6 +8,39 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: Public pages arrive with their text; `/cm` shows Google no event (P1764, P1765)
+
+**Context:** The server sent one empty frame for every address. `/cm` was also to carry a text list of public events, picked from a calendar that mixes public listings with other sources.
+**Decision:** The build writes a filled copy of nine pages. `/cm` carries only its title and description: the founder chose "list off" on 2026-12-04, after ten review rounds. Event pages and `/events/list` stay out of the sitemap until the founder decides about names. The site title is "Clarity Pledge: Verify understanding before you agree or disagree".
+**Alternatives rejected:** Keeping the list behind a word filter: each review found another spelling it missed ("Face-book" with a long dash). Delaying everything until the filter was complete. Removing people's names: it left the other gaps.
+**Consequences:** A list can return only from a source that holds public events alone. The visitor calendar is unchanged. UNTESTED on the real server: addresses and headers (INBOX-459).
+**Falsifier:** After release, search tools still report the nine pages as empty, or an event appears in the filled `/cm`.
+**References:** [P1764](../features/done/2026-06-10/p1764_search_engine_settings.md) · [P1765](../features/p1765_server_fills_public_pages.md)
+
+---
+
+## 2026-12-04 [technical]: The head belongs to `SEO`; index.html no longer holds a canonical (P1764, P1765)
+
+**Context:** A canonical in `index.html` told search engines that every page was the homepage until the app ran.
+**Decision:** `SEO` owns title, description, canonical, preview tags and site data, and gives the same values to the build (`seo-values.ts`). Tags the build adds carry `data-filled` and are dropped when the app takes over. The filled text stays hidden until the app draws, and a `<noscript>` style shows it when JavaScript is off. Filled files are written after the offline app's file list. Nothing is hydrated.
+**Alternatives rejected:** A framework, a server function for each page, or pages for search bots only.
+**Consequences:** A new public page needs an entry in `pages.ts` and `entry.tsx`, plus a rewrite; a page that cannot be rendered fails the build.
+**Falsifier:** A page shows two canonicals, or raw text is seen before the app draws.
+**References:** [P1764](../features/done/2026-06-10/p1764_search_engine_settings.md) · [P1765](../features/p1765_server_fills_public_pages.md)
+
+---
+
+## 2026-12-04 [process]: When each review finds one more hole in a word filter, question the feature (P1765)
+
+**Context:** The `/cm` filter passed ten review rounds. Rounds kept finding new ways past it, and a Codex check after the last round found another.
+**Decision:** (Status: proposed) When two rounds running find the same kind of gap in a block list, ask the founder whether to cut the part. Do not wait for the tenth round. Two lessons from the same build: a changed plan is never stamped with old reviews (done twice here, disclosed and undone), and a preview server is checked in a browser, because a 200 answer did not show its "Offline" bar.
+**Alternatives rejected:** More filter rounds.
+**Consequences:** Nothing enforces this yet.
+**Falsifier:** A filter with the same pattern settles after a third round.
+**References:** [P1765](../features/p1765_server_fills_public_pages.md)
+
+---
+
 ## 2026-12-04 [technical]: `/ship` joins version-only manifest clashes and warns about the rest (P1769)
 
 **Context:** Shipping P1725 stopped repeatedly on `supabase/deploy-manifest.json`, because main and the branch had both added versions to one list. Each stop reran the ship gates.
@@ -25913,6 +25946,8 @@ They are blind **by design**, not by misconfiguration: `audit-privacy.sh` matche
 **References:** [how-platform-works.tsx](../src/app/components/landing/how-platform-works.tsx), `features/p987_cp_front_door_realignment.md`
 
 ## 2026-07-15 [technical]: the React 19 / helmet workaround covered `<meta>` but missed `<link>` — every page canonicalised to the site root for ~3 months
+
+**Reversed in part 2026-12-04, see "The head belongs to `SEO`; index.html no longer holds a canonical (P1764, P1765)". Still in force: the canonical is set imperatively, one per page.**
 
 **Context:** The 2026-04-12 entry below ("React 19 strips `<meta>` from react-helmet-async") rewrote `seo.tsx` to set `<meta>` imperatively via `useEffect`, and recorded that "Helmet is kept only for `<title>` and `<script type=ld+json>`". That enumeration was wrong by omission: `<link rel="canonical">` was also inside `<Helmet>`. That same fix also "removed duplicate static OG tags from `index.html`" — but left the static `<link rel="canonical" href="https://claritypledge.com/">` there. The two halves combined into a silent site-wide bug: **every route carried TWO competing canonicals** — the static root tag plus the route's own — and crawlers discard both, so `/coach`, `/manifesto`, `/pledgers`, `/about` could not rank independently. Found while shipping `/founder` (P987).
 

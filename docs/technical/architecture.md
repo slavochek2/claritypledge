@@ -382,7 +382,7 @@ Per-page meta tags, Open Graph, Twitter cards, canonical URLs, and JSON-LD are h
 />
 ```
 
-**Do not reinstall** `react-helmet-async` — it's already a dependency. `index.html` holds the site-wide fallback meta; `<SEO>` overrides it per-page.
+**Do not reinstall** `react-helmet-async` — it's already a dependency. `index.html` holds the site-wide fallback meta; `<SEO>` overrides it per-page. It holds no canonical (P1764). Nine public pages are also written to `dist/filled/` at build time with the same values (P1765): add a page in `scripts/prerender/pages.ts`, `entry.tsx` and a `vercel.json` rewrite.
 
 **React 19 caveat:** React 19 hoists `<meta>` children out of the Helmet tree before `mapChildrenToProps` runs — `og:*` and `twitter:*` tags set as JSX inside `<Helmet>` are silently dropped. The `<SEO>` component works around this by writing `<meta property>` and `<meta name>` tags via `useEffect` + direct DOM `setAttribute`. **Do not add `<meta>` children to `<Helmet>` directly** — use `<SEO>` or a `useEffect` call. `<title>` via Helmet still works correctly.
 
