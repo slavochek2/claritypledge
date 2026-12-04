@@ -4,6 +4,7 @@
  * the reporter may see the item, counts the attempt against the daily cap, and copies the text; the
  * browser sends only the kind, the id, a reason and an optional note.
  */
+import { clearListReturnCache } from '@/lib/list-return-cache';
 import { supabase } from '@/lib/supabase';
 import { pathSegment, profilePath } from '@/lib/profile-path';
 
@@ -72,6 +73,8 @@ export interface AdminReport {
   reference: string;
   kind: string;
   itemId: string | null;
+  /** False when nobody owns the item, so there is nobody to restrict. */
+  hasPerson: boolean;
   reason: string;
   note: string | null;
   copy: string | null;
@@ -92,6 +95,7 @@ export async function getAdminReports(): Promise<AdminReport[] | null> {
     reference: r.reference as string,
     kind: r.kind as string,
     itemId: (r.item_id as string | null) ?? null,
+    hasPerson: r.reported_id != null,
     reason: r.reason as string,
     note: (r.note as string | null) ?? null,
     copy: (r.copy as string | null) ?? null,
@@ -104,7 +108,40 @@ export async function getAdminReports(): Promise<AdminReport[] | null> {
 /** Sets a decision (or reopens with 'open'). Returns true when saved. */
 export async function decideReport(id: string, status: ReportDecision): Promise<boolean> {
   const { error } = await supabase.rpc('admin_decide_report', { p_id: id, p_status: status });
+  clearListReturnCache(); // also on an error: the write may have landed, and Back must not show the old words
   if (error) console.warn('admin_decide_report failed', error.code);
+  return !error;
+}
+
+/** Something removed or restricted now. Outlives its report, so it can still be undone. */
+export interface InForce {
+  kind: string;
+  id: string;
+  since: string;
+}
+
+/** Everything in force, or null on ANY error. */
+export async function getInForce(): Promise<InForce[] | null> {
+  const [removed, restricted] = await Promise.all([
+    supabase.rpc('admin_list_removed'),
+    supabase.rpc('admin_list_restricted'),
+  ]);
+  if (removed.error || restricted.error || !Array.isArray(removed.data) || !Array.isArray(restricted.data)) return null;
+  return [
+    ...(removed.data as { kind: string; item_id: string; removed_at: string }[])
+      .map((r) => ({ kind: r.kind, id: r.item_id, since: r.removed_at })),
+    ...(restricted.data as { profile_id: string; restricted_at: string }[])
+      .map((r) => ({ kind: 'restricted', id: r.profile_id, since: r.restricted_at })),
+  ].sort((a, b) => b.since.localeCompare(a.since));
+}
+
+/** Undoes one. The server refuses while a decided report still asks for it. Returns true when saved. */
+export async function undoInForce(item: InForce): Promise<boolean> {
+  const { error } = item.kind === 'restricted'
+    ? await supabase.rpc('admin_unrestrict_person', { p_profile_id: item.id })
+    : await supabase.rpc('admin_restore_item', { p_kind: item.kind, p_item_id: item.id });
+  clearListReturnCache();
+  if (error) console.warn('undo failed', error.code);
   return !error;
 }
 

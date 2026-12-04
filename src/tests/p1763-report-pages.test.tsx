@@ -13,7 +13,9 @@ const authState = { user: { id: 'user-id-1234' } as { id: string } | null, isLoa
 vi.mock('@/auth', () => ({ useAuth: () => authState }));
 
 const rpc = vi.fn();
-vi.mock('@/lib/supabase', () => ({ supabase: { rpc: (name: string, args?: unknown) => rpc(name, args) } }));
+vi.mock('@/lib/supabase', () => ({ supabase: { rpc: (name: string, args?: unknown) =>
+  // The list of what is in force has its own tests (p1763-in-force.test.tsx).
+  name === 'admin_list_removed' || name === 'admin_list_restricted' ? Promise.resolve({ data: [], error: null }) : rpc(name, args) } }));
 vi.mock('@/app/pages/not-found-page', () => ({ NotFoundPage: () => <div>NOT FOUND</div> }));
 const stopSessionRecording = vi.fn();
 vi.mock('@/lib/mixpanel', () => ({ analytics: { stopSessionRecording: () => stopSessionRecording() } }));
@@ -190,7 +192,7 @@ describe('P1763 /admin/reports', () => {
     expect(within(rows[0]!).getByText('copied words')).toBeInTheDocument();
     expect(within(rows[0]!).getByText(/cut/)).toBeInTheDocument();
     expect(within(rows[0]!).getByText('2 of 7 days left')).toBeInTheDocument();
-    expect(screen.getByText(/done by hand/)).toBeInTheDocument();
+    expect(screen.getByText(/take effect when you press them/)).toBeInTheDocument();
   });
 
   it('renders note and copy as plain text, never markup', async () => {
@@ -255,7 +257,81 @@ describe('P1763 /admin/reports', () => {
     render(<AdminReportsPage />);
     await screen.findAllByTestId('admin-report-row');
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing changed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm');
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+  });
+
+  it('a decision that was saved but not answered is shown as saved', async () => {
+    let status = 'open';
+    rpc.mockImplementation((name: string) => {
+      if (name === 'admin_decide_report') { status = 'removed'; return Promise.resolve({ data: null, error: { code: '' } }); }
+      return Promise.resolve({ data: [rrow({ id: 'r1', status })], error: null });
+    });
+    render(<AdminReportsPage />);
+    await screen.findAllByTestId('admin-report-row');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('button', { name: 'Undo (reopen)' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a late re-read after sign-out shows nothing', async () => {
+    let release: (v: unknown) => void = () => {};
+    let lists = 0;
+    rpc.mockImplementation((name: string) => {
+      if (name === 'admin_decide_report') return Promise.resolve({ data: null, error: { code: '' } });
+      lists += 1;
+      return lists === 1 ? Promise.resolve({ data: [rrow({ id: 'r1', copy: 'private words' })], error: null }) : new Promise((r) => { release = r; });
+    });
+    const { rerender } = render(<AdminReportsPage />);
+    await screen.findAllByTestId('admin-report-row');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(lists).toBe(2));
+    authState.user = null as never;
+    rerender(<AdminReportsPage />);
+    await screen.findByText('NOT FOUND');
+    release({ data: [rrow({ id: 'r1', copy: 'private words' })], error: null });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('private words')).toBeNull();
+    expect(screen.getByText('NOT FOUND')).toBeInTheDocument();
+  });
+
+  it('a hidden tab does not re-read until it is back', async () => {
+    let lists = 0;
+    rpc.mockImplementation((name: string) => {
+      if (name === 'admin_decide_report') return Promise.resolve({ data: null, error: { code: '' } });
+      lists += 1;
+      return Promise.resolve({ data: [rrow({ id: 'r1' })], error: null });
+    });
+    render(<AdminReportsPage />);
+    await screen.findAllByTestId('admin-report-row');
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lists).toBe(1);
+    vis.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(lists).toBe(2);
+    vis.mockRestore();
+  });
+
+  it('opened in a hidden tab it reads nothing until shown', async () => {
+    rpc.mockResolvedValue({ data: [rrow({ id: 'r1' })], error: null });
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    render(<AdminReportsPage />);
+    expect(rpc).not.toHaveBeenCalled();
+    vis.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findAllByTestId('admin-report-row');
+    expect(rpc).toHaveBeenCalledTimes(1);
+    vis.mockRestore();
+  });
+
+  it('offers no Restrict when nobody owns the item', async () => {
+    rpc.mockResolvedValue({ data: [rrow({ reported_id: null })], error: null });
+    render(<AdminReportsPage />);
+    await screen.findAllByTestId('admin-report-row');
+    expect(screen.queryByRole('button', { name: 'Restrict' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
   });
 

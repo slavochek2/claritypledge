@@ -108,7 +108,7 @@ export const REPORT_REASON_UNKNOWN = 'Other';
 export const ADMIN_REPORTS_TITLE = 'Reports';
 /** DRAFT: founder to approve. */
 export const ADMIN_REPORTS_HAND_NOTE =
-  'Remove and restrict are done by hand first. Mark the decision here only after that step is done.';
+  'Remove and Restrict take effect when you press them. Undo reverses them, unless another report still asks for the same.';
 /** DRAFT: founder to approve. */
 export const ADMIN_REPORTS_EMPTY = 'No reports.';
 /** DRAFT: founder to approve. */
@@ -120,7 +120,7 @@ export const ADMIN_REPORTS_CUT = '(cut: the copy was longer than the limit)';
 /** DRAFT: founder to approve. */
 export const ADMIN_REPORTS_OPEN_ITEM = 'Open the item';
 /** DRAFT: founder to approve. */
-export const ADMIN_REPORTS_DECIDE_ERROR = 'Could not save that decision. Nothing changed. Try again.';
+export const ADMIN_REPORTS_DECIDE_ERROR = 'Could not confirm that decision. Check the report before trying again.';
 /** DRAFT: founder to approve. */
 export const ADMIN_REPORTS_UNDO = 'Undo (reopen)';
 /** DRAFT: founder to approve. Button labels for the three outcomes. */
@@ -137,6 +137,18 @@ export const ADMIN_KIND_LABEL: Record<string, string> = {
   chat_message: 'Chat message',
   letter: 'Letter',
 };
+/** DRAFT: founder to approve. Shown above what is removed or restricted now. */
+export const ADMIN_IN_FORCE_TITLE = 'Removed or restricted now';
+/** DRAFT: founder to approve. */
+export const ADMIN_IN_FORCE_RESTRICTED = 'Restricted person';
+/** DRAFT: founder to approve. */
+export const ADMIN_IN_FORCE_UNDO = 'Undo';
+/** DRAFT: founder to approve. */
+export const ADMIN_IN_FORCE_ERROR = 'Could not confirm the undo. If its report is listed above, undo it there.';
+/** DRAFT: founder to approve. */
+export const ADMIN_IN_FORCE_LOAD_ERROR = 'Could not load this list.';
+/** DRAFT: founder to approve. */
+export const ADMIN_IN_FORCE_RETRY = 'Try again';
 /** DRAFT: founder to approve. "N of 7 days left". */
 export function adminDaysLeft(left: number): string {
   return `${left} of 7 days left`;

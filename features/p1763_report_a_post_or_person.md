@@ -60,8 +60,8 @@ migration). Decision density: a few, listed below.
 4. **The review:** a founder-only list, gated in the database like the existing admin pages, with three
    outcomes: no action, restrict, or remove, defined per kind of item and reversible. The founder gets one
    email a day while reports are open, with no content in it. Every report is decided within 7 days (founder, 2026-12-03).
-   Remove and restrict are done by hand at first (founder, 2026-12-03): the founder runs one tested, reversible
-   step per kind of item, and only then marks the decision. Undo updates the decision too. One state per item records what is in force; undoing one decision leaves it while another still applies.
+   Remove and restrict are done by hand at first (founder, 2026-12-03): the founder presses one tested, reversible
+   step per report, which acts and records the decision together (agent, 2026-12-04; founder told). Undo updates the decision too. One state per item records what is in force; undoing one decision leaves it while another still applies.
    The daily email holds only counts, and how many days are left on the oldest.
 5. **The answer:** the reporter sees the decision in the app (founder, 2026-12-03), in a "Your reports" list in
    Settings with a dot when a decision is new, showing only a reference number (also in the confirmation), reason, date and status, through a function that returns nothing else.
@@ -97,7 +97,9 @@ The founder reads reports on the admin page.
 Remove and restrict (founder, 2026-12-03, "ok" to the recommended options; exact wording still to approve):
 - Remove replaces the text with "Removed by Clarity Pledge" for everyone, the author included. The original goes to
   a private store only the founder reads; undo puts it back, and it is deleted when the author deletes their account.
-  Copies (versions, forwards, quotes, sent letters), pictures and recordings get the same. A profile's name, bio,
+  Pictures and recordings get the same, and so do copies (versions, forwards, quotes, sent letters) that can still
+  be linked to it. A missed copy is a known limit: whoever sees it can report it (founder, 2026-12-04, replaces
+  "all copies"). A profile's name, bio,
   picture and links are replaced the same way.
 - Restrict: the person can still sign in, read, export and delete their account; they cannot post, send messages or
   letters, or edit their profile. Undo gives it back.
@@ -126,6 +128,9 @@ menu now; the Terms email covers them. Recheck against Google's rule before rele
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
 | Requests | 1 write per report and 1 status read per visit to it: `20 x 2 = 40` a day (proposed cap); founder list: `1` read per open | Opening a menu sends nothing: `0` | `7 surfaces x 2 cases = 14` writes |
+| Admin page | `0` for users; each open `1 + 2 = 3` reads, each decision `1 write + 2 = 3` requests, each undo `1 write + 2 = 3` | only when the admin presses; a failed press adds `3` reads | `3 + 3 + 3 = 9` (stubbed) |
+| Remove, restrict | `1` table lookup per guarded write; one log line per refused write, two per refused letter mail (database + mail function), no cap | `refused writes x 1 + refused mails x 2` log lines | `242` checks in one rolled-back run |
+| One Remove or Undo of a message | `0` | only when the founder presses: `1` forward lookup per copy (indexed) `+ 1` read of the messages holding a quoted thread (indexed, `66` of `6,560` on TEST) `+ 1` update per copy found; measured on TEST 2026-12-04: `17 ms + 10 ms = 27 ms` (`26 + 18 = 44 ms` before the indexes) | `1` removal in a rolled-back run |
 | Daily job | `0` | 1 run a day, in the database: `1 / 24` | `1` direct call |
 | Egress (bytes) | one small reply per report, at 1 KB: `20 x 1 KB = 20 KB` a day | `0` otherwise | `14 x 1 KB = 14 KB` |
 | Log lines | `0` | no cap on refusals; each is counted, not logged one by one | `3` refused cases |

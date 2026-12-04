@@ -1,0 +1,147 @@
+/**
+ * @file p1763-report-decisions.spec.ts
+ * @description P1763 decisions on the real TEST database: what other people see after Remove, what a restricted
+ * person can still do, and that Undo gives both back. TEST allows one admin, so it is parked and always restored.
+ */
+import { test, expect } from '@playwright/test';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { signIn } from '../helpers/test-chat';
+import { createTestStory } from '../helpers/test-story';
+import { createTestPoint, deleteTestPoint } from '../helpers/test-point';
+import { createTestDoc, createTestLetter, createTestStorySnapshot, deleteTestLetter, getTestStoryVersionId, sealTestLetter } from '../helpers/test-letter';
+import { supabaseAdmin } from '../helpers/supabase-admin';
+
+const GONE = 'Removed by Clarity Pledge';
+
+test.describe('P1763 decisions', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.setTimeout(120_000);
+  let admin: TestUser;
+  let author: TestUser;
+  let reporter: TestUser;
+  let a: SupabaseClient;
+  let w: SupabaseClient;
+  let r: SupabaseClient;
+  let parked: string | null = null;
+
+  test.beforeAll(async () => {
+    admin = await createTestUser({ withProfile: true });
+    author = await createTestUser({ withProfile: true });
+    reporter = await createTestUser({ withProfile: true });
+    [a, w, r] = (await Promise.all([admin, author, reporter].map((u) => signIn(u)))).map((s) => s.client);
+    const now = await supabaseAdmin.from('profiles').select('id').eq('is_admin', true).maybeSingle();
+    expect(now.error).toBeNull();
+    parked = (now.data?.id as string | undefined) ?? null;
+    if (parked) await supabaseAdmin.from('profiles').update({ is_admin: false }).eq('id', parked);
+    expect((await supabaseAdmin.from('profiles').update({ is_admin: true }).eq('id', admin.user.id)).error).toBeNull();
+  });
+  test.afterAll(async () => {
+    if (admin) await supabaseAdmin.from('profiles').update({ is_admin: false }).eq('id', admin.user.id);
+    if (parked) {
+      const back = await supabaseAdmin.from('profiles').update({ is_admin: true }).eq('id', parked).select('id');
+      if (back.error || back.data?.length !== 1) throw new Error(`P1763 did NOT restore the TEST admin: ${back.error?.message}`);
+    }
+    if (reporter) await supabaseAdmin.from('reports').delete().eq('reporter_id', reporter.user.id);
+    for (const u of [reporter, author, admin]) if (u) await deleteTestUser(u.user.id);
+  });
+
+  const report = async (kind: string, id: string) => {
+    const sent = await r.rpc('submit_report', { p_kind: kind, p_item_id: id, p_reason: 'spam', p_note: null });
+    expect(sent.data).toMatchObject({ ok: true });
+    return (await supabaseAdmin.from('reports').select('id').eq('reference', (sent.data as { reference: string }).reference).single()).data!.id as string;
+  };
+  const decide = (id: string, status: string) => a.rpc('admin_decide_report', { p_id: id, p_status: status });
+  const inForce = async (id: string) =>
+    ((await a.rpc('admin_list_removed')).data as { item_id: string }[]).some((x) => x.item_id === id);
+
+  /** Remove through the report, check what another person reads, undo, and check it came back. */
+  const roundTrip = async (kind: string, id: string, read: () => Promise<unknown>, gone: unknown) => {
+    const before = await read();
+    const rep = await report(kind, id);
+    expect((await decide(rep, 'removed')).error).toBeNull();
+    expect(await read()).toEqual(gone);
+    expect(await inForce(id)).toBe(true);
+    expect((await r.rpc('my_reports')).data).toContainEqual(expect.objectContaining({ status: 'removed' }));
+    // An old tab cannot turn one decision into another.
+    expect((await decide(rep, 'no_action')).error).not.toBeNull();
+    expect((await decide(rep, 'open')).error).toBeNull();
+    expect(await read()).toEqual(before);
+    expect(await inForce(id)).toBe(false);
+    expect((await supabaseAdmin.from('reports').select('status').eq('id', rep).single()).data!.status).toBe('open');
+  };
+  const one = async (c: SupabaseClient, table: string, cols: string, id: string) =>
+    (await c.from(table).select(cols).eq('id', id).maybeSingle()).data as unknown;
+
+  test('a story: others and its author see the notice, undo brings it back', async () => {
+    const s = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 words' });
+    await roundTrip('story', s.id, () => one(r, 'stories', 'content', s.id), { content: GONE });
+    const rep = await supabaseAdmin.from('reports').select('id').eq('item_id', s.id).single();
+    expect((await decide(rep.data!.id, 'removed')).error).toBeNull();
+    expect(await one(w, 'stories', 'content', s.id)).toEqual({ content: GONE });
+    expect((await w.from('report_removals').select('*')).error?.code).toBe('42501'); // the original is the admin's only
+    expect((await w.from('stories').update({ content: 'again' }).eq('id', s.id)).error).not.toBeNull();
+    expect((await decide(rep.data!.id, 'open')).error).toBeNull();
+  });
+
+  test('a point', async () => {
+    const p = await createTestPoint(author.user.id);
+    try {
+      await roundTrip('point', p.id, () => one(r, 'points', 'statement', p.id), { statement: GONE });
+    } finally {
+      await deleteTestPoint(p.id);
+    }
+  });
+
+  test('a profile', async () => {
+    const id = author.user.id;
+    await roundTrip('profile', id, () => one(r, 'profiles', 'name, bio, avatar_url', id), { name: GONE, bio: null, avatar_url: null });
+  });
+
+  test('a sent letter', async () => {
+    const doc = await createTestDoc(author.user.id);
+    const letter = await createTestLetter(author.user.id, doc.id, { mode: 'one-to-many' });
+    try {
+      const s = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 in a letter' });
+      await createTestStorySnapshot(letter.id, s.id, await getTestStoryVersionId(s.id), {});
+      await sealTestLetter(letter.id);
+      const read = async () => (await supabaseAdmin.from('clarity_docs').select('title').eq('id', doc.id).single()).data;
+      await roundTrip('letter', letter.id, read, { title: GONE });
+    } finally {
+      await deleteTestLetter(letter.id);
+      await supabaseAdmin.from('clarity_docs').delete().eq('id', doc.id);
+    }
+  });
+
+  test('a restricted person reads but does not publish; undo gives it back', async () => {
+    const s = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 before' });
+    const rep = await report('profile', author.user.id);
+    const edit = (words: string) => w.from('stories').update({ content: words }).eq('id', s.id).select('content');
+    expect((await decide(rep, 'restricted')).error).toBeNull();
+    expect((await w.rpc('am_i_restricted')).data).toBe(true);
+    expect((await r.rpc('am_i_restricted')).data).toBe(false);
+    expect((await edit('P1763 refused')).error?.hint).toBe('p1763_restricted');
+    expect((await w.from('profiles').update({ bio: 'no' }).eq('id', author.user.id)).error?.hint).toBe('p1763_restricted');
+    expect(await one(w, 'stories', 'content', s.id)).toEqual({ content: 'P1763 before' });
+    expect((await w.from('account_restrictions').select('*')).error?.code).toBe('42501');
+    expect((await decide(rep, 'open')).error).toBeNull();
+    expect((await w.rpc('am_i_restricted')).data).toBe(false);
+    expect((await edit('P1763 after')).data).toEqual([{ content: 'P1763 after' }]);
+  });
+
+  test('if the step fails, the report stays open and can be decided again', async () => {
+    const rep = await report('profile', author.user.id);
+    await supabaseAdmin.from('reports').update({ reported_id: admin.user.id }).eq('id', rep);
+    expect((await decide(rep, 'restricted')).error).not.toBeNull(); // an admin cannot be restricted
+    expect((await supabaseAdmin.from('reports').select('status').eq('id', rep).single()).data!.status).toBe('open');
+    expect((await decide(rep, 'no_action')).error).toBeNull();
+  });
+
+  test('nobody else can undo or list', async () => {
+    for (const c of [w, r]) {
+      for (const fn of ['admin_list_removed', 'admin_list_restricted']) expect((await c.rpc(fn)).error, fn).not.toBeNull();
+      expect((await c.rpc('admin_restore_item', { p_kind: 'profile', p_item_id: author.user.id })).error).not.toBeNull();
+      expect((await c.rpc('admin_unrestrict_person', { p_profile_id: author.user.id })).error).not.toBeNull();
+    }
+  });
+});
