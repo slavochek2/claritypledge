@@ -253,6 +253,10 @@ t('P1791: every producer-freshness tolerance exceeds the measured GitHub deliver
   const tooTight = entries.filter((w) => w.max_age_hours <= MEASURED_WORST_GAP_HOURS);
   assert.deepEqual(tooTight.map((w) => `${w.file}=${w.max_age_hours}h`), [],
     'tolerance at or under the measured GitHub schedule gap fires on a healthy producer');
+  // Upper bound: a tolerance this loose would hide a producer that stopped for days.
+  const tooLoose = entries.filter((w) => w.max_age_hours > 48);
+  assert.deepEqual(tooLoose.map((w) => `${w.file}=${w.max_age_hours}h`), [],
+    'a tolerance over 48h hides a stopped producer for two days');
 });
 
 t('P1791: a 31h-old run of a daily producer is NOT stalled under the shipped registry', () => {

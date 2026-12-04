@@ -43,6 +43,8 @@ Small: registry values, one test, one workflow comment.
 2. `scripts/test-alert-escalator.mjs` pins it: every registry entry (read from the registry, not listed) must exceed 32.5h; a 31h-old run of every producer is not stalled; a 40h-old one still alerts.
 3. `selfhosted-health.yml` keeps its hourly cron (more requested slots measurably yield more deliveries: 90 vs 29 runs/30d), with a comment saying it is not hourly in practice.
 
+**[FOUNDER DECISION: production monitors too.]** Review round 1 (2026-12-04): the five production checks (auth-canary, prod-health-smoke, edge-smoke, csp-smoke, cron-health) are also delivered about once a day by GitHub, so their 8h tolerance only ever fired on healthy runs; 36h removes that false alarm but does not make production checks run more often. Whether production needs a reliable trigger is the founder's call, same options as below.
+
 **[FOUNDER DECISION: is daily-ish monitoring of the TEST server enough?]** If not, hourly needs a trigger outside GitHub cron. Options, none built here:
 - A. Cloud Scheduler job (pattern already used: `tx-job-janitor`, `transcribe-room-sweep`) calling GitHub `workflow_dispatch`. Needs a new GitHub token stored in GCP: a new credential and failure mode.
 - B. A timer on another always-on host calling the same dispatch. Same token cost, plus a host to watch.
