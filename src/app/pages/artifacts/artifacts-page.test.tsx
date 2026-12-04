@@ -889,7 +889,43 @@ describe('Artifacts page: split by kind', () => {
       await u.click(screen.getByRole('tab', { name: /Canvases/ }));
       expect(screen.queryByRole('searchbox')).toBeNull();
       expect(screen.getByRole('tab', { name: /Canvases/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: /Canvases/ })).toHaveFocus();
       expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
+    });
+
+    it('choosing the open tab while searching also closes search; focus stays on the tab (P1784)', async () => {
+      const u = user();
+      renderPage('/artifacts?tab=letters');
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'trust');
+      const letters = screen.getByRole('tab', { name: /Letters/ });
+      await u.click(letters);
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      expect(letters).toHaveAttribute('aria-selected', 'true');
+      expect(letters).toHaveFocus();
+      expect(titles()).toEqual(['Draft about trust']);
+    });
+
+    it('the pressed search icon closes search and keeps focus (P1784)', async () => {
+      const u = user();
+      renderPage('/artifacts?tab=letters');
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'trust');
+      const icon = screen.getByRole('button', { name: 'Search artifacts' });
+      await u.click(icon);
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      expect(icon).toHaveAttribute('aria-pressed', 'false');
+      expect(icon).toHaveFocus();
+    });
+
+    it('while results show, every tab still names a panel that exists (P1784)', async () => {
+      const u = user();
+      renderPage('/artifacts?tab=letters');
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'trust');
+      const selected = screen.getByRole('tab', { selected: true });
+      expect(document.getElementById(selected.getAttribute('aria-controls')!)).not.toBeNull();
+      expect(screen.getByRole('list', { name: 'Search results' })).toBeInTheDocument();
     });
 
     it.each(['click', 'Escape'])('closing by %s brings back the same tab and list, clears the text and returns focus', async how => {

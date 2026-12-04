@@ -111,9 +111,11 @@ for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as 
     const field = await page.getByRole('searchbox').boundingBox();
     const headerBox = await page.locator('[data-page-header]').boundingBox();
     expect(field!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
-    // New canvas shows once the canvas draft state that search loads has answered (seen in every search screenshot)
-    await expect(page.locator('[data-page-header]').getByRole('button', { name: 'New canvas', exact: true })).toBeVisible({ timeout: 20_000 });
-    await rowFits(page, ['Search artifacts', 'New canvas']);
+    // Whether New canvas shows depends on the project's canvas drafting flag, which this test does not set, so the row is
+    // checked for fit and overlap without naming its buttons.
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('[data-page-header]').getByRole('tablist')).toBeVisible();
+    expect(await noOverlap(page)).toEqual({ tabsFit: true, tabsEndBeforeControls: true, lastInside: true });
     await page.screenshot({ path: info.outputPath(`search-${label}.png`) });
   });
 }

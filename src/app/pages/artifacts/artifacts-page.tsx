@@ -118,19 +118,18 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
     [setParams],
   );
 
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+  };
+
   // Radix fires onValueChange twice per click (focus + click); writing the same tab is a no-op below.
   const handleTab = (value: string) => {
     const next: ArtifactTab = value === 'canvases' ? 'canvases' : 'letters';
     if (next === tab) return;
     // A tab chosen while searching means "show me this tab" (P1784): search closes.
-    setSearchOpen(false);
-    setQuery('');
+    closeSearch();
     update({ tab: next });
-  };
-
-  const closeSearch = () => {
-    setSearchOpen(false);
-    setQuery('');
   };
 
   const handleCreateLetter = async (visibility: ContentVisibility) => {
@@ -246,7 +245,14 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
               {ARTIFACT_TABS.map(t => {
                 const dot = tabHasDot(t, model);
                 return (
-                  <TabsTrigger key={t} value={t} aria-label={dot ? `${TAB_LABEL[t]}, new` : TAB_LABEL[t]} className={`${TAB_TRIGGER} gap-2`}>
+                  <TabsTrigger
+                    key={t}
+                    value={t}
+                    aria-label={dot ? `${TAB_LABEL[t]}, new` : TAB_LABEL[t]}
+                    className={`${TAB_TRIGGER} gap-2`}
+                    // The open tab fires no value change, yet choosing it while searching still means "show me this tab".
+                    onClick={() => { if (searchOpen) closeSearch(); }}
+                  >
                     {TAB_LABEL[t]}
                     {dot && <Dot testId={`tab-dot-${t}`} />}
                   </TabsTrigger>
@@ -255,34 +261,37 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
             </TabsList>
           </ArtifactsHeader>
 
-          {searchOpen && query.trim() ? (
-            <ArtifactSearchResults
-              lists={lists}
-              query={query}
-              userSlug={userSlug}
-              onOpen={handleOpen}
-              onRefresh={data.refresh}
-              onClear={() => { setQuery(''); setFocusKey(k => k + 1); }}
-            />
-          ) : (
-            ARTIFACT_TABS.map(t => (
-              <TabsContent key={t} value={t} className="mt-0">
-                <ListFilter
-                  tab={t}
-                  value={list}
-                  model={model}
-                  onChange={next => update({ tab: t, list: next })}
-                />
-                <ListBody
-                  list={list}
-                  data={lists[list]}
+          {/* Results sit inside the open tab's panel, so every visible tab keeps the panel it names. */}
+          {ARTIFACT_TABS.map(t => (
+            <TabsContent key={t} value={t} className="mt-0">
+              {searchOpen && query.trim() ? (
+                <ArtifactSearchResults
+                  lists={lists}
+                  query={query}
                   userSlug={userSlug}
                   onOpen={handleOpen}
                   onRefresh={data.refresh}
+                  onClear={() => { setQuery(''); setFocusKey(k => k + 1); }}
                 />
-              </TabsContent>
-            ))
-          )}
+              ) : (
+                <>
+                  <ListFilter
+                    tab={t}
+                    value={list}
+                    model={model}
+                    onChange={next => update({ tab: t, list: next })}
+                  />
+                  <ListBody
+                    list={list}
+                    data={lists[list]}
+                    userSlug={userSlug}
+                    onOpen={handleOpen}
+                    onRefresh={data.refresh}
+                  />
+                </>
+              )}
+            </TabsContent>
+          ))}
         </Tabs>
         </div>
       </PageFrame>
