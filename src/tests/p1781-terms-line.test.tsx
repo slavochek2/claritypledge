@@ -15,6 +15,6 @@ describe('P1781: the terms line', () => {
   });
   it.each(files)('%s shows it before each Google button', (file) => {
     const s = readFileSync(file, 'utf8');
-    for (const part of s.split(/<GoogleAuthButton\b/).slice(0, -1)) expect(part).toMatch(/<SignupTermsLine \/>/);
+    for (const part of s.split(/<GoogleAuthButton\b/).slice(0, -1)) expect(part).toMatch(/<SignupTermsLine\b[^>]*\/>/);
   });
 });

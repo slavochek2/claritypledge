@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [process]: Changing a test needs proof, not permission
+
+**Context:** P1781's test checked "a terms line above every Google button" by matching `<SignupTermsLine />` literally. Adding a wording option (`verb="continuing"` for login, contact code and live join, where Google can still create an account but "By creating an account" misreads for returning users) failed it on three screens that still showed the line. The rule "explain why and ask before changing a test" sent this to the founder, who said they would always answer yes: the ask carried no information they could judge.
+**Decision:** An assertion may be changed without asking only with proof: why the old one is wrong, a break of the real code showing the edited test still fails, and that proof in the handoff. No proof means fix the code. Still ask when the intended product behaviour changes. This generalises the replacement rule from the 2026-09-03 A/B entry ("an arm may alter an assertion only by first demonstrating…"). Applied here: the widened check passed 5/5 and failed 1 when the line was removed from login.
+**Alternatives rejected:** keeping the ask (a rubber stamp; it never caught a goalpost move); letting agents change tests freely (the 2026-09-03 run had one real goalpost move).
+**Consequences:** Fewer founder interruptions; a weakened test now has to show it still catches its bug. (Status: proposed)
+**References:** `.claude/rules/tests.md`, `src/tests/p1781-terms-line.test.tsx`, `src/app/components/legal/signup-terms-line.tsx`
+
 ## 2026-12-04 [product]: In a call the Listener's card gives the Speaker the next step, not the 0 to 10 question (P1767)
 
 **Context:** Third live test of the listening round in a video call. The Listener's card told the Speaker "Ask me, 'How well do you think you understand me, from 0 to 10?'", but in a call the screen already asks that and the Listener has already answered.

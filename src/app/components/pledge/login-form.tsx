@@ -131,7 +131,7 @@ export function LoginForm({ onSwitchToSign, redirect, action, extraParams }: Log
 
   return (
     <div className="space-y-6">
-      <SignupTermsLine />
+      <SignupTermsLine verb="continuing" />
       {/* P63/P64: Google OAuth button - primary option */}
       <GoogleAuthButton context="login" source="login" redirect={redirect} action={action} extraParams={extraParams} />
 

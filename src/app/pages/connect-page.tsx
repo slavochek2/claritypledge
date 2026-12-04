@@ -176,7 +176,7 @@ export function ConnectPage() {
       <h1 className="text-xl font-semibold">{owner.name}</h1>
       <p className="text-sm text-muted-foreground">{COPY.signUpLine(first)}</p>
       <div className="flex w-full flex-col gap-3 pt-4">
-        <SignupTermsLine />
+        <SignupTermsLine verb="continuing" />
         <GoogleAuthButton
           context="connect-code"
           source="signup"

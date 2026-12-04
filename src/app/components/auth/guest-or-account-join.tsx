@@ -67,7 +67,7 @@ export function GuestOrAccountJoin({
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <SignupTermsLine />
+        <SignupTermsLine verb="continuing" />
         <GoogleAuthButton context={googleContext} source={googleSource} redirect={redirect} />
         <div className="text-center">
           <Link

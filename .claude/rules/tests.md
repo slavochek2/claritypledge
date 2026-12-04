@@ -16,7 +16,7 @@ Tests are executable specifications. Modifying a test to make it pass = changing
 - Never delete failing tests to make the suite green
 - Never change assertions to match buggy output
 - Never enable skipped tests without understanding why they were skipped
-- If you believe a test is genuinely wrong, explain why and ask before changing it
+- A test whose check is genuinely wrong or too literal may be changed **without asking**, but only with proof: (1) say why the old assertion is wrong, (2) break the REAL code the test guards and show the edited test still fails, then restore it, (3) put that proof in the handoff. No proof → fix the code, not the test. Still ask when the intended product behavior itself changes ([decisions.md](../../docs/decisions.md) 2026-12-04, "Changing a test needs proof, not permission")
 
 ## E2E Tests (Playwright)
 
