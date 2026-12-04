@@ -91,14 +91,29 @@ function sameAsSent(sent: Sent | null, userId: string, token: string, registered
   return !!sent && sent.userId === userId && sent.token === token && sent.registered === registered && now - sent.at < REREGISTER_AFTER_MS;
 }
 
+/** In the wait after a failure. A failure time in the future (the clock was moved back) does not count. */
+function inFailureWait(m: Memory, now: number): boolean {
+  return m.failedAt <= now && now - m.failedAt < m.waitMs;
+}
+
+function recordFailure(now: number): 'failed' {
+  const m = readMemory();
+  const failures = m.failures + 1;
+  const base = Math.min(RETRY_AFTER_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+  writeMemory({ ...m, failedAt: now, failures, waitMs: Math.min(base + Math.floor(Math.random() * base / 5), RETRY_MAX_MS) });
+  return 'failed';
+}
+
 async function attempt(userId: string, now: number): Promise<RegisterResult> {
   const app = getStoreAppInfo();
   if (!app || app.shell !== 'capacitor' || pageHidden()) return 'skipped';
   // After a failure, wait before anything else, the token lookup included (it can reach Firebase).
-  if (now - readMemory().failedAt < readMemory().waitMs) return 'skipped';
+  if (inFailureWait(readMemory(), now)) return 'skipped';
   const info = await askAppForToken();
   // The person may have signed out, switched account or left the app while the app answered.
-  if (!info || currentUser !== userId || pageHidden()) return 'skipped';
+  if (currentUser !== userId || pageHidden()) return 'skipped';
+  // No token (Firebase unreachable, or the app refused): waits like a failed server call.
+  if (!info) return recordFailure(now);
   const wantRegistered = info.notificationsEnabled === true;
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
@@ -108,13 +123,7 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
     ? await supabase.rpc('register_push_token', { p_token: info.token, p_shell: 'capacitor', p_app_version: typeof info.version === 'string' ? info.version : null })
     : await supabase.rpc('unregister_push_token', { p_token: removeToken });
   if (currentUser !== userId) return error ? 'failed' : wantRegistered ? 'registered' : 'unregistered';
-  if (error) {
-    const m = readMemory();
-    const failures = m.failures + 1;
-    const base = Math.min(RETRY_AFTER_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-    writeMemory({ ...m, failedAt: now, failures, waitMs: Math.min(base + Math.floor(Math.random() * base / 5), RETRY_MAX_MS) });
-    return 'failed';
-  }
+  if (error) return recordFailure(now);
   writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
   return wantRegistered ? 'registered' : 'unregistered';
 }

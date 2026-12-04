@@ -245,6 +245,8 @@ public class MainActivity extends BridgeActivity {
             .encodedFragment(data.getEncodedFragment())
             .build();
         if (unreachable != null) unreachable.setVisibility(View.GONE);
+        // Pending until a page loads, so the link survives Android restarting the app before the load ends.
+        failedUrl = safe.toString();
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().loadUrl(safe.toString());
         }

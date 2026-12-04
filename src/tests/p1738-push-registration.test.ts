@@ -83,11 +83,21 @@ describe('registerThisPhone', () => {
     expect(await registerThisPhone('user-1')).toBe('skipped');
     app(ON);
     expect(await registerThisPhone(null)).toBe('skipped');
+    // No token (Firebase unreachable, or the app refuses) counts as a failure: the wait starts, no server call.
     app({ version: '1.0', notificationsEnabled: true, tokenError: 'no Firebase config' });
-    expect(await registerThisPhone('user-1')).toBe('skipped');
+    expect(await registerThisPhone('user-1', 0)).toBe('failed');
+    expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
+    __resetPushRegistrationForTests();
     app(new Error('origin'));
-    expect(await registerThisPhone('user-1')).toBe('skipped');
+    expect(await registerThisPhone('user-1', 0)).toBe('failed');
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('a failure time in the future (clock moved back) does not block registration', async () => {
+    app(ON);
+    rpc.mockResolvedValueOnce({ error: { message: 'down' } });
+    expect(await registerThisPhone('user-1', 10 * RETRY_MAX_MS)).toBe('failed');
+    expect(await registerThisPhone('user-1', 1000)).toBe('registered');
   });
 
   it('after failures, the wait starts at five minutes, doubles each time, and stops at six hours', async () => {
