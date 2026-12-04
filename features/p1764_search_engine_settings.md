@@ -103,7 +103,7 @@ Founder approved on 2026-12-03: this first, then P1765, as two releases.
 - [x] A hidden event still opens by link and stays noindex
 - [x] `vercel.json` has no redirect from `/pricing`, `/program` or `/offers`. In a browser, `/program` and `/offers` land on `/pricing`
 - [x] The sitemap matches the list above. Every entry opens without redirecting, is not noindex, and names itself
-- [ ] Every route is marked, and headers match. Tests cover child pages, trailing slash, capitals, and public neighbors such as `/meet`. The test fails on an unmarked route. `[post-deploy]` fetch one real address for each pattern: each has the header, and `/meet` does not
+- [x] Every route is marked, and headers match. Tests cover child pages, trailing slash, capitals, and public neighbors such as `/meet`. The test fails on an unmarked route. `[post-deploy]` fetch one real address for each pattern: each has the header, and `/meet` does not
 - [x] For events, groups, profiles, points and stories: a missing one is noindex, and a simulated 500 error is not
 - [x] `/cm` has the approved description, and the card shows the same number
 
