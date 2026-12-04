@@ -24,6 +24,7 @@ _spec.loader.exec_module(_rr)
 EVIDENCE_RE, VENDOR_RE, FLOOR_VENDORS = _rr.EVIDENCE_RE, _rr.VENDOR_RE, _rr.FLOOR_VENDORS
 
 BOX_RE = re.compile(r"^(\s*[-*]\s+)\[[xX ]\]")
+OWED_RE = re.compile(r"^\s*[-*]\s+\[[xX ]\]\s+Browser check owed:")
 
 
 class SpecError(Exception):
@@ -56,6 +57,11 @@ def _body_hash(text):
     out = []
     for ln in body.split("\n"):
         ln = ln.rstrip()
+        # P1785: /dev and /fix add and tick "Browser check owed:" boxes during the build. They
+        # record a look still to happen, not a change to what was reviewed, so they never make
+        # the spec review stale. Only the box form is skipped; the phrase in prose still counts.
+        if OWED_RE.match(ln):
+            continue
         ln = BOX_RE.sub(lambda m: m.group(1) + "[ ]", ln)
         out.append(ln)
     return hashlib.sha256("\n".join(out).encode("utf-8")).hexdigest()

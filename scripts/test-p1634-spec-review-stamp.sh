@@ -43,6 +43,18 @@ a="$(hs "$S")"; mk "$S"; sed -i.bak 's/body word alpha/body word [ ] alpha/' "$S
 check "mid-line [x] changes hash" "no" "$([[ "$a" == "$(hs "$S")" ]] && echo yes || echo no)"
 mk "$S"; printf -- '---\nstatus: draft\ndisclosure: public\n---\r\n# T\r\n- [ ] one   \r\n- [ ] two\r\nbody word alpha\r\n' > "$TMP/crlf.md"
 check "CRLF normalized" "$base" "$(hs "$TMP/crlf.md")"
+# P1785: an owed browser check is added and ticked by /dev and /fix during the build; it must not
+# make the spec review stale. Any OTHER new box line still changes the hash (control).
+mk "$S"; printf -- '- [ ] Browser check owed: /events/x in signed-in host view — no Open chat\n' >> "$S"
+check "ignores an added owed browser check" "$base" "$(hs "$S")"
+mk "$S"; printf -- '- [x] Browser check owed: /events/x in signed-in host view — no Open chat; seen 12:01, /tmp/s.png\n' >> "$S"
+check "ignores a ticked owed check with evidence" "$base" "$(hs "$S")"
+mk "$S"; printf -- '  * [X] Browser check owed: / in mobile 390px — CTA wraps cleanly\n' >> "$S"
+check "ignores an owed check in any box form" "$base" "$(hs "$S")"
+mk "$S"; printf -- '- [ ] Something else owed: /events/x\n' >> "$S"
+check "a different new box still changes hash" "no" "$([[ "$base" == "$(hs "$S")" ]] && echo yes || echo no)"
+mk "$S"; printf -- 'Browser check owed: prose mention, not a box\n' >> "$S"
+check "owed phrase outside a box still changes hash" "no" "$([[ "$base" == "$(hs "$S")" ]] && echo yes || echo no)"
 
 echo "[check]"
 mk "$S"; check "missing" "missing" "$(python3 "$H" check "$S")"; check "missing exit" 1 "$(rc python3 "$H" check "$S")"

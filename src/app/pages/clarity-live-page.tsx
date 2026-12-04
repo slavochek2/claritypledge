@@ -2911,7 +2911,7 @@ export function ClarityLivePage() {
       // This ensures we don't tell the creator we "joined" if we can't actually participate
       // Note: We check permission directly, NOT via gateMicAndGoLive which also changes view
 
-      // P490: Allow /verify browser automation to skip the native mic permission dialog
+      // P490: Allow browser automation (agent visual checks, e2e) to skip the native mic permission dialog
       // (Chrome's getUserMedia dialog is not dismissible by automation tools)
       const skipMicCheck = new URLSearchParams(window.location.search).get('skipMicCheck') === 'true';
 
@@ -3822,7 +3822,7 @@ export function ClarityLivePage() {
   // This ensures users grant microphone access BEFORE seeing the live meeting UI
   // Returns true if transitioned to live, false if blocked by permission dialog
   const gateMicAndGoLive = useCallback(async (): Promise<boolean> => {
-    // P490: Allow /verify browser automation to skip the native mic permission dialog
+    // P490: Allow browser automation (agent visual checks, e2e) to skip the native mic permission dialog
     const skipMicCheck = new URLSearchParams(window.location.search).get('skipMicCheck') === 'true';
 
     // Gate D (P160): private sessions bypass mic check entirely

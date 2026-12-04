@@ -1,8 +1,9 @@
 /**
- * Creates a permanent partner account for two-party /verify sessions.
+ * Creates a permanent partner account for two-party agent browser checks.
  *
  * This account is injected into Chrome tab 2 via javascript_tool so that
- * /verify can run two-party UAT scenarios for the agreement accept flow
+ * an agent can run two-party browser checks for the agreement accept flow
+ * (named for the /verify skill, archived 2026-12-04, P1785)
  * without Playwright.
  *
  * Before running, add to .env.test.local:

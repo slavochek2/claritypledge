@@ -1,8 +1,9 @@
 /**
- * Creates a permanent listener account for two-party /verify sessions.
+ * Creates a permanent listener account for two-party agent browser checks.
  *
  * This account is injected into Chrome tab 2 via javascript_tool so that
- * /verify can run two-party UAT scenarios without Playwright.
+ * an agent can run two-party browser checks without Playwright
+ * (named for the /verify skill, archived 2026-12-04, P1785).
  *
  * Before running, add to .env.test.local:
  *   TEST_LISTENER_EMAIL=e2e-verify-listener@gmail.com

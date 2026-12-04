@@ -654,7 +654,7 @@ export function EventRoomMeet() {
         {transcriptionFailed && (
           // P1307 Part 1: the join RPC failed or timed out. The person still lands here, with no
           // bar and nothing captured, and is told so. [FOUNDER DECISION: copy — PROPOSED, build
-          // with it and confirm at /verify]
+          // with it and confirm at the live look]
           <p role="status" className="mt-2 text-sm text-muted-foreground" data-testid="room-transcription-failed">
             Transcription couldn&rsquo;t start.
           </p>

@@ -1,8 +1,9 @@
 /**
- * Creates a permanent verify agent account for /verify visual QA sessions.
+ * Creates a permanent verify agent account for agent visual QA in a real browser.
  *
  * This account is injected into Chrome tabs via javascript_tool so that
- * /verify can access authenticated pages without the user's session.
+ * an agent's browser check can reach authenticated pages without the user's session.
+ * (Named for the /verify skill, archived 2026-12-04, P1785; the account is still used.)
  *
  * Before running, add to .env.test.local:
  *   VERIFY_AGENT_EMAIL=e2e-verify-agent@claritypledge.com

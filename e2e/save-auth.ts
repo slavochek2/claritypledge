@@ -10,7 +10,7 @@
  *   2. You log in manually (magic link or any auth flow)
  *   3. Once you press Enter in the terminal, the script saves
  *      cookies + localStorage to .private/test-auth/{host}.json
- *   4. All subsequent `npm run test:e2e` and `/verify` runs load
+ *   4. All subsequent `npm run test:e2e` runs and manual browser checks load
  *      that file automatically (see playwright.config.ts)
  *
  * Cookie / token expiry:

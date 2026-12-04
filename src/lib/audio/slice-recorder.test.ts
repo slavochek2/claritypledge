@@ -203,7 +203,7 @@ describe('P1307: the final-partial-slice mechanism (RingBuffer half of stop()\'s
     // NOTE: this test documents the boundary value only — createSliceRecorder's stop()
     // closure (the code that would actually apply this floor and skip onSlice below it) is
     // not reachable from jsdom. /dev's implementation must be verified by a browser check
-    // (an E2E "one continuous message" test or manual /verify), not by this file.
+    // (an E2E "one continuous message" test or a manual browser look), not by this file.
   });
 });
 
