@@ -74,7 +74,7 @@ def project_residue(lane):
 def lane1_fingerprint(m):
     d = m.ldir('lane1')
     fp = {f: hashlib.sha256((d / f).read_bytes()).hexdigest() for f in ('.env', 'lane.yml', 'functions.env')}
-    for svc in ('auth', 'mail', 'api-gw', 'db', 'functions'):
+    for svc in ('auth', 'mail', 'api-gw', 'kong', 'db', 'functions'):   # both gateway names (Codex review 4)
         p = sh('docker', 'inspect', '-f', '{{.Id}} {{.State.StartedAt}} {{.State.Running}}', m.cname('lane1', svc))
         fp[svc] = p.stdout.strip()
     fp['state'] = json.dumps({k: m.load('lane1').get(k) for k in ('state', 'generation', 'quarantined')})
