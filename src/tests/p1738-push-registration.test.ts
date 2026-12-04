@@ -9,7 +9,8 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc } }));
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
-import { REREGISTER_AFTER_MS, RETRY_AFTER_MS, __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
+import { REREGISTER_AFTER_MS, RETRY_AFTER_MS,
+  RETRY_MAX_MS, __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
 
 type W = { Capacitor?: unknown };
 function app(info: Record<string, unknown> | Error, delay = 0) {
@@ -89,13 +90,21 @@ describe('registerThisPhone', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('after a failed call, no new call for five minutes', async () => {
+  it('after failures, the wait starts at five minutes, doubles each time, and stops at six hours', async () => {
     app(ON);
-    rpc.mockResolvedValueOnce({ error: { message: 'down' } });
-    expect(await registerThisPhone('user-1', 1000)).toBe('failed');
-    expect(await registerThisPhone('user-1', 2000)).toBe('skipped');
-    expect(await registerThisPhone('user-1', 1000 + RETRY_AFTER_MS)).toBe('registered');
-    expect(rpc).toHaveBeenCalledTimes(2);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    rpc.mockResolvedValue({ error: { message: 'down' } });
+    expect(await registerThisPhone('user-1', 0)).toBe('failed');
+    expect(await registerThisPhone('user-1', RETRY_AFTER_MS - 1)).toBe('skipped');
+    expect(await registerThisPhone('user-1', RETRY_AFTER_MS)).toBe('failed');
+    expect(await registerThisPhone('user-1', 3 * RETRY_AFTER_MS - 1)).toBe('skipped');
+    let at = 3 * RETRY_AFTER_MS;
+    for (let i = 0; i < 10; i++) { expect(await registerThisPhone('user-1', at)).toBe('failed'); at += RETRY_MAX_MS; }
+    expect(await registerThisPhone('user-1', at - RETRY_MAX_MS + RETRY_MAX_MS - 1)).toBe('skipped');
+    rpc.mockResolvedValue({ error: null });
+    expect(await registerThisPhone('user-1', at)).toBe('registered');
+    expect(rpc).toHaveBeenCalledTimes(13);
+    vi.mocked(Math.random).mockRestore();
   });
 
   it('notifications turned off or on in Android settings take effect at the next open, not a day later', async () => {

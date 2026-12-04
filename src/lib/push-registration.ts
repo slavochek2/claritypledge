@@ -8,7 +8,8 @@
  * Every open asks the app (on the phone, no server call) for its token and whether notifications are on.
  * A server call is made only when the account, the token or that answer changed, or once a day. What was
  * last sent is kept in localStorage, so a reload does not send again. Never from a hidden page, one call at
- * a time, and after a failure no new call for five minutes, also across reloads.
+ * a time. After a failure the wait is five minutes, doubling with each further failure up to six hours, plus a
+ * random extra of up to a fifth (so many phones do not retry together), also across reloads.
  */
 import { supabase } from '@/lib/supabase';
 import { getStoreAppInfo } from '@/lib/store-app';
@@ -20,23 +21,26 @@ export type RegisterResult = 'registered' | 'unregistered' | 'already' | 'skippe
 
 /** Re-register after this long, so a phone left open keeps its row fresh. */
 export const REREGISTER_AFTER_MS = 24 * 60 * 60 * 1000;
-/** After a failed server call, wait this long before the next one. */
+/** After a failed server call, wait this long before the next one; it doubles with each failure in a row. */
 export const RETRY_AFTER_MS = 5 * 60 * 1000;
+/** The longest wait after failures. */
+export const RETRY_MAX_MS = 6 * 60 * 60 * 1000;
 
 const STORAGE_KEY = 'cp_push_registration';
 
 /** The last server call that worked (who, which token, registered or not, when) and the last failure. */
 type Sent = { userId: string; token: string; registered: boolean; at: number };
-type Memory = { sent: Sent | null; failedAt: number };
+type Memory = { sent: Sent | null; failedAt: number; failures: number; waitMs: number };
 
 function readMemory(): Memory {
   try {
     const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<Memory> | null;
     const s = v?.sent;
     const sent = s && typeof s.userId === 'string' && typeof s.token === 'string' && typeof s.registered === 'boolean' && typeof s.at === 'number' ? s : null;
-    return { sent, failedAt: typeof v?.failedAt === 'number' ? v.failedAt : -Infinity };
+    const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+    return { sent, failedAt: num(v?.failedAt, -Infinity), failures: num(v?.failures, 0), waitMs: num(v?.waitMs, 0) };
   } catch {
-    return { sent: null, failedAt: -Infinity };
+    return { sent: null, failedAt: -Infinity, failures: 0, waitMs: 0 };
   }
 }
 
@@ -96,7 +100,7 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   const wantRegistered = info.notificationsEnabled === true;
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
-  if (now - memory.failedAt < RETRY_AFTER_MS) return 'skipped';
+  if (now - memory.failedAt < memory.waitMs) return 'skipped';
   // With notifications off, the token to remove is the one last registered (Firebase may have rotated it).
   const removeToken = memory.sent?.registered ? memory.sent.token : info.token;
   const { error } = wantRegistered
@@ -104,10 +108,13 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
     : await supabase.rpc('unregister_push_token', { p_token: removeToken });
   if (currentUser !== userId) return error ? 'failed' : wantRegistered ? 'registered' : 'unregistered';
   if (error) {
-    writeMemory({ ...readMemory(), failedAt: now });
+    const m = readMemory();
+    const failures = m.failures + 1;
+    const base = Math.min(RETRY_AFTER_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+    writeMemory({ ...m, failedAt: now, failures, waitMs: base + Math.floor(Math.random() * base / 5) });
     return 'failed';
   }
-  writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity });
+  writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
   return wantRegistered ? 'registered' : 'unregistered';
 }
 

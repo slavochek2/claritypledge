@@ -8,7 +8,7 @@
  * Google users get their Google name, while magic link users can customize.
  */
 import { getStoreAppInfo } from '@/lib/store-app';
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signInWithGoogle } from "@/app/data/api";
 import { forgetSignupTick, rememberGoogleSignup } from "@/app/data/signup-tick";
@@ -74,6 +74,12 @@ function GoogleLogo({ className = "" }: { className?: string }) {
 
 export function GoogleAuthButton({ context, source, redirect, action, extraParams, className = "", disabled = false }: GoogleAuthButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
+  // P1738: in the store app, Google's sign-in opens Chrome and this page stays; reset the button when the person comes back.
+  useEffect(() => {
+    const reset = () => { if (!document.hidden) setIsLoading(false); };
+    document.addEventListener('visibilitychange', reset);
+    return () => document.removeEventListener('visibilitychange', reset);
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const handleClick = async () => {

@@ -225,11 +225,14 @@ public class MainActivity extends BridgeActivity {
         String path = data.getEncodedPath();
         // Only the sign-in paths the manifest claims; any other path (an explicit intent) is ignored.
         if (path == null || !LINK_PATHS.contains(path)) return;
-        // Google's return for an in-app sign-in (/auth/app-return) is accepted only with its one-time code: that code works only
-        // where the sign-in started (PKCE), so another app firing this path cannot do anything with it.
+        // Google's return for an in-app sign-in (/auth/app-return) is accepted only with its one-time code, or with an error
+        // (cancelled or refused), so the sign-in page can say what went wrong. The code works only where the sign-in started
+        // (PKCE), so another app firing this path cannot do anything with it; an error only shows the sign-in error message.
         if ("/auth/app-return".equals(path)) {
             String code = data.getQueryParameter("code");
-            if (code == null || code.isEmpty()) return;
+            String fragment = data.getEncodedFragment();
+            boolean error = data.getQueryParameter("error") != null || (fragment != null && fragment.contains("error="));
+            if ((code == null || code.isEmpty()) && !error) return;
         }
         Uri safe = new Uri.Builder()
             .scheme("https")
