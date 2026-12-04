@@ -1,14 +1,14 @@
 ---
-status: backlog
+status: all-done
 type: task
 disclosure: public
 rank: 100
 created_date: '2026-08-19'
 tags: [sim, skills, measurement, retirement]
-delivery_stage: create-spec
 pipeline_ran: [create-spec]
 driver: anomaly
 withdrawn: '2026-12-04'
+completed_at: 2026-12-04
 ---
 
 # P1121: /sim has no caller — add one or retire it, but measure first
