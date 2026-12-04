@@ -8,6 +8,36 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [technical]: A side panel that holds work in progress is hidden, never unmounted, under an overlay (P1777)
+
+**Context:** P1777's people list replaced the call's chat panel by unmounting it. The chat panel holds the listening round's draft, whose open search and other local state were lost on every open and close of the list. A test reproduced it on desktop and phone before the fix.
+**Decision:** Keep the panel mounted inside a wrapper that is `hidden` while the overlay is open and `contents` otherwise. Two follow-ons the review caught are part of the pattern: (1) a hidden pane must be told it is covered, because `ConversationPane` marks messages read whenever `paneVisible` is true, so the call panel now passes `paneVisible={!covered}`; (2) the control that opens the hidden panel must not toggle it closed while it is covered: Chat, pressed while the list is open, closes the list and returns to the chat.
+**Alternatives rejected:** Lifting the draft's local state into the round hook (touches every round component for one overlay); unmount and accept the loss (the founder's criterion says the round stays as it was).
+**Consequences:** Any future overlay over the call panel follows the same three rules: hide, tell it it is covered, route its toggle back. On a phone the people drawer covers the call controls, so the way back there is the list's own close button. Focus is not trapped in that drawer (written down for the founder).
+**References:** [P1777](../features/done/2026-06-10/p1777_call_devices_people_left.md), `src/tests/p1777-people-during-round.test.tsx`
+
+## 2026-12-04 [product]: The red button leaves every call, one-on-one included (P1793)
+
+**Context:** After P1777, Leave in a group or event call keeps the screen with Rejoin, but End call in a one-on-one call (P1711 D23) still hangs up for both, with no Rejoin. The founder asked for one behaviour.
+**Decision:** Founder chose option A: the red button means Leave in every call. Spec P1793. Verified against the code while reviewing it: the server already ends an answered one-on-one call once one person has been alone for 60 seconds (checked once a minute, so 60 to 120 seconds in practice); closing the tab, signing out and starting another call still send a hang-up for both; P1777's Rejoin goes through the group join path, which the one-on-one connect does not accept as is.
+**Alternatives rejected:** Keep End call for one-on-one (two meanings for one button).
+**Consequences:** Open founder decisions before P1793 is built: the alone time (60 seconds or 5 minutes), the wording of the alone notice, and whether closing the tab still ends the call for both. (Status: proposed)
+**References:** [P1793](../features/p1793_red_button_leaves_every_call.md)
+
+## 2026-12-04 [process]: A refused review receipt was hidden by a pipe, and a commit followed it (Status: proposed)
+
+**Context:** In the P1777 build, `review_receipt.py ... && next-step | tail -1` printed the receipt's refusal but the pipeline's status was `tail`'s, so the next command ran and a commit landed after the receipt had refused.
+**Decision:** After any gate-like command (receipt, tally, snapshot, commit-to-main), capture `rc=$?` on the next line and check it before the next step; never chain a gate into a pipe that ends in `tail`, `head` or `grep`. Same family as the `grep -q` pipefail entry in epistemic gate 7.
+**Alternatives rejected:** Relying on reading the printed output (the refusal was printed and still missed).
+**Consequences:** None mechanical yet; a check in pre-commit-checks.sh 18c could flag `review_receipt.py` followed by a pipe.
+
+## 2026-12-04 [process]: An empty findings table from Gemini is tallied as an ok run (Status: proposed)
+
+**Context:** Seen in the P1777 rounds of the previous session: Gemini returned a well-formed reply whose findings table had no rows and no statement of what was checked, and `review_receipt.py tally` recorded `gemini=ok`, which counts toward a clean round.
+**Decision:** Proposed: treat a Gemini reply with no findings rows and no "checked X, Y" statement as a failed run (re-run once), as the criteria already ask a clean reviewer to state what it checked.
+**Alternatives rejected:** None evaluated yet.
+**Consequences:** Needs a small change to the tally's evidence check; not filed as a spec yet.
+
 ## 2026-12-04 [technical]: The self-hosted TEST server is on Supabase v0.8.6 behind Envoy; upgrades run on a disk clone first, with one snapshot as the undo (P1790)
 
 **Context:** TEST was pinned to 2026-08-03 with 51 upstream image changes outstanding, including security fixes (Realtime broadcast injection, Storage upload bypass). Upstream replaced Kong with Envoy (service `api-gw`), and Storage migrations in the range are one-way.
