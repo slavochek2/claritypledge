@@ -27,10 +27,12 @@ export const RETRY_AFTER_MS = 5 * 60 * 1000;
 export const RETRY_MAX_MS = 6 * 60 * 60 * 1000;
 
 const STORAGE_KEY = 'cp_push_registration';
+/** How long a lookup may be running before another page asks again. */
+const LOOKUP_GRACE_MS = 60 * 1000;
 
 /** The last server call that worked (who, which token, registered or not, when) and the last failure. */
 type Sent = { userId: string; token: string; registered: boolean; at: number };
-type Memory = { sent: Sent | null; failedAt: number; failures: number; waitMs: number };
+type Memory = { sent: Sent | null; failedAt: number; failures: number; waitMs: number; askedAt?: number };
 
 /** Used when storage is unavailable, so the limits still hold for this page load. */
 let fallback: Memory | null = null;
@@ -42,7 +44,7 @@ function readMemory(): Memory {
     const s = v?.sent;
     const sent = s && typeof s.userId === 'string' && typeof s.token === 'string' && typeof s.registered === 'boolean' && typeof s.at === 'number' ? s : null;
     const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
-    return { sent, failedAt: num(v?.failedAt, -Infinity), failures: num(v?.failures, 0), waitMs: num(v?.waitMs, 0) };
+    return { sent, failedAt: num(v?.failedAt, -Infinity), failures: num(v?.failures, 0), waitMs: num(v?.waitMs, 0), askedAt: num(v?.askedAt, -Infinity) };
   } catch {
     return { sent: null, failedAt: -Infinity, failures: 0, waitMs: 0 };
   }
@@ -126,7 +128,12 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   if (!app || app.shell !== 'capacitor' || pageHidden()) return 'skipped';
   // After a failure, wait before anything else, the token lookup included (it can reach Firebase).
   if (inFailureWait(readMemory(), now)) return 'skipped';
+  // A lookup started by a page that was then reloaded may still be running: leave it a minute before asking again.
+  const askedAt = readMemory().askedAt ?? -Infinity;
+  if (askedAt <= now && now - askedAt < LOOKUP_GRACE_MS) return 'skipped';
+  writeMemory({ ...readMemory(), askedAt: now });
   const info = await askAppForToken();
+  writeMemory({ ...readMemory(), askedAt: -Infinity }); // the lookup finished
   // The person may have signed out, switched account or left the app while the app answered.
   // No token (Firebase unreachable, or the app refused): waits like a failed server call, even if the app was
   // put away or the account changed meanwhile. The wait belongs to the phone, not to an account.
@@ -144,6 +151,13 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   if (currentUser !== userId) return wantRegistered ? 'registered' : 'unregistered';
   writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
   return wantRegistered ? 'registered' : 'unregistered';
+}
+
+/** A reload: module state is new, storage is kept. */
+export function __resetPushRegistrationKeepStorageForTests(): void {
+  running = null;
+  currentUser = null;
+  fallback = null;
 }
 
 export function __resetPushRegistrationForTests(): void {

@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { rpc } }));
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import { REREGISTER_AFTER_MS, RETRY_AFTER_MS,
-  RETRY_MAX_MS, __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
+  RETRY_MAX_MS, __resetPushRegistrationForTests, __resetPushRegistrationKeepStorageForTests, registerThisPhone } from '@/lib/push-registration';
 
 type W = { Capacitor?: unknown };
 function app(info: Record<string, unknown> | Error, delay = 0) {
@@ -130,6 +130,15 @@ describe('registerThisPhone', () => {
     await p; await q;
     expect(getInfo).toHaveBeenCalledTimes(1); // the queued attempt waits instead of asking again
     vi.useRealTimers();
+  });
+
+  it('after a reload during a token lookup, the new page does not ask again for a minute', async () => {
+    const getInfo = app(ON, 50);
+    void registerThisPhone('user-1', 0); // the lookup is running...
+    await new Promise((ok) => setTimeout(ok, 5));
+    __resetPushRegistrationKeepStorageForTests(); // ...when the page reloads
+    expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
+    expect(getInfo).toHaveBeenCalledTimes(1);
   });
 
   it('a slow failure is recorded when it happened, so its wait is not already used up', async () => {

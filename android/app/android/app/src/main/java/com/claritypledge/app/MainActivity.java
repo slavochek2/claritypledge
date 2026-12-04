@@ -175,6 +175,13 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                // A form sent to another host (POST) skips shouldOverrideUrlLoading; stop it here, so only the site
+                // ever shows inside the app (review round 18).
+                if (url != null && url.startsWith("http") && !StoreShellPlugin.isTrustedOrigin(url)) {
+                    view.stopLoading();
+                    if (view.canGoBack()) view.goBack();
+                    return;
+                }
                 pageUrl = url;
             }
 

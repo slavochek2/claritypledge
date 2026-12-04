@@ -45,6 +45,8 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- P1738: Firebase asks Google for a token only when the page asks (signed in, in view, outside the failure wait). -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     </application>
 
     <!-- Permissions: Part A needs the network, and the notification permission only so the page can
