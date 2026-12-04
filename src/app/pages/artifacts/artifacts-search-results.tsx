@@ -35,7 +35,7 @@ export function ArtifactSearchResults({ lists, query, userSlug, onOpen, onRefres
   const rows = searchAll(all.map(l => l.rows), query);
 
   return (
-    <section aria-label="Search results" className="pt-3">
+    <section className="pt-3">
       {missing && (
         <div className="flex flex-wrap items-center gap-x-3 pb-2 text-sm text-muted-foreground">
           <p role="status">Some items could not be loaded.</p>
@@ -44,7 +44,7 @@ export function ArtifactSearchResults({ lists, query, userSlug, onOpen, onRefres
       )}
       {waiting && rows.length > 0 && <p role="status" className="pb-2 text-sm text-muted-foreground">Loading more…</p>}
       {rows.length > 0 ? (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul className="flex flex-col divide-y divide-border" aria-label="Search results">
           {rows.map(row => (
             <ArtifactListRow key={row.key} row={row} place={PLACE[row.list]} userSlug={userSlug} onOpen={onOpen} onChanged={refresh} />
           ))}
@@ -54,7 +54,12 @@ export function ArtifactSearchResults({ lists, query, userSlug, onOpen, onRefres
       ) : (
         <div className="flex flex-col items-center gap-2 px-4 py-12 text-center text-sm text-muted-foreground">
           {/* [FOUNDER DECISION: placeholder copy, as the page's other empty lines.] */}
-          <p role="status">{`No canvases or letters match “${query.trim()}”.`}</p>
+          {/* A list that failed may hold a match, so "nothing matches" would be a guess: the line says so instead. */}
+          <p role="status">
+            {missing
+              ? `No match for “${query.trim()}” in what loaded.`
+              : `No canvases or letters match “${query.trim()}”.`}
+          </p>
           <button type="button" onClick={onClear} className={LINK_BUTTON}>
             Clear search
           </button>

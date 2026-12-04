@@ -855,8 +855,13 @@ describe('Artifacts page: split by kind', () => {
       renderPage();
       await screen.findByText('Draft about trust');
       expect(mocks.listMyCanvases).not.toHaveBeenCalled();
+      const sharedReads = mocks.listSharedWithMe.mock.calls.length; // read on Letters too: it lights the Canvases dot
       await openSearch(u, 'sales');
+      await waitFor(() => expect(mocks.listMyCanvases).toHaveBeenCalled());
+      expect(vi.mocked(listMyCanvasDraftState)).toHaveBeenCalled();
+      expect(mocks.listSharedWithMe.mock.calls.length).toBeGreaterThanOrEqual(sharedReads);
       await waitFor(() => expect(titles()).toEqual(['Sales map']));
+      expect(screen.getByRole('list', { name: 'Search results' })).toBeInTheDocument();
       expect(metas()[0]).toMatch(/^Canvases · Mine · /);
     });
 
@@ -868,7 +873,10 @@ describe('Artifacts page: split by kind', () => {
       expect(titles()).toEqual(['Draft about trust']);
       expect(metas()[0]).not.toContain('Letters · Drafts');
       expect(screen.getByRole('searchbox')).toHaveFocus();
-      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.queryByRole('tablist')).toBeNull(); // hidden, so out of the accessibility tree
+      // the open list's panel still names a tab that exists (hidden, not removed)
+      const panel = screen.getByRole('tabpanel');
+      expect(document.getElementById(panel.getAttribute('aria-labelledby')!)).not.toBeNull();
       expect(screen.queryByRole('button', { name: 'New letter' })).toBeNull();
       expect(screen.getByRole('heading', { level: 1, name: 'Artifacts' })).toBeInTheDocument();
     });
@@ -914,6 +922,17 @@ describe('Artifacts page: split by kind', () => {
       await u.type(screen.getByRole('searchbox'), 'trust');
       expect(titles()).toEqual(['Draft about trust']); // what has loaded shows at once
       expect(screen.getByText('Loading more…')).toBeInTheDocument();
+    });
+
+    it('with a list failed, no match is not claimed as final: the line says it covers what loaded', async () => {
+      const u = user();
+      mocks.getAllReceivedLetters.mockRejectedValue(new Error('x'));
+      renderPage();
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'zzz');
+      expect(await screen.findByText('No match for “zzz” in what loaded.')).toBeInTheDocument();
+      expect(screen.queryByText(/No canvases or letters match/)).toBeNull();
+      expect(screen.getByText('Some items could not be loaded.')).toBeInTheDocument();
     });
 
     it('a list that failed adds the retry line, with or without results', async () => {

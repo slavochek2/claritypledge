@@ -104,6 +104,7 @@ describe('New canvas', () => {
     expect(button.className).toMatch(/\bbg-blue-600\b/); // 3c X2: the chat-list + went secondary; New canvas (and New letter) stay filled
     expect(button.className).not.toContain('border-blue-600');
     expect(within(button).getByText('New canvas').className).toContain('sm:inline'); // full label from 640px (P1782)
+    expect(button).toHaveAttribute('aria-label', 'New canvas'); // the spoken name at every width
     expect(within(button).getByText('New').className).toMatch(/min-\[360px\]:inline.*sm:hidden/); // short label from 360px, the + alone below
     expect(screen.queryByRole('button', { name: 'New letter' })).toBeNull();
     await u.click(button);

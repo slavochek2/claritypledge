@@ -19,7 +19,7 @@ const ICON_BUTTON =
 interface Props {
   /** Changes when the field should take focus again (after Clear search, whose button then disappears). */
   focusKey?: number;
-  /** The tab list. Hidden while search is open: results span both tabs. */
+  /** The tab list (its open tab's underline sits on the row's bottom border). Hidden while search is open: results span both tabs. */
   children: ReactNode;
   searchOpen: boolean;
   query: string;
@@ -53,6 +53,8 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
     <header data-page-header className="flex min-h-12 items-center gap-1 border-b sm:gap-2">
       <h1 className="sr-only">Artifacts</h1>
 
+      {/* Hidden, never unmounted, while search is open: the open list's tab panel keeps the tab that names it. */}
+      <div hidden={searchOpen} className="-mb-px min-w-0 flex-1 self-end">{children}</div>
       {searchOpen ? (
         <div className="relative w-full py-1" role="search">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -77,8 +79,6 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
         </div>
       ) : (
         <>
-          {/* self-end: the open tab's underline sits on the row's bottom border. */}
-          <div className="-mb-px min-w-0 flex-1 self-end">{children}</div>
           <button ref={openButtonRef} type="button" onClick={onOpenSearch} aria-label="Search artifacts" className={ICON_BUTTON}>
             <Search className="h-5 w-5" aria-hidden="true" />
           </button>
