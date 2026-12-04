@@ -1,0 +1,10 @@
+{
+  "name": "clarity-pledge-app",
+  "private": true,
+  "description": "P1738 Part A: the store app, a Capacitor shell loading the live site. Kept apart from the site package.json.",
+  "devDependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  }
+}

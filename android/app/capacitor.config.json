@@ -1,0 +1,9 @@
+{
+  "appId": "com.claritypledge.app",
+  "appName": "Clarity Pledge",
+  "webDir": "www",
+  "server": {
+    "cleartext": false,
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,17 @@
+# node_modules here is a symlink to the proof's install (or a real install): the root pattern "node_modules/" does not match a symlink.
+node_modules
+# Firebase config: copied in by hand, never committed.
+google-services.json
+# Signing keys and service-account credentials: never committed.
+*.jks
+*.keystore
+keystore.properties
+*service-account*.json
+*-sa.json
+*firebase-adminsdk*.json
+# Build outputs and machine-local files
+build/
+.gradle/
+local.properties
+.kotlin/
+android/app/src/main/assets/public/

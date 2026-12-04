@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Clarity</string>
+    <string name="title_activity_main">Clarity</string>
+    <string name="package_name">com.claritypledge.app</string>
+    <string name="custom_url_scheme">com.claritypledge.app</string>
+    <string name="unreachable_title">Can\'t reach Clarity Pledge</string>
+    <string name="unreachable_body">Check your connection and try again.</string>
+    <string name="retry">Retry</string>
+</resources>

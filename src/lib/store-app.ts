@@ -96,6 +96,27 @@ export function isStoreApp(): boolean {
   return getStoreAppInfo() !== null;
 }
 
+type StoreShellPlugin = { getInfo?: () => Promise<{ version?: unknown }> };
+
+/**
+ * Inside the Capacitor app, asks the app for its version (the StoreShell plugin), so Solution 7's
+ * "please update" check has a number to compare. Any failure leaves the version null, which never blocks.
+ */
+export async function refreshStoreAppVersion(): Promise<StoreAppInfo | null> {
+  const info = getStoreAppInfo();
+  if (!info || info.shell !== 'capacitor') return info;
+  const cap = (window as unknown as { Capacitor?: { Plugins?: { StoreShell?: StoreShellPlugin } } }).Capacitor;
+  try {
+    const got = await cap?.Plugins?.StoreShell?.getInfo?.();
+    const version = got?.version;
+    if (typeof version === 'string' && VERSION_RE.test(version)) {
+      cached = { shell: 'capacitor', version };
+      persist(cached);
+    }
+  } catch { /* plugin refused or missing: version stays as it was */ }
+  return getStoreAppInfo();
+}
+
 export function __resetStoreAppForTests(): void {
   cached = undefined;
 }

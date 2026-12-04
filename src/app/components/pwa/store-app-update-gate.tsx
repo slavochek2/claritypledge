@@ -5,12 +5,20 @@
  * is on (useCallPresent): it disappears when a call starts and comes back when the call ends.
  * [DRAFT COPY: awaiting founder approval.]
  */
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCallPresent } from '@/app/contexts/call-presence';
-import { isStoreAppTooOld, storeListingUrl } from '@/lib/store-app';
+import { isStoreAppTooOld, refreshStoreAppVersion, storeListingUrl } from '@/lib/store-app';
 
 export function StoreAppUpdateGate() {
   const inCall = useCallPresent();
+  // The Capacitor app reports its version only when asked; redraw once the answer is in.
+  const [, setAsked] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void refreshStoreAppVersion().then(() => { if (live) setAsked(true); });
+    return () => { live = false; };
+  }, []);
   if (inCall || !isStoreAppTooOld()) return null;
   return (
     <div
