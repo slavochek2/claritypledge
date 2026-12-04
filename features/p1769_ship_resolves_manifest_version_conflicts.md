@@ -1,13 +1,13 @@
 ---
-status: week
+status: qa
 type: task
 rank: 375
 workstream: infrastructure
 created_date: '2026-12-03'
 tags: [git-ops, ship, deploy-manifest, merge-conflicts]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -160,6 +160,14 @@ Approved by the founder, 2026-12-03. Added before step 3.7:
 
 Revert the commit. Manifest clashes then stop for a person, as today.
 
+## Known limitations
+
+Reported by reviewers and told to the founder on 2026-12-04, who said to switch the tool on.
+
+- A deploy stamp that read the manifest before the clash and writes it in the few milliseconds before the resolver replaces the file could be lost. Not ruled out. A stamp that starts while the clash is open is refused (tested).
+- Work another session stages at the instant ship skips an empty commit can be thrown away. The older skip helper is unchanged here. Filed as a follow-up.
+- If ship refused a clash and another session stages an answer to it, ship takes that as a person's resolution, as before.
+
 ## Done-When
 
 - [x] Ship canary: main and the branch each add versions; the ship finishes without stopping, the test list is the sorted union, and prod is byte-for-byte main's
@@ -174,7 +182,7 @@ Revert the commit. Manifest clashes then stop for a person, as today.
 - [x] One-time evidence: the 6 manifest-only P1725 clashes resolve to exactly what landed, and the trial on P1725 names the four files
 - [x] `test-git-ops-ship.sh` and the other ship canaries pass unchanged
 - [x] Pre-commit runs the new canary when the resolver or `git-ops.sh` is staged
-- [ ] `/ship` skill text edited only after the founder approved it
+- [x] `/ship` skill text edited only after the founder approved it
 
 ## Related
 
