@@ -1,0 +1,125 @@
+---
+status: week
+type: story
+rank: 384
+workstream: events
+created_date: '2026-12-04'
+tags: [calls, meeting-room, screen-sharing]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: heuristic
+related:
+  - p1711
+  - p1746
+  - p1767
+  - p1776
+---
+
+# P1780: Share your screen in a call
+
+## Problem
+
+**Situation:** Calls carry voice and camera only. The call pass allows `microphone` and `camera` and nothing else (`supabase/functions/call-pass/token.ts`). The stage draws camera tiles only.
+
+**Complication:** To show a document or a page, people must leave for another tool.
+
+> "Should we implement the share screen functionality? … like in Google Meet"
+
+**Question:** How does one person show their screen so everyone can read it, without breaking a round or using up the month's call data?
+
+## Appetite
+
+Blast radius: high. It changes the layout of every call, the server's pass and the data count. Reversibility: high: taking the permission out of the pass ends it. Decision density: medium, two founder calls.
+
+## Decisions
+
+- **D1 (founder, 2026-12-04):** screen sharing is wanted, as its own piece of work, because it changes the layout.
+- **D2:** [FOUNDER DECISION: a second person starts sharing. Recommended: the newer share replaces the older one, as in Google Meet.]
+- **D3:** [FOUNDER DECISION: on the free plan, how big a call may share. One hour to 90 people uses about 32 GB of the month's 50 GB (Cost Budget). Recommended: up to 10 people in the call until we are on the paid plan.]
+
+## Invariants
+
+- Sharing starts only from the person's own press and the browser's own chooser. Nothing is shared before they choose.
+- The sharer can always see that they are sharing and stop it with one press. Stopping in the browser's own bar counts too. Leaving, being removed or the call ending stops it.
+- A round keeps working: both players' tiles, cards and controls stay visible and usable.
+- The server decides who may share, through the pass, and counts the data. The month's limits still end calls on time.
+- The shared picture is not recorded, stored or transcribed.
+
+## Solution
+
+1. **Sharing.** A `Share screen` button in the call controls, on browsers that can share. Phones and other browsers that cannot: no button. They can watch. No sound is shared. While sharing, the button becomes stop, and the sharer sees a notice instead of their own screen, so it does not mirror itself.
+   - If the person cancels the browser's chooser, nothing happens and no error shows.
+2. **Server.** The pass also allows the `screen_share` source, only in chat kinds and call sizes D3 allows. The every-minute sweep, which already lists who is in a call, ends a share that is not allowed.
+   - A share from an old page, or a page open before this ships: the older page shows calls as before and ignores the share.
+3. **Layout, no round.** The share takes the main area, never cropped. People become a strip beside it on a wide screen and above it on a phone. The strip uses the paging that exists today. In a one-on-one call the share fills the screen, with the other person small.
+4. **Layout, during a round.** The two players matter most.
+   - Wide screen: the share on one side, the two players' tiles stacked on the other, at a size where their cards and bells still work. Others are not shown until the round ends.
+   - Phone: the tiles and the round stay as they are. One line says who is sharing; pressing it opens the share full screen, and back returns to the round. The line must not move the number or `Submit`.
+   - Starting or ending a share never changes or closes a round.
+5. **Phones: view only.** The share fits the width. The person can turn the phone and pinch to zoom.
+6. **Picture.** 1280x720, 5 pictures a second, at most 800 kbit/s (LiveKit's `h720fps5`), so text can be read. One size only; no second layer. A viewer whose tab is hidden or who has the share off screen does not receive it (the engine's `adaptiveStream` and `dynacast`, on today).
+7. **Counting.** Today the sweep counts 5 MB a minute per camera and 0.6 MB per voice. It gets a third number: 6 MB a minute per share per receiver.
+
+## Cost Budget
+
+Arithmetic: 800 kbit/s / 8 = 100 KB/s x 60 = 6 MB a minute for each person watching. One hour = 360 MB per watcher.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| LiveKit data | 6 MB a minute watched | 2 people: 1 x 360 MB = 0.36 GB. 10 people: 9 x 360 MB = 3.24 GB. 90 people: 89 x 360 MB = 32 GB | 2 watchers x 3 minutes x 6 MB = 36 MB |
+| LiveKit minutes | 0 new | 0 | 3 people x 3 = 9 |
+| Requests | 0 new (the pass and sweep run today) | 0 | 0 |
+| Log lines | 1 per refused share | refusals x 1 | 1 |
+
+1. **Fits the plan limit today?** `shared hours a month x watchers x 0.36 GB` + what calls use now, against 50 GB. With D3's limit of 10 people: 15 such hours = 48.6 GB, so it does not fit for heavy use. The builder records "fits" or "does not fit".
+2. **Fits at 10x?** No on the free plan. On Ship: 250 GB included, then $0.12 per GB; one hour with 90 people costs at most 32 x $0.12 = $3.84.
+3. **If not:** LiveKit Ship, from $50 a month (registry row). It is a founder decision (D3).
+
+## Rollback Strategy
+
+Remove `screen_share` from the pass and hide the button. Passes already given end by themselves within minutes; the sweep ends running shares.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A share eats the month's free data | MITIGATE | Size limit, the count, and the existing refusal at 90% of the month |
+| The count misses shares between sweeps | ACCEPT | One minute at most per share |
+| Text too blurred on 720p | DEFER | Check with a real document; 1080p costs about three times as much |
+| Someone shares private content by mistake | ACCEPT | Browser chooser, visible stop |
+| P1767, P1772, P1776 and the people list touch the same screen | MITIGATE | Build last, on a main that holds them |
+
+**Non-Goals**
+- Do NOT share sound, or a phone's screen.
+- Do NOT record, draw on, or remote-control a screen.
+- Do NOT change how calls are joined or the pass's other rules.
+- Do NOT add a host control over who shares.
+
+## Acceptance Criteria
+
+- [ ] On a computer, sharing a window shows it to the other person within 5 seconds; stopping in our button, and stopping in the browser's bar, both end it for everyone.
+- [ ] Small text (14px) on a shared page can be read by the other person at 1280 wide.
+- [ ] A phone has no share button and shows the share, in both directions, without cropping.
+- [ ] A second share follows D2.
+- [ ] A pass for a call that is too large has no `screen_share` source, and a share in a call that grows over the limit ends within 2 minutes.
+- [ ] Two people play a whole round to 10/10 while a third shares, at 375x667, 320x640, 768x1024 and 1280x800: cards, number, `Submit` and `End round` stay usable, and starting or stopping the share does not change the round.
+- [ ] With a share on, the data count grows by 6 MB a minute per watcher; with it off it does not.
+- [ ] A hidden tab stops receiving the share.
+- [ ] Cancelling the chooser leaves the call as it was. Leaving the call ends the share.
+- [ ] Calls without a share look the same as before at all four sizes.
+
+## Pre-deploy Checklist
+
+### Deploy commands
+- [ ] The call-pass function and the data-count migration are deployed before the button appears.
+
+### Post-deploy verification
+- [ ] On prod, one share between two accounts appears and is counted.
+
+## Related
+
+P1711 (calls) · P1746 (event meetings, 90 people) · P1767 (round layout) · P1776 (one-on-one tiles).

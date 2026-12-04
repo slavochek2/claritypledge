@@ -34,6 +34,8 @@ spec_review_vendors: [gemini, openrouter]
 
 > "if it's selected, then it's selected. I can maybe deselect it… but I should see it"
 
+> "render fully with point card and below buttons 'change'; 'remove'? (like we have 'another point' and 'publish' - just below..)" (2026-12-04)
+
 > "when he updates it, the position needs to be updated there as well, right? Live."
 
 They also said positions at the top are "not always" shown and "not updated right away".
@@ -46,7 +48,7 @@ Blast radius: medium. The chat point card is used in every chat, not only calls.
 
 ## Solution
 
-1. **Picking shows the card.** Once a listener is picked, choosing a public point shows its full card at once, with a small X (accessible name: the existing "Remove"). The X takes the point off, brings back the button that opens the list, and puts focus on it. To replace: X, then pick again. "Change" goes away. A picked story, or a private point, keeps its one-line preview with the same X. The topic list does not read `visibility` today, so it must, to tell the two apart. On a short phone the card scrolls inside its own area; the number and `Submit` stay on screen, as P1767 item 2 requires.
+1. **Picking shows the card.** Once a listener is picked, choosing a public point shows its full card at once, with `Change` and `Remove` side by side directly below it, like the buttons under a point draft (founder, 2026-12-04; this replaces the small X). `Change` opens the list again, and picking replaces the point; closing the list without picking keeps it. `Remove` takes the point off, brings back the button that opens the list, and puts focus on it. A picked story, or a private point, keeps its one-line preview with the same two buttons below it. The topic list does not read `visibility` today, so it must, to tell the two apart. On a short phone the card scrolls inside its own area; the two buttons, the number and `Submit` stay on screen, as P1767 item 2 requires.
 2. **Whose position is at the top.**
 
    | Place | Whose position |
@@ -106,12 +108,12 @@ Inputs, read privately at review and never stored here: `O` = chat opens per mon
 - Do NOT change who can read a position, a point or a chat.
 - Do NOT change story cards, canvas cards or the feed's own cards.
 - Do NOT change which points can be picked.
-- Do NOT add new text: reuse "Remove" and "No position".
+- Do NOT add new text: reuse "Change", "Remove" and "No position".
 - Do NOT change the P1767 header, End round or 10/10 screens.
 
 ## Acceptance Criteria
 
-- [ ] Picking a public point in a draft shows its full card at once, with an X and no "Change". X removes it and focus is on the list button. At 375x667, 320x640, 768x1024 and 1280x800 the slider and `Submit` are fully inside the viewport without scrolling (measured).
+- [ ] Picking a public point in a draft shows its full card at once, with `Change` and `Remove` below it and no X. `Change` then picking another replaces it; `Change` then closing the list keeps it, with focus back on `Change`. `Remove` takes it off and focus is on the list button. A picked story has the same two buttons. At 375x667, 320x640, 768x1024 and 1280x800 the two buttons, the slider and `Submit` are fully inside the viewport without scrolling (measured).
 - [ ] The row at the top names the right person in every place in the table, including when a third person shared the point, when two people shared the same point, when roles are swapped, for a watcher, and after the sharer left the chat.
 - [ ] In the draft, the round and a public chat card, someone with no position shows their name and "No position". With the positions read made to fail, the row is absent and "No position" is not shown.
 - [ ] With two signed-in browsers: one person sets, changes and then removes a position, and the other sees each of the three within 5 seconds with no reload, in the round, in the draft and on the chat card. The viewer's own vote is never counted twice.

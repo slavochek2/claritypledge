@@ -1,0 +1,117 @@
+---
+status: week
+type: story
+rank: 383
+workstream: events
+created_date: '2026-12-04'
+tags: [calls, listening-game, clarity-canvas, points, privacy]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: heuristic
+related:
+  - p1725
+  - p1772
+  - p1776
+  - p1657
+---
+
+# P1779: Pick a point from a Clarity Canvas for a listening round
+
+## Problem
+
+**Situation:** A round can be about a point shared in this chat, a story shared in this chat, or one of your ten latest public stories (`listEligibleRoundTopics`). The server checks the same list in `lg_start_round`.
+
+**Complication:** Points on a Clarity Canvas cannot be picked unless someone first shares each one in the chat.
+
+> "if I have a Clarity Canvas shared with this person, Can we have clarity canvas points also somehow? … maybe I can search by canvas name … and then see which box they belong and then select them … if it's shared with me and I have access so either my canvas or their canvas"
+
+**Question:** How can two people pick a point from a canvas they can both open, without showing it to anyone who cannot?
+
+## Appetite
+
+Blast radius: medium. It adds a new way to read private points, so access is the main risk. Reversibility: high: no stored data changes meaning. Decision density: low, one founder call.
+
+## Decisions (founder, 2026-12-04)
+
+- **D1:** the picker shows the canvas name and the box name, and you can search by both.
+- **D2:** only canvases you can open: yours, or one shared with you.
+
+## Invariants
+
+- **Both players must be able to open the canvas.** The server checks both, when listing, when the round starts, and when it is accepted.
+- **"Can open" means the owner, or someone the canvas is shared with** (a person, event or group entry). `_canvas_can_read` answers exactly this today; use it. A canvas that is open by link does not count by itself. Its link is a secret, and nothing here may read, list or pass it on.
+- **Someone watching sees the point only if they can open the canvas too.** Otherwise they see the round with no topic. The same goes for chat lines, results, previews, search, notifications and live updates.
+- Only published versions and current points. Never a draft.
+- Picking a point does not share it, does not make it more visible, and does not post it in the chat.
+- If access ends during a round, the round goes on and the text disappears from the next read for the person who lost it.
+- Sealed numbers, and who may start a round, are unchanged (P1725, P1776).
+
+## Solution
+
+1. **Listing.** One new server function returns, for this chat and the chosen listener, the canvas points both can open. Each has its text, canvas title, owner's name and box. The client passes no access facts, only ids.
+   - Before a listener is picked, canvas points are not listed.
+   - Changing the listener drops a picked canvas point that the new listener cannot open.
+   - At most 200 points, in pages, newest canvas first.
+2. **Picker.** Canvas points come after the chat's own topics, grouped under a heading with the canvas title and, if it is not yours, the owner's name. Each row shows the point and its box name, in the canvas's own order and wording. Search matches point, canvas title, owner's name and box. A point that is also shared in the chat is listed once, as a chat point.
+3. **Your position.** A round needs the Speaker's position on the point (`lg_start_round`). Canvas owners can publish points without one (P1657), so their own points may lack it. [FOUNDER DECISION: hide points you have no position on, or show them and ask for your position after picking. Recommended: show them and ask, with the position buttons that exist, because otherwise your own canvas can look empty.]
+4. **Round.** `lg_start_round` and `lg_accept_round` accept a canvas point under the rules above. The round stores which canvas it came from, so later reads can check it. `lg_get_round_topic_preview` and the round's point card use that check for each viewer.
+   - P1772's live positions follow the same rule: no position on a canvas point reaches someone who cannot open the canvas.
+5. **After the round.** The result stays in the round's chat line. The canvas is not changed and gets no mark.
+
+## Rollback Strategy
+
+One server condition turns canvas points off: they are no longer listed or accepted. Rounds already played keep their topic for those who can open the canvas.
+
+## Cost Budget
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | 1 when the picker opens with a listener picked, 1 per change of listener, 1 per further page | `picker openings x 2 / 730 per month` | 10 x 2 = 20 |
+| Egress | 200 points x 0.4 KB = 80 KB at most | `requests x 80 KB` | 20 x 80 KB = 1.6 MB |
+| Log lines | 1 per failed read, no automatic retry | failures x 1 | 2 (refusal tests) |
+| Database work | 2 access checks per canvas, not per point | `openings x canvases x 2` | 10 x 3 x 2 = 60 |
+
+1. **Fits the plan limit today?** `requests per month x 80 KB` against 5 GB. The builder records "fits" or "does not fit".
+2. **Fits at 10x?** Same, openings times 10.
+3. **If not:** Supabase Pro, from $25 a month.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A watcher sees a private point through a side path | MITIGATE | List every read of a round's point; test each with a stranger to the canvas |
+| A refusal reveals that a canvas exists | MITIGATE | One answer for "no such point" and "not for you" |
+| Access check run once per point is slow | MITIGATE | Once per canvas and person (as `get_canvas` does) |
+| A long list hides chat topics | ACCEPT | Chat topics come first; search covers all |
+
+**Non-Goals**
+- Do NOT change who can open a canvas, or add sharing from the picker.
+- Do NOT offer draft points, or stories from a canvas.
+- Do NOT change the canvas page.
+- Do NOT use canvas points in `/live`.
+
+## Acceptance Criteria
+
+- [ ] With a canvas shared with your partner, you pick one of its points by searching the canvas name, and by searching the box name, and play the round to 10/10. The same with their canvas shared with you.
+- [ ] A canvas only you can open is not listed. Starting a round with its point by a direct server call is refused, with the same answer as for a made-up id.
+- [ ] A canvas open by link but shared with nobody is not listed and is refused.
+- [ ] A person in the same call who cannot open the canvas sees no text of the point, in the panel, the chat line, the result, previews or live updates. Checked with that person's own session against the server.
+- [ ] Draft and replaced points are not listed and are refused.
+- [ ] Access removed between picking and starting, and between asking and accepting: refused, with the panel still usable.
+- [ ] Changing the listener drops a point they cannot open.
+- [ ] No row in the chat or the canvas changes by picking.
+- [ ] The picker works by keyboard and fits at 375x667, 320x640 and 1280x800.
+- [ ] Existing P1725, P1767 and P1772 tests pass.
+
+## Done-When
+
+- [ ] The founder decision in Solution 3 is recorded.
+- [ ] Cost Budget verdicts are filled in.
+
+## Related
+
+P1725 (rounds) · P1772 (point card; build after it) · P1776 (one-on-one and group rounds; the canvas rules are the same in all) · P1515 (who can open a canvas) · P1657 (owner positions).

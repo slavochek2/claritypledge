@@ -52,6 +52,12 @@ meeting room ("Start a meeting → copy invite link"). A **New meeting** button 
 quietly, so the host never thinks about chats. A guest opens the link, sees whose meeting it is,
 enters a name and joins, then may create an account and keep what they are entitled to keep.
 
+### "Your meeting is ready" (founder-requested, 2026-12-04)
+
+> "when we do in meetings room meeting for guests we can also have this thing … You see this add others and this cool thing that pops up and you can close."
+
+When a meeting is created from a link, the host gets a small card inside the call with the meeting link, a copy button, and a way to add people. The card can be closed and does not cover the controls or a round. Closing it only hides the card; the link stays valid. How it is found again, who sees it, and what "add people" offers depend on Open Questions 1, 6 and 7, so it is designed with them. Wording: [FOUNDER DECISION: card title and buttons. The example was "Your meeting's ready" and "Add others".]
+
 ## Open Questions
 
 1. Where is the link created: from a chat, from a **New meeting** button, or both?
@@ -80,6 +86,7 @@ enters a name and joins, then may create an account and keep what they are entit
 
 - [ ] Open Questions 1 to 10 are answered by the founder and recorded here before `/dev`.
 - [ ] In a signed-out browser on a second device, a person opens a host's meeting link, enters a name and appears in the host's meeting.
+- [ ] A host who creates a meeting from a link sees the card, copies the link with one press, and closes the card; the link still admits the guest afterwards. The card fits at 375 and 320 wide and does not cover the call controls.
 - [ ] That guest signs up afterwards and finds in their account each item Open Question 5 listed, and a second guest from the same meeting who did not sign up sees nothing from it.
 
 ## Related
