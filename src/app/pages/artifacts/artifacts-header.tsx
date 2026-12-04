@@ -49,9 +49,11 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
   const wasOpen = useRef(searchOpen);
   // Opening moves focus into the field; closing hands it back to the button that opened it.
   useEffect(() => {
-    if (searchOpen && !wide) inputRef.current?.focus();
-    // Only when focus fell with the removed field: a tab chosen while searching keeps its own focus.
-    else if (wasOpen.current && (!document.activeElement || document.activeElement === document.body)) openButtonRef.current?.focus();
+    // Focus moves only when it fell with a removed control: a tab chosen while searching keeps its own focus, and a resize
+    // across 640px hands focus to the new field only if the old one held it.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (searchOpen && (wasOpen.current ? lost : !wide)) inputRef.current?.focus();
+    else if (!searchOpen && wasOpen.current && lost) openButtonRef.current?.focus();
     wasOpen.current = searchOpen;
   }, [searchOpen, wide]);
   useEffect(() => {
@@ -73,16 +75,22 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
           ref={inputRef}
           type="search"
           value={query}
-          onChange={e => { if (!searchOpen) onOpenSearch(); onQuery(e.target.value); }}
+          onChange={e => {
+            // an emptied field is no search: the open list comes back, as with ✕
+            if (!e.target.value) return onCloseSearch();
+            if (!searchOpen) onOpenSearch();
+            onQuery(e.target.value);
+          }}
           onKeyDown={e => { if (e.key === 'Escape') onCloseSearch(); }}
           placeholder="Search titles"
           aria-label="Search artifacts by title"
-          className="h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 pr-10 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden"
+          className={`h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden ${query ? 'pr-10' : 'pr-2'}`}
         />
         {query && (
           <button
             type="button"
-            onClick={onCloseSearch}
+            // the button goes with the text, so focus goes back to the field
+            onClick={() => { onCloseSearch(); inputRef.current?.focus(); }}
             aria-label="Clear the search field"
             className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
           >

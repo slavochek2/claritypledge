@@ -898,10 +898,38 @@ describe('Artifacts page: split by kind', () => {
         await u.type(field, 'zzz');
         await u.click(screen.getByRole('button', { name: 'Clear the search field' }));
         expect(screen.getByRole('searchbox')).toHaveValue('');
+        expect(screen.getByRole('searchbox')).toHaveFocus();
+        // emptying by Backspace ends the search too
+        await u.type(screen.getByRole('searchbox'), 'zz{Backspace}{Backspace}');
+        expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
+        expect(await screen.findByText('Draft about trust')).toBeInTheDocument();
         expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
         await u.type(screen.getByRole('searchbox'), 'trust{Escape}');
         expect(screen.getByRole('searchbox')).toHaveValue('');
         expect(await screen.findByText('Draft about trust')).toBeInTheDocument();
+      });
+
+      it('resizing across 640px keeps the text, and focus follows only if the field held it', async () => {
+        let matches = false;
+        const listeners: Array<() => void> = [];
+        vi.mocked(window.matchMedia).mockImplementation(q => ({
+          get matches() { return q === '(min-width: 640px)' && matches; }, media: q, onchange: null,
+          addListener: vi.fn(), removeListener: vi.fn(), addEventListener: (_: string, f: () => void) => listeners.push(f),
+          removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+        }) as unknown as MediaQueryList);
+        const resize = (w: boolean) => act(() => { matches = w; listeners.forEach(f => f()); });
+        const u = user();
+        renderPage('/artifacts?tab=letters');
+        await screen.findByText('Draft about trust');
+        await openSearch(u, 'trust');
+        resize(true);
+        expect(screen.getByRole('searchbox')).toHaveValue('trust');
+        expect(screen.getByRole('searchbox')).toHaveFocus();
+        // narrowing while focus is elsewhere leaves it there
+        screen.getByRole('button', { name: 'New letter' }).focus();
+        resize(false);
+        expect(screen.getByRole('searchbox')).toHaveValue('trust');
+        expect(screen.getByRole('button', { name: 'New letter' })).toHaveFocus();
       });
 
       it('choosing a tab while searching empties the field and opens that tab', async () => {
