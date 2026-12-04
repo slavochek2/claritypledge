@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildTileListeningProps } from '@/app/components/calls/call-stage-listening';
 import { CallTileView } from '@/app/components/calls/call-tile';
-import { useCallListeningWiring } from '@/app/components/calls/use-call-listening-wiring';
+import { useCallListeningWiring, useRestorePanelAfterRound } from '@/app/components/calls/use-call-listening-wiring';
+import { recallCallPanel, rememberCallPanel } from '@/app/components/calls/call-panel-memory';
 import type { ScreenModel } from '@/app/components/calls/call-screen-model';
 import { FreeModeSuccess } from '@/app/components/partners/free-mode-success';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
@@ -511,6 +512,40 @@ describe('P1767 review: tests that were missing', () => {
     act(() => { handled = result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-other', threadRootId: 'root-z' }); });
     expect(handled, 'a card in another chat is not handled in the call').toBe(false);
     expect(result.current.activeThreadId).toBe('root-9');
+  });
+
+  it('P1775 review: a round opened with the panel closed, then Publish: the panel is remembered as the person\'s, so a round ending after a remount leaves it open', () => {
+    rememberCallPanel('k-mem', { chatOpen: true, activeThreadId: 'root1', beforeRound: false });
+    const { result } = renderHook(() => useCallListeningWiring({
+      ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'in-call' } } as unknown as CallContextValue,
+      model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
+      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: true, setChatOpen: vi.fn(), panelKey: 'k-mem', closeMirror: vi.fn(),
+    }));
+    act(() => result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: 'root1' }));
+    expect(recallCallPanel('k-mem')).toEqual({ chatOpen: true, activeThreadId: 'root1', beforeRound: null });
+    const setChatOpen = vi.fn();
+    const before = { current: recallCallPanel('k-mem')!.beforeRound };
+    const after = renderHook(({ inRound }) => useRestorePanelAfterRound(inRound, before, setChatOpen, vi.fn()), { initialProps: { inRound: true } });
+    after.rerender({ inRound: false });
+    expect(setChatOpen, 'the round ending does not close the panel').not.toHaveBeenCalledWith(false);
+  });
+
+  it('P1775 review: a Publish pressed during the call that returns after the call ended is handed to the chat page', () => {
+    const closeMirror = vi.fn();
+    const props = (status: string) => ({
+      ctx: { call: { tiles: ['u1', 'u2'].map(tile), status } } as unknown as CallContextValue,
+      model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
+      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-late', closeMirror,
+    });
+    const { result, rerender, unmount } = renderHook((p: ReturnType<typeof props>) => useCallListeningWiring(p), { initialProps: props('in-call') });
+    const held = result.current.listeningCtxValue.onPublishedInCall!;
+    rerender(props('leaving'));
+    expect(held({ conversationId: 'conv-dm', threadRootId: null }), 'the call is leaving').toBe(false);
+    rerender(props('in-call'));
+    const held2 = result.current.listeningCtxValue.onPublishedInCall!;
+    unmount();
+    expect(held2({ conversationId: 'conv-dm', threadRootId: null }), 'the call screen is gone').toBe(false);
+    expect(closeMirror).not.toHaveBeenCalled();
   });
 
   it('P1775: a call that is ending hands the publish to the chat page (no in-call handler)', () => {

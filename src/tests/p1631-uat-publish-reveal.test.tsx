@@ -174,6 +174,21 @@ describe('P1631 UAT: the jump to a just-published card', () => {
       expect(path, 'no navigation away from the call').toBe('/chats/c/conv-id-1234?clarify=root-id-1');
     });
 
+    it('P1775: a card in another chat, published from a call, is not handled by the call: the address goes to that chat', () => {
+      const onPublishedInCall = vi.fn(() => false);
+      let path = '';
+      function Where() { const l = useLocation(); path = l.pathname + l.search; return null; }
+      render(
+        <MemoryRouter initialEntries={['/chats/c/conv-id-1234?clarify=root-id-1']}>
+          <ListeningGameContext.Provider value={{ onPublishedInCall } as never}><Probe /><Where /></ListeningGameContext.Provider>
+        </MemoryRouter>,
+      );
+      act(() => reveal({ status: 'published', messageId: 'card-13', conversationId: 'conv-other-5678', threadRootId: null }));
+      expect(onPublishedInCall).toHaveBeenCalledTimes(1);
+      expect(path).toContain('conv-other-5678');
+      expect(path).toContain('card-13');
+    });
+
     it('an existing card ("already") is not noted: the list pages back for it as for any jump', async () => {
       mountReveal();
       act(() => reveal({ status: 'already', messageId: 'card-9', conversationId: 'conv-id-1234', threadRootId: null }));

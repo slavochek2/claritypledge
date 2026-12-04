@@ -54,6 +54,7 @@ Blast radius: normal (New point in every chat kind, and the start of Clarify thr
 | A reader that expects the source message inside the source chat fails or leaks | MITIGATE | Derived list of readers; a test per reader and a second-account read test |
 | The card posts to the wrong chat | MITIGATE | Publish test for each chat kind, with and without an anchor |
 | A lone claim is refused as "no disagreement" | DEFER | P1632 changes that rule; "Make one anyway" works today |
+| Publishing in a call a card that was already published opens the call's chat but does not scroll to that card (the in-call message list has no jump target; outside a call the chat page jumps via ?m=) | DEFER | Follow-up: pass messageId to the in-call panel's message list |
 | P1632 edits the same functions | MITIGATE | Whichever ships second rebases on the other's function bodies and reruns both test sets |
 
 **Non-Goals**

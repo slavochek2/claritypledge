@@ -96,14 +96,25 @@ export function useCallListeningWiring({
     [listening, ctx.call.tiles],
   );
 
+  // P1775 review: a Publish pressed during the call keeps this handler until its request returns; if the call ended
+  // or this screen went away meanwhile, the chat page takes the card as outside a call.
+  const callLive = useRef(true);
+  useEffect(() => {
+    callLive.current = ctx.call.status !== 'leaving';
+    return () => { callLive.current = false; };
+  }, [ctx.call.status]);
+
   const handlePublishedInCall = useCallback(({ conversationId, threadRootId }: { conversationId: string; threadRootId: string | null }) => {
+    if (!callLive.current) return false;
     if (conversationId !== model.conversationId) return false; // P1775 review: a card in another chat is opened as outside a call
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
-    beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone (as openThreadInCall)
+    beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone
     setChatOpen(true);
+    // P1775 review: memory is only re-saved when chatOpen or the thread changes; an already-open panel would keep the old beforeRound across a remount
+    rememberCallPanel(panelKey, { chatOpen: true, activeThreadId: threadRootId, beforeRound: null });
     return true;
-  }, [closeMirror, setChatOpen, model.conversationId]);
+  }, [closeMirror, setChatOpen, model.conversationId, panelKey]);
 
   const listeningCtxValue = useMemo(
     () => ({
