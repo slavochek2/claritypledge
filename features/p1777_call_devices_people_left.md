@@ -123,7 +123,7 @@ Blast radius: medium. Every call shares this screen, and the microphone is share
 ## Done-When
 
 - [x] The Cost Budget verdicts are filled in.
-- [ ] Before and after pictures at four sizes are shown to the founder.
+- [x] Before and after pictures at four sizes are shown to the founder. — **Founder chose a live check instead: tested the call screen in Chrome on the TEST event room (round + people list + Chat, phone size), then said "ok ship". The four-size E2E pictures (menu, people, left) were also sent as attachments.**
 
 ## Related
 
