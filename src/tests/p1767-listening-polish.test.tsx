@@ -492,6 +492,20 @@ describe('P1767 review: tests that were missing', () => {
     isEventCall: true, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k1',
   }));
 
+  it('P1775: in a DM or group call, Publish keeps the person in the call: the Mirror closes and the call\'s chat shows', () => {
+    const closeMirror = vi.fn();
+    const setChatOpen = vi.fn();
+    const { result } = renderHook(() => useCallListeningWiring({
+      ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'in-call' } } as unknown as CallContextValue,
+      model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
+      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen, panelKey: 'k-dm', closeMirror,
+    }));
+    expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');
+    act(() => result.current.listeningCtxValue.onPublishedInCall!());
+    expect(closeMirror).toHaveBeenCalledTimes(1);
+    expect(setChatOpen).toHaveBeenCalledWith(true);
+  });
+
   it('starting from a point card, through the call\'s own wiring, picks the only person here who opted in', () => {
     h.optedIn = new Set(['u1', 'u2', 'u9']);
     const { result } = wire(['u1', 'u2', 'u3']);

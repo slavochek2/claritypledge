@@ -108,9 +108,9 @@ export function useCallListeningWiring({
       authorNames,
       openThreadInCall,
       startFromPoint: handleStartFromPoint,
-      onPublishedInCall: isEventCall ? handlePublishedInCall : undefined,
+      onPublishedInCall: handlePublishedInCall, // P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
     }),
-    [listening, authorNames, openThreadInCall, handleStartFromPoint, isEventCall, handlePublishedInCall],
+    [listening, authorNames, openThreadInCall, handleStartFromPoint, handlePublishedInCall],
   );
 
   const pinnedIds = useMemo(
