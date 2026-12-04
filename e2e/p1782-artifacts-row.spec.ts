@@ -43,6 +43,8 @@ async function noOverlap(page: Page) {
 
 async function rowFits(page: Page, buttons: string[]) {
   const header = page.locator('[data-page-header]');
+  // measure with the real font: a fallback font is wider, and a busy machine can measure before it loads
+  await page.evaluate(() => document.fonts.ready);
   await expect(header.getByRole('tablist')).toBeVisible();
   const box = await header.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, doc: document.documentElement.scrollWidth, vw: window.innerWidth }));
   expect(box.scroll).toBeLessThanOrEqual(box.client);
@@ -94,6 +96,7 @@ for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as 
       stand.setAttribute('data-standin', 'new-canvas');
       document.querySelector('[data-page-header]')!.appendChild(stand);
     }, await page.evaluate(() => (window.innerWidth < 360 ? 40 : window.innerWidth < 640 ? 76 : 136)));
+    await page.evaluate(() => document.fonts.ready);
     expect(await noOverlap(page), 'both dots + New on Canvases fits').toEqual({ tabsFit: true, tabsEndBeforeControls: true, lastInside: true });
     await page.screenshot({ path: info.outputPath(`worst-${label}.png`) });
     await page.reload();
@@ -104,6 +107,13 @@ for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as 
     await expect(page.getByTestId('artifact-meta').first()).toContainText('Letters · Drafts', { timeout: 20_000 });
     // every list answers: the loading line goes away (a canvas read that never settles would keep it)
     await expect(page.getByText('Loading more…')).toHaveCount(0, { timeout: 20_000 });
+    // P1784: the field opens on its own row; the tabs, search and New keep the first row, which still fits
+    const field = await page.getByRole('searchbox').boundingBox();
+    const headerBox = await page.locator('[data-page-header]').boundingBox();
+    expect(field!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+    // New canvas shows once the canvas draft state that search loads has answered (seen in every search screenshot)
+    await expect(page.locator('[data-page-header]').getByRole('button', { name: 'New canvas', exact: true })).toBeVisible({ timeout: 20_000 });
+    await rowFits(page, ['Search artifacts', 'New canvas']);
     await page.screenshot({ path: info.outputPath(`search-${label}.png`) });
   });
 }
