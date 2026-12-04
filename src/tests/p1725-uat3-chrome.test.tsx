@@ -75,6 +75,21 @@ describe('bottom bar Transcribe', () => {
   });
 });
 
+describe('P1777 UAT: device arrows as in Google Meet', () => {
+  it('the arrow sits first in one pill with its microphone or camera button', () => {
+    const ctx = fakeCtx({ call: fakeCall({ status: 'in-call' }) });
+    render(<CallControls model={{ mode: 'connected', direct: false } as never} ctx={ctx} chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} transcribe={null} />);
+    for (const [section, button] of [['mic', 'chat-call-mute'], ['cam', 'chat-call-camera']] as const) {
+      const pill = screen.getByTestId(`device-pill-${section}`);
+      const arrow = screen.getByTestId(`device-menu-${section}`);
+      const target = screen.getByTestId(button);
+      expect(pill.contains(arrow) && pill.contains(target)).toBe(true);
+      expect(arrow.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(arrow.className.split(' ').filter((c) => c.startsWith('bg-'))).toEqual([]); // no fill of its own: the pill is the fill
+    }
+  });
+});
+
 describe('principle overlay strip', () => {
   it('carries the timer, Mute and Leave of the call bar, and tapping the name closes the overlay', () => {
     const dm = { conversationId: 'c1', kind: 'dm', other: { name: 'Alex' } } as unknown as ChatSummary;

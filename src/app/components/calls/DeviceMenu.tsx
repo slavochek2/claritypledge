@@ -188,6 +188,8 @@ function MenuBody({ sections, lists, prefs, actions, refresh, open }: {
 
 const TRIGGER_TONE = {
   dark: 'bg-white/15 text-white hover:bg-white/25 focus-visible:ring-white focus-visible:ring-offset-neutral-900',
+  // Inside the call controls' grey pill (UAT: as Google Meet): no fill of its own, a light hover.
+  pill: 'text-white hover:bg-white/15 focus-visible:ring-white focus-visible:ring-offset-neutral-900',
   light: 'border border-border bg-background text-foreground hover:bg-accent focus-visible:ring-blue-600 focus-visible:ring-offset-background',
 } as const;
 

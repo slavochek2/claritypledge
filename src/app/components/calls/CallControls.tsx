@@ -57,13 +57,21 @@ interface Props {
   listeningBar?: ListeningBarActions | null;
 }
 
-/** P1777 D1: from sm up, an arrow beside the button; on a phone the one sheet control carries all lists. */
+/**
+ * P1777 D1 (UAT: as Google Meet): from sm up, the arrow and its button are one grey pill, the arrow on the left. The pill
+ * is drawn behind the arrow and the 56 px circle only; the caption stays under the button. On a phone the one sheet control carries
+ * all lists.
+ */
 function WithArrow({ children, section, actions }: { children: ReactNode; section: 'mic' | 'cam'; actions: DeviceActions | null }) {
   if (!actions) return <>{children}</>;
   return (
-    <div className="flex items-start gap-1">
-      {children}
-      <DeviceMenu variant="arrow" sections={[section]} actions={actions} className="hidden sm:flex" />
+    <div data-testid={`device-pill-${section}`} className="relative flex items-start sm:pl-1">
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 hidden h-14 rounded-full bg-white/10 sm:block" />
+      <div className="relative hidden h-14 items-center sm:flex">
+        <DeviceMenu variant="arrow" tone="pill" sections={[section]} actions={actions} />
+      </div>
+      {/* The circle's own width: a long caption overflows under it, so the pill hugs the arrow and the circle. */}
+      <div className="relative flex justify-center sm:w-14">{children}</div>
     </div>
   );
 }
