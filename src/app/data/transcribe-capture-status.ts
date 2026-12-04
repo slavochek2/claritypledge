@@ -162,3 +162,28 @@ export async function reportAudioFlushed(roomId: string): Promise<void> {
     console.warn('[room-capture] flush report failed (the pass waits its full bound):', err);
   }
 }
+
+/**
+ * P1783: how many OTHER people are still in this transcript (their seat not ended). Stop asks
+ * "for everyone?" only when this is above 0; alone (or with an agent, which never takes a seat)
+ * it stops at once. A failed read returns null, and the caller asks, the safe side.
+ */
+export async function countOthersInTranscript(roomId: string, myMemberId: string): Promise<number | null> {
+  try {
+    const { count, error } = await withDeadline(
+      Promise.resolve(
+        supabase
+          .from('transcribe_room_members')
+          .select('id', { count: 'exact', head: true })
+          .eq('room_id', roomId)
+          .neq('id', myMemberId)
+          .is('capture_ended_at', null),
+      ),
+      ROOM_ENTRY_TIMEOUT_MS,
+      'reading who else is transcribing',
+    );
+    return error || count == null ? null : count;
+  } catch {
+    return null;
+  }
+}

@@ -730,12 +730,13 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await openScreen(pageA);
   await openScreen(pageB);
   await pageA.getByTestId('call-transcribe').click();
-  const statusB = pageB.getByTestId('room-capture-bar-status');
+  // Changed (P1783, founder 2026-12-04): a one-on-one call carries the meeting pill, not the blue bar; the pill names the
+  // starter as the bar did, and sits inside a status region, so a screen reader hears it.
+  const statusB = pageB.getByTestId('call-transcribe-pill-status');
   await expect(statusB).toHaveText(`${A.name} is transcribing`, { timeout: 45_000 });
-  await expect(pageA.getByTestId('room-capture-bar-status')).toHaveText('Transcribing');
-  // Screen readers hear the starter's name too (review round 115, GLM 7).
-  await expect(pageB.getByTestId('room-capture-bar')).toHaveAttribute('aria-label', `Room transcription: ${A.name} is transcribing`);
-  // During the call the bar does not repeat the chat's name ("Transcribing into ...").
+  await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
+  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveAttribute('role', 'status');
+  await expect(screen(pageB).getByTestId('room-capture-bar')).toHaveCount(0);
   await expect(pageB.getByTestId('capture-chat-hint')).toHaveCount(0);
   await pageB.screenshot({ path: `${SHOTS}/auto-joined-b.png` });
   // Added (review round 117, visual QA at three widths): the starter's name over the call at phone widths, with no
@@ -747,40 +748,22 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
     const size = await pageB.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
     expect(size.scroll, `B's page scrollWidth at ${width}`).toBeLessThanOrEqual(size.inner);
     // Added (round 124 visual QA): with a name the row squeezed the controls to about 38 px; each stays a 40 px target.
-    for (const id of ['room-capture-bar-end', 'room-capture-bar-open']) {
+    for (const id of ['call-transcribe-stop', 'call-transcribe-open-room']) {
       const box = await pageB.getByTestId(id).first().boundingBox();
       expect(Math.round(box!.width), `${id} width at ${width} px`).toBeGreaterThanOrEqual(40);
       expect(Math.round(box!.height), `${id} height at ${width} px`).toBeGreaterThanOrEqual(40);
     }
-    // Added (round 119 visual QA): at 375 px the name had no width left, so the bar read only "is transcribing". The name
-    // must show at least its first letters, and both lines must stay inside the bar.
-    if (width >= 360) {
-      const parts = statusB.getByTestId('live-session-text').locator('span');
-      const [nameBox, lineBox, barBox] = [await parts.nth(0).boundingBox(), await parts.nth(1).boundingBox(), await pageB.getByTestId('room-capture-bar').boundingBox()];
-      expect(nameBox!.width, `the starter's name shows at ${width} px`).toBeGreaterThan(40);
-      expect(lineBox!.width, `"is transcribing" shows at ${width} px`).toBeGreaterThan(40);
-      // Added (round 119, Opus 3): stacked, both spans are as wide as the column, so the widths alone prove little; the
-      // status must also stay on one line rather than wrap.
-      const lines = await parts.nth(1).evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-      });
-      expect(lines, `"is transcribing" on one line at ${width} px`).toBe(1);
-      expect(lineBox!.y + lineBox!.height, 'both lines inside the bar').toBeLessThanOrEqual(barBox!.y + barBox!.height);
-      // Added (round 119, Codex 8): the name above the status, and both inside the bar from side to side.
-      expect(nameBox!.y + nameBox!.height, 'the name sits above "is transcribing"').toBeLessThanOrEqual(lineBox!.y + 1);
-      // Added (round 120, Codex 7): the left edge too, and "is transcribing" never clipped (one line can still be cut off).
-      for (const box of [nameBox!, lineBox!]) {
-        expect(box.x + box.width, 'inside the bar').toBeLessThanOrEqual(barBox!.x + barBox!.width);
-        expect(box.x, 'inside the bar on the left').toBeGreaterThanOrEqual(barBox!.x);
-      }
-      const clipped = await parts.nth(1).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-      expect(clipped, `"is transcribing" not cut off at ${width} px`).toBe(false);
-    } else {
-      // Below 360 px the status is the bar's dot, as on every bar (round 119, Codex 8: this branch had no assertion).
-      await expect(pageB.getByTestId('room-capture-bar-dot')).toBeVisible();
+    // Changed (P1783): the starter's name shows at every width, at least its first letters, inside the pill, with
+    // " is transcribing" kept whole on one line.
+    const pill = await pageB.getByTestId('call-transcribe-pill').boundingBox();
+    const parts = statusB.getByTestId('live-session-text').locator('span');
+    const [nameBox, lineBox] = [await parts.nth(0).boundingBox(), await parts.nth(1).boundingBox()];
+    expect(nameBox!.width, `the starter's name shows at ${width} px`).toBeGreaterThan(width >= 360 ? 40 : 20);
+    for (const box of [nameBox!, lineBox!]) {
+      expect(box.x, 'inside the pill on the left').toBeGreaterThanOrEqual(pill!.x);
+      expect(box.x + box.width, 'inside the pill').toBeLessThanOrEqual(pill!.x + pill!.width);
     }
+    expect(await parts.nth(1).evaluate((el) => el.scrollWidth > el.clientWidth + 1), `"is transcribing" not cut off at ${width} px`).toBe(false);
     await pageB.screenshot({ path: `${SHOTS}/auto-joined-b-${width}.png` });
   }
   await pageB.setViewportSize({ width: 1280, height: 720 });
@@ -792,13 +775,13 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await expect(pageB.getByTestId('room-capture-bar')).toHaveCount(0);
   await pageB.screenshot({ path: `${SHOTS}/one-bar-minimised-b.png` });
   await pageB.getByTestId('call-bar-return').click();
-  await expect(screen(pageB).getByTestId('room-capture-bar')).toBeVisible();
+  await expect(screen(pageB).getByTestId('call-transcribe-pill')).toBeVisible();
   // The starter's side too (review: GLM 6): A, who is transcribing, gets the one bar as well.
   await screen(pageA).getByTestId('call-minimise').click();
   await expect(pageA.getByTestId('call-bar-live')).toContainText(`${A.name} is transcribing`, { timeout: 45_000 });
   await expect(pageA.getByTestId('room-capture-bar')).toHaveCount(0);
   await pageA.getByTestId('call-bar-return').click();
-  await expect(screen(pageA).getByTestId('room-capture-bar')).toBeVisible();
+  await expect(screen(pageA).getByTestId('call-transcribe-pill')).toBeVisible();
   // Added (founder UAT 2026-11-30): after A's Stop, B never sees "A is transcribing · Join" for the transcript that just
   // ended. Every Join line or button that appears on B's page from here on is recorded.
   // Review (GLM 1-4, Gemini 1): each added node is read from the mutation record itself, so an offer added and removed
@@ -827,9 +810,11 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
     });
     w.__joinWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   });
-  await pageA.getByTestId('room-capture-bar-end').first().click();
-  await expect(pageA.getByTestId('room-capture-bar')).toHaveCount(0, { timeout: 30_000 });
-  await expect(pageB.getByTestId('room-capture-bar')).toHaveCount(0, { timeout: 45_000 });
+  // P1783: B is still in it, so Stop asks first; Stop in the question ends it for both.
+  await pageA.getByTestId('call-transcribe-stop').click();
+  await pageA.getByTestId('stop-confirm-stop').click();
+  await expect(pageA.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 30_000 });
+  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
   await pageB.waitForTimeout(20_000);   // past B's next read, so a stale offer would have shown
   const joinSeen = await pageB.evaluate(() => {
     const w = window as unknown as { __joinSeen: string[]; __joinWatch: MutationObserver };
@@ -842,11 +827,17 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   // stops B. One more room per run (Cost Budget).
   await openScreen(pageB);
   await pageB.getByTestId('call-transcribe').click();
-  await expect(pageA.getByTestId('room-capture-bar-status')).toHaveText(`${B.name} is transcribing`, { timeout: 45_000 });
-  await expect(pageB.getByTestId('room-capture-bar-status')).toHaveText('Transcribing');
-  await pageA.getByTestId('room-capture-bar-end').first().click();
-  await expect(pageA.getByTestId('room-capture-bar')).toHaveCount(0, { timeout: 30_000 });
-  await expect(pageB.getByTestId('room-capture-bar')).toHaveCount(0, { timeout: 45_000 });
+  await expect(pageA.getByTestId('call-transcribe-pill-status')).toHaveText(`${B.name} is transcribing`, { timeout: 45_000 });
+  await expect(pageB.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
+  // P1783: Cancel leaves it running for both; then Stop in the question ends it for both.
+  await pageA.getByTestId('call-transcribe-stop').click();
+  await pageA.getByTestId('stop-confirm-cancel').click();
+  await expect(pageA.getByTestId('stop-confirm-dialog')).toHaveCount(0);
+  await expect(pageB.getByTestId('call-transcribe-pill-status')).toHaveText('Transcribing');
+  await pageA.getByTestId('call-transcribe-stop').click();
+  await pageA.getByTestId('stop-confirm-stop').click();
+  await expect(pageA.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 30_000 });
+  await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
 });
 
 // Changed from "A leaves from the panel: B drops to one tile" (D23): End call in a direct call ends it for BOTH people, and

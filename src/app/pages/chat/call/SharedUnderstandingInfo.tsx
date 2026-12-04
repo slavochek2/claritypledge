@@ -39,7 +39,7 @@ export function SharedUnderstandingInfo({ watcher }: { watcher: boolean }) {
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
           data-testid="shared-understanding-info-toggle"
-          className="min-h-10 font-medium text-blue-700 hover:underline"
+          className="min-h-10 min-w-10 px-1 font-medium text-blue-700 hover:underline"
         >
           {expanded ? LISTENING_GAME_UI.sharedInfoLess : LISTENING_GAME_UI.sharedInfoMore}
         </button>

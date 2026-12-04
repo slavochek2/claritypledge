@@ -58,10 +58,10 @@ export function SessionGoButton({ onClick, label, disabled, testId }: { onClick:
  *  P1783: it stops the transcript for everyone, so it asks first (`onClick` runs on the answer Stop). */
 export function StopCaptureButton({ onClick, label = 'Stop', testId }: { onClick: () => unknown; label?: string; testId?: string }) {
   const { stopping } = useRoomCapture();
-  const question = useStopQuestion();
+  const question = useStopQuestion(onClick);
   return (
     <>
-      <SessionStopButton onClick={question.ask} label={stopping ? 'Stopping…' : label} ariaLabel="Stop transcribing" disabled={stopping} testId={testId} />
+      <SessionStopButton onClick={() => void question.ask()} label={stopping ? 'Stopping…' : label} ariaLabel="Stop transcribing" disabled={stopping || question.checking} testId={testId} />
       <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onClick} />
     </>
   );

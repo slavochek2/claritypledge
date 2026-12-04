@@ -86,7 +86,7 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
 
 /** P1783: Stop ends the transcript for everyone in the call, so it asks first. */
 function TranscribeButton({ transcribe }: { transcribe: TranscribeAction }) {
-  const question = useStopQuestion();
+  const question = useStopQuestion(transcribe.stop);
   const { on, starting, stopping = false, start, stop } = transcribe;
   const label = on ? CALL_SCREEN_COPY.stopTranscribing : starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL;
   return (
@@ -95,11 +95,11 @@ function TranscribeButton({ transcribe }: { transcribe: TranscribeAction }) {
       testId="call-transcribe"
       narrow
       showLabel="sm"
-      busy={starting || (on && stopping)}
+      busy={starting || (on && (stopping || question.checking))}
       label={label}
       tone={on ? 'on' : 'start'}
       icon={<Captions className={ICON} />}
-      onClick={on ? question.ask : starting ? () => {} : start}
+      onClick={on ? () => void question.ask() : starting ? () => {} : start}
     />
     <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={stop} />
     </>

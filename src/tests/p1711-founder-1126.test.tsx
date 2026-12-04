@@ -8,7 +8,7 @@
  *   direct call is said in words ("The call has ended."), not only by the tone.
  * The call context, the capture, the chat's transcribe action and the toasts are stand-ins; no engine, no devices.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -360,6 +360,46 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
     view.rerender(withChat(<CallScreen />, [ev]));
     expect(screen.queryByTestId('call-transcribe-stop')).toBeNull();
     expect(screen.getByTestId('call-transcribe').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
+  });
+  // New (P1783, founder 2026-12-04): a one-on-one call shows the same transcription pill as a meeting call, above the name,
+  // and not the page's blue capture bar.
+  it('a one-on-one call that is transcribing shows the pill above the name, not the blue capture bar', async () => {
+    h.ctx.value = connected();
+    h.capture.value = { ...capturing('c1'), barVisible: true, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
+    render(withChat(<CallScreen />));
+    const row = await screen.findByTestId('call-direct-pill-row');
+    expect(within(row).getByTestId('call-transcribe-pill')).toBeTruthy();
+    expect(within(row).getByTestId('call-transcribe-stop').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
+    expect(screen.queryByTestId('room-capture-bar')).toBeNull();
+    expect(row.compareDocumentPosition(screen.getByTestId('call-screen-name')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  // New (P1783, founder chose "pill with warnings, now"): a dead mic is named on the pill on every screen, with Reconnect mic.
+  it('the pill names a lost mic in red and offers Reconnect mic; healthy, it shows no warning', async () => {
+    const reconnectMic = vi.fn(() => Promise.resolve());
+    h.ctx.value = connected();
+    h.capture.value = { ...capturing('c1'), barVisible: true, micLost: true, reconnectMic, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
+    const view = render(withChat(<CallScreen />));
+    const status = await screen.findByTestId('call-transcribe-pill-status');
+    expect(status.textContent).toBe('Mic lost');
+    expect(status.getAttribute('data-warn')).toBe('true');
+    expect(status.className).not.toMatch(/\bhidden\b/);   // a warning shows on a phone too
+    fireEvent.click(screen.getByTestId('call-transcribe-reconnect'));
+    expect(reconnectMic).toHaveBeenCalledTimes(1);
+    h.capture.value = { ...capturing('c1'), barVisible: true, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
+    view.rerender(withChat(<CallScreen />));
+    expect(screen.getByTestId('call-transcribe-pill-status').getAttribute('data-warn')).toBe('false');
+    expect(screen.queryByTestId('call-transcribe-reconnect')).toBeNull();
+  });
+  // New (P1783 review round 3): recording in another chat during a one-on-one call, the pill still offers Stop (as the blue
+  // bar did), and it asks first.
+  it('a transcript running in another chat can be stopped from the direct-call pill, after the question', async () => {
+    const endMyCapture = vi.fn(() => Promise.resolve());
+    h.ctx.value = connected();
+    h.capture.value = { ...capturing('other-chat'), roomId: 'room-other', barVisible: true, endMyCapture, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
+    render(withChat(<CallScreen />));
+    fireEvent.click(await screen.findByTestId('call-transcribe-stop'));
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
+    await waitFor(() => expect(endMyCapture).toHaveBeenCalledWith('room-other', { stop: true }));
   });
   // New (review round 15, Codex 5): the line appearing during the call is said to a screen reader, inside the call's dialog
   // (a region outside a modal dialog can go unread): the same status element, empty before, then holds the line.

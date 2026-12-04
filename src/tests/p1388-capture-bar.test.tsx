@@ -111,7 +111,7 @@ describe('P1388: Stop answers the tap at once', () => {
 });
 
 describe('P1388: the short bar (the only form on ordinary pages)', () => {
-  it('shows icon controls that still pause and stop, and the ⓘ', () => {
+  it('shows icon controls that still pause and stop, and the ⓘ', async () => {
     const pauseMine = vi.fn(); const endMyCapture = vi.fn();
     mockUseRoomCapture.mockReturnValue(state({ pauseMine, endMyCapture }));
     render(<RoomCaptureBar short />);
@@ -119,6 +119,7 @@ describe('P1388: the short bar (the only form on ordinary pages)', () => {
     expect(screen.getByRole('button', { name: 'About this recording' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));   // P1783 (founder's screenshot): the short bar's Stop asks first
     expect(pauseMine).toHaveBeenCalled();
     // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
     expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });

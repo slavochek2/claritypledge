@@ -5,8 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import type { ListeningCheck } from '@/app/data/call-listening-game';
 
-const h = vi.hoisted(() => ({ phase: 'capturing' as string, toastError: vi.fn() }));
-vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ phase: h.phase, stopping: false }) }));
+const h = vi.hoisted(() => ({ phase: 'capturing' as string, toastError: vi.fn(), seat: null as null | { roomId: string; memberId: string }, others: vi.fn() }));
+vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => ({ phase: h.phase, stopping: false, roomId: h.seat?.roomId ?? null, memberId: h.seat?.memberId ?? null }) }));
+vi.mock('@/app/data/transcribe-capture-status', () => ({ countOthersInTranscript: h.others }));
 vi.mock('sonner', () => ({ toast: { error: h.toastError } }));
 
 import { RoundJourneyCard } from '@/app/pages/chat/call/ListeningRoundSections';
@@ -76,7 +77,7 @@ describe('the ⓘ says why the shared number is the lower one', () => {
 });
 
 describe('Stop asks first', () => {
-  beforeEach(() => { h.phase = 'capturing'; h.toastError.mockReset(); });
+  beforeEach(() => { h.phase = 'capturing'; h.toastError.mockReset(); h.seat = null; h.others.mockReset(); });
 
   it('asks the question with focus on Cancel; Cancel leaves it running', async () => {
     const stop = vi.fn();
@@ -133,5 +134,78 @@ describe('Stop asks first', () => {
     view.rerender(<StopCaptureButton onClick={stop} />);
     await waitFor(() => expect(screen.queryByTestId('stop-confirm-dialog')).toBeNull());
     expect(stop).not.toHaveBeenCalled();
+  });
+
+  // Founder change after the first test: ask only when it ends the transcript for someone else.
+  it('alone in the transcript, Stop stops at once with no question', async () => {
+    h.seat = { roomId: 'room-1', memberId: 'member-1' };
+    h.others.mockResolvedValue(0);
+    const stop = vi.fn();
+    render(<StopCaptureButton onClick={stop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+    await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
+    expect(h.others).toHaveBeenCalledWith('room-1', 'member-1');
+    expect(screen.queryByTestId('stop-confirm-dialog')).toBeNull();
+  });
+
+  it('with someone else still in it, Stop asks', async () => {
+    h.seat = { roomId: 'room-1', memberId: 'member-1' };
+    h.others.mockResolvedValue(1);
+    const stop = vi.fn();
+    render(<StopCaptureButton onClick={stop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+    expect(await screen.findByTestId('stop-confirm-dialog')).toBeTruthy();
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('when who else is there cannot be read, Stop asks (the safe side)', async () => {
+    h.seat = { roomId: 'room-1', memberId: 'member-1' };
+    h.others.mockResolvedValue(null);
+    const stop = vi.fn();
+    render(<StopCaptureButton onClick={stop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+    expect(await screen.findByTestId('stop-confirm-dialog')).toBeTruthy();
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  // Review round 1 (Opus): the call screen's Escape stands down only for an alert dialog, so the question must be one.
+  it('the question is a modal alert dialog (Escape cancels it without minimising the call)', async () => {
+    render(<StopCaptureButton onClick={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+    const dialog = await screen.findByTestId('stop-confirm-dialog');
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(document.querySelector('[role="alertdialog"][aria-modal="true"]')).toBe(dialog);
+  });
+
+  // Review round 1 (Gemini, GLM, Codex): while it checks who else is there, Stop reads as busy and a second press does nothing.
+  it('while checking who else is there, Stop is disabled and asks the server once', async () => {
+    h.seat = { roomId: 'room-1', memberId: 'member-1' };
+    let answer!: (n: number) => void;
+    h.others.mockReturnValue(new Promise<number>((r) => { answer = r; }));
+    render(<StopCaptureButton onClick={vi.fn()} />);
+    const btn = screen.getByRole('button', { name: 'Stop transcribing' }) as HTMLButtonElement;
+    fireEvent.click(btn);
+    await waitFor(() => expect(btn.disabled).toBe(true));
+    fireEvent.click(btn);
+    expect(h.others).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(1); });
+    expect(await screen.findByTestId('stop-confirm-dialog')).toBeTruthy();
+    expect(btn.disabled).toBe(false);
+  });
+
+  // Review round 1 (Gemini): the transcript stopped elsewhere while the check ran, so nothing is stopped or asked.
+  it('a check that answers after the transcript already stopped neither stops nor asks', async () => {
+    h.seat = { roomId: 'room-1', memberId: 'member-1' };
+    let answer!: (n: number) => void;
+    h.others.mockReturnValue(new Promise<number>((r) => { answer = r; }));
+    const stop = vi.fn();
+    const view = render(<StopCaptureButton onClick={stop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop transcribing' }));
+    h.phase = 'idle';
+    view.rerender(<StopCaptureButton onClick={stop} />);
+    await act(async () => { answer(0); });
+    expect(stop).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('stop-confirm-dialog')).toBeNull();
   });
 });

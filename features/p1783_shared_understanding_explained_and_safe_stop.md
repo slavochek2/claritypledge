@@ -53,9 +53,10 @@ Blast radius: low to medium. The journey card shows in every round; the Stop con
    - Longer text (founder-approved as drafted, 2026-12-04):
      "Assumed shared understanding is when we each think we understand. Verified shared understanding is when we have checked: you explained, I confirmed, and we both saw it. Then you know that I know that you know, and so on. If you say 9 and I say 3, neither of us can claim we both know it at 9. We can only claim 3. So the shared number is always the lower one."
    - Escape, a tap outside, or the ⓘ again closes it, and focus goes back to the ⓘ. It opens on the side with more room and scrolls inside itself if the longer text does not fit, so it never runs off the screen at 320x640.
-3. **Stop asks first.** Every Stop that ends a transcript for everyone (the call's Stop, the room's capture bar and the transcript room page) first asks "This stops the transcription for everyone. Stop?" with `Cancel` and `Stop`. It always asks, also when you are alone, so there is one rule.
+3. **Stop asks first.** Every Stop that ends a transcript for everyone (the call's Stop, the room's capture bar and the transcript room page) first asks "This stops the transcription for everyone. Stop?" with `Cancel` and `Stop`. Founder change after the first test (2026-12-04): it asks only when someone else is still in the transcript. Alone, or with an agent (which never takes a seat), Stop stops at once; if who else is there cannot be read, it asks. This covers every Stop that ends a shared transcript: the call's Transcribe button and pill, the room's capture bar (full and short) and the transcript room page.
+4. **One-on-one calls use the pill.** A one-on-one call shows the same transcription pill as a meeting call (founder, 2026-12-04), on its own row above the name, instead of the page's blue capture bar. The pill keeps what the bar told people (founder chose "pill with warnings, now", 2026-12-04): the starter's name ("Anna is transcribing") on every screen, a warning in red on every screen when something is wrong (Mic lost, No sound, Not recording, Audio not reaching us, Live text stalled, Paused), and Reconnect mic when nothing is being recorded. Meeting calls get the same.
    - Focus starts on `Cancel`. Escape or `Cancel` leaves the transcript running.
-   - Pressing `Stop` disables both buttons and shows "Stopping…" until the stop is done, then the question closes. If stopping fails, the question closes, a message says "Could not stop the transcription. Try again.", and the transcript keeps running.
+   - Pressing `Stop` disables both buttons and shows "Stopping…" until the stop is done, then the question closes. Stop always ends your own recording at once (founder, 2026-12-04, "Stop always stops you"): if the server does not hear it, the others' recording ends within 10 minutes by the server's sweep. The message "Could not stop the transcription. Try again." shows only if the stop itself throws, which the current recorder never does.
    - If the transcript stops some other way while the question is open (someone else stopped it, or you left the call), the question closes by itself.
 
 ## Invariants
@@ -80,8 +81,9 @@ Blast radius: low to medium. The journey card shows in every round; the Stop con
 
 - [x] In an active round at 320x640, 375x667, 768x1024 and 1280x800 the journey shows no "start → now" numbers, only dots and "Shared understanding N/10"; each row's accessible name is "{label}: started at {start}, now {now} out of 10".
 - [x] The ⓘ is at least 40 px to tap; it shows the short line (the watcher's wording for someone watching); "Why?" adds the longer text and becomes "Less"; Escape, a tap outside and the ⓘ close it, with focus back on the ⓘ; opened and expanded at 320x640 and 375x667 nothing runs off the screen.
-- [ ] In a transcribed call with two people, Stop asks "This stops the transcription for everyone. Stop?" with focus on `Cancel`; `Cancel` and Escape leave it running for both; `Stop` ends it for both. The same on the room's capture bar and the transcript room page.
-- [x] While the question is open, the transcript being stopped by someone else closes it; a failed stop shows "Could not stop the transcription. Try again." and the transcript keeps running.
+- [ ] In a transcribed call with two people, Stop asks "This stops the transcription for everyone. Stop?" with focus on `Cancel`; `Cancel` and Escape leave it running for both; `Stop` ends it for both. The same on the call's pill, the room's capture bar (full and short) and the transcript room page. Alone in the transcript, Stop stops with no question.
+- [ ] A one-on-one call that is transcribing shows the pill (not the blue capture bar) above the name; the pill names who started it, shows a warning in red on every screen when the mic is lost or no sound arrives, and offers Reconnect mic when nothing is being recorded.
+- [x] While the question is open, the transcript being stopped by someone else closes it; Stop always ends your own recording, and a stop that throws shows "Could not stop the transcription. Try again." (founder, 2026-12-04).
 
 ## UI Contract
 
@@ -95,3 +97,9 @@ Blast radius: low to medium. The journey card shows in every round; the Stop con
 | Failure | Could not stop the transcription. Try again. |
 | ⓘ label | What is shared understanding? |
 | Expand / collapse | Why? · Less |
+
+## Known Limitations
+
+- If someone joins in the one network round trip between Stop's "who else is here?" check and the stop itself, Stop ends it for them without asking. Rare, nothing is lost beyond an unasked stop (review round 1, Codex/Opus).
+- Stop can over-ask: a seat that has not been cleaned up yet, or someone who joined but never recorded, counts as someone else. That errs on the safe side.
+- The offline bar's "Stop microphone" does not ask: offline, the server cannot be told anyway.

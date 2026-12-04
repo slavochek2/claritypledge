@@ -25,6 +25,8 @@ import { CaptureChatLink } from './capture-chat-link';
 import { TranscriptReadyWatcher } from './transcript-ready-watcher';
 import { SessionBar } from './session-bar';
 import { CaptureInfoButton, OpenRoomButton, PauseResumeButton, StopCaptureButton } from './capture-controls';
+import { ConfirmStopDialog } from './confirm-stop-dialog';
+import { useStopQuestion } from './confirm-stop';
 import { SHORT, useCaptureStatus } from './capture-status';
 import { CaptureLevelMeter } from './capture-level-meter';
 import { useConnectivity, useOfflineStripShown } from '@/app/contexts/offline-status-context';
@@ -164,16 +166,27 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
         <div className={`ml-auto flex shrink-0 items-center gap-2 max-[359px]:gap-1 ${named ? 'max-sm:gap-1' : ''}`}>
           <ReconnectOrPause needsReconnect={needsReconnect} observing={phase === 'observing'} paused={paused} stopping={stopping} onReconnect={() => void reconnectMic()} onToggle={paused ? resumeMine : pauseMine} />
           <RecordingClarifyButton compact />
-          <button type="button" className={`${ICON_BUTTON} hover:text-destructive active:text-destructive active:bg-destructive/10`} disabled={stopping}
-            onClick={() => endMyCapture(roomId, BY_HAND)} aria-label="Stop transcribing" data-testid="room-capture-bar-end">
-            <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-          </button>
+          <ShortStopButton stopping={stopping} onStop={() => endMyCapture(roomId, BY_HAND)} />
           <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={open} aria-label="Open the room" data-testid="room-capture-bar-open">
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+/** P1783: the short bar's icon Stop asks first when it would end the transcript for someone else. */
+function ShortStopButton({ stopping, onStop }: { stopping: boolean; onStop: () => unknown }) {
+  const question = useStopQuestion(onStop);
+  return (
+    <>
+      <button type="button" className={`${ICON_BUTTON} hover:text-destructive active:text-destructive active:bg-destructive/10`} disabled={stopping || question.checking}
+        onClick={() => void question.ask()} aria-label="Stop transcribing" data-testid="room-capture-bar-end">
+        <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+      </button>
+      <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onStop} />
+    </>
   );
 }
 

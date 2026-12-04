@@ -11,7 +11,6 @@ import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context'
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { claimRoomBar } from '@/app/components/session/room-bar-owner';
-import { RoomCaptureBar } from '@/app/components/session/room-capture-bar';
 import { LIVE_SESSION_JOIN, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/LiveSessionText';
 import { ChatContext } from '@/app/pages/chat/chat-state';
@@ -121,10 +120,21 @@ function CallScreenTopChrome({
   tr: ReturnType<typeof useCallTranscribe>;
   minimise: () => void;
 }) {
+  const capture = useRoomCapture();
   if (!isEventCall) {
+    // Review round 3: the blue bar this replaces could stop a transcript running in another chat, so the pill keeps that
+    // Stop (it asks first like every Stop). This call's own transcript stops through the call's control as before.
+    const { roomId, endMyCapture } = capture;
+    const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
+    // P1783 (founder, 2026-12-04): a one-on-one call carries the same transcription pill as a meeting call, not the page's
+    // blue bar. It sits on its own row above the name, so the name and the timer keep the middle of the screen.
     return (
       <>
-        {barVisible && <RoomCaptureBar short />}
+        {barVisible && (
+          <div data-testid="call-direct-pill-row" className={`flex shrink-0 justify-center px-2 ${topHeader}`}>
+            <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />
+          </div>
+        )}
         <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${topHeader}`}>
           <div className="flex" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /></div>
           <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
