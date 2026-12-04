@@ -8,6 +8,30 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: In a call the Listener's card gives the Speaker the next step, not the 0 to 10 question (P1767)
+
+**Context:** Third live test of the listening round in a video call. The Listener's card told the Speaker "Ask me, 'How well do you think you understand me, from 0 to 10?'", but in a call the screen already asks that and the Listener has already answered.
+**Decision:** In a video call only, the Listener's card says "Explain what's missing." and "Ask questions to test understanding." The rule behind it: a card tells you only what nothing else on screen tells you. No "I" or "you" on that card, because the reader cannot tell whose card is speaking (founder: "explain what I missed" raises the question who "I" is). The printed card, the game page and the Speaker's card are unchanged: at a table nothing else asks for the number.
+**Alternatives rejected:** changing it everywhere (the table game loses its only prompt for the number); "Explain what I missed" (I/you confusion); putting all three lines on every card (does not fit the phone card).
+**Consequences:** The online and paper Listener cards differ on purpose. The wording lives in one place for calls, next to the call's card code.
+**References:** [P1767](../features/done/2026-06-10/p1767_listening_round_polish_after_first_live_test.md)
+
+## 2026-12-04 [product]: The round's journey keeps its dots; the shared number is the one number to read (P1767, P1783)
+
+**Context:** The founder asked whether the dots or the rows cost the round its height. Rows did; the dots "show visually the progress" and take only width.
+**Decision:** One line per person with ten dots (black where they started, blue for what they gained, hollow for what they lost), and "Shared understanding N/10" under them. On a 320 px phone held short the shared line goes first, because only one line fits. Next step (P1783): drop the small "start → now" numbers so the shared number is the only one on screen, and add an ⓘ: "The lower of your two numbers. Understanding is only shared as far as you both believe it.", with a longer "Why?" on assumed versus verified shared understanding.
+**Alternatives rejected:** removing the dots (they carry the progress at a glance); four separate rows (cost the height that caused a desktop scrollbar).
+**Consequences:** A round about a point also hides the point card's spread chart and footer and shows three lines of a long point with "show more", so an ordinary desktop window needs no scrollbar (browser tests at 1024x720 to 1440x800).
+**References:** [P1783](../features/p1783_shared_understanding_explained_and_safe_stop.md)
+
+## 2026-12-04 [technical]: A round opens without showing an ordinary thread first (P1767)
+
+**Context:** In the live test both people saw a plain thread (its header and reply box) for a moment before the round appeared, and the point card loaded as a different shape.
+**Decision:** The tab remembers which messages are rounds, so opening one draws the round at once. The Speaker's own new request opens its round as soon as it arrives, in the same step that clears the draft, so a hanging submit cannot leave the draft on screen. The point card keeps its frame while it loads. The Speaker's points and the last point cards read are kept in the tab, keyed by viewer, and are always read again in the background.
+**Alternatives rejected:** keeping the draft on screen until the submit answers (a hanging request left the Speaker stuck on "Sending…", review round 8).
+**Consequences:** These kept reads are per tab and per viewer; a page reload starts empty.
+**References:** `src/app/pages/chat/call/round-topics.ts`, `known-round-roots.ts`, `listening-round-point-kept.ts`
+
 ## 2026-12-04 [product]: Artifacts opens with its two tabs, and search covers everything (P1782)
 
 **Context:** The founder asked whether it was fine that search and the New button sat above the Canvases and Letters tabs, and said the two kinds of artifacts "maybe" were "not so visible". Two things were wrong. The New button changed with the tab, though it sat above both. Search was labelled for all artifacts but looked only in the open list, so a sent letter could not be found from Drafts.
