@@ -75,13 +75,9 @@ interface Props {
 function composerPlus(summary: ChatSummary, privateTo: MentionEntry | null, newPoint: boolean) {
   if (privateTo) return undefined;
   if (summary.kind === 'mirror') return <CanvasPlusMenu conversationId={summary.conversationId} />;
-  // P1631: "New point" in an ordinary chat, once there is a message to clarify and Clarify drafting is on
+  // P1631: "New point" in an ordinary chat when Clarify drafting is on; P1775: whatever the chat holds (the server makes an anchor-less thread in the Mirror)
   return newPoint ? <NewPointMenu conversationId={summary.conversationId} /> : undefined;
 }
-
-/** A message clarify_start_chat can anchor on: a live top-level typed message, not a system post or a transcribed line (20261112240000). */
-const canAnchorPoint = (m: ChatMessage) =>
-  m.kind === 'message' && !m.isDeleted && !m.systemKind && !m.isTranscription && !m.threadRootId && !m.contextConversationId;
 
 /** P1520: a private question to the viewer's own mirror. Nothing is written to this channel. */
 function askMirror(mirror: NonNullable<ReturnType<typeof useMirror>>, conversationId: string, body: string) {
@@ -312,7 +308,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
           autoFocus
           onAttach={privateTo ? undefined : () => d.setAttaching(true)}
           // 3c X3: the owner's mirror chat's main composer only, hidden where the paperclip is hidden
-          leading={composerPlus(summary, privateTo, clarifyOn && conv.server.some(canAnchorPoint))}
+          leading={composerPlus(summary, privateTo, clarifyOn)}
           staged={staged}
           onUnstage={() => setStaged(null)}
           quote={<PendingQuote replyTo={replyTo} authors={chat.authors} onClearReply={() => setReplyTo(null)} />}

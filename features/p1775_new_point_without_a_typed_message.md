@@ -1,12 +1,12 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 379
 created_date: '2026-12-03'
 tags: [chat, clarify, calls]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high

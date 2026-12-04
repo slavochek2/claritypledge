@@ -215,14 +215,9 @@ describe('review fixes', () => {
     ['a thread reply only', { ...msg, threadRootId: 'root-x' }],
     ['a deleted message only', { ...msg, isDeleted: true }],
     ['a private ask row only', { ...msg, contextConversationId: 'conv-other' }],
-    ['a transcribed line only', { ...msg, isTranscription: true }], // 20261112240000: the server never anchors on one
-  ])('no New point + when the chat holds %s (control: a plain message gets it)', async (_name, only) => {
+    ['a transcribed line only', { ...msg, isTranscription: true }], // P1775: a call where people only spoke
+  ])('P1775: the New point + shows when the chat holds %s', async (_name, only) => {
     state.messages = [only];
-    await mount(pane, [DM, MIRROR], '/chats/c/conv-dm');
-    await screen.findByTestId('conversation');
-    expect(screen.queryByTestId('composer-plus')).toBeNull();
-    cleanup();
-    state.messages = [only, msg];
     await mount(pane, [DM, MIRROR], '/chats/c/conv-dm');
     expect(await screen.findByTestId('composer-plus')).toBeInTheDocument();
   });
@@ -256,7 +251,6 @@ describe('the Mirror root card of a whole-chat Clarify', () => {
 
 describe('New point in the composer', () => {
   const pane = (c: ChatSummary) => <ConversationPane conversationId={c.conversationId} highlightId={null} paneVisible />;
-  const plus = () => screen.queryByTestId('composer-plus');
   const msg = { id: 'm1', body: 'hello', kind: 'message', isDeleted: false, threadRootId: null, createdAt: '2026-11-01T08:00:00.000Z' };
 
   it('a DM with messages has the + with one item, New point', async () => {
@@ -267,10 +261,10 @@ describe('New point in the composer', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(1);
   });
 
-  it('an empty DM has no +, and neither has the Mirror (its own + needs canvas drafting, which is off here)', async () => {
+  it('P1775: an empty DM has the + with New point; the Mirror has no New point (its own + needs canvas drafting, which is off here)', async () => {
     await mount(pane(DM), [DM, MIRROR], '/chats/c/conv-dm');
-    await screen.findByTestId('conversation');
-    expect(plus()).toBeNull();
+    fireEvent.pointerDown(await screen.findByTestId('composer-plus'), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    expect(await screen.findByTestId('plus-new-point')).toHaveTextContent('New point');
     cleanup();
     state.messages = [msg];
     await mount(pane(MIRROR), [DM, MIRROR], '/chats/c/conv-mirror');
