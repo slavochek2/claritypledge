@@ -32,5 +32,7 @@
         android:layout_marginTop="24dp"
         android:minHeight="48dp"
         android:minWidth="160dp"
+        android:backgroundTint="#2563EB"
+        android:textColor="#FFFFFF"
         android:text="@string/retry" />
 </LinearLayout>

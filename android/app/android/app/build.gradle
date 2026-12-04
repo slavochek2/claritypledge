@@ -32,7 +32,6 @@ android {
         apptest {
             dimension "host"
             applicationIdSuffix ".test"
-            versionNameSuffix "-test"
             buildConfigField "String", "TRUSTED_HOST", '"app-test.claritypledge.com"'
             manifestPlaceholders = [trustedHost: "app-test.claritypledge.com"]
         }
@@ -57,6 +56,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // The bridge check (StoreShellPlugin) reads WebViewFeature; same version Capacitor itself uses.
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     // Firebase Cloud Messaging, latest BoM checked 2026-11-27: Part A only reads the push token.
     implementation platform('com.google.firebase:firebase-bom:35.2.0')
     implementation 'com.google.firebase:firebase-messaging'

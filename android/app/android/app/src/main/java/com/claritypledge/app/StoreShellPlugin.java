@@ -4,6 +4,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.webkit.WebView;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.webkit.WebViewFeature;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -27,9 +28,19 @@ public class StoreShellPlugin extends Plugin {
 
     /** Runs the work only if the page showing now is the trusted origin; otherwise rejects "origin". */
     private void whenTrusted(PluginCall call, Runnable work) {
+        // Without the message listener Capacitor falls back to an interface every frame can call
+        // (MessageHandler), so the frame boundary of Solution 9 would not hold: refuse everything.
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            call.reject("bridge");
+            return;
+        }
+        if (getActivity() == null) {
+            call.reject("closing");
+            return;
+        }
         // WebView.getUrl() must be read on the UI thread; plugin methods run on a background thread.
         getActivity().runOnUiThread(() -> {
-            WebView webView = getBridge().getWebView();
+            WebView webView = getBridge() == null ? null : getBridge().getWebView();
             String url = webView == null ? null : webView.getUrl();
             if (isTrustedOrigin(url)) {
                 work.run();
@@ -52,6 +63,12 @@ public class StoreShellPlugin extends Plugin {
         result.put("version", versionName());
         // Android 13+ asks the person before an app may notify; with it off the ring is silent.
         result.put("notificationsEnabled", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        // The push token only when asked ({ token: true }): the version must not wait on Firebase,
+        // and the update check runs at every page load.
+        if (!Boolean.TRUE.equals(call.getBoolean("token", false))) {
+            call.resolve(result);
+            return;
+        }
         FirebaseMessaging messaging;
         try {
             // Throws when the build has no Firebase config (google-services.json is copied in by hand).

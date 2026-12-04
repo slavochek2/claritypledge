@@ -8,7 +8,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import java.util.Arrays;
+import java.util.List;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -23,7 +29,13 @@ import com.getcapacitor.CapConfig;
  */
 public class MainActivity extends BridgeActivity {
     private static final String HOST = BuildConfig.TRUSTED_HOST;
+    /** App Links claim only these paths (the manifest's list); the activity is exported, so check again here. */
+    private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link");
     private View unreachable;
+    /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
+    private String failedUrl;
+    /** True while super.onCreate runs: Capacitor then calls onNewIntent(getIntent()) itself, and the launch link is handled once, below. */
+    private boolean creating;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -34,11 +46,17 @@ public class MainActivity extends BridgeActivity {
             .create();
         // The page asks this plugin for the app's version and push token.
         registerPlugin(StoreShellPlugin.class);
-        super.onCreate(savedInstanceState);
+        Intent intent = getIntent();
+        creating = true;
+        try {
+            super.onCreate(savedInstanceState);
+        } finally {
+            creating = false;
+        }
+        fitBetweenSystemBars();
         installRetryScreen();
         // Only on a fresh start: when Android recreates the activity, getIntent() is still the
         // link that opened it, and a sign-in link is single-use, so replaying it would fail.
-        Intent intent = getIntent();
         if (savedInstanceState == null) loadAppLink(intent);
         // Handled or refused, the link does not stay on the activity: a sign-in link is single-use,
         // and nothing reading getIntent() later (a re-creation, a plugin) should see it.
@@ -48,8 +66,25 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // Capacitor replays the launch intent from inside super.onCreate; onCreate handles that one.
+        if (creating) return;
         // Not stored with setIntent: a refused link must not stay on the activity for later readers.
         loadAppLink(intent);
+    }
+
+    /** Android 15 draws apps under the status and navigation bars; pad the page so nothing hides behind them. */
+    private void fitBetweenSystemBars() {
+        Bridge bridge = getBridge();
+        if (bridge == null || bridge.getWebView() == null) return;
+        View page = bridge.getWebView();
+        ViewCompat.setOnApplyWindowInsetsListener(page, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            lp.setMargins(bars.left, bars.top, bars.right, bars.bottom);
+            v.setLayoutParams(lp);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(page);
     }
 
     /** Solution 1: when the main page cannot load, show a native screen with a Retry button. */
@@ -61,16 +96,31 @@ public class MainActivity extends BridgeActivity {
         addContentView(unreachable, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unreachable.findViewById(R.id.retry).setOnClickListener(v -> {
             unreachable.setVisibility(View.GONE);
-            getBridge().getWebView().loadUrl("https://" + HOST);
+            String again = failedUrl != null ? failedUrl : "https://" + HOST;
+            failedUrl = null;
+            if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().loadUrl(again);
         });
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 // Sub-resource failures (an image, an analytics call) must not hide a page that loaded.
-                if (request.isForMainFrame()) unreachable.setVisibility(View.VISIBLE);
+                if (request.isForMainFrame()) showUnreachable(request);
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                super.onReceivedHttpError(view, request, response);
+                // The site is down (502, 503, 504), not just a missing page: a 404 is the site's own page.
+                if (request.isForMainFrame() && response.getStatusCode() >= 500) showUnreachable(request);
             }
         });
+    }
+
+    private void showUnreachable(WebResourceRequest request) {
+        String url = request.getUrl() == null ? null : request.getUrl().toString();
+        failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : null;
+        unreachable.setVisibility(View.VISIBLE);
     }
 
     private void loadAppLink(Intent intent) {
@@ -82,10 +132,8 @@ public class MainActivity extends BridgeActivity {
         if (data == null || !"https".equals(data.getScheme()) || !HOST.equals(data.getEncodedAuthority())) return;
         if (data.toString().indexOf('\\') >= 0) return;
         String path = data.getEncodedPath();
-        // The bare origin (no slash after the host) has an empty path; it means the root.
-        if (path == null || path.isEmpty()) path = "/";
-        // A path starting "//" reads as another host to code that resolves it as a URL.
-        if (!path.startsWith("/") || path.startsWith("//")) return;
+        // Only the sign-in paths the manifest claims; any other path (an explicit intent) is ignored.
+        if (path == null || !LINK_PATHS.contains(path)) return;
         Uri safe = new Uri.Builder()
             .scheme("https")
             .encodedAuthority(HOST)
