@@ -3,8 +3,9 @@
  * @description P1545 WP3, P1782: the first row of the Artifacts page. The Canvases and Letters tabs lead (passed in as `children`),
  * then search and the blue New button of the open tab: "New letter" (asks "Who can read it?": Private: only people you send it to;
  * Public: anyone with the link; the draft's visibility is set at creation) or "New canvas" (P1536, artifacts-new-canvas.tsx).
- * The page title is for screen readers, as on Feed and Chats. Search covers both tabs; its field opens on a row below (P1784),
- * so the tabs and New stay in reach. Choosing a tab closes search.
+ * The page title is for screen readers, as on Feed and Chats. Search covers both tabs. From 640px up its field sits open in the
+ * row between the tabs and New (P1792); below that there is no room, so an icon opens it on a row below (P1784). Choosing a tab
+ * closes search.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Globe, Lock, Plus, Search, X } from 'lucide-react';
@@ -13,6 +14,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import type { ContentVisibility } from '@/app/types';
 import { NewCanvasButton } from './artifacts-new-canvas';
 import { NEW_BUTTON, NewLabel } from './artifacts-new-label';
+import { useMediaQuery } from '@/app/hooks/use-media-query';
+
+/** Tailwind's sm: from here the row has room for an open search field (P1792). */
+const WIDE_QUERY = '(min-width: 640px)';
 
 const ICON_BUTTON =
   'flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -37,16 +42,18 @@ interface Props {
 
 export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch, onQuery, showNewLetter, showNewCanvas, creating, onCreateLetter, focusKey, children }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  /** 640px up the field sits open in the row; below that it opens from an icon onto its own row (one field either way). */
+  const wide = useMediaQuery(WIDE_QUERY);
   const [askOpen, setAskOpen] = useState(false);
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(searchOpen);
   // Opening moves focus into the field; closing hands it back to the button that opened it.
   useEffect(() => {
-    if (searchOpen) inputRef.current?.focus();
+    if (searchOpen && !wide) inputRef.current?.focus();
     // Only when focus fell with the removed field: a tab chosen while searching keeps its own focus.
     else if (wasOpen.current && (!document.activeElement || document.activeElement === document.body)) openButtonRef.current?.focus();
     wasOpen.current = searchOpen;
-  }, [searchOpen]);
+  }, [searchOpen, wide]);
   useEffect(() => {
     if (focusKey) inputRef.current?.focus();
   }, [focusKey]);
@@ -58,6 +65,32 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
 
       {/* The tabs, search and New stay on the row while searching (P1784): the field opens on its own row below. */}
       <div className="-mb-px min-w-0 flex-1 self-end">{children}</div>
+      {/* 640px up: the field is always there, so nothing needs opening (P1792). */}
+      {wide ? (
+      <div className="relative w-44 min-w-0 shrink lg:w-64" role="search">
+        <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="search"
+          value={query}
+          onChange={e => { if (!searchOpen) onOpenSearch(); onQuery(e.target.value); }}
+          onKeyDown={e => { if (e.key === 'Escape') onCloseSearch(); }}
+          placeholder="Search titles"
+          aria-label="Search artifacts by title"
+          className="h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 pr-10 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={onCloseSearch}
+            aria-label="Clear the search field"
+            className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      ) : (
       <button
         ref={openButtonRef}
         type="button"
@@ -68,6 +101,7 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
       >
         <Search className="h-5 w-5" aria-hidden="true" />
       </button>
+      )}
       {showNewCanvas && <NewCanvasButton />}
       {showNewLetter && (
         <Button aria-label="New letter" disabled={creating} onClick={() => setAskOpen(true)} className={NEW_BUTTON}>
@@ -103,7 +137,7 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
         </DialogContent>
       </Dialog>
     </header>
-    {searchOpen && (
+    {searchOpen && !wide && (
       <div className="relative pt-3" role="search">
         <Search className="pointer-events-none absolute left-2 top-[calc(0.75rem+1.25rem)] h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <input

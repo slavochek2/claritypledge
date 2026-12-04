@@ -59,10 +59,11 @@ async function rowFits(page: Page, buttons: string[]) {
   }
   await expect(header.getByRole('button')).toHaveCount(buttons.length);
   expect(box.doc).toBeLessThanOrEqual(box.vw);
-  // one row: the tabs, the search icon and New sit on the same line
+  // one row: the tabs, search (the open field from 640px, P1792; the icon below that) and New sit on the same line
+  const wide = await page.evaluate(() => window.innerWidth >= 640);
   const tops = await Promise.all([
     header.getByRole('tab', { name: /^Letters/ }),
-    header.getByRole('button', { name: 'Search artifacts' }),
+    wide ? header.getByRole('searchbox') : header.getByRole('button', { name: 'Search artifacts' }),
   ].map(async l => (await l.boundingBox())!.y + (await l.boundingBox())!.height / 2));
   expect(Math.abs(tops[0] - tops[1])).toBeLessThan(8);
 }
@@ -74,12 +75,13 @@ for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as 
     await page.goto('/artifacts?tab=letters');
     await expect(page.getByText('Trust draft for search')).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => window.innerWidth)).toBe(width);
-    await rowFits(page, ['Search artifacts', 'New letter']);
+    const search = width >= 640 ? [] : ['Search artifacts'];
+    await rowFits(page, [...search, 'New letter']);
     await page.screenshot({ path: info.outputPath(`letters-${label}.png`) });
     await page.getByRole('tab', { name: /^Canvases/ }).click();
     await expect(page.getByRole('tab', { name: /^Canvases/ })).toHaveAttribute('aria-selected', 'true');
     // this account has canvas drafting off, so Canvases shows no New button (as before P1782)
-    await rowFits(page, ['Search artifacts']);
+    await rowFits(page, search);
     await page.screenshot({ path: info.outputPath(`canvases-${label}.png`) });
     // Widest case: both tab dots AND a New button on Canvases. The Letters dot is real (seeded above). This account has canvas
     // drafting off and nothing shared to it, so the Canvases dot and the New canvas button are STAND-INS of the same size:
@@ -102,15 +104,16 @@ for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as 
     await page.reload();
     await expect(page.getByRole('tab', { name: /^Canvases/ })).toHaveAttribute('aria-selected', 'true');
     // search from Canvases finds the letter draft and names where it lives
-    await page.getByRole('button', { name: 'Search artifacts' }).click();
+    if (width < 640) await page.getByRole('button', { name: 'Search artifacts' }).click();
     await page.getByRole('searchbox', { name: 'Search artifacts by title' }).fill('trust');
     await expect(page.getByTestId('artifact-meta').first()).toContainText('Letters · Drafts', { timeout: 20_000 });
     // every list answers: the loading line goes away (a canvas read that never settles would keep it)
     await expect(page.getByText('Loading more…')).toHaveCount(0, { timeout: 20_000 });
-    // P1784: the field opens on its own row; the tabs, search and New keep the first row, which still fits
+    // P1784/P1792: below 640px the field opens on its own row; from 640px it sits in the row. Either way the row still fits.
     const field = await page.getByRole('searchbox').boundingBox();
     const headerBox = await page.locator('[data-page-header]').boundingBox();
-    expect(field!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+    if (width < 640) expect(field!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+    else expect(field!.y + field!.height).toBeLessThanOrEqual(headerBox!.y + headerBox!.height + 1);
     // Whether New canvas shows depends on the project's canvas drafting flag, which this test does not set, so the row is
     // checked for fit and overlap without naming its buttons.
     await page.evaluate(() => document.fonts.ready);

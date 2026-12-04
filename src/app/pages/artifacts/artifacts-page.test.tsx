@@ -865,6 +865,57 @@ describe('Artifacts page: split by kind', () => {
       expect(metas()[0]).toMatch(/^Canvases · Mine · /);
     });
 
+    describe('P1792: from 640px the field sits open in the row', () => {
+      const wide = () => vi.mocked(window.matchMedia).mockImplementation(q => ({
+        matches: q === '(min-width: 640px)', media: q, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      }) as unknown as MediaQueryList);
+      afterEach(() => vi.mocked(window.matchMedia).mockImplementation(q => ({
+        matches: false, media: q, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      }) as unknown as MediaQueryList));
+
+      it('shows the field in the row with no icon, and typing searches every list', async () => {
+        wide();
+        const u = user();
+        renderPage('/artifacts?tab=canvases');
+        const field = await screen.findByRole('searchbox', { name: 'Search artifacts by title' });
+        expect(document.querySelector('[data-page-header]')!.contains(field)).toBe(true);
+        expect(field).not.toHaveFocus();
+        expect(screen.queryByRole('button', { name: 'Search artifacts' })).toBeNull();
+        expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+        await u.type(field, 'trust');
+        expect(await screen.findByRole('list', { name: 'Search results' })).toBeInTheDocument();
+        expect(field).toHaveFocus();
+        expect(metas().some(m => m.includes('Letters · Drafts'))).toBe(true);
+      });
+
+      it('Clear and Escape empty the field and bring the list back; the field stays', async () => {
+        wide();
+        const u = user();
+        renderPage('/artifacts?tab=letters');
+        const field = await screen.findByRole('searchbox');
+        await u.type(field, 'zzz');
+        await u.click(screen.getByRole('button', { name: 'Clear the search field' }));
+        expect(screen.getByRole('searchbox')).toHaveValue('');
+        expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
+        await u.type(screen.getByRole('searchbox'), 'trust{Escape}');
+        expect(screen.getByRole('searchbox')).toHaveValue('');
+        expect(await screen.findByText('Draft about trust')).toBeInTheDocument();
+      });
+
+      it('choosing a tab while searching empties the field and opens that tab', async () => {
+        wide();
+        const u = user();
+        renderPage('/artifacts?tab=letters');
+        await u.type(await screen.findByRole('searchbox'), 'trust');
+        await u.click(screen.getByRole('tab', { name: /Canvases/ }));
+        expect(screen.getByRole('searchbox')).toHaveValue('');
+        expect(screen.getByRole('tab', { name: /Canvases/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
+      });
+    });
+
     it('before anything is typed the open list stays; the tabs and New keep their row (P1784)', async () => {
       const u = user();
       renderPage('/artifacts?tab=letters');
