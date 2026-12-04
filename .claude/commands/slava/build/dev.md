@@ -788,10 +788,10 @@ Feature implementation complete.
 
 After successful commit, mark the feature ready for QA — do NOT move to `features/done/` yet.
 
-1. **AC completeness check:** Review each `## Acceptance Criteria` checkbox. Only mark `[x]` for items you actually implemented and verified in this run. If any items remain `[ ]` (e.g., layers not yet fixed in a matryoshka spec), do NOT set `status: qa`. Report: "Cannot mark as ready — {N} acceptance criteria still unchecked: {list}."
+1. **AC completeness check:** Review each `## Acceptance Criteria` and `## Done-When` checkbox. Only mark `[x]` for items you actually implemented and verified in this run. If any items remain `[ ]` (e.g., layers not yet fixed in a matryoshka spec), do NOT set `status: qa`. Report: "Cannot mark as ready — {N} completion items still unchecked: {list}."
 1b. **Founder asks:** If the spec changed since `/dev` began or the founder sent feedback during this build, spawn one reviewer with the "Founder asks with no criterion" section of `.claude/commands/slava/build/finish/criteria/specs.md`, the spec, and the founder's messages (`/finish` Step 4 says how to get them). `/finish code` does not run it. Answer each listed ask in the UAT report: criterion added (commit that spec edit before reporting), declined with a reason, or escalated. Advisory: the list itself blocks nothing, but a criterion you add is a real one, and while it is unticked step 1 holds `status: qa`.
 2. **Determine test URL:** Run `pwd` to identify worktree slot. Look up port from `docs/technical/worktree-setup.md` (w0=5001, w1=5100, w2=5200, etc.). If on main (w0), port is 5001.
-3. **If a user-visible file changed — `src/app/**/*.tsx`, any `src/**/*.css`, `index.html`, Tailwind or theme config: Auto-run visual verification** (do not ask — just do it). The trigger is the surface a user sees, not the file type: a CSS-only change reaches this step too (P1785).
+3. **If a user-visible file changed — any `src/**/*.tsx` that is not a test, any `src/**/*.css`, `index.html`, Tailwind or theme config: Auto-run visual verification** (do not ask — just do it). The trigger is the surface a user sees, not the file type: a CSS-only change reaches this step too, and so does a shared component outside `src/app/` (`src/components/ui/`, `src/auth/`), which every page renders (P1785). A change that alters nothing rendered — comments, types or tests only — is not user-visible.
    - **Pre-check:** Run `mcp__claude-in-chrome__tabs_context_mcp` to verify Chrome MCP is available. If it errors → skip to fallback immediately (don't spawn).
    - Take screenshots at 3 viewports: desktop (1280px), tablet (768px), mobile (390px)
    - Read the visual QA checklist from `.claude/rules/visual-qa.md`
@@ -833,10 +833,10 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
    ```
    - **Not owed:** a design-quality FAIL, or a defect still FAILing after the retry. Those surfaces were seen; step 3 handles them.
    - **Commit the box to the ref that ships** — the feature branch, or `main` through `git-ops.sh commit-to-main` when step 0 routed there. A box left on disk is invisible to `/ship`, which reads the branch tip first.
-   - **Hold:** while any owed box is unticked, step 4 does not set `qa` (its checkbox guard already refuses) and step 5 writes no stamp. Gate 2.5 refuses `/ship` on the unticked box.
-   - **Discharge** — by the founder (a live look) or any session driving a browser: look at **the named state**; tick the box with evidence of that state (a screenshot path or a one-line observation); commit the tick to the shipping ref; then finish this gate's steps 4 and 5 (`qa`, then the `ready for QA` stamp commit, which P920 closure requires). A tick is a *recorded* look: gate 2.5 counts box state, it cannot see evidence — so the box must name the state precisely enough that a false tick is a visible lie.
+   - **Hold:** while any owed box is unticked, skip steps 4 and 5 (no `qa`, no stamp) and go on to steps 6 and 7 — step 7's Owed branch is how the founder learns what to look at. Gate 2.5 refuses `/ship` on the unticked box.
+   - **Discharge** — by the founder (a live look) or any session driving a browser: look at **the named state**. **If it looks right**, tick the box with evidence of that state (a screenshot path or a one-line observation), commit the tick to the shipping ref, then finish this gate's steps 4 to 6 (`qa`, the `ready for QA` stamp commit that P920 closure requires, fix-kanban). **If it shows a defect**, do not tick: fix it through `/fix`, whose review and QA gate cover the new code, and look again. A tick records a look that *confirmed* the state; gate 2.5 counts box state and cannot see evidence, so the box must name the state precisely enough that a false tick is a visible lie.
    - **Prod-only states.** If the same state is reachable on local or TEST, look there and tick, adding the prod re-check as a trailing `[post-deploy]` clause on the same line (`/create-spec`'s post-deploy rule — never its own box). If it cannot be reached before deploy, **only the founder** may release it, by an explicit instruction in the session; the tick then reads `— founder: ship unseen, [post-deploy] look on prod` (D1a). An unticked box with a trailing clause still blocks.
-   - **No spec** (inline description mode) has nowhere to hold a box: name every unseen surface in the handoff instead.
+   - **No spec** (inline description mode) has nowhere to hold a box: name every unseen surface in the handoff instead (see the last line of this gate).
    - Never route an owed check to the task inbox (P1785: it is not reviewed fast enough to be a hold).
 4. **Set `status: qa`** — keep existing `delivery_stage: dev` (already set by pipeline stamp on entry; do NOT rewrite it).
 
@@ -851,7 +851,7 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
    checkboxes and `pipeline_ran` directly and never consults `status:`. Nothing downstream breaks if
    this write is skipped; the board just lies. Never re-gate anything on this field.
 
-   **Guards — stop on the first hit (the `qa` hard gate in `.claude/rules/features.md`):**
+   **Guards — on the first hit, skip this write and step 5, then continue at step 6 (the `qa` hard gate in `.claude/rules/features.md`):**
    - `locked_at:` present → do not change status (`.claude/rules/features.md` Manual Status Lock)
    - Any `## Acceptance Criteria` or `## Done-When` checkbox still `[ ]` → do not change status;
      report the unticked items (this is step 1 above, restated as the write-time guard)
@@ -874,7 +874,7 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
 - Set `status: done` or `all-done` — those happen in `/ship`
 - Deploy to prod — that happens in `/ship`
 
-If no spec file exists (inline description mode), skip the UAT gate silently.
+If no spec file exists (inline description mode), skip steps 1, 1b and 4 to 6: there is no spec to tick or stamp. Still run step 3 when a user-visible file changed, and name every surface it could not screenshot in the handoff (step 3b, No spec).
 
 ---
 

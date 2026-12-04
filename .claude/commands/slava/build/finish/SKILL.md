@@ -100,7 +100,7 @@ Apply path-pattern matching to `CHANGED_FILES`. Each file can trigger one or mor
 | Path pattern | Review key | Reviewer |
 |---|---|---|
 | `src/**`, `e2e/**`, `scripts/**/*.{ts,mjs,py,sh}` | `code` | Subagent with `criteria/code.md` |
-| `src/app/**/*.tsx`, `src/app/**/*.css` | `uat` | Report only — the rendered check happens at `/dev`'s UAT gate or `/fix`'s QA gate |
+| any `src/**/*.tsx` that is not a test, `src/**/*.css`, `index.html`, Tailwind or theme config | `uat` | Report only — the rendered check happens at `/dev`'s UAT gate or `/fix`'s QA gate |
 | `.claude/commands/slava/**` | `skills` | Subagent with `criteria/skills.md` |
 | `.claude/rules/**`, `CLAUDE.md` | `rules` | Subagent with `criteria/rules.md` |
 | `supabase/migrations/**` | `migrations` | Subagent with `criteria/migrations.md` |
@@ -113,7 +113,7 @@ Apply path-pattern matching to `CHANGED_FILES`. Each file can trigger one or mor
 Report briefly and proceed immediately — no confirmation prompt:
 
 ```
-Reviewing 12 files — spawning 3 reviewers (code, skills, privacy). Skipping uat (scorecard exists).
+Reviewing 12 files — spawning 3 reviewers (code, skills, privacy). uat: report only (rendered at the UAT gate).
 ```
 
 Do NOT ask "proceed?" — the user invoked `/finish`, that IS the proceed.
@@ -126,7 +126,6 @@ For each review type, check for existing artifacts. Skip reviews that already co
 
 | Review key | Detection method |
 |---|---|
-| `uat` | `features/uat/p{N}.md` exists with passing marks in Test Execution Log |
 | `privacy` | `.claude/.privacy-reviewed` OR `$(git rev-parse --git-common-dir)/.privacy-reviewed` stamp exists AND its SHA covers all watched-path commits since `git rev-list --count origin/main..HEAD -- WATCHED_PATHS` returns 0 uncovered commits |
 | `code` | `scripts/finish-skip-check.sh <pN>` exits 0: a `{"type":"code",...}` entry for this `pN` whose **`sha` equals the current `HEAD`**, **and** a working tree and index with no change of any kind (modified, staged, deleted, renamed, new untracked file). Any other exit means the review runs. See the P1203 and P1662 notes below |
 | `skills` | `$(git rev-parse --git-common-dir)/.finish-reviewed` has a `{"type":"skills","branch":"<current branch>",...}` entry newer than last commit |
@@ -154,7 +153,7 @@ For each review type, check for existing artifacts. Skip reviews that already co
 `.finish-reviewed` stamp is not a review receipt, so skipping would leave the gate blocking with
 nothing written. Every row below applies only to the no-argument mode.
 
-Report what was skipped: "Skipping uat — UAT scorecard p621.md exists (5/5 passing)."
+Report what was skipped: "Skipping privacy — stamp covers every watched-path commit."
 
 ---
 
@@ -299,7 +298,7 @@ lost data are never lowered for being rare.
 independent review of this content ran, not that the code is clean.
 
 - **Prompt:** every snapshotted file must be in the review input. Use the diff for tracked files, and the **full
-  content** for new or untracked ones, since `git diff` shows nothing for them. The UI lenses go in only when UI files changed (`src/app/**/*.tsx`, `*.css`).
+  content** for new or untracked ones, since `git diff` shows nothing for them. The UI lenses go in only when a user-visible file changed (the `uat` row's paths above).
   - Text-only reviewers judge layout and the first-time walk from the code.
   - The rendered half (screenshots, `.claude/rules/visual-qa.md`) belongs to the main session, at `/dev`'s UAT gate or `/fix`'s QA gate (P1785).
 - **Launch:** start each external reviewer as its **own** `run_in_background` Bash call, writing its output to a

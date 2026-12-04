@@ -130,8 +130,11 @@ instead of routing it to a place nobody reads.
    - **Trigger.** At `/dev`'s UAT gate and `/fix`'s QA gate: any user-visible surface or state the
      change touched that the visual step did not screenshot.
      - The visual step's own trigger widens from "`*.tsx` changed" (`dev.md:793`, `fix.md:678`) to
-       "a user-visible file changed": `src/app/**/*.{tsx,css}`, `index.html`, Tailwind/theme config.
-       This makes CSS-only changes reach it.
+       "a user-visible file changed": any non-test `src/**/*.tsx`, any `src/**/*.css`, `index.html`,
+       Tailwind/theme config. This makes CSS-only changes reach it and keeps shared components
+       outside `src/app/` in. (Corrected in the end-of-build review: the first draft said
+       `src/app/**/*.{tsx,css}`, which dropped 31 shared `.tsx` files the old trigger covered.)
+       A change to comments, types or tests only is not user-visible.
      - Unseen surfaces: Chrome unavailable, or a signed-in, two-party or prod-only state the session
        cannot reach.
      - **Not triggers:** a design-quality FAIL, or a defect still FAILing after the retry. Those
