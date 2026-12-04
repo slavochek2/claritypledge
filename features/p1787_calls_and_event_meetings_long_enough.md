@@ -44,11 +44,12 @@ decisions.md 2026-12-02 (P1746) already named the 65-minute browser cap on event
 
 ## Solution
 
-1. **Event meetings follow the server's window.** The browser stops an event meeting when the server's close time for that meeting is reached (event start + length + 15 min grace, never later than event start + 150 min), measured against that close time, not as a fixed duration from the moment a person joined. A person who joins 20 minutes in is not cut 65 minutes later. Whichever call object serves the meeting (the app-wide provider or the meeting's own), the limit it applies is the meeting's, not the chat call's. A host who edits the event's length live (the server already re-syncs `ends_at`) should not be cut at the old time.
-2. **Chat calls get a longer limit.** `[FOUNDER DECISION: maximum length of an ordinary chat call (direct, group, event chat). The founder suggested "very generous, like 150 minutes". Options: keep 60; 90; 150 to match event meetings.]` Server (`call_minutes`) and browser (`ROOM_CALL_MAX_MS`) are changed together. The browser limit stays a few minutes behind the server's end, as P1711 D7 designed it (`call-config.ts`: "a room call's own browser limit, behind the server's 60-minute end"), so the server stays the authority.
-3. **Transcription is left as it is** (180 min already covers 150).
-4. **The unattended-call guards stay.** Room calls and event meetings already run with no hidden-tab limit (`hiddenMaxMs: null` in both `call-provider.tsx` and `EventMeetingRoom.tsx`), so a call left in a background tab is stopped only by the server: its end time and the stale-call sweep (`sweep_stale`, `idle_stale` in `_chat_call_limits()`). A longer limit lengthens that exposure; do not remove the sweep.
-5. **The per-person monthly limit.** `_chat_call_limits()` also limits each person to `person_minutes` = 450 call minutes a month (enforced in `chat_call_issue_pass`). The host attends every session, so 450 / 90 = 5 sessions of 90 minutes, or 450 / 150 = 3 sessions of 150 minutes, lock the host out of calls for the rest of the month while the shared pool still has minutes. `[FOUNDER DECISION: raise or exempt the host's per-person limit, together with the plan decision below.]`
+1. **Event meetings follow the server's window.** The browser stops an event meeting when the server's close time for that meeting is reached (event start + length + 15 min grace, never later than event start + 180 min; the server's `event_max_duration` moves from 150 to 180 minutes), measured against that close time, not as a fixed duration from the moment a person joined. A person who joins 20 minutes in is not cut 65 minutes later. Whichever call object serves the meeting (the app-wide provider or the meeting's own), the limit it applies is the meeting's, not the chat call's. A host who edits the event's length live (the server already re-syncs `ends_at`) should not be cut at the old time.
+2. **Every call can run to 180 minutes.** Founder decision 2026-12-04: "make sure all calls meeting or 1-on-1 or whatever call it is - channel or not - all able to go to 180 minutes". This covers direct, group and event chat calls (`call_minutes` 60 → 180) and event meetings (item 1). Server (`call_minutes`) and browser (`ROOM_CALL_MAX_MS`) are changed together. The browser limit stays a few minutes behind the server's end, as P1711 D7 designed it (`call-config.ts`: "a room call's own browser limit, behind the server's 60-minute end"), so the server stays the authority.
+3. **Transcription keeps its 180-minute cap, and a 180-minute call must still be fully transcribed.** The room's capture cap counts from the room's creation and the sweep rolls a room into Part 2 at 176 minutes (`room-capture-core.ts`). An event meeting opens 30 minutes before its start, so a meeting that runs to start + 180 can outlast one capture room. Verify on TEST that a transcription running past 176 minutes continues into Part 2 without losing speech, for an event meeting and for a chat call; change the capture cap only if it does not.
+4. **The unattended-call guards stay.** Room calls and event meetings already run with no hidden-tab limit (`hiddenMaxMs: null` in both `call-provider.tsx` and `EventMeetingRoom.tsx`), so a call left in a background tab is stopped only by the server: its end time and the stale-call sweep (`sweep_stale`, `idle_stale` in `_chat_call_limits()`; these check that the sweep itself is alive, not whether anyone is talking). A longer limit lengthens that exposure; do not remove the sweep.
+5. **The per-person monthly limit.** `_chat_call_limits()` also limits each person to `person_minutes` = 450 call minutes a month (enforced in `chat_call_issue_pass`). The host attends every session, so 450 / 90 = 5 sessions of 90 minutes, or 450 / 150 = 3 sessions of 150 minutes, lock the host out of calls for the rest of the month while the shared pool still has minutes. `[FOUNDER DECISION: raise or exempt the host's per-person limit, together with the plan decision below.]` At 180 minutes: 450 / 180 = 2.5 sessions.
+6. **A person alone in a call is asked whether they are still there.** Founder 2026-12-04: "if it's just one person in the call, then we can cut him down after a while... after 30 minutes, he would have to acknowledge he's there, otherwise he's kicked out... or even after 20 minutes if 1 person". When one person has been alone in a call for 20 minutes, they see "Are you still there?" with one button; with no answer within 2 minutes the call ends for them. Anyone joining resets the clock. Enforced by the server's sweep, not only the browser, so a closed laptop with an open tab is also ended. `[FOUNDER DECISION: 20 or 30 minutes, and the prompt's wording.]` This is what makes 180-minute limits safe for the free plan's minutes.
 
 ## Cost Budget
 
@@ -67,7 +68,7 @@ Per person: `person_minutes` = 450 a month. The host at every session: 450 / 90 
 
 Longer limits do not raise cost by themselves; they let a session that runs over keep going. The real driver is how many sessions run.
 
-`[FOUNDER DECISION: stay on the free plan (calls stop for everyone once the month's minutes are used) or move to the Ship plan before sessions run more than about weekly.]` This spec does not change the plan or the `month_minutes` guard.
+Founder decision 2026-12-04: stay on the free plan until the minutes run out in practice; then choose between the Ship plan and running the open-source call server on our own machine (a separate decision, not this spec). This spec does not change the plan or the `month_minutes` guard.
 
 Test runs: the e2e and unit tests use the existing stubbed call engine; a live check is one short real call on TEST, under 10 participant-minutes.
 
@@ -82,17 +83,20 @@ Test runs: the e2e and unit tests use the existing stubbed call engine; a live c
 | Existing tests pin 65 or 60 minutes | ACCEPT | Update the tests that encode the old limit deliberately, never to make a red test pass |
 
 **Non-Goals**
-- Do NOT change the transcription caps.
+- Do NOT change the transcription caps unless the Part 2 check in Solution 3 fails.
 - Do NOT change the call plan, `month_minutes` or the people-per-call limits. `person_minutes` changes only if the founder decides so (Solution 5).
 - Do NOT change the event meeting's open time (30 min before) or grace (15 min after).
 
 ## Done-When
 
 - [ ] On TEST, an online event of 120 minutes keeps its meeting running past 65 minutes and ends at the event's end plus grace. A way to verify this without waiting two hours (an injectable clock or a dev-only override for the call timer) is part of the work; none exists today for `useCall`'s timer.
-- [ ] An event meeting never runs past the event's start time + 150 minutes, and a person who joined late is not cut before the meeting's close time.
-- [ ] A chat call's limit matches the founder's decision on the server, and the browser limit sits a few minutes behind it (P1711 D7).
+- [ ] An event meeting never runs past the event's start time + 180 minutes, and a person who joined late is not cut before the meeting's close time.
+- [ ] A direct, group and event chat call each run past 65 minutes and end at 180 on the server, with the browser limit a few minutes behind (P1711 D7).
+- [ ] A transcription longer than 176 minutes continues into Part 2 without a gap (Solution 3).
+- [ ] A person alone in a call for the set time sees "Are you still there?"; with no answer the call ends; someone joining resets the clock; this also holds with the tab closed (Solution 6).
 - [ ] A test fails if the TypeScript meeting-window constants (`meeting-room-model.ts`) differ from the values in the latest `_chat_call_limits()` migration, read from the migration file (the pattern `src/tests/p1236-duration-bound-drift.test.ts` already uses for the 180-minute transcription bound).
-- [ ] Founder decisions on chat-call length, call plan and the per-person limit are recorded in this spec.
+- [x] Founder decisions on call length (180 for every call) and call plan (stay free) are recorded in this spec.
+- [ ] Founder decisions on the per-person limit and the alone-in-call time are recorded in this spec.
 
 ## Related
 
