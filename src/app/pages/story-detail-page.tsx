@@ -1447,6 +1447,7 @@ export function StoryDetailPage() {
         </div>
       ) : (
         <StoryCardDetail
+          allowReport
           story={story}
           linkedPoints={story.points}
           positionCounts={positionCounts}

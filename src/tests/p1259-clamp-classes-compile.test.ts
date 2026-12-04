@@ -133,7 +133,7 @@ describe('P1259 — every line-clamp class in the tree actually compiles', () =>
     ['the feed story body', 'app/components/feed/feed-story-card.tsx', 'line-clamp-[40]'],
     ['the feed point statement', 'app/components/feed/feed-point-card.tsx', 'line-clamp-[40]'],
     ['the compact story detail card', 'app/components/social/StoryCardDetail.tsx', "'text-base line-clamp-[40]'"],
-    ['the linked-story preview', 'app/components/social/StoryCardDetail.tsx', 'text-base text-foreground line-clamp-[40]'],
+    ['the linked-story preview', 'app/components/social/LinkedStoryCard.tsx', 'text-base text-foreground line-clamp-[40]'],
   ])('%s uses the arbitrary-value clamp', (_name, file, expected) => {
     expect(readFileSync(join(SRC, file), 'utf8')).toContain(expected);
   });

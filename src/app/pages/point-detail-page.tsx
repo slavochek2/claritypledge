@@ -29,12 +29,10 @@ import {
 } from '@/app/components/shared';
 import { RemovePositionDialog, useRemovePositionGuard } from '@/app/components/shared/remove-position-dialog';
 import { PointCardWithLinks, type PointProfileOwner } from '@/app/components/social/point-card-with-links';
+import { PointDetailText } from '@/app/components/social/PointDetailText';
 import { PointCardSpread, PointPositionsWithChanges } from '@/app/components/movement/point-movement-block';
 import type { Point as ProtoPoint, Story as ProtoStory } from '@/app/components/shared/prototype-types';
-import { linkifyText } from '@/app/utils/linkify';
-import { InlineVisibilityIcon } from '@/app/components/shared';
 import { TagPills } from '@/app/components/shared/tag-pills';
-import { stripHashtags } from '@/lib/utils';
 import { getAnonPosition, setAnonPosition as setAnonPositionStorage } from '@/app/hooks/useAnonPosition';
 import { AnonPositionCTA } from '@/app/components/shared/anon-position-cta';
 import { toast } from 'sonner';
@@ -544,7 +542,7 @@ export function PointDetailPage() {
             {/* Content column */}
             <div className="flex-1 min-w-0">
               {/* Point text */}
-              <p className="text-foreground font-medium text-lg mb-3"><InlineVisibilityIcon visibility={point.visibility ?? 'public'} />{' '}{linkifyText(stripHashtags(point.statement, point.tags))}</p>
+              <PointDetailText point={point} viewerId={user?.id} />
 
               {/* Tag pills */}
               {((point.tags?.length ?? 0) > 0 || (point.systemTags?.length ?? 0) > 0) && (

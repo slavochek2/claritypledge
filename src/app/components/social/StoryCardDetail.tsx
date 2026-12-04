@@ -24,13 +24,13 @@ import { useAgentAccountIds } from '@/app/contexts/agent-accounts-context';
 import {
   PositionButtons,
   PositionBadge,
-  ShareButton,
   MobileTooltip,
   InlineVisibilityIcon,
   ThreadLineGroup,
   ThreadLineItem,
 } from '@/app/components/shared';
 import { StoryMedia } from '@/app/components/shared/story-media';
+import { StoryDetailMenu } from './StoryDetailMenu';
 import { StoryVideoQuotes } from '@/app/components/shared/story-video-quotes';
 import { AgentByline } from '@/app/components/shared/agent-byline';
 import { StoryQuoteRow } from '@/app/components/shared/presentational/story-quote-row';
@@ -41,11 +41,7 @@ import type { StoryWithAuthor, PointSummary, PositionType, PointPosition } from 
 import { TagPills } from '@/app/components/shared/tag-pills';
 import { stripHashtags, extractHashtags, profilePath } from '@/lib/utils';
 
-/** Minimal story shape needed to display a linked story card inside QuotedPoint */
-type LinkedStory = Pick<
-  StoryWithAuthor,
-  'id' | 'content' | 'authorId' | 'authorName' | 'authorSlug' | 'authorAvatarUrl' | 'authorEarsCount' | 'authorHasPledged' | 'authorAvatarColor'
->;
+import { LinkedStoryCard, type LinkedStory } from './LinkedStoryCard';
 import { getPositionCTACopy, adjustPositionCounts, getPositionGroup } from '@/app/utils/position-helpers';
 import { useReturnState } from '@/app/hooks/use-return-state';
 
@@ -99,6 +95,7 @@ interface StoryCardDetailProps {
   footerActionsSlot?: React.ReactNode;
   /** Current viewer's user ID — used to scope story CTA count (P456) */
   currentUserId?: string;
+  allowReport?: boolean; // P1763: Report in the ⋯ menu, only on the story's own page
   /** Suppress share + external-link action icons in the footer (default: false) */
   hideActions?: boolean;
   /** Callback when author clicks "+ Add a point" — used on story-detail to expand inline form instead of navigating */
@@ -146,6 +143,7 @@ export function StoryCardDetail({
   visibilitySlot: _visibilitySlot,
   footerActionsSlot,
   currentUserId,
+  allowReport,
   hideActions = false,
   onAddPoint,
   pointOrder,
@@ -473,14 +471,7 @@ export function StoryCardDetail({
             {/* Action icons */}
             <div className="flex items-center gap-1">
               {footerActionsSlot}
-              {!hideActions && (
-                <ShareButton
-                  type="story"
-                  id={story.id}
-                  title={`${story.authorName}'s story`}
-                  description={story.content.slice(0, 100)}
-                />
-              )}
+              {!hideActions && <StoryDetailMenu story={story} currentUserId={currentUserId} allowReport={allowReport} />}
               <MobileTooltip content="Open story">
                 <button
                   onClick={() => isDetailView
@@ -848,92 +839,6 @@ function QuotedPoint({
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/**
- * Compact story card shown inside a QuotedPoint's linked-stories section.
- */
-function LinkedStoryCard({
-  story,
-  onClick,
-  onAuthorClick,
-}: {
-  story: LinkedStory;
-  onClick: () => void;
-  /**
-   * P1259 change 2 — navigate to the AUTHOR's profile, where the agent disclosure now
-   * lives. Supplied by the caller because `profileRoute` (which a `routes` prop can
-   * override for the embed context) is scoped to the outer component.
-   */
-  onAuthorClick?: (e: React.MouseEvent) => void;
-}) {
-  const { isAgentAccountId, isLoading: identityPending } = useAgentAccountIds();
-  const isAgent = isAgentAccountId(story.authorId);
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onClick}
-      onKeyDown={e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-      className={`w-full text-left p-3 rounded-lg border border-border bg-card hover:bg-accent hover:border-border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2${isAgent ? ' agent-card-drained' : ''}`}
-      {...(isAgent ? { 'data-agent-row': 'true' } : {})}
-    >
-      <div className="flex items-center gap-1.5 mb-1">
-        <GravatarAvatar
-          name={story.authorName}
-          photoUrl={story.authorAvatarUrl}
-          avatarColor={story.authorAvatarColor}
-          size="sm"
-          isPledger={story.authorHasPledged ?? false}
-          isAgent={isAgent}
-          identityPending={identityPending}
-          className="!w-5 !h-5 !text-[10px]"
-        />
-        {/* P1212 §4d — THIS CARD WAS THE ONE FILE THE BYLINE CONTRACT MISSED.
-            It rendered `{story.authorName}` raw, which on an agent account is the STORED
-            name and therefore leaks the reserved `Agent · ` prefix that `stripAgentPrefix`
-            exists to keep off screen. That is the exact defect agent-byline.tsx:39-41
-            records as fixed on every other surface — "the feed said `Machine reading of X`
-            while the profile header and every stance row said `Agent · X` … Same account,
-            two identities, decided by which file a reader happened to be looking at."
-
-            AgentByline is deliberately the whole fix rather than a `stripAgentPrefix` call:
-            it is "the one place an agent account is named", and it carries the MachineChip
-            with it, so this card gains the disclosure marker in the same change.
-
-            P1259 REVERSED THE `onNameClick` DECISION RECORDED HERE. The old reasoning — the
-            card root is itself the link, so a name-button inside it is redundant — held
-            while a two-sentence footer under every agent story carried the disclosure. That
-            footer is gone from every surface, and the byline NAME is now the only route to
-            it, so a name that does not navigate leaves this surface with no route at all.
-            Nested is fine: `AgentByline` puts the button around the NAME only and the
-            handler stops propagation, so the card's own click still owns everywhere else.
-            The prop is spread conditionally, so a caller that cannot navigate still gets a
-            `<span>` rather than a dead `<button>` (that component's note 2). */}
-        {isAgent ? (
-          <AgentByline
-            name={story.authorName}
-            className="min-w-0 flex-1"
-            {...(onAuthorClick ? { onNameClick: onAuthorClick } : {})}
-          />
-        ) : (
-          <span className="text-xs font-medium text-muted-foreground">{story.authorName}</span>
-        )}
-        {!isAgent && !identityPending && <EarBadge count={story.authorEarsCount ?? 0} name={story.authorName} size={11} />}
-      </div>
-      {/* P1296 item 6 — 40 lines of `text-base`, the measure every story and point body uses
-          (founder: *"lets do 40 lines everywhere on all surfaces for story and point text"*).
-          Arbitrary value: Tailwind 3.4 generates line-clamp 1-6 only, so a bare class would
-          compile to nothing and silently unclamp this preview. */}
-      <p className="text-base text-foreground line-clamp-[40] break-words">{linkifyText(story.content)}</p>
     </div>
   );
 }

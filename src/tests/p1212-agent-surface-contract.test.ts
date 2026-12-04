@@ -54,7 +54,8 @@ function codeOnly(source: string): string {
 
 const read = (...p: string[]) => codeOnly(readFileSync(join(SRC, ...p), 'utf8'));
 
-const STORY_CARD_DETAIL = read('app', 'components', 'social', 'StoryCardDetail.tsx');
+// LinkedStoryCard moved to its own file unchanged (P1763, to keep StoryCardDetail.tsx under its size limit).
+const LINKED_STORY_CARD = read('app', 'components', 'social', 'LinkedStoryCard.tsx');
 const LIVE_CARD = read('app', 'components', 'partners', 'live-story-card-expanded.tsx');
 const PROFILE_PAGE = read('app', 'pages', 'profile-page-v2.tsx');
 
@@ -91,7 +92,7 @@ function functionBody(source: string, name: string): string {
 // ---------------------------------------------------------------------------
 
 describe('P1212 §4d — LinkedStoryCard must not leak the stored `Agent · ` prefix', () => {
-  const body = functionBody(STORY_CARD_DETAIL, 'LinkedStoryCard');
+  const body = functionBody(LINKED_STORY_CARD, 'LinkedStoryCard');
 
   // The defect agent-byline.tsx:39-41 records as fixed everywhere else: "the feed said
   // `Machine reading of X` while the profile header and every stance row said `Agent · X`,

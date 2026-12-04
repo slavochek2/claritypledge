@@ -127,13 +127,13 @@ menu now; the Terms email covers them. Recheck against Google's rule before rele
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 write per report and 1 status read per visit to it: `20 x 2 = 40` a day (proposed cap); founder list: `1` read per open | Opening a menu sends nothing: `0` | `7 surfaces x 2 cases = 14` writes |
+| Requests | 1 write per report and 1 status read per visit to it: `20 x 2 = 40` a day (proposed cap); founder list: `1` read per open | Opening a menu sends nothing: `0` | `7 surfaces x 2 cases = 14` writes, plus the daily-cap test's `19 + 2 = 21` sends, so `14 + 21 = 35` writes |
 | Admin page | `0` for users; each open `1 + 2 = 3` reads, each decision `1 write + 2 = 3` requests, each undo `1 write + 2 = 3` | only when the admin presses; a failed press adds `3` reads | `3 + 3 + 3 = 9` (stubbed) |
 | Remove, restrict | `1` table lookup per guarded write; one log line per refused write, two per refused letter mail (database + mail function), no cap | `refused writes x 1 + refused mails x 2` log lines | `242` checks in one rolled-back run |
 | One Remove or Undo of a message | `0` | only when the founder presses: `1` forward lookup per copy (indexed) `+ 1` read of the messages holding a quoted thread (indexed, `66` of `6,560` on TEST) `+ 1` update per copy found; measured on TEST 2026-12-04: `17 ms + 10 ms = 27 ms` (`26 + 18 = 44 ms` before the indexes) | `1` removal in a rolled-back run |
 | Test accounts | `0` | `0` | each full run of the three P1763 test files makes and deletes `6 x 2 + 3 + 3 = 18` TEST accounts; at about `4` auth requests each (create, profile, sign-in, delete) that is `18 x 4 = 72` requests on the self-hosted TEST server, no hosted quota |
 | Daily job | `0` | 1 run a day, in the database: `1 / 24` | `1` direct call |
-| Egress (bytes) | one small reply per report, at 1 KB: `20 x 1 KB = 20 KB` a day | `0` otherwise | `14 x 1 KB = 14 KB` |
+| Egress (bytes) | one small reply per report, at 1 KB: `20 x 1 KB = 20 KB` a day; the founder's list at most `500 rows x 6 KB = 3 MB` per open (copied text up to 5 KB plus 1 KB of fields), in practice a few KB | `0` otherwise | `35 x 1 KB = 35 KB` |
 | Log lines | `0` | no cap on refusals; each is counted, not logged one by one | `3` refused cases |
 | Emails | `0` | at most 1 a day in all | `0` (stubbed) |
 
