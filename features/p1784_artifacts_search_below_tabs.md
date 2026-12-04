@@ -13,8 +13,8 @@ tags:
   - p1782
   - artifacts
 created_date: 2026-12-04
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 ---
 
 # P1784: Artifacts search opens below the tabs, not over them
@@ -92,3 +92,7 @@ Search scope, results, row layout when search is closed, the New flows, data loa
   *Evidence: unit tests "closing by click / Escape … returns focus" pass unchanged.*
 - [x] All existing tests for P1782 still pass, except the one that pinned the hidden tabs
   *Evidence: 218 Artifacts unit tests pass; one P1782 test (tabs and New give their row to the field) was rewritten to the new rule. The e2e row check now waits for fonts before measuring, after one 320px run under heavy machine load failed and then passed unchanged.*
+
+## Review
+
+Three rounds. Round 1, Gemini and Codex: both found that choosing the open tab while searching did nothing (fixed: each tab closes search on click). Codex found that the visible tabs pointed at panels that were not on the page during search (fixed: results render inside the open tab's panel), and that the browser row check depended on the canvas drafting flag (fixed). Tests were added for closing by the icon and for focus staying on the chosen tab. Rounds 2 and 3: Gemini, clean. Codex was not scheduled for round 2 and hit its usage limit in round 3. Accepted: the results panel is named after the open tab, and New sits between the search icon and the field in tab order.
