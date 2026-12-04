@@ -131,6 +131,7 @@ menu now; the Terms email covers them. Recheck against Google's rule before rele
 | Admin page | `0` for users; each open `1 + 2 = 3` reads, each decision `1 write + 2 = 3` requests, each undo `1 write + 2 = 3` | only when the admin presses; a failed press adds `3` reads | `3 + 3 + 3 = 9` (stubbed) |
 | Remove, restrict | `1` table lookup per guarded write; one log line per refused write, two per refused letter mail (database + mail function), no cap | `refused writes x 1 + refused mails x 2` log lines | `242` checks in one rolled-back run |
 | One Remove or Undo of a message | `0` | only when the founder presses: `1` forward lookup per copy (indexed) `+ 1` read of the messages holding a quoted thread (indexed, `66` of `6,560` on TEST) `+ 1` update per copy found; measured on TEST 2026-12-04: `17 ms + 10 ms = 27 ms` (`26 + 18 = 44 ms` before the indexes) | `1` removal in a rolled-back run |
+| Test accounts | `0` | `0` | each full run of the three P1763 test files makes and deletes `6 x 2 + 3 + 3 = 18` TEST accounts; at about `4` auth requests each (create, profile, sign-in, delete) that is `18 x 4 = 72` requests on the self-hosted TEST server, no hosted quota |
 | Daily job | `0` | 1 run a day, in the database: `1 / 24` | `1` direct call |
 | Egress (bytes) | one small reply per report, at 1 KB: `20 x 1 KB = 20 KB` a day | `0` otherwise | `14 x 1 KB = 14 KB` |
 | Log lines | `0` | no cap on refusals; each is counted, not logged one by one | `3` refused cases |
