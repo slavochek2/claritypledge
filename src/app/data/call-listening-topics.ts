@@ -34,6 +34,11 @@ export async function getListeningDeclineReason(roundId: string): Promise<string
   return typeof row.reason === 'string' ? row.reason : null;
 }
 
+/** A point topic; anything but 'public' is treated as private (it then shows as one line, P1772). */
+function pointTopic(id: string, statement: string, visibility: string | undefined): EligibleRoundTopic {
+  return { kind: 'point', id, label: statement, visibility: visibility === 'public' ? 'public' : 'private' };
+}
+
 export async function listEligibleRoundTopics(
   conversationId: string,
   userId: string,
@@ -70,14 +75,14 @@ export async function listEligibleRoundTopics(
   if (chatPointIds.length > 0) {
     const [{ data: posData }, { data: ptData }] = await Promise.all([
       untypedSupabase.from('point_positions').select('point_id').eq('user_id', userId).in('point_id', chatPointIds),
-      currentVersionsOnly(untypedSupabase.from('points').select('id, statement').in('id', chatPointIds)),
+      currentVersionsOnly(untypedSupabase.from('points').select('id, statement, visibility').in('id', chatPointIds)),
     ]);
     const myPointIds = new Set(((posData ?? []) as { point_id: string }[]).map((r) => r.point_id));
-    const byId = new Map(((ptData ?? []) as { id: string; statement: string }[]).map((p) => [p.id, p.statement]));
+    const byId = new Map(((ptData ?? []) as { id: string; statement: string; visibility?: string }[]).map((p) => [p.id, p]));
     for (const id of chatPointIds) {
       if (!myPointIds.has(id)) continue;
-      const statement = byId.get(id);
-      if (statement) topics.push({ kind: 'point', id, label: statement });
+      const row = byId.get(id);
+      if (row?.statement) topics.push(pointTopic(id, row.statement, row.visibility));
     }
   }
 

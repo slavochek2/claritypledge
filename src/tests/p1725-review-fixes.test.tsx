@@ -40,6 +40,11 @@ const pointsMock = vi.hoisted(() => ({
   getPositionsForPoint: vi.fn(),
 }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: pointsMock }));
+// P1772: the owner row is read in one batched, people-filtered request; answered here from the same per-point mock.
+vi.mock('@/app/data/live-point-positions-service', async () => (await import('./helpers/p1772-live-positions-adapter')).liveAdapter(() => pointsMock.getPositionsForPoint));
+import { livePointPositions } from '@/app/data/live-point-positions';
+import { afterEach as p1772AfterEach } from 'vitest';
+p1772AfterEach(() => livePointPositions.resetForTests());
 vi.mock('@/app/components/feed/feed-point-card', () => ({
   FeedPointCard: ({ point, owner }: { point: { statement: string }; owner?: { name: string; position: string } }) => (
     <div data-testid="feed-point-card">{point.statement}{owner ? ` · ${owner.name}: ${owner.position}` : ''}</div>
@@ -384,10 +389,12 @@ describe('P1725 review fixes — the round point card', () => {
     pointsMock.getPositionCounts.mockImplementation(() => new Promise((r) => { releaseCounts = r; }));
     const view = render(<ListeningRoundPointCard pointId="pt1" viewerId="u3" ownerId="u1" fallbackText={null} />);
     await waitFor(() => expect(pointsMock.getPositionCounts).toHaveBeenCalledTimes(1));
+    // P1772: the owner row is read by the live store at open, in parallel with the point; closing makes no request after it.
+    const ownerReads = pointsMock.getPositionsForPoint.mock.calls.length;
     view.unmount();
     await act(async () => { releaseCounts({ agree: 1 }); });
     expect(pointsMock.getMyPosition).not.toHaveBeenCalled();
-    expect(pointsMock.getPositionsForPoint).not.toHaveBeenCalled();
+    expect(pointsMock.getPositionsForPoint).toHaveBeenCalledTimes(ownerReads);
   });
 
   it('closing the card while the tab is hidden mid-way makes no further request when it is shown again', async () => {
@@ -397,12 +404,14 @@ describe('P1725 review fixes — the round point card', () => {
     await waitFor(() => expect(pointsMock.getPoint).toHaveBeenCalledTimes(1));
     setVisibility('hidden');
     await act(async () => { releasePoint({ statement: 'Point pt1' }); });
+    // P1772: the owner row is read by the live store at open, in parallel with the point; closing makes no request after it.
+    const ownerReads = pointsMock.getPositionsForPoint.mock.calls.length;
     view.unmount();
     setVisibility('visible');
     await act(async () => { await Promise.resolve(); });
     expect(pointsMock.getPositionCounts).not.toHaveBeenCalled();
     expect(pointsMock.getMyPosition).not.toHaveBeenCalled();
-    expect(pointsMock.getPositionsForPoint).not.toHaveBeenCalled();
+    expect(pointsMock.getPositionsForPoint).toHaveBeenCalledTimes(ownerReads);
   });
 
   it('a failed position-count read still shows the point', async () => {

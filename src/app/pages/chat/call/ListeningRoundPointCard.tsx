@@ -16,6 +16,7 @@ import { HIDE_CARD_CHROME } from '../AttachmentCard';
 import { ChatContext } from '../chat-state';
 import { keepPointRead, keptPointRead, forgetPointRead } from './listening-round-point-kept';
 import { readRoundPoint } from './listening-round-point-read';
+import { liveOwnerRow, useLivePoint, withFresh } from '../use-live-point';
 
 /** Metered-services rule 3: a hidden tab makes no requests; the reads wait until the tab is shown. */
 function useTabVisible(): boolean {
@@ -39,9 +40,10 @@ type PointRead = { key: string; visit: number; point: PointWithUserPosition | nu
  * A read in flight keeps going when the tab hides (it waits between requests) and is abandoned when the key
  * changes or the card unmounts.
  */
-function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null) {
+function useRoundPoint(pointId: string, viewerId: string) {
   const visible = useTabVisible();
-  const key = `${pointId}|${viewerId}|${ownerId ?? ''}`;
+  const key = `${pointId}|${viewerId}`;
+  const ownerId = null; // P1772: the owner row comes from the live store, not this read
   // Adjusting state during render (React's pattern for state derived from props): a new key is a new visit.
   const [visit, setVisit] = useState({ key, n: 0 });
   if (visit.key !== key) setVisit({ key, n: visit.n + 1 });
@@ -70,7 +72,7 @@ function useRoundPoint(pointId: string, viewerId: string, ownerId: string | null
       ({ point, owner }) => settle({ point, owner, failed: point === null }),
       () => { if (!ctrl.signal.aborted) settle({ point: null, owner: null, failed: true }); },
     );
-  }, [key, visible, readThisVisit, visit.n, pointId, viewerId, ownerId]);
+  }, [key, visible, readThisVisit, visit.n, pointId, viewerId]);
   const fresh = readThisVisit ? read : null;
   const earlierSuccess = read?.key === key && !read.failed ? read : null;
   // P1767: the same point read a moment ago (the draft's card) shows at once while it is read again.
@@ -104,6 +106,36 @@ function PointCardPlaceholder({ text, quoted, owner, loading }: { text: string |
   );
 }
 
+/**
+ * P1772: the shown person's position, live; "No position" (named from the call) when they hold none; no row when the read failed.
+ * Until it is known the card keeps its placeholder, so the row does not pop in under a drawn card; the row kept from the draft's card
+ * a moment ago (P1767) shows meanwhile.
+ */
+function useRoundOwner(pointId: string, viewerId: string, ownerId: string | null, key: string) {
+  const authors = useContext(ChatContext)?.authors;
+  const live = useLivePoint(pointId, viewerId, ownerId);
+  const identity = ownerId ? authors?.[ownerId] : undefined;
+  const owner = liveOwnerRow(live, identity);
+  const failed = live.owner?.status === 'failed';
+  const named = owner ?? (failed ? undefined : asOwner(identity));
+  const settled = ownerId === null || (live.owner !== null && live.owner.status !== 'pending');
+  const kept = keptPointRead(key)?.owner;
+  const shownOwner = settled ? owner : keptOwnerFor(kept, ownerId);
+  // Keeps the settled row with the point read (P1767), once per change of what it shows.
+  const ownerSig = owner ? `${owner.id}|${owner.position ?? ''}|${owner.name}` : '';
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
+  useEffect(() => {
+    const k = keptPointRead(key);
+    if (k && settled && !failed) keepPointRead(key, { point: k.point, owner: ownerRef.current ?? null });
+  }, [key, settled, failed, ownerSig]);
+  return { live, named, shownOwner, ownerPending: !settled && !shownOwner };
+}
+
+function keptOwnerFor(kept: FeedPointCardOwner | null | undefined, ownerId: string | null): FeedPointCardOwner | undefined {
+  return kept && kept.id === ownerId ? kept : undefined;
+}
+
 export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackText }: {
   pointId: string;
   viewerId: string;
@@ -111,18 +143,18 @@ export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackTe
   ownerId: string | null;
   fallbackText: string | null;
 }) {
-  const { point, owner, failed, key } = useRoundPoint(pointId, viewerId, ownerId);
-  const authors = useContext(ChatContext)?.authors;
-  const named = owner ?? asOwner(ownerId ? authors?.[ownerId] : undefined);
+  const { point: read, failed, key } = useRoundPoint(pointId, viewerId);
+  const { live, named, shownOwner, ownerPending } = useRoundOwner(pointId, viewerId, ownerId, key);
+  const point = read && !ownerPending ? withFresh(read, live.fresh) : null;
   if (!point) {
     // A failed read leaves the words, or nothing.
-    if (failed && !fallbackText) return null;
-    return <PointCardPlaceholder text={fallbackText} quoted={ownerId !== null} owner={named} loading={!failed} />;
+    if (failed && !fallbackText && !ownerPending) return null;
+    return <PointCardPlaceholder text={fallbackText ?? read?.statement ?? null} quoted={ownerId !== null} owner={named} loading={!failed || ownerPending} />;
   }
   return (
     <div data-testid="listening-round-point-card" className={`${HIDE_CARD_CHROME} ${THREE_LINES}`}>
       {/* P1767: in a round the one thing to do on the card is your position, so no spread and no footer (they cost a scrollbar). */}
-      <FeedPointCard point={point} owner={named} spread={false} decideOnly onPositionSaved={() => forgetPointRead(key)} />
+      <FeedPointCard point={point} owner={shownOwner} spread={false} decideOnly onPositionSaved={() => forgetPointRead(key)} />
     </div>
   );
 }

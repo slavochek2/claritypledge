@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 377
 workstream: events
 created_date: '2026-12-03'
 tags: [calls, chat, points, realtime]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -89,8 +89,8 @@ Inputs, read privately at review and never stored here: `O` = chat opens per mon
 | Egress | open: `P` x 200 bytes = 1 KB; change: 3 x 1 KB; message: 0.5 KB | `(O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB) / 730` | 10 x 1 + 15 x 3.5 + 6 x 0.5 = 66 KB |
 | Log lines | 0 on success; 1 per failed read, no automatic retry | failures x 1 | 0 |
 
-1. **Fits the plan limit today?** Monthly messages `E x V + X x L` against 2 million; monthly egress `O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB` against 5 GB (Free plan row). The builder fills in values privately and records only "fits" or "does not fit" here before shipping.
-2. **Fits at 10x?** `O`, `E` and `X` times 10, and `L` times 10. Recorded the same way. The `X x L` part grows 100 times, so check it first.
+1. **Fits the plan limit today?** Monthly messages `E x V + X x L` against 2 million; monthly egress `O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB` against 5 GB (Free plan row). The builder fills in values privately and records only "fits" or "does not fit" here before shipping. **Verdict: fits** (2026-12-04, upper-bound inputs read from prod).
+2. **Fits at 10x?** `O`, `E` and `X` times 10, and `L` times 10. Recorded the same way. The `X x L` part grows 100 times, so check it first. **Verdict: fits.**
 3. **If not:** Supabase Pro, from $25 a month (registry row).
 
 ## Risks / Non-Goals
@@ -122,8 +122,8 @@ Inputs, read privately at review and never stored here: `O` = chat opens per mon
 
 ## Done-When
 
-- [ ] On prod the publication includes `point_positions`, with default replica identity, and row security is on for it with its read policies unchanged, checked by a read-only query before shipping.
-- [ ] The Cost Budget verdicts are filled in as "fits" or "does not fit".
+- [x] On prod the publication includes `point_positions`, with default replica identity, and row security is on for it with its read policies unchanged, checked by a read-only query before shipping. (2026-12-04, `supabase-readonly-sql.py --env prod`: in publication, replica identity `d`, RLS on, the same eight policies as TEST; this change has no migration.)
+- [x] The Cost Budget verdicts are filled in as "fits" or "does not fit".
 - [ ] Before and after pictures at 375, 320, 768x1024 and desktop are shown to the founder.
 
 ## Related

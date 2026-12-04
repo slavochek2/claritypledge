@@ -83,7 +83,7 @@ export function PointsPanel({ conversationId, onClose, embedded = false }: { con
                 reveal(r.messageId);
               }}
             >
-              <AttachmentCard kind="point" id={r.pointId} viewerId={userId} conversationId={conversationId} messageId={r.messageId} />
+              <AttachmentCard kind="point" id={r.pointId} viewerId={userId} conversationId={conversationId} messageId={r.messageId} sharedBy={r.sharedBy} />
             </div>
           ))}
         </div>

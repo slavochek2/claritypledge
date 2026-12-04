@@ -134,6 +134,8 @@ export interface EligibleRoundTopic {
   kind: 'point' | 'story';
   id: string;
   label: string;
+  /** P1772: a point's visibility; a public point shows as its full card once picked, a private one as one line. */
+  visibility?: 'public' | 'private';
 }
 
 export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {

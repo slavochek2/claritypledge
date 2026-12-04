@@ -26,6 +26,11 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
 vi.mock('@/app/hooks/use-media-query', () => ({ useMediaQuery: () => h.roomy }));
 const points = vi.hoisted(() => ({ getPoint: vi.fn(), getPositionCounts: vi.fn(), getMyPosition: vi.fn(), getPositionsForPoint: vi.fn() }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: points }));
+// P1772: the owner row is read in one batched, people-filtered request; answered here from the same per-point mock.
+vi.mock('@/app/data/live-point-positions-service', async () => (await import('./helpers/p1772-live-positions-adapter')).liveAdapter(() => points.getPositionsForPoint));
+import { livePointPositions } from '@/app/data/live-point-positions';
+import { afterEach as p1772AfterEach } from 'vitest';
+p1772AfterEach(() => livePointPositions.resetForTests());
 const card = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
 vi.mock('@/app/components/feed/feed-point-card', () => ({
   FeedPointCard: (p: Record<string, unknown>) => { card.props = p; return <div data-testid="feed-point-card">{(p.point as { statement: string }).statement}</div>; },
@@ -109,7 +114,8 @@ describe('the point card', () => {
   });
   it('the picked point is the same card, with Change and Remove', async () => {
     const onSelect = vi.fn();
-    const picker = () => <ListeningTopicPicker topics={[]} loading={false} selected={{ kind: 'point', id: 'p1', label: 'Meetings need a goal' }} viewerId="u1" partnerId="u2" onSelect={onSelect} />;
+    // P1772 item 1: a public point shows its full card at any window size; a private point (or a story) keeps one line.
+    const picker = (visibility: 'public' | 'private' = 'public') => <ListeningTopicPicker topics={[]} loading={false} selected={{ kind: 'point', id: 'p1', label: 'Meetings need a goal', visibility }} viewerId="u1" partnerId="u2" onSelect={onSelect} />;
     const v = render(picker());
     await screen.findByTestId('feed-point-card');
     expect(screen.getByRole('button', { name: 'Change' })).toBeTruthy();
@@ -118,7 +124,7 @@ describe('the point card', () => {
     v.unmount();
     h.roomy = false;
     points.getPoint.mockClear();
-    render(picker());
+    render(picker('private'));
     expect(screen.queryByTestId('feed-point-card')).toBeNull();
     expect(points.getPoint).not.toHaveBeenCalled();
   });

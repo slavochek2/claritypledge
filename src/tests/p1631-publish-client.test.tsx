@@ -13,6 +13,11 @@ vi.mock('@/app/components/feed/feed-point-card', () => ({
 }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ session: null }) }));
 vi.mock('@/app/data/points-service', () => ({ pointsService: { getPositionsForPoint: h.positions } }));
+// P1772: the owner row is read in one batched, people-filtered request; answered here from the same per-point mock.
+vi.mock('@/app/data/live-point-positions-service', async () => (await import('./helpers/p1772-live-positions-adapter')).liveAdapter(() => h.positions));
+import { livePointPositions } from '@/app/data/live-point-positions';
+import { afterEach as p1772AfterEach } from 'vitest';
+p1772AfterEach(() => livePointPositions.resetForTests());
 
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { PrivatePointAttachment } from '@/app/pages/chat/PrivatePointAttachment';

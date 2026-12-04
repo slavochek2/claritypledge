@@ -4,7 +4,7 @@
  * cards. Only the id is stored in the message: the item is fetched through the reader's access,
  * so a reader who cannot see it gets "Not available to you" instead of someone else's copy.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { FeedPointCard } from '@/app/components/feed/feed-point-card';
 import { FeedStoryCard } from '@/app/components/feed/feed-story-card';
@@ -22,6 +22,8 @@ import { ATTACHMENT_NOTE as NOTE } from './artifact-card-style';
 import { useCanvasRenamed } from './use-canvas-renamed';
 import { useListeningGameContext, usePointListeningSummaries } from './call/ListeningGameContext';
 import { PointListeningResult } from './call/PointListeningResult';
+import { ChatContext } from './chat-state';
+import { liveOwnerRow, useLivePoint, useOnScreen, withFresh } from './use-live-point';
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'ready'; item: Shareable };
 
@@ -70,16 +72,36 @@ function swapIn(now: State, item: Shareable | null, latest: boolean): State {
  * `compact`: drawn inside a quote block (a forwarded or clarified message): the compact standard card, no vote buttons
  * and no Retry button (a quote can itself be a button, and buttons do not nest).
  */
-export function AttachmentCard(props: { kind: ChatAttachmentKind; id: string; viewerId: string; compact?: boolean; rootId?: string; count?: number; conversationId?: string; messageId?: string }) {
+export function AttachmentCard(props: { kind: ChatAttachmentKind; id: string; viewerId: string; compact?: boolean; rootId?: string; count?: number; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
   if (props.kind === 'canvas_version' && props.rootId && !props.compact) return <CanvasRootCard rootId={props.rootId} versionId={props.id} viewerId={props.viewerId} count={props.count} />;
   // P1545: canvases and letters have their own reader-judged card; points and stories keep the feed cards.
   if (props.kind === 'canvas' || props.kind === 'letter') return <ArtifactAttachmentCard {...props} kind={props.kind} />;
   return <FeedItemAttachmentCard {...props} />;
 }
 
+/**
+ * P1772: the card's live positions while it is on screen: the re-read counts and own position, and the shown person's row (the sender of a
+ * public point's message; named from the message when they hold none). A private card's 1:1 row is read by PrivatePointAttachment.
+ */
+function useSharedPointLive(read: PointWithUserPosition, viewerId: string, shownId: string | null, enabled: boolean, box: HTMLDivElement | null) {
+  const onScreen = useOnScreen(box);
+  const chat = useContext(ChatContext);
+  const authors = chat?.authors;
+  // The sender may not be loaded yet (the Points panel lists older shares): ask for them, so "No position" can name them.
+  const ensure = chat?.ensureAuthors;
+  const unknown = !!shownId && !authors?.[shownId];
+  useEffect(() => {
+    if (unknown && shownId) ensure?.([shownId]);
+  }, [unknown, shownId, ensure]);
+  const live = useLivePoint(enabled ? read.id : null, viewerId, shownId, onScreen);
+  return { point: withFresh(read, live.fresh), owner: shownId ? liveOwnerRow(live, authors?.[shownId]) : undefined, onScreen };
+}
+
 /** A public point is the feed card; a private one (published from Clarify) is the chat's own card, and is never forwarded. */
-function PointAttachmentBody({ point, compact, conversationId, messageId }: { point: PointWithUserPosition; compact: boolean; conversationId?: string; messageId?: string }) {
-  const isPrivate = point.visibility === 'private';
+function PointAttachmentBody({ point: read, viewerId, compact, conversationId, messageId, sharedBy }: { point: PointWithUserPosition; viewerId: string; compact: boolean; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
+  const isPrivate = read.visibility === 'private';
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const { point, owner, onScreen } = useSharedPointLive(read, viewerId, compact || isPrivate ? null : sharedBy ?? null, !compact, box);
   const lgCtx = useListeningGameContext();
   const { summaries, onOpenRoundThread } = usePointListeningSummaries(point.id);
   const [positionSaved, setPositionSaved] = useState(false);
@@ -97,11 +119,11 @@ function PointAttachmentBody({ point, compact, conversationId, messageId }: { po
   );
   const handlePositionSaved = useCallback(() => setPositionSaved(true), []);
   const card = !isPrivate || compact
-    ? <FeedPointCard point={point} compact={compact} shareOnly onPositionSaved={handlePositionSaved} />
-    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} onPositionSaved={handlePositionSaved} />;
+    ? <FeedPointCard point={point} owner={owner} compact={compact} shareOnly onPositionSaved={handlePositionSaved} />
+    : <PrivatePointAttachment point={point} conversationId={conversationId} messageId={messageId} onPositionSaved={handlePositionSaved} viewerId={viewerId} active={onScreen} />;
   if (compact) return card;
   return (
-    <>
+    <div ref={setBox}>
       {card}
       <PointListeningResult
         pointId={point.id}
@@ -110,25 +132,25 @@ function PointAttachmentBody({ point, compact, conversationId, messageId }: { po
         onStartRound={canStartRound ? () => lgCtx?.startFromPoint?.(point.id) : undefined}
         onOpenRoundThread={onOpenRoundThread}
       />
-    </>
+    </div>
   );
 }
 
 /** A loaded attachment drawn as its card. A public point keeps its ⋯ (Share only, P1722); every other card has its chrome hidden. */
-function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messageId }: { kind: ChatAttachmentKind; item: Shareable; viewerId: string; compact: boolean; conversationId?: string; messageId?: string }) {
+function ReadyAttachment({ kind, item, viewerId, compact, conversationId, messageId, sharedBy }: { kind: ChatAttachmentKind; item: Shareable; viewerId: string; compact: boolean; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
   const drawable = (item.kind === 'point' && item.point) || (item.kind === 'story' && item.story) || (item.kind === 'canvas_version' && item.canvasVersion);
   if (!drawable) return <p className={`${NOTE} min-h-10 italic`}>Not available to you</p>;
   if (item.kind === 'canvas_version' && item.canvasVersion) return <CanvasVersionCard data={item.canvasVersion} compact={compact} />;
   const shareable = item.kind === 'point' && item.point?.visibility === 'public' && !compact;
   return (
     <div className={`mt-1 w-full max-w-md ${shareable ? HIDE_CARD_CHROME_KEEP_SHARE : HIDE_CARD_CHROME}`} data-testid={`attachment-${kind}`}>
-      {item.kind === 'point' && item.point && <PointAttachmentBody point={item.point} compact={compact} conversationId={conversationId} messageId={messageId} />}
+      {item.kind === 'point' && item.point && <PointAttachmentBody point={item.point} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} sharedBy={sharedBy} />}
       {item.kind === 'story' && item.story && <FeedStoryCard story={item.story} linkedPoints={item.linkedPoints} currentUserId={viewerId} compact={compact} />}
     </div>
   );
 }
 
-function FeedItemAttachmentCard({ kind, id, viewerId, compact = false, conversationId, messageId }: { kind: ChatAttachmentKind; id: string; viewerId: string; compact?: boolean; conversationId?: string; messageId?: string }) {
+function FeedItemAttachmentCard({ kind, id, viewerId, compact = false, conversationId, messageId, sharedBy }: { kind: ChatAttachmentKind; id: string; viewerId: string; compact?: boolean; conversationId?: string; messageId?: string; sharedBy?: string | null }) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const online = useOnline();
   // One generation per card: every read takes the next number, and only the read holding the current
@@ -186,7 +208,7 @@ function FeedItemAttachmentCard({ kind, id, viewerId, compact = false, conversat
     loadAttachment(kind, id, viewerId).then((item) => setState((now) => swapIn(now, item, generation.current === mine)), () => undefined);
   });
 
-  if (state.status === 'ready') return <ReadyAttachment kind={kind} item={state.item} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} />;
+  if (state.status === 'ready') return <ReadyAttachment kind={kind} item={state.item} viewerId={viewerId} compact={compact} conversationId={conversationId} messageId={messageId} sharedBy={sharedBy} />;
   if (state.status === 'missing') {
     return <p className={`${NOTE} min-h-10 italic`}>Not available to you</p>;
   }

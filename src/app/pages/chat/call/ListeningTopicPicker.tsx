@@ -3,14 +3,13 @@
  * @description P1725 (UAT round 2): the optional point-or-story choice for a listening round.
  * A single button in the draft panel; pressing it opens a search and its list in the same place (as /live's
  * picker does, founder P1767): the panel stays, and only the list scrolls. Once a topic is
- * chosen it shows as the round will show it (the point card; one line where there is little room), with Change and
- * Remove under it.
+ * chosen, a public point shows as its full card (P1772), a story or a private point as one line, with Change and
+ * Remove side by side under it. Change, then closing the list, keeps the choice; Remove brings back the list button, focused.
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
-import { useMediaQuery } from '@/app/hooks/use-media-query';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
 
@@ -114,10 +113,8 @@ function PickerSheet({
   );
 }
 
-/** A window with room for the card; a phone or a short window shows the choice as one row with its buttons. */
-const ROOMY = '(min-width: 640px) and (min-height: 701px)';
-const TIGHT_ONLY = 'flex min-w-0 flex-1 items-start sm:hidden [@media(max-height:700px)]:flex';
-const TIGHT_ROW = 'flex items-center justify-end gap-1 text-sm max-sm:rounded-lg max-sm:border max-sm:bg-white max-sm:px-3 max-sm:py-1 [@media(max-height:700px)]:rounded-lg [@media(max-height:700px)]:border [@media(max-height:700px)]:bg-white [@media(max-height:700px)]:px-3 [@media(max-height:700px)]:py-1';
+/** P1772: a picked point's card scrolls inside its own area, so the buttons under it, the number and Submit stay on screen. */
+const CARD_AREA = 'min-h-0 max-h-[min(20rem,34dvh)] overflow-y-auto [@media(max-height:700px)]:max-h-[24dvh]';
 
 export function ListeningTopicPicker({
   topics,
@@ -138,7 +135,6 @@ export function ListeningTopicPicker({
   /** The panel gives the open search its room. */
   onOpenChange?: (open: boolean) => void;
 }) {
-  const roomy = useMediaQuery(ROOMY);
   const [open, setOpenState] = useState(false);
   const setOpen = (next: boolean) => {
     setOpenState(next);
@@ -147,12 +143,13 @@ export function ListeningTopicPicker({
   // When the search closes, focus goes back to the button that opened it (Add, or Change).
   const trigger = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  // After Remove, the same ref is the list button that comes back.
   useEffect(() => {
     if (!open && refocus.current) {
       refocus.current = false;
       trigger.current?.focus();
     }
-  }, [open]);
+  }, [open, selected]);
   const close = () => {
     refocus.current = true;
     setOpen(false);
@@ -171,22 +168,34 @@ export function ListeningTopicPicker({
     );
   }
   if (selected) {
+    const fullCard = selected.kind === 'point' && selected.visibility === 'public';
     return (
-      <div data-testid="listening-topic-selected" className="shrink-0">
-        {roomy && (selected.kind === 'point'
-            ? <ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} />
-            : <div className="flex items-start rounded-lg border bg-white px-3 py-2 text-sm shadow-sm"><KindBadge kind="story" /><span className="line-clamp-3 min-w-0">{selected.label}</span></div>)}
-        <div className={TIGHT_ROW}>
-          <span className={TIGHT_ONLY}>
-            <KindBadge kind={selected.kind} />
-            <span className="line-clamp-2 min-w-0">{selected.label}</span>
-          </span>
-          <button ref={trigger} type="button" onClick={() => setOpen(true)} className="min-h-10 shrink-0 rounded-md px-3 text-sm font-medium max-sm:px-2 max-sm:text-xs text-blue-700 hover:bg-blue-50">
+      <div data-testid="listening-topic-selected" className="flex w-full min-w-0 shrink-0 flex-col gap-2">
+        {fullCard
+          ? <div className={CARD_AREA}><ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} /></div>
+          : (
+            <div data-testid="listening-topic-line" className="flex items-start rounded-lg border bg-white px-3 py-2 text-sm shadow-sm">
+              <KindBadge kind={selected.kind} />
+              <span className="line-clamp-2 min-w-0">{selected.label}</span>
+            </div>
+          )}
+        {/* Below the card, side by side, as the buttons under a point draft (founder, P1772). */}
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <Button ref={trigger} type="button" variant="outline" data-testid="listening-topic-change" onClick={() => setOpen(true)} className="min-h-10">
             {LISTENING_GAME_UI.changeTopic}
-          </button>
-          <button type="button" data-testid="listening-topic-remove" onClick={() => onSelect(null)} className="min-h-10 shrink-0 rounded-md px-3 text-sm font-medium max-sm:px-2 max-sm:text-xs text-muted-foreground hover:bg-muted">
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="listening-topic-remove"
+            onClick={() => {
+              refocus.current = true;
+              onSelect(null);
+            }}
+            className="min-h-10"
+          >
             {LISTENING_GAME_UI.removeTopic}
-          </button>
+          </Button>
         </div>
       </div>
     );
