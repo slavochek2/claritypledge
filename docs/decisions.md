@@ -8,6 +8,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [process]: Producer-freshness tolerances follow what GitHub cron delivers, not the cron line (P1791)
+
+**Context:** The alert escalator mailed "[cp-ops] 3 stalled producer(s)" for healthy jobs. GitHub runs scheduled workflows best-effort: over 30 days the longest gap between runs was 26.7h for the hourly selfhosted-health, 28.7 to 29.0h for the 6-hourly production checks and up to 32.5h for daily jobs. All 118 selfhosted-health runs since 2026-10-28 succeeded; nothing in the workflow suppressed them.
+**Decision:** Every `workflow-last-run` tolerance in `.github/alert-registry.json` is 36h (measured worst gap plus margin). The test reads the members from the registry, asserts each is above 32.5h and at most 48h, and proved it fails at 3h and at 999h.
+**Alternatives rejected:** Per-cadence tolerances (8h, 25h, 3h): each fired on healthy runs, so a real stall was indistinguishable from noise. A Cloud Scheduler trigger calling workflow_dispatch: needs a new GitHub token stored in GCP; left as a founder decision.
+**Consequences:** A producer that really stops is flagged after 36h, not 3 to 25h. The production checks still run about once a day; 36h removes a false alarm, it does not add coverage. If GitHub delivery worsens (one run a day since 2026-12-01), one skipped day exceeds 36h and the alarm returns. `backup-staleness.yml` still asserts a backup under 25h old, so a late db-backup can raise a false staleness issue (unchanged, out of scope).
+**Falsifier:** A "stalled producer" mail while every producer ran within 36h, or a real stop caught only by something else.
+**References:** P1791 spec · `.github/alert-registry.json` · `scripts/test-alert-escalator.mjs`
+
 ## 2026-12-04 [technical]: A jump to a just-paged-in row waits for it across frames, and gives way to newer intent
 
 **Context:** P1786. The P1631 CONTROL search-jump test failed at random in CI and blocked pushes. `jumpTo` in `MessageList` awaited `ensureLoaded`, waited one animation frame, then looked for the row once. A forced 50 ms delay before the re-render failed the test 5 of 5 times. The app can hit the same order: `ensureLoaded`'s `setServer` renders in a later React Scheduler task, and a due frame can run first. That follows from how the browser schedules work; it was not reproduced in a real browser.
