@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 386
 workstream: process
@@ -282,35 +282,35 @@ instead of routing it to a place nobody reads.
 
 ## Done-When
 
-- [ ] `/verify`, `/sim`, `/critique-ux`, `/polish` are under `.claude/commands/slava/archive/`, each
+- [x] `/verify`, `/sim`, `/critique-ux`, `/polish` are under `.claude/commands/slava/archive/`, each
       with a one-sentence `archived_reason` naming P1785, and none is left under `.agents/skills/`.
       `ls` output pasted.
-- [ ] Gate behavior with a fixture. Run `bash scripts/ship-gates.sh p99999 --spec-file <fixture>
+- [x] Gate behavior with a fixture. Run `bash scripts/ship-gates.sh p99999 --spec-file <fixture>
       --only 2.5` on a fixture carrying `pipeline_ran: [create-spec, dev]`:
       - FAILs with an owed box unticked;
       - FAILs with it unticked plus a trailing `[post-deploy]` clause;
       - PASSes once it is ticked with evidence, and once it carries a D1a waiver.
       All four outputs pasted.
-- [ ] Skill path walked on a throwaway spec in a worktree, never shipped. An agent follows the edited
+- [x] Skill path walked on a throwaway spec in a worktree, never shipped. An agent follows the edited
       `/dev` UAT gate and, separately, the `/fix` QA gate with the browser pre-check reported as
       failed. Paste for each:
       - the committed owed box, and that the `qa` write and `ready for QA` stamp were withheld;
       - the `/fix` manifest line;
       - the handoff text;
       - after discharge: the tick commit, `qa`, and the stamp commit.
-- [ ] `spec_review_stamp.py hash` is identical before and after adding and after ticking a
+- [x] `spec_review_stamp.py hash` is identical before and after adding and after ticking a
       `Browser check owed:` line, and changes when any other body line changes. Four outputs pasted.
-- [ ] `/finish`'s `uat` class no longer delegates to `/verify` and files nothing. Quote the new line.
-- [ ] `/ship` mentions `/verify` nowhere, and the prod-health watch's commands and order are unchanged.
+- [x] `/finish`'s `uat` class no longer delegates to `/verify` and files nothing. Quote the new line.
+- [x] `/ship` mentions `/verify` nowhere, and the prod-health watch's commands and order are unchanged.
       Paste the `git diff` of `ship.md`.
-- [ ] `features.md`:
+- [x] `features.md`:
       - the transition table has a `/dev` → `qa` row and no `/verify` row;
       - `verify` sits in the legacy read-only values;
       - the `pipeline_plan` example no longer names it.
       Before/after pasted.
-- [ ] `python3 scripts/validate-command-refs.py` exits 0. Output, exit code, and any new
+- [x] `python3 scripts/validate-command-refs.py` exits 0. Output, exit code, and any new
       `KNOWN_RETIRED` entries pasted.
-- [ ] Census pasted, every hit dispositioned. Run over `.claude/commands/slava/` (excluding
+- [x] Census pasted, every hit dispositioned. Run over `.claude/commands/slava/` (excluding
       `archive/`), `.claude/rules/`, `.claude/hooks/`, every `CLAUDE.md`, root `*.md`, `docs/`
       (excluding `decisions.md`), open `features/p*.md`, `scripts/`, `src/`, `e2e/`, `tools/` (source,
       not `dist/`) and `.github/`:
@@ -319,19 +319,116 @@ instead of routing it to a place nobody reads.
       3. `grep -nwE 'verify|sim|polish|critique-ux' .claude/rules/features.md`
       Expected keeps: `e2e/verify-prod-*`, the hook names, `/auth/verify` URLs, kanban legacy
       stage lists, withdrawn specs.
-- [ ] `live-session-testing.md:173` points to the e2e guide's two-party section, and
+- [x] `live-session-testing.md:173` points to the e2e guide's two-party section, and
       `synthetic-usability-testing.md` is at its old path with a retired banner and an archive path.
       Both pasted.
-- [ ] `docs/software-delivery-process.md` describes the route above, and its History records this.
-- [ ] P1117, P1120 and P1121 carry `withdrawn: '2026-12-04'` and a body line naming P1785. No commit
+- [x] `docs/software-delivery-process.md` describes the route above, and its History records this.
+- [x] P1117, P1120 and P1121 carry `withdrawn: '2026-12-04'` and a body line naming P1785. No commit
       subject in this work names them (`git log --format=%s` pasted).
       `[post-deploy]` close each with `/ship pN` once `origin/main` has the field.
-- [ ] P1551 owed check done, as host or RSVPed member: a prod screenshot path or observation showing
+- [x] P1551 owed check done, as host or RSVPed member: a prod screenshot path or observation showing
       no "Open chat", or the TEST fallback with the reason. Pasted here.
-- [ ] The `docs/decisions.md` entry exists, carrying the override, the modification, the reversal,
+- [x] The `docs/decisions.md` entry exists, carrying the override, the modification, the reversal,
       and D0–D2 with D1a. Its heading line pasted.
-- [ ] `./scripts/pre-commit-checks.sh` passes. Paste its exit code and the "P955 UI-gate strictness
+- [x] `./scripts/pre-commit-checks.sh` passes. Paste its exit code and the "P955 UI-gate strictness
       canary" line, which shows the canary ran rather than "skipped".
+
+## Evidence (`/dev`, 2026-12-04)
+
+Commits: `c195d32cd` (skills and docs), `4d008e35d` and `b51252ac7` (review rounds 1-2, skills) on
+`main`; `c6c96a77e`, `dca63bfa4`, `01cae851a` on `feature/p1785-retire-verify-code` (stamp code).
+
+1. **Archive.** `ls`: `archive/critique-ux.md`, `archive/polish.md`, `archive/sim.md`,
+   `archive/verify/SKILL.md`, each with an `archived_reason` naming P1785. `.agents/skills/` holds none of
+   the four (`ls .agents/skills | grep -xE 'verify|sim|critique-ux|polish'` gives nothing).
+2. **Gate 2.5 fixtures** (`pipeline_ran: [create-spec, dev]`; a = unticked owed box, b = unticked plus a
+   trailing `[post-deploy]` clause, c = ticked with evidence, d = D1a waiver):
+   ```
+   == fixture a
+   [GATE 2.5] FAIL: 1 unticked completion item(s) across 1 completion section(s) (from --spec-file (a.md))
+   exit=1
+   == fixture b
+   [GATE 2.5] FAIL: 1 unticked completion item(s) across 1 completion section(s) (from --spec-file (b.md))
+   exit=1
+   == fixture c
+   [GATE 2.5] PASS: all completion items ticked across 1 section(s), implementation run recorded (from --spec-file (c.md))
+   exit=0
+   == fixture d
+   [GATE 2.5] PASS: all completion items ticked across 1 section(s), implementation run recorded (from --spec-file (d.md))
+   exit=0
+   ```
+3. **Skill path walk** in a throwaway local clone (never shipped), shared `Button` class change, browser
+   pre-check reported failed. Both gates committed the owed box, withheld `qa` and the stamp, still ran
+   kanban, manifest and handoff, and set `qa` plus the stamp only after discharge; `delivery_stage`
+   stayed `dev` and `fix` respectively.
+   - `/dev` handoff: "Held for a browser look — on walk/p99998 at http://localhost:5001/. Owed: … `/ship
+     p99998` refuses until each is ticked with what you saw; the session that ticks the last one sets `qa`
+     and writes the stamp."
+   - `/fix` manifest line: "Owed browser checks (boxes on this spec, not deferrals): 1"; handoff: "Fix
+     held for a browser look on walk/p99998. Owed: …"
+   - Commits after discharge: `/dev`: owed box, tick with evidence, `chore: p99998 ready for QA — walk
+     fixture`. `/fix`: same three, after a `delivery_stage fix` commit.
+4. **Hash** (final code, on this spec):
+   ```
+   before  0634c31016c10062fa0119f3740cfaa6b9000b35fc65fd63065a5f863074d97d
+   added   0634c31016c10062fa0119f3740cfaa6b9000b35fc65fd63065a5f863074d97d
+   ticked  0634c31016c10062fa0119f3740cfaa6b9000b35fc65fd63065a5f863074d97d
+   other   1b0b0f6b9ce1a304f9421d38355c9587811c60bad6d3dc1a0218a10c48c6088d
+   ```
+   The stamped `spec_review_hash` (`775f14f8…`) no longer matches: the end-of-build review corrected
+   this spec's trigger paragraph (Solution 2). The code gives `775f14f8…` on the pre-correction text, so
+   the change is the spec edit, not the code. A later `/dev` or `/fix` on this spec re-reviews it.
+5. **`/finish` `uat` line:** "Rendered check happens at the UAT/QA gate — an unseen surface becomes an
+   owed browser check on the spec there." `/finish` runs before that gate, so it files nothing.
+6. **`ship.md`:** the `/verify` question, its invocation, the Related line and the predecessor-note
+   mention are gone; the older-checkout fallback tells the founder to smoke-check the change by hand; the
+   prod-health watch's commands and order are untouched (only its summary line dropped `/verify`).
+   `grep -c verify .claude/commands/slava/build/ship.md` gives 0.
+7. **`features.md`:** the table has `/dev completes (UAT gate) → qa` and no `/verify` row; `verify`
+   sits in the legacy read-only `delivery_stage` list; the `pipeline_plan` example is
+   `[create-spec, dev]`.
+8. **`validate-command-refs.py`:** "✓ Command refs: 127 references in 20 instruction files resolve, 23
+   annotated-as-retired", exit 0. New `KNOWN_RETIRED`: `.claude/rules/features.md:/sim` (the legacy
+   `source: sim` frontmatter note).
+9. **Census** (three greps over the stated scope; control: 55 `/auth/verify` hits found). Every hit is an
+   expected keep or dispositioned: history notes (`dev.md` P440 paragraph, `postmortem` before-date
+   note, `software-delivery-process.md` History, the retired `synthetic-usability-testing.md` body),
+   the `features.md` legacy `/sim` block (KNOWN_RETIRED), test provenance headers
+   (`e2e/p852-verify`, `p1057-verify`, `p1204-verify`), `e2e/save-auth.ts:13` (reworded on the branch),
+   unrelated words (`/auth/verify`, db-backup's `/tmp/verify.sql.gz`, "verify your email" copy), this
+   spec, and one open inbox note (`docs/process-learnings.md:2371`, left: another session holds
+   uncommitted edits to that file).
+10. **Docs:** `live-session-testing.md:173` points to the e2e guide's Two-Party section and
+    `e2e/helpers/test-session.ts`; `synthetic-usability-testing.md` stays at its path with the retired
+    banner and `.claude/commands/slava/archive/sim.md`.
+11. **Process doc:** `docs/software-delivery-process.md` has the Look row, "## After a Feature Ships",
+    and a P1785 History sentence.
+12. **Withdrawals:** P1117, P1120, P1121 carry `withdrawn: '2026-12-04'` and a "Withdrawn 2026-12-04 by
+    P1785" line. `git log --format=%s` since the spec commit: no subject names p1117, p1120 or p1121.
+    `[post-deploy]` close each with `/ship pN` once `origin/main` has the field.
+13. **P1551 owed check — done on prod, signed in as host** of the upcoming hike event: the page reads
+    "You're hosting this event", and no "Open chat" control exists (DOM check: `openChat: false`;
+    only nav "Chats" links). Screenshot: a local scratch file, not committed.
+14. **decisions.md:** `## 2026-12-04 [process]: Retire /verify and the unused post-build check skills;
+    a change no browser saw holds the ship (P1785)`.
+15. **Pre-commit:** passed on every commit of this work (exit 0; `>>> P955 UI-gate strictness
+    canary... ✓`).
+16. **End-of-build review:** three rounds, verdict FINISH, receipt written. Round 1: Gemini, GLM, Opus
+    ok, Codex failed (usage limit), 3 of 4; 2 HIGH fixed. Rounds 2-3: Gemini ok, Codex failed (usage
+    limit), 1 of 2 each.
+
+## Known Limitations (set aside at the review's FINISH round)
+
+The review's last round found these; FINISH rules record them rather than fix them. Follow-up candidates:
+
+- `spec_review_stamp.py`: a fenced block with a blank line, pasted under an owed box, is partly hashed;
+  a line opening with three backticks and closing on the same line confuses the fence state; an
+  indented heading right after an owed box is skipped. All fail closed (a spurious spec re-review).
+- `fix.md` step 7 has no "Cannot mark as ready" branch for a non-owed unticked item (`dev.md` has
+  one), and names a `fix/` branch.
+- `dev.md` no-spec mode reaches step 7, whose templates assume a spec.
+- Older, not from P1785 (seen in the skill walk): `fix.md` 0b reads "No output = gate not passed" for
+  the clean case, and `fix.md` step 2 lacks `/dev`'s `locked_at` and status guards.
 
 ## Alternatives Considered
 
