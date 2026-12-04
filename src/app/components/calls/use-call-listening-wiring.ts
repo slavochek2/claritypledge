@@ -96,16 +96,9 @@ export function useCallListeningWiring({
     [listening, ctx.call.tiles],
   );
 
-  // P1775 review: a Publish pressed during the call keeps this handler until its request returns; if the call ended
-  // or this screen went away meanwhile, the chat page takes the card as outside a call.
-  const callLive = useRef(true);
-  useEffect(() => {
-    callLive.current = ctx.call.status !== 'leaving';
-    return () => { callLive.current = false; };
-  }, [ctx.call.status]);
+  const liveNow = ctx.call.status !== 'leaving' && ctx.call.status !== 'failed' && ctx.call.status !== 'idle'; // P1775 review: an ended call hands the publish to the chat page
 
   const handlePublishedInCall = useCallback(({ conversationId, threadRootId }: { conversationId: string; threadRootId: string | null }) => {
-    if (!callLive.current) return false;
     if (conversationId !== model.conversationId) return false; // P1775 review: a card in another chat is opened as outside a call
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
@@ -122,9 +115,9 @@ export function useCallListeningWiring({
       authorNames,
       openThreadInCall,
       startFromPoint: handleStartFromPoint,
-      onPublishedInCall: ctx.call.status !== 'leaving' ? handlePublishedInCall : undefined, // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
+      onPublishedInCall: liveNow ? handlePublishedInCall : undefined, // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
     }),
-    [listening, authorNames, openThreadInCall, handleStartFromPoint, handlePublishedInCall, ctx.call.status],
+    [listening, authorNames, openThreadInCall, handleStartFromPoint, handlePublishedInCall, liveNow],
   );
 
   const pinnedIds = useMemo(

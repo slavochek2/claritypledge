@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 /**
  * P1767: listening round polish. The number moves nothing, one possible listener is picked, idle cards hide during a
  * round, End round lives in the header, and the 10/10 view ends without asking.
@@ -530,22 +531,32 @@ describe('P1767 review: tests that were missing', () => {
     expect(setChatOpen, 'the round ending does not close the panel').not.toHaveBeenCalledWith(false);
   });
 
-  it('P1775 review: a Publish pressed during the call that returns after the call ended is handed to the chat page', () => {
-    const closeMirror = vi.fn();
+  it('P1775 review: the call offers its Publish handler while joining, in the call or reconnecting, and not once it is leaving, failed or over', () => {
     const props = (status: string) => ({
       ctx: { call: { tiles: ['u1', 'u2'].map(tile), status } } as unknown as CallContextValue,
       model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
-      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-late', closeMirror,
+      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-status', closeMirror: vi.fn(),
     });
-    const { result, rerender, unmount } = renderHook((p: ReturnType<typeof props>) => useCallListeningWiring(p), { initialProps: props('in-call') });
-    const held = result.current.listeningCtxValue.onPublishedInCall!;
-    rerender(props('leaving'));
-    expect(held({ conversationId: 'conv-dm', threadRootId: null }), 'the call is leaving').toBe(false);
-    rerender(props('in-call'));
-    const held2 = result.current.listeningCtxValue.onPublishedInCall!;
-    unmount();
-    expect(held2({ conversationId: 'conv-dm', threadRootId: null }), 'the call screen is gone').toBe(false);
-    expect(closeMirror).not.toHaveBeenCalled();
+    const { result, rerender } = renderHook((p: ReturnType<typeof props>) => useCallListeningWiring(p), { initialProps: props('joining') });
+    for (const status of ['joining', 'in-call', 'reconnecting']) {
+      rerender(props(status));
+      expect(result.current.listeningCtxValue.onPublishedInCall, status).toBeTypeOf('function');
+    }
+    for (const status of ['leaving', 'failed', 'idle']) {
+      rerender(props(status));
+      expect(result.current.listeningCtxValue.onPublishedInCall, status).toBeUndefined();
+    }
+  });
+
+  it('P1775 review: under StrictMode a fresh call screen still keeps the person in the call after Publish', () => {
+    const { result } = renderHook(() => useCallListeningWiring({
+      ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'in-call' } } as unknown as CallContextValue,
+      model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
+      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-strict', closeMirror: vi.fn(),
+    }), { wrapper: StrictMode });
+    let handled = false;
+    act(() => { handled = result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: null }); });
+    expect(handled).toBe(true);
   });
 
   it('P1775: a call that is ending hands the publish to the chat page (no in-call handler)', () => {

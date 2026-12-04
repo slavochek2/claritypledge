@@ -55,6 +55,7 @@ Blast radius: normal (New point in every chat kind, and the start of Clarify thr
 | The card posts to the wrong chat | MITIGATE | Publish test for each chat kind, with and without an anchor |
 | A lone claim is refused as "no disagreement" | DEFER | P1632 changes that rule; "Make one anyway" works today |
 | Publishing in a call a card that was already published opens the call's chat but does not scroll to that card (the in-call message list has no jump target; outside a call the chat page jumps via ?m=) | DEFER | Follow-up: pass messageId to the in-call panel's message list |
+| Publish is pressed in a call, and the call ends before the request returns: the card posts, but the person is not taken to it | ACCEPT | Known limitation. The request takes about a second; a guard for it needed three review fixes and was removed. An ended call (leaving, failed, idle) offers no in-call handler, so a Publish pressed after it ends goes to the chat page |
 | P1632 edits the same functions | MITIGATE | Whichever ships second rebases on the other's function bodies and reruns both test sets |
 
 **Non-Goals**
