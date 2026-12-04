@@ -8,9 +8,12 @@ tags: [critique-ux, polish, dead-limb, skills, measurement]
 delivery_stage: create-spec
 pipeline_ran: [create-spec]
 driver: anomaly
+withdrawn: '2026-12-04'
 ---
 
 # P1120: /polish reads a spec section that has never existed in any spec
+
+> **Withdrawn 2026-12-04 by P1785** (retire `/verify` and the unused post-build check skills): `/polish` was archived, which decides it.
 
 ## Problem
 

@@ -108,7 +108,7 @@ Run /ship p{N} when ready to merge the feature code to main.
 ## When to use
 
 - Feature is done on branch, you want to merge later (not now)
-- Feature passed `/verify` but you're batching merges
+- Feature is at `qa` (every box ticked, owed browser checks included) but you're batching merges
 - You're switching context and want to mark progress
 
 ## What it does NOT do
@@ -128,5 +128,4 @@ Run /ship p{N} when ready to merge the feature code to main.
 ## Related
 
 - `/dev` — implements the feature (stops at UAT gate on branch)
-- `/verify` — live UAT (sets status: qa on pass)
 - `/ship` — merges to main and closes the spec

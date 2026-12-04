@@ -1,8 +1,9 @@
 ---
 name: sim
-description: Run persona simulations against a feature — synthetic usability testing that produces experience reports and change request candidates persisted to .private/sim/
-when_to_use: After /dev ships a UI feature. Replaces /verify as the pre-done UX gate. Run before calling a feature done.
+description: "ARCHIVED 2026-12-04 (P1785) — do not use. See archived_reason."
+when_to_use: "Never — archived. See archived_reason for what happens instead."
 version: 1.0.0
+archived_reason: "retired 2026-12-04 (P1785, founder decision; zero runs since August, value never measured): no replacement — the founder tests user-visible changes live, and /dev's UAT gate records any surface no browser saw"
 ---
 
 # /sim — Persona Simulation System

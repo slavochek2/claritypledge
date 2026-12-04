@@ -1,5 +1,7 @@
 # Synthetic Usability Testing
 
+> **Retired 2026-12-04 (P1785).** `/sim` had no runs since August and was archived by founder decision; its value was never measured. This page is kept at its path as history, because published articles link to it. The skill is at `.claude/commands/slava/archive/sim.md`; the founder now tests user-visible changes live, and `/dev`'s UAT gate records any surface no browser saw.
+
 Synthetic usability testing uses AI persona agents to simulate real user behavior through browser automation. It produces experience reports and change request candidates before real users encounter friction.
 
 **Why:** User sims find issues that static code review (`/finish`) and structured UAT (`/verify`) miss — because they test *experience*, not just correctness against the spec.
@@ -113,4 +115,4 @@ An adversarial second pass — empty inputs, rapid clicks, boundary conditions. 
 /sim pN --two-party  # run initiator + invited party simultaneously
 ```
 
-See `.claude/commands/slava/build/sim.md` for full usage.
+See `.claude/commands/slava/archive/sim.md` for full usage (archived).

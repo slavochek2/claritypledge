@@ -110,6 +110,7 @@ NOT_COMMANDS = {
 # never trigger it, and every exception is greppable and reviewable in one place. Empty
 # today, which is the point -- the repo has no dead pointers.
 KNOWN_RETIRED = {
+    ".claude/rules/features.md:/sim": "P1785 (2026-12-04) — /sim archived; the line names the legacy source: sim / persona: frontmatter older change requests carry, it does not route to it.",
     ".claude/rules/features.md:/quick-feature": "P1122 — /quick-feature was absorbed into "
         "/create-spec; the flow: quick-feature value is legacy/read-only, this line documents "
         "the retired command it's named after.",

@@ -8,9 +8,12 @@ tags: [verify, pipeline, prod-safety, delivery_stage]
 delivery_stage: create-spec
 pipeline_ran: [create-spec]
 driver: anomaly
+withdrawn: '2026-12-04'
 ---
 
 # P1117: /verify decides prod-vs-localhost from a field it has already overwritten
+
+> **Withdrawn 2026-12-04 by P1785** (retire `/verify` and the unused post-build check skills): its finding was true; it is withdrawn because `/verify` was archived, not because it was wrong.
 
 ## Problem
 

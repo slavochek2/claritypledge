@@ -116,7 +116,7 @@ Fix commits in this category:
 
 ## Your task
 Read these files to find where in the pipeline this should have been caught:
-- Skills in .claude/commands/slava/build/ — especially /dev, /finish, /verify (for work specced before 2026-10-20, also the archived /ui, /ux, /generate-tests, /spec-review and /challenge-prd in .claude/commands/slava/archive/)
+- Skills in .claude/commands/slava/build/ — especially /dev, /finish (for work built before 2026-12-04 also /verify, archived by P1785; for work specced before 2026-10-20, also the archived /ui, /ux, /generate-tests, /spec-review and /challenge-prd in .claude/commands/slava/archive/)
 - Rules in .claude/rules/ — especially src.md, visual-qa.md, tests.md
 - Process docs in docs/technical/
 

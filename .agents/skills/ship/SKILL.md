@@ -158,13 +158,9 @@ Run `git-ops.sh ship` in the background, since it can take many minutes.
       - **(B) Fix forward** — start a `/fix` session. Use when it's a known issue with a quick fix.
       - **(C) Triage as benign** — add the pattern to `PROD_HEALTH_ALLOWLIST` in `e2e/helpers/prod-health.ts`, commit, push. Use when it's known-benign vendor noise not yet allowlisted.
 
-   **Then ask — two questions in one message:**
-   "Also run `/verify pN` against prod? (y = visual UAT, recommended for UI changes / n = skip)
-   Capture learnings with /kdd? (y/n)"
+   **Then ask:** "Capture learnings with /kdd? (y/n)"
 
-   If user picks y for `/verify` → invoke `/verify p{N}` (auto-detects PRODUCTION mode on main).
-
-   **If `e2e/prod-health-smoke.spec.ts` does NOT exist** (older checkout): skip the entire watch — both smokes — and fall back to the prior offer — "Run post-deploy smoke test? (y = `/verify pN` against prod / n = skip) · Capture learnings with /kdd? (y/n)".
+   **If `e2e/prod-health-smoke.spec.ts` does NOT exist** (older checkout): skip the entire watch — both smokes — and tell the founder to smoke-check the changed pages on prod by hand, then ask "Capture learnings with /kdd? (y/n)".
 
 ---
 
@@ -211,7 +207,7 @@ specs stranded that way, one of them for eight days.
 ## After shipping
 
 - The spec is closed by /ship step 5 — /dev leaves it at `status: qa` / `delivery_stage: dev`, NOT done. If the spec is still in `features/` after /ship completes, step 5 failed — investigate before continuing.
-- Step 6 runs the post-push prod-health watch (P866 + P889): waits for the new deploy to be READY, smokes the public routes against prod, then runs the authenticated DB smoke (`scripts/prod-smoke-test.mjs`), and on failure of either offers rollback / fix-forward / triage — never auto-acting. It then offers `/verify` (production mode) for visual UAT, recommended for UI changes.
+- Step 6 runs the post-push prod-health watch (P866 + P889): waits for the new deploy to be READY, smokes the public routes against prod, then runs the authenticated DB smoke (`scripts/prod-smoke-test.mjs`), and on failure of either offers rollback / fix-forward / triage — never auto-acting.
 - **Push requires explicit user action.** `/ship` prints "Ready to push" and stops. The user runs `/push` when ready (P1211: never a raw `git push origin main` — GH013, and it skips the schema gate). Vercel auto-deploys on push.
 - **Prod migrate is NOT pre-approved** — `./scripts/migrate.sh --env prod` has its own blast radius (schema changes, RLS). Always gate it separately. The script enforces the three P887 gates structurally: it prints the full pending-migration list and refuses to apply without ack (interactive `y` or `--yes`); a pending migration carrying `-- requires-frontend: <sha>` hard-blocks the apply — `--yes` does not bypass — until that commit is an ancestor of `origin/main`; and after any successful prod apply it auto-runs the prod smoke test, exiting non-zero on failure (possible schema-ahead-of-client breakage, P886 class). Authoring side: pre-commit requires a `requires-frontend` or `client-safe` annotation on new migrations containing client-breaking shapes.
 
@@ -220,5 +216,4 @@ specs stranded that way, one of them for eight days.
 ## Related
 
 - `/dev` — implements the feature and creates the branch
-- `/verify` — visual QA after shipping
 - `/status` — see what branches are in flight

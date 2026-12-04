@@ -1,8 +1,9 @@
 ---
 name: polish
-description: Post-critique visual fix loop — takes a punch list, makes design decisions, implements fixes to existing components, and verifies each one in the browser before moving on.
-when_to_use: After /critique-ux produces a punch list. NOT for new surfaces (route those through the spec Solution + /verify; /view was archived 2026-10-20, P1514) and NOT for redesigns that touch shared components or page structure (use /change-request).
+description: "ARCHIVED 2026-12-04 (P1785) — do not use. See archived_reason."
+when_to_use: "Never — archived. See archived_reason for what happens instead."
 version: 0.1.0
+archived_reason: "retired 2026-12-04 (P1785, founder decision; zero runs since August, and its /critique-ux input is retired with it): no replacement — visual fixes go through /fix or /change-request"
 ---
 
 # /polish

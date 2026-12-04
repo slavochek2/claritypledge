@@ -14,33 +14,22 @@ Most dev processes are checklists you run in your head. Ours is a short route of
 |-------|-----------|-----------------|
 | **Define** | [`/create-spec`](../.claude/commands/slava/build/create-spec.md) | Building the wrong thing — forces "why does this matter?" before code |
 | **Review the spec** | Multi-model spec review, run by default at the end of [`/create-spec`](../.claude/commands/slava/build/create-spec.md), which owns the roster, and by `/dev` and `/fix` when the spec has no current stamp (P1634) | Untested assumptions, missing edge cases, and schema or API decisions you'll regret in 6 months. Each model catches blockers the others miss, and every load-bearing claim is checked by command before it is folded in ([decisions.md](decisions.md) 2026-10-16 [process]) |
-| **Build** | [`/dev`](../.claude/commands/slava/build/dev.md) | The actual implementation — iterates until tests pass, stops at UAT |
+| **Build** | [`/dev`](../.claude/commands/slava/build/dev.md) | The actual implementation — iterates until tests pass (unit and Playwright E2E), screenshots user-visible changes for a blind reviewer, and stops at UAT |
 | **Review the build** | [`/finish`](../.claude/commands/slava/build/finish/SKILL.md) | Correctness bugs, code-quality and design-system misses. Runs at the end of every `/dev` and `/fix`, and the Stop hook asks for it after any ad-hoc build (P1505) |
-| **Verify** | [`/verify`](../.claude/commands/slava/build/verify/SKILL.md) | "Tests pass" is not the same as "works in a browser" |
-| **Ship** | [`/ship`](../.claude/commands/slava/build/ship.md) | Merging unreviewed code — its gates refuse a branch without a `/finish` review receipt |
+| **Look** | The founder, live; or any agent session driving a browser | "Tests pass" is not the same as "works in a browser." A user-visible change `/dev`'s gate could not screenshot records a `Browser check owed:` box on its spec, and the release holds until someone looks and ticks it |
+| **Ship** | [`/ship`](../.claude/commands/slava/build/ship.md) | Merging unreviewed or unseen code — its gates refuse a branch without a `/finish` review receipt or with an unticked box. After the push it watches prod health |
 
 Bugs take a shorter route: [`/reproduce`](../.claude/commands/slava/build/reproduce/SKILL.md) → [`/fix`](../.claude/commands/slava/build/fix.md) → `/ship`.
 
 Not every task runs every step. A typo fix goes straight to `/dev`; a low-blast-radius spec skips the spec review and says so. The agent chooses the steps itself; there is no separate routing skill.
 
-**Design and test work happens inside the spec and `/dev`:** user flows, component choices and the test plan live in the `/create-spec` Solution and Done-When, and `/dev` writes tests first. Optional helpers that remain: [`/ascii-flows`](../.claude/commands/slava/build/ascii-flows.md) (layout exploration for multi-flow features) and [`/critique-ux`](../.claude/commands/slava/build/critique-ux.md) (UX critique of a built surface).
+**Design and test work happens inside the spec and `/dev`:** user flows, component choices and the test plan live in the `/create-spec` Solution and Done-When, and `/dev` writes tests first. Optional helper that remains: [`/ascii-flows`](../.claude/commands/slava/build/ascii-flows.md) (layout exploration for multi-flow features).
 
-**History:** until 2026-10-19 the route was a long pipeline (`/create-spec` → `/challenge-prd` → `/ux` → `/architect` → `/ui` → `/generate-tests` → `/decompose` → `/spec-review` → `/dev`), picked per task by `/pick-flow`. `/pick-flow` was retired on 2026-10-07; `/architect`, `/spec-review` and `/challenge-prd` on 2026-10-19 (P1514); `/ux`, `/ui`, `/generate-tests`, `/decompose` and `/prep-spec` on 2026-10-20 (P1514, no use in the prior 30 days). Their files stay in [`archive/`](../.claude/commands/slava/archive/) because old specs still carry the sections they wrote.
+**History:** until 2026-10-19 the route was a long pipeline (`/create-spec` → `/challenge-prd` → `/ux` → `/architect` → `/ui` → `/generate-tests` → `/decompose` → `/spec-review` → `/dev`), picked per task by `/pick-flow`. `/pick-flow` was retired on 2026-10-07; `/architect`, `/spec-review` and `/challenge-prd` on 2026-10-19 (P1514); `/ux`, `/ui`, `/generate-tests`, `/decompose` and `/prep-spec` on 2026-10-20 (P1514, no use in the prior 30 days). Their files stay in [`archive/`](../.claude/commands/slava/archive/) because old specs still carry the sections they wrote. On 2026-12-04 (P1785) the post-build check skills were retired too: `/verify` (one run in six weeks), and `/sim`, `/critique-ux` and `/polish` (no runs since August). The founder tests user-visible changes live, and an unseen change holds the release instead of being routed to a step nobody took.
 
-## Post-Ship Visual QA Loop
+## After a Feature Ships
 
-After a feature ships, a separate loop handles visual polish without reopening the full pipeline:
-
-| Phase | Key Skill | What It Does |
-|-------|-----------|--------------|
-| **Critique** | [`/critique-ux`](../.claude/commands/slava/build/critique-ux.md) | Blind UX/UI review — spawns a subagent with screenshots + spec only (no code), returns a ranked punch list |
-| **Polish** | [`/polish`](../.claude/commands/slava/build/polish.md) | Implements punch list items: per-item decision gate, atomic commits, blind visual QA subagent, founder approval per item |
-
-Routing from the punch list:
-- Visual fix on shipped UI → `/polish`
-- Redesign touching shared components or page structure → `/change-request` (files a new spec, then the same route)
-- Net-new capability → `/create-spec`
-- Broken code (not design) → `/fix`
+Visual problems found after shipping take the ordinary routes: a broken surface → `/fix`; a design that was wrong → `/change-request`; net-new capability → `/create-spec`. The dedicated post-ship critique-and-polish loop (`/critique-ux` → `/polish`) was retired on 2026-12-04 (P1785) after no use since August; its files are in [`archive/`](../.claude/commands/slava/archive/).
 
 ## Core Principles
 

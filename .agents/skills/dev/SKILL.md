@@ -268,7 +268,7 @@ Skip if no spec exists (inline description mode like `/dev refactor the auth mod
 9.8. **Prod verification (optional)** — After deploy, if the feature touches DB/auth/edge functions, run a Playwright prod verification test using `e2e-agent@claritypledge.com`. See `e2e/verify-prod-agreements.spec.ts` as template. Command: `source scripts/keyring.sh && KEYRING_REASON="verify-prod <feature>" keyring_require PROD_SUPABASE_SERVICE_ROLE_KEY && VERIFY_PROD=1 PROD_SERVICE_ROLE_KEY="$PROD_SUPABASE_SERVICE_ROLE_KEY" npx playwright test e2e/verify-prod-<feature>.spec.ts` — the key comes from the per-access lock (one dialog, **Allow** never "Always Allow"), never a pasted or plaintext copy (P1316)
 9.9. **Untracked test file check** — Run `git status --short | grep "^?? e2e/p${N}"` (substituting the actual P-number). If any `e2e/pN-*.spec.ts` files appear as untracked (`??`), inspect them: if they test a rejected design or have broken setup, fix or delete before declaring done. An untracked test file is invisible to CI and strands work that looks complete but isn't.
 9.95. **Review freshness** — before step 10, read the latest `"type":"code"` entry in `<git-common-dir>/.finish-reviewed` whose `pn` is this spec. If its `sha` is not HEAD and either it is not an ancestor of HEAD (`git merge-base --is-ancestor <sha> HEAD` fails) or `git diff --name-only <sha> HEAD -- . ':!features/'` is non-empty, the review predates the current code: re-run 9.5 and 9.5a until the verdict is `FINISH` or `HOLD`, then continue. A stamp covers only the commits that existed when it was written — feedback rounds inside one session add code after it (P1463: two MEDIUM bugs reached the ship offer this way, decisions.md 2026-10-12 [process]).
-10. **UAT gate** — Set `status: qa` when every completion checkbox is ticked (guards in the Feature UAT Gate below); keep existing `delivery_stage: dev` (already set by pipeline stamp on entry — do NOT set delivery_stage again). Do NOT move to `features/done/`. Tell the user where the work is — **a branch if one was claimed, `main` if step 0 routed this to main** — and that `/ship pN` closes it either way.
+10. **UAT gate** — Set `status: qa` when every completion checkbox is ticked (guards in the Feature UAT Gate below); keep existing `delivery_stage: dev` (already set by pipeline stamp on entry — do NOT set delivery_stage again). Do NOT move to `features/done/`. Tell the user where the work is — **a branch if one was claimed, `main` if step 0 routed this to main** — and that `/ship pN` closes it either way. **If the gate recorded an owed browser check (Feature UAT Gate step 3b), the work is held:** no `qa`, no `ready for QA` stamp, and the handoff lists each owed box and says `/ship` refuses until it is ticked.
 
 ---
 
@@ -585,7 +585,8 @@ Running /finish...
 
 Feature ready for QA — status: qa, delivery_stage: dev set in spec.
 Branch: feature/pN-xxx
-Run /verify pN for live UAT, then /ship pN when satisfied → merges to prod and closes the spec.
+Look at it live, then /ship pN when satisfied → merges to prod and closes the spec.
+(Held instead? "Held for a browser look — <owed boxes>. /ship refuses until they are ticked.")
 ```
 
 **Failure handling:**
@@ -790,7 +791,7 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
 1. **AC completeness check:** Review each `## Acceptance Criteria` checkbox. Only mark `[x]` for items you actually implemented and verified in this run. If any items remain `[ ]` (e.g., layers not yet fixed in a matryoshka spec), do NOT set `status: qa`. Report: "Cannot mark as ready — {N} acceptance criteria still unchecked: {list}."
 1b. **Founder asks:** If the spec changed since `/dev` began or the founder sent feedback during this build, spawn one reviewer with the "Founder asks with no criterion" section of `.claude/commands/slava/build/finish/criteria/specs.md`, the spec, and the founder's messages (`/finish` Step 4 says how to get them). `/finish code` does not run it. Answer each listed ask in the UAT report: criterion added (commit that spec edit before reporting), declined with a reason, or escalated. Advisory: the list itself blocks nothing, but a criterion you add is a real one, and while it is unticked step 1 holds `status: qa`.
 2. **Determine test URL:** Run `pwd` to identify worktree slot. Look up port from `docs/technical/worktree-setup.md` (w0=5001, w1=5100, w2=5200, etc.). If on main (w0), port is 5001.
-3. **If `*.tsx` files changed: Auto-run visual verification** (do not ask — just do it).
+3. **If a user-visible file changed — `src/app/**/*.tsx`, any `src/**/*.css`, `index.html`, Tailwind or theme config: Auto-run visual verification** (do not ask — just do it). The trigger is the surface a user sees, not the file type: a CSS-only change reaches this step too (P1785).
    - **Pre-check:** Run `mcp__claude-in-chrome__tabs_context_mcp` to verify Chrome MCP is available. If it errors → skip to fallback immediately (don't spawn).
    - Take screenshots at 3 viewports: desktop (1280px), tablet (768px), mobile (390px)
    - Read the visual QA checklist from `.claude/rules/visual-qa.md`
@@ -823,28 +824,39 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
        For design issues (if Visual Specification was provided): hierarchy mismatch, density mismatch, etc.
      ```
    - If subagent returns **PASS**: proceed to step 4
-   - If subagent returns **FAIL with defect issues**: fix them, re-screenshot, re-run QA subagent (1 retry max). If still failing after retry, report to user: "Visual QA issues persist after 1 fix cycle — run `/verify` for full UAT."
-   - If subagent returns **FAIL with design-quality issues only**: these are *perceptual* (hierarchy / density / visual-weight). Surface them to the user and recommend `/verify` for design review. The perceptual layer is surfaced, never blocking — the blocking checks are the deterministic **p955-gate** at pre-commit (separate, already ran).
-   - **Fallback** (Chrome MCP unavailable): the deterministic **p955-gate** already ran at pre-commit (Chrome-independent vitest+jsdom) and BLOCKS independently of this step. Only the *perceptual* pass is deferred — log `chrome-unavailable: deferred` and tell the user to run `/verify` for perceptual visual QA. Continue to the next step.
+   - If subagent returns **FAIL with defect issues**: fix them, re-screenshot, re-run QA subagent (1 retry max). If still failing after retry, report the remaining defects to the user with the screenshot and viewport for each. The surface was seen, so this is not an owed check (step 3b): the founder fixes it now via `/fix` or decides at the live look.
+   - If subagent returns **FAIL with design-quality issues only**: these are *perceptual* (hierarchy / density / visual-weight). Surface them to the user for the live look. Not an owed check (the surface was seen). The perceptual layer is surfaced, never blocking — the blocking checks are the deterministic **p955-gate** at pre-commit (separate, already ran).
+   - **Fallback** (Chrome MCP unavailable): the deterministic **p955-gate** already ran at pre-commit (Chrome-independent vitest+jsdom) and BLOCKS independently of this step. Only the *perceptual* pass is missing — and an unseen surface is never handed off silently: record it as an owed browser check (step 3b).
+3b. **Owed browser checks (P1785, founder decision D1: "hold until checked").** For each user-visible surface or **state** this change touched that step 3 did not screenshot — Chrome unavailable, or a signed-in, two-party or prod-only state this session cannot reach — add one box to the spec's `## Done-When` (or `## Acceptance Criteria` when it has no Done-When):
+   ```
+   - [ ] Browser check owed: <route> in <state> — <what to look at>
+   ```
+   - **Not owed:** a design-quality FAIL, or a defect still FAILing after the retry. Those surfaces were seen; step 3 handles them.
+   - **Commit the box to the ref that ships** — the feature branch, or `main` through `git-ops.sh commit-to-main` when step 0 routed there. A box left on disk is invisible to `/ship`, which reads the branch tip first.
+   - **Hold:** while any owed box is unticked, step 4 does not set `qa` (its checkbox guard already refuses) and step 5 writes no stamp. Gate 2.5 refuses `/ship` on the unticked box.
+   - **Discharge** — by the founder (a live look) or any session driving a browser: look at **the named state**; tick the box with evidence of that state (a screenshot path or a one-line observation); commit the tick to the shipping ref; then finish this gate's steps 4 and 5 (`qa`, then the `ready for QA` stamp commit, which P920 closure requires). A tick is a *recorded* look: gate 2.5 counts box state, it cannot see evidence — so the box must name the state precisely enough that a false tick is a visible lie.
+   - **Prod-only states.** If the same state is reachable on local or TEST, look there and tick, adding the prod re-check as a trailing `[post-deploy]` clause on the same line (`/create-spec`'s post-deploy rule — never its own box). If it cannot be reached before deploy, **only the founder** may release it, by an explicit instruction in the session; the tick then reads `— founder: ship unseen, [post-deploy] look on prod` (D1a). An unticked box with a trailing clause still blocks.
+   - **No spec** (inline description mode) has nowhere to hold a box: name every unseen surface in the handoff instead.
+   - Never route an owed check to the task inbox (P1785: it is not reviewed fast enough to be a hold).
 4. **Set `status: qa`** — keep existing `delivery_stage: dev` (already set by pipeline stamp on entry; do NOT rewrite it).
 
    `qa` means *built, waiting for you* — it is the board's only signal separating this from work still
    in flight, and it restores the original design in [decisions.md](../../../../docs/decisions.md)
    2026-02-26 *"P440 — QA status as dev-completion signal"*: **`/dev` and `/fix` land features here.**
    `/fix` has always done this; `/dev` drifted, and the drift left every `/dev`-flow spec unable to
-   reach a shippable state without `/verify` — a browser skill with nothing to point at for infra or
-   skill work.
+   reach a shippable state without the browser skill `/verify` (archived 2026-12-04, P1785), which had
+   nothing to point at for infra or skill work.
 
    **It is a display signal, not a gate.** Since P1169, `ship-gates.sh` gate 2.5 reads the completion
    checkboxes and `pipeline_ran` directly and never consults `status:`. Nothing downstream breaks if
    this write is skipped; the board just lies. Never re-gate anything on this field.
 
-   **Guards — stop on the first hit, mirroring `/verify` step 6a:**
+   **Guards — stop on the first hit (the `qa` hard gate in `.claude/rules/features.md`):**
    - `locked_at:` present → do not change status (`.claude/rules/features.md` Manual Status Lock)
    - Any `## Acceptance Criteria` or `## Done-When` checkbox still `[ ]` → do not change status;
      report the unticked items (this is step 1 above, restated as the write-time guard)
    - `status:` not `in-progress` → do not change status
-5. Commit: `chore: pN ready for QA — {title}`
+5. Commit: `chore: pN ready for QA — {title}` — not while an owed browser check is unticked (step 3b); the session that discharges the last owed box writes it.
 
    **"QA", not "UAT" — the string is a contract, not a label.** `git-ops.sh`'s no-branch closure
    path (P920) proves the implementation actually landed by looking for a non-revert commit whose
@@ -853,7 +865,9 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
    `/fix`-flow specs — it rejected every `/dev` spec with *"no qualifying stamp commit found"*
    (found on P1164, 2026-08-27). Do not reword this subject.
 6. Run fix-kanban: Invoke `/slava:maintain:fix-kanban`
-7. Tell user: "Feature ready for QA — on branch `feature/pN-xxx`, or on `main` if step 0 routed this there (say which) — at **http://localhost:{port}/**. Visual QA: {✅ passed / ⚠️ issues found — see above / ⏭️ skipped (Chrome unavailable)}. Run `/verify pN` for live UAT **if this feature changed something a user sees** — it drives a real browser, so it has nothing to check on infra, docs or skill work. Then `/ship pN` to merge and close the spec."
+7. Tell user — **branch on owed boxes:**
+   - None owed: "Feature ready for QA — on branch `feature/pN-xxx`, or on `main` if step 0 routed this there (say which) — at **http://localhost:{port}/**. Visual QA: {✅ passed / ⚠️ issues found — see above / — no user-visible change}. Look at it live if it changed something a user sees, then `/ship pN` to merge and close the spec."
+   - Owed: "Held for a browser look — on {branch or `main`} at **http://localhost:{port}/**. Owed: {each box, verbatim}. `/ship pN` refuses until each is ticked with what you saw; the session that ticks the last one sets `qa` and writes the stamp."
 
 **Do NOT:**
 - Move spec to `features/done/` — that happens in `/ship`
@@ -866,6 +880,5 @@ If no spec file exists (inline description mode), skip the UAT gate silently.
 
 ## Related
 
-- `/slava:build:critique-ux` — User experience review
 - `/slava:lean` — Challenge scope, find the MVP
 - `/slava:build:generate-uat` — Generate UAT scenarios and E2E test stubs

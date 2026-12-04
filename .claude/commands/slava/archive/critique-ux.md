@@ -1,8 +1,9 @@
 ---
 name: critique-ux
-description: Blind UX/UI critique of a shipped or in-progress feature — spawns a subagent with only screenshots + visual spec, returns a ranked punch list that feeds /create-spec or /change-request.
-when_to_use: When a feature is implemented but "feels off" and you want structured improvement opportunities without micromanaging details yourself.
+description: "ARCHIVED 2026-12-04 (P1785) — do not use. See archived_reason."
+when_to_use: "Never — archived. See archived_reason for what happens instead."
 version: 1.0.0
+archived_reason: "retired 2026-12-04 (P1785, founder decision; zero runs since August): no replacement — /dev's UAT gate runs a blind screenshot reviewer against .claude/rules/visual-qa.md"
 ---
 
 # /critique-ux

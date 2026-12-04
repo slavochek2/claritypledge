@@ -22,4 +22,4 @@ limit; see any file's numbers with `node scripts/quality-ratchet.cjs --measure <
   half then needs every prop of the first.
 
 **Testing:** component tests are in `src/tests/` (vitest + Testing Library); routed flows
-are in `e2e/` (Playwright). Visual changes also need a browser check (`/verify`).
+are in `e2e/` (Playwright). Visual changes also need a browser look: `/dev`'s UAT gate screenshots them or records an owed check on the spec.

@@ -160,7 +160,7 @@ Fix path:
 
 **Data prerequisite:** Before launching browser verification, query the DB or check local state to confirm the scenario is reproducible in the dev environment. If the bug requires specific data (e.g., a user with a position + story on the same point), verify that data exists first. No data = no visual verification — report this and ask the user how to proceed.
 
-When the user asks to verify a fix visually (or `/verify` is invoked after this skill):
+When the user asks to verify a fix visually (or a `Browser check owed:` box on the spec names this surface):
 
 1. **Check MEMORY.md ACTION_NEEDED items** for browser tools before attempting. If a tool is flagged as known-broken, skip it entirely.
 2. **Claude in Chrome** — try first (if not flagged). One attempt only.
@@ -174,4 +174,3 @@ When the user asks to verify a fix visually (or `/verify` is invoked after this 
 ## Related
 
 - `/fix` — Implements the fix after root cause is identified
-- `/verify` — Confirms fix visually after implementation

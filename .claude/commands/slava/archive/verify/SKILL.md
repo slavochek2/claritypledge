@@ -1,9 +1,14 @@
 ---
-description: 'Live UAT: verify a shipped feature works, looks great, and meets its acceptance criteria — from the user perspective'
-when_to_use: "After /dev ships a feature. When verifying it works from the user perspective."
+description: "ARCHIVED 2026-12-04 (P1785) — do not use. See archived_reason."
+when_to_use: "Never — archived. See archived_reason for what happens instead."
 name: verify
 version: 1.0.0
+archived_reason: "retired 2026-12-04 (P1785, founder decision; one run in six weeks): browser checks now happen at /dev's UAT gate and /fix's QA gate, and an unseen user-visible change records a 'Browser check owed' box on its spec that blocks /ship until someone looks"
 ---
+
+> **Archived 2026-12-04 (P1785) and unmaintained.** Known unfixed defect: the prod-detection
+> clause P1117 found is dead and was never fixed (P1117 was withdrawn with this retirement).
+> A run requested explicitly from `archive/` writes the legacy `delivery_stage: verify` value.
 
 # /verify
 

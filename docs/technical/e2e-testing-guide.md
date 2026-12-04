@@ -940,7 +940,7 @@ assertions fail against the *wrong page* rather than reporting an auth problem. 
 `e2e/a11y/p160-accessibility.spec.ts` failing 12/13 this way — the h1 assertion read
 `Create Account` instead of `Clarity Session`, which looks like stale copy and is not.
 
-The storageState file remains legitimate for **manual visual QA** (`/verify`, screenshot work) —
+The storageState file remains legitimate for **manual visual QA** (a live look, screenshot work) —
 just never as a precondition for an automated spec.
 
 ---

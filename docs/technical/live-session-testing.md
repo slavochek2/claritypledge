@@ -170,7 +170,7 @@ Tab 2 (listener): http://127.0.0.1:5001        → localStorage[127.0.0.1:5001]
 - `TEST_LISTENER_EMAIL` / `TEST_LISTENER_PASSWORD`
 - Created by: `scripts/setup-verify-listener.ts`
 
-**Full boot protocol:** See `/verify` SKILL.md → Step 5a-TWO-PARTY (5-step macro B1–B5).
+**Full boot protocol:** see [e2e-testing-guide.md](e2e-testing-guide.md) § Two-Party /live Session Tests and the helpers in `e2e/helpers/test-session.ts`. (The older pointer here named a `/verify` step removed in its 2026-03-30 rewrite; `/verify` itself was archived 2026-12-04, P1785.)
 
 **What this approach enables (verified in P272 UAT):**
 - Role-specific UI isolation: story picker only on creator tab, not listener ✅

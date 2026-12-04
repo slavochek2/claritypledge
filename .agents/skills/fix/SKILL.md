@@ -617,7 +617,7 @@ Before updating frontmatter:
    Step 0 catches deferrals that existed in the spec before the session. Phase 3 mid-fix check is a separate sensor for observations made during editing.
 
 0.5. **AC completeness check (HARD GATE):**
-   Count unchecked `[ ]` items in `## Acceptance Criteria` **before editing the spec**.
+   Count unchecked `[ ]` items in `## Acceptance Criteria` **and `## Done-When`** **before editing the spec**. A `Browser check owed:` box (step 1b) is always **Pre-ship** — never post-deploy.
    - All `[x]`: proceed to step 1.
    - Any `[ ]`: classify each unchecked item before blocking:
      - **Post-deploy AC** — item explicitly states a prod-only verification condition: "verified by chunks appearing in GCS bucket", "DevTools shows zero CSP violations on prod", "confirmed in Session History after transcription", "browser successfully PUTs to …", etc. These are structurally unverifiable pre-ship (they require a live prod browser session). Annotate each with `[post-deploy]` inline in the spec, then proceed to step 1. Print: "N post-deploy AC(s) deferred — verify on prod after push and check them off."
@@ -656,6 +656,7 @@ After both gate checks pass:
    entry now carries **`pn`** (the spec reviewed, or `-` when there is none) and **`sha`** (HEAD at
    review time). Write both; the gate's no-branch arm requires `pn`.
    The stamp resolves to the same file whether written from a worktree or the main repo, so it can never disagree with what `/ship` gate 2.7 reads. The `branch` field lets the gate distinguish this branch's review from a concurrent worktree's review of an unrelated feature (P1002). This stamp satisfies `/ship` gate 2.7.
+1b. **Visual check — before any `qa` write (P1785).** If the diff touches a user-visible file (`src/app/**/*.tsx`, any `src/**/*.css`, `index.html`, Tailwind or theme config): screenshot the changed surface in Claude in Chrome and review it against `.claude/rules/visual-qa.md`. The deterministic **p955-gate** already BLOCKED at pre-commit independently of this step (no `N/A` escape for `.tsx`). For each surface or state you could not screenshot (Chrome unavailable, a signed-in, two-party or prod-only state), add and commit an owed box exactly as `/dev`'s Feature UAT Gate step 3b defines it (`- [ ] Browser check owed: <route> in <state> — <what to look at>`). Then re-run step 0.5's count: **any unticked box — an owed browser check included — means STOP before step 2: no `qa`, no stamp commit.** The session that ticks the last owed box (after looking at the named state) runs steps 2 and 3.
 2. Update frontmatter: `status: qa` (keep `delivery_stage: fix` — do not clear it). **If the spec was moved (e.g., to a subfolder) in this session, Edit its frontmatter at the new location AFTER the `git mv` is staged — never Edit before staging the rename, or the frontmatter change lands in a separate commit.**
 3. Commit: `chore: pN ready for QA — {title}`
 
@@ -675,18 +676,21 @@ After both gate checks pass:
    3. Wait for user choice. Never commit a blocked pre-commit without user explicit approval.
 
 4. Invoke `/slava:maintain:fix-kanban` — fixes frontmatter drift + refreshes kanban
-5. **`*.tsx` diff present — HARD GATE before this step:** The deterministic **p955-gate** runs at pre-commit and BLOCKS (no `N/A` escape for `.tsx`). Provide a screenshot for the perceptual layer; attempt Claude in Chrome first. If Chrome is unavailable, the p955-gate still BLOCKED at commit — defer only the perceptual screenshot, log `chrome-unavailable: deferred`, and state: "perceptual check deferred — run `/verify` before `/ship`."
+5. **Visual evidence** — the screenshot(s) from step 1b, or the owed boxes it recorded. (The **p955-gate** is the blocking layer; this is the perceptual one.)
 6. **Deferrals manifest** — print before the closure line. Format exactly:
    ```
    Deferrals manifest (pN):
      - Filed during this fix: [p{X}, p{Y}]       (or: "none")
      - Already-filed deferrals referenced: [p{A}]  (or: "none")
      - Dropped with reason: "{one-line reason}"   (or: omit line)
+     - Owed browser checks (boxes on this spec, not deferrals): {n}
      - Unnamed deferrals: 0   ← MUST be 0; if not, loop back to step 0.
    ```
-   The manifest is the audit trail for Tier-1 auto-files + Tier-2 decisions (Phase 3) + step 0 spec-body scan. If `Unnamed deferrals` is anything other than 0 → do NOT print the closure line; loop back to step 0 and file them.
+   The manifest is the audit trail for Tier-1 auto-files + Tier-2 decisions (Phase 3) + step 0 spec-body scan. If `Unnamed deferrals` is anything other than 0 → do NOT print the closure line; loop back to step 0 and file them. Owed browser checks are boxes on this spec, never deferrals: they are exempt from that loop and are never filed as specs or inbox notes.
 
-7. Tell user: "Fix ready for QA on branch `feature/pN-xxx`. Run `/ship pN` when satisfied to merge to prod and close the spec."
+7. Tell user — **branch on owed boxes:**
+   - None owed: "Fix ready for QA on branch `feature/pN-xxx`. Run `/ship pN` when satisfied to merge to prod and close the spec."
+   - Owed: "Fix held for a browser look on branch `feature/pN-xxx`. Owed: {each box, verbatim}. `/ship pN` refuses until each is ticked with what you saw; the session that ticks the last one sets `qa` and writes the stamp."
 
 ---
 

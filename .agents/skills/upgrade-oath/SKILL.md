@@ -208,7 +208,7 @@ DB:            write-path + read-fallback use the pointer; column default = back
 Stale refs:    0 on default paths
 Grandfathered: existing signers keep their stored version (verified version-dispatched)
 Worktree:      /ship removes the branch + slot; if parking instead, release with git-ops.sh release wN
-Next:          /verify pN (live UAT) → /ship pN
+Next:          look at a pledge page live → /ship pN
 ```
 
 ---
@@ -228,7 +228,6 @@ Next:          /verify pN (live UAT) → /ship pN
 
 ## Related Skills
 
-- `/verify` — live UAT after the bump; confirms blocks render for a real user.
 - `/ship` — merge the feature branch to prod once gates + UAT pass.
 - `/fix` — for a code bug, not a version bump.
 - `/change-request` — for a redesign whose design was wrong, not a version bump.

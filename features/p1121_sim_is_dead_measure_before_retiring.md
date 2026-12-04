@@ -8,9 +8,12 @@ tags: [sim, skills, measurement, retirement]
 delivery_stage: create-spec
 pipeline_ran: [create-spec]
 driver: anomaly
+withdrawn: '2026-12-04'
 ---
 
 # P1121: /sim has no caller — add one or retire it, but measure first
+
+> **Withdrawn 2026-12-04 by P1785** (retire `/verify` and the unused post-build check skills): `/sim` was archived by founder override of this spec's measure-first rule; M1/M2 were never run, so `/sim`'s value remains unmeasured.
 
 ## Problem
 

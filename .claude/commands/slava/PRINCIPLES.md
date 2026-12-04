@@ -19,7 +19,7 @@ These agents carry feature development (the route: `/create-spec` → multi-mode
 | Agent | Command | Key Question | Principle |
 |-------|---------|--------------|-----------|
 | **Business** | `/create-spec` | "Why does this matter? What's the user value?" | Start with the problem, not the solution |
-| **UX** | `/ascii-flows`, `/critique-ux` (optional) | "How does this affect real users?" | Protect the user |
+| **UX** | `/ascii-flows` (optional); `/dev`'s UAT gate | "How does this affect real users?" | Protect the user |
 | **Spec review** | Gemini review model, Opus, Codex | "Will we regret this? Is it secure?" | Think long-term; verify each load-bearing claim by command |
 | **Tests** | `/dev` (tests first) | "How do we verify this works?" | Define success before building |
 | **Dev** | `/dev` | "Why will this fail?" | Find weaknesses early, iterate until tests pass |

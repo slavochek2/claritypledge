@@ -72,9 +72,9 @@ cover. Same discipline [pii.md](pii.md) already requires for names.
 
 `backlog` → `week` → `today` → `in-progress` → `blocked` → `qa` → `done` → `all-done`
 
-- When `status: qa` → feature is implemented, awaiting user review before shipping. Run `/ship pN` to merge and close — **whether the work is on a feature branch or on `main` with no branch** (`/dev` step 0 routes skill-file specs to main deliberately; `git-ops.sh`'s P920 arm closes those in place). **Hard gate:** before setting `qa`, all `## Acceptance Criteria` **and** `## Done-When` checkboxes must be `[x]` and `pipeline_ran` must contain `dev` or `fix`. If any `[ ]` remain (or neither `dev` nor `fix` has run), do not set `qa` — report the unchecked items. Written by `/dev` (UAT gate), `/fix` (Feature QA Gate) and `/verify` (a PASS may not transition a feature to `qa` while these are unmet — return BLOCKED-by-state and list the gaps instead of PASS).
+- When `status: qa` → feature is implemented, awaiting user review before shipping. Run `/ship pN` to merge and close — **whether the work is on a feature branch or on `main` with no branch** (`/dev` step 0 routes skill-file specs to main deliberately; `git-ops.sh`'s P920 arm closes those in place). **Hard gate:** before setting `qa`, all `## Acceptance Criteria` **and** `## Done-When` checkboxes must be `[x]` and `pipeline_ran` must contain `dev` or `fix`. If any `[ ]` remain (or neither `dev` nor `fix` has run), do not set `qa` — report the unchecked items. Written by `/dev` (UAT gate) and `/fix` (Feature QA Gate). An unticked `Browser check owed:` box (P1785) holds `qa` like any other box.
 
-- **`status:` is advisory — it drives the kanban's display and nothing else.** Since P1169, `ship-gates.sh` gate 2.5 asserts the hard-gate conditions above directly against the spec's own text at merge time, and does not read `status:`. The gate is authoritative; the three skills above are convenience. **No skill, script or hook may gate a merge, a close or a deploy on this field** — the previous arrangement made a self-reported label load-bearing, which let a spec ship with three criteria unticked (P1141) while blocking every `/dev`-flow spec that never had the label written (P1164). Terminal statuses inherit the same rule, closing the forward-routed consequence of [decisions.md](../../docs/decisions.md) 2026-04-22.
+- **`status:` is advisory — it drives the kanban's display and nothing else.** Since P1169, `ship-gates.sh` gate 2.5 asserts the hard-gate conditions above directly against the spec's own text at merge time, and does not read `status:`. The gate is authoritative; the two skills above are convenience. **No skill, script or hook may gate a merge, a close or a deploy on this field** — the previous arrangement made a self-reported label load-bearing, which let a spec ship with three criteria unticked (P1141) while blocking every `/dev`-flow spec that never had the label written (P1164). Terminal statuses inherit the same rule, closing the forward-routed consequence of [decisions.md](../../docs/decisions.md) 2026-04-22.
 - When `status: done` → move file to `features/done/`, add `completed_at`
 - When `status: all-done` → move file to `features/done/` (same as `done`), `completed_at` not required. Use for permanently closed features that should remain visually prominent on the kanban.
 - When rejected → move to `features/archive/`, set `status: rejected`
@@ -186,7 +186,7 @@ Set by skills automatically, not manually. All use inline YAML list format `[a, 
 
 ```yaml
 delivery_stage: dev             # last skill that started on this spec
-pipeline_plan: [create-spec, dev, verify]
+pipeline_plan: [create-spec, dev]
 pipeline_ran: [create-spec, dev]
 pipeline_skipped: [research-arch -- no novel tech]
 drafted_by: opus                # model that wrote the FIRST draft; never updated
@@ -194,7 +194,7 @@ exec_model: sonnet              # recommended model to EXECUTE the work; snapsho
 exec_effort: medium             # recommended reasoning effort
 ```
 
-- **`delivery_stage:`** — name of last skill that started running. Valid values: `create-spec`, `create-bug`, `change-request`, `research-arch`, `dev`, `fix`, `verify`, `park`, `ship`. **Legacy read-only values** (older specs carry them, and the kanban's value list keeps them; nothing writes them any more): `challenge-prd`, `architect`, `spec-review` (skills archived 2026-10-19, P1514) and `ux`, `ui`, `view`, `generate-tests`, `decompose` (skills archived 2026-10-20, P1514). Legacy numbered values (`1-prd`, `2-ux-review`, `3-arch-review`, `3.5-ui-review`, `4-tests-ready`, `5-decomposed`, `uat`) accepted but deprecated. `research-arch` is a **deliberately reserved placeholder** — no skill exists yet. `features/archive/p659_pipeline_delivery_tracking.md:83` recorded it as an optional pre-`architect` step at design time; the current `pick-flow/SKILL.md` carries no reference to it as of this writing. The stamp pattern gets added if a `research-arch` skill is ever built.
+- **`delivery_stage:`** — name of last skill that started running. Valid values: `create-spec`, `create-bug`, `change-request`, `research-arch`, `dev`, `fix`, `park`, `ship`. **Legacy read-only values** (older specs carry them, and the kanban's value list keeps them; nothing writes them any more): `challenge-prd`, `architect`, `spec-review` (skills archived 2026-10-19, P1514) and `ux`, `ui`, `view`, `generate-tests`, `decompose` (skills archived 2026-10-20, P1514) and `verify` (skill archived 2026-12-04, P1785). Legacy numbered values (`1-prd`, `2-ux-review`, `3-arch-review`, `3.5-ui-review`, `4-tests-ready`, `5-decomposed`, `uat`) accepted but deprecated. `research-arch` is a **deliberately reserved placeholder** — no skill exists yet. `features/archive/p659_pipeline_delivery_tracking.md:83` recorded it as an optional pre-`architect` step at design time; the current `pick-flow/SKILL.md` carries no reference to it as of this writing. The stamp pattern gets added if a `research-arch` skill is ever built.
 - **`pipeline_plan:`** — ordered skill list for this spec's flow. Legacy/optional now (`/pick-flow` deprecated 2026-10-07); set by the agent/human if used. Never deleted.
 - **`pipeline_ran:`** — skills that started, in order. Each tracked skill appends on entry. Re-runs get `.2` suffix (`.3` for third, etc.). Matching is exact string only. Means "started" not "completed" — downstream skills verify upstream output sections exist.
 - **`pipeline_skipped:`** — skills intentionally skipped, each with `--` separator and reason. Legacy/optional; set by the agent/human if used. Never deleted.
@@ -213,8 +213,8 @@ exec_effort: medium             # recommended reasoning effort
 | Event | Sets `status` to |
 |-------|-----------------|
 | `/dev` or `/fix` starts | `in-progress` |
+| `/dev` completes (UAT gate) | `qa` |
 | `/fix` completes (QA gate) | `qa` |
-| `/verify` passes | `qa` |
 | `/ship` completes | `all-done` |
 
 **On spec close (`/ship`):** `delivery_stage` removed. `pipeline_plan`, `pipeline_ran`, `pipeline_skipped` kept as audit trail.
@@ -240,7 +240,7 @@ On the predecessor (set by `/change-request` at filing time):
 superseded_by: p450  # the CR that replaces this redesign
 ```
 
-**When filed from `/sim`**, also include:
+**Legacy — filed from `/sim`** (archived 2026-12-04, P1785; older CRs carry these, nothing writes them now):
 ```yaml
 source: sim
 persona: solo-founder  # which persona surfaced it

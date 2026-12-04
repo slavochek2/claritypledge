@@ -100,7 +100,7 @@ Apply path-pattern matching to `CHANGED_FILES`. Each file can trigger one or mor
 | Path pattern | Review key | Reviewer |
 |---|---|---|
 | `src/**`, `e2e/**`, `scripts/**/*.{ts,mjs,py,sh}` | `code` | Subagent with `criteria/code.md` |
-| `src/app/**/*.tsx`, `src/app/**/*.css` | `uat` | Delegate to `/verify` |
+| `src/app/**/*.tsx`, `src/app/**/*.css` | `uat` | Report only — the rendered check happens at `/dev`'s UAT gate or `/fix`'s QA gate |
 | `.claude/commands/slava/**` | `skills` | Subagent with `criteria/skills.md` |
 | `.claude/rules/**`, `CLAUDE.md` | `rules` | Subagent with `criteria/rules.md` |
 | `supabase/migrations/**` | `migrations` | Subagent with `criteria/migrations.md` |
@@ -301,7 +301,7 @@ independent review of this content ran, not that the code is clean.
 - **Prompt:** every snapshotted file must be in the review input. Use the diff for tracked files, and the **full
   content** for new or untracked ones, since `git diff` shows nothing for them. The UI lenses go in only when UI files changed (`src/app/**/*.tsx`, `*.css`).
   - Text-only reviewers judge layout and the first-time walk from the code.
-  - The rendered half (screenshots, `.claude/rules/visual-qa.md`) belongs to the main session or `/verify`.
+  - The rendered half (screenshots, `.claude/rules/visual-qa.md`) belongs to the main session, at `/dev`'s UAT gate or `/fix`'s QA gate (P1785).
 - **Launch:** start each external reviewer as its **own** `run_in_background` Bash call, writing its output to a
   file under the scratchpad. When it finishes, require `[ -s <file> ]` and an `ASK-MODEL:` first line
   with `exit=0`.
@@ -383,7 +383,7 @@ independent review of this content ran, not that the code is clean.
 
 ### Delegated reviews
 
-- **`uat`:** Report "UAT needed — run `/verify` after fixing any issues from this review."
+- **`uat`:** Report "Rendered check happens at the UAT/QA gate — an unseen surface becomes an owed browser check on the spec there." `/finish` runs before that gate, so it files nothing and owns nothing here.
 - **`privacy`:** Invoke `/privacy` directly (it handles its own scanning and `.privacy-reviewed` stamp).
 
 ---
@@ -497,7 +497,6 @@ Never absorb one silently. This is decisions.md 2026-10-05 [process], a proposed
 
 ## Related Skills
 
-- `/verify` — Live UAT via Playwright/Chrome (delegated by /finish for UI changes)
 - `/privacy` — PII scan (delegated by /finish for public doc changes)
 - `/dev` — Implementation pipeline (calls `/finish code` at step 9.5)
 - `/fix` — Bug fix pipeline (calls `/finish code` at QA gate)
