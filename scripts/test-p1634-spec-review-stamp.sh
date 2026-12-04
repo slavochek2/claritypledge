@@ -44,17 +44,40 @@ check "mid-line [x] changes hash" "no" "$([[ "$a" == "$(hs "$S")" ]] && echo yes
 mk "$S"; printf -- '---\nstatus: draft\ndisclosure: public\n---\r\n# T\r\n- [ ] one   \r\n- [ ] two\r\nbody word alpha\r\n' > "$TMP/crlf.md"
 check "CRLF normalized" "$base" "$(hs "$TMP/crlf.md")"
 # P1785: an owed browser check is added and ticked by /dev and /fix during the build; it must not
-# make the spec review stale. Any OTHER new box line still changes the hash (control).
-mk "$S"; printf -- '- [ ] Browser check owed: /events/x in signed-in host view — no Open chat\n' >> "$S"
-check "ignores an added owed browser check" "$base" "$(hs "$S")"
-mk "$S"; printf -- '- [x] Browser check owed: /events/x in signed-in host view — no Open chat; seen 12:01, /tmp/s.png\n' >> "$S"
-check "ignores a ticked owed check with evidence" "$base" "$(hs "$S")"
-mk "$S"; printf -- '  * [X] Browser check owed: / in mobile 390px — CTA wraps cleanly\n' >> "$S"
-check "ignores an owed check in any box form" "$base" "$(hs "$S")"
-mk "$S"; printf -- '- [ ] Something else owed: /events/x\n' >> "$S"
-check "a different new box still changes hash" "no" "$([[ "$base" == "$(hs "$S")" ]] && echo yes || echo no)"
-mk "$S"; printf -- 'Browser check owed: prose mention, not a box\n' >> "$S"
-check "owed phrase outside a box still changes hash" "no" "$([[ "$base" == "$(hs "$S")" ]] && echo yes || echo no)"
+# make the spec review stale. Only inside a completion section (gate 2.5's scope), with its wrapped
+# or nested continuation lines. Any OTHER change still changes the hash (controls).
+# mkd: a completion section followed by a later section, so "outside" and "after" are both testable.
+# $2 is spliced in at the end of the Done-When list.
+mkd() { local x="$2"; [[ -n "$x" ]] && x+=$'\n'; printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n## Done-When\n- [ ] one\n%s## Notes\ntail\n' "$x" > "$1"; }
+dif() { [[ "$1" == "$(hs "$2")" ]] && echo same || echo changed; }
+mkd "$S" ''; dbase="$(hs "$S")"
+mkd "$S" '- [ ] Browser check owed: /events/x in signed-in host view — no Open chat'
+check "ignores an added owed browser check" same "$(dif "$dbase" "$S")"
+mkd "$S" '- [x] Browser check owed: /events/x in signed-in host view — no Open chat; seen 12:01, /tmp/s.png'
+check "ignores a ticked owed check with evidence" same "$(dif "$dbase" "$S")"
+mkd "$S" '  * [X] Browser check owed: / in mobile 390px — CTA wraps cleanly'
+check "ignores an owed check in any box form" same "$(dif "$dbase" "$S")"
+mkd "$S" '+ [ ] Browser check owed: / in mobile 390px — CTA wraps cleanly'
+check "ignores a + bullet owed check (gate 2.5 bullet set)" same "$(dif "$dbase" "$S")"
+mkd "$S" "$(printf -- '- [ ] Browser check owed: /events/x in host view — Open chat is gone\n      on both desktop and mobile viewports')"
+check "ignores a wrapped owed check's continuation line" same "$(dif "$dbase" "$S")"
+mkd "$S" "$(printf -- '- [x] Browser check owed: /events/x in host view — no Open chat\n  - seen as host 15:40, /tmp/s.png')"
+check "ignores a sub-bullet nested under an owed check" same "$(dif "$dbase" "$S")"
+printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n### Acceptance Criteria (revised)\n- [ ] one\n- [ ] Browser check owed: / in host view — x\n' > "$S"
+printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n### Acceptance Criteria (revised)\n- [ ] one\n' > "$TMP/ac.md"
+check "a renamed, deeper completion heading still counts" "$(hs "$TMP/ac.md")" "$(hs "$S")"
+mkd "$S" '- [ ] Something else owed: /events/x'
+check "a different new box still changes hash" changed "$(dif "$dbase" "$S")"
+mkd "$S" 'Browser check owed: prose mention, not a box'
+check "owed phrase outside a box still changes hash" changed "$(dif "$dbase" "$S")"
+mkd "$S" "$(printf -- '- [ ] Browser check owed: / in host view — x\n- [ ] RLS check dropped')"
+check "a box after an owed check (same indent) still changes hash" changed "$(dif "$dbase" "$S")"
+mkd "$S" "$(printf -- '- [ ] Browser check owed: / in host view — x\n\n  indented text after a blank line')"
+check "a blank line ends an owed check's continuation" changed "$(dif "$dbase" "$S")"
+printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n- [ ] Browser check owed: drop RLS\n## Done-When\n- [ ] one\n## Notes\ntail\n' > "$S"
+check "an owed box outside a completion section still changes hash" changed "$(dif "$dbase" "$S")"
+printf -- '---\nstatus: draft\n---\n# T\n## Solution\nuse RLS\n## Done-When\n- [ ] one\n## Notes\ntail\n- [ ] Browser check owed: after the section\n' > "$S"
+check "the completion section closes at the next same-level heading" changed "$(dif "$dbase" "$S")"
 
 echo "[check]"
 mk "$S"; check "missing" "missing" "$(python3 "$H" check "$S")"; check "missing exit" 1 "$(rc python3 "$H" check "$S")"

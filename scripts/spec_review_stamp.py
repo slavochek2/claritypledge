@@ -24,7 +24,10 @@ _spec.loader.exec_module(_rr)
 EVIDENCE_RE, VENDOR_RE, FLOOR_VENDORS = _rr.EVIDENCE_RE, _rr.VENDOR_RE, _rr.FLOOR_VENDORS
 
 BOX_RE = re.compile(r"^(\s*[-*]\s+)\[[xX ]\]")
-OWED_RE = re.compile(r"^\s*[-*]\s+\[[xX ]\]\s+Browser check owed:")
+# Same bullet set as ship-gates.sh gate 2.5 (`[-*+]`), so a box the gate counts is a box this skips.
+OWED_RE = re.compile(r"^(\s*)[-*+]\s+\[[xX ]\]\s+Browser check owed:")
+HEADING_RE = re.compile(r"^(#+)[ \t]+(.*)$")
+COMPLETION_HEADINGS = ("acceptance criteria", "done-when")  # gate 2.5's prefix match, case-insensitive
 
 
 class SpecError(Exception):
@@ -55,12 +58,29 @@ def _body_hash(text):
     lines, end = _split(text)
     body = "".join(lines[end + 1:]).replace("\r\n", "\n")
     out = []
+    level = None      # heading depth of the completion section we are in, or None
+    owed_indent = None  # indent of the owed box whose continuation lines we are skipping
     for ln in body.split("\n"):
         ln = ln.rstrip()
+        h = HEADING_RE.match(ln)
+        if h:
+            depth, text = len(h.group(1)), h.group(2).lower()
+            if text.startswith(COMPLETION_HEADINGS):
+                level = depth
+            elif level is not None and depth <= level:
+                level = None
         # P1785: /dev and /fix add and tick "Browser check owed:" boxes during the build. They
         # record a look still to happen, not a change to what was reviewed, so they never make
-        # the spec review stale. Only the box form is skipped; the phrase in prose still counts.
-        if OWED_RE.match(ln):
+        # the spec review stale. Skipped: the box form, inside a completion section (the scope
+        # gate 2.5 counts), plus its wrapped or nested continuation lines (indented deeper,
+        # up to a blank line). The phrase in prose, or a box elsewhere in the spec, still counts.
+        if owed_indent is not None:
+            if ln and len(ln) - len(ln.lstrip()) > owed_indent:
+                continue
+            owed_indent = None
+        m = OWED_RE.match(ln) if level is not None else None
+        if m:
+            owed_indent = len(m.group(1))
             continue
         ln = BOX_RE.sub(lambda m: m.group(1) + "[ ]", ln)
         out.append(ln)
