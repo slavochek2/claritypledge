@@ -49,7 +49,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** These kept reads are per tab and per viewer; a page reload starts empty.
 **References:** `src/app/pages/chat/call/round-topics.ts`, `known-round-roots.ts`, `listening-round-point-kept.ts`
 
+## 2026-12-04 [product]: Artifacts search opens below the tabs, not over them (P1784)
+
+**Context:** P1782 let the open search field take over the whole first row, hiding the Canvases/Letters tabs and the New button. The founder, on seeing it: "clicking on search icon overshadows everything".
+**Decision:** The first row never changes. The search field opens on its own row below it, and the search icon shows as pressed while it is open. Choosing a tab while searching, including the tab already open, closes search and shows that tab. Results render inside the open tab's panel, so every visible tab still points at a panel that exists.
+**Alternatives rejected:** Keeping the query and leaving the results on screen when a tab is chosen (the tab would look broken). Hiding the tabs while searching (the P1782 rule, which caused the complaint).
+**Consequences:** The results panel is named after the open tab although it lists both tabs, and New sits between the search icon and the field in keyboard order; both accepted. Falsifier: if people search and then cannot tell which tab they are on, the pressed icon is not enough.
+**References:** [p1784](../features/done/2026-06-10/p1784_artifacts_search_below_tabs.md)
+
 ## 2026-12-04 [product]: Artifacts opens with its two tabs, and search covers everything (P1782)
+
+**Reversed in part 2026-12-04, see "Artifacts search opens below the tabs, not over them (P1784)". Still in force: tabs lead the page, search covers every list.**
 
 **Context:** The founder asked whether it was fine that search and the New button sat above the Canvases and Letters tabs, and said the two kinds of artifacts "maybe" were "not so visible". Two things were wrong. The New button changed with the tab, though it sat above both. Search was labelled for all artifacts but looked only in the open list, so a sent letter could not be found from Drafts.
 **Decision:** The tabs take the title's place on the first row, followed by search and the tab's New button. The title stays for screen readers only, as on Feed and Chats. Search looks in all six lists at once, and each result says where it lives ("Letters · Sent"). Opening search fills the row, and the tabs come back when it closes. On phones below 360px the tab text is 14px and New shows only "+", so the row still fits with both unread dots. This replaces P1545's "search covers the current list only".
