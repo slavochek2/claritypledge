@@ -8,6 +8,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.net.http.SslError;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
@@ -30,7 +32,7 @@ import com.getcapacitor.CapConfig;
 public class MainActivity extends BridgeActivity {
     private static final String HOST = BuildConfig.TRUSTED_HOST;
     /** App Links claim only these paths (the manifest's list); the activity is exported, so check again here. */
-    private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link");
+    private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link", "/auth/callback");
     private View unreachable;
     /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
     private String failedUrl;
@@ -106,6 +108,18 @@ public class MainActivity extends BridgeActivity {
                 super.onReceivedError(view, request, error);
                 // Sub-resource failures (an image, an analytics call) must not hide a page that loaded.
                 if (request.isForMainFrame()) showUnreachable(request);
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                // Never proceed past a bad certificate (a captive portal, an intercepted network):
+                // cancel, and offer Retry instead of a blank page.
+                handler.cancel();
+                String url = error.getUrl();
+                // Only the site's own certificate: a bad one on another server (an image) must not hide the page.
+                if (!StoreShellPlugin.isTrustedOrigin(url)) return;
+                failedUrl = url;
+                unreachable.setVisibility(View.VISIBLE);
             }
 
             @Override

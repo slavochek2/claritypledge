@@ -144,7 +144,9 @@ os.makedirs(os.path.join(out, '.well-known'), exist_ok=True)
 links = [{
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {"namespace": "android_app", "package_name": pkg, "sha256_cert_fingerprints": [sha]},
-} for pkg in ("com.claritypledge.app.proof.twa", "com.claritypledge.app.proof.cap")]
+} for pkg in ("com.claritypledge.app.proof.twa", "com.claritypledge.app.proof.cap",
+             # P1738 Part A: the real app's test build (android/app, flavor apptest).
+             "com.claritypledge.app.test")]
 json.dump(links, open(os.path.join(out, '.well-known', 'assetlinks.json'), 'w'), indent=2)
 
 # Criterion 5's proof page, with the TEST server and its public anon key filled in (the bundle
