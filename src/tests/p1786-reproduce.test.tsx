@@ -92,3 +92,14 @@ it('under StrictMode (as main.tsx renders the app) a jump on mount still lands',
   view.rerender(<StrictMode>{list(conv(messages, ensureLoaded))}</StrictMode>);
   await waitFor(() => expect(scrolled).toHaveBeenCalledWith('old-1'));
 });
+
+it('a list closed while its jump is still looking up the message reports nothing afterwards', async () => {
+  let finish: (found: boolean) => void = () => {};
+  const ensureLoaded = vi.fn(() => new Promise<boolean>((r) => { finish = r; }));
+  const view = render(list(conv([row('m3', 3)], ensureLoaded)));
+  await waitFor(() => expect(ensureLoaded).toHaveBeenCalledWith('old-1'));
+  view.unmount();
+  finish(false);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(toastFn).not.toHaveBeenCalled();
+});
