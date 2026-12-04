@@ -153,6 +153,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   }, []);
 
   const toBottom = useCallback(() => {
+    jumpSeq.current++; // P1786: going to the bottom ends any jump still waiting for its row
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
     stick.current = true;

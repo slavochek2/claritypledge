@@ -2,7 +2,7 @@
  * P1786: a search jump whose ensureLoaded resolves before the paged-in row is on screen (React renders the hook's
  * setState in a later task; a due frame can run first) must still land on the row, not give up after one frame.
  */
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 
@@ -64,4 +64,21 @@ it('a row that never renders: the jump gives up after its wait, with no scroll a
   await new Promise((r) => setTimeout(r, 800));
   expect(scrolled).not.toHaveBeenCalled();
   expect(toastFn).not.toHaveBeenCalled();
+});
+
+it('going to the newest message ends a jump still waiting for its row', async () => {
+  let messages = [row('m3', 3), row('m4', 4)];
+  const ensureLoaded = vi.fn(async (id: string) => { messages = [row('old-1', 1), ...messages]; return id === 'old-1'; });
+  const view = render(list(conv(messages, ensureLoaded)));
+  await waitFor(() => expect(ensureLoaded).toHaveBeenCalledWith('old-1'));
+  const el = screen.getByTestId('message-scroller');
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 1000 });
+  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 100 });
+  let top = 0;
+  Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+  fireEvent.scroll(el);
+  fireEvent.click(await screen.findByTestId('jump-down')); // the reader goes to the newest message
+  view.rerender(list(conv(messages, ensureLoaded))); // the older jump's row lands now
+  await new Promise((r) => setTimeout(r, 100));
+  expect(scrolled).not.toHaveBeenCalledWith('old-1');
 });
