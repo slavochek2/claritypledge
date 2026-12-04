@@ -48,6 +48,10 @@ public class MainActivity extends BridgeActivity {
             .create();
         // The page asks this plugin for the app's version and push token.
         registerPlugin(StoreShellPlugin.class);
+        // Solution 9: switch off three of Capacitor's built-in plugins (same names, no methods).
+        registerPlugin(OffHttpPlugin.class);
+        registerPlugin(OffCookiesPlugin.class);
+        registerPlugin(OffWebViewPlugin.class);
         Intent intent = getIntent();
         creating = true;
         try {
