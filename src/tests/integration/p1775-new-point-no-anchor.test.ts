@@ -250,6 +250,60 @@ describe('P1775 access, retry and controls', () => {
     await settle(a);
   });
 
+  it('review F1: deleting the thread root never turns the thread into a read of the source chat', async () => {
+    const owner = await mk('rootdel');
+    const other = await mk('rootdel other');
+    const conv = await dm(owner, other);
+    const s = await press(owner, conv);
+    const card = await replyToCard(owner, s.thread_root_id, `${TAG} root delete claim`, 'root delete');
+    await typed(conv, other, `${TAG} typed by other after`);
+    expect((await rpc(owner.c, 'delete_chat_message', { p_message: s.thread_root_id })).error).toBeNull();
+    await settle(owner);
+    const another = await ok(owner.c, 'clarify_another', { p_thread_root: s.thread_root_id });
+    expect(another.status).toBe('started');
+    const run = await beginRun(owner, another.draft_id);
+    expect(run.status).toBe('run');
+    expect(run.surrounding_chat, 'no line of the source chat').toEqual([]);
+    expect(run.source_message.id).toBe(card.reply);
+    await settle(owner);
+    // and with the reply deleted too, the run is refused rather than re-anchored on someone else's line
+    expect((await rpc(owner.c, 'delete_chat_message', { p_message: card.reply })).error).toBeNull();
+    const again = await ok(owner.c, 'clarify_another', { p_thread_root: s.thread_root_id });
+    expect(again.status).toBe('started');
+    expect((await beginRun(owner, again.draft_id)).status).toBe('gone');
+    expect((await draftRow(again.draft_id)).source_message_id).toBe(card.reply);
+  });
+
+  it('review Codex #4: an anchored New point whose anchor is deleted never re-anchors on a transcribed line', async () => {
+    const owner = await mk('reanchor');
+    const other = await mk('reanchor other');
+    const conv = await dm(owner, other);
+    const anchor = await typed(conv, other, `${TAG} typed anchor to delete`);
+    const s = await press(owner, conv);
+    expect((await msgRow(s.thread_root_id))!.forwarded_from_message_id).toBe(anchor);
+    await typed(conv, other, `${TAG} spoken after the press`, { is_transcription: true });
+    await admin.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', anchor);
+    const r = await ok(owner.c, 'clarify_message', { p_thread_root: s.thread_root_id, p_text: `${TAG} reply` });
+    await beginRun(owner, r.draft_id);
+    const src = (await draftRow(r.draft_id)).source_message_id as string;
+    expect((await msgRow(src))!.is_transcription, 'the transcribed line is never the new anchor').toBe(false);
+    await settle(owner);
+  });
+
+  it('review GLM #1: a deleted source chat leaves the thread readable and Publish answers needs_target', async () => {
+    const owner = await mk('chatdel');
+    const other = await mk('chatdel other');
+    const conv = await dm(owner, other);
+    const s = await press(owner, conv);
+    const card = await replyToCard(owner, s.thread_root_id, `${TAG} chat delete claim`, 'chat delete');
+    const del = await admin.from('chat_conversations').delete().eq('id', conv);
+    expect(del.error).toBeNull();
+    const t = await ok(owner.c, 'get_clarify_thread', { p_thread_root: s.thread_root_id });
+    expect(t.drafts.map((d: Row) => d.id)).toContain(card.draft);
+    const pub = await ok(owner.c, 'clarify_publish', { p_draft: card.draft, p_client_id: randomUUID() });
+    expect(pub).toMatchObject({ status: 'refused', code: 'needs_target' });
+  });
+
   it('Clarify on a whole empty chat (p_draft true) still answers empty', async () => {
     const conv = await dm(a, f6);
     await settle(a);
