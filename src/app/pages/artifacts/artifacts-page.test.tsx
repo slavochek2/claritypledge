@@ -918,7 +918,7 @@ describe('Artifacts page: split by kind', () => {
       expect(icon).toHaveFocus();
     });
 
-    it('while results show, every tab still names a panel that exists (P1784)', async () => {
+    it('while results show, the open tab still names a panel that exists (P1784)', async () => {
       const u = user();
       renderPage('/artifacts?tab=letters');
       await screen.findByText('Draft about trust');
