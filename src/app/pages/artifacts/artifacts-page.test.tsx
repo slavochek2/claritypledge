@@ -865,20 +865,31 @@ describe('Artifacts page: split by kind', () => {
       expect(metas()[0]).toMatch(/^Canvases · Mine · /);
     });
 
-    it('before anything is typed the open list stays; the tabs and New give their row to the field', async () => {
+    it('before anything is typed the open list stays; the tabs and New keep their row (P1784)', async () => {
       const u = user();
-      renderPage();
+      renderPage('/artifacts?tab=letters');
       await screen.findByText('Draft about trust');
       await openSearch(u);
       expect(titles()).toEqual(['Draft about trust']);
       expect(metas()[0]).not.toContain('Letters · Drafts');
       expect(screen.getByRole('searchbox')).toHaveFocus();
-      expect(screen.queryByRole('tablist')).toBeNull(); // hidden, so out of the accessibility tree
-      // the open list's panel still names a tab that exists (hidden, not removed)
-      const panel = screen.getByRole('tabpanel');
-      expect(document.getElementById(panel.getAttribute('aria-labelledby')!)).not.toBeNull();
-      expect(screen.queryByRole('button', { name: 'New letter' })).toBeNull();
+      expect(screen.getByRole('tablist')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New letter' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Search artifacts' })).toHaveAttribute('aria-pressed', 'true');
+      // the field sits below the row, not in it
+      expect(document.querySelector('[data-page-header]')!.contains(screen.getByRole('searchbox'))).toBe(false);
       expect(screen.getByRole('heading', { level: 1, name: 'Artifacts' })).toBeInTheDocument();
+    });
+
+    it('choosing a tab while searching closes search and opens that tab (P1784)', async () => {
+      const u = user();
+      renderPage('/artifacts?tab=letters');
+      await screen.findByText('Draft about trust');
+      await openSearch(u, 'trust');
+      await u.click(screen.getByRole('tab', { name: /Canvases/ }));
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      expect(screen.getByRole('tab', { name: /Canvases/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
     });
 
     it.each(['click', 'Escape'])('closing by %s brings back the same tab and list, clears the text and returns focus', async how => {

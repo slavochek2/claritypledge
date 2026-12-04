@@ -121,7 +121,11 @@ function ArtifactsView({ userId, tab, list, userSlug, setParams }: ViewProps) {
   // Radix fires onValueChange twice per click (focus + click); writing the same tab is a no-op below.
   const handleTab = (value: string) => {
     const next: ArtifactTab = value === 'canvases' ? 'canvases' : 'letters';
-    if (next !== tab) update({ tab: next });
+    if (next === tab) return;
+    // A tab chosen while searching means "show me this tab" (P1784): search closes.
+    setSearchOpen(false);
+    setQuery('');
+    update({ tab: next });
   };
 
   const closeSearch = () => {

@@ -3,7 +3,8 @@
  * @description P1545 WP3, P1782: the first row of the Artifacts page. The Canvases and Letters tabs lead (passed in as `children`),
  * then search and the blue New button of the open tab: "New letter" (asks "Who can read it?": Private: only people you send it to;
  * Public: anyone with the link; the draft's visibility is set at creation) or "New canvas" (P1536, artifacts-new-canvas.tsx).
- * The page title is for screen readers, as on Feed and Chats. Search covers both tabs, so opening it fills the row.
+ * The page title is for screen readers, as on Feed and Chats. Search covers both tabs; its field opens on a row below (P1784),
+ * so the tabs and New stay in reach. Choosing a tab closes search.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Globe, Lock, Plus, Search, X } from 'lucide-react';
@@ -19,7 +20,7 @@ const ICON_BUTTON =
 interface Props {
   /** Changes when the field should take focus again (after Clear search, whose button then disappears). */
   focusKey?: number;
-  /** The tab list (its open tab's underline sits on the row's bottom border). Hidden while search is open: results span both tabs. */
+  /** The tab list (its open tab's underline sits on the row's bottom border). */
   children: ReactNode;
   searchOpen: boolean;
   query: string;
@@ -42,7 +43,8 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
   // Opening moves focus into the field; closing hands it back to the button that opened it.
   useEffect(() => {
     if (searchOpen) inputRef.current?.focus();
-    else if (wasOpen.current) openButtonRef.current?.focus();
+    // Only when focus fell with the removed field: a tab chosen while searching keeps its own focus.
+    else if (wasOpen.current && (!document.activeElement || document.activeElement === document.body)) openButtonRef.current?.focus();
     wasOpen.current = searchOpen;
   }, [searchOpen]);
   useEffect(() => {
@@ -50,46 +52,28 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
   }, [focusKey]);
 
   return (
+    <>
     <header data-page-header className="flex min-h-12 items-center gap-1 border-b sm:gap-2">
       <h1 className="sr-only">Artifacts</h1>
 
-      {/* Hidden, never unmounted, while search is open: the open list's tab panel keeps the tab that names it. */}
-      <div hidden={searchOpen} className="-mb-px min-w-0 flex-1 self-end">{children}</div>
-      {searchOpen ? (
-        <div className="relative w-full py-1" role="search">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="search"
-            value={query}
-            onChange={e => onQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Escape') onCloseSearch(); }}
-            placeholder="Search titles"
-            aria-label="Search artifacts by title"
-            className="h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 pr-10 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden"
-          />
-          <button
-            type="button"
-            onClick={onCloseSearch}
-            aria-label="Close search"
-            className="absolute right-0 top-1 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
-        <>
-          <button ref={openButtonRef} type="button" onClick={onOpenSearch} aria-label="Search artifacts" className={ICON_BUTTON}>
-            <Search className="h-5 w-5" aria-hidden="true" />
-          </button>
-          {showNewCanvas && <NewCanvasButton />}
-          {showNewLetter && (
-            <Button aria-label="New letter" disabled={creating} onClick={() => setAskOpen(true)} className={NEW_BUTTON}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <NewLabel full="New letter" />
-            </Button>
-          )}
-        </>
+      {/* The tabs, search and New stay on the row while searching (P1784): the field opens on its own row below. */}
+      <div className="-mb-px min-w-0 flex-1 self-end">{children}</div>
+      <button
+        ref={openButtonRef}
+        type="button"
+        onClick={searchOpen ? onCloseSearch : onOpenSearch}
+        aria-label="Search artifacts"
+        aria-pressed={searchOpen}
+        className={`${ICON_BUTTON} ${searchOpen ? 'bg-accent text-foreground' : ''}`}
+      >
+        <Search className="h-5 w-5" aria-hidden="true" />
+      </button>
+      {showNewCanvas && <NewCanvasButton />}
+      {showNewLetter && (
+        <Button aria-label="New letter" disabled={creating} onClick={() => setAskOpen(true)} className={NEW_BUTTON}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <NewLabel full="New letter" />
+        </Button>
       )}
 
       {/* No close animation, as ConfirmDialog (a close that lands in a hidden tab would leave the page unclickable). */}
@@ -119,5 +103,29 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
         </DialogContent>
       </Dialog>
     </header>
+    {searchOpen && (
+      <div className="relative pt-3" role="search">
+        <Search className="pointer-events-none absolute left-2 top-[calc(0.75rem+1.25rem)] h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="search"
+          value={query}
+          onChange={e => onQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Escape') onCloseSearch(); }}
+          placeholder="Search titles"
+          aria-label="Search artifacts by title"
+          className="h-10 w-full min-w-0 rounded-md border border-input bg-background pl-7 pr-10 text-base focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600 [&::-webkit-search-cancel-button]:hidden"
+        />
+        <button
+          type="button"
+          onClick={onCloseSearch}
+          aria-label="Close search"
+          className="absolute right-0 top-3 flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    )}
+    </>
   );
 }
