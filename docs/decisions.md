@@ -8,6 +8,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [technical]: `/ship` joins version-only manifest clashes and warns about the rest (P1769)
+
+**Context:** Shipping P1725 stopped repeatedly on `supabase/deploy-manifest.json`, because main and the branch had both added versions to one list. Each stop reran the ship gates.
+**Decision:** When every clashing line is a 14-digit version, ship keeps the sorted union, checks the JSON and that the prod section is unchanged, and checks the commit that landed. Any other clash stops for a person, except the decisions-log and spec clashes ship already handled. Before the first pick, a trial merge lists clashing files; it warns and never blocks. `--resume` still reruns every gate.
+**Alternatives rejected:** Blocking on the trial merge: it can miss clashes between single commits and flag ones that never happen. Skipping gates on `--resume`.
+**Consequences:** Known limits are in the spec. A deploy stamp saved in the same few milliseconds as the resolver's write could be lost; not ruled out. The last outside review still said block; its remaining points were judged rare, already present in the old tool, or not applicable here, and the founder chose to switch it on. UNTESTED in a real ship with a manifest clash.
+**Falsifier:** A ship loses a migration version or changes the prod section, or still stops on a clash made only of version lines.
+**References:** [p1769](../features/done/2026-06-10/p1769_ship_resolves_manifest_version_conflicts.md)
+
+---
+
 ## 2026-12-03 [product]: A cancelled listening round leaves nothing in the chat (P1774)
 
 **Context:** After a call the event chat said "Message deleted" for rounds that were cancelled. The server removes the line of a round that is cancelled, declined or stopped before its reveal, and the chat treated that like a message a person deleted.
