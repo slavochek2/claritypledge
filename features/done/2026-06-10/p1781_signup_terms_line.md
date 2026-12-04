@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 400
 severity: medium
@@ -9,8 +9,8 @@ exec_model: opus
 exec_effort: high
 tags: [terms, auth, signup]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
+completed_at: 2026-12-04
 ---
 
 # P1781: One terms line at sign-up, for Google and email
