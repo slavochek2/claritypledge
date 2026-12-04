@@ -3489,8 +3489,9 @@ ship_skip_empty_pick() {
 # skipped. A pick that left main where it was and was not held empty by git is
 # NOT recorded: stop, name the commit, leave the journal as it is.
 ship_record_pick() {
-  local pn="$1" sha="$2" pre="$3" proven_empty="$4" head
-  head="$( cd "$REPO_ROOT" && git rev-parse HEAD )"
+  local pn="$1" sha="$2" pre="$3" proven_empty="$4" head="${5:-}"
+  # $5 (P1769): the commit that was checked. HEAD may have moved since.
+  [[ -n "$head" ]] || head="$( cd "$REPO_ROOT" && git rev-parse HEAD )"
   if [[ "$head" == "$pre" ]]; then
     if [[ "$proven_empty" != "1" ]]; then
       {
@@ -3503,6 +3504,231 @@ ship_record_pick() {
     echo "ship: no new commit for $sha: with it applied, main's content is unchanged. Recorded at $head. If it should have changed main, stop and check before you push." >&2
   fi
   ship_record_landed "$pn" "$sha" "$head"
+}
+
+# P1769. The deploy manifest, and the resolver for its one safe clash shape.
+SHIP_MANIFEST="supabase/deploy-manifest.json"
+
+# P1769. Record in the journal what the resolver staged for $2: the manifest content
+# ($3, a blob id) and the file names of the whole pick ($4). An empty $3 clears the
+# record. It is what tells a paused pick the resolver staged from one a person
+# resolved: the index looks the same for both. "unchecked" as $3 means something is
+# staged that the resolver does not vouch for, so it never matches. $5 and $6 are what
+# was staged instead when --resume stopped on a difference: it is accepted if it is
+# still the same on the next --resume, and what lands is checked against it.
+ship_record_manifest() {
+  python3 - "$SHIP_JOURNAL_DIR/${1}.json" "$2" "$3" "${4:-}" "${5:-}" "${6:-}" <<'PY' || { echo "ship: STOP. The journal could not be updated for $2. Nothing was committed; look at $SHIP_JOURNAL_DIR/${1}.json, then run: git-ops ship $1 --resume" >&2; exit 1; }
+import json, os, sys, tempfile
+target, src, blob, names, seen_blob, seen_names = sys.argv[1:]
+j = json.load(open(target))
+for c in j["commits"]:
+    if c["source_sha"] == src:
+        for k, v in (("blob", blob), ("names", names if blob else ""), ("seen_blob", seen_blob), ("seen_names", seen_names)):
+            c["manifest_" + k] = v
+            if not v:
+                del c["manifest_" + k]
+        break
+else:
+    raise SystemExit(f"source_sha {src} not in journal")
+fd, tmp = tempfile.mkstemp(prefix=".ship-journal.", dir=os.path.dirname(target))
+try:
+    with os.fdopen(fd, "w") as f:
+        json.dump(j, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(tmp, target)
+except Exception:
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    raise
+PY
+}
+
+# Print a recorded field ($3: manifest_blob, manifest_names or the seen pair) for a source_sha
+# (empty if none).
+ship_journal_manifest() {
+  python3 - "$SHIP_JOURNAL_DIR/${1}.json" "$2" "$3" <<'PY'
+import json, sys
+j = json.load(open(sys.argv[1]))
+for c in j.get("commits", []):
+    if c["source_sha"] == sys.argv[2]:
+        print(c.get(sys.argv[3]) or "")
+        break
+PY
+}
+
+# P1769. True only when the operation paused in the shared checkout is ship's own pick of
+# $1. Another session's paused revert or pick shows the same clash, and
+# `cherry-pick --continue` commits whatever is paused: without this test its commit would
+# be recorded as ours and the branch deleted (review round 1).
+ship_pick_is_ours() {
+  local sha="$1" gd cph full
+  gd="$( cd "$REPO_ROOT" && git rev-parse --absolute-git-dir 2>/dev/null )" || return 1
+  [[ ! -e "$gd/REVERT_HEAD" && ! -e "$gd/MERGE_HEAD" && -e "$gd/CHERRY_PICK_HEAD" ]] || return 1
+  cph="$( tr -d '[:space:]' < "$gd/CHERRY_PICK_HEAD" 2>/dev/null )" || return 1
+  full="$( cd "$REPO_ROOT" && git rev-parse -q --verify "${sha}^{commit}" 2>/dev/null )" || return 1
+  [[ -n "$cph" && "$cph" == "$full" ]]
+}
+
+# P1769. The tree git makes of picking $1 onto $2, as an object id. It is worked out from
+# commits alone, so no other session can change it: the index of the shared checkout can
+# be changed at any moment, and is compared with this before it is committed.
+ship_pick_tree() {
+  local tree
+  # Exit 1 only means it clashes; the first line is the tree either way.
+  tree="$( cd "$REPO_ROOT" && git merge-tree --write-tree --name-only --no-messages --merge-base="${1}^" "$2" "$1" 2>/dev/null )" || true
+  tree="${tree%%$'\n'*}"
+  [[ "$tree" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 1
+  printf '%s\n' "$tree"
+}
+
+# P1769. True when picking $1 onto $2 works without a clash and leaves $2 as it is. The
+# tree alone does not say so: for a clash in a binary file it holds $2's side.
+ship_pick_changes_nothing() {
+  local tree
+  tree="$( cd "$REPO_ROOT" && git merge-tree --write-tree --name-only --no-messages --merge-base="${1}^" "$2" "$1" 2>/dev/null )" || return 1
+  [[ "$tree" == "$( cd "$REPO_ROOT" && git rev-parse -q --verify "${2}^{tree}" 2>/dev/null )" ]]
+}
+
+# P1769. True when the index holds exactly tree $1, the manifest aside.
+ship_index_is_tree() {
+  ( cd "$REPO_ROOT" && git diff --cached --quiet --no-renames "$1" -- . ":(top,exclude)${SHIP_MANIFEST}" 2>/dev/null )
+}
+
+# P1769. The file names staged against HEAD, sorted, one per line.
+ship_staged_names() {
+  ( cd "$REPO_ROOT" && git diff --cached --no-renames --name-only HEAD -- ) | LC_ALL=C sort -u
+}
+
+# P1769 (invariant 7). After a pick the resolver staged was committed: main must have
+# gained exactly the manifest ($3, a blob id) and the file names ($4) that were staged
+# before the commit. The pre-commit hook runs for minutes inside that commit, and
+# main.lock holds off no raw `git add` from another session (P1279). A difference is
+# reported, never recorded and never rolled back (HEAD is shared).
+# Sets SHIP_CHECKED_HEAD to the commit it checked: that one is recorded, not a later HEAD.
+ship_verify_manifest_landing() {
+  local pn="$1" sha="$2" blob="$3" want="$4" pre="$5" got landed parent why="" head
+  head="$( cd "$REPO_ROOT" && git rev-parse HEAD )"
+  SHIP_CHECKED_HEAD="$head"
+  landed="$( cd "$REPO_ROOT" && git rev-parse -q --verify "${head}:${SHIP_MANIFEST}" 2>/dev/null )" || landed="absent"
+  parent="$( cd "$REPO_ROOT" && git rev-parse -q --verify "${head}^" 2>/dev/null )" || parent=""
+  got="$( ( cd "$REPO_ROOT" && git diff --no-renames --name-only "$pre" "$head" -- ) | LC_ALL=C sort -u )" || got="(could not be read)"
+  if [[ "$landed" != "$blob" ]]; then
+    why="${SHIP_MANIFEST} is not the content that was checked"
+  elif [[ "$landed" != "absent" && "$( cd "$REPO_ROOT" && git ls-tree "$head" -- "$SHIP_MANIFEST" | cut -d' ' -f1 )" != 100* ]]; then
+    why="${SHIP_MANIFEST} is not a plain file any more"
+  elif [[ "$parent" != "$pre" ]]; then
+    why="main gained something other than this one commit"
+  elif [[ "$( cd "$REPO_ROOT" && git show -s --format='%ae %at %s' "$head" 2>/dev/null )" != "$( cd "$REPO_ROOT" && git show -s --format='%ae %at %s' "$sha" 2>/dev/null )" ]]; then
+    why="the commit on main is not this one"
+  elif [[ "$got" != "$want" ]]; then
+    why="the commit holds a different set of files than was staged"
+  fi
+  [[ -z "$why" ]] && return 0
+  {
+    echo "ship: STOP. The commit for $sha is ALREADY ON MAIN, but $why."
+    echo "  Another session most likely staged something while the pre-commit tests ran."
+    echo "  Do not push, and do not mark it landed, until someone has looked at: git show --stat $head"
+    echo "  Nothing was recorded for it and nothing was rolled back. Checked manifest content: $blob"
+    echo "  Files that were staged:"
+    printf '%s\n' "$want" | sed -e 's/[^ -~]/?/g' -e 's/[|<>]/?/g' -e 's/^/    /'
+    echo "  Files in the commit:"
+    printf '%s\n' "$got" | sed -e 's/[^ -~]/?/g' -e 's/[|<>]/?/g' -e 's/^/    /'
+    echo "  To recover: put a correct manifest (and any wrong file) on main in a new commit with git-ops commit-to-main,"
+    echo "  then record this one with --mark-landed and run: git-ops ship $pn --resume"
+  } >&2
+  return 1
+}
+
+# P1769. Trial merge of commit $2 onto $1, printed as one clashing path per line.
+# Writes nothing in the repository: new objects go to a temporary folder chained to
+# the real ones, in a subshell so neither variable can leak. Returns 0 clean, 1 clash,
+# 2 could not run. Only a tree id in the first field is a real result, because git
+# exits 1 for a clash and for some failures alike.
+ship_trial_merge() {
+  local onto="$1" tip="$2" tmp objs rc=0 first="" f n=0
+  # A merge driver is a program git would run inside the checkout; nothing holds its writes.
+  if ( cd "$REPO_ROOT" && git config --get-regexp '^merge\..*\.driver$' ) >/dev/null 2>&1; then return 2; fi
+  objs="$( cd "$REPO_ROOT" && git rev-parse --path-format=absolute --git-path objects 2>/dev/null )" || return 2
+  tmp="$(mktemp -d 2>/dev/null)" || return 2
+  mkdir "$tmp/objects" || { rm -rf "$tmp"; return 2; }
+  ( cd "$REPO_ROOT" && GIT_OPTIONAL_LOCKS=0 GIT_OBJECT_DIRECTORY="$tmp/objects" \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES="$objs${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+      git -c merge.renormalize=false merge-tree --write-tree --name-only --no-messages -z "$onto" "$tip" ) > "$tmp/out" 2>/dev/null || rc=$?
+  local -a names=()
+  while IFS= read -r -d '' f; do
+    if [[ -z "$first" ]]; then first="$f"; continue; fi
+    [[ -n "$f" ]] && names+=("$f")
+  done < "$tmp/out"
+  rm -rf "$tmp"
+  n=${#names[@]}
+  [[ "$first" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 2
+  if (( rc == 0 && n == 0 )); then return 0; fi
+  if (( rc == 1 && n != 0 )); then
+    # A path may hold anything; keep redirect and control characters out of the output.
+    for f in "${names[@]}"; do printf '%s\n' "${f//[<>|[:cntrl:]]/?}"; done
+    return 1
+  fi
+  return 2
+}
+
+# P1769. Print the clash list for a branch tip: $1 label, $2 branch, $3 tip commit.
+# Returns ship_trial_merge's code. Advice only; callers decide nothing from it.
+ship_trial_report() {
+  local label="$1" branch="$2" tip="$3" list="" rc=0 f other=0
+  list="$(ship_trial_merge "refs/heads/main" "$tip")" || rc=$?
+  if (( rc == 2 )); then
+    echo "$label: the trial merge of $branch could not run, so nothing is known about clashes. Shipping is not affected."
+    return 2
+  fi
+  if (( rc == 0 )); then
+    echo "$label: a trial merge of $branch onto main is clean. Single commits can still clash."
+    return 0
+  fi
+  echo "$label: a trial merge of $branch onto main clashes in these files:"
+  while IFS= read -r f; do
+    case "$f" in
+      "$SHIP_MANIFEST")  echo "    $f (ship resolves this only in commits where nothing else clashes)" ;;
+      docs/decisions.md) echo "    $f (ship resolves this only where both sides just added entries and nothing else clashes)" ;;
+      *)                 echo "    $f"; other=1 ;;
+    esac
+  done <<< "$list"
+  echo "  This is a warning, not a stop. A trial can also miss clashes between single commits."
+  if (( other == 1 )); then
+    echo "  Advice: in its worktree, rebase or squash $branch onto main (do not merge main in). Then run the full unit tests"
+    echo "  once on the updated branch before shipping: a rebase runs no pre-commit tests, and neither do picks that apply cleanly."
+  fi
+  return 1
+}
+
+# git-ops.sh ship-check pN (P1769). Takes no lock and writes nothing.
+# Exit 0 clean, 1 clash, 2 could not run.
+cmd_ship_check() {
+  local pn="${1:-}" branch rc=0
+  if [[ $# -ne 1 || ! "$pn" =~ ^p[0-9]+$ ]]; then
+    echo "usage: git-ops ship-check pN" >&2
+    exit 2
+  fi
+  branch="$(resolve_ship_branch "$pn")" || exit 2
+  if [[ -z "$branch" ]]; then
+    echo "ship-check: no branch found for $pn, so there is nothing to check" >&2
+    exit 2
+  fi
+  ship_trial_report "ship-check" "$branch" "refs/heads/$branch" || rc=$?
+  exit "$rc"
+}
+
+# P1769. True when this ship has not attempted any pick yet.
+ship_nothing_picked() {
+  local journal="$1"
+  [[ -f "$journal" ]] || return 0
+  python3 - "$journal" <<'PY'
+import json, sys
+j = json.load(open(sys.argv[1]))
+sys.exit(1 if any(c.get("landed_sha") or c.get("pre_pick_head") for c in j.get("commits", [])) else 0)
+PY
 }
 
 # Record pre_pick_head (HEAD before a pick attempt) for a source_sha. Lets the
@@ -5257,6 +5483,13 @@ The branch is authoritative for shipped migrations. Compare each file with
     fi
   fi
 
+  # P1769: list likely clashes before anything touches main. A warning only: it runs in
+  # a subshell whose status is dropped, so it can never change what ship does.
+  if [[ -n "$branch" ]] && ship_nothing_picked "$journal" 2>/dev/null \
+     && ( cd "$REPO_ROOT" && git rev-parse -q --verify "refs/heads/${branch}" ) >/dev/null 2>&1; then
+    ( ship_trial_report "ship" "$branch" "refs/heads/$branch" ) >&2 || true
+  fi
+
   # Layer 1 (plan v2 seed-to-match): if spec was born on the branch (not on main
   # when ship started), commit the creation blob now — inside the lock, HEAD==main.
   # Seeding the creation blob makes the creation cherry-pick identical-AA on both
@@ -5556,6 +5789,13 @@ The branch is authoritative for shipped migrations. Compare each file with
             echo "  (the P972 crash window) — but an author-identity match is NOT proof it carries your"
             echo "  change. A co-tenant cherry-pick of the same source after a --skip looks identical."
             echo "  ship will NOT auto-record it. You decide:"
+            local _cand_blob
+            _cand_blob="$(ship_journal_manifest "$pn" "$sha" manifest_blob)" || _cand_blob=""
+            if [[ -n "$_cand_blob" ]] && [[ "$( cd "$REPO_ROOT" && git rev-parse -q --verify "${_candidate}:${SHIP_MANIFEST}" 2>/dev/null )" != "$_cand_blob" \
+                 || "$( ( cd "$REPO_ROOT" && git diff --no-renames --name-only "${_candidate}^" "$_candidate" -- 2>/dev/null ) | LC_ALL=C sort -u )" != "$(ship_journal_manifest "$pn" "$sha" manifest_names)" ]]; then
+              echo "  WARNING: its ${SHIP_MANIFEST} or its list of files is NOT what ship checked (manifest $_cand_blob)."
+              echo "  Do not push and do not mark it landed until main has been put right."
+            fi
             echo ""
             echo "  1. VERIFY FIRST, then record. Inspect the candidate:"
             echo "       git -C \"$REPO_ROOT\" show $_candidate"
@@ -5627,6 +5867,53 @@ The branch is authoritative for shipped migrations. Compare each file with
         exit 1
       fi
     fi
+    # P1769: a paused pick the resolver staged. If the manifest and the list of files are
+    # still what it staged, the landing is checked after the commit, exactly as on the
+    # first attempt. If not, someone (a person or another session) changed it since: stop
+    # once, so that a person looks, then treat it like any resolution made by hand.
+    local _mm_blob="" _mm_names="" SHIP_CHECKED_HEAD="" _mm_open=0
+    if (( _resume_continue == 1 )); then
+      _mm_blob="$(ship_journal_manifest "$pn" "$sha" manifest_blob)" || _mm_blob="unchecked"
+      if [[ -n "$_mm_blob" && -z "$( cd "$REPO_ROOT" && git ls-files --unmerged 2>/dev/null )" ]]; then
+        _mm_names="$(ship_journal_manifest "$pn" "$sha" manifest_names)" || _mm_names=""
+        local _mm_now _mm_now_names
+        _mm_now="$( cd "$REPO_ROOT" && git rev-parse -q --verify ":0:${SHIP_MANIFEST}" 2>/dev/null )" || _mm_now="absent"
+        _mm_now_names="$(ship_staged_names)"
+        if [[ "$_mm_now" == "$_mm_blob" && "$_mm_now_names" == "$_mm_names" ]]; then
+          :
+        elif [[ -n "$_mm_now_names" && "$_mm_now" == "$(ship_journal_manifest "$pn" "$sha" manifest_seen_blob)" \
+                && "$_mm_now_names" == "$(ship_journal_manifest "$pn" "$sha" manifest_seen_names)" ]]; then
+          # Stopped on once, unchanged since: a person's resolution. It is now what must land.
+          _mm_blob="$_mm_now"; _mm_names="$_mm_now_names"
+          ship_record_manifest "$pn" "$sha" "$_mm_blob" "$_mm_names"
+        else
+          # With nothing staged it is never accepted, so asking again cannot drop the commit.
+          if [[ -n "$_mm_now_names" ]]; then
+            ship_record_manifest "$pn" "$sha" "$_mm_blob" "$_mm_names" "$_mm_now" "$_mm_now_names"
+          fi
+          {
+            echo "ship: STOP before continuing the paused pick of $sha. Nothing was committed."
+            echo "  ship had combined the version lists in ${SHIP_MANIFEST} itself, and what is staged now is different"
+            echo "  (the manifest, or which files are staged). Another session may have staged or unstaged something."
+            echo "  Look at it: git diff --cached --stat HEAD"
+            if [[ -z "$_mm_now_names" ]]; then
+              echo "  NOTHING is staged now, so the commit's change would be lost. Stage its files again (git show --stat $sha"
+              echo "  lists them), then run: git-ops ship $pn --resume"
+              echo "  Only to drop the commit on purpose: git cherry-pick --skip, then"
+              echo "  git-ops ship $pn --mark-landed $sha $_pick_pre, then git-ops ship $pn --resume"
+            else
+              echo "  Unstage a file that is not yours with: git reset HEAD -- followed by the path. If the rest is right, run this again and it will be accepted as your resolution: git-ops ship $pn --resume"
+            fi
+          } >&2
+          exit 1
+        fi
+      else
+        # An open clash is not continued: --continue would refuse it, unless another session
+        # staged something over it in between, which nobody has looked at.
+        [[ -z "$_mm_blob" ]] || _mm_open=1
+        _mm_blob=""
+      fi
+    fi
     set +e
     if (( _resume_continue == 1 )); then
       # --no-edit reuses the original commit message (no interactive editor).
@@ -5634,19 +5921,49 @@ The branch is authoritative for shipped migrations. Compare each file with
       # leaves the pick paused with the index equal to HEAD — the empty-pick arm
       # below reads that state and --skips. Genuinely-unresolved conflicts (unmerged
       # paths still present) also fail here and fall through to the diagnostic.
-      cherry_out=$( cd "$REPO_ROOT" && git cherry-pick --continue --no-edit 2>&1 )
-      cherry_rc=$?
+      if (( _mm_open == 1 )); then
+        cherry_out="the clash is still open"; cherry_rc=1
+      else
+        cherry_out=$( cd "$REPO_ROOT" && git cherry-pick --continue --no-edit 2>&1 )
+        cherry_rc=$?
+      fi
     else
-      cherry_out=$( cd "$REPO_ROOT" && git cherry-pick "$sha" 2>&1 )
+      # P1769: a record left by an earlier attempt (since aborted) says nothing about this one.
+      if [[ -n "$(ship_journal_manifest "$pn" "$sha" manifest_blob)" ]]; then
+        ship_record_manifest "$pn" "$sha" ""
+      fi
+      # No rerere autoupdate (P1769): git must not stage a saved old answer before the
+      # manifest resolver has seen the clash. rerere itself stays on.
+      cherry_out=$( cd "$REPO_ROOT" && git cherry-pick "$sha" --no-rerere-autoupdate 2>&1 )
       cherry_rc=$?
     fi
     set -e
+    if (( cherry_rc == 0 )) && [[ -n "$_mm_blob" ]]; then
+      ship_verify_manifest_landing "$pn" "$sha" "$_mm_blob" "$_mm_names" "$_pick_pre" || exit 1
+    fi
     if (( cherry_rc != 0 )); then
       # Cherry-pick failed. Distinguish "already applied / redundant" (benign
       # — main already holds this commit's change, or the staged resolution
       # leaves main as it is) from a real conflict or a rejected commit. P1694:
       # the test is git's own state, never a word in $cherry_out.
-      if ship_pick_is_empty "$sha"; then
+      # P1769: never for a pick the resolver staged with files in it. An empty index now means
+      # someone put the files back while the commit was tried.
+      if [[ -z "$_mm_blob" || -z "$_mm_names" ]] && ship_pick_is_empty "$sha"; then
+        # P1769: on a first attempt "empty" must also be what git's history says. A clash that
+        # another session cleared in the same instant leaves the same state behind. The pick is
+        # cleared, not left paused: --resume would take the empty index for a person's answer.
+        if (( _resume_continue == 0 || _mm_open == 1 )) && ! ship_pick_changes_nothing "$sha" "$_pick_pre"; then
+          # Recorded first: if the skip fails too, --resume finds a record that nothing staged
+          # can match, and never accepts the empty index. A fresh attempt clears it.
+          ship_record_manifest "$pn" "$sha" "unchecked"
+          ship_skip_empty_pick "$pn" "$sha"
+          {
+            echo "ship: STOP. $sha should change main, but nothing of it was staged any more."
+            echo "  Another session most likely put its files back. Nothing was committed or recorded."
+            echo "  To try this commit again: git-ops ship $pn --resume"
+          } >&2
+          exit 1
+        fi
         # Clear the paused pick and record it without a new commit. (On --resume
         # the working tree was already checked against the index, above.)
         ship_skip_empty_pick "$pn" "$sha"
@@ -5756,6 +6073,100 @@ The branch is authoritative for shipped migrations. Compare each file with
           echo "ship: docs/decisions.md not auto-resolved: ${_dm_out#decisions-merge: }" >&2
         fi
       fi
+      # P1769: the deploy manifest lists migrations newest last, so main and a branch that
+      # both added versions clash in every such commit. Resolve ONLY a clash made of
+      # 14-digit version lines, by keeping every version from both sides; the resolver
+      # leaves everything else untouched and it falls through to the diagnostic below.
+      # Only when nothing else clashes, and never on --resume of a paused pick (same
+      # reason as above: a person may have edited the file without staging it).
+      local _mm_staged=0
+      if (( _resume_continue == 0 )) && [[ "$_conflict_lines" == "UU ${SHIP_MANIFEST}" && -f "$REPO_ROOT/scripts/lib/manifest-merge.py" ]] \
+         && ship_pick_is_ours "$sha"; then
+        local _mr_out _mr_rc=0 _mr_why _mm_tree
+        # What this commit should stage, from git's history and not from the index.
+        _mm_tree="$(ship_pick_tree "$sha" "$_pick_pre")" || _mm_tree=""
+        _mm_names=""
+        if [[ -n "$_mm_tree" ]]; then
+          _mm_names="$( ( cd "$REPO_ROOT" && git diff --no-renames --name-only "$_pick_pre" "$_mm_tree" -- ) | LC_ALL=C sort -u )"
+        fi
+        # Recorded before the resolver can stage anything, so a ship that dies in between
+        # leaves a pick that --resume stops on, never one it takes for a person's work.
+        ship_record_manifest "$pn" "$sha" unchecked "$_mm_names"
+        if [[ -z "$_mm_tree" ]] || ! ship_index_is_tree "$_mm_tree"; then
+          _mr_out="what is staged is not what this commit changes"; _mr_rc=1; _mm_staged=3
+        else
+          _mr_out="$( cd "$REPO_ROOT" && python3 scripts/lib/manifest-merge.py "$SHIP_MANIFEST" 2>&1 )" || _mr_rc=$?
+        fi
+        _mm_blob="$(printf '%s\n' "$_mr_out" | sed -n 's/^blob \([0-9a-f]\{40,64\}\)$/\1/p')"
+        _mr_why="$(printf '%s\n' "$_mr_out" | sed -e '/^blob /d' -e 's/^manifest-merge: //')"
+        # Trust the index, not the exit code (as for the decisions log above).
+        if (( _mr_rc == 0 )) && [[ -z "$_mm_blob" || -n "$( cd "$REPO_ROOT" && git ls-files --unmerged 2>/dev/null )" \
+             || "$( cd "$REPO_ROOT" && git rev-parse -q --verify ":0:${SHIP_MANIFEST}" 2>/dev/null )" != "$_mm_blob" ]]; then
+          _mr_rc=1
+          _mr_why="the resolver exited 0 but what it resolved is not what is staged"
+        fi
+        if (( _mr_rc == 0 )) && ! ship_pick_is_ours "$sha"; then
+          _mr_rc=1
+          _mr_why="the paused operation is no longer this pick"
+        fi
+        if (( _mr_rc == 0 )); then
+          if [[ "$( cd "$REPO_ROOT" && git rev-parse -q --verify "HEAD:${SHIP_MANIFEST}" 2>/dev/null )" == "$_mm_blob" ]]; then
+            # The union is what main already has: the manifest is not part of this commit.
+            _mm_names="$(printf '%s\n' "$_mm_names" | grep -vxF "$SHIP_MANIFEST" || true)"
+          fi
+          # Again after the resolver: nothing is committed, or taken for an empty pick, unless
+          # it is what git's history says. (That also keeps out an embargoed spec another
+          # session staged, which --resume looks for.)
+          if ! ship_index_is_tree "$_mm_tree"; then
+            _mr_rc=1
+            _mr_why="other files were staged or unstaged meanwhile"
+          fi
+        fi
+        if (( _mr_rc != 0 )); then
+          if (( _mm_staged == 3 )); then
+            :   # keep the record, so that --resume stops if the files are still not this commit's
+          elif [[ -n "$( cd "$REPO_ROOT" && git ls-files --unmerged 2>/dev/null )" ]]; then
+            ship_record_manifest "$pn" "$sha" ""   # still open: the next resolution is a person's
+          else
+            _mm_staged=2                           # refused, yet the clash is closed: never checked
+          fi
+        fi
+        if (( _mr_rc == 0 )); then
+          _mm_staged=1
+          local _mm_empty=0
+          ship_record_manifest "$pn" "$sha" "$_mm_blob" "$_mm_names"
+          # Empty only if the checked list of names is: the index may have been put back since.
+          if [[ -z "$_mm_names" ]] && ship_pick_is_empty "$sha"; then
+            ship_skip_empty_pick "$pn" "$sha"
+            _mm_empty=1
+            cherry_rc=0
+          else
+            set +e
+            cherry_out=$( cd "$REPO_ROOT" && git cherry-pick --continue --no-edit 2>&1 )
+            cherry_rc=$?
+            set -e
+          fi
+          if (( cherry_rc == 0 )); then
+            echo "ship: $_mr_why" >&2
+            if (( _mm_empty == 0 )); then
+              ship_verify_manifest_landing "$pn" "$sha" "$_mm_blob" "$_mm_names" "$_pick_pre" || exit 1
+            fi
+            if (( _mm_empty == 1 )); then
+              ship_record_pick "$pn" "$sha" "$_pick_pre" 1
+            else
+              ship_record_pick "$pn" "$sha" "$_pick_pre" 0 "$SHIP_CHECKED_HEAD"
+            fi
+            if [[ -n "${SHIP_DEBUG_SLEEP_SECS:-}" ]]; then
+              sleep "${SHIP_DEBUG_SLEEP_SECS}"
+            fi
+            continue
+          fi
+          # Staged, but the commit failed (a hook, most likely). Never --skip here.
+          echo "ship: ${SHIP_MANIFEST} was resolved and staged, but the commit failed; see below" >&2
+        else
+          echo "ship: ${SHIP_MANIFEST} not auto-resolved: $_mr_why" >&2
+        fi
+      fi
       {
         echo "ship: cherry-pick $sha failed — conflict or unresolved state"
         echo "#CP_DIAGNOSTIC_BEGIN"
@@ -5770,19 +6181,26 @@ The branch is authoritative for shipped migrations. Compare each file with
         printf '%s\n' "$conflict_status"
         echo "#CP_DIAGNOSTIC_END"
         echo ""
-        # Manifest-only conflict: two branches independently appending their own
-        # migration version to the same JSON array. Wholesale checkout of either
-        # side drops the other's entry — merge by hand instead. See
-        # docs/decisions.md 2026-08-10 [process] "Manifest cherry-pick conflicts
-        # need entry-level merge, not wholesale checkout".
-        if printf '%s\n' "$conflict_status" | awk '{print $2}' | sort -u | grep -qx "supabase/deploy-manifest.json" \
-           && [[ "$(printf '%s\n' "$conflict_status" | awk '{print $2}' | sort -u | wc -l)" -eq 1 ]]; then
-          echo "Conflict is on supabase/deploy-manifest.json only — most likely two branches"
-          echo "each appended their own migration version to the same array. Keep BOTH new"
-          echo "entries (don't take one side's file wholesale) and use the later"
-          echo "migrations_deployed_at timestamp. Verify each entry against the actual live"
-          echo "environment (pg_policies / schema_migrations) before assuming it's correct —"
-          echo "the array is an assertion about what was deployed, not a log."
+        # Manifest clash the resolver left alone. Tests the clashed paths only, so it also
+        # shows when other files of the commit merged cleanly (P1769). It must not name a
+        # timestamp to keep: the resolver refuses exactly the clashes where that is unclear.
+        # See docs/decisions.md 2026-08-10 [process] "Manifest cherry-pick conflicts need
+        # entry-level merge, not wholesale checkout".
+        if (( _mm_staged == 2 )); then
+          echo "${SHIP_MANIFEST} is staged, but ship did NOT check it. Look at it before anything else:"
+          echo "  git diff --cached --stat HEAD"
+          echo ""
+        elif (( _mm_staged == 3 )); then
+          echo "The staged files are not the ones this commit changes, so another session may have staged or"
+          echo "unstaged something. This commit should change:"
+          printf '%s\n' "$_mm_names" | sed -e 's/[^ -~]/?/g' -e 's/[|<>]/?/g' -e 's/^/    /'
+          echo "Put that right before you resolve ${SHIP_MANIFEST}."
+          echo ""
+        elif (( _mm_staged == 0 )) && [[ "$_conflict_lines" == "UU ${SHIP_MANIFEST}" ]]; then
+          echo "The only clash is in ${SHIP_MANIFEST}. Keep every version from BOTH sides"
+          echo "(don't take one side's file wholesale), and main's prod section as it is. For a clashing"
+          echo "timestamp or function hash, check the live environment (pg_policies / schema_migrations)"
+          echo "before choosing: the file says what was deployed, it is not a log."
           echo ""
         fi
         echo "Stage the resolution with 'git add', then run 'git-ops ship $pn --resume'."
@@ -5790,10 +6208,11 @@ The branch is authoritative for shipped migrations. Compare each file with
         echo "CHERRY_PICK_HEAD, which forces the slower --mark-landed recovery path on"
         echo "resume (still safe, just an extra manual verify step you can skip)."
         echo "Never run 'git cherry-pick --abort' or '--quit' mid-sequence."
+        echo "If --resume takes minutes, that is the pre-commit tests for the files in this one commit."
       } >&2
       exit 1
     fi
-    ship_record_pick "$pn" "$sha" "$_pick_pre" 0
+    ship_record_pick "$pn" "$sha" "$_pick_pre" 0 "${SHIP_CHECKED_HEAD:-}"
     # Test-only knob: widen the SIGTERM window between picks. Unset in prod.
     if [[ -n "${SHIP_DEBUG_SLEEP_SECS:-}" ]]; then
       sleep "${SHIP_DEBUG_SLEEP_SECS}"
@@ -6165,6 +6584,10 @@ SUBCOMMANDS (P787 extensions — T03/T04/T05)
                                branches get 'git pull --ff-only' (typically a no-op).
 
 SUBCOMMANDS (P788 extension — T06)
+  ship-check <p-number>        Trial merge of the branch onto main: lists the files that
+                               would clash. Takes no lock, writes nothing. Exit 0
+                               clean, 1 clash, 2 could not run. A trial can miss
+                               clashes between single commits.
   ship <p-number> [--resume]   Journal-based idempotent cherry-pick of
                                feature/pN-* or fix/pN-* onto main. Records
                                (source_sha : landed_sha) per commit in
@@ -8404,6 +8827,7 @@ main() {
     commit-to-main)  cmd_commit_to_main "$@" ;;
     switch-safe)     cmd_switch_safe "$@" ;;
     sync)            cmd_sync "$@" ;;
+    ship-check)      cmd_ship_check "$@" ;;
     ship)            cmd_ship "$@" ;;
     archive-spec)    cmd_archive_spec "$@" ;;
     ship-to-prod)    cmd_ship_to_prod "$@" ;;

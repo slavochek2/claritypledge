@@ -544,11 +544,19 @@ fi
 # six new subcommands (gc, abandon, reconcile, commit-to-main, switch-safe, sync)
 # still hold invariants A-J: includes the concurrent commit-to-main serialization
 # regression test and shell-safety check on new subcommand outputs.
-GIT_OPS_STAGED=$(echo "$STAGED_FILES" | grep -E '^scripts/(git-ops|test-git-ops-extensions|test-git-ops-ship|test-p924-sigterm-orphan-reap|test-p972-resume-cherry-pick-head|test-p1279-commit-to-main-index-race|test-p1450-[a-z-]+|lib/ship-reap|test-decisions-merge)\.sh$|^scripts/lib/decisions-merge\.py$' || true)
+GIT_OPS_STAGED=$(echo "$STAGED_FILES" | grep -E '^scripts/(git-ops|test-git-ops-extensions|test-git-ops-ship|test-p924-sigterm-orphan-reap|test-p972-resume-cherry-pick-head|test-p1279-commit-to-main-index-race|test-p1450-[a-z-]+|lib/ship-reap|test-decisions-merge|test-manifest-merge|test-p1769-ship-manifest)\.sh$|^scripts/lib/(decisions|manifest)-merge\.py$' || true)
 if [ -n "$GIT_OPS_STAGED" ]; then
     # P1575 — ship's decisions-log resolver: every shape it must leave for a human, plus
     # the refusal of a merge that would lose an entry heading.
     if ! run_quiet "decisions-log resolver canary (P1575)" bash scripts/test-decisions-merge.sh; then
+        ERRORS=$((ERRORS + 1))
+    fi
+    # P1769 — ship's deploy-manifest resolver: every shape it must leave for a person, each
+    # check proven by a mutant, and what ship does around it (hook window, --resume, trial).
+    if ! run_quiet "deploy-manifest resolver canary (P1769)" env -u MANIFEST_MERGE_ONLY -u MANIFEST_MERGE_RESOLVER bash scripts/test-manifest-merge.sh; then
+        ERRORS=$((ERRORS + 1))
+    fi
+    if ! run_quiet "git-ops.sh ship manifest and clash-check canary (P1769)" bash scripts/test-p1769-ship-manifest.sh; then
         ERRORS=$((ERRORS + 1))
     fi
     if ! run_quiet "git-ops.sh extensions canary (P787)" bash scripts/test-git-ops-extensions.sh; then
