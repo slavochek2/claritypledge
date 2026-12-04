@@ -22,7 +22,7 @@ import { CallStage } from './CallStage';
 import { AfterLeaveActions } from './AfterLeaveActions';
 import { CallPeopleButton } from './CallPeopleButton';
 import { CallPeoplePanel } from './CallPeoplePanel';
-import { useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
+import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
 import { CallControls, type ListeningBarActions } from './CallControls';
 import { CallNotices } from './CallNotices';
 import { screenModel, type ScreenModel } from './call-screen-model';
@@ -237,7 +237,7 @@ function CallScreenMainColumn({
         />
       </main>
       {/* P1777: hidden, never unmounted, under the list, so an open round keeps its state (its search, its score). */}
-      {mobileDrawer && <div className={people.open ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} mobileDrawer /></div>}
+      {mobileDrawer && <div className={people.open ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} mobileDrawer covered={people.open} /></div>}
       {/* P1777 D2: on a phone the list is a full-height drawer over the call, which goes on behind it. */}
       {people.open && !isDesktop && (
         <div className="absolute inset-0 z-40 flex flex-col bg-neutral-900">
@@ -249,7 +249,7 @@ function CallScreenMainColumn({
         <CallControls
           model={model}
           ctx={ctx}
-          chatOpen={panel || mobileDrawer}
+          chatOpen={chatControlOpen(panel || mobileDrawer, people)}
           chatDot={(model.chat?.unreadCount ?? 0) > 0 || Boolean(game.openRoundThreadId)}
           onChat={onChat}
           onEnd={onEnd}
@@ -327,7 +327,7 @@ function ScreenSideOverlays({
         </CallPartBoundary>
       )}
       {peopleSide && <CallPeoplePanel people={people.list} onClose={people.close} />}
-      {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} /></div>}
+      {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} covered={peopleSide} /></div>}
       {isEventCall && (
         <EventRoomPrincipleOverlay
           open={game.principleOpen}
@@ -413,7 +413,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
           barVisible={barVisible} topHeader={top.header} model={model} tr={tr} minimise={minimise}
           isEventCall={isEventCall} inCall={inCall} ctx={ctx} userId={userId} game={game}
           panel={panel} mobileDrawer={mobileDrawer} panelProps={panelProps}
-          listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={onChat} onEnd={handleEnd} goToChat={goToChat} people={people} isDesktop={isDesktop}
+          listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={chatOrBack(people, chatOpen, onChat)} onEnd={handleEnd} goToChat={goToChat} people={people} isDesktop={isDesktop}
         />
         <ScreenSideOverlays inCall={inCall} model={model} callCount={callCount} callStatus={ctx.call.status} onTranscribeAction={tr.onAction} panel={panel} panelProps={panelProps} isEventCall={isEventCall} game={game} userId={userId} people={people} isDesktop={isDesktop} />
       </div>

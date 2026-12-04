@@ -16,6 +16,20 @@ export interface PeopleWiring {
   close: () => void;
 }
 
+/** P1777: while the list is open, Chat goes back to the chat (round included); it never closes the hidden chat behind it. */
+export function chatOrBack(people: PeopleWiring, chatOpen: boolean, onChat: () => void): () => void {
+  return () => {
+    if (!people.open) return onChat();
+    people.close();
+    if (!chatOpen) onChat();
+  };
+}
+
+/** P1777: the Chat control reads as open only when the chat is on screen, not while the list covers it. */
+export function chatControlOpen(chatShown: boolean, people: PeopleWiring): boolean {
+  return chatShown && !people.open;
+}
+
 /** P1777 D2: the people list's open state and rows (from the call's own tiles; profiles from the chat's own read). */
 export function usePeopleWiring(tiles: CallContextValue['call']['tiles'], inCall: boolean, authors: Record<string, ChatAuthor> | undefined, root: RefObject<HTMLDivElement | null>): PeopleWiring {
   const [open, setOpen] = useState(false);

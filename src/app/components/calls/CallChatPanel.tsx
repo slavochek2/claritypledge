@@ -72,7 +72,7 @@ function ReturnToRoundStrip({ status, onReturn }: { status: 'pending' | 'active'
 }
 
 function PanelBodyContent({
-  model, mirror, showingDraft, showingRoundThread, showPoints, onClosePoints, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose,
+  model, mirror, showingDraft, showingRoundThread, showPoints, onClosePoints, userId, listening, tiles, authorNames, activeThreadId, onCloseThread, onClose, covered,
 }: {
   model: ScreenModel;
   mirror: CallMirror | null;
@@ -87,6 +87,7 @@ function PanelBodyContent({
   activeThreadId: string | null;
   onCloseThread: () => void;
   onClose: () => void;
+  covered: boolean;
 }) {
   if (mirror) {
     return (
@@ -114,7 +115,8 @@ function PanelBodyContent({
   if (showPoints) {
     return <PointsPanel conversationId={model.conversationId} onClose={onClosePoints} embedded />;
   }
-  return <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible embedded />;
+  // P1777: under the people list the chat is hidden, not gone; it must not mark messages read meanwhile.
+  return <ConversationPane conversationId={model.conversationId} highlightId={null} paneVisible={!covered} embedded />;
 }
 
 function useFocusAfterMirror(aside: React.RefObject<HTMLElement | null>, mirror: CallMirror | null) {
@@ -152,7 +154,7 @@ function resolvePanelViewFlags(
 
 export function CallChatPanel({
   model, callCount, mirror, isEventCall, userId, listening, tiles, authorNames,
-  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false,
+  activeThreadId, onOpenRoundThread, onCloseThread, onClose, mobileDrawer = false, covered = false,
 }: {
   model: ScreenModel;
   callCount: number;
@@ -167,6 +169,8 @@ export function CallChatPanel({
   onCloseThread: () => void;
   onClose: () => void;
   mobileDrawer?: boolean;
+  /** P1777: the people list is over it; the panel stays mounted (a round keeps its state) but is not on screen. */
+  covered?: boolean;
 }) {
   const aside = useRef<HTMLElement>(null);
   const [showPoints, setShowPoints] = useState(false);
@@ -207,6 +211,7 @@ export function CallChatPanel({
           <CallPartBoundary key={boundaryKey} part="chat-panel" fallback={<CallPanelFailed text={CALL_SCREEN_COPY.chatNotLoaded} />}>
             <Suspense fallback={<CallPanelWait label={CALL_SCREEN_COPY.chatLoading} slowText={CALL_SCREEN_COPY.chatSlow} />}>
               <PanelBodyContent
+                covered={covered}
                 model={model}
                 mirror={mirror}
                 showingDraft={showingDraft}

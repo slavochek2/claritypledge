@@ -59,20 +59,23 @@ const liveTracks = (p: Page) => p.evaluate(() => (window as unknown as { __p1777
 
 function heardLevel(p: Page, ms: number): Promise<number> {
   return p.evaluate(async (wait) => {
-    const els = [...document.querySelectorAll('audio')].filter((a) => a.srcObject instanceof MediaStream);
-    if (!els.length) return 0;
     const ctx = new AudioContext();
     await ctx.resume();
-    const analysers = els.map((el) => {
-      const an = ctx.createAnalyser();
-      ctx.createMediaStreamSource(el.srcObject as MediaStream).connect(an);
-      return an;
-    });
+    // Remote audio elements may appear after the call screen does: re-query every tick, attach each stream once.
+    const analysers = new Map<MediaStream, AnalyserNode>();
     let peak = 0;
     const end = performance.now() + wait;
     const data = new Uint8Array(2048);
     while (performance.now() < end) {
-      for (const an of analysers) {
+      for (const el of document.querySelectorAll('audio')) {
+        const stream = el.srcObject;
+        if (stream instanceof MediaStream && !analysers.has(stream)) {
+          const an = ctx.createAnalyser();
+          ctx.createMediaStreamSource(stream).connect(an);
+          analysers.set(stream, an);
+        }
+      }
+      for (const an of analysers.values()) {
         an.getByteTimeDomainData(data);
         for (const b of data) peak = Math.max(peak, Math.abs(b - 128));
       }
@@ -154,6 +157,8 @@ test('lobby: A chooses the other microphone before joining; after Join, B hears 
   await expect(pageA.getByTestId('device-menu-failed')).toHaveCount(0);
   await pageA.keyboard.press('Escape');
 
+  // Forget every lobby-time request: only what Join itself asks for counts below.
+  await pageA.evaluate(() => { (window as unknown as { __gum: string[] }).__gum = []; });
   await pageA.getByTestId('meeting-join').click();
   await expect(pageA.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group', { timeout: 45_000 });
 
@@ -170,8 +175,11 @@ test('lobby: A chooses the other microphone before joining; after Join, B hears 
   // the test can prove is what the app asked the browser for after Join: the chosen id, as the wish, and never another id.
   expect(live.filter((t) => t.device !== target && t.device !== 'default'), 'no live microphone track on another device').toEqual([]);
   const asked = await pageA.evaluate(() => (window as unknown as { __gum: string[] }).__gum.map((c) => JSON.parse(c) as { audio?: { deviceId?: { ideal?: string; exact?: string } } }));
-  const ids = asked.flatMap((c) => [c.audio?.deviceId?.ideal, c.audio?.deviceId?.exact]).filter(Boolean);
-  expect(ids.length, 'the app requested a specific microphone after the lobby choice').toBeGreaterThan(0);
-  expect(ids.filter((id) => id !== target), 'no request for any other microphone').toEqual([]);
+  // The app's invariant (call-devices.ts): Join asks for the remembered mic as a wish ({ ideal }), so a missing one falls back.
+  const ideals = asked.map((c) => c.audio?.deviceId?.ideal).filter(Boolean);
+  const named = asked.flatMap((c) => [c.audio?.deviceId?.ideal, c.audio?.deviceId?.exact]).filter(Boolean);
+  expect(ideals.filter((id) => id === target).length, 'Join requested the chosen microphone as { ideal }').toBeGreaterThan(0);
+  expect(named.filter((id) => id !== target), 'no request for any other microphone').toEqual([]);
   expect(await heardLevel(pageB, 3_000), 'B hears A on the chosen microphone').toBeGreaterThan(2);
+  expect(consoleErrors.filter((e) => !/fetch failed|favicon/i.test(e)), 'no console errors on either page').toEqual([]);
 });

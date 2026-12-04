@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   desktop: { value: true },
   game: { value: null as unknown },
   listTopics: vi.fn(),
+  paneVisible: vi.fn(),
   capture: { value: { open: vi.fn(), stopping: false, phase: 'idle', roomId: 'r1', conversationId: 'c1', eventId: null as string | null, barVisible: false, endMyCapture: vi.fn() } },
 }));
 
@@ -34,7 +35,9 @@ vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => h.
 vi.mock('@/app/pages/chat/use-clarify-availability', () => ({ useClarifyDraftAvailability: () => true }));
 vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: () => ({ press: vi.fn(), pending: false }) }));
 vi.mock('@/app/components/session/capture-level-meter', () => ({ CaptureLevelMeter: () => <span data-testid="meter" /> }));
-vi.mock('@/app/pages/chat/ConversationPane', () => ({ ConversationPane: () => <div data-testid="conversation-stand-in" /> }));
+vi.mock('@/app/pages/chat/ConversationPane', () => ({
+  ConversationPane: (props: { paneVisible: boolean }) => { h.paneVisible(props.paneVisible); return <div data-testid="conversation-stand-in" />; },
+}));
 vi.mock('@/app/pages/chat/ThreadPanel', () => ({ ThreadPanel: () => <div data-testid="thread-stand-in" /> }));
 vi.mock('@/app/pages/chat/ChatTranscribe', () => ({ ChatTranscribeAction: () => null }));
 vi.mock('@/lib/calls/call-notify', () => ({ notifyPermission: () => 'granted', askNotifications: vi.fn() }));
@@ -68,6 +71,7 @@ vi.mock('@/app/data/call-listening-game', async (importOriginal) => ({
 
 import { CallScreen } from '@/app/components/calls/CallScreen';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
 const AUTHORS: Record<string, ChatAuthor> = {
@@ -93,8 +97,8 @@ function makeDraftGame(): ListeningGameState {
   } as unknown as ListeningGameState;
 }
 
-function openScreen() {
-  h.game.value = makeDraftGame();
+function openScreen(game: ListeningGameState = makeDraftGame()) {
+  h.game.value = game;
   h.ctx.value = fakeCtx({ conversationId: 'conv-ev', screenOpen: true, call: fakeCall({ status: 'in-call', tiles: tiles as never }) });
   const chat = { chats: [eventChat], goToChat: vi.fn(), userId: 'u1', authors: AUTHORS } as unknown as ChatContextValue;
   return render(
@@ -130,6 +134,8 @@ describe('P1777: people list over an open round', () => {
     // Open the people list: it shows.
     fireEvent.click(screen.getByTestId('call-people'));
     expect(await screen.findByTestId('call-people-panel')).toBeInTheDocument();
+    // jsdom has no Tailwind: the round is hidden when its panel sits inside a .hidden wrapper.
+    expect(screen.getByTestId('listening-draft-panel').closest('.hidden')).not.toBeNull();
 
     // Close it again.
     fireEvent.click(screen.getByTestId('call-people-close'));
@@ -138,5 +144,42 @@ describe('P1777: people list over an open round', () => {
     // The round is as it was: draft still there, topic search still open.
     expect(screen.getByTestId('listening-draft-panel')).toBeInTheDocument();
     expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-draft-panel').closest('.hidden')).toBeNull();
+  });
+
+  it.each([['desktop', true], ['phone', false]] as const)('%s: Chat while the list is open returns to the round, keeps its search, and is not shown as "close chat"', async (_name, desktop) => {
+    h.desktop.value = desktop;
+    openScreen();
+    if (!screen.queryByTestId('listening-draft-panel')) fireEvent.click(await screen.findByTestId('call-chat'));
+    fireEvent.click(await screen.findByTestId('listening-topic-open'));
+    expect(await screen.findByTestId('listening-topic-search')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('call-people'));
+    expect(await screen.findByTestId('call-people-panel')).toBeInTheDocument();
+    // The list covers the chat, so the Chat control must offer to open it, not to close it.
+    expect(screen.getByTestId('call-chat')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.chat);
+    expect(screen.getByTestId('call-chat')).not.toHaveAttribute('aria-label', CALL_SCREEN_COPY.closeChat);
+
+    fireEvent.click(screen.getByTestId('call-chat'));
+    expect(screen.queryByTestId('call-people-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('listening-draft-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('listening-draft-panel').closest('.hidden')).toBeNull();
+    expect(screen.getByTestId('listening-topic-search')).toBeInTheDocument();
+    expect(screen.getByTestId('call-chat')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.closeChat);
+  });
+
+  it.each([['desktop', true], ['phone', false]] as const)('%s: the plain chat under the list is not marked read (paneVisible false while covered, true again after)', async (_name, desktop) => {
+    h.desktop.value = desktop;
+    openScreen({ ...makeDraftGame(), drafting: false, draftPartnerId: null } as ListeningGameState);
+    if (!screen.queryByTestId('conversation-stand-in')) fireEvent.click(await screen.findByTestId('call-chat'));
+    expect(await screen.findByTestId('conversation-stand-in')).toBeInTheDocument();
+    expect(h.paneVisible).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(screen.getByTestId('call-people'));
+    expect(await screen.findByTestId('call-people-panel')).toBeInTheDocument();
+    expect(h.paneVisible).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByTestId('call-people-close'));
+    expect(h.paneVisible).toHaveBeenLastCalledWith(true);
   });
 });
