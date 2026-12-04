@@ -112,6 +112,9 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const [away, setAway] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
   const jumpedTo = useRef<string | null>(null);
+  /** P1786: bumped by every jump and on unmount, so a jump still waiting for its row stops once it is superseded. */
+  const jumpSeq = useRef(0);
+  useEffect(() => () => { jumpSeq.current++; }, []);
   /** P1631: a just-published card this list opened on before it held it (published-cards.ts). */
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
   /** The message under the reader's eye and where it sits, noted when an earlier page is requested. */
@@ -160,10 +163,13 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   /** Scrolls to a message and flashes it; one that is not loaded yet is paged in first, or reported. */
   const jumpTo = useCallback(
     async (id: string) => {
+      const seq = ++jumpSeq.current;
+      const stale = () => seq !== jumpSeq.current;
       const find = () => scroller.current?.querySelector<HTMLElement>(`[data-msg="${id}"]`) ?? null;
       let node = find();
       if (!node) {
         const found = await ensureLoaded(id).catch(() => false);
+        if (stale()) return;
         if (!found) {
           toast("That message isn't loaded, and could not be found further back.");
           return;
@@ -172,6 +178,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
         // on each frame for a short while instead of once.
         for (let i = 0; i < JUMP_WAIT_FRAMES && !node; i++) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (stale()) return;
           node = find();
         }
       }

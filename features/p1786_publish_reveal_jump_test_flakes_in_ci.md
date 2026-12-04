@@ -19,6 +19,8 @@ reproduce_artifact:
   surfaces_in_scope: [message-list-jumpTo, p1631-control-test]
   surfaces_deferred: []
   reproduced_at: 2026-12-04
+date_resolved: '2026-12-04'
+resolution: "jumpTo waits up to 30 frames for a paged-in row, and stops if a newer jump starts or the list unmounts"
 ---
 
 # P1786: The publish-reveal search-jump test fails at random and blocks pushes
@@ -61,10 +63,10 @@ The test passes on every run, and still fails if a search jump stops paging back
 
 ## Fix Approach
 
-Reproduce with the forced delay first. If it is the test's ordering, make the mocked `ensureLoaded` put the row on screen before it resolves, as the real hook does. Do not weaken the assertion.
+Decided 2026-12-04: fix `jumpTo`, not the test's mock. The app can reach the same order, so changing only the mock would hide a real failure. `jumpTo` now looks for the paged-in row on each frame, up to `JUMP_WAIT_FRAMES` (30, about half a second). A jump stops once a newer jump starts or the list unmounts (`jumpSeq`), so an older jump cannot take the scroll back. If the row never renders, the jump still ends silently, as it did before. That behaviour is pre-existing and out of scope. The P1631 test's assertion is unchanged.
 
 ## Acceptance Criteria
 
-- [ ] The failure is reproduced deterministically before the fix
-- [ ] The test passes 20 of 20 runs, including with the forced delay's condition
-- [ ] The test still fails when the jump is broken on purpose
+- [x] The failure is reproduced deterministically before the fix (forced 50 ms delay: 5 of 5 failed; canary `src/tests/p1786-reproduce.test.tsx` red before the fix)
+- [x] The test passes 20 of 20 runs, including with the forced delay's condition (P1631 suite plus canary, 20 of 20 green after the fix)
+- [x] The test still fails when the jump is broken on purpose (with `scrollIntoView` removed, the CONTROL test, the P1631 publish test and the canary fail; with the `jumpSeq` check disabled, the supersede test fails)
