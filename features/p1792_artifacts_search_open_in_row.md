@@ -82,3 +82,15 @@ Search results, data loading, the narrow-width icon and row, the New buttons and
 - [x] Below 640px nothing changes from P1784. Evidence: all 190 earlier Artifacts tests pass unchanged (they run narrow); e2e 375 and 320 pass.
 - [x] The row fits at desktop, 375px and 320px. Evidence: `npx playwright test e2e/p1782-artifacts-row.spec.ts`: 3 passed.
 - [x] Regression control: with the wide query made unmatchable, the 3 new tests fail (3 failed), and pass when restored.
+
+## Review
+
+Six rounds, Gemini and Codex each round (GLM skipped: unknown disclosure state; Opus not triggered by the planner). Reports received: 12 of 12.
+
+- Round 1: focus lost after ✕ (MEDIUM), emptied field kept search open (MEDIUM), padding reserved for an absent ✕ (LOW). All fixed, with tests.
+- Round 2: focus lost on an idle resize across 640px (MEDIUM); the row was not tested at 640px (LOW). Both fixed; the e2e now covers 640px.
+- Round 3: a resize could pull focus into search when nothing had focus (MEDIUM). Fixed: focus moves only if a search control held it, read during render before the swap.
+- Round 4: a focused ✕ lost focus on resize (MEDIUM). Fixed.
+- Rounds 5 and 6: both reviewers, no HIGH or MEDIUM.
+- Accepted LOW: the no-results "Clear search" button leaves search mode open (the field is empty; nothing visible is wrong on desktop).
+- Controls: the new tests failed against each earlier header version and passed after each fix.
