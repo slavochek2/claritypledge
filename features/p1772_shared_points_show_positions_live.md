@@ -80,16 +80,18 @@ Blast radius: medium. The chat point card is used in every chat, not only calls.
 
 ## Cost Budget
 
-Inputs, read privately at review and never stored here: `O` = chat opens per month, `P` = point cards on screen per open (screen-sized, about 5), `E` = position sets and changes per month on shown points, `V` = people showing that point at the time, the one who changed it included, `X` = removals per month in the whole product, `L` = chat clients connected at the time.
+Inputs, read privately at review and never stored here: `O` = chat opens per month, `P` = point cards on screen per open (screen-sized, about 5), `N` = positions on a shown point (largest in prod at review: 40), `E` = position sets and changes per month on shown points, `V` = people showing that point at the time, the one who changed it included, `X` = removals per month in the whole product, `L` = chat clients connected at the time.
+
+One kind of read (review round 3): every position on a batch of points with its person, one query. A read that reaches the API's 1000-row cap fails rather than show a cut spread.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | 1 positions read per open (on top of today's reads per card), 1 per return to the tab or reconnect, and 3 per change seen (counts, own, shown person) | `(O x (1 + returns) + E x V x 3) / 730` | 10 opens x 1 + 5 changes x 3 viewers x 3 = 55 |
-| Realtime messages | 1 per change on a shown point, 1 per removal anywhere | `(E x V + X x L) / 730` | 5 x 3 + 2 x 3 = 21 |
-| Egress | open: `P` x 200 bytes = 1 KB; change: 3 x 1 KB; message: 0.5 KB | `(O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB) / 730` | 10 x 1 + 15 x 3.5 + 6 x 0.5 = 66 KB |
+| Requests | 1 read per open (one batch for every card on screen), 1 per return to the tab, reconnect or channel recovery, and 1 per change seen | `(O x (1 + returns) + E x V) / 730` | Live reads: 10 opens + 5 changes x 3 viewers = 25. The E2E run itself: 3 users created and 3 deleted, 1 organisation and 2 memberships, 2 points, 6 fixed position writes plus up to 25 control writes (one a second), each write preceded by 2 Auth calls (user lookup, sign-in) so up to 62 Auth requests, cleanup about 10: about 125 |
+| Realtime messages | 1 per change on a shown point, 1 per removal anywhere. A channel that keeps failing rejoins on the Supabase client's own schedule (about one try every 10 s) and makes no read until it joins | `(E x V + X x L) / 730` | 5 x 3 + 2 x 3 = 21, plus up to 25 control events |
+| Egress | `P x N` rows of about 400 bytes per read (40 x 5 x 0.4 KB = 80 KB at the largest point today; typical points hold a few rows); message: 0.5 KB | `(O + E x V) x P x N x 0.4 KB / 730 + X x L x 0.5 KB / 730` | 25 reads x about 2 KB + 46 x 0.5 KB = about 75 KB |
 | Log lines | 0 on success; 1 per failed read, no automatic retry | failures x 1 | 0 |
 
-1. **Fits the plan limit today?** Monthly messages `E x V + X x L` against 2 million; monthly egress `O x 1 KB + E x V x 3.5 KB + X x L x 0.5 KB` against 5 GB (Free plan row). The builder fills in values privately and records only "fits" or "does not fit" here before shipping. **Verdict: fits** (2026-12-04, upper-bound inputs read from prod).
+1. **Fits the plan limit today?** Monthly messages `E x V + X x L` against 2 million; monthly egress `(O + E x V) x P x N x 0.4 KB + X x L x 0.5 KB` against 5 GB (Free plan row). The builder fills in values privately and records only "fits" or "does not fit" here before shipping. **Verdict: fits** (2026-12-04, upper-bound inputs read from prod, `N` at its largest for every card; re-checked after the round 3 redesign).
 2. **Fits at 10x?** `O`, `E` and `X` times 10, and `L` times 10. Recorded the same way. The `X x L` part grows 100 times, so check it first. **Verdict: fits.**
 3. **If not:** Supabase Pro, from $25 a month (registry row).
 

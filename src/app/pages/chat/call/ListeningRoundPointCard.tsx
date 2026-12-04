@@ -112,9 +112,15 @@ function PointCardPlaceholder({ text, quoted, owner, loading }: { text: string |
  * a moment ago (P1767) shows meanwhile.
  */
 function useRoundOwner(pointId: string, viewerId: string, ownerId: string | null, key: string) {
-  const authors = useContext(ChatContext)?.authors;
+  const chat = useContext(ChatContext);
+  const authors = chat?.authors;
   const live = useLivePoint(pointId, viewerId, ownerId);
   const identity = ownerId ? authors?.[ownerId] : undefined;
+  // A listener not yet in the chat's author cache: load them, so "No position" can still name them.
+  const ensure = chat?.ensureAuthors;
+  useEffect(() => {
+    if (ownerId && !identity && document.visibilityState !== 'hidden') ensure?.([ownerId]);
+  }, [ownerId, identity, ensure]);
   const owner = liveOwnerRow(live, identity);
   const failed = live.owner?.status === 'failed';
   const named = owner ?? (failed ? undefined : asOwner(identity));

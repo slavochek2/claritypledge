@@ -8,11 +8,17 @@ type Row = { userId: string } & Record<string, unknown>;
 
 export function liveAdapter(perPoint: () => (pointId: string) => Promise<Row[]>) {
   return {
-    readPositionsOfUsers: async (pointIds: readonly string[], userIds: readonly string[]) => {
-      const lists = await Promise.all(pointIds.map(async (p) => ((await perPoint()(p)) ?? []).map((r) => ({ pointId: p, id: `${p}:${r.userId}`, ...r }))));
-      return lists.flat().filter((r) => userIds.includes(r.userId));
+    // The store's one read: every position on the points, as the old per-point mock returns them.
+    readLivePoints: async (pointIds: readonly string[], viewerId: string) => {
+      const out = new Map<string, { counts: Record<string, number>; mine: Row | null; rows: Row[] }>();
+      for (const p of pointIds) {
+        const rows = ((await perPoint()(p)) ?? []).map((r) => ({ pointId: p, id: `${p}:${r.userId}`, ...r }));
+        const counts: Record<string, number> = {};
+        for (const r of rows) if (typeof r.position === 'string') counts[r.position] = (counts[r.position] ?? 0) + 1;
+        out.set(p, { counts, mine: rows.find((r) => r.userId === viewerId && r.position) ?? null, rows });
+      }
+      return out;
     },
-    readPointSpreads: async () => new Map(),
     // The store reads a point once the channel covering it has joined: join at once.
     subscribeToPositions: (_ids: readonly string[], on: { state: (s: 'joined') => void }) => {
       const t = setTimeout(() => on.state('joined'), 0);

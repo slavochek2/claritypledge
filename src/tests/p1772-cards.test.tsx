@@ -8,8 +8,11 @@ import type { ReactNode } from 'react';
 
 const live = vi.hoisted(() => ({ rows: vi.fn() }));
 vi.mock('@/app/data/live-point-positions-service', () => ({
-  readPositionsOfUsers: live.rows,
-  readPointSpreads: async () => new Map(),
+  // The store's one read, built from the rows the test serves.
+  readLivePoints: async (ids: string[], viewer: string) => {
+    const rows = (await live.rows(ids, viewer)) as Array<{ pointId: string; userId: string; position: string | null }>;
+    return new Map(ids.map((p) => [p, { counts: {}, mine: null, rows: rows.filter((r) => r.pointId === p) }]));
+  },
   subscribeToPositions: (_ids: readonly string[], on: { state: (s: 'joined') => void }) => {
     const t = setTimeout(() => on.state('joined'), 0);
     return () => clearTimeout(t);
@@ -109,8 +112,8 @@ describe('a public point in the chat (items 2-3)', () => {
     live.rows.mockResolvedValue([{ id: 'r1', pointId: 'p1', userId: 'u-sender', userName: 'Sam Example', position: 'agree', userHasPledged: false }]);
     render(wrap(<AttachmentCard kind="point" id="p1" viewerId="me" sharedBy="u-sender" />));
     await waitFor(() => expect(screen.getByTestId('feed-point-card').textContent).toBe('Shared point · Sam Example: agree'));
-    // The viewer's own row is read too, so a removal of it from another device is matched (review finding, P1772).
-    expect(live.rows).toHaveBeenCalledWith(['p1'], ['me', 'u-sender']);
+    // One read of every position on the point, for this viewer (counts, own vote and the sender's row from one snapshot).
+    expect(live.rows).toHaveBeenCalledWith(['p1'], 'me');
   });
   it('names a sender with no position from the message, with "No position"', async () => {
     live.rows.mockResolvedValue([]);
@@ -128,13 +131,14 @@ describe('a public point in the chat (items 2-3)', () => {
     live.rows.mockResolvedValue([]);
     render(wrap(<AttachmentCard kind="point" id="p1" viewerId="me" sharedBy="u-sender" />));
     await screen.findByTestId('feed-point-card');
-    await act(async () => { await new Promise((r) => setTimeout(r, 80)); });
+    // Past the 300 ms channel delay and its join, so a subscription made by mistake would have read by now.
+    await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
     expect(live.rows).not.toHaveBeenCalled();
   });
   it('a quoted (compact) card has no row and reads nothing', async () => {
     render(wrap(<AttachmentCard kind="point" id="p1" viewerId="me" compact />));
     await screen.findByTestId('feed-point-card');
-    await act(async () => { await new Promise((r) => setTimeout(r, 80)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
     expect(card.owner).toBeUndefined();
     expect(live.rows).not.toHaveBeenCalled();
   });

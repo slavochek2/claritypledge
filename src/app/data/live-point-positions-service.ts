@@ -16,47 +16,40 @@ const USER_JOIN = `*, user:profiles!point_positions_user_id_fkey ( id, name, slu
 /** The API's row cap (supabase/config.toml max_rows). A read that hits it may be cut short, so it is treated as failed. */
 export const MAX_ROWS = 1000;
 
-/**
- * The positions the given people hold on the given points, in ONE request. Filtered by both ids: the point ids alone would fetch every
- * position on a popular point.
- */
-export async function readPositionsOfUsers(pointIds: readonly string[], userIds: readonly string[]): Promise<PointPositionWithUser[]> {
-  if (pointIds.length === 0 || userIds.length === 0) return [];
-  const { data, error } = await supabase.from('point_positions').select(USER_JOIN).in('point_id', [...pointIds]).in('user_id', [...userIds]);
-  if (error) throwDbError('readPositionsOfUsers', error, `readPositionsOfUsers failed: ${error.message}`);
-  return ((data ?? []) as unknown as DbPositionWithUser[]).map(mapPositionWithUserFromDb);
-}
-
 export type PositionCounts = Record<PositionType, number>;
-export type PointSpread = { counts: PositionCounts; mine: PointPosition | null };
+/** One point as read: its spread, the viewer's own position, and every position with its person (the sharer's row is among them). */
+export type LivePointRead = { counts: PositionCounts; mine: PointPosition | null; rows: PointPositionWithUser[] };
 
 const zero = (): PositionCounts => ({ strongly_disagree: 0, disagree: 0, somewhat_disagree: 0, unsure: 0, somewhat_agree: 0, agree: 0, strongly_agree: 0 });
 
-type SpreadRow = { id: string; point_id: string; user_id: string; position: PositionType | null; reasoning: string | null; created_at: string; updated_at: string };
-
 /**
- * The spread of every point given AND the viewer's own position on each, from ONE query, so both come from the same database snapshot:
- * a card adds the viewer's optimistic vote to these counts, and counts and own vote read apart could count it twice.
+ * Every position on the given points, with its person, in ONE query: the counts, the viewer's own position, the shown people's rows and
+ * every row id (so anyone's removal is recognised) all come from one database snapshot. A card adds the viewer's optimistic vote to these
+ * counts, so counts and own vote read apart could count it twice. A read that reaches the API's row cap is treated as failed.
  */
-export async function readPointSpreads(pointIds: readonly string[], viewerId: string): Promise<Map<string, PointSpread>> {
-  const out = new Map<string, PointSpread>();
+export async function readLivePoints(pointIds: readonly string[], viewerId: string): Promise<Map<string, LivePointRead>> {
+  const out = new Map<string, LivePointRead>();
   if (pointIds.length === 0) return out;
-  const { data, error } = await supabase
-    .from('point_positions')
-    .select('id, point_id, user_id, position, reasoning, created_at, updated_at')
-    .in('point_id', [...pointIds])
-    .limit(MAX_ROWS);
-  if (error) throwDbError('readPointSpreads', error, `readPointSpreads failed: ${error.message}`);
-  const rows = (data ?? []) as SpreadRow[];
-  if (rows.length >= MAX_ROWS) throw new Error('readPointSpreads: row cap reached, the spread may be cut short');
-  for (const id of pointIds) out.set(id, { counts: zero(), mine: null });
+  const { data, error } = await supabase.from('point_positions').select(USER_JOIN).in('point_id', [...pointIds]).limit(MAX_ROWS);
+  if (error) throwDbError('readLivePoints', error, `readLivePoints failed: ${error.message}`);
+  const rows = ((data ?? []) as unknown as DbPositionWithUser[]).map(mapPositionWithUserFromDb);
+  if (rows.length >= MAX_ROWS) {
+    // A batch at the cap: read each point alone, so one popular point never fails the cards beside it (a single point at the cap fails).
+    if (pointIds.length === 1) throw new Error('readLivePoints: row cap reached, the spread may be cut short');
+    const parts = await Promise.allSettled(pointIds.map((p) => readLivePoints([p], viewerId)));
+    const failed = parts.some((r) => r.status === 'rejected');
+    for (const r of parts) if (r.status === 'fulfilled') for (const [p, v] of r.value) out.set(p, v);
+    if (failed && out.size === 0) throw new Error('readLivePoints: row cap reached on every point');
+    return out;
+  }
+  for (const id of pointIds) out.set(id, { counts: zero(), mine: null, rows: [] });
   for (const r of rows) {
-    const spread = out.get(r.point_id);
-    if (!spread || !r.position) continue;
-    if (r.position in spread.counts) spread.counts[r.position] += 1;
-    if (r.user_id === viewerId) {
-      spread.mine = { id: r.id, pointId: r.point_id, userId: r.user_id, position: r.position, reasoning: r.reasoning ?? undefined, createdAt: r.created_at, updatedAt: r.updated_at } as PointPosition;
-    }
+    const point = out.get(r.pointId);
+    if (!point) continue;
+    point.rows.push(r);
+    if (!r.position) continue;
+    if (r.position in point.counts) point.counts[r.position] += 1;
+    if (r.userId === viewerId) point.mine = r;
   }
   return out;
 }

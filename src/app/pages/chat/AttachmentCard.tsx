@@ -91,8 +91,9 @@ function useSharedPointLive(read: PointWithUserPosition, viewerId: string, shown
   const ensure = chat?.ensureAuthors;
   const unknown = !!shownId && !authors?.[shownId];
   useEffect(() => {
-    if (unknown && shownId) ensure?.([shownId]);
-  }, [unknown, shownId, ensure]);
+    // Never from a hidden tab (metered-services rule 3); the card asks again when it is next on screen.
+    if (unknown && shownId && enabled && onScreen && document.visibilityState !== 'hidden') ensure?.([shownId]);
+  }, [unknown, shownId, ensure, enabled, onScreen]);
   const live = useLivePoint(enabled ? read.id : null, viewerId, shownId, onScreen);
   return { point: withFresh(read, live.fresh), owner: shownId ? liveOwnerRow(live, authors?.[shownId]) : undefined, onScreen };
 }
