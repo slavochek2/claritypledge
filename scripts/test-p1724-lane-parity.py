@@ -697,6 +697,8 @@ check(_co("select net.http_post('http://api-gw:8000/functions/v1/x'); select net
 
 check(_co("select net.http_post('HTTPS://prod.example.com/hook')"),
       'P1790 review 2: an upper-case scheme is still an outside address')
+check(_co("select net.http_post('http://api-gw:8000/functions/v1/x?next=https://prod.example.com/hook')"),
+      'P1790 review 4: an outside URL nested in a gateway URL query string is still an outside address')
 import inspect  # noqa: E402
 _oc = inspect.getsource(L.outbound_check)
 check('coalesce(jobname' in _oc and 'cron_names_outside(cmd)' in _oc and 'u in cmd for u in GW_URL_LEGACY' not in _oc,

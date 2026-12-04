@@ -1290,11 +1290,12 @@ def quarantine(lane):
 
 def cron_names_outside(cmd):
     """True when ANY address in a cron command is not the lane gateway (P1790 review).
-    Every URL must start with a gateway origin followed by '/' or end there; one gateway
-    URL elsewhere in the command does not excuse a second, outside one."""
-    for url in re.findall(r'https?://[^\s\'"),;]+', cmd, flags=re.IGNORECASE):
-        url = url.lower()
-        if not any(url == u or url.startswith(u + '/') for u in GW_URL_LEGACY):
+    Reads the host[:port] after every http(s):// in the command, nested ones (in a query
+    string or path) included, case-insensitively; each must be a gateway origin. A
+    userinfo trick (api-gw:8000@evil) has a different authority and is reported."""
+    allowed = {u.split('://', 1)[1].lower() for u in GW_URL_LEGACY}
+    for m in re.finditer(r'https?://([^/\s\'"),;?#]*)', cmd, flags=re.IGNORECASE):
+        if m.group(1).lower() not in allowed:
             return True
     return False
 
