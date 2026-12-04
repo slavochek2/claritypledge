@@ -5277,3 +5277,14 @@ Before the push goes live, open the nine filled pages on a preview deployment: e
 Codex, 2026-12-04, P1765. "Watch demo video" and the manifesto's contents button do nothing with JavaScript off. The filled signed-in test checks only the stored session (a one-off probe on three pages showed the app signed in). `/cm` would accept the generic default description if its own were removed. Done when fixed or judged not worth it.
 
 ---
+
+---
+
+## P1791 post-push: confirm the stalled-producer mail stops; decide on a reliable trigger for production checks
+
+**ID:** INBOX-P1791
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** week
+
+After P1791 is pushed, read the next two `alert-escalator.yml` runs: no "stalled producer" mail while every producer ran within 36h (`gh run list --workflow <file> -L1`). Separately, backup-staleness.yml asserts the newest backup is under 25h old while GitHub has started db-backup up to ~12h late; check its issues for false staleness. Founder decision still open (P1791 spec): whether production checks need a trigger outside GitHub cron. Droppable once two clean escalator runs are seen and the founder has decided.
