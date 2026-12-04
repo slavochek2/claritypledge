@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: Artifacts opens with its two tabs, and search covers everything (P1782)
+
+**Context:** The founder asked whether it was fine that search and the New button sat above the Canvases and Letters tabs, and said the two kinds of artifacts "maybe" were "not so visible". Two things were wrong. The New button changed with the tab, though it sat above both. Search was labelled for all artifacts but looked only in the open list, so a sent letter could not be found from Drafts.
+**Decision:** The tabs take the title's place on the first row, followed by search and the tab's New button. The title stays for screen readers only, as on Feed and Chats. Search looks in all six lists at once, and each result says where it lives ("Letters · Sent"). Opening search fills the row, and the tabs come back when it closes. On phones below 360px the tab text is 14px and New shows only "+", so the row still fits with both unread dots. This replaces P1545's "search covers the current list only".
+**Alternatives rejected:** Keeping the layout (the two kinds stay easy to miss). Moving search and New down to the filter row, as first sketched (it needs an extra row on phones, and "New letter" beside "Received" reads oddly). Moving the buttons and leaving search on one list (the label would still be wrong).
+**Consequences:** An open search on Letters also reads the canvases, the same cost as browsing the Canvases tab. A row-fit check must look for the tabs running under the search icon, because the tab area shrinks rather than widening the row. The first check could not fail, and the stronger one caught 16px tabs overflowing at 320px. Falsifier: if people still miss Letters, or search for something and give up, the tabs are not doing the job.
+**References:** [p1782](../features/done/2026-06-10/p1782_artifacts_tabs_first_search_all.md) · [p1545](../features/done/2026-06-10/p1545_menu_and_artifacts.md)
+
 ## 2026-12-04 [product]: Sign-up agrees to the terms with one line, not a tick box (P1781)
 
 **Context:** Sign-up had a terms tick box on the email form only. A new Google user went past it, and after sign-up got the popup written for people whose terms changed. Founder: "this bump is for changes, but not for sign up. For sign up, I'm supposed to see the terms as part of sign up process." Google's own screen gives us no record that anyone agreed.
