@@ -85,6 +85,14 @@ public class MainActivity extends BridgeActivity {
         if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
+    /** Same scheme, host and path (query and fragment ignored), or nothing pending. */
+    private static boolean samePage(String loaded, String pending) {
+        if (pending == null) return true;
+        if (loaded == null) return false;
+        Uri a = Uri.parse(loaded), b = Uri.parse(pending);
+        return String.valueOf(a.getHost()).equals(b.getHost()) && String.valueOf(a.getPath()).replaceAll("/$", "").equals(String.valueOf(b.getPath()).replaceAll("/$", ""));
+    }
+
     @Override
     public void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
@@ -158,8 +166,9 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Loaded without an error (an error shows the Retry screen first): nothing left to retry.
-                if (unreachable.getVisibility() != View.VISIBLE) failedUrl = null;
+                // Loaded without an error (an error shows the Retry screen first): nothing left to retry. Only the pending page
+                // itself clears it, so the home page that a cold start begins with cannot discard a sign-in link.
+                if (unreachable.getVisibility() != View.VISIBLE && samePage(url, failedUrl)) failedUrl = null;
             }
 
             @Override

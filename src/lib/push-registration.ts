@@ -32,7 +32,11 @@ const STORAGE_KEY = 'cp_push_registration';
 type Sent = { userId: string; token: string; registered: boolean; at: number };
 type Memory = { sent: Sent | null; failedAt: number; failures: number; waitMs: number };
 
+/** Used when storage is unavailable, so the limits still hold for this page load. */
+let fallback: Memory | null = null;
+
 function readMemory(): Memory {
+  if (fallback) return fallback;
   try {
     const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<Memory> | null;
     const s = v?.sent;
@@ -47,7 +51,9 @@ function readMemory(): Memory {
 function writeMemory(m: Memory): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(m));
-  } catch { /* storage unavailable: this page load still limits itself */ }
+  } catch {
+    fallback = m; // storage unavailable: this page load still limits itself
+  }
 }
 
 let running: Promise<RegisterResult> | null = null;
@@ -88,7 +94,7 @@ function pageHidden(): boolean {
 }
 
 function sameAsSent(sent: Sent | null, userId: string, token: string, registered: boolean, now: number): boolean {
-  return !!sent && sent.userId === userId && sent.token === token && sent.registered === registered && now - sent.at < REREGISTER_AFTER_MS;
+  return !!sent && now >= sent.at && sent.userId === userId && sent.token === token && sent.registered === registered && now - sent.at < REREGISTER_AFTER_MS;
 }
 
 /** In the wait after a failure. A failure time in the future (the clock was moved back) does not count. */
@@ -131,5 +137,6 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
 export function __resetPushRegistrationForTests(): void {
   running = null;
   currentUser = null;
+  fallback = null;
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
 }

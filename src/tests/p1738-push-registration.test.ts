@@ -93,6 +93,22 @@ describe('registerThisPhone', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('with storage unavailable, the wait after a failure still holds', async () => {
+    app(ON);
+    const set = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    rpc.mockResolvedValueOnce({ error: { message: 'down' } });
+    expect(await registerThisPhone('user-1', 0)).toBe('failed');
+    expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
+    expect(rpc).toHaveBeenCalledTimes(1);
+    set.mockRestore();
+  });
+
+  it('a registration time in the future (clock moved back) does not stop the refresh', async () => {
+    app(ON);
+    expect(await registerThisPhone('user-1', 7 * 24 * 60 * 60 * 1000)).toBe('registered');
+    expect(await registerThisPhone('user-1', 1000)).toBe('registered');
+  });
+
   it('a failure time in the future (clock moved back) does not block registration', async () => {
     app(ON);
     rpc.mockResolvedValueOnce({ error: { message: 'down' } });
