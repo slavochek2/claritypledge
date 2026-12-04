@@ -1292,7 +1292,8 @@ def cron_names_outside(cmd):
     """True when ANY address in a cron command is not the lane gateway (P1790 review).
     Every URL must start with a gateway origin followed by '/' or end there; one gateway
     URL elsewhere in the command does not excuse a second, outside one."""
-    for url in re.findall(r'https?://[^\s\'"),;]+', cmd):
+    for url in re.findall(r'https?://[^\s\'"),;]+', cmd, flags=re.IGNORECASE):
+        url = url.lower()
         if not any(url == u or url.startswith(u + '/') for u in GW_URL_LEGACY):
             return True
     return False
@@ -1379,9 +1380,9 @@ def outbound_check(lane):
     if js != env['JWT_SECRET']:
         fails.append('db: app.settings.jwt_secret is not the lane secret')
     # 5. cron commands: nothing may name an outside address
-    for row in lane_psql(lane, "SELECT jobname || E'\\t' || command FROM cron.job;", at=True).stdout.splitlines():
+    for row in lane_psql(lane, "SELECT jobname || E'\\t' || regexp_replace(command, E'[\\r\\n]+', ' ', 'g') FROM cron.job;", at=True).stdout.splitlines():
         n, _, cmd = row.partition('\t')
-        if re.search(r"https?://", cmd) and not any(u in cmd for u in GW_URL_LEGACY):
+        if cron_names_outside(cmd):
             fails.append(f'cron: {n} names an outside address')
     # 6. inherited runnable work and provider identities
     q = lane_psql(lane, r"""SELECT
@@ -1584,7 +1585,7 @@ def teardown(lane):
     if (d / 'lane.yml').exists() and (d / '.env').exists():
         compose(lane, 'down', '-v', '--remove-orphans', timeout=300, check=False)
     # Containers by name, in case the compose files are gone.
-    for s in SERVICES_UP + ('functions',):
+    for s in SERVICES_UP + ('functions', 'kong'):   # kong: a pre-P1790 lane's gateway (Codex review 2)
         run(['docker', 'rm', '-f', cname(lane, s)], check=False)
     fw_remove(lane)
     if d.exists():
