@@ -1,14 +1,14 @@
 ---
-status: backlog
+status: all-done
 type: bug
 disclosure: public
 rank: 96
 created_date: '2026-08-19'
 tags: [verify, pipeline, prod-safety, delivery_stage]
-delivery_stage: create-spec
 pipeline_ran: [create-spec]
 driver: anomaly
 withdrawn: '2026-12-04'
+completed_at: 2026-12-04
 ---
 
 # P1117: /verify decides prod-vs-localhost from a field it has already overwritten
