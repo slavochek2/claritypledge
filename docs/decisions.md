@@ -8,6 +8,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [technical]: The self-hosted TEST server is on Supabase v0.8.6 behind Envoy; upgrades run on a disk clone first, with one snapshot as the undo (P1790)
+
+**Context:** TEST was pinned to 2026-08-03 with 51 upstream image changes outstanding, including security fixes (Realtime broadcast injection, Storage upload bypass). Upstream replaced Kong with Envoy (service `api-gw`), and Storage migrations in the range are one-way.
+**Decision:** Founder choices 2026-12-04: move to Envoy and port the lane tool; rehearse on a disk clone with egress denied and relay, Tailscale and health reporter off; one disk snapshot just before the live apply, deleted after the proof. Live TEST passed the 19-check proof; clone, firewall rule and snapshot deleted. `chat_call_*` vault entries are deleted in lanes (like `chat_voice_*`); lanes had refused to provision since P1711 because they were unclassified.
+**Alternatives rejected:** Keeping Kong through upstream's opt-in override (marked for removal); building a fresh VM (needs a Docker install); upgrading live without an undo.
+**Consequences:** Review rounds hardened the lane isolation check: every host after any http(s):// in a cron command, nested ones included, must be the lane gateway; unnamed and multi-line cron jobs are scanned. Not verified: a lane provisioned on the live VM, e2e against the upgraded server, lift. Old config kept at `/opt/supabase/docker.pre-p1790` until the next clean upkeep. One-off cost about USD 0.86.
+**Falsifier:** An e2e lane on the upgraded server failing to provision or to pass `check`, or a cron job in a lane reaching an outside host while `check` passes.
+**References:** P1790 spec · `scripts/selfhosted/lanes/vm/lanectl.py` (`cron_names_outside`) · private recipe cp-test-supabase.md § Upgrade
+
 ## 2026-12-04 [product]: Artifacts search sits open in the row on desktop (P1792)
 
 **Context:** P1784 moved the search field to its own row under the tabs, at every width. The founder asked why desktop, which has room in the row, still needed a click and a jump.
