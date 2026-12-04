@@ -62,7 +62,7 @@ def project_residue(lane):
         if p.returncode != 0:   # an unreadable inventory is never an empty one (Codex 2)
             raise RuntimeError(f'docker {kind} list failed (exit {p.returncode}); cannot tell what cp-{lane} holds')
         out += [f'{kind} {x}' for x in p.stdout.split()]
-    for svc in ('db', 'auth', 'rest', 'realtime', 'storage', 'meta', 'kong', 'mail', 'functions'):
+    for svc in ('db', 'auth', 'rest', 'realtime', 'storage', 'meta', 'api-gw', 'mail', 'functions'):
         p = sh('docker', 'inspect', f'cp-{lane}-{svc}')
         if p.returncode == 0:
             out.append(f'container cp-{lane}-{svc}')
@@ -74,7 +74,7 @@ def project_residue(lane):
 def lane1_fingerprint(m):
     d = m.ldir('lane1')
     fp = {f: hashlib.sha256((d / f).read_bytes()).hexdigest() for f in ('.env', 'lane.yml', 'functions.env')}
-    for svc in ('auth', 'mail', 'kong', 'db', 'functions'):
+    for svc in ('auth', 'mail', 'api-gw', 'db', 'functions'):
         p = sh('docker', 'inspect', '-f', '{{.Id}} {{.State.StartedAt}} {{.State.Running}}', m.cname('lane1', svc))
         fp[svc] = p.stdout.strip()
     fp['state'] = json.dumps({k: m.load('lane1').get(k) for k in ('state', 'generation', 'quarantined')})

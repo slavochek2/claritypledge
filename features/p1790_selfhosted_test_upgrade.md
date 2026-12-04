@@ -73,13 +73,36 @@ One session for the clone proof, one for the live apply, after the founder decid
 
 ## Done-When
 
-- [ ] Founder decision recorded: gateway path A or B; clone method; one-off pre-upgrade snapshot.
-- [ ] Clone passes recipe step 12 + P1557 capability list on the new images (output pasted).
-- [ ] Live VM on the 2026-11-30 (or newer) release with `caddy` pinned; `upkeep.sh` prints `upstream: ok` and `images: ok` with no floating tag.
-- [ ] Lanes create, verify and tear down on the new stack (path B).
-- [ ] Recipe § Upgrade updated with the clone method and the snapshot rollback; clone and snapshot deleted.
+- [x] Founder decision recorded: gateway path A or B; clone method; one-off pre-upgrade snapshot.
+- [x] Clone passes recipe step 12 + P1557 capability list on the new images (output pasted). 2026-12-04: on-VM proof 19/19 ok (services, images, auth, rest, storage, realtime websocket 101, magic link into the sink, CORS preflight answered by 10 browser-called functions, pg_net via `http://kong:8000` reaching functions, 19 vault secrets readable across a db restart).
+- [x] Live VM on the 2026-11-30 (or newer) release with `caddy` pinned; `upkeep.sh` prints `upstream: ok` and `images: ok` with no floating tag. 2026-12-04: `images: ok: 13 services on the pinned images (release 2026-11-30)`, `upstream: ok: pinned 2026-11-30 is upstream's latest`; live on-VM proof 19/19; `health.sh --source ssh` exit 0.
+- [x] Lanes create, verify and tear down on the new stack (path B). 2026-12-04, on the clone with a stand-in `tailscale`: allocate gen 11, provision rc 0 (all 8 lane containers healthy on the new images, gateway `cp-lane1-api-gw`), `check` rc 0 (outbound pass, parity pass), release rc 0, 0 containers left. Not run on the live VM (lane1 free; `lane.py vm-install` installed the new lanectl there).
+- [x] Recipe § Upgrade updated with the clone method and the snapshot rollback; clone and snapshot deleted.
 
 
 ## Founder decisions log
 
-- 2026-12-04: one-off pre-upgrade disk snapshot approved ("ok"). Gateway path (A/B) and clone method still open.
+- 2026-12-04: one-off pre-upgrade disk snapshot approved ("ok").
+- 2026-12-04 (relayed by the main session): gateway path **B**, move to Envoy and port `lanectl.py`.
+- 2026-12-04 (relayed by the main session): clone method = **disk clone** of `cp-test-supabase`, with mail relay,
+  Tailscale and the health reporter disabled before any service starts on the clone.
+
+## Implementation notes (2026-12-04)
+
+- **Gateway port** (`lanectl.py`): service `kong` -> `GW = 'api-gw'`; lanes copy `volumes/api/envoy/` instead of
+  `kong.yml`; `.env` gets `API_GW_HTTP_PORT` (`KONG_*` kept, upstream falls back to them); vault rewrite writes
+  `http://api-gw:8000`, and the checks accept `api-gw` or its `kong` alias. `p1724_live_proof.py` service lists follow.
+- **Found on the clone, fixed:** (1) upstream 0.8.6 starts realtime through a mounted
+  `volumes/realtime/docker-entrypoint.sh`; a lane without it gets an empty directory and realtime exits 0 silently,
+  so provision now copies `volumes/realtime/`. (2) Lanes had refused to provision since P1711 (2026-11-24): vault
+  entries `chat_call_*` were unclassified. They are now deny-listed in lanes (deleted), like `chat_voice_`, because
+  the call function's env (`CALL_CRON_SECRET`, `LIVEKIT_*`) is already `FN_ENV_NOT_IN_LANES`.
+- **No change needed:** `canvas_voice_send` sets and restores both `request.jwt.claim.sub` and `request.jwt.claims`,
+  so it does not depend on PostgREST's legacy GUCs. Every browser-called function answers its own CORS preflight
+  (directly or via `_shared/user-call-gates.ts`); proven on the clone and live by OPTIONS probes.
+- **Router:** upstream's new `volumes/functions/main/index.ts` conflicts with ours; ours is kept (cp owns it via
+  `deploy-functions.sh`). Upstream's router additions (worker retries, memory-pressure reclaim, structured logs)
+  are not adopted: a follow-up if wanted.
+- Tests: `python3 scripts/test-p1724-lane-parity.py` 120 passed, 0 failed (exit 0); the same suite against the
+  pre-change `lanectl.py` exits 1 (7 failures).
+

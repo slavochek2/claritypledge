@@ -6,9 +6,9 @@ The Mac never decides lane state: allocation, generation fencing, quarantine and
 all happen here, under one flock. Python 3 stdlib only.
 
 A lane is a trimmed second Supabase stack (compose project cp-<lane>) beside the main one:
-db auth rest realtime storage meta functions kong mail. studio, imgproxy and the pooler are left out.
+db auth rest realtime storage meta functions api-gw mail. studio, imgproxy and the pooler are left out.
   * db sits ONLY on the lane's internal network: pg_net and triggers can reach nothing outside the lane.
-  * kong, functions, auth (Google sign-in) and mail also sit on the lane's edge network (port publish, egress). A host firewall
+  * api-gw (Envoy), functions, auth (Google sign-in) and mail also sit on the lane's edge network (port publish, egress). A host firewall
     stops the edge subnet reaching any host address except the lane's own origin, the main lane's
     public IP, other docker networks and other tailnet machines.
   * Clients reach the lane only over Tailscale: the main Caddy serves a site bound to the VM's
@@ -59,11 +59,16 @@ LEASE_DEFAULT = 7 * 24 * 3600
 
 # Per-lane fixed values. Stage 1 runs lane1; lane2 is defined so stage 2 is a config change.
 LANES = {
-    'lane1': {'https_port': 8443, 'kong_port': 18001, 'mail_ui_port': 8026, 'edge_subnet': '172.31.201.0/24'},
-    'lane2': {'https_port': 8444, 'kong_port': 18002, 'mail_ui_port': 8027, 'edge_subnet': '172.31.202.0/24'},
+    'lane1': {'https_port': 8443, 'gw_port': 18001, 'mail_ui_port': 8026, 'edge_subnet': '172.31.201.0/24'},
+    'lane2': {'https_port': 8444, 'gw_port': 18002, 'mail_ui_port': 8027, 'edge_subnet': '172.31.202.0/24'},
 }
 ENABLED_LANES = ('lane1',)
-SERVICES_UP = ('db', 'auth', 'rest', 'realtime', 'storage', 'meta', 'kong', 'mail')
+# P1790: upstream 0.8.0 made Envoy the gateway; its compose service is `api-gw`, which keeps the network aliases
+# `kong` and `envoy`, so URLs written by older code still resolve.
+GW = 'api-gw'
+GW_URL = 'http://api-gw:8000'
+GW_URL_LEGACY = ('http://api-gw:8000', 'http://kong:8000')
+SERVICES_UP = ('db', 'auth', 'rest', 'realtime', 'storage', 'meta', GW, 'mail')
 
 # Vault classification. Every name the copied database holds must be listed, or provisioning
 # stops: an unknown entry could hold an address or key of another environment.
@@ -73,7 +78,9 @@ VAULT_KEEP = {'canvas_draft_internal_secret', 'dispatch_event_emails_cron_secret
 # The kept entries that are internal secrets: always given a fresh value in a lane (never main's).
 VAULT_SECRET = {'canvas_draft_internal_secret', 'dispatch_event_emails_cron_secret', 'mirror_internal_secret'}
 # Not isolated in stage 1 (spec deny-list): transcription worker and voice notes. Deleted in a lane.
-VAULT_DENY_PREFIXES = ('chat_voice_', 'enqueue_room_transcription_', 'transcription_webhook_')
+# P1790: chat_call_* (P1711 room calls) joins them: its function env (CALL_CRON_SECRET, LIVEKIT_*) is already
+# FN_ENV_NOT_IN_LANES, so a lane has no call function to point the vault at. Lanes since P1711 refused to provision.
+VAULT_DENY_PREFIXES = ('chat_voice_', 'chat_call_', 'enqueue_room_transcription_', 'transcription_webhook_')
 
 # Function env is DENY BY DEFAULT: a lane gets only the names listed here. An unlisted name may be a
 # credential for a resource the lane would share with the main lane (the storage bucket behind
@@ -373,13 +380,11 @@ services:
       ENABLE_IMAGE_TRANSFORMATION: "false"
 ''')}
 {svc('meta')}
-{svc('kong', f'''    depends_on: !reset []
+{svc(GW, f'''    depends_on: !reset []
     ports: !override
-      - "127.0.0.1:{c['kong_port']}:8000/tcp"
+      - "127.0.0.1:{c['gw_port']}:8000/tcp"
     networks:
-      default:
-        aliases:
-          - api-gw
+      default: {{}}
       edge: {{}}
 ''')}
 {svc('functions', f'''    volumes:
@@ -439,7 +444,7 @@ def write_lane_env(lane, host):
         'PG_META_CRYPTO_KEY': secrets.token_hex(16), 'S3_PROTOCOL_ACCESS_KEY_ID': secrets.token_hex(16),
         'S3_PROTOCOL_ACCESS_KEY_SECRET': secrets.token_hex(32), 'MINIO_ROOT_PASSWORD': secrets.token_hex(16),
         'SUPABASE_PUBLIC_URL': o, 'API_EXTERNAL_URL': api_url, 'SITE_URL': o, 'ADDITIONAL_REDIRECT_URLS': f'"{redirects}"',
-        'KONG_HTTP_PORT': str(c['kong_port']), 'KONG_HTTPS_PORT': str(c['kong_port'] + 100),
+        'API_GW_HTTP_PORT': str(c['gw_port']), 'KONG_HTTP_PORT': str(c['gw_port']), 'KONG_HTTPS_PORT': str(c['gw_port'] + 100),
         'SMTP_HOST': 'mail', 'SMTP_PORT': '2500', 'PROXY_DOMAIN': host,  # Google sign-in: lanes reuse main's TEST OAuth client (not prod's)
         'OPENAI_API_KEY': '',
     }
@@ -536,8 +541,8 @@ SECRET_NAME = re.compile(r'SECRET|PASSW|PASS$|TOKEN|_KEY|KEY_|CREDENTIAL|PRIVATE
 OVERRIDE_CLASSIFIED = {
     'functions.env_file': "main's function env file; lanes get their own (write_functions_env, deny by default)",
     'functions.environment.SUPABASE_URL': 'lane own: the lane origin (lane_yml; outbound check)',
-    'kong.ports[8000]': 'lane own: the lane gateway port (lane_yml)',
-    'kong.ports[8443]': 'lane own: lanes publish only the plain gateway port to loopback',
+    'api-gw.ports[8000]': 'lane own: the lane gateway port (lane_yml)',
+    'api-gw.ports[8443]': 'lane own: lanes publish only the plain gateway port to loopback',
     'supavisor.ports[5432]': 'the pooler is not part of a lane',
     'supavisor.ports[6543]': 'the pooler is not part of a lane',
     # main's Caddy is the only Caddy: it also serves every lane's site (caddy_route_add), so lanes have none.
@@ -872,9 +877,9 @@ def _parity_report(lane, running, settings, boot):
                     warns.append(f'main lane: {s}: the container could not be inspected ({why_failed(e)})')
     if settings:
         me, le = ctx['main_env'], ctx['lane_env']
-        lane_s = auth_settings(LANES[lane]['kong_port'], le.get('ANON_KEY', ''))
+        lane_s = auth_settings(LANES[lane]['gw_port'], le.get('ANON_KEY', ''))
         try:   # main-lane upkeep, as for its containers above (Codex round 3, finding 4)
-            main_s = auth_settings(me.get('KONG_HTTP_PORT', '8000'), me.get('ANON_KEY', ''))
+            main_s = auth_settings(me.get('API_GW_HTTP_PORT') or me.get('KONG_HTTP_PORT') or '8000', me.get('ANON_KEY', ''))
         except Exception as e:
             warns.append(f'auth settings: the main lane probe failed ({why_failed(e)}); not compared')
             main_s = False
@@ -1021,7 +1026,7 @@ def rewrite_vault(lane):
             stmts.append(f'DELETE FROM vault.secrets WHERE name = {sql_lit(n)};')
         elif n in VAULT_URL:
             # Keep the function path, swap the origin for the lane's internal gateway.
-            stmts.append(f"SELECT vault.update_secret(id, 'http://kong:8000' || substring(decrypted_secret from '/functions/v1/.*$')) "
+            stmts.append(f"SELECT vault.update_secret(id, '{GW_URL}' || substring(decrypted_secret from '/functions/v1/.*$')) "
                          f"FROM vault.decrypted_secrets WHERE name = {sql_lit(n)};")
         elif n in VAULT_ANON:
             stmts.append(f'SELECT vault.update_secret(id, {sql_lit(env["ANON_KEY"])}) FROM vault.secrets WHERE name = {sql_lit(n)};')
@@ -1096,7 +1101,7 @@ https://{host}:{c['https_port']} {{
 		request_body {{
 			max_size 50MB
 		}}
-		reverse_proxy 127.0.0.1:{c['kong_port']}
+		reverse_proxy 127.0.0.1:{c['gw_port']}
 	}}
 	# Production e-mail designs, the same files the main lane serves (auth fetches them by URL).
 	handle_path /_cp-email-templates/* {{
@@ -1326,7 +1331,7 @@ def outbound_check(lane):
         n, _, v = row.partition('\t')
         if n.startswith(VAULT_DENY_PREFIXES):
             fails.append(f'vault: deny-listed entry {n} present')
-        elif n in VAULT_URL and not v.startswith('http://kong:8000/functions/v1/'):
+        elif n in VAULT_URL and not v.startswith(tuple(u + '/functions/v1/' for u in GW_URL_LEGACY)):
             fails.append(f'vault: {n} does not point at the lane gateway')
         elif n in VAULT_ANON and v != env['ANON_KEY']:
             fails.append(f'vault: {n} is not the lane anon key')
@@ -1366,7 +1371,7 @@ def outbound_check(lane):
     # 5. cron commands: nothing may name an outside address
     for row in lane_psql(lane, "SELECT jobname || E'\\t' || command FROM cron.job;", at=True).stdout.splitlines():
         n, _, cmd = row.partition('\t')
-        if re.search(r'https?://', cmd) and 'http://kong:8000' not in cmd:
+        if re.search(r'https?://', cmd) and not any(u in cmd for u in GW_URL_LEGACY):
             fails.append(f'cron: {n} names an outside address')
     # 6. inherited runnable work and provider identities
     q = lane_psql(lane, r"""SELECT
@@ -1405,7 +1410,7 @@ def outbound_check(lane):
 def probe_functions(lane):
     names = functions_ls(lane)
     env = lane_env(lane)
-    port = LANES[lane]['kong_port']
+    port = LANES[lane]['gw_port']
     bad, ok2xx = [], 0
     for n in names:
         p = run(['curl', '-s', '-m', '30', '-o', '/dev/null', '-w', '%{http_code}', '-X', 'OPTIONS', '-K', '-',
@@ -1588,8 +1593,11 @@ def provision(lane, gen):
     for sub in ('volumes/api', 'volumes/db', 'volumes/functions', 'volumes/storage', 'volumes/deno-cache'):
         (d / sub).mkdir(parents=True, exist_ok=True)
     os.chmod(d, 0o700)
-    for f in ('kong.yml', 'kong-entrypoint.sh'):
-        shutil.copy2(MAIN_DIR / 'volumes/api' / f, d / 'volumes/api' / f)
+    # P1790: the Envoy gateway's config (envoy.yaml, cds.yaml, lds.template.yaml, docker-entrypoint.sh).
+    shutil.copytree(MAIN_DIR / 'volumes/api/envoy', d / 'volumes/api/envoy', dirs_exist_ok=True)
+    # P1790: upstream 0.8.6 starts realtime through a mounted entrypoint; without it the bind mount is an empty
+    # directory and realtime exits 0 with no output.
+    shutil.copytree(MAIN_DIR / 'volumes/realtime', d / 'volumes/realtime', dirs_exist_ok=True)
     for f in (MAIN_DIR / 'volumes/db').glob('*.sql'):
         shutil.copy2(f, d / 'volumes/db' / f.name)
     # The edge runtime's dependency cache, seeded from the main lane's. A fresh cache re-downloads
@@ -1789,7 +1797,7 @@ def _boot_lane(l, cmd):
     # Auth's own answer is left to the next lift: it needs the gateway. Give auth and mail time to come up
     # first (auth restarts until the database answers), so a slow boot is not read as a stopped container;
     # if they never come up, the running comparison below says so.
-    compose(l, 'up', '-d', *[s for s in SERVICES_UP if s != 'kong'], timeout=600)
+    compose(l, 'up', '-d', *[s for s in SERVICES_UP if s != GW], timeout=600)
     try:
         wait_healthy(l, ['auth', 'mail'])
     except RuntimeError:
@@ -1797,9 +1805,9 @@ def _boot_lane(l, cmd):
     pfails, pwarns = parity_report(l, settings=False, boot=True)
     report_parity(l, pfails, pwarns)
     if pfails:
-        compose(l, 'stop', 'kong', check=False)   # boot on a lane already up: its gateway goes down too
+        compose(l, 'stop', GW, check=False)   # boot on a lane already up: its gateway goes down too
         raise RuntimeError(f'{len(pfails)} difference(s) from the main lane')
-    compose(l, 'up', '-d', 'kong', timeout=300)
+    compose(l, 'up', '-d', GW, timeout=300)
     compose(l, 'up', '-d', 'functions', timeout=300)
     return None
 

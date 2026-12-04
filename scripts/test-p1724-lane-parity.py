@@ -305,7 +305,7 @@ check('brandnew.image' in unclassified, 'a new service is flattened and unclassi
 check('x-top.a' in unclassified, 'a new top-level key is unclassified')
 check('functions.environment.LIVEKIT_URL' not in unclassified, 'control: a deny-by-default function env name is classified')
 check(L.classify('functions.environment.SOMETHING_NEW') is None, 'a new function env name is unclassified')
-check(L.classify('kong.ports[8443]') and L.classify('kong.ports[9999]') is None, 'ports are classified per target, not per field')
+check(L.classify('api-gw.ports[8443]') and L.classify('api-gw.ports[9999]') is None, 'ports are classified per target, not per field')
 paths = L.override_contributions({'services': {}}, {'services': {'mail': {'networks': {'default': None, 'relaynet': None}}}})
 check('mail.networks[relaynet]' in paths and not L.classify('mail.networks[relaynet]') and L.classify('mail.networks[default]'),
       'networks are keyed per name: a network main adds to mail later is unclassified')
@@ -322,12 +322,12 @@ check('volumes.newvol' in paths, 'a top-level map entry main adds as null is a c
 check('volumes' in L.override_contributions({'services': {}}, {'services': {}, 'volumes': None}),
       'a top-level key main adds as null is a contribution (Codex round 2, finding 4)')
 k8 = {'target': 8000, 'published': '8000', 'protocol': 'tcp'}
-paths = L.override_contributions({'services': {'kong': {'ports': [k8]}}},
-                                 {'services': {'kong': {'ports': [k8 | {'host_ip': '127.0.0.1', 'published': '18000'}, k8]}}})
+paths = L.override_contributions({'services': {'api-gw': {'ports': [k8]}}},
+                                 {'services': {'api-gw': {'ports': [k8 | {'host_ip': '127.0.0.1', 'published': '18000'}, k8]}}})
 new_bindings = [p for p in paths if '@' in p]
 check(len(new_bindings) == 2 and not [p for p in new_bindings if L.classify(p)],
       f'a second binding of an already-published target is an unclassified contribution (Codex round 2, finding 5): {paths}')
-check(L.override_contributions({'services': {'kong': {'ports': [k8]}}}, {'services': {'kong': {'ports': [k8]}}}) == [],
+check(L.override_contributions({'services': {'api-gw': {'ports': [k8]}}}, {'services': {'api-gw': {'ports': [k8]}}}) == [],
       'control: an unchanged single binding contributes nothing')
 
 print('render and settings')
@@ -468,15 +468,19 @@ try:
                  write_lane_env=rec('write_lane_env'), write_functions_env=rec('write_functions_env'),
                  lane_yml=lambda *a: 'x', compose=rec('compose'), parity_report=lambda *a, **k: DIFF,
                  fw_apply=rec('fw_apply'), copy_main_db=rec('copy_main_db'), **LATER_STEPS):
-        (TMP / 'main/volumes/api').mkdir(parents=True, exist_ok=True)
+        (TMP / 'main/volumes/api/envoy').mkdir(parents=True, exist_ok=True)
         (TMP / 'main/volumes/db').mkdir(parents=True, exist_ok=True)
-        for fn in ('kong.yml', 'kong-entrypoint.sh'):
-            (TMP / 'main/volumes/api' / fn).write_text('x')
+        for fn in ('envoy.yaml', 'cds.yaml', 'lds.template.yaml', 'docker-entrypoint.sh'):
+            (TMP / 'main/volumes/api/envoy' / fn).write_text('x')
+        (TMP / 'main/volumes/realtime').mkdir(parents=True, exist_ok=True)
+        (TMP / 'main/volumes/realtime/docker-entrypoint.sh').write_text('x')
         _, exc, out = captured(L.main, ['provision', '--lane', 'lane1', '--gen', '1'])
     names = [c[0] for c in calls]
     check(isinstance(exc, RuntimeError) and 'PARITY FAILED' in out, 'provision: a difference stops it, reported as PARITY FAILED')
     check('fw_apply' not in names and 'copy_main_db' not in names, f'provision: never reaches the firewall or the database copy ({names})')
     check(L.load('lane1')['state'] == 'failed', 'provision: the lane ends failed')
+    check((L.ldir('lane1') / 'volumes/api/envoy/lds.template.yaml').exists() and (L.ldir('lane1') / 'volumes/realtime/docker-entrypoint.sh').exists(),
+          'P1790: provision copies the Envoy gateway config and the realtime entrypoint from the main lane')
 
     # provision, second gate: the written config matches, the running lane does not (Codex round 2, finding 7)
     set_state(state='provisioning', quarantined=True)
@@ -553,8 +557,8 @@ try:
           'boot: waits for auth and mail before the running comparison')
     check(calls[names.index('parity_report')][2] is False and names.index('parity_report') < names.index('compose'),
           'boot: the rendered config is compared before any lane container starts (Codex 1)')
-    gw_up = [c for c in calls if c[0] == 'compose' and 'up' in c and 'kong' in c]
-    check(not gw_up and ('compose', 'lane1', 'stop', 'kong') in calls,
+    gw_up = [c for c in calls if c[0] == 'compose' and 'up' in c and 'api-gw' in c]
+    check(not gw_up and ('compose', 'lane1', 'stop', 'api-gw') in calls,
           f'boot: a running difference never starts the gateway, and stops one already up (Codex round 3, finding 1): {gw_up}')
     check('caddy_route_remove' not in names, 'control: a lane whose config matches keeps its route through the start')
     check([c[1] for c in calls if c[0] == 'parity_report'] == [True, True],
@@ -579,7 +583,7 @@ try:
     check(ups == [('lane1', 'up', '-d', 'db')],
           f'boot: a pre-start difference starts the database only, never the gateway or auth (Codex round 2, finding 1): {ups}')
     stop_at = next((i for i, c in enumerate(calls) if c[0] == 'compose' and 'stop' in c), None)
-    check(stop_at is not None and {'kong', 'auth', 'functions'} <= set(calls[stop_at]) and 'db' not in calls[stop_at]
+    check(stop_at is not None and {'api-gw', 'auth', 'functions'} <= set(calls[stop_at]) and 'db' not in calls[stop_at]
           and stop_at < up_at,
           'boot: a pre-start difference stops everything but the database first, for a lane already up (Codex round 3, finding 2)')
     # the route cannot be dropped (Caddy down): the gateway still never starts, and quarantine runs under the lock
@@ -615,7 +619,7 @@ try:
     check(rc in (0, None) and started_fn and 'quarantine' not in [c[0] for c in calls],
           f'boot: a slow auth alone does not quarantine; the comparison decides (rc {rc})')
     ups = [c[4:] for c in calls if c[0] == 'compose' and 'up' in c]
-    check(len(ups) == 3 and 'kong' not in ups[0] and 'auth' in ups[0] and ups[1] == ('kong',) and ups[2] == ('functions',),
+    check(len(ups) == 3 and 'api-gw' not in ups[0] and 'auth' in ups[0] and ups[1] == ('api-gw',) and ups[2] == ('functions',),
           f'control: a lane that matches starts its gateway after the comparison, then functions: {ups}')
 
     set_state(quarantined=False)
@@ -669,6 +673,18 @@ try:
     check(rc == 0, f'parity: a lane with no recorded ts_ip is still compared (lane_ts_ip falls back) (rc {rc})')
 finally:
     os.geteuid = os_geteuid
+
+# P1790: the gateway is upstream's Envoy service `api-gw` (0.8.0); nothing may still name a `kong` service.
+check(L.GW == 'api-gw' and 'api-gw' in L.SERVICES_UP and 'kong' not in L.SERVICES_UP, 'P1790: lanes start the api-gw gateway, not kong')
+with patched(relay_matching=lambda: 'x'):
+    _y = L.lane_yml('lane1', 'lanehost.example.ts.net', TS_IP)
+check('\n  api-gw:\n' in _y and '\n  kong:\n' not in _y, 'P1790: the lane compose overrides the api-gw service')
+check(all(('http://%s:8000/functions/v1/x' % h).startswith(tuple(u + '/functions/v1/' for u in L.GW_URL_LEGACY)) for h in ('api-gw', 'kong'))
+      and not 'http://evil:8000/functions/v1/x'.startswith(tuple(u + '/functions/v1/' for u in L.GW_URL_LEGACY)),
+      'P1790: vault URLs on api-gw or its kong alias count as the lane gateway; any other host does not')
+
+check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('chat_call_url', 'chat_call_cron_secret', 'chat_call_anon_key')),
+      'P1790: the P1711 call vault entries are deleted in a lane, like the voice-note ones (their function env is not in lanes)')
 
 print(f'\n{PASS} passed, {FAIL} failed')
 import shutil  # noqa: E402
