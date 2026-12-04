@@ -26,6 +26,11 @@ interface ConfirmDialogProps {
   isLoading?: boolean;
   /** the confirm button's words while `isLoading` (default 'Please wait...') */
   loadingLabel?: string;
+  /** P1783: an alert dialog (role=alertdialog, aria-modal) that starts on Cancel and cannot be dismissed while
+   *  `isLoading`. The call screen's Escape stands down for exactly this role, so Escape cancels without minimising. */
+  alert?: boolean;
+  /** test ids for the dialog, its Cancel and its confirm button */
+  testIds?: { dialog: string; cancel: string; confirm: string };
 }
 
 export function ConfirmDialog({
@@ -41,9 +46,13 @@ export function ConfirmDialog({
   onConfirm,
   isLoading = false,
   loadingLabel = 'Please wait...',
+  alert = false,
+  testIds,
 }: ConfirmDialogProps) {
+  const held = alert && isLoading;   // an alert dialog stays put while its action runs
+  const guard = (e: Event) => { if (held) e.preventDefault(); };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!held) onOpenChange(next); }}>
       {/*
         No CLOSE animation — deliberate, and load-bearing rather than cosmetic.
 
@@ -67,6 +76,10 @@ export function ConfirmDialog({
         className="w-[calc(100%-2rem)] max-w-sm rounded-xl shadow-xl sm:rounded-xl data-[state=closed]:!animate-none"
         {...(description ? {} : { 'aria-describedby': undefined })}
         overlayClassName="data-[state=closed]:!animate-none"
+        data-testid={testIds?.dialog}
+        {...(alert ? { role: 'alertdialog', 'aria-modal': true } : {})}
+        onEscapeKeyDown={guard}
+        onPointerDownOutside={guard}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -80,6 +93,8 @@ export function ConfirmDialog({
             className="min-h-11"
             onClick={() => onOpenChange(false)}
             disabled={isLoading}
+            autoFocus={alert}
+            data-testid={testIds?.cancel}
           >
             {cancelLabel}
           </Button>
@@ -88,6 +103,7 @@ export function ConfirmDialog({
             className={cn('min-h-11', confirmClassName)}
             onClick={onConfirm}
             disabled={isLoading}
+            data-testid={testIds?.confirm}
           >
             {isLoading ? loadingLabel : confirmLabel}
           </Button>

@@ -127,16 +127,21 @@ function CallScreenTopChrome({
     const { roomId, endMyCapture } = capture;
     const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
     // P1783 (founder, 2026-12-04): a one-on-one call carries the same transcription pill as a meeting call, not the page's
-    // blue bar. It sits on its own row above the name, so the name and the timer keep the middle of the screen.
+    // blue bar, laid out as the meeting's top row: Minimise on the left at the top, the pill beside it (right on a phone,
+    // centred from sm). The name and the timer keep the middle of the screen below.
     return (
       <>
-        {barVisible && (
-          <div data-testid="call-direct-pill-row" className={`flex shrink-0 justify-center px-2 ${topHeader}`}>
-            <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />
+        {/* Review (Opus): one row that is always there, so Minimise never moves or loses focus and the name never jumps
+            when the pill comes and goes. */}
+        <div data-testid="call-direct-pill-row" className={`flex min-h-11 shrink-0 items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-3 ${topHeader}`}>
+          <div className="flex shrink-0" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /></div>
+          <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
+            {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />}
           </div>
-        )}
-        <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${topHeader}`}>
-          <div className="flex" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /></div>
+          <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
+        </div>
+        <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2">
+          <span aria-hidden="true" />
           <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
             <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{model.name}</h2>
             <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>

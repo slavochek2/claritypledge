@@ -129,7 +129,9 @@ describe('P1711 CallScreen under the offline strip (review round 5d)', () => {
     expect(root.className).not.toMatch(/(^|\s)(inset-0|top-0)(\s|$)/);
     // Founder fix: Minimise now sits in a grid cell, so its direct parent is no longer the header. Checked on the
     // header itself, or this line would pass whatever the header does.
-    expect(screen.getByTestId('call-minimise').closest('header')!.className).not.toContain('safe-area-inset-top');
+    // Test change (P1783): in a one-on-one call Minimise sits in the always-present top row above the header (founder:
+    // the same row as the pill, as in meetings), so that row is the one that must not add the inset again.
+    expect(screen.getByTestId('call-minimise').closest('[data-testid="call-direct-pill-row"]')!.className).not.toContain('safe-area-inset-top');
   });
 });
 

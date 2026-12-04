@@ -58,7 +58,10 @@ function PillStatus({ phase }: { phase: string }) {
       <span className="inline-flex min-w-0 items-center gap-2 pl-1.5 pr-0.5">
         {/* On a phone the name needs the meter's room (e2e: 36 px of name at 360 px with it). */}
         {phase !== 'observing' && <span className="max-sm:hidden"><CaptureLevelMeter quiet active={phase === 'capturing' || phase === 'stalled'} /></span>}
-        <span data-testid="call-transcribe-pill-status" data-warn="false" title={liveSessionLine(startedBy)} className="min-w-0 font-medium text-white/85">
+        {/* Below 360 px the line does not fit beside Minimise and the buttons: as on the blue bar, it becomes a dot and
+            stays readable to assistive tech. */}
+        <span aria-hidden="true" data-testid="call-transcribe-pill-dot" className="hidden h-2.5 w-2.5 shrink-0 rounded-full bg-white/85 max-[359px]:inline-block" />
+        <span data-testid="call-transcribe-pill-status" data-warn="false" title={liveSessionLine(startedBy)} className="min-w-0 font-medium text-white/85 max-[359px]:sr-only">
           <LiveSessionText name={startedBy} />
         </span>
       </span>
@@ -109,7 +112,7 @@ export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => v
     <div
       role="status"
       data-testid="call-transcribe-pill"
-      className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-black/40 px-2 py-1 text-xs text-white backdrop-blur"
+      className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-black/40 px-1.5 py-1 sm:gap-1.5 sm:px-2 text-xs text-white backdrop-blur"
     >
       <PillStatus phase={phase} />
       <PillReconnect />

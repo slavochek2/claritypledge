@@ -753,12 +753,19 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
       expect(Math.round(box!.width), `${id} width at ${width} px`).toBeGreaterThanOrEqual(40);
       expect(Math.round(box!.height), `${id} height at ${width} px`).toBeGreaterThanOrEqual(40);
     }
-    // Changed (P1783): the starter's name shows at every width, at least its first letters, inside the pill, with
+    // Changed (P1783): from 360 px up the starter's name shows, at least its first letters, inside the pill, with
     // " is transcribing" kept whole on one line.
+    if (width < 360) {
+      // Below 360 px the line is the pill's dot, as on the blue bar it replaces; screen readers still get the words.
+      await expect(pageB.getByTestId('call-transcribe-pill-dot')).toBeVisible();
+      await expect(statusB).toHaveText(`${A.name} is transcribing`);
+      await pageB.screenshot({ path: `${SHOTS}/auto-joined-b-${width}.png` });
+      continue;
+    }
     const pill = await pageB.getByTestId('call-transcribe-pill').boundingBox();
     const parts = statusB.getByTestId('live-session-text').locator('span');
     const [nameBox, lineBox] = [await parts.nth(0).boundingBox(), await parts.nth(1).boundingBox()];
-    expect(nameBox!.width, `the starter's name shows at ${width} px`).toBeGreaterThan(width >= 360 ? 40 : 20);
+    expect(nameBox!.width, `the starter's name shows at ${width} px`).toBeGreaterThan(40);
     for (const box of [nameBox!, lineBox!]) {
       expect(box.x, 'inside the pill on the left').toBeGreaterThanOrEqual(pill!.x);
       expect(box.x + box.width, 'inside the pill').toBeLessThanOrEqual(pill!.x + pill!.width);
