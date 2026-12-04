@@ -127,6 +127,7 @@ describe('the point card', () => {
     render(picker('private'));
     // Founder UAT 2026-12-04: a private point is its full card too (before: one line, no read).
     await screen.findByTestId('feed-point-card');
+    expect(points.getPoint).toHaveBeenCalledWith('p1');
   });
 });
 

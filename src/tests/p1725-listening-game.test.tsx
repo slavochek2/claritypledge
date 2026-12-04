@@ -39,6 +39,12 @@ import { getConversationListeningState, isHiddenTabDeferredError } from '@/app/d
 import { listPreview } from '@/app/pages/chat/chat-preview';
 import type { ChatSummary } from '@/app/data/chat-service';
 
+const sonner = vi.hoisted(() => {
+  const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
+  return { toast };
+});
+vi.mock('sonner', () => ({ toast: sonner.toast, Toaster: () => null }));
+
 vi.mock('@/app/data/event-room-service', () => {
   const rosterRows = [
     {
@@ -574,14 +580,31 @@ describe('P1725 EventRoomPrincipleOverlay (reused Clarity Meeting Principle in-p
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    // P1772 (founder): a saved choice returns you to the call. (Before P1772 the overlay stayed open after a choice.)
+    // P1772 (founder): a saved choice returns you to the call with a toast. (Before P1772 the overlay stayed open.)
+    onClose.mockClear();
     fireEvent.click(screen.getByTestId('principle-opt-in-yes'));
     await waitFor(() => expect(onSelectChoice).toHaveBeenCalledWith(true));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(sonner.toast.success).toHaveBeenCalledWith(LISTENING_GAME_UI.optedInToast);
+  });
+
+  it('P1772: a save that finishes after the overlay was dismissed does not close or toast', async () => {
+    const onClose = vi.fn();
+    let finish: (v: boolean) => void = () => {};
+    const onSelectChoice = vi.fn(() => new Promise<boolean>((r) => { finish = r; }));
+    sonner.toast.success.mockClear();
+    const v = render(<EventRoomPrincipleOverlay open eventId="ev1" selfOptedIn={false} onClose={onClose} onSelectChoice={onSelectChoice} />);
+    fireEvent.click(screen.getByTestId('principle-opt-in-yes'));
+    v.unmount();
+    finish(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(sonner.toast.success).not.toHaveBeenCalled();
   });
 
   it('P1772: opting out also returns to the call; a failed save stays open with its error', async () => {
     const onClose = vi.fn();
+    sonner.toast.mockClear(); sonner.toast.success.mockClear();
     const onSelectChoice = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     render(<EventRoomPrincipleOverlay open eventId="ev1" selfOptedIn onClose={onClose} onSelectChoice={onSelectChoice} />);
     fireEvent.click(screen.getByTestId('principle-opt-in-no'));
@@ -590,6 +613,8 @@ describe('P1725 EventRoomPrincipleOverlay (reused Clarity Meeting Principle in-p
     fireEvent.click(screen.getByTestId('principle-opt-in-no'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(onSelectChoice).toHaveBeenLastCalledWith(false);
+    expect(sonner.toast).toHaveBeenCalledWith(LISTENING_GAME_UI.optedOutToast);
+    expect(sonner.toast.success).not.toHaveBeenCalledWith(LISTENING_GAME_UI.optedOutToast);
   });
 });
 

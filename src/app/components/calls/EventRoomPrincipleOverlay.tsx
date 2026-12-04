@@ -91,6 +91,9 @@ function OverlayBody({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const deferredHiddenRef = useRef(false);
+  // Review (Codex): a save that finishes after this overlay was dismissed must not close or toast over a reopened one.
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   const loadRoster = useCallback(async (showSpinner = false) => {
     if (!eventId) {
@@ -139,18 +142,22 @@ function OverlayBody({
     setError(null);
     try {
       const ok = await onSelectChoice(optedIn);
+      if (!mountedRef.current) return;
       if (!ok) {
         setError('Could not save your choice. Please try again.');
         return;
       }
       // P1772 (founder, 2026-12-04): a choice made, in or out, returns you to the call with a toast saying what happened.
       // A failed save stays here with its error.
-      toast.success(optedIn ? LISTENING_GAME_UI.optedInToast : LISTENING_GAME_UI.optedOutToast);
+      // Opting out is a neutral status, not a green success (review).
+      if (optedIn) toast.success(LISTENING_GAME_UI.optedInToast);
+      else toast(LISTENING_GAME_UI.optedOutToast);
       onClose();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not save your choice. Please try again.');
     } finally {
-      setSaving(false);
+      if (mountedRef.current) setSaving(false);
     }
   };
 

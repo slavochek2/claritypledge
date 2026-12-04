@@ -51,8 +51,8 @@ export const LISTENING_GAME_UI = {
   ringingNotice: 'Bell rung', // [copy]
   reviewPrinciple: 'Review principle', // [copy]
   principleDone: 'Principle ✓', // founder UAT 3: the same button, quiet, once opted in
-  optedInToast: "You're in: you can start or join listening rounds", // [copy] P1772, founder to confirm
-  optedOutToast: "You're out of listening rounds. You can opt in again any time", // [copy] P1772, founder to confirm
+  optedInToast: "You're in: you can start or join listening rounds", // [copy] P1772 (founder UAT)
+  optedOutToast: "You're out of listening rounds. You can opt in again any time.", // [copy] P1772 (founder UAT)
   backToCall: 'Back to call', // [copy]
   openTranscriptRoom: 'Open room', // [copy]
   transcribing: 'Transcribing', // [copy]
