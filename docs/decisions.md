@@ -8,6 +8,24 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [technical]: The weekly template compare reads prod with a read-only auth-config token, not the migrate token
+
+**Context:** `scripts/selfhosted/upkeep.sh` compares the TEST server's e-mail templates with prod's auth config every week. It unlocked `PROD_SUPABASE_ACCESS_TOKEN`, the token that can run migrations on prod, for a read.
+**Decision:** The compare unlocks `PROD_AUTH_CONFIG_READ_TOKEN`, scoped to reading the auth config, and unsets it after the one request (commit 1ec2b6d02).
+**Alternatives rejected:** Keeping the migrate token (a weekly read would carry write power over prod).
+**Consequences:** A missing or revoked read token makes the check report `templates unknown`, never a silent pass. Verified 2026-12-04: `upkeep.sh` reported `templates: ok: 2 templates match prod` with the new token.
+**Falsifier:** A weekly run that unlocks the migrate token again.
+**References:** `scripts/selfhosted/upkeep.sh` · [credentials.md](../.claude/rules/credentials.md)
+
+## 2026-12-04 [technical]: The board shows cloud devbox worktrees read-only, behind an opt-in, after hardening the local routes (P1759)
+
+**Context:** The kanban listed only local worktrees, so dev sessions on the cloud devbox (P1756) were invisible. Founder: one board, not two links.
+**Decision:** One board. Remote worktrees appear only when `KANBAN_REMOTE_HOSTS` is set, read through a forced-command collector over SSH, read-only, sanitized as plain text. The local `?worktree=` routes were hardened first (checked against the local worktree list, realpath containment), because a remote source would otherwise widen an existing filesystem boundary.
+**Alternatives rejected:** A second board on the VM; a write path to remote specs.
+**Consequences:** With the variable unset no `ssh` process is ever spawned. Remote spec bodies render in a `<pre>`, never as Markdown HTML.
+**Falsifier:** Any write route accepting a `devbox:` id, or an `ssh` spawn with `KANBAN_REMOTE_HOSTS` unset.
+**References:** [p1759 spec](../features/done/2026-06-10/p1759_unified_kanban_show_cloud_devbox_worktrees_read_only.md) · commit 03dc1f6d9
+
 ## 2026-12-04 [process]: Retire /verify and the unused post-build check skills; a change no browser saw holds the ship (P1785)
 
 **Context:** The route said `/dev` → `/verify` → `/ship`, but `/verify` ran once in the six weeks to 4 Dec (P1529) against 103 `/dev` sessions, and the founder had not typed it since 1 Oct. `/sim`, `/critique-ux` and `/polish` had no runs since August. About 15 places still named `/verify` as the next step, so when `/dev`'s UAT gate could not screenshot a change, the check was routed to a step nobody took — the P1551 prod check (2026-10-23) was owed and there is no record it was done. Up to 10 of 33 UI-editing `/dev` sessions in that window called no screenshot tool. The task inbox was rejected as the catch (375 open entries, 162 never reviewed, 15 reviewed per `/weekly`).
@@ -23,7 +41,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Decision:** An assertion may be changed without asking only with proof: why the old one is wrong, a break of the real code showing the edited test still fails, and that proof in the handoff. No proof means fix the code. Still ask when the intended product behaviour changes. This generalises the replacement rule from the 2026-09-03 A/B entry ("an arm may alter an assertion only by first demonstrating…"). Applied here: the widened check passed 5/5 and failed 1 when the line was removed from login.
 **Alternatives rejected:** keeping the ask (a rubber stamp; it never caught a goalpost move); letting agents change tests freely (the 2026-09-03 run had one real goalpost move).
 **Consequences:** Fewer founder interruptions; a weakened test now has to show it still catches its bug. (Status: proposed)
-**References:** `.claude/rules/tests.md`, `src/tests/p1781-terms-line.test.tsx`, `src/app/components/legal/signup-terms-line.tsx`
+**References:** `.claude/rules/tests.md`, `src/tests/p1781-terms-line.test.tsx`, `src/app/components/legal/signup-terms-line.tsx` · commit 824935c90
 
 ## 2026-12-04 [product]: In a call the Listener's card gives the Speaker the next step, not the 0 to 10 question (P1767)
 
@@ -240,7 +258,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Decision:** Keep the list public. One line under every button that takes a place: "Your name will show on the event page." Policy and terms say who sees what, hidden events and waiting lists included. Members are told by a notice (terms v2.0, not re-acceptance), released together with the text. Event pages stay out of the sitemap (P1764). v2.0 and not v1.10, because versions are compared as numbers.
 **Alternatives rejected:** A per-person choice, and names only for signed-in people. Founder: too complicated for someone who just registered. Most registrations also appear to come through sign-up, so the people deciding would not see names. Different button text for hidden events: the line is true there too. Waiting for the quarterly review: the text would change before members heard.
 **Consequences:** Someone who does not want to be listed cannot register. A person promoted from a waiting list learns it from the policy only. UNTESTED: that names help registrations; no study comparing names with a count was found. **Falsifier:** the one in 2026-10-14 (a registrant objects, or a scraped list is used for unsolicited contact).
-**References:** 2026-10-14 [security] (P1226) · 2026-09-14 (P1307 D15) · [terms-changes.ts](../src/app/content/terms-changes.ts)
+**References:** 2026-10-14 [security] (P1226) · 2026-09-14 (P1307 D15) · [terms-changes.ts](../src/app/content/terms-changes.ts) · commit 2e45b4224
 
 ## 2026-12-02 [process]: Typecheck, lint, unit tests and the secret scan are required on main, for every harness
 
@@ -252,7 +270,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 **Consequences:** A flaky test now blocks every push, so flakes are fixed at the cause, never retried until green. `push-docs` derives its wait-list from the live ruleset, so it needs no change. CI still runs Node 20, out of support since April 2026, while a dependency asks for Node 22.
 
-**References:** `.github/workflows/test.yml`, `.github/workflows/secret-scan.yml`, [git-workflow.md](technical/git-workflow.md) § Server-side push boundary, `scripts/lib-required-checks.sh`
+**References:** `.github/workflows/test.yml`, `.github/workflows/secret-scan.yml`, [git-workflow.md](technical/git-workflow.md) § Server-side push boundary, `scripts/lib-required-checks.sh` · commit b6313df05
 
 ## 2026-12-02 [process]: Codex build skills verify review evidence before stamping (P1752)
 

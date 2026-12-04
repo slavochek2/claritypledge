@@ -176,4 +176,4 @@ cd ~/postiz && sudo docker compose restart postiz
 
 - [ghost-blog.md](ghost-blog.md) — Ghost CMS setup (source of content)
 - [cloud-agent.md](cloud-agent.md) — clarity-agent VM (where Postiz runs)
-- [accounts.md](accounts.md) — service accounts registry
+- `.private/docs/accounts.md` (gitignored) — service accounts registry

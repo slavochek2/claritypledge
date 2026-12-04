@@ -284,5 +284,5 @@ Custom CSS/JS injected via Ghost Admin → Settings → Advanced → Code Inject
 ## Related
 
 - [p108_newsletter_automation.md](../../features/drafts/p108_newsletter_automation.md) — Full newsletter pipeline vision
-- [p108_ghost_admin_email.md](../../features/drafts/p108_ghost_admin_email.md) — Admin email switch-back task
+- Admin email switch-back task: the draft spec (P108, renumbered P155) was later deleted; see `git log --all -- "**/p155_ghost_admin_email.md"`
 - [cloud-agent.md](cloud-agent.md) — Dev server (separate VM)
