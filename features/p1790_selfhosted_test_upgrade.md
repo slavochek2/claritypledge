@@ -59,7 +59,7 @@ One session for the clone proof, one for the live apply, after the founder decid
 3. **On the clone:** newer upstream `docker/`, carry over `.env` / override / Caddyfile.cp, pin `caddy`
    to a full version, `docker compose pull && up -d`, recipe step-12 proof + P1557 capability list +
    `migrate.sh --env selfhosted` against the clone (applies nothing) + function CORS and voice-note checks.
-4. **Rollback for the live apply:** a one-off disk snapshot of `cp-test-supabase` taken immediately
+4. **Rollback for the live apply (founder approved 2026-12-04: "ok"):** a one-off disk snapshot of `cp-test-supabase` taken immediately
    before (a deliberate exception to "no snapshots by design", deleted after the proof), written into
    the recipe. Without it the only fallback is flipping e2e to hosted TEST, which is paused by default (P1606).
 5. **Live apply** per recipe; `upkeep.sh` expects `upstream: ok`; re-copy override and Caddyfile to the
@@ -78,3 +78,8 @@ One session for the clone proof, one for the live apply, after the founder decid
 - [ ] Live VM on the 2026-11-30 (or newer) release with `caddy` pinned; `upkeep.sh` prints `upstream: ok` and `images: ok` with no floating tag.
 - [ ] Lanes create, verify and tear down on the new stack (path B).
 - [ ] Recipe § Upgrade updated with the clone method and the snapshot rollback; clone and snapshot deleted.
+
+
+## Founder decisions log
+
+- 2026-12-04: one-off pre-upgrade disk snapshot approved ("ok"). Gateway path (A/B) and clone method still open.
