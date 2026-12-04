@@ -12,8 +12,8 @@ tags:
   - p1545
   - artifacts
 created_date: 2026-12-04
-delivery_stage: dev
-pipeline_ran: [change-request, dev]
+delivery_stage: ship
+pipeline_ran: [change-request, dev, ship]
 ---
 
 # P1782: Artifacts opens with its two tabs, and search covers everything
