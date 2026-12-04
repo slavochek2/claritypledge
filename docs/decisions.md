@@ -15,7 +15,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** Keeping the list behind a word filter: each review found another spelling it missed ("Face-book" with a long dash). Delaying everything until the filter was complete. Removing people's names: it left the other gaps.
 **Consequences:** A list can return only from a source that holds public events alone. The visitor calendar is unchanged. UNTESTED on the real server: addresses and headers (INBOX-459).
 **Falsifier:** After release, search tools still report the nine pages as empty, or an event appears in the filled `/cm`.
-**References:** [P1764](../features/done/2026-06-10/p1764_search_engine_settings.md) · [P1765](../features/p1765_server_fills_public_pages.md)
+**References:** [P1764](../features/done/2026-06-10/p1764_search_engine_settings.md) · [P1765](../features/done/2026-06-10/p1765_server_fills_public_pages.md)
 
 ---
 
@@ -26,7 +26,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** A framework, a server function for each page, or pages for search bots only.
 **Consequences:** A new public page needs an entry in `pages.ts` and `entry.tsx`, plus a rewrite; a page that cannot be rendered fails the build.
 **Falsifier:** A page shows two canonicals, or raw text is seen before the app draws.
-**References:** [P1764](../features/done/2026-06-10/p1764_search_engine_settings.md) · [P1765](../features/p1765_server_fills_public_pages.md)
+**References:** [P1764](../features/done/2026-06-10/p1764_search_engine_settings.md) · [P1765](../features/done/2026-06-10/p1765_server_fills_public_pages.md)
 
 ---
 
@@ -37,7 +37,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** More filter rounds.
 **Consequences:** Nothing enforces this yet.
 **Falsifier:** A filter with the same pattern settles after a third round.
-**References:** [P1765](../features/p1765_server_fills_public_pages.md)
+**References:** [P1765](../features/done/2026-06-10/p1765_server_fills_public_pages.md)
 
 ---
 
