@@ -204,7 +204,9 @@ public class MainActivity extends BridgeActivity {
                 // Only the page itself: this callback has no main-frame flag, so a bad certificate on an
                 // image or an API call (even on the site's own host) must not hide a page that loaded.
                 if (url == null || !url.equals(pageUrl) || !StoreShellPlugin.isTrustedOrigin(url)) return;
-                failedUrl = url;
+                // As in showUnreachable: the home page failing never replaces a pending sign-in link.
+                boolean isHome = samePage(url, "https://" + HOST + "/");
+                if (failedUrl == null || !isHome) failedUrl = url;
                 unreachable.setVisibility(View.VISIBLE);
             }
 

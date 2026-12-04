@@ -9,13 +9,15 @@ import { useAuth } from '@/auth/AuthContext';
 import { registerThisPhone } from '@/lib/push-registration';
 
 export function StoreAppPushRegistration() {
-  const { session } = useAuth();
+  const { session, isLoading } = useAuth();
   const userId = session?.user?.id ?? null;
   useEffect(() => {
+    // While the saved sign-in is still being restored there is no session yet; that is not a sign-out.
+    if (isLoading) return;
     void registerThisPhone(userId);
     const onVisible = () => { if (!document.hidden) void registerThisPhone(userId); };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [userId]);
+  }, [userId, isLoading]);
   return null;
 }
