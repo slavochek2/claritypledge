@@ -74,6 +74,7 @@ Last updated: 2026-12-04
 
 ## Clarity Chat
 
+- **P1786** (Dec 04) Search-jump test flake: jumpTo now waits up to 30 frames for a paged-in row; a supersede token plus a StrictMode-safe mounted flag
 - **P1774** (Dec 03) Cancelled listening round leaves nothing in chat — hiding a live row also changes the newest message; test scroll and count
 - **P1751** (Dec 01) Unified chat search & exact-handle DMs — client-safe additive handle RPCs (`start_dm_by_handle`, `can_message_by_handle`) keep legacy `can_message_profile` UUID-scoped; global lock order `(1) contact_codes FOR UPDATE → (2) caller cap → (3) pair` avoids multi-recipient letter deadlocks; `scheduleWhenVisible` deduplicates hidden-tab search gating.
 - **P1650** (Nov 09) Sharing reaches people — a trigger cannot report skips; post from the sender functions and return who was skipped.

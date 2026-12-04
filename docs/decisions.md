@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [technical]: A jump to a just-paged-in row waits for it across frames, and gives way to newer intent
+
+**Context:** P1786. The P1631 CONTROL search-jump test failed at random in CI and blocked pushes. `jumpTo` in `MessageList` awaited `ensureLoaded`, waited one animation frame, then looked for the row once. A forced 50 ms delay before the re-render failed the test 5 of 5 times. The app can hit the same order: `ensureLoaded`'s `setServer` renders in a later React Scheduler task, and a due frame can run first. That follows from how the browser schedules work; it was not reproduced in a real browser.
+**Decision:** Fix the component, not the test's mock. `jumpTo` looks for the row on each frame, up to `JUMP_WAIT_FRAMES` (30). A jump stops when it is superseded: `jumpSeq` is bumped by every jump and by `toBottom`. A mounted flag covers unmount. That flag must not be a `jumpSeq` bump in an unmount cleanup: StrictMode's rehearsal unmount would cancel the jump the first mount started, and `jumpedTo` stops the second mount from re-running it. The round-3 review caught exactly that, and a StrictMode test now pins it.
+**Alternatives rejected:** Making the mocked `ensureLoaded` render the row before it resolves. That turns the test green and leaves the app's own ordering broken. A plain timeout race instead of frames was also rejected: frames stop in a hidden tab, and the jump then resumes on return, which is correct.
+**Consequences:** Any "await, then find the DOM node" path needs to (a) tolerate the render landing in a later task and (b) carry a supersede token. A cancel-on-unmount ref must survive StrictMode's mount-unmount-mount. A found-but-never-rendered target still ends silently (P1789).
+**References:** [p1786](../features/done/2026-06-10/p1786_publish_reveal_jump_test_flakes_in_ci.md) · [p1789](../features/p1789_chat_jump_to_hidden_message_does_nothing.md) · `src/app/pages/chat/MessageList.tsx` · `src/tests/p1786-reproduce.test.tsx` · `e2e/p1786-search-jump.spec.ts`
+
 ## 2026-12-04 [technical]: The weekly template compare reads prod with a read-only auth-config token, not the migrate token
 
 **Context:** `scripts/selfhosted/upkeep.sh` compares the TEST server's e-mail templates with prod's auth config every week. It unlocked `PROD_SUPABASE_ACCESS_TOKEN`, the token that can run migrations on prod, for a read.
