@@ -398,6 +398,10 @@ After all subagents complete:
 
 2. **Fix without asking.** Fix every verified HIGH, and the MEDIUMs worth fixing while the job is not finished (a fix
    means one more round). Write the rest down with one line on why. Commit fixes as usual.
+   **Before the next round, check each fix against what is already decided.** For every file and component the fix
+   touched, grep `docs/decisions.md` and `features/` (including `features/done/`) for its name, and state in one line
+   per hit that the fix keeps what that entry or acceptance criterion says. A review fix that breaks an earlier rule is
+   the next round's HIGH (P1776: three fixes in a row each broke a rule already written down).
 
 3. **Ask the founder only when** a fix would change behaviour they agreed to, a removal would be noticed by users, or the
    verdict is HOLD. Present it as "Needs your decision because [reason]" with a recommendation. Continue with the rest.
