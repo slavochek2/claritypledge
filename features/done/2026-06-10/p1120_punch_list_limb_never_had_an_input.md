@@ -1,14 +1,14 @@
 ---
-status: backlog
+status: all-done
 type: task
 disclosure: public
 rank: 99
 created_date: '2026-08-19'
 tags: [critique-ux, polish, dead-limb, skills, measurement]
-delivery_stage: create-spec
 pipeline_ran: [create-spec]
 driver: anomaly
 withdrawn: '2026-12-04'
+completed_at: 2026-12-04
 ---
 
 # P1120: /polish reads a spec section that has never existed in any spec
