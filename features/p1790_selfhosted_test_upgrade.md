@@ -106,3 +106,11 @@ One session for the clone proof, one for the live apply, after the founder decid
 - Tests: `python3 scripts/test-p1724-lane-parity.py` 120 passed, 0 failed (exit 0); the same suite against the
   pre-change `lanectl.py` exits 1 (7 failures).
 
+
+## Cost (recorded after the fact, review round 1)
+
+One-off, all deleted on 2026-12-04: one clone VM and its 80 GB disk for a few hours, one 80 GB snapshot for under a day, one firewall rule (free). At GCP list prices that is roughly EUR 1 to 3, estimated, not read from billing. No recurring cost: the live TEST VM's size is unchanged.
+
+## Review fixes (2026-12-04)
+
+- Cron isolation check: every URL in a cron command must now be the lane gateway; one gateway URL no longer excuses an outside one or a look-alike host (`cron_names_outside`, two new tests; control with the old logic fails).

@@ -686,6 +686,15 @@ check(all(('http://%s:8000/functions/v1/x' % h).startswith(tuple(u + '/functions
 check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('chat_call_url', 'chat_call_cron_secret', 'chat_call_anon_key')),
       'P1790: the P1711 call vault entries are deleted in a lane, like the voice-note ones (their function env is not in lanes)')
 
+_co = L.cron_names_outside
+check(not _co("select net.http_post(url:='http://api-gw:8000/functions/v1/x')") and not _co("select 1")
+      and not _co("select net.http_post(url:='http://kong:8000/functions/v1/x')"),
+      'P1790 review: a cron command naming only the lane gateway passes')
+check(_co("select net.http_post('http://api-gw:8000/functions/v1/x'); select net.http_post('https://prod.example.com/hook')")
+      and _co("select net.http_post('http://kong:8000.attacker.example/x')")
+      and _co("select net.http_post('https://x.example/?ref=http://kong:8000/')"),
+      'P1790 review: a gateway URL does not excuse an outside one in the same command, nor a look-alike host')
+
 print(f'\n{PASS} passed, {FAIL} failed')
 import shutil  # noqa: E402
 shutil.rmtree(TMP, ignore_errors=True)
