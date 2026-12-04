@@ -699,7 +699,7 @@ check(_co("select net.http_post('HTTPS://prod.example.com/hook')"),
       'P1790 review 2: an upper-case scheme is still an outside address')
 import inspect  # noqa: E402
 _oc = inspect.getsource(L.outbound_check)
-check('cron_names_outside(cmd)' in _oc and 'u in cmd for u in GW_URL_LEGACY' not in _oc,
+check('coalesce(jobname' in _oc and 'cron_names_outside(cmd)' in _oc and 'u in cmd for u in GW_URL_LEGACY' not in _oc,
       'P1790 review 2: outbound_check uses cron_names_outside for cron commands (not the old substring test)')
 
 print(f'\n{PASS} passed, {FAIL} failed')

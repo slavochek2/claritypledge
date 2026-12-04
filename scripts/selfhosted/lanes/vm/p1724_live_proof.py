@@ -62,7 +62,7 @@ def project_residue(lane):
         if p.returncode != 0:   # an unreadable inventory is never an empty one (Codex 2)
             raise RuntimeError(f'docker {kind} list failed (exit {p.returncode}); cannot tell what cp-{lane} holds')
         out += [f'{kind} {x}' for x in p.stdout.split()]
-    for svc in ('db', 'auth', 'rest', 'realtime', 'storage', 'meta', 'api-gw', 'mail', 'functions'):
+    for svc in ('db', 'auth', 'rest', 'realtime', 'storage', 'meta', 'api-gw', 'kong', 'mail', 'functions'):   # kong: a pre-P1790 gateway left behind
         p = sh('docker', 'inspect', f'cp-{lane}-{svc}')
         if p.returncode == 0:
             out.append(f'container cp-{lane}-{svc}')

@@ -109,7 +109,12 @@ One session for the clone proof, one for the live apply, after the founder decid
 
 ## Cost (recorded after the fact, review round 1)
 
-One-off, all deleted on 2026-12-04: one clone VM and its 80 GB disk for a few hours, one 80 GB snapshot for under a day, one firewall rule (free). At GCP list prices that is roughly EUR 1 to 3, estimated, not read from billing. No recurring cost: the live TEST VM's size is unchanged.
+One-off, all deleted on 2026-12-04: one clone VM and its 80 GB disk for a few hours, one 80 GB snapshot for under a day, one firewall rule (free). Arithmetic (asia-southeast1, approximate public list rates in USD, NOT read from billing; durations estimated, upper bounds):
+- Clone VM, e2-standard-4 (4 vCPU, 16 GiB), about 0.17/h × at most 4 h = 0.68
+- Clone disk, pd-balanced 80 GiB × about 0.11 per GiB-month × 4 h / 730 h = 0.05
+- Snapshot, 80 GiB × about 0.05 per GiB-month × at most 24 h / 730 h = 0.13
+- Firewall rule: free
+Total: about USD 0.86 (under EUR 1), one-off. No recurring cost: the live TEST VM's size is unchanged.
 
 ## Review fixes (2026-12-04)
 

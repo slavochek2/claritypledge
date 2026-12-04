@@ -1380,7 +1380,7 @@ def outbound_check(lane):
     if js != env['JWT_SECRET']:
         fails.append('db: app.settings.jwt_secret is not the lane secret')
     # 5. cron commands: nothing may name an outside address
-    for row in lane_psql(lane, "SELECT jobname || E'\\t' || regexp_replace(command, E'[\\r\\n]+', ' ', 'g') FROM cron.job;", at=True).stdout.splitlines():
+    for row in lane_psql(lane, "SELECT coalesce(jobname, '(unnamed job ' || jobid || ')') || E'\\t' || regexp_replace(coalesce(command, ''), E'[\\r\\n]+', ' ', 'g') FROM cron.job;", at=True).stdout.splitlines():
         n, _, cmd = row.partition('\t')
         if cron_names_outside(cmd):
             fails.append(f'cron: {n} names an outside address')
