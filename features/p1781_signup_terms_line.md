@@ -44,6 +44,10 @@ Pressing the button is remembered by that browser and saved as a record plus ver
 - The pledge form is unchanged. ACCEPT.
 - The record's mode is `notice`: the person pressed a button under a notice, not an "I agree" button. ACCEPT.
 
+- Server cost: one read, one record insert and one profile update per new account, replacing the same saves from the popup. The browser tests add about 10 requests and one temporary account per run. ACCEPT.
+- A failed Google attempt drops an email answer waiting in the same browser; the popup asks. ACCEPT.
+- On a shared browser, another new account's sign-in within minutes of the press could match. Needs two people signing up in two tabs at once. ACCEPT.
+
 ## Done-When
 
 - [ ] New Google account: line shown, no popup, one record and the version saved

@@ -202,17 +202,22 @@ test('P1781: the Google button pressed, new account: one notice record, no popup
 });
 
 test('P1781: the line stands on every screen with a Google button', async ({ page }) => {
+  test.setTimeout(120_000);
   fs.mkdirSync(SHOTS, { recursive: true });
-  for (const route of ['signup', 'login', 'live']) {
+  // The owner of a contact code is made up here; the screen is the real one.
+  await page.route('**/rpc/lookup_contact_code', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ name: 'Test Owner', avatar_url: null, avatar_color: '#0044CC' }]) }));
+  for (const [name, route] of [['signup', '/signup'], ['login', '/login'], ['live', '/live/ABC234'], ['connect', `/connect/${'a'.repeat(32)}`]]) {
     for (const w of [1280, 375, 320]) {
       await page.setViewportSize({ width: w, height: 900 });
-      await page.goto(`/${route}`);
-      await page.waitForTimeout(1500);
-      await page.screenshot({ path: path.join(SHOTS, `line-${route}-${w}.png`) });
-      const google = await page.getByRole('button', { name: 'Continue with Google' }).count();
-      expect(await page.getByTestId('signup-terms-line').count(), `${route} ${w}`).toBe(google);
-      if (route !== 'live') expect(google).toBe(1);
+      await page.goto(route);
+      const button = page.getByRole('button', { name: 'Continue with Google' });
+      await expect(button).toBeVisible({ timeout: 15_000 });
+      const line = page.getByTestId('signup-terms-line');
+      await expect(line).toBeVisible();
+      expect((await line.boundingBox())!.y, `${name} ${w}`).toBeLessThan((await button.boundingBox())!.y);
+      expect(await page.evaluate(() => window.innerWidth)).toBe(w);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: path.join(SHOTS, `line-${name}-${w}.png`) });
     }
   }
 });

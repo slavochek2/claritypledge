@@ -17,11 +17,11 @@ vi.mock('@/app/data/api', () => ({
 }));
 const EMAIL = 'reader@example.com';
 const auth = { user: { id: 'u-1768' }, isLoading: false, signOut };
-let session: { user: { id: string; email: string; created_at: string }; access_token: string };
+let session: { user: { id: string; email: string; email_confirmed_at: string }; access_token: string };
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: async () => ({ data: { session } }) } } }));
 /** A session token as the auth server makes it: how and when this person signed in. */
-const signedIn = (method: string, at = Date.now() + 2000, id = 'u-1768', created = Date.now()) => ({
-  user: { id, email: EMAIL, created_at: new Date(created).toISOString() },
+const signedIn = (method: string, at = Date.now() + 2000, id = 'u-1768', confirmed = at) => ({
+  user: { id, email: EMAIL, email_confirmed_at: new Date(confirmed).toISOString() },
   access_token: `h.${btoa(JSON.stringify({ amr: [{ method, timestamp: Math.ceil(at / 1000) }] }))}.s`,
 });
 vi.mock('@/auth/AuthContext', () => ({ useAuth: () => auth }));
@@ -124,7 +124,7 @@ describe('P1768: popup for a person with no saved version', () => {
   it.each([
     ['with Google', () => signedIn('oauth')],
     ['with a password', () => signedIn('password')],
-    ['ten seconds before the box was ticked', () => signedIn('otp', Date.now() - 10 * 1000)],
+    ['ten minutes before the button was pressed', () => signedIn('otp', Date.now() - 10 * 60 * 1000)],
     ['in a way the token does not tell', () => ({ ...signedIn('otp'), access_token: 'h.e30.s' })],
     ['with an unreadable token', () => ({ ...signedIn('otp'), access_token: 'x' })],
   ])('signed in %s: the popup asks, nothing is saved', async (_name, make) => {
@@ -176,7 +176,7 @@ describe('P1768: popup for a person with no saved version', () => {
 
   // --- P1781: the Google button, pressed under the terms line ---
   it('a new Google account: saved as a notice, no popup', async () => {
-    session = signedIn('oauth', undefined, undefined, Date.now() + 2000);
+    session = signedIn('oauth');
     rememberGoogleSignup();
     open('/feed');
     await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768', 'notice'));
@@ -184,12 +184,19 @@ describe('P1768: popup for a person with no saved version', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it.each([['ahead', 4], ['behind', -4]])('a device clock four minutes %s: a new Google account is still saved', async (_n, minutes) => {
+    session = signedIn('oauth', Date.now() - minutes * 60 * 1000);
+    rememberGoogleSignup();
+    open('/feed');
+    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768', 'notice'));
+  });
+
   const HOUR = 3600 * 1000;
   it.each([
-    ['Google, account made before the button was pressed', true, () => signedIn('oauth', undefined, undefined, Date.now() - 5000)],
-    ['Google button, but came in by email', true, () => signedIn('otp', undefined, undefined, Date.now() + 2000)],
-    ['Google button, account date unreadable', true, () => ({ ...signedIn('oauth'), user: { id: 'u-1768', email: EMAIL, created_at: '' } })],
-    ['email form, account made long ago', false, () => signedIn('otp', undefined, undefined, Date.now() - 2 * HOUR)],
+    ['Google, existing account', true, () => signedIn('oauth', undefined, undefined, Date.now() - HOUR)],
+    ['Google button, but came in by email', true, () => signedIn('otp')],
+    ['Google button, account date unreadable', true, () => ({ ...signedIn('oauth'), user: { id: 'u-1768', email: EMAIL, email_confirmed_at: '' } })],
+    ['email form, existing account', false, () => signedIn('otp', undefined, undefined, Date.now() - 2 * HOUR)],
   ])('%s: the popup asks, nothing is saved', async (_name, viaGoogle, make) => {
     session = make();
     if (viaGoogle) rememberGoogleSignup(); else rememberSignupTick(EMAIL);

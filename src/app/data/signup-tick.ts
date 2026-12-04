@@ -16,6 +16,8 @@ const MAX_AGE_MS = 60 * 60 * 1000; // as long as a sign-in link lives
 const EMAIL_LINK_METHODS = ['otp', 'magiclink', 'email/signup'];
 
 const GOOGLE_METHODS = ['oauth'];
+const FIRST_SIGN_IN_MS = 2 * 60 * 1000;
+const CLOCK_SLACK_MS = 5 * 60 * 1000; // this device's clock against the server's
 
 /** `email` is null when they pressed the Google button: the address is not known yet. */
 interface Tick { email: string | null; version: string; at: number }
@@ -68,12 +70,14 @@ function counts(raw: string, user: User, accessToken: string): boolean {
     if (!google && tick.email !== normalize(user.email)) return false;
     const age = Date.now() - tick.at;
     if (!(age >= 0 && age < MAX_AGE_MS)) return false;
-    // The line speaks of creating an account. An emailed sign-up makes it just before the email is sent.
-    const second = Math.floor(tick.at / 1000) * 1000;
-    if (!(Date.parse(user.created_at) >= (google ? second : second - MAX_AGE_MS))) return false;
     const allowed = google ? GOOGLE_METHODS : EMAIL_LINK_METHODS;
     const methods = signInMethods(accessToken);
-    return methods.length > 0 && methods.every((m) => allowed.includes(m.method) && m.timestamp * 1000 >= second);
+    // New: this sign-in is the one that confirmed the address. Both times are the server's.
+    const confirmed = Date.parse(user.email_confirmed_at ?? '');
+    return methods.length > 0 && methods.every((m) => {
+      const signedIn = m.timestamp * 1000;
+      return allowed.includes(m.method) && Math.abs(signedIn - confirmed) < FIRST_SIGN_IN_MS && signedIn >= tick.at - CLOCK_SLACK_MS;
+    });
   } catch {
     return false; // unreadable: ask
   }

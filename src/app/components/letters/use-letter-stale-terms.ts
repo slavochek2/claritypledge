@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { ACCEPTED_TERMS_VERSIONS } from '@/lib/constants';
 import { recordTermsAcceptance } from '@/app/data/api';
 import { logDbError } from '@/app/data/db-error-logger';
+import { saveSignupTick } from '@/app/data/signup-tick';
 import { useOnTermsAccepted } from '@/app/data/terms-accepted-event';
 
 /** P683: a signed-in reader whose terms are behind answers the letter's own popup before opening it. */
@@ -19,6 +20,9 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
 
     (async () => {
       try {
+        // Agreed at sign-up, a moment ago: save that before asking. Not saved: the check below asks.
+        await saveSignupTick(userId).catch((err) => logDbError('letter-reading signup terms', err));
+        if (cancelled) return;
         const { data, error } = await supabase
           .from('profiles')
           .select('accepted_terms_version')
