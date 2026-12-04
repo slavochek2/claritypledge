@@ -63,6 +63,7 @@ Blast radius: normal (New point in every chat kind, and the start of Clarify thr
 - Do NOT use the transcript as the source. Clarify on a recording already does that.
 - Do NOT add a story half here (P1632).
 - Do NOT change the Clarify prompt.
+- Do NOT open the chat panel for the other people in the call when someone publishes. Only the publisher's panel opens, on the card. The others see it the way they see any new message: the unread count on the call's Chat button and the in-call chat notice. Founder agreed (2026-12-04): opening it would cover their video mid-conversation, and they can open it themselves.
 
 ## Acceptance Criteria
 

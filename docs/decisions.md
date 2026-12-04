@@ -8,6 +8,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: Publishing in a call opens the chat for the publisher only (P1775)
+
+**Context:** Publishing a point from the Mirror during a DM or group call used to leave the call for the chat page. Fixing that raised the question of whether the other people in the call should see the chat open too.
+**Decision:** Publish keeps the person in the call: the Mirror closes and their own call chat panel opens on the card, or on its thread. Nobody else's panel opens. The others learn of the card the way they learn of any new message: the unread count on the call's Chat button and the in-call chat notice. The founder agreed: opening it would cover their video mid-conversation, and they can open it themselves.
+**Alternatives rejected:** Opening the panel for everyone in the call (interrupts whoever is talking, and covers the whole screen on a phone). A guard for a Publish whose request returns after the call has ended: it needed three review fixes in a row (stale status, StrictMode, a joining call) and was removed under the remove-before-redesign rule. In that case the card still posts; the person is just not taken to it.
+**Consequences:** An ended call (leaving, failed, idle) offers no in-call handler, so a Publish pressed after it ends goes to the chat page as outside a call. Follow-up, not yet tracked: an in-call publish has no jump target, so a card that was already published is not scrolled to.
+**References:** [p1775 spec](../features/p1775_new_point_without_a_typed_message.md), `src/app/components/calls/use-call-listening-wiring.ts`
 ## 2026-12-04 [process]: Producer-freshness tolerances follow what GitHub cron delivers, not the cron line (P1791)
 
 **Context:** The alert escalator mailed "[cp-ops] 3 stalled producer(s)" for healthy jobs. GitHub runs scheduled workflows best-effort: over 30 days the longest gap between runs was 26.7h for the hourly selfhosted-health, 28.7 to 29.0h for the 6-hourly production checks and up to 32.5h for daily jobs. All 118 selfhosted-health runs since 2026-10-28 succeeded; nothing in the workflow suppressed them.
