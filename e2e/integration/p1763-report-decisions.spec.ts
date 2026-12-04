@@ -7,11 +7,12 @@
 import { test, expect } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
-import { signIn } from '../helpers/test-chat';
+import { ok, purgeChatFor, signIn } from '../helpers/test-chat';
 import { createTestStory } from '../helpers/test-story';
 import { createTestPoint, deleteTestPoint } from '../helpers/test-point';
 import { createTestDoc, createTestLetter, createTestStorySnapshot, deleteTestLetter, getTestStoryVersionId, sealTestLetter } from '../helpers/test-letter';
 import { supabaseAdmin } from '../helpers/supabase-admin';
+import { createTestMembership, createTestOrganization, deleteTestOrganization } from '../helpers/test-organization';
 
 const GONE = 'Removed by Clarity Pledge';
 
@@ -111,6 +112,35 @@ test.describe('P1763 decisions', () => {
     } finally {
       await deleteTestLetter(letter.id);
       await supabaseAdmin.from('clarity_docs').delete().eq('id', doc.id);
+    }
+  });
+
+  test('a chat message: it and its forwards show the notice, undo brings all back', async () => {
+    // Two people may chat only when they share something; an organisation is the simplest.
+    const org = await createTestOrganization({ name: 'P1763 chat' });
+    await createTestMembership(org.id, author.user.id);
+    await createTestMembership(org.id, reporter.user.id);
+    let conv = '';
+    try {
+      conv = await ok<string>(w.rpc('start_dm', { p_other: reporter.user.id }), 'start a chat');
+      const msg = (await ok<{ id: string }>(w.rpc('send_chat_message', { p_conversation: conv, p_body: 'P1763 chat words' }), 'send')).id;
+      const early = (await ok<{ id: string }>(r.rpc('forward_chat_message', { p_source: msg, p_target_conversation: conv }), 'forward')).id;
+      const body = (id: string) => one(r, 'chat_messages', 'body, forward_snapshot', id).then((x) => {
+        const row = x as { body: string | null; forward_snapshot: { body?: string } | null };
+        return row.forward_snapshot ? row.forward_snapshot.body : row.body;
+      });
+      const rep = await report('chat_message', msg);
+      expect((await decide(rep, 'removed')).error).toBeNull();
+      expect(await body(msg)).toBe(GONE);
+      expect(await body(early)).toBe(GONE);
+      // Forwarded while removed: it carries the notice now, and the words after Undo.
+      const late = (await ok<{ id: string }>(r.rpc('forward_chat_message', { p_source: msg, p_target_conversation: conv }), 'forward while removed')).id;
+      expect(await body(late)).toBe(GONE);
+      expect((await decide(rep, 'open')).error).toBeNull();
+      for (const id of [msg, early, late]) expect(await body(id)).toBe('P1763 chat words');
+    } finally {
+      await purgeChatFor([author.user.id, reporter.user.id], conv ? [conv] : []);
+      await deleteTestOrganization(org.id);
     }
   });
 
