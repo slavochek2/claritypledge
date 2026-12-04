@@ -64,16 +64,16 @@ Blast radius: normal (New point in every chat kind, and the start of Clarify thr
 
 ## Acceptance Criteria
 
-- [ ] In a DM, a group and an event chat with no messages at all, + → New point opens the Mirror thread, and the owner's reply produces a draft.
+- [x] In a DM, a group and an event chat with no messages at all, + → New point opens the Mirror thread, and the owner's reply produces a draft.
 - [ ] The same works in a call's chat panel (DM, group and event calls) where people only spoke and nothing was typed, on a computer and on a phone, both while the call runs and after its spoken lines have been posted. The spoken lines are not sent to the model.
-- [ ] Publishing that draft posts the card in the chat where New point was pressed, for each of the three chat kinds. Public and private both work.
-- [ ] Before Publish, a second member of the chat sees nothing new in it and can't read the owner's thread.
-- [ ] A person removed from the chat after the press is refused at the reply and at Publish, and nothing is posted.
-- [ ] Someone types in the source chat between the press and the owner's reply: that line is not sent to the model.
-- [ ] Deleting the only draft in such a thread and asking again works, and so does Retry after a failed run.
-- [ ] A chat that has typed messages behaves as before: the existing P1631 and P1722 tests pass.
-- [ ] Erasing the owner's account removes the thread, its stored chat id and its drafts. Erasing the other person in a DM removes their name from the thread.
-- [ ] Clarify in the menu of an empty chat's row in the chat list still says there is nothing to clarify.
+- [x] Publishing that draft posts the card in the chat where New point was pressed, for each of the three chat kinds. Public and private both work.
+- [x] Before Publish, a second member of the chat sees nothing new in it and can't read the owner's thread.
+- [x] A person removed from the chat after the press is refused at the reply and at Publish, and nothing is posted.
+- [x] Someone types in the source chat between the press and the owner's reply: that line is not sent to the model.
+- [x] Deleting the only draft in such a thread and asking again works, and so does Retry after a failed run.
+- [x] A chat that has typed messages behaves as before: the existing P1631 and P1722 tests pass.
+- [x] Erasing the owner's account removes the thread, its stored chat id and its drafts. Erasing the other person in a DM removes their name from the thread.
+- [x] Clarify in the menu of an empty chat's row in the chat list still says there is nothing to clarify.
 
 ## Cost Budget
 
