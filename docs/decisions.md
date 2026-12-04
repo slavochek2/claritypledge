@@ -8,6 +8,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [technical]: Live positions on shared points come from one store and one kind of read (P1772)
+
+**Context:** Shared point cards (chat, draft, listening round) had to show the right person's position and update live. A first design with several read paths (counts, own vote, owner row) failed review three rounds running on races between them.
+**Decision:** One app-wide store (`src/app/data/live-point-positions.ts`) watches the points on screen through one Realtime channel and re-reads with a single query per batch: every position on those points with its person. Counts, the viewer's vote and the owner's row all come from that one snapshot. Per-point sequence and visit counters drop stale answers; removals (which Realtime sends unfiltered, id only) re-read only the points they could touch; a hidden tab drops the channel and reads once on return; a read at the 1000-row cap fails rather than show a cut spread.
+**Alternatives rejected:** Separate reads per field (they disagree mid-flight, the bug class that failed three review rounds); a per-card channel (one subscription per card on screen); polling.
+**Consequences:** New live point surfaces should subscribe to this store, not add a read. Request and message arithmetic is in the P1772 spec's Cost Budget.
+**References:** [p1772 spec](../features/done/2026-06-10/p1772_shared_points_show_positions_live.md)
+
+## 2026-12-04 [product]: A picked private point is its full card; a principle choice returns you to the call (P1772)
+
+**Context:** Founder UAT: a private point picked as a listening-round topic showed as one line of text, which did not look like a point; and after Opt in or Opt out on the in-call principle screen, people stayed on that screen.
+**Decision:** Every picked point, public or private, shows its full card with Change and Remove below it; only a story stays one line. Only the speaker sees the picker and can read their own point, so nothing new is exposed. A saved Opt in or Opt out closes the principle screen with a short toast (neutral for opting out); a failed save stays open with its error. No chat system message for opt-in or opt-out: each person's tile already shows it.
+**Alternatives rejected:** Keeping private points as one line (the spec's first rule); a chat line per opt-in or opt-out (noise, and a new stored message kind).
+**Consequences:** Falsifier: if speakers pick a private point and are surprised the listener cannot read it, add a private marker to the picked card.
+**References:** [p1772 spec](../features/done/2026-06-10/p1772_shared_points_show_positions_live.md)
+
 ## 2026-12-04 [product]: Publishing in a call opens the chat for the publisher only (P1775)
 
 **Context:** Publishing a point from the Mirror during a DM or group call used to leave the call for the chat page. Fixing that raised the question of whether the other people in the call should see the chat open too.
