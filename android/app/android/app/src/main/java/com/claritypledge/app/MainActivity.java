@@ -86,7 +86,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (failedUrl != null && unreachable != null && unreachable.getVisibility() == View.VISIBLE) {
+        // Kept also while a Retry is loading (the screen is hidden then): failedUrl is cleared only once a page loads.
+        if (failedUrl != null) {
             outState.putString(STATE_FAILED_URL, failedUrl);
         }
     }
