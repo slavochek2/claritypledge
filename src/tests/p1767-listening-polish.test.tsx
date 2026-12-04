@@ -501,12 +501,16 @@ describe('P1767 review: tests that were missing', () => {
       isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen, panelKey: 'k-dm', closeMirror,
     }));
     expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');
-    act(() => result.current.listeningCtxValue.onPublishedInCall!(null));
+    act(() => result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: null }));
     expect(closeMirror).toHaveBeenCalledTimes(1);
     expect(setChatOpen).toHaveBeenCalledWith(true);
     expect(result.current.activeThreadId).toBeNull();
-    act(() => result.current.listeningCtxValue.onPublishedInCall!('root-9'));
+    act(() => result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-dm', threadRootId: 'root-9' }));
     expect(result.current.activeThreadId, 'a card posted into a thread opens that thread').toBe('root-9');
+    let handled = true;
+    act(() => { handled = result.current.listeningCtxValue.onPublishedInCall!({ conversationId: 'conv-other', threadRootId: 'root-z' }); });
+    expect(handled, 'a card in another chat is not handled in the call').toBe(false);
+    expect(result.current.activeThreadId).toBe('root-9');
   });
 
   it('P1775: a call that is ending hands the publish to the chat page (no in-call handler)', () => {

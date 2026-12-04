@@ -16,8 +16,8 @@ export interface ListeningGameContextValue {
   openThreadInCall?: (rootId: string) => void;
   /** Open a point-linked listening round partner picker from a point card inside an active event call. */
   startFromPoint?: (pointId: string) => void;
-  /** After a publish inside the call screen: the Mirror closes and the call's panel shows the card, in its thread when it went into one (P1775). */
-  onPublishedInCall?: (threadRootId: string | null) => void;
+  /** After a publish inside the call screen: the Mirror closes and the call's panel shows the card, in its thread when it went into one (P1775). Answers false for a card in another chat, which the caller then opens as outside a call. */
+  onPublishedInCall?: (published: { conversationId: string; threadRootId: string | null }) => boolean;
 }
 export const ListeningGameContext = createContext<ListeningGameContextValue | null>(null);
 

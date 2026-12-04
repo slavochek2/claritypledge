@@ -96,12 +96,14 @@ export function useCallListeningWiring({
     [listening, ctx.call.tiles],
   );
 
-  const handlePublishedInCall = useCallback((threadRootId: string | null) => {
+  const handlePublishedInCall = useCallback(({ conversationId, threadRootId }: { conversationId: string; threadRootId: string | null }) => {
+    if (conversationId !== model.conversationId) return false; // P1775 review: a card in another chat is opened as outside a call
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
-    if (beforeRound.current !== null) beforeRound.current = true; // P1775 review: the person asked for the chat; a round ending later returns to it, never closes it
+    beforeRound.current = null; // P1775 review: the panel is the person's now; a round ending later leaves it alone (as openThreadInCall)
     setChatOpen(true);
-  }, [closeMirror, setChatOpen]);
+    return true;
+  }, [closeMirror, setChatOpen, model.conversationId]);
 
   const listeningCtxValue = useMemo(
     () => ({

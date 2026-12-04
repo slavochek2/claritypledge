@@ -95,7 +95,7 @@ export function GateFixture() {
       game,
       openThreadInCall: () => {},
       startFromPoint: () => {},
-      onPublishedInCall: () => {},
+      onPublishedInCall: () => true,
     }),
     [game],
   );

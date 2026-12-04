@@ -19,8 +19,7 @@ export function useRevealPublished(): (result: PublishResult) => void {
   return useCallback((r: PublishResult) => {
     if (r.status === 'refused') return;
     if (r.status === 'published') notePublishedCard(r.messageId);
-    if (onPublishedInCall) {
-      onPublishedInCall(r.threadRootId ?? null);
+    if (onPublishedInCall?.({ conversationId: r.conversationId, threadRootId: r.threadRootId ?? null })) {
       resync?.();
       return;
     }

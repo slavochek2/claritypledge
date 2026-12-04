@@ -160,7 +160,7 @@ describe('P1631 UAT: the jump to a just-published card', () => {
     });
 
     it('P1775: inside a call screen the card is noted, the call is told which thread, and the address does not change', () => {
-      const onPublishedInCall = vi.fn();
+      const onPublishedInCall = vi.fn(() => true);
       let path = '';
       function Where() { const l = useLocation(); path = l.pathname + l.search; return null; }
       render(
@@ -169,7 +169,7 @@ describe('P1631 UAT: the jump to a just-published card', () => {
         </MemoryRouter>,
       );
       act(() => reveal({ status: 'published', messageId: 'card-12', conversationId: 'conv-id-1234', threadRootId: 'root-x' }));
-      expect(onPublishedInCall).toHaveBeenCalledWith('root-x');
+      expect(onPublishedInCall).toHaveBeenCalledWith({ conversationId: 'conv-id-1234', threadRootId: 'root-x' });
       expect(claimPublishedCard('card-12')).toBe(true);
       expect(path, 'no navigation away from the call').toBe('/chats/c/conv-id-1234?clarify=root-id-1');
     });
