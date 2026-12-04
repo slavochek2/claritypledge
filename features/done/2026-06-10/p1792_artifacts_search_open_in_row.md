@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 disclosure: public
 drafted_by: opus
@@ -13,13 +13,13 @@ tags:
   - p1784
   - artifacts
 created_date: 2026-12-04
-delivery_stage: dev
 pipeline_ran: [change-request, dev]
+completed_at: 2026-12-04
 ---
 
 # P1792: Artifacts search sits open in the row on desktop
 
-> **Redesign of:** [P1784: Artifacts search opens below the tabs, not over them](done/2026-06-10/p1784_artifacts_search_below_tabs.md)
+> **Redesign of:** [P1784: Artifacts search opens below the tabs, not over them](p1784_artifacts_search_below_tabs.md)
 > **What was wrong:** on desktop there is room in the first row for a search field, but P1784 still hid it behind an icon and then opened it on a second row. One click and a layout jump bought nothing.
 
 ## Operating Mode
