@@ -15,6 +15,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** Per-cadence tolerances (8h, 25h, 3h): each fired on healthy runs, so a real stall was indistinguishable from noise. A Cloud Scheduler trigger calling workflow_dispatch: needs a new GitHub token stored in GCP; left as a founder decision.
 **Consequences:** A producer that really stops is flagged after 36h, not 3 to 25h. The production checks still run about once a day; 36h removes a false alarm, it does not add coverage. If GitHub delivery worsens (one run a day since 2026-12-01), one skipped day exceeds 36h and the alarm returns. `backup-staleness.yml` still asserts a backup under 25h old, so a late db-backup can raise a false staleness issue (unchanged, out of scope).
 **Falsifier:** A "stalled producer" mail while every producer ran within 36h, or a real stop caught only by something else.
+**Founder decision 2026-12-04:** accept about-daily checks for production too, and revisit only if something slips through; no Cloud Scheduler trigger for now.
 **References:** P1791 spec · `.github/alert-registry.json` · `scripts/test-alert-escalator.mjs`
 
 ## 2026-12-04 [technical]: A jump to a just-paged-in row waits for it across frames, and gives way to newer intent
