@@ -11,6 +11,9 @@
 #   C. drift comparator: prod-only version flagged (exit 1), equal passes (0), empty side (2).
 #   D. guard: passes on the current tree and on a copy; fails on a copy mutated with a new reader.
 # No network, no database, no gcloud. The only files written are under a mktemp dir.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS=0; FAIL=0

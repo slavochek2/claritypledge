@@ -18,6 +18,9 @@
 # actually rewrites the tracked manifest file (unlike a plain `exit 0` stub) so
 # this canary can assert on real `git status`/`git diff`, not just "was it
 # called". The repo tree and every real database are untouched.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

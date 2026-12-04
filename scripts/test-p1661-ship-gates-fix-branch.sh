@@ -13,6 +13,9 @@
 #   override the same two branches under --spec-file, or an --only run of an unrelated
 #            gate: must NOT fail on local refs (P1246: --spec-file ignores branches)
 # Output contract: no redirect tokens in status lines (shell-safety.md).
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -eu
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"

@@ -3,6 +3,9 @@
 # Fixtures are inline; equivalents are stubbed through P1647_SUPPLY_CMD / P1647_DRIFT_CMD.
 # Exit non-zero on any FAIL.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 S="$(cd "$(dirname "$0")" && pwd)/day-ops-reverify.sh"
 TMP="$(mktemp -d)"
 # the hanging fixture audit records its own pid here, so cleanup stops exactly that process

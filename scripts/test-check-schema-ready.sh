@@ -12,6 +12,9 @@
 # Wired into pre-commit for changes to check-schema-ready.sh, lib/prod-ledger.sh or
 # this file.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

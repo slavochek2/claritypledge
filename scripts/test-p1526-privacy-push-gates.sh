@@ -11,6 +11,9 @@
 # All fixtures are SYNTHETIC and live in a temp dir outside features/ and docs/.
 # The real network preflight (known-good / known-bad credential) is run by hand and recorded in
 # the spec; this suite never touches a remote.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"

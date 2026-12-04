@@ -24,7 +24,9 @@ const put = (path: string, body: string) => {
   mkdirSync(join(path, '..'), { recursive: true })
   writeFileSync(path, body, 'utf-8')
 }
-const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' })
+// Drop GIT_*: a hook exports GIT_DIR, which would send these writes to the parent repo.
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
+const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe', env: gitEnv })
 
 beforeAll(async () => {
   ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'kanban-p1507-')))

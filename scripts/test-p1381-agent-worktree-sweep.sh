@@ -8,6 +8,9 @@
 #
 # Runs the REAL functions, extracted from scripts/git-ops.sh by name, against a scratch
 # repo. Exit 0: all assertions pass.  Exit 1: at least one failed.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 REPO_ROOT_REAL="$(cd "$(dirname "$0")/.." && pwd -P)"
 PASS=0; FAIL=0

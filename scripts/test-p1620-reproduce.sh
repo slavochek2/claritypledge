@@ -23,6 +23,9 @@
 # stamp is refused by design; the helper is copied beside the scripts. No assertion was changed.
 #
 # Run: ./scripts/test-p1620-reproduce.sh      (override the repo under test: P1620_REPO_ROOT=...)
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="${P1620_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

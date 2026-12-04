@@ -33,6 +33,9 @@
 #
 # The scratch clones are throwaway repositories: commits made in them touch no real branch.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 SCR="${P1635_SCRATCH:-$HOME/.cache/p1635-scratch}"
 SCEN="${P1635_SCENARIOS:-s1 s2 s3 s4 s5 s6 s7 s8 s9 w1 w2 w3 w4}"
 LOGS="$SCR/logs"
@@ -58,7 +61,7 @@ real_pristine() {
         done
     git -C "$P" add -- scripts .github features 2>/dev/null
     git -C "$P" -c user.email=t@example.invalid -c user.name=t commit -q --no-verify -m "scratch: working tree under test" 2>/dev/null
-    git -C "$P" config user.email t@example.invalid; git -C "$P" config user.name t
+    git -C "$P" config user.email canary@users.noreply.github.com; git -C "$P" config user.name t
     git -C "$P" config commit.gpgsign false
     return 0
 }

@@ -18,6 +18,9 @@
 # harness shape as test-p1211-migrate-only.sh: throwaway repo, real migrate.sh and
 # scripts/lib, PATH-stubbed tools. No network, no database.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

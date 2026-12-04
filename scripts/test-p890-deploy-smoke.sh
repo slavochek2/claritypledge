@@ -20,6 +20,9 @@
 # no keychain read, no real project touched. `supabase` is stubbed to reproduce the
 # real CLI's name validation rather than to wave everything through, so property 1 is
 # tested against the behaviour that actually caused it.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

@@ -11,6 +11,9 @@
 #      landing succeeds, and a later successful landing migration clears it;
 #   5. a deleted migration file alone starts nothing.
 # Output: no redirect or pipe tokens in status lines.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 SRC_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT

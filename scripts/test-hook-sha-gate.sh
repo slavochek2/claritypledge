@@ -3,6 +3,9 @@
 # Tests AC2-AC7 from P950 spec.
 # Usage: bash scripts/test-hook-sha-gate.sh
 # Exit 0 = all pass, non-zero = first failure.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

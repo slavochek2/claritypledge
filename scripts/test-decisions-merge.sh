@@ -5,6 +5,9 @@
 # resolver against the live index stages, exactly as git-ops.sh ship does. Proves both
 # directions: the two-prepend shape resolves with every entry kept, and every other shape
 # is left untouched for a human (exit 1, conflict still unmerged).
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

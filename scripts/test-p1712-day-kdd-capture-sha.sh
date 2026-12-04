@@ -7,6 +7,9 @@
 # command stub that behaves like search-decisions.sh (greps its first argument, ERE, case-insensitive,
 # in $DEC_FILE; prints a "PRIVATE LOG:" status line, then "public:N:line" per hit).
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 S="$(cd "$(dirname "$0")" && pwd)/day-kdd-capture.sh"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0

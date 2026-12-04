@@ -4,6 +4,9 @@
 # Throwaway git repo with linked worktrees under mktemp, CP_LANE_CONFIG_DIR pointing at a temp dir, no network,
 # no VM. Every refusal case is paired with its control: the SAME worktree with a good record passes, so a
 # refusal cannot be an artifact of the fixture. Output has no redirect or pipe tokens (shell-safety.md).
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 
 SRC_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

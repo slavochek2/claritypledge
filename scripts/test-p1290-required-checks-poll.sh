@@ -32,6 +32,9 @@
 # Every RED case is paired with a GREEN one (epistemic gate 7c): a gate whose fixture
 # contains only inputs it should reject leaves its false-positive rate unmeasured.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

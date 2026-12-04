@@ -8,6 +8,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-03 [technical]: Tests cannot change the repo's author; fake authors are refused (P1346 follow-up)
+
+**Context:** Over 6,400 commits on main carry one of four fake authors from test scripts. Replayed in a throwaway clone: the P1211 schema-gate test, as it stood before 2026-09-22, writes `t@example.invalid` into the parent repo when run under a worktree hook's git variables. That matches the commit where the name first appears. P1346 covered tests started by the pre-commit hook and added no identity cleanup or check, so the value stayed. Which run left it there was not recorded.
+**Decision:** Tests that write to scratch repos drop git's hook variables (`scripts/lib/scrub-git-env.sh`). `scripts/check-git-identity.sh` refuses a commit whose author or committer email is a placeholder. A second hook covers merges, cherry-picks, reverts and rebases, where it judges the committer only, since a replayed commit keeps its old author. The local override was removed.
+**Alternatives rejected:** Rewriting history. Cleaning the config only: the fault came back under four names. An allowed list of authors: it would block real contributors.
+**Consequences:** Branches already in flight still bring old fake-author commits to main when shipped. The check runs on commits only once it is on main, and the second hook only after `install-hooks.sh` is rerun. `git am` and `git rebase --apply` run neither hook; nothing here uses them. It knows placeholder email shapes, not every wrong one, and does not judge names.
+**Falsifier:** A new commit made after this reaches main carries a placeholder author.
+**References:** [p1346](../features/done/2026-06-10/p1346_precommit_canary_sets_core_bare_from_worktree.md)
+
+---
+
 ## 2026-12-04 [product]: Public pages arrive with their text; `/cm` shows Google no event (P1764, P1765)
 
 **Context:** The server sent one empty frame for every address. `/cm` was also to carry a text list of public events, picked from a calendar that mixes public listings with other sources.

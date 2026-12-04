@@ -14,6 +14,9 @@
 #
 # P1319_PB_DIR overrides the scripts directory so a mutated copy can be run
 # through this exact test to prove it fails (.claude/rules/epistemic.md gate 7).
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 export PYTHONDONTWRITEBYTECODE=1
 

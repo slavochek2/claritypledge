@@ -18,6 +18,9 @@
 # Same harness as test-p1174-pending-set-integrity.sh: throwaway repo, real migrate.sh
 # and scripts/lib, PATH-stubbed curl/npx/security, stubbed keychain. No network.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

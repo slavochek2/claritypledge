@@ -5,6 +5,9 @@
 # must never reissue either. Also from a worktree, where .private lives only in
 # the main checkout.
 # Gate 7: SCRIPT_UNDER_TEST=<pre-fix copy> must make N1-N3 fail.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 W="$(cd "$(dirname "$0")/.." && pwd)"
 SUT="${SCRIPT_UNDER_TEST:-$W/scripts/next-p-number.sh}"

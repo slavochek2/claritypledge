@@ -1,5 +1,8 @@
 #!/bin/bash
 # Verifies scripts/audit-privacy.sh catches known patterns and ignores safe ones.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -e
 
 AUDIT="$(git rev-parse --show-toplevel)/scripts/audit-privacy.sh"

@@ -23,6 +23,9 @@
 #
 # FINISH_SKIP_CHECK names another implementation, to prove this canary fails on the
 # old sha-only rule. Output contract: no redirect tokens in status lines.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -eu
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"

@@ -32,6 +32,9 @@
 # script, so it must not be stubbed here — unlike test-p1168-noop-stamp.sh).
 # PATH-stubs npx/curl/security so no network call and no keychain read happens.
 # The repo tree and every real database are untouched.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

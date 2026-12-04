@@ -110,6 +110,22 @@ else
     exit 1
 fi
 
+# 0c. Author identity: tests that leaked into the shared config put placeholder authors on over
+# 6,000 commits. Resolved beside this script (main's copy), like the libs above. NOT through
+# run_quiet: it must see GIT_AUTHOR_*/GIT_DIR exactly as this commit will use them.
+IDENTITY_CHECK="$(dirname "$RUN_QUIET_LIB")/../check-git-identity.sh"
+if ! bash "$IDENTITY_CHECK"; then
+    echo -e "${RED}✗ Commit identity is a placeholder or unreadable (see above)${NC}"
+    ERRORS=$((ERRORS + 1))
+fi
+IDENTITY_STAGED=$(git diff --cached --name-only --no-renames 2>/dev/null | grep -E '^scripts/(check-git-identity|install-hooks|lib/scrub-git-env|pre-commit-checks|test-[^/]*|[^/]*\.test)\.sh$' || true)
+if [ -n "$IDENTITY_STAGED" ]; then
+    # shellcheck disable=SC2086 — splitting intended (script names have no spaces)
+    if ! run_quiet "Git identity canary" env IDENTITY_SCAN_DIR="$(git rev-parse --show-toplevel)" bash "$(dirname "$RUN_QUIET_LIB")/../test-check-git-identity.sh" $IDENTITY_STAGED; then
+        ERRORS=$((ERRORS + 1))
+    fi
+fi
+
 # T10 (P786): Compute build-affecting staged files once.
 # Sections 1 (TypeScript), 3 (Build), and 4 (Tests) are gated behind this.
 # Docs-only commits (features/, docs/, .claude/, .agents/, content/, top-level *.md) skip all three.

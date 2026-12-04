@@ -24,6 +24,9 @@
 # Hermetic: scratch repos under mktemp, no network, no remote, never touches the
 # real repo's state.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

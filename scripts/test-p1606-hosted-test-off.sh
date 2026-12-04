@@ -2,6 +2,9 @@
 # scripts/test-p1606-hosted-test-off.sh — P1606: a run aimed at hosted TEST is refused while
 # self-hosted is active, and the default self-hosted workflows are untouched. Hermetic: stubs only,
 # no network. The hosted URL comes from flip-test-env.py, so this file names no project.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
 PASS=0; FAIL=0

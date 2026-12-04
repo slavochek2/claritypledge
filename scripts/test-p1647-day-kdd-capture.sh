@@ -5,6 +5,9 @@
 # "PRIVATE LOG:" status line, then "public:N:line" for each hit. STUB_FAIL=1 makes it exit 2;
 # STUB_STDIN=1 makes it read stdin (to catch a stdin leak into the commit loop).
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 S="$(cd "$(dirname "$0")" && pwd)/day-kdd-capture.sh"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0

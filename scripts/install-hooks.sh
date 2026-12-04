@@ -24,6 +24,14 @@ ln -sf "$SCRIPT_PRE_COMMIT" "$HOOKS_DIR/pre-commit"
 chmod +x "$SCRIPT_PRE_COMMIT"
 echo "Pre-commit hook installed → $HOOKS_DIR/pre-commit"
 
+# Author identity check for commits that run no pre-commit hook (merge, cherry-pick, revert, rebase)
+# (guarded: from a worktree, main may not have the file yet)
+if [ -f "$MAIN_REPO/scripts/check-git-identity.sh" ]; then
+  ln -sf "$MAIN_REPO/scripts/check-git-identity.sh" "$HOOKS_DIR/prepare-commit-msg"
+  chmod +x "$MAIN_REPO/scripts/check-git-identity.sh"
+  echo "Identity hook installed → $HOOKS_DIR/prepare-commit-msg"
+fi
+
 # Pre-push privacy firewall (P917) — tracked source, symlinked like pre-commit so a
 # fresh clone / worktree / CI gets the privacy judgment gate, not just the CI secret scan.
 ln -sf "$SCRIPT_PRE_PUSH" "$HOOKS_DIR/pre-push"

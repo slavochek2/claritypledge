@@ -17,6 +17,9 @@
 # Control run (watch it fail):
 #   P1279B_SRC="$(mktemp -d)/old.sh"   # git show <pre-fix>:scripts/next-p-number.sh
 #   scenario 1 must FAIL; 2 and 3 must PASS.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

@@ -12,6 +12,9 @@
 # Output contract: no '>', '<', or '|' at word boundaries (shell-safety.md
 # P783) — applies to both the script under test and this harness's own lines.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

@@ -6,6 +6,9 @@
 # exact sha, created at/after --since, latest status success — and that "not found",
 # "pending" and "API down" all exit 2 (not live), never 0 and never 1.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMPROOT=$(mktemp -d "${TMPDIR:-/tmp}/test-prod-deploy.XXXXXX")

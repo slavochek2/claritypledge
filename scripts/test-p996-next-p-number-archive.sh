@@ -18,6 +18,9 @@
 #   git show 389cb0a95^:scripts/next-p-number.sh > /tmp/prefix.sh
 #   SCRIPT_UNDER_TEST=/tmp/prefix.sh ./scripts/test-p996-next-p-number-archive.sh
 # and 5 of the 10 scenarios must FAIL. That is the bug being seen to fire.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -u
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

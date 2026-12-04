@@ -5,6 +5,9 @@
 # below pairs a positive with the control that must NOT produce the same verdict — in
 # particular the read-vs-write control, which is the whole basis of attribution: a session
 # that merely SAW a path in `git status` output must never be reported as its owner.
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 
 FAIL=0

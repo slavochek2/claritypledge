@@ -16,6 +16,9 @@
 # containing .claude/worktrees/ so CHECK 3's worktree guard is satisfied
 # without touching the real repo's shared index or HEAD.
 
+# A hook exports GIT_DIR; without this the scratch-repo writes below land in the parent repo.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/scrub-git-env.sh" || exit 1
+
 set -uo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GREP=/usr/bin/grep
