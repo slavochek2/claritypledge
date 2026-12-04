@@ -15,6 +15,9 @@ const PLACE = Object.fromEntries(
   ALL_LISTS.map(({ tab, list }) => [list, `${TAB_LABEL[tab]} · ${LIST_LABEL[list]}`]),
 ) as Record<ArtifactList, string>;
 
+const LINK_BUTTON =
+  'inline-flex min-h-10 items-center rounded-sm px-2 font-medium text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
 interface Props {
   lists: Record<ArtifactList, ListData>;
   query: string;
@@ -34,16 +37,14 @@ export function ArtifactSearchResults({ lists, query, userSlug, onOpen, onRefres
   return (
     <section aria-label="Search results" className="pt-3">
       {missing && (
-        <p role="status" className="flex flex-wrap items-center gap-x-3 pb-2 text-sm text-muted-foreground">
-          Some items could not be loaded.
-          <button type="button" onClick={refresh} className="inline-flex min-h-10 items-center font-medium text-blue-600 hover:underline">
-            Retry
-          </button>
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 pb-2 text-sm text-muted-foreground">
+          <p role="status">Some items could not be loaded.</p>
+          <button type="button" onClick={refresh} className={LINK_BUTTON}>Retry</button>
+        </div>
       )}
       {waiting && rows.length > 0 && <p role="status" className="pb-2 text-sm text-muted-foreground">Loading more…</p>}
       {rows.length > 0 ? (
-        <ul className="flex flex-col divide-y divide-border" aria-label="Search results">
+        <ul className="flex flex-col divide-y divide-border">
           {rows.map(row => (
             <ArtifactListRow key={row.key} row={row} place={PLACE[row.list]} userSlug={userSlug} onOpen={onOpen} onChanged={refresh} />
           ))}
@@ -53,8 +54,8 @@ export function ArtifactSearchResults({ lists, query, userSlug, onOpen, onRefres
       ) : (
         <div className="flex flex-col items-center gap-2 px-4 py-12 text-center text-sm text-muted-foreground">
           {/* [FOUNDER DECISION: placeholder copy, as the page's other empty lines.] */}
-          <p>{`No canvases or letters match “${query.trim()}”.`}</p>
-          <button type="button" onClick={onClear} className="inline-flex min-h-10 items-center rounded-sm px-2 font-medium text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <p role="status">{`No canvases or letters match “${query.trim()}”.`}</p>
+          <button type="button" onClick={onClear} className={LINK_BUTTON}>
             Clear search
           </button>
         </div>

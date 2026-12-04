@@ -45,7 +45,7 @@ import {
 } from './artifacts-view-model';
 
 const TAB_TRIGGER =
-  'min-h-11 rounded-none border-b-2 border-transparent px-2.5 py-3 text-base sm:px-4 data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none';
+  'min-h-11 rounded-none border-b-2 border-transparent px-2.5 py-3 text-sm min-[360px]:text-base sm:px-4 data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none';
 
 export function ArtifactsPage() {
   const navigate = useNavigate();

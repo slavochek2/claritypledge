@@ -4,23 +4,49 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
-import { createTestDoc } from './helpers/test-letter';
+import { createTestDelivery, createTestDoc, createTestLetter, sealTestLetter } from './helpers/test-letter';
 
 let owner: TestUser;
+let sender: TestUser;
 
 test.beforeAll(async () => {
   owner = await createTestUser({ name: 'P1782 Owner' });
   await createTestDoc(owner.user.id, 'Trust draft for search');
+  // An unread letter to the owner lights the Letters tab's dot for real (the widest Letters label).
+  sender = await createTestUser({ name: 'P1782 Sender' });
+  const doc = await createTestDoc(sender.user.id, 'Letter for the dot');
+  const letter = await createTestLetter(sender.user.id, doc.id);
+  await sealTestLetter(letter.id);
+  await createTestDelivery(letter.id, { receiverEmail: owner.email, receiverProfileId: owner.user.id });
 });
 test.afterAll(async () => {
   if (owner) await deleteTestUser(owner.user.id);
+  if (sender) await deleteTestUser(sender.user.id);
 });
+
+/** The tab area shrinks rather than widening the row, so an overflow shows as tabs running under the search icon, never as a
+ * wider header. Check that: the tabs fit their own box and end before the first control, and the last control ends inside. */
+async function noOverlap(page: Page) {
+  return page.locator('[data-page-header]').evaluate(header => {
+    const list = header.querySelector('[role="tablist"]')!;
+    const box = list.parentElement!;
+    const controls = [...header.children].filter(c => c !== box && !c.classList.contains('sr-only'));
+    const first = controls[0]!.getBoundingClientRect();
+    const last = controls[controls.length - 1]!.getBoundingClientRect();
+    return {
+      tabsFit: box.scrollWidth <= box.clientWidth,
+      tabsEndBeforeControls: list.getBoundingClientRect().right <= first.left + 0.5,
+      lastInside: last.right <= header.getBoundingClientRect().right + 0.5,
+    };
+  });
+}
 
 async function rowFits(page: Page, buttons: string[]) {
   const header = page.locator('[data-page-header]');
   await expect(header.getByRole('tablist')).toBeVisible();
   const box = await header.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, doc: document.documentElement.scrollWidth, vw: window.innerWidth }));
   expect(box.scroll).toBeLessThanOrEqual(box.client);
+  expect(await noOverlap(page)).toEqual({ tabsFit: true, tabsEndBeforeControls: true, lastInside: true });
   // the row's controls are 40px targets, named one by one (a list taken mid-render can lose a button)
   for (const name of buttons) {
     const b = header.getByRole('button', { name, exact: true });
@@ -53,6 +79,25 @@ for (const [label, width] of [['desktop', 1440], ['375', 375], ['320', 320]] as 
     // this account has canvas drafting off, so Canvases shows no New button (as before P1782)
     await rowFits(page, ['Search artifacts']);
     await page.screenshot({ path: info.outputPath(`canvases-${label}.png`) });
+    // Widest case: both tab dots AND a New button on Canvases. The Letters dot is real (seeded above). This account has canvas
+    // drafting off and nothing shared to it, so the Canvases dot and the New canvas button are STAND-INS of the same size:
+    // an 8px dot (h-2 w-2) in the tab, and a 40px box after search (New canvas is "+" only below 360px and New at most
+    // ~"+ New" below 640px; the same NEW_BUTTON class as New letter, measured above).
+    await expect(page.getByRole('tab', { name: 'Letters, new' })).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(newWidth => {
+      const tab = [...document.querySelectorAll('[data-page-header] [role="tab"]')].find(t => t.textContent?.startsWith('Canvases'))!;
+      const dot = document.createElement('span');
+      dot.className = 'h-2 w-2 shrink-0 rounded-full bg-blue-600';
+      tab.appendChild(dot);
+      const stand = document.createElement('div');
+      stand.style.cssText = `width:${newWidth}px;height:40px;flex-shrink:0`;
+      stand.setAttribute('data-standin', 'new-canvas');
+      document.querySelector('[data-page-header]')!.appendChild(stand);
+    }, await page.evaluate(() => (window.innerWidth < 360 ? 40 : window.innerWidth < 640 ? 76 : 136)));
+    expect(await noOverlap(page), 'both dots + New on Canvases fits').toEqual({ tabsFit: true, tabsEndBeforeControls: true, lastInside: true });
+    await page.screenshot({ path: info.outputPath(`worst-${label}.png`) });
+    await page.reload();
+    await expect(page.getByRole('tab', { name: /^Canvases/ })).toHaveAttribute('aria-selected', 'true');
     // search from Canvases finds the letter draft and names where it lives
     await page.getByRole('button', { name: 'Search artifacts' }).click();
     await page.getByRole('searchbox', { name: 'Search artifacts by title' }).fill('trust');
