@@ -86,6 +86,14 @@ Cherry-picking...
 
 ### Merge Phase
 
+**3.66. Clash check.** Run `./scripts/git-ops.sh ship-check pN` and paste its list.
+- No clashes: continue.
+- Only the manifest or `docs/decisions.md`: continue, and say ship may still stop.
+- Any other file: recommend rebasing or squashing the branch onto main (do not merge main in), then running the full unit tests once on it. Ask: "Update the branch first, or ship anyway?"
+- Check could not run: say so and continue.
+
+Run `git-ops.sh ship` in the background, since it can take many minutes.
+
 3.7. **Ship via git-ops.sh** — assert main-repo root, then invoke the journaled ship subcommand:
    ```bash
    # Ensure we're at the main repo root — gates 1–3.65 may have run from inside the worktree
