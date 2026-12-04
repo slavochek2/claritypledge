@@ -1,0 +1,97 @@
+---
+status: week
+type: story
+rank: 385
+workstream: events
+created_date: '2026-12-04'
+tags: [calls, listening-game, copy, transcription]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: sonnet
+exec_effort: medium
+driver: heuristic
+related:
+  - p1767
+  - p1772
+  - p1778
+---
+
+# P1783: The round shows one number and says why it is the lower one; Stop asks before ending the transcript for everyone
+
+## Problem
+
+**Situation:** After P1767, a listening round's journey card shows, for each person, ten dots and the numbers "start → now" (for example "5 → 7"), and under them "Shared understanding 5/10". In a call, one press of the transcript's Stop ends it for everyone, with no question asked.
+
+**Complication:** The founder's third live test (2026-12-04):
+
+> "I don't know if these numbers are redundant or overwhelming because if there are too many numbers, then people are not paying attention. So 7 to 6, 5 to 7, maybe it's not needed. Visually it's already there and then we just need to see the shared understanding."
+
+> "should there be an explanation how shared understanding is calculated and why with maybe a small information icon and short explanation why we take the minimum"
+
+> "if you say for example nine and I say three can you claim that you know that I know that you know that at nine no it's always bound to the minimum number"
+
+> "we say short answer [...] and then longer explanation with example and you can read if you want."
+
+On transcription: "let's say there are 20 or 30 people in the webinar is that's a good thing that every one guy can stop for everybody". The founder approved a confirmation: "This stops the transcription for everyone. Stop?" (2026-12-04).
+
+**Question:** Show one number, explain it on request, and make the shared Stop deliberate.
+
+Live position updates on a point (also raised in this test) are already in P1772, not here.
+
+## Appetite
+
+Blast radius: low to medium. The journey card shows in every round; the Stop control shows in every transcribed call. Reversibility: high, client code and copy only. Decision density: low; the founder approved the short line and the Stop question; the long text and the watcher's line need a wording check.
+
+## Solution
+
+1. **One number.** Each person's row in the journey keeps their label and ten dots; the "start → now" numbers are no longer shown. For a screen reader each row reads "{label}: started at {start}, now {now} out of 10". The only number on screen is "Shared understanding N/10". This holds wherever the shared line sits (on a short 320 px phone it is first in the card, elsewhere last).
+2. **Why the lower number.** An ⓘ button (at least 40 px to tap, its label "What is shared understanding?") sits next to "Shared understanding". The shared line becomes a container that can hold a button. It opens a small popover:
+   - First the short answer. For the Speaker and the Listener (founder-approved, 2026-12-04): "The lower of your two numbers. Understanding is only shared as far as you both believe it." For someone watching the round: [FOUNDER DECISION: watcher wording, draft "The lower of their two numbers. Understanding is only shared as far as they both believe it."]
+   - Under it a "Why?" button. Pressing it adds the longer text below the short one and turns into "Less". Closing the popover and opening it again starts from the short answer.
+   - Longer text [FOUNDER DECISION: wording, draft below]:
+     "Assumed shared understanding is when we each think we understand. Verified shared understanding is when we have checked: you explained, I confirmed, and we both saw it. Then you know that I know that you know, and so on. If you say 9 and I say 3, neither of us can claim we both know it at 9. We can only claim 3. So the shared number is always the lower one."
+   - Escape, a tap outside, or the ⓘ again closes it, and focus goes back to the ⓘ. It opens on the side with more room and scrolls inside itself if the longer text does not fit, so it never runs off the screen at 320x640.
+3. **Stop asks first.** Every Stop that ends a transcript for everyone (the call's Stop, the room's capture bar and the transcript room page) first asks "This stops the transcription for everyone. Stop?" with `Cancel` and `Stop`. It always asks, also when you are alone, so there is one rule.
+   - Focus starts on `Cancel`. Escape or `Cancel` leaves the transcript running.
+   - Pressing `Stop` disables both buttons and shows "Stopping…" until the stop is done, then the question closes. If stopping fails, the question closes, a message says "Could not stop the transcription. Try again.", and the transcript keeps running.
+   - If the transcript stops some other way while the question is open (someone else stopped it, or you left the call), the question closes by itself.
+
+## Invariants
+
+- The shared number is the lower of the two live numbers, shown as verified shared understanding; it is a fact once both numbers are in, not a "potential gap" (decisions.md 2026-11-19, "The demo film shows the check as the app does it").
+- Anyone in the call can still stop the transcript for everyone; this spec only adds a question first (decisions.md, "When one person starts transcribing in a call, everyone joins with no prompt [...] anyone's Stop stops it for all").
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| Without the numbers, reading the exact start means counting small dots | ACCEPT | The founder judged the dots enough; screen readers keep the numbers |
+| The popover covers the slider on a short phone | MITIGATE | It opens above or below, whichever has room, and closes on tap outside |
+| A second press stops twice | MITIGATE | Both buttons are disabled from the first press until the stop is done |
+
+**Non-Goals**
+- Do NOT change who may stop the transcript (host-only was discussed and not chosen).
+- Do NOT change the printed cards, the game page or `/live`.
+- Do NOT add live position updates; that is P1772.
+
+## Acceptance Criteria
+
+- [ ] In an active round at 320x640, 375x667, 768x1024 and 1280x800 the journey shows no "start → now" numbers, only dots and "Shared understanding N/10"; each row's accessible name is "{label}: started at {start}, now {now} out of 10".
+- [ ] The ⓘ is at least 40 px to tap; it shows the short line (the watcher's wording for someone watching); "Why?" adds the longer text and becomes "Less"; Escape, a tap outside and the ⓘ close it, with focus back on the ⓘ; opened and expanded at 320x640 and 375x667 nothing runs off the screen.
+- [ ] In a transcribed call with two people, Stop asks "This stops the transcription for everyone. Stop?" with focus on `Cancel`; `Cancel` and Escape leave it running for both; `Stop` ends it for both. The same on the room's capture bar and the transcript room page.
+- [ ] While the question is open, the transcript being stopped by someone else closes it; a failed stop shows "Could not stop the transcription. Try again." and the transcript keeps running.
+
+## UI Contract
+
+| Element | Value |
+|---|---|
+| Short explanation | The lower of your two numbers. Understanding is only shared as far as you both believe it. |
+| Expand control | Why? |
+| Stop question | This stops the transcription for everyone. Stop? |
+| Buttons | Cancel · Stop (focus on Cancel) |
+| Busy | Stopping… |
+| Failure | Could not stop the transcription. Try again. |
+| ⓘ label | What is shared understanding? |
+| Expand / collapse | Why? · Less |
