@@ -16,6 +16,8 @@ related:
   - p1725
   - p1767
   - p1772
+spec_review_hash: 9fcbcb9ab5d75f06115db1cf15c1f6c265284d57eeb39deac40cfef20a867ff2
+spec_review_vendors: [gemini]
 ---
 
 # P1776: The Listening Game works in one-on-one and group calls
@@ -57,16 +59,16 @@ Blast radius: high (who may start, read and end rounds is enforced on the server
 ## Solution
 
 1. **Server.** A round belongs to a chat; the event becomes optional. Both people are checked (membership, yes, in the call, not blocked) when a round starts, is accepted and is rated, and every read of a round, its numbers or its replies requires current membership. Every function that checks event access or an event's yes resolves it by chat kind: event chats as today; `dm` and `group` chats by current membership and the chat's own record of yes. `mirror` chats stay refused. Functions, policies, realtime and the result message in the chat all follow the same rule. The build lists every function carrying an event check and covers each one.
-   Storage: one row per chat and person, written only by that person through a server function, readable by current members, live to their screens, removed with the account or the chat. Leaving the chat clears the yes and ends that person's open round; so does changing it to no, as in events. Large groups load the list in pages. The event's storage and its checks are untouched.
+   Storage: one row per chat and person, written only by that person through a server function, readable by current members, live to their screens, removed with the account or the chat. Leaving the chat clears the yes and ends that person's open round; so does changing it to no, as in events. Leaving or being removed from the organisation counts as leaving its chat, so the server reacts to that change itself. In a one-on-one chat a block ends the open round, where a block already stops messages. Large groups load the list 50 at a time. The event's storage and its checks are untouched.
 2. **Saying yes.** `Review principle` appears in one-on-one and group calls (on your own tile; in a one-on-one call before both said yes, beside your own small video, or in the same place when your camera is off). It opens the same principle page; the yes is saved for this chat. You can open it again and change your answer, with the same rules for an open round as in events.
 3. **Who said yes.** The principle page shows the members of this chat and their answers, as the event page does for its people. Others' screens update without a reload.
 4. **Playing.** Strap, request, accept, round panel, point or story, 10/10 view and chat result are the event meeting's, unchanged. In a two-person call the other person is picked automatically once they have said yes (P1767). In a one-on-one call this is all in the two tiles of D4. On a phone the round, and a point you start a round on, open under them (D5). If the tiles switch back because a yes was taken back, the open round ends first, as in item 1.
 5. **Audio-only calls** work without a camera: the same two equal tiles, with each person's photo in place of video.
-6. **Points offered** in the picker are only ones the current rules let this chat's members see; the same holds for stories, and a topic from before a member joined stays hidden from them. Sharing one through a round never makes a private point more visible.
+6. **Points offered** in the picker are only ones the current rules let this chat's members see; the same holds for stories, and a topic from before a member joined stays hidden from them. A round's topic must be one both players may see; the server checks both. Sharing one through a round never makes a private point more visible.
 
 ## Rollback Strategy
 
-One app switch decides whether a chat kind offers the game, and one server condition decides whether it may start a round. Turning both off hides and refuses it; event rounds never read the new rows.
+One app switch decides whether a chat kind offers the game, and one server condition decides whether it may start a round. Turning both off hides and refuses it: starting, accepting and saying yes are refused, while a running round can still be ended and a request declined or cancelled; event rounds never read the new rows.
 
 ## Risks / Non-Goals
 
@@ -80,7 +82,7 @@ One app switch decides whether a chat kind offers the game, and one server condi
 **Non-Goals**
 - Do NOT carry a yes from one chat to another, or from an event to a chat.
 - Do NOT add a preparation flow for chats.
-- Do NOT change the game's rules or the event meeting's layout. Wording changes only where it says "event".
+- Do NOT change the game's rules or the event meeting's layout. Wording changes only where it says "event", and only outside events: the event meeting's server messages are checked by name in existing tests and stay. One round at a time per call stays too, so a pair that stalls in a group call blocks others until one of them leaves.
 - Do NOT change who may call whom.
 
 ## Acceptance Criteria
@@ -91,7 +93,7 @@ One app switch decides whether a chat kind offers the game, and one server condi
 - [ ] With only one yes, a request cannot be sent and the app says why, as in events.
 - [ ] A stranger and a removed member can neither read nor start a round, nor read who said yes. Verified against the server with their own sessions.
 - [ ] A removed member who rejoins must say yes again.
-- [ ] In a one-on-one call the two equal tiles appear on both screens when the second yes arrives, and go when either is taken back, without a reload and without the sound stopping.
+- [ ] In a one-on-one call the two equal tiles appear on both screens when the second yes arrives, and go when either is taken back, without a reload and without the sound stopping (the call is not reconnected and no sound track is dropped).
 - [ ] On a phone, starting or accepting a round in a one-on-one and a group call opens it under the tiles and stays in the call; the plain chat button still leaves the call screen.
 - [ ] Leaving mid-round, or changing a yes to no, ends the round on both screens without a reload.
 - [ ] Blocked people in a one-on-one chat cannot start, accept or rate a round.

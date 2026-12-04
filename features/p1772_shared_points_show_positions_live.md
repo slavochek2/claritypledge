@@ -16,8 +16,8 @@ related:
   - p1725
   - p1767
   - p1631
-spec_review_hash: 8816725dab19b526479c4847f02021844d3d761ba19583c257c412bdf7d479aa
-spec_review_vendors: [gemini, openrouter]
+spec_review_hash: 036f5f947a0420e28e9c3c666be7e0b0ee8dd974955b19c2611e0731fbdc3308
+spec_review_vendors: [gemini]
 ---
 
 # P1772: A shared point looks like a point everywhere, with the right person's position on it, live
@@ -53,7 +53,7 @@ Blast radius: medium. The chat point card is used in every chat, not only calls.
 
    | Place | Whose position |
    |---|---|
-   | Draft, before the round | The person picked to listen |
+   | Draft, before the round (public points) | The person picked to listen |
    | Round, for the pair | Your partner's |
    | Round, for a watcher | The Speaker's |
    | Public point's chat card, and the same card in the chat's Points panel | The person who sent that message, for everyone, also after they left the chat |
@@ -61,12 +61,12 @@ Blast radius: medium. The chat point card is used in every chat, not only calls.
    | Quoted, forwarded or link-preview card | Unchanged: no row |
 
    In a round the partner is shown even if a third person shared the point. Two people sharing one point are two cards, each with its own sharer.
-3. **Never silently missing.** In the draft, the round and on a public chat card, a person with no position still has a row, with the owner row's existing "No position" (`quoted-point-card.tsx`). Their name and photo then come from the call or the chat, because there is no position row to take them from, and `AttachmentCard` must be told who sent the message (it is not today). A failed read must be told apart from "no position": today the read turns a failure into an empty list. On failure the row is left out, the card stays, and the next refresh tries again. Deleted account: the row is left out.
+3. **Never silently missing.** In the draft, the round and on a public chat card, a person with no position still has a row, with the owner row's existing "No position" (`quoted-point-card.tsx`). Their name and photo then come from the call or from the message itself (the name and photo shown on it, also after its sender left), because there is no position row to take them from, and `AttachmentCard` must be told who sent the message (it is not today). A failed read must be told apart from "no position": today the read turns a failure into an empty list. On failure the row is left out, the card stays, and the next refresh tries again. Deleted account: the row is left out.
 4. **Live, within 5 seconds, no reload**, when a shown person sets, changes or removes a position.
    - Use the chat's existing Realtime connection. An insert or update on a shown point leads to one re-read of that point, with several events within a second joined into one. The re-read replaces the counts, the viewer's own position and the shown person's position together; replacing only the counts would count the viewer's vote twice (`adjustPositionCounts`).
    - A removal carries only the row's id, cannot be filtered by point and is sent to every subscriber. Keep the id of each shown row and react only to those. Someone else's removal updates the spread row at the next re-read.
    - Read positions with both the point ids and the shown people's ids in the filter. Point ids alone would fetch every position in the product on a popular point.
-   - Reads for several chat cards go out as one request. Cards off screen are not read or subscribed.
+   - Reads for several chat cards go out as one request. Cards off screen are not read or subscribed. Removals are listened to only while at least one card with a known row is on screen.
    - A hidden tab makes no requests. When it is shown, or the connection comes back, it reads once.
    - `point_positions` is in the `supabase_realtime` publication, with a generated primary key and default replica identity (checked on self-hosted TEST, 2026-12-03; prod not checked).
 
@@ -113,16 +113,16 @@ Inputs, read privately at review and never stored here: `O` = chat opens per mon
 
 ## Acceptance Criteria
 
-- [ ] Picking a public point in a draft shows its full card at once, with `Change` and `Remove` below it and no X. `Change` then picking another replaces it; `Change` then closing the list keeps it, with focus back on `Change`. `Remove` takes it off and focus is on the list button. A picked story has the same two buttons. At 375x667, 320x640, 768x1024 and 1280x800 the two buttons, the slider and `Submit` are fully inside the viewport without scrolling (measured).
+- [ ] With a listener picked, picking a public point in a draft shows its full card at once, with `Change` and `Remove` below it and no X. `Change` then picking another replaces it; `Change` then closing the list keeps it, with focus back on `Change`. `Remove` takes it off and focus is on the list button. A picked story has the same two buttons. At 375x667, 320x640, 768x1024 and 1280x800 the two buttons, the slider and `Submit` are fully inside the viewport without scrolling (measured).
 - [ ] The row at the top names the right person in every place in the table, including when a third person shared the point, when two people shared the same point, when roles are swapped, for a watcher, and after the sharer left the chat.
 - [ ] In the draft, the round and a public chat card, someone with no position shows their name and "No position". With the positions read made to fail, the row is absent and "No position" is not shown.
 - [ ] With two signed-in browsers: one person sets, changes and then removes a position, and the other sees each of the three within 5 seconds with no reload, in the round, in the draft and on the chat card. The viewer's own vote is never counted twice.
-- [ ] A private point's card in a 1:1 still shows the other person's position, now live, and no row in a group. A signed-in person outside the chat receives no insert or update for it over Realtime, and for a removal at most an id (with a control: the same person does receive events for a public point).
+- [ ] A private point's card in a 1:1 still shows the other person's position, now live, and no row in a group. A signed-in person outside the chat receives no insert or update for it over Realtime, and for a removal only the row's id in the old record (with a control: the same person does receive events for a public point).
 - [ ] A hidden tab makes no request, and showing it reads once. Opening a chat with 10 point cards on screen adds one positions request, not ten.
 
 ## Done-When
 
-- [ ] On prod the publication includes `point_positions`, with default replica identity, checked by a read-only query before shipping.
+- [ ] On prod the publication includes `point_positions`, with default replica identity, and row security is on for it with its read policies unchanged, checked by a read-only query before shipping.
 - [ ] The Cost Budget verdicts are filled in as "fits" or "does not fit".
 - [ ] Before and after pictures at 375, 320, 768x1024 and desktop are shown to the founder.
 

@@ -16,6 +16,8 @@ related:
   - p1725
   - p1776
   - p685
+spec_review_hash: 5b1ea5e057b917d5e4a49a58b44f9e5d0201b75ea774157edd6628063e4349f2
+spec_review_vendors: [gemini]
 ---
 
 # P1778: Listening rounds earn badge points and appear in Session History
@@ -60,22 +62,23 @@ No topic, or a story or point with no `understanding` point: no badge, no messag
 - The award is decided and written on the server, in the same step that records 10/10. The browser never says who earned what.
 - One badge per person and point (`UNIQUE(user_id, point_id)`), whichever way it was earned.
 - A round's badge needs no `/live` session, and no fake session is created. Exactly one source is recorded when it is earned: a session or a round.
-- A badge outlives the call and the chat. Deleting either must not take it away.
+- A round's badge outlives the call and the chat. Deleting either must not take it away.
 - A failed award never blocks or undoes a 10/10.
 - Sealed numbers stay sealed (P1725, 2026-12-02). The check runs only after both are in.
 - `/live` badges and their counts do not change.
 
 ## Solution
 
-1. **Award.** One server step runs wherever a round reaches 10/10. Today that is two functions: submitting a number (`lg_submit_rating`) and moving the slider afterwards (`lg_update_slider`). It reads Speaker, Listener, topic, positions and badge-giver flag from the database. Reaching 10/10 a second time does nothing more. Moving the slider away later does not take a badge back.
+1. **Award.** One server step runs wherever a round reaches 10/10. Today that is two functions: submitting a number (`lg_submit_rating`) and moving the slider afterwards (`lg_update_slider`). It reads Speaker, Listener, topic, positions and badge-giver flag from the database. It runs each time both reach 10, so a pair that comes back to 10 after the Listener agreed can earn it then; a point already earned does nothing. Moving the slider away later does not take a badge back.
    - A position saved after 10/10 earns nothing by itself. The pair would have to reach 10/10 again.
-2. **Storage.** `badge_points.session_id` becomes optional and a `round_id` is added. A check lets a badge have either source; both may become empty only because the source was deleted. Every reader of `session_id` is listed and handled.
-   The browser's own insert path stays for `/live` and must still require a session.
-3. **Shown.** On the 10/10 view of the two players, the message `/live` already shows ("Badge point earned!", `free-mode-success.tsx`), with the same count, capped at 9. Watchers do not see it. The badge page counts it like any other.
-4. **Session History.** Rounds you played as Speaker or Listener, that were accepted and have ended, are listed with your `/live` sessions by date. A row shows the other person, the chat or event name, the topic (if you may still read it), the final number and a link to the round in its chat.
+2. **Storage.** `badge_points.session_id` becomes optional and a `round_id` is added. Never both at once (a check); exactly one when the row is written (a check on insert, since a table check cannot tell a deleted source from a missing one). Deleting a round or its chat empties `round_id` and keeps the badge. Deleting a `/live` session deletes its badge, as today. Every reader of `session_id` is listed and handled, and so is every reader that expects a `story_id`, which a point round does not have.
+   The browser's own insert path stays for `/live`; its policy must require a session and no round, because an optional column would otherwise let a badge giver write a badge with no source.
+3. **Shown.** On the 10/10 view of the two players, the message `/live` already shows ("Badge point earned!", `free-mode-success.tsx`), with the same count, capped at 9. Only one of the two makes the call that reaches 10, so both screens read it from the server, for this round, through a read open to the two players only. Watchers do not see the message (the badge itself is public, as every badge is). The badge page counts it like any other.
+4. **Session History.** Rounds you played as Speaker or Listener, that were accepted and have ended, are listed with your `/live` sessions by date. A row shows the other person, the chat or event name, the topic (if you may still read it), the final number (the lower of the two at the end of the round, as the round's "Shared understanding" shows) and a link to the round in its chat.
    - Requested, declined or cancelled rounds are not listed. A round that ended without numbers is listed like an abandoned session is today, quieter (P813: a journal of what happened).
    - Read access is the round's own: only a person who can still read that chat sees it. If they cannot, the row is absent.
-   - Failed reading shows the page's existing error, never "no sessions".
+   - The 50 newest rounds load first, then 50 more at a time. The list of `/live` sessions loads as today.
+- Failed reading shows the page's existing error, never "no sessions".
 5. **All kinds of calls.** Events now. When P1776 lands, rounds in one-on-one and group calls count in the same way with no further work; nothing here may test for an event.
 
 ## Rollback Strategy
@@ -115,7 +118,8 @@ Drop the award step; rounds work as today. Badges already given stay. Making `se
 - [ ] A badge giver speaks on a story with an `understanding` point, the listener holds "agree", both reach 10: the listener has exactly one new badge, the message shows to both players only, and the badge page counts it.
 - [ ] The same with the point itself chosen. A point without the tag, or an older version, gives none.
 - [ ] No badge for each of: Speaker is not a badge giver; listener's position is neutral, disagree or missing; no topic; 9/10; already earned; asked through a direct server call by the listener, a watcher or a stranger.
-- [ ] Reaching 10/10 through the slider awards once, and moving away and back awards nothing more.
+- [ ] Reaching 10/10 through the slider awards once, and moving away and back awards nothing more. If the Listener agrees only after the first 10/10, coming back to 10/10 earns it.
+- [ ] A badge giver's direct insert without a session, or with a round, is refused.
 - [ ] With the award made to fail, 10/10 still shows, and one line is logged.
 - [ ] Deleting the call record leaves the badge. Deleting the chat leaves the badge.
 - [ ] `/live`'s badge tests pass unchanged, and a `/live` badge still needs a session.

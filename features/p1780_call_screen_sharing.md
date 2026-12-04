@@ -17,6 +17,8 @@ related:
   - p1746
   - p1767
   - p1776
+spec_review_hash: 642c1043cac7156903d1646b584ca46723265bd8cfa6af530d70de68a41a2e8c
+spec_review_vendors: [gemini]
 ---
 
 # P1780: Share your screen in a call
@@ -53,16 +55,16 @@ Blast radius: high. It changes the layout of every call, the server's pass and t
 
 1. **Sharing.** A `Share screen` button in the call controls, on browsers that can share. Phones and other browsers that cannot: no button. They can watch. No sound is shared. While sharing, the button becomes stop, and the sharer sees a notice instead of their own screen, so it does not mirror itself.
    - If the person cancels the browser's chooser, nothing happens and no error shows.
-2. **Server.** The pass also allows the `screen_share` source, only in chat kinds and call sizes D3 allows. The every-minute sweep, which already lists who is in a call, ends a share that is not allowed.
+2. **Server.** The pass also allows the `screen_share` source (never `screen_share_audio`), in every chat kind that has calls, only in call sizes D3 allows. A pass lasts 5 minutes but a person already connected keeps what it gave, so the every-minute sweep must also end a share that is not allowed, by a server call to LiveKit (today it can only list and remove people). The builder checks in LiveKit's documentation, and with a real call, which call does that without removing the person. D2: the older sharer's app stops when it sees the newer share; the sweep ends the older one if it does not.
    - A share from an old page, or a page open before this ships: the older page shows calls as before and ignores the share.
-3. **Layout, no round.** The share takes the main area, never cropped. People become a strip beside it on a wide screen and above it on a phone. The strip uses the paging that exists today. In a one-on-one call the share fills the screen, with the other person small.
+3. **Layout, no round.** The share takes the main area, never cropped. People become a strip beside it on a wide screen and above it on a phone. The strip pages as today, with its own smaller page size; swiping the strip does not move the share. In a one-on-one call the viewer sees the share filling the screen, with both people small; the sharer keeps the call as it looks today, plus the notice.
 4. **Layout, during a round.** The two players matter most.
-   - Wide screen: the share on one side, the two players' tiles stacked on the other, at a size where their cards and bells still work. Others are not shown until the round ends.
+   - Wide screen: the share on one side, the two players' tiles stacked on the other, at a size where their cards and bells still work. Others are not shown until the round ends, but a watcher keeps their own bell (it sits on their own tile today, so it needs its own place, as on phones).
    - Phone: the tiles and the round stay as they are. One line says who is sharing; pressing it opens the share full screen, and back returns to the round. The line must not move the number or `Submit`.
    - Starting or ending a share never changes or closes a round.
-5. **Phones: view only.** The share fits the width. The person can turn the phone and pinch to zoom.
+5. **Phones: view only.** The share fits the width. The person can turn the phone and pinch to zoom. A phone held sideways keeps the phone layout, although it is wider than 640px.
 6. **Picture.** 1280x720, 5 pictures a second, at most 800 kbit/s (LiveKit's `h720fps5`), so text can be read. One size only; no second layer. A viewer whose tab is hidden or who has the share off screen does not receive it (the engine's `adaptiveStream` and `dynacast`, on today).
-7. **Counting.** Today the sweep counts 5 MB a minute per camera and 0.6 MB per voice. It gets a third number: 6 MB a minute per share per receiver.
+7. **Counting.** Today the sweep counts 5 MB a minute per camera and 0.6 MB per voice. It gets a third number: 6 MB a minute per share for each other person in the call. It counts people, not who is looking, so it can only count too much. The pass cannot cap the picture's size, so the sweep ends a share LiveKit reports as larger than 1280x720.
 
 ## Cost Budget
 
@@ -81,13 +83,14 @@ Arithmetic: 800 kbit/s / 8 = 100 KB/s x 60 = 6 MB a minute for each person watch
 
 ## Rollback Strategy
 
-Remove `screen_share` from the pass and hide the button. Passes already given end by themselves within minutes; the sweep ends running shares.
+Remove `screen_share` from the pass and hide the button. People already in a call keep the permission until they leave, so the sweep ends running shares.
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
 | A share eats the month's free data | MITIGATE | Size limit, the count, and the existing refusal at 90% of the month |
+| A changed app sends more data than counted | ACCEPT | Size is checked by the sweep; the month's refusal at 90% leaves room |
 | The count misses shares between sweeps | ACCEPT | One minute at most per share |
 | Text too blurred on 720p | DEFER | Check with a real document; 1080p costs about three times as much |
 | Someone shares private content by mistake | ACCEPT | Browser chooser, visible stop |
@@ -102,12 +105,14 @@ Remove `screen_share` from the pass and hide the button. Passes already given en
 ## Acceptance Criteria
 
 - [ ] On a computer, sharing a window shows it to the other person within 5 seconds; stopping in our button, and stopping in the browser's bar, both end it for everyone.
-- [ ] Small text (14px) on a shared page can be read by the other person at 1280 wide.
+- [ ] The other person receives a picture 1280 wide (from a source at least that wide), and the founder can read a shared document with 14px text in the pictures.
 - [ ] A phone has no share button and shows the share, in both directions, without cropping.
 - [ ] A second share follows D2.
+- [ ] A watcher can still ring their bell while someone shares during a round.
+- [ ] Sharing a tab's sound is not possible, also by a direct publish with the pass.
 - [ ] A pass for a call that is too large has no `screen_share` source, and a share in a call that grows over the limit ends within 2 minutes.
-- [ ] Two people play a whole round to 10/10 while a third shares, at 375x667, 320x640, 768x1024 and 1280x800: cards, number, `Submit` and `End round` stay usable, and starting or stopping the share does not change the round.
-- [ ] With a share on, the data count grows by 6 MB a minute per watcher; with it off it does not.
+- [ ] Two people play a whole round to 10/10 while a third shares, at 375x667, 667x375, 320x640, 768x1024 and 1280x800: cards, number, `Submit` and `End round` stay usable, and starting or stopping the share does not change the round.
+- [ ] With a share on, the data count grows by 6 MB a minute for each other person in the call; with it off it does not.
 - [ ] A hidden tab stops receiving the share.
 - [ ] Cancelling the chooser leaves the call as it was. Leaving the call ends the share.
 - [ ] Calls without a share look the same as before at all four sizes.

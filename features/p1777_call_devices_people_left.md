@@ -17,6 +17,8 @@ related:
   - p1746
   - p1767
   - p1748
+spec_review_hash: 6eaafc884a1232bef06c7e1d14031c820b380619940c8ee5723a7016a598ee64
+spec_review_vendors: [gemini]
 ---
 
 # P1777: Choose your microphone, camera and speaker, see who is in the call, and rejoin after leaving
@@ -50,23 +52,23 @@ Blast radius: medium. Every call shares this screen, and the microphone is share
 
 ## Invariants
 
-- **A chosen device is a wish, never a requirement.** If it is unplugged or refused, the browser's default is used. Today's code opens the microphone with no device id on purpose: an unplugged microphone's old id makes the request fail (`src/lib/audio/mic-owner.ts`; decision log, USB-C microphone entry). Ask for a chosen device as "ideal", never "exact", and try once more without it if the request fails.
+- **A chosen device is a wish, never a requirement.** If it is unplugged or refused, the browser's default is used. Today's code opens the microphone with no device id on purpose: an unplugged microphone's old id makes the request fail (`src/lib/audio/mic-owner.ts`; decision log, USB-C microphone entry). When joining, ask for the remembered device as "ideal", never "exact", and try once more without it if the request fails. Only a switch made by hand during a call asks for exactly that device and has no fallback, because a fallback could show a camera the person did not choose.
 - **One microphone for the whole tab.** The call and the transcript each use a copy of the same microphone (2026-11-17, P1688). Changing it changes both, with no silent copy left behind. The transcript does not stop.
 - Changing a device never unmutes anyone and never turns a camera on.
 - Lists read only people already in this call. No new server read decides who is in it.
 
 ## Solution
 
-1. **Device choice.** A small arrow beside the microphone and camera buttons opens that list, in the event lobby, on the ringing screen and in the call. The microphone menu also lists speakers and shows a live sound level for the chosen microphone. The current device has a check mark. Device names come from the browser, which gives them only after permission; before that, no arrow is shown. With one device only, the menu still shows its name.
+1. **Device choice.** A small arrow beside the microphone and camera buttons opens that list, in the event lobby, on the ringing screen and in the call. The microphone menu also lists speakers and shows a live sound level for the chosen microphone. The current device has a check mark. The browser gives device names only after permission. Before that the menu shows one line and a button that asks for it; nothing is asked until it is pressed. The sound level opens the microphone only while the menu is open, and closing the menu or leaving the lobby turns it off again (unless the call itself uses it). With one device only, the menu still shows its name. On phones where an arrow beside each button would not fit, one control opens all three lists in one sheet; every control stays at least 40px.
    - **Speaker** appears only where the browser can switch sound output. Elsewhere it is left out, not shown greyed.
    - **Switching in a call** opens the new device first, then swaps it in, so a failure leaves the old one working. If it fails, the old one stays selected and the existing microphone or camera notice says so.
-   - **Plugging in or out** refreshes the list. When the device in use goes away, today's lost-microphone recovery runs, on the default device.
+   - **Plugging in or out** refreshes the list. When the microphone in use goes away, today's behaviour stays: the notice says so and its button opens one again (it does not reopen by itself, so nobody is heard by surprise). It uses the default device if the chosen one is gone. The list must stay reachable then, although the mute button is hidden.
    - **Remembered on this device only**, in the browser. Never sent to the server.
    - Phones show what the browser lists. Two cameras on a phone are two entries.
-2. **People list.** A people button with the count sits at the top of the call. It opens a list in the side panel (full height drawer on a phone) with a search field. Each row: photo, name, "You" for your own, and whether their microphone is off. The row opens `/p/{slug}` in a new tab, so the call goes on. Someone with no profile address has no link. People who join or leave appear or go at once, from the call's own list of tiles. One row per person.
+2. **People list.** A people button with the count sits at the top of the call. It opens a list in the side panel (full height drawer on a phone) with a search field. Each row: photo, name, "You" for your own, and whether their microphone is off. The row opens `/p/{slug}` in a new tab, so the call goes on. Someone with no profile address has no link. Addresses come from the public profile read the app already uses for people in a chat; no new table access. Someone whose profile that read does not return has no link. People who join or leave appear or go at once, from the call's own list of tiles. One row per person.
    - In a one-on-one call the same button lists two people.
    - Opening the list replaces the chat panel; closing it goes back to what was open. During a round the round stays open behind it.
-3. **After leaving.** Pressing Leave shows a small screen: the words that you left, `Rejoin` (the one filled button), and the way back that exists today (the event, or the chat). It stays until the person acts. `Rejoin` joins the same call with the microphone and camera as they were. If that call has ended meanwhile, the existing "This meeting has ended." shows and no `Rejoin`.
+3. **After leaving.** Pressing Leave shows a small screen: the words that you left, `Rejoin` (the one filled button), and the way back that exists today (the event, or the chat). It stays until the person acts. `Rejoin` joins the same call with the microphone and camera as they were (today a join always starts with the camera off, so this is new). Once the app knows the call has ended, from the chat's own live call state or at the latest from pressing `Rejoin`, the existing "This meeting has ended." shows and no `Rejoin`. The screen belongs to the call screen, not to the call's idle state, so signing out or leaving the page never shows it.
    - Shown only when the person pressed Leave. Every other ending keeps its own screen: removed, time limit, connection lost, joined on another device, ended by the server.
    - A one-on-one call: Leave is `End call` and ends it for both (P1711), so there is no `Rejoin` and no new screen.
    - Waiting on this screen keeps no connection to the call and no microphone or camera open.
@@ -109,10 +111,12 @@ Blast radius: medium. Every call shares this screen, and the microphone is share
 - [ ] A remembered microphone that no longer exists: joining works on the default, with no error screen.
 - [ ] A switch that fails keeps the old device working and still selected.
 - [ ] A muted person stays muted after switching.
+- [ ] In the lobby, before permission, the menu asks only when its button is pressed. After closing the menu no microphone is open.
+- [ ] Unplugging the microphone in use shows today's notice; choosing another from the list, or the notice's button, brings sound back.
 - [ ] Where the browser cannot switch speakers, the speaker list is absent.
 - [ ] The people list shows everyone in the call, updates when someone joins or leaves without a reload, finds by name, and each row opens that person's profile in a new tab while the call continues.
 - [ ] With a round open, opening and closing the people list leaves the round as it was.
-- [ ] After Leave, the screen with `Rejoin` is still there after 2 minutes, holds no connection, microphone or camera, and `Rejoin` returns to the same call. After the call ended, `Rejoin` is not offered.
+- [ ] After Leave, the screen with `Rejoin` is still there after 2 minutes, holds no connection, microphone or camera, and `Rejoin` returns to the same call. When the call ends while the screen is open, `Rejoin` goes away without a reload.
 - [ ] Each other ending keeps its present screen.
 - [ ] At 375x667, 320x640, 768x1024 and 1280x800: menus, list and leave screen fit, every control is at least 40px high, and the menus work by keyboard.
 
