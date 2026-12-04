@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 373
 workstream: events
 created_date: '2026-12-03'
 tags: [calls, listening-game, ux, events]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -17,6 +16,7 @@ related:
   - p1750
 spec_review_hash: 88d3a4fce670a452b57564cd39a5413b11b5b57805b4e592ec5f28ae318c6418
 spec_review_vendors: [codex, gemini]
+completed_at: 2026-12-04
 ---
 
 # P1767: Listening round polish after the first live test
