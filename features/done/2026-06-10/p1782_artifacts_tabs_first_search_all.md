@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: change-request
 disclosure: public
 drafted_by: opus
@@ -12,13 +12,13 @@ tags:
   - p1545
   - artifacts
 created_date: 2026-12-04
-delivery_stage: ship
 pipeline_ran: [change-request, dev, ship]
+completed_at: 2026-12-04
 ---
 
 # P1782: Artifacts opens with its two tabs, and search covers everything
 
-> **Redesign of:** [P1545: Feed home again, Chats and Artifacts in the menu](done/2026-06-10/p1545_menu_and_artifacts.md). P1545 already names P1582 in `superseded_by`; that link stays.
+> **Redesign of:** [P1545: Feed home again, Chats and Artifacts in the menu](p1545_menu_and_artifacts.md). P1545 already names P1582 in `superseded_by`; that link stays.
 > **What was wrong:** Search and the New button sat above the Canvases and Letters tabs, as if they worked the same for both. The New button changes with the tab. Search looked only in the open list, though its label said "Search artifacts". The large title and the blue button drew the eye before the tabs did.
 
 ## Operating Mode
