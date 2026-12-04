@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: change-request
 disclosure: public
 drafted_by: opus
@@ -106,10 +106,23 @@ Tabs, lists, row actions, addresses, the live invite above the tabs, who can rea
 
 ## Acceptance Criteria
 
-- [ ] Canvases and Letters, search and New share the first row; the page keeps one `h1` "Artifacts" for screen readers
-- [ ] The row fits with no sideways scroll at 1440, 375 and 320px, on both tabs, with both dots showing
-- [ ] Searching from any list finds titles in all six lists, and each result names its tab and list
-- [ ] Opening search on Letters also loads the canvases
-- [ ] While a list loads, no "nothing matches" line shows; a list that failed shows the retry line
-- [ ] Closing search brings back the same tab and list, clears the text, and returns focus to the search button
-- [ ] Other Artifacts behavior is unchanged: its existing tests pass, except those that pinned the superseded rules above
+- [x] Canvases and Letters, search and New share the first row; the page keeps one `h1` "Artifacts" for screen readers
+  *Evidence: unit test "tabs, search and New share the header row; the h1 is for screen readers only"; e2e checks the tab and search sit on one line at 1440, 375 and 320px.*
+- [x] The row fits with no sideways scroll at 1440, 375 and 320px, on both tabs, with both dots showing
+  *Evidence: `e2e/p1782-artifacts-row.spec.ts` 6 of 6 passed (2 repeats, no retries). The Letters dot is real; the Canvases dot and New canvas are same-size stand-ins (this test account has canvas drafting off). A deliberately too-wide control run failed, so the check can fail. Tab text is 14px below 360px to fit.*
+- [x] Searching from any list finds titles in all six lists, and each result names its tab and list
+  *Evidence: unit test "finds a title from every list, and each result names its tab and list" (6 lists); e2e finds a Letters draft from the Canvases tab.*
+- [x] Opening search on Letters also loads the canvases
+  *Evidence: unit test "opening search on Letters loads the canvases".*
+- [x] While a list loads, no "nothing matches" line shows; a list that failed shows the retry line
+  *Evidence: unit tests "never says nothing matches while a list is loading", "a list that failed adds the retry line", "with a list failed, no match is not claimed as final".*
+- [x] Closing search brings back the same tab and list, clears the text, and returns focus to the search button
+  *Evidence: unit tests "closing by click / Escape brings back the same tab and list...".*
+- [x] Other Artifacts behavior is unchanged: its existing tests pass, except those that pinned the superseded rules above
+  *Evidence: the full suite ran in the pre-commit check (all passed); 7 old tests were rewritten, each pinning a superseded rule (search in one list, title and New stay while searching, old label breakpoints).*
+
+## Review
+
+Three rounds (P1505). Round 1: Gemini, GLM; round 2: Gemini, GLM; round 3: Gemini. Codex failed all three (usage limit). One serious finding, fixed: the row-fit test missed the widest case, and the stronger check found the 16px tabs overflowed at 320px. Open, unverified: Gemini says VoiceOver and Firefox may not name the list panel while the tabs are hidden during search; the accessible-name rules say they should, and only Chromium was tried.
+
+[FOUNDER DECISION: placeholder copy — "No canvases or letters match “…”." and, with a list failed, "No match for “…” in what loaded."]
