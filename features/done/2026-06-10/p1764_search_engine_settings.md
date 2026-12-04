@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 372
 workstream: foundation
 created_date: '2026-12-03'
 tags: [seo, sitemap, routing, privacy]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: b903f08dd8af6a09a1df6c7c5a2c90611c7988411fdb6f4d71a347223bdcbc34
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-04
 ---
 
 # P1764: Our pages give search engines wrong settings
