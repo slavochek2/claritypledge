@@ -5,8 +5,8 @@
       "canvas-draft": "da198ab6f3f9114dd7f92c2d5d36fbe8f50c3fbca2d8fffe97dc0dd0af64c4b9",
       "chat-voice": "58cbb40df3dc94506dda65b74a0bc443d8aad69345d25e43310e914f8cf8147a",
       "check-login-email": "915757415f744ad96e799b380fce81ef62bc99e7bbe5bee8d565b22afaa27f8f",
-      "confirm-letter-response": "823553c8095bbe5d8c5bbb3dd92f13631c52eeaa06f4aa29ecb98356f4f97476",
-      "create-and-open-letter": "242a924579dbd34f0f8f703c7c9eb695282be1f34fec7dc2c9ead44546ff69d9",
+      "confirm-letter-response": "afc6e8fe2291bf30d7fb2ce63295142476ca50bbee622a69c28670bd14854242",
+      "create-and-open-letter": "03f391709729b014a4cf259a6294d35549d52257a38f0fedffee2dc5a9c4d875",
       "create-and-sign": "d27610068f848c028a178ebf8cf8c0092e34a5c91a6ffb11397df0c0580b2784",
       "dispatch-event-emails": "227020f2cc4d2f3c733d8ef876d47d0ac343c67f23e5369e441fe7d8ed508dbf",
       "enqueue-room-transcription": "92be1b1bd4a8137347adef312950a598ee9553e3300a7f7b9a41fef9850bd3b8",
@@ -19,7 +19,7 @@
       "generate-story-image-url": "ec314465022a8924470613a2575080e7931df67cff6c311b8bec541c700745e7",
       "mirror-portrait": "b543b10637a33e515c40d6ce65ef3e4c6f9c59bfad157816298768faa64fd6dd",
       "mirror-reply": "8c885ba269217d7c7ffc1cf54299ffd417827522c75703c11e91a7e29387e95d",
-      "request-letter-response-signin": "4085f3119adc65806d5cdf20edb6faf19b3efc274d0090ae6ebbad091b177076",
+      "request-letter-response-signin": "045d554e0846f2828bb866d0e293a06917a975684949be0f0801b89ca176e726",
       "send-agreement-emails": "7d3846ab64f7c15ae59859d4cc771b8455a3c5cd9d2513f04d385308c6a5fa84",
       "send-event-emails": "3d36f4affa1dd3fcbddd515bc782dc6dbdf869373de31965fbb9cfa3d587a2aa",
       "send-letter-emails": "20b52dcdc43bdff64b79b3e8c3834dbf38b2680307816cbb314ef61eadcecd91",
@@ -28,7 +28,7 @@
       "clarify-draft": "2cd94374a8faa1d62958faa729eae269e2c87c6a247a8b22fc038cfb6562f414",
       "call-pass": "e64fc628779907e47a73effd19d84cfae5fb5f83b0d7bf6097bbc184193047eb"
     },
-    "functions_deployed_at": "2026-12-03T16:06:38Z",
+    "functions_deployed_at": "2026-12-04T01:16:37Z",
     "migrations": [
       "20250101",
       "20250117",
