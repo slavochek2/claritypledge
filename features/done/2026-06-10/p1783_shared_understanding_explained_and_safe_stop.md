@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 385
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, listening-game, copy, transcription]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
@@ -16,6 +15,7 @@ related:
   - p1767
   - p1772
   - p1778
+completed_at: 2026-12-04
 ---
 
 # P1783: The round shows one number and says why it is the lower one; Stop asks before ending the transcript for everyone
