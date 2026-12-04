@@ -9,8 +9,8 @@ exec_model: opus
 exec_effort: high
 tags: [terms, auth, signup]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 ---
 
 # P1781: One terms line at sign-up, for Google and email
@@ -50,7 +50,7 @@ Pressing the button is remembered by that browser and saved as a record plus ver
 
 ## Done-When
 
-- [ ] New Google account: line shown, no popup, one record and the version saved
-- [ ] New email account: no tick box, line shown, one record and the version saved
-- [ ] Existing account: nothing saved by the line
-- [ ] The line shows on all four screens, at 320, 375 and desktop width
+- [x] New Google account: line shown, no popup, one record and the version saved
+- [x] New email account: no tick box, line shown, one record and the version saved
+- [x] Existing account: nothing saved by the line
+- [x] The line shows on all four screens, at 320, 375 and desktop width
