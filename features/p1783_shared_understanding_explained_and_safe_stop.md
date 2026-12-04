@@ -6,8 +6,8 @@ workstream: events
 created_date: '2026-12-04'
 tags: [calls, listening-game, copy, transcription]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -81,8 +81,8 @@ Blast radius: low to medium. The journey card shows in every round; the Stop con
 
 - [x] In an active round at 320x640, 375x667, 768x1024 and 1280x800 the journey shows no "start → now" numbers, only dots and "Shared understanding N/10"; each row's accessible name is "{label}: started at {start}, now {now} out of 10".
 - [x] The ⓘ is at least 40 px to tap; it shows the short line (the watcher's wording for someone watching); "Why?" adds the longer text and becomes "Less"; Escape, a tap outside and the ⓘ close it, with focus back on the ⓘ; opened and expanded at 320x640 and 375x667 nothing runs off the screen.
-- [ ] In a transcribed call with two people, Stop asks "This stops the transcription for everyone. Stop?" with focus on `Cancel`; `Cancel` and Escape leave it running for both; `Stop` ends it for both. The same on the call's pill, the room's capture bar (full and short) and the transcript room page. Alone in the transcript, Stop stops with no question.
-- [ ] A one-on-one call that is transcribing shows the pill (not the blue capture bar) above the name; the pill names who started it, shows a warning in red on every screen when the mic is lost or no sound arrives, and offers Reconnect mic when nothing is being recorded.
+- [x] In a transcribed call with two people, Stop asks "This stops the transcription for everyone. Stop?" with focus on `Cancel`; `Cancel` and Escape leave it running for both; `Stop` ends it for both. The same on the call's pill, the room's capture bar (full and short) and the transcript room page. Alone in the transcript, Stop stops with no question. *Evidence: e2e/p1711-chat-calls.spec.ts two-person run 13/13 (pill Stop asks; Cancel leaves it running for both; Stop ends it for both; both directions); focus on Cancel and Escape in p1783-confirm-dialog-alert + p1783-shared-understanding-and-stop; the bar (full, short), room page and call button in p1783/p1388/p1604/p1711 unit tests; alone stops at once in p1783-shared-understanding-and-stop.*
+- [x] A one-on-one call that is transcribing shows the pill (not the blue capture bar) in the top row beside Minimise, above the name (founder, 2026-12-04: Minimise in the same row, as in meetings); the pill names who started it, shows a warning in red on every screen when the mic is lost or no sound arrives, and offers Reconnect mic when nothing is being recorded. *Evidence: e2e two-person run at 375/360/320 (name shown from 360 px, a dot below, as on the bar; no page overflow; screenshots checked); p1783-call-pill and p1711-founder-1126 unit tests for Mic lost, No sound, Not recording, Paused and Reconnect.*
 - [x] While the question is open, the transcript being stopped by someone else closes it; Stop always ends your own recording, and a stop that throws shows "Could not stop the transcription. Try again." (founder, 2026-12-04).
 
 ## UI Contract
