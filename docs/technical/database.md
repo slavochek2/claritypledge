@@ -1138,6 +1138,17 @@ CREATE POLICY "Stories readable by visibility"
 
 ---
 
+## Reports: Remove and Restrict (P1763)
+
+Migrations `20261204015718_p1763_report_remove.sql` and `20261204015720_p1763_report_restrict.sql`. The admin decides a report with `admin_decide_report(id, status)`; that calls the steps below. Only the admin may call them (`assert_admin()`).
+
+- **Remove** (`admin_remove_item(kind, id)`): the item's words become "Removed by Clarity Pledge" for everyone, its author included. The original goes into `report_removals`, which only the admin's functions read. Copies the database can still link to the item are hidden too: story versions, sent letters (`report_removed_letter_copies`) and forwards and quoted threads (`report_removed_forwards`). A copy whose link is gone is not found (decision 2026-12-04).
+- **Undo** (`admin_restore_item`, or reopening the report): puts the original back, including text added to the item while it was removed. It is refused while another decided report still asks for the removal.
+- **Restrict** (`admin_restrict_person`): one row in `account_restrictions`. A trigger, `_restrict_guard`, on every table a person can write words to refuses a new or changed word, and making something visible. It allows reading, export, hiding things and deleting the account. `am_i_restricted()` answers only about the caller. An admin cannot be restricted.
+- **When the author deletes** a removed item, or their account, the kept original is deleted with it.
+- **Lists**: `admin_list_removed()` and `admin_list_restricted()`, 500 rows each.
+- **Tests**: `e2e/integration/p1763-report-decisions.spec.ts` (TEST database), `e2e/p1763-report-screens.spec.ts` (screens).
+
 ## Data Layer (api.ts)
 
 Location: [src/app/data/api.ts](../../src/app/data/api.ts)

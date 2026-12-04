@@ -348,6 +348,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Falsifier:** duplicate cards cost the founder enough time that they ask for this again.
 **References:** P1758 entry below
 
+## 2026-12-04 [product]: Removing a reported item hides the copies that can still be linked to it (P1763)
+
+**Context:** The earlier ruling said Remove hides "all copies" (versions, forwards, quotes, sent letters). Review kept finding copies that had lost their link, for example a forward whose source was deleted. The founder asked whether hiding every copy is required, and said that a person who forwards something is responsible for their copy.
+**Decision:** Remove hides the item and every copy the database can still link to it. A copy whose link is gone is a known limit: whoever sees it can report it, and it is then removed on its own. Founder said "ok" to this on 2026-12-04.
+**Alternatives rejected:** Searching every message and letter for matching text (slow, and it could hide someone else's words that happen to match). Hiding only the item itself (versions and quotes would still show the words).
+**Consequences:** A removed item's words can survive in a copy that lost its link. The privacy text says so. A lawyer should still confirm this is enough under EU rules (open founder question, with the legal basis).
+**Falsifier:** A real report about a copy that the link-based hiding missed, where reporting that copy did not work.
+**References:** [P1763](../features/p1763_report_a_post_or_person.md) · migration `20261204015718_p1763_report_remove.sql`
+
 ## 2026-12-03 [product]: Day card merging is parked; the two-tab protection was dropped (P1758)
 
 **Reversed in part 2026-12-03, see "Day card merging is withdrawn (P1758)". Still in force: the two-tab decision and the blockers; the retry is no longer open.**
