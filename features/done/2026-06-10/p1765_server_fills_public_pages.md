@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 373
 workstream: foundation
 created_date: '2026-12-03'
 tags: [seo, vercel, public-pages]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 0afeff53ae22a75022f0f42bf07c7bc239be0f00b049080a801f22247ec342c2
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-04
 ---
 
 # P1765: Public pages arrive already filled in
