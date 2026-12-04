@@ -9,7 +9,7 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc } }));
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
-import { REREGISTER_AFTER_MS, __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
+import { REREGISTER_AFTER_MS, RETRY_AFTER_MS, __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
 
 type W = { Capacitor?: unknown };
 function app(info: Record<string, unknown> | Error, delay = 0) {
@@ -72,9 +72,9 @@ describe('registerThisPhone', () => {
 
   it('with notifications off, unregisters the token instead', async () => {
     app({ ...ON, notificationsEnabled: false });
-    expect(await registerThisPhone('user-1')).toBe('unregistered');
+    expect(await registerThisPhone('user-1', 1000)).toBe('unregistered');
     expect(rpc).toHaveBeenCalledWith('unregister_push_token', { p_token: 'tok-1' });
-    expect(await registerThisPhone('user-1')).toBe('already');
+    expect(await registerThisPhone('user-1', 2000)).toBe('already');
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
@@ -89,10 +89,41 @@ describe('registerThisPhone', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('a failed registration is tried again on the next call', async () => {
+  it('after a failed call, no new call for five minutes', async () => {
     app(ON);
     rpc.mockResolvedValueOnce({ error: { message: 'down' } });
-    expect(await registerThisPhone('user-1')).toBe('failed');
-    expect(await registerThisPhone('user-1')).toBe('registered');
+    expect(await registerThisPhone('user-1', 1000)).toBe('failed');
+    expect(await registerThisPhone('user-1', 2000)).toBe('skipped');
+    expect(await registerThisPhone('user-1', 1000 + RETRY_AFTER_MS)).toBe('registered');
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('notifications turned off or on in Android settings take effect at the next open, not a day later', async () => {
+    const info = { ...ON };
+    app(info);
+    expect(await registerThisPhone('user-1', 1000)).toBe('registered');
+    info.notificationsEnabled = false;
+    expect(await registerThisPhone('user-1', 2000)).toBe('unregistered');
+    info.notificationsEnabled = true;
+    expect(await registerThisPhone('user-1', 3000)).toBe('registered');
+    expect(rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('a call queued behind another does not undo a sign-out that came after it', async () => {
+    app(ON, 20);
+    const first = registerThisPhone('user-1');
+    const queued = registerThisPhone('user-1');
+    await registerThisPhone(null);
+    expect(await first).toBe('skipped');
+    expect(await queued).toBe('skipped');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('a page hidden while the app answered sends nothing', async () => {
+    app(ON, 20);
+    const pending = registerThisPhone('user-1');
+    setHidden(true);
+    expect(await pending).toBe('skipped');
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

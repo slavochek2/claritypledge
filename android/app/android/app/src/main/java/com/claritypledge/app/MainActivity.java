@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
     private View unreachable;
     /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
     /** The page the main frame is loading or showing, to tell a page's own certificate error from its parts'. */
+    private static final String STATE_FAILED_URL = "p1738.failedUrl";
     private String pageUrl;
     private String failedUrl;
     /** True while super.onCreate runs: Capacitor then calls onNewIntent(getIntent()) itself, and the launch link is handled once, below. */
@@ -66,10 +67,28 @@ public class MainActivity extends BridgeActivity {
         installRetryScreen();
         // Only on a fresh start: when Android recreates the activity, getIntent() is still the
         // link that opened it, and a sign-in link is single-use, so replaying it would fail.
-        if (savedInstanceState == null) loadAppLink(intent);
+        if (savedInstanceState == null) {
+            loadAppLink(intent);
+        } else {
+            // Android recreated the app while Retry was showing: keep the page that failed, so Retry still
+            // opens it (a sign-in link not yet used) instead of the home page.
+            String pending = savedInstanceState.getString(STATE_FAILED_URL);
+            if (pending != null && StoreShellPlugin.isTrustedOrigin(pending) && unreachable != null) {
+                failedUrl = pending;
+                unreachable.setVisibility(View.VISIBLE);
+            }
+        }
         // Handled or refused, the link does not stay on the activity: a sign-in link is single-use,
         // and nothing reading getIntent() later (a re-creation, a plugin) should see it.
         if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(new Intent(Intent.ACTION_MAIN));
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (failedUrl != null && unreachable != null && unreachable.getVisibility() == View.VISIBLE) {
+            outState.putString(STATE_FAILED_URL, failedUrl);
+        }
     }
 
     @Override
@@ -145,6 +164,9 @@ public class MainActivity extends BridgeActivity {
                 if (!request.isForMainFrame()) return super.shouldOverrideUrlLoading(view, request);
                 String url = request.getUrl().toString();
                 if (StoreShellPlugin.isTrustedOrigin(url)) return false;
+                // Only ordinary web links leave the app; other kinds (intent:, file:, other apps' links) do nothing.
+                String scheme = request.getUrl().getScheme();
+                if (!"https".equals(scheme) && !"http".equals(scheme)) return true;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE));
                 } catch (Exception ignored) {
