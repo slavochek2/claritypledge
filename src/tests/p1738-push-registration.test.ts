@@ -112,6 +112,15 @@ describe('registerThisPhone', () => {
     expect(await registerThisPhone('user-1', 2000 + REREGISTER_AFTER_MS)).toBe('already');
   });
 
+  it('a failed token lookup still starts the wait when the app was put away during it', async () => {
+    app({ version: '1.0', notificationsEnabled: true, tokenError: 'offline' }, 20);
+    const p = registerThisPhone('user-1', 0);
+    setHidden(true);
+    expect(await p).toBe('failed');
+    setHidden(false);
+    expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
+  });
+
   it('a slow failure is recorded when it happened, so its wait is not already used up', async () => {
     app(ON);
     vi.useFakeTimers({ toFake: ['Date'] });

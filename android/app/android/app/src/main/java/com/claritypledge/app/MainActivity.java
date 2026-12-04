@@ -225,9 +225,9 @@ public class MainActivity extends BridgeActivity {
         // page also fails: Retry must open the link, not home.
         String home = "https://" + HOST + "/";
         boolean isHome = url != null && (url.equals(home) || url.equals("https://" + HOST));
-        // A late error from the home page, after a sign-in link has started loading, is about a load that was replaced:
-        // ignore it, so the Retry screen never covers the sign-in page (review round 15).
-        if (isHome && failedUrl != null && !samePage(failedUrl, home) && pageUrl != null && !samePage(pageUrl, home)) return;
+        // A late error from a load that was replaced (home at startup, or an older sign-in link) is ignored: only the
+        // page now loading can raise the Retry screen or change what Retry opens (review rounds 15 and 16).
+        if (url != null && pageUrl != null && !samePage(url, pageUrl)) return;
         if (failedUrl == null || !isHome) failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : failedUrl;
         unreachable.setVisibility(View.VISIBLE);
     }

@@ -128,9 +128,11 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   if (inFailureWait(readMemory(), now)) return 'skipped';
   const info = await askAppForToken();
   // The person may have signed out, switched account or left the app while the app answered.
-  if (currentUser !== userId || pageHidden()) return 'skipped';
-  // No token (Firebase unreachable, or the app refused): waits like a failed server call.
+  if (currentUser !== userId) return 'skipped';
+  // No token (Firebase unreachable, or the app refused): waits like a failed server call, even if the app was
+  // put away meanwhile, so going in and out of the app cannot skip the wait.
   if (!info) return recordFailure(failedNow());
+  if (pageHidden()) return 'skipped';
   const wantRegistered = info.notificationsEnabled === true;
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
