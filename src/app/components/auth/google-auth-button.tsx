@@ -7,6 +7,7 @@
  * gets the user's name from their Google profile. This is intentional -
  * Google users get their Google name, while magic link users can customize.
  */
+import { getStoreAppInfo } from '@/lib/store-app';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signInWithGoogle } from "@/app/data/api";
@@ -81,7 +82,9 @@ export function GoogleAuthButton({ context, source, redirect, action, extraParam
     analytics.track('google_auth_initiated', { context, source, redirect, action });
 
     rememberGoogleSignup(); // pressed under the terms line
-    const { error: authError } = await signInWithGoogle(source, { redirect, action, extraParams });
+    // P1738: inside the store app, Google returns to a page that offers "Back to the app" (Chrome keeps the page otherwise).
+    const returnPath = getStoreAppInfo()?.shell === 'capacitor' ? '/auth/app-return' : undefined;
+    const { error: authError } = await signInWithGoogle(source, { redirect, action, extraParams, to: returnPath });
 
     if (authError) {
       forgetSignupTick();

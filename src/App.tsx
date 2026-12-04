@@ -7,7 +7,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { ClarityLandingLayout } from "@/app/layouts/clarity-landing-layout";
 import { signInRoutes } from "@/app/routes/sign-in-routes";
 import { HomeLegacyRedirect, HomeRedirect, HomeRoute } from "@/app/routes/home-redirect";
-import { AuthCallbackPage, AuthVerifyPage, EventLinkPage, MeetingInvitePage, AuthProvider, useAuth } from "@/auth";
+import { AppReturnPage, AuthCallbackPage, AuthVerifyPage, EventLinkPage, MeetingInvitePage, AuthProvider, useAuth } from "@/auth";
 import { AgentAccountsProvider } from "@/app/contexts/agent-accounts-context";
 import { RoomCaptureProvider } from "@/app/contexts/room-capture-context";
 import { ChatLayer } from "@/app/contexts/chat-layer";
@@ -709,15 +709,8 @@ export default function ClarityPledgeApp() {
           }
         />
 
-        <Route
-          path="/auth/callback"
-          element={
-            // P1533: no session exists yet mid-login, so the public menu would flash here; logo only.
-            <ClarityLandingLayout surface="public" logoOnly>
-              <AuthCallbackPage />
-            </ClarityLandingLayout>
-          }
-        />
+        {/* P1533: no session exists yet mid-login, so the public menu would flash here; logo only. */}
+        <Route path="/auth/callback" element={<ClarityLandingLayout surface="public" logoOnly><AuthCallbackPage /></ClarityLandingLayout>} />
 
         {/*
           P1257: redeems a `?token_hash=` sign-in link, then forwards to /auth/callback,
@@ -729,6 +722,8 @@ export default function ClarityPledgeApp() {
 
         {/* P1748: a meeting link. A focus page (own Back, no bottom bar). */}
         <Route path="/m/:code" element={<ClarityLandingLayout surface="product"><LazyRoute><MeetingLinkPage /></LazyRoute></ClarityLandingLayout>} />
+
+        <Route path="/auth/app-return" element={<ClarityLandingLayout surface="public" logoOnly><AppReturnPage /></ClarityLandingLayout>} />
 
         <Route
           path="/auth/verify"

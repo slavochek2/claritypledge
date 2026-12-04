@@ -31,7 +31,7 @@
                 <data android:scheme="https" android:host="${trustedHost}" />
                 <data android:path="/auth/verify" />
                 <data android:path="/auth/event-link" />
-                <data android:path="/auth/callback" />
+                <data android:path="/auth/app-return" />
             </intent-filter>
 
         </activity>

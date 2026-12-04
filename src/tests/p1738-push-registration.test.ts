@@ -27,7 +27,7 @@ const register = ['register_push_token', { p_token: 'tok-1', p_shell: 'capacitor
 function setHidden(v: boolean) { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); }
 
 beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ error: null }); __resetPushRegistrationForTests(); setHidden(false); });
-afterEach(() => { delete (window as unknown as W).Capacitor; sessionStorage.clear(); __resetStoreAppForTests(); setHidden(false); });
+afterEach(() => { delete (window as unknown as W).Capacitor; sessionStorage.clear(); localStorage.clear(); __resetStoreAppForTests(); setHidden(false); });
 
 describe('registerThisPhone', () => {
   it('registers the token with the shell and version', async () => {
@@ -117,6 +117,35 @@ describe('registerThisPhone', () => {
     expect(await first).toBe('skipped');
     expect(await queued).toBe('skipped');
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('a reload does not send again, and keeps the five-minute wait after a failure', async () => {
+    app(ON);
+    expect(await registerThisPhone('user-1', 1000)).toBe('registered');
+    vi.resetModules();
+    const fresh = await import('@/lib/push-registration');
+    expect(await fresh.registerThisPhone('user-1', 2000)).toBe('already');
+    expect(rpc).toHaveBeenCalledTimes(1);
+    await fresh.registerThisPhone(null);
+    rpc.mockResolvedValueOnce({ error: { message: 'down' } });
+    expect(await fresh.registerThisPhone('user-1', 3000)).toBe('failed');
+    vi.resetModules();
+    const again = await import('@/lib/push-registration');
+    expect(await again.registerThisPhone('user-1', 4000)).toBe('skipped');
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('a new token from Firebase is registered at once; with notifications off, the old one is removed', async () => {
+    const info = { ...ON };
+    app(info);
+    await registerThisPhone('user-1', 1000);
+    info.token = 'tok-2';
+    expect(await registerThisPhone('user-1', 2000)).toBe('registered');
+    expect(rpc).toHaveBeenLastCalledWith('register_push_token', { p_token: 'tok-2', p_shell: 'capacitor', p_app_version: '1.0' });
+    info.token = 'tok-3';
+    info.notificationsEnabled = false;
+    expect(await registerThisPhone('user-1', 3000)).toBe('unregistered');
+    expect(rpc).toHaveBeenLastCalledWith('unregister_push_token', { p_token: 'tok-2' });
   });
 
   it('a page hidden while the app answered sends nothing', async () => {

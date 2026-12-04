@@ -32,7 +32,7 @@ import com.getcapacitor.CapConfig;
 public class MainActivity extends BridgeActivity {
     private static final String HOST = BuildConfig.TRUSTED_HOST;
     /** App Links claim only these paths (the manifest's list); the activity is exported, so check again here. */
-    private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link", "/auth/callback");
+    private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link", "/auth/app-return");
     private View unreachable;
     /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
     /** The page the main frame is loading or showing, to tell a page's own certificate error from its parts'. */
@@ -140,8 +140,8 @@ public class MainActivity extends BridgeActivity {
         addContentView(unreachable, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         unreachable.findViewById(R.id.retry).setOnClickListener(v -> {
             unreachable.setVisibility(View.GONE);
+            // failedUrl is kept until a page loads: a second offline tap must still retry the same link.
             String again = failedUrl != null ? failedUrl : "https://" + HOST;
-            failedUrl = null;
             if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().loadUrl(again);
         });
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
@@ -150,6 +150,13 @@ public class MainActivity extends BridgeActivity {
                 super.onReceivedError(view, request, error);
                 // Sub-resource failures (an image, an analytics call) must not hide a page that loaded.
                 if (request.isForMainFrame()) showUnreachable(request);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // Loaded without an error (an error shows the Retry screen first): nothing left to retry.
+                if (unreachable.getVisibility() != View.VISIBLE) failedUrl = null;
             }
 
             @Override
@@ -199,7 +206,11 @@ public class MainActivity extends BridgeActivity {
 
     private void showUnreachable(WebResourceRequest request) {
         String url = request.getUrl() == null ? null : request.getUrl().toString();
-        failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : null;
+        // A link still waiting for Retry (a sign-in link restored after a re-creation) is kept when the home
+        // page also fails: Retry must open the link, not home.
+        String home = "https://" + HOST + "/";
+        boolean isHome = url != null && (url.equals(home) || url.equals("https://" + HOST));
+        if (failedUrl == null || !isHome) failedUrl = StoreShellPlugin.isTrustedOrigin(url) ? url : failedUrl;
         unreachable.setVisibility(View.VISIBLE);
     }
 
@@ -214,9 +225,9 @@ public class MainActivity extends BridgeActivity {
         String path = data.getEncodedPath();
         // Only the sign-in paths the manifest claims; any other path (an explicit intent) is ignored.
         if (path == null || !LINK_PATHS.contains(path)) return;
-        // Google's return (/auth/callback) is accepted only with its one-time code: that code works only
+        // Google's return for an in-app sign-in (/auth/app-return) is accepted only with its one-time code: that code works only
         // where the sign-in started (PKCE), so another app firing this path cannot do anything with it.
-        if ("/auth/callback".equals(path)) {
+        if ("/auth/app-return".equals(path)) {
             String code = data.getQueryParameter("code");
             if (code == null || code.isEmpty()) return;
         }

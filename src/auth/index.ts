@@ -19,6 +19,7 @@
 export { useAuth, AuthProvider } from './AuthContext';
 export { AuthCallbackPage } from './AuthCallbackPage';
 export { AuthVerifyPage } from './AuthVerifyPage';
+export { AppReturnPage } from './AppReturnPage';
 export { EventLinkPage } from './EventLinkPage';
 export { MeetingInvitePage } from './MeetingInvitePage';
 

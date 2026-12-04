@@ -114,6 +114,7 @@ const DELIBERATE: Record<string, { chrome: Chrome; why: string }> = {
   '/events/:slug/host': { chrome: 'top-nav', why: 'the host console stays compact (P1542: "/host stays compact")' },
   '/intro': { chrome: 'none', why: 'logo-only intro' },
   '/auth/callback': { chrome: 'none', why: 'logo-only sign-in hand-off' },
+  '/auth/app-return': { chrome: 'none', why: 'logo-only: Google return for a sign-in started in the store app (P1738)' },
   '/explain-back/:id': { chrome: 'none', why: 'chromeFree focus page (P904)' },
   '/letter/:docId/preview': { chrome: 'none', why: 'chromeFree letter flow (P665)' },
   '/letter/:letterId/confirm': { chrome: 'none', why: 'chromeFree letter flow (P684)' },

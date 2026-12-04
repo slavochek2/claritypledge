@@ -494,23 +494,17 @@ export async function checkLoginEmail(email: string): Promise<LoginEmailCheck> {
  */
 export async function signInWithGoogle(
   source?: 'login' | 'signup' | 'pledge',
-  options?: { redirect?: string; action?: string; extraParams?: Record<string, string> }
+  options?: { redirect?: string; action?: string; extraParams?: Record<string, string>; to?: string }
 ): Promise<{ error: AuthError | null }> {
   const params = new URLSearchParams();
   if (source) params.set('source', source);
   if (options?.redirect) params.set('redirect', options.redirect);
   if (options?.action) params.set('action', options.action);
   // P458: Forward auth-gate params (pointId, position, pointTitle) through callback URL
-  if (options?.extraParams) {
-    for (const [key, value] of Object.entries(options.extraParams)) {
-      params.set(key, value);
-    }
-  }
+  for (const [key, value] of Object.entries(options?.extraParams ?? {})) params.set(key, value);
 
   const queryString = params.toString();
-  const redirectUrl = queryString
-    ? `${window.location.origin}/auth/callback?${queryString}`
-    : `${window.location.origin}/auth/callback`;
+  const redirectUrl = `${window.location.origin}${options?.to ?? '/auth/callback'}${queryString ? `?${queryString}` : ''}`;
 
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
