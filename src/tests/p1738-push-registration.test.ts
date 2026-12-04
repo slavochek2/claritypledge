@@ -121,6 +121,17 @@ describe('registerThisPhone', () => {
     expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
   });
 
+  it('a failure still starts the wait when the account changed meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0); // the queued attempt reads the clock itself
+    const getInfo = app({ version: '1.0', notificationsEnabled: true, tokenError: 'offline' }, 20);
+    const p = registerThisPhone('user-1', 0);
+    const q = registerThisPhone('user-2', 0); // queued behind the first, for the new account
+    await p; await q;
+    expect(getInfo).toHaveBeenCalledTimes(1); // the queued attempt waits instead of asking again
+    vi.useRealTimers();
+  });
+
   it('a slow failure is recorded when it happened, so its wait is not already used up', async () => {
     app(ON);
     vi.useFakeTimers({ toFake: ['Date'] });

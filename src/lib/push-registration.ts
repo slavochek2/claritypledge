@@ -128,11 +128,10 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   if (inFailureWait(readMemory(), now)) return 'skipped';
   const info = await askAppForToken();
   // The person may have signed out, switched account or left the app while the app answered.
-  if (currentUser !== userId) return 'skipped';
   // No token (Firebase unreachable, or the app refused): waits like a failed server call, even if the app was
-  // put away meanwhile, so going in and out of the app cannot skip the wait.
+  // put away or the account changed meanwhile. The wait belongs to the phone, not to an account.
   if (!info) return recordFailure(failedNow());
-  if (pageHidden()) return 'skipped';
+  if (currentUser !== userId || pageHidden()) return 'skipped';
   const wantRegistered = info.notificationsEnabled === true;
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
@@ -141,8 +140,8 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   const { error } = wantRegistered
     ? await supabase.rpc('register_push_token', { p_token: info.token, p_shell: 'capacitor', p_app_version: typeof info.version === 'string' ? info.version : null })
     : await supabase.rpc('unregister_push_token', { p_token: removeToken });
-  if (currentUser !== userId) return error ? 'failed' : wantRegistered ? 'registered' : 'unregistered';
-  if (error) return recordFailure(failedNow());
+  if (error) return recordFailure(failedNow()); // the phone's wait, whoever is signed in now
+  if (currentUser !== userId) return wantRegistered ? 'registered' : 'unregistered';
   writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
   return wantRegistered ? 'registered' : 'unregistered';
 }
