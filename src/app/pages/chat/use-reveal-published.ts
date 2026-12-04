@@ -20,7 +20,7 @@ export function useRevealPublished(): (result: PublishResult) => void {
     if (r.status === 'refused') return;
     if (r.status === 'published') notePublishedCard(r.messageId);
     if (onPublishedInCall) {
-      onPublishedInCall();
+      onPublishedInCall(r.threadRootId ?? null);
       resync?.();
       return;
     }

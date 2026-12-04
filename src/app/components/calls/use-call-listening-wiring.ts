@@ -96,9 +96,9 @@ export function useCallListeningWiring({
     [listening, ctx.call.tiles],
   );
 
-  const handlePublishedInCall = useCallback(() => {
+  const handlePublishedInCall = useCallback((threadRootId: string | null) => {
     closeMirror?.();
-    setActiveThreadId(null);
+    setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
     setChatOpen(true);
   }, [closeMirror, setChatOpen]);
 

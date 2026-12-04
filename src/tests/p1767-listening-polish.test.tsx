@@ -501,9 +501,17 @@ describe('P1767 review: tests that were missing', () => {
       isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen, panelKey: 'k-dm', closeMirror,
     }));
     expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');
-    act(() => result.current.listeningCtxValue.onPublishedInCall!());
+    act(() => result.current.listeningCtxValue.onPublishedInCall!(null));
     expect(closeMirror).toHaveBeenCalledTimes(1);
     expect(setChatOpen).toHaveBeenCalledWith(true);
+    expect(result.current.activeThreadId).toBeNull();
+    act(() => result.current.listeningCtxValue.onPublishedInCall!('root-9'));
+    expect(result.current.activeThreadId, 'a card posted into a thread opens that thread').toBe('root-9');
+  });
+
+  it('P1775: an event call still keeps the person in the call after Publish', () => {
+    const { result } = wire(['u1', 'u2']);
+    expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');
   });
 
   it('starting from a point card, through the call\'s own wiring, picks the only person here who opted in', () => {
