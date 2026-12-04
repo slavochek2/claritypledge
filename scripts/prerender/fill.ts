@@ -19,7 +19,7 @@ export interface FillInput {
   seo: SeoHeadValues | null;
   /** HTML of the page, rendered without a browser. */
   bodyHtml: string;
-  /** Visible-text floor; the build's calendar list is the one page that lowers it. */
+  /** Visible-text floor; /cm is the one page that lowers it. */
   minChars?: number;
 }
 
@@ -89,7 +89,9 @@ const FILLED_STYLE =
 const NOSCRIPT_STYLE =
   '#app-shell-loader{display:none!important}' +
   '#root[data-filled]{visibility:visible!important;height:auto!important;overflow:visible!important}' +
-  '#root[data-filled] *{opacity:1!important;transform:none!important;visibility:visible!important}';
+  '#root[data-filled] *{opacity:1!important;transform:none!important;visibility:visible!important}' +
+  // A formula is written twice, for the eye and as MathML. Its stylesheet is loaded by the app, so here only the MathML shows.
+  '#root[data-filled] .katex-html{display:none!important}';
 
 function headTags(seo: SeoHeadValues, path: string): string {
   const tags: string[] = [];

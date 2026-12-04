@@ -1,15 +1,12 @@
 /**
  * P1765: vercel.json sends each filled address to its file, after the bot rewrites and before the
  * catch-all; the same list drives the build; the service worker and the update check keep using
- * the plain index.html; the /cm list shows hostile titles as text.
+ * the plain index.html.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { pathToRegexp } from 'path-to-regexp';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { FILLED_PAGE_PATHS, filledFile } from '../../scripts/prerender/pages';
-import { CmFilledBody } from '../../scripts/prerender/cm-list';
-import { parseCmEvents } from '../../scripts/prerender/cm-events';
 
 interface Rewrite { source: string; destination: string; has?: unknown[] }
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { rewrites: Rewrite[] };
@@ -108,26 +105,17 @@ describe('the offline app and the update check stay on the plain index.html', ()
   });
 });
 
-describe('the /cm list shows text, never markup', () => {
-  it('renders hostile titles and places as escaped text', () => {
-    const titles = ['<script>alert(1)</script>', 'a "quote" & </li></ul>', 'งานเลี้ยง', 'price $& $1'];
-    const ics = [
-      'BEGIN:VCALENDAR',
-      ...titles.flatMap((t, i) => [
-        'BEGIN:VEVENT', `UID:${i}`, `DTSTART:2026120${i + 4}T110000Z`, `SUMMARY:${t}`, `LOCATION:${t}`,
-        `DESCRIPTION:Source: Todo.Today\\nhttps://todo.today/chiang-mai/2026/12/0${i + 4}/e-${i}`, 'END:VEVENT',
-      ]),
-      'END:VCALENDAR',
-    ].join('\r\n');
-    const events = parseCmEvents(ics, Date.UTC(2026, 11, 3, 5));
-    expect(events).toHaveLength(4);
-    const html = renderToStaticMarkup(<CmFilledBody events={events} />);
-    expect(html).not.toContain('<script');
-    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(html).toContain('a &quot;quote&quot; &amp; &lt;/li&gt;&lt;/ul&gt;');
-    expect(html).toContain('งานเลี้ยง');
-    expect(html).toContain('price $&amp; $1');
-    expect(html.match(/<li>/g)).toHaveLength(4);
-    expect(html).toContain('<h1>Chiang Mai Events</h1>');
+describe('/cm shows no event', () => {
+  it('no build file reads a calendar or knows about events', () => {
+    for (const f of readdirSync('scripts/prerender')) {
+      const text = readFileSync(`scripts/prerender/${f}`, 'utf8');
+      expect(text, f).not.toMatch(/fetch\(|\.ics|VCALENDAR|todo\.today|CALENDAR_ID/i);
+    }
+  });
+
+  it('its text is the title and the description the page itself hands over', () => {
+    const entry = readFileSync('scripts/prerender/entry.tsx', 'utf8');
+    expect(entry).toContain('<p>{description}</p>');
+    expect(entry).toContain("path === '/cm' ? cmIntro(rendered) : rendered");
   });
 });

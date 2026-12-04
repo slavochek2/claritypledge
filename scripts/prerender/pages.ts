@@ -14,6 +14,11 @@ export const FILLED_PAGE_PATHS = [
 
 export const FILLED_DIR = 'filled';
 
+/** /cm carries a title and one sentence (its calendar is a frame); undefined means the usual floor. */
+export function minChars(path: string): number | undefined {
+  return path === '/cm' ? 60 : undefined;
+}
+
 export function filledName(path: string): string {
   return path.replace(/^\//, '');
 }

@@ -30,10 +30,17 @@ test.describe('JavaScript off', () => {
       await expect(page.locator('#app-shell-loader')).toBeHidden();
       await expect(page.locator('h1, h2').first()).toBeVisible();
       const text = (await page.locator('#root').innerText()).replace(/\s+/g, ' ').trim();
-      if (p.path === '/cm') expect(text).toContain('Sample event one');
-      else expect(text.length).toBeGreaterThan(300);
+      if (p.path === '/cm') {
+        // The title and the description only: no event, no link, no list.
+        expect(text).toMatch(/^Chiang Mai Events Events in Chiang Mai, collected from \d+ sources in one calendar\.$/);
+        await expect(page.locator('#root a, #root li')).toHaveCount(0);
+      } else expect(text.length).toBeGreaterThan(300);
       if (p.path === '/manifesto') {
         expect(text).toContain('Clarity Tax');
+        // Each formula shows once: the MathML copy, not the copy that needs the app's stylesheet.
+        expect(await page.locator('#root math').count()).toBeGreaterThan(0);
+        await expect(page.locator('#root math').first()).toBeVisible();
+        for (const copy of await page.locator('#root .katex-html').all()) await expect(copy).toBeHidden();
         // `$1.2` in the description arrives as written, never as a replacement pattern.
         expect(head.descriptions[0]).toContain('$1.2 trillion');
       }

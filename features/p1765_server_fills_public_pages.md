@@ -26,7 +26,7 @@ The server sends the same empty frame for every address, and the app fills it in
 
 **Informal test, 2026-12-03.** Three live pages, changed only in a local browser. Without JavaScript, the added text appeared on all three. With JavaScript, the app replaced it with no errors. Not tested: the real server, a signed-in visitor, speed, flicker.
 
-**Review, 2026-12-03.** Four reviewers found the first version too broad. Event and group pages can hold names, hidden events and meeting links. The calendar needs rules of its own. This spec now covers pages that change only with a release, and `/cm`.
+**Review, 2026-12-03.** Four reviewers found the first version too broad. Event and group pages can hold names, hidden events and meeting links. This spec now covers pages that change only with a release, and `/cm`.
 
 ## Appetite
 
@@ -46,21 +46,20 @@ When we build the site, also make a filled copy of each static page. No server f
 - **Tags:** `SEO` sets its tags only in the browser today. It must also hand the same values to the build.
 - **File:** the built `index.html`, with that page's title, description, canonical, preview tags and site data, and the text inside `#root`. Text is inserted as plain data, never as a replacement pattern (`$&`).
 - **Undo:** remove the build step, the nine rewrites and the `/filled/` redirect together.
-- **Address:** filled files go in their own folder, after the offline app's file list is made. One rewrite for each page in `vercel.json`, before the catch-all, sends its exact address to its file. No redirect.
+- **Address:** filled files go in their own folder, after the offline app's file list is made. One rewrite for each page in `vercel.json`, before the catch-all, sends its exact address to its file. No redirect. A filled file typed directly (`/filled/about.html`) is sent to its page.
 - **Start:** the app replaces the text as it does today. No hydration.
-- **Loading screen:** with JavaScript on, the text stays hidden and the loading screen shows until the app draws. With JavaScript off, a `<noscript>` style shows the text. No head script changes.
+- **Loading screen:** with JavaScript on, the text stays hidden and the loading screen shows until the app draws. With JavaScript off, a `<noscript>` style shows the text, with each formula once. No head script changes.
 - **If a page cannot be rendered:** the build fails. Dropping a page needs the founder's OK.
 
 ### Part 2: `/cm`
 
-Founder approved on 2026-12-03: show only title, time, place and link. Skip chat events with no public page.
+Founder decided on 2026-12-04: **list off**. The filled `/cm` has its title and its own description, and no event. Visitors still see the live calendar.
 
-The build reads the calendar once and fills `/cm` the same way. No server function. The list is as fresh as the last release. Visitors still see the live calendar.
+- **Address:** one rewrite, like the eight pages above.
+- **Text:** the heading "Chiang Mai Events" and the description the page already hands over. The build reads no calendar.
+- **If `/cm` cannot be made:** the build fails, like any other page. Its text floor is 60 characters, because its calendar is a frame.
 
-- **Which events:** starting on one of the next 14 Bangkok dates, today included. An event that began before today is left out. The text has the line `Source: Todo.Today`, alone or after the 📰 sign the calendar puts there. Any other line that labels a source (the word "source" or "originally", or a "via:" or "from:" label) leaves the event out. Naming a listed platform (Facebook, WhatsApp, LINE, Signal, Meetup and others) in the description, title or place also leaves it out, in any wording. The event's own Todo.Today link is not counted. Some good events are lost this way; an unlisted platform cannot be caught. It also has an `https` link to `todo.today` or `www.todo.today` shaped `/chiang-mai/YYYY/MM/DD/name`, with no user name or port. Other sources can hold unlisted events, so each needs its own check before joining.
-- **Left out:** cancelled events, repeating events, events marked anything but public, events that give a length instead of an end, events with an unknown field, and anything not parsed cleanly.
-- **Text:** links, email addresses and phone numbers are removed from title and place. A word with a dot in it may go too. Title, time, place and link are all escaped.
-- **If the calendar fails, is broken, has no event that qualifies, or takes over 20 seconds:** `/cm` keeps the plain frame, and the release goes on.
+**Dropped:** a list of Todo.Today events, made by the build and kept safe by a word filter (approved 2026-12-03). Reviews kept finding spellings the filter missed ("Face–book"). A list can return from a source that holds only public events.
 
 **Order:** prove `/manifesto` first, on the built site, signed out and signed in. Then the other fixed pages. Then `/cm`. Check the addresses on a preview deployment before going live.
 
@@ -73,10 +72,7 @@ The build reads the calendar once and fills `/cm` the same way. No server functi
 | Tags from the build stay on the next page | MITIGATE | `SEO` owns them, as in P1764. A test moves between pages |
 | The update prompt or offline app picks a filled page | MITIGATE | Both must keep using the plain `index.html`. Tests check |
 | A filled page points to files of an older release | MITIGATE | Both are built together |
-| `/cm` shows a private invite or an unlisted event | MITIGATE | Two conditions for every event. Tests below |
-| A slow or broken calendar blocks a release | MITIGATE | 20 seconds, then the plain frame |
-| The `/cm` list is old when we do not release | ACCEPT | It covers 14 days. The live calendar is on the page |
-| A removed event stays until the next release | ACCEPT | Only public Todo.Today listings are shown |
+| A private event reaches Google through the filled `/cm` | REMOVED | The build reads no calendar |
 
 **Non-Goals**
 - Do NOT cover events, groups, profiles, points, stories, `/feed` or `/`.
@@ -96,29 +92,26 @@ The build reads the calendar once and fills `/cm` the same way. No server functi
 
 | Service | Calls | Note |
 |---|---|---|
-| Google Calendar public feed | 1 per production build | About 2.4 MB. Previews and local builds use a saved sample |
 | Vercel functions, AI models | 0 | |
 | Supabase | 0 in production | The browser test run signs in on the TEST server only |
 
 ## Alternatives Considered
 
-- **A server function for every page:** rejected for now. Review found risks with names, hidden events, caches and slow calendars. A stored `/cm` list would also need a new service.
+- **A server function for every page:** rejected for now. Review found risks with names, hidden events, caches and slow calendars.
 - **Next.js or React Router framework:** rejected. Earlier tries stalled (P184), and about 270 source files now use the router.
 - **Special pages for search bots only:** rejected. People and bots should get the same page.
 
 ## Done-When
 
-- [ ] JavaScript off, built site: each covered page shows its own title, canonical and main text. `[post-deploy]` fetch each live
+- [x] JavaScript off, built site: each covered page shows its own title, canonical and main text. `[post-deploy]` fetch each live
 - [x] JavaScript on, signed out and signed in: each looks as before at 320, 375 and desktop widths, with no console errors or leftover text
 - [x] A slow-network recording shows no raw text before the app
 - [x] Running head scripts and `app-build` match the plain built `index.html` byte for byte. Text with `$&` is inserted unchanged
 - [x] Moving from a filled page to another page leaves no old title, description, canonical, preview tag, site data or noindex, including a page with no `SEO`
-- [x] The build fails when one of the eight fixed pages has under 300 characters of text or cannot be rendered
+- [x] The build fails when one of the eight fixed pages has under 300 characters of text, `/cm` has under 60, or a page cannot be rendered
 - [x] The offline app and the update prompt still use the plain `index.html`. No filled file is in the offline app's file list
-- [x] `/cm`, JavaScript off: lists a Todo.Today event. Leaves out an event with no link, a chat invite, another source, `http://`, `javascript:`, `todo.today.evil.com`, a `todo.today` link with a user name in front of the host, the bare `todo.today` page, a short link, a cancelled event, a repeating event, and a link only in the place text. Each test fails when its rules are removed. No link and `javascript:` have no rule to remove: without a web link there is nothing to list. This uses a known calendar; a live calendar with no qualifying event shows the plain frame
-- [x] Titles with script tags, quotes, closing tags, Thai text and `$&` are shown as text. Links split across lines stay whole
-- [x] A calendar that hangs, errors or is broken: the build succeeds and `/cm` is the plain frame
-- [ ] Each covered page still opens at its exact address, with no redirect, on a preview deployment. `[post-deploy]` check headers against the plain frame
+- [x] `/cm`, JavaScript off: shows its heading and description, and no event, link or list. No build file reads a calendar. The build fails when its text is missing
+- [x] On the built site, each covered page opens at its exact address with no redirect, with the plain frame's headers; tests check the `vercel.json` rules. `[post-deploy]` the same check on a preview deployment before going live, then live
 
 ## Related
 

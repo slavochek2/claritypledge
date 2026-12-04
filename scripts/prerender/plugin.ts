@@ -3,8 +3,7 @@
  *
  * It runs last, after the service worker's file list is written (so no filled file can be in it),
  * in a second, server-side Vite build of scripts/prerender/entry.tsx. Any page that cannot be
- * rendered fails the build and names the page. /cm is the one soft case: when the calendar cannot
- * be read, /cm keeps the plain index.html and the build goes on.
+ * rendered fails the build and names the page.
  *
  * Lives in scripts/, not src/: nothing here may reach the app bundle or its build fingerprint.
  */
@@ -16,10 +15,10 @@ import { build, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { sanitizeBodyHtml, visibleText } from './fill';
 import { FILLED_DIR, FILLED_PAGE_PATHS, filledName } from './pages';
-import { cmFile, fillFixedPage, type Entry, type PrerenderOptions } from './steps';
+import { fillFixedPage, type Entry } from './steps';
 
-export { cmFile, fillCm, fillFixedPage } from './steps';
-export type { Entry, PrerenderOptions, Rendered } from './steps';
+export { fillFixedPage } from './steps';
+export type { Entry, Rendered } from './steps';
 
 async function compileEntry(config: ResolvedConfig, outDir: string): Promise<Entry> {
   await build({
@@ -50,7 +49,7 @@ function assertServiceWorkerClean(outDir: string): void {
   if (readFileSync(sw, 'utf8').includes(`${FILLED_DIR}/`)) throw new Error('[prerender] a filled file is in the service worker file list');
 }
 
-export function prerenderPlugin(options: PrerenderOptions = {}): Plugin {
+export function prerenderPlugin(): Plugin {
   let config: ResolvedConfig;
   return {
     name: 'p1765-prerender',
@@ -76,16 +75,12 @@ export function prerenderPlugin(options: PrerenderOptions = {}): Plugin {
           if (missing.length) throw new Error(`[prerender] no component registered for ${missing.join(', ')}`);
           mkdirSync(path.join(outDir, FILLED_DIR), { recursive: true });
           const sizes: string[] = [];
-          for (const p of FILLED_PAGE_PATHS.filter((x) => x !== '/cm')) {
+          for (const p of FILLED_PAGE_PATHS) {
             const name = filledName(p);
             const { html, rendered } = await fillFixedPage(entry, plain, p);
             writeFileSync(path.join(outDir, FILLED_DIR, `${name}.html`), html);
             sizes.push(`${name} ${Buffer.byteLength(html)}B/${visibleText(sanitizeBodyHtml(rendered)).length}ch`);
           }
-          // Plain bytes when the calendar failed: the /cm rewrite then never 404s.
-          const cm = await cmFile(entry, plain, options);
-          writeFileSync(path.join(outDir, FILLED_DIR, 'cm.html'), cm.bytes);
-          sizes.push(`cm ${Buffer.byteLength(cm.bytes)}B${cm.filled ? '' : ' (plain)'}`);
           assertServiceWorkerClean(outDir);
           console.log(`[prerender] filled in ${((Date.now() - started) / 1000).toFixed(1)}s: ${sizes.join(', ')}`);
         } finally {

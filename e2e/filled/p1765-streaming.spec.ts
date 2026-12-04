@@ -72,8 +72,8 @@ for (const p of FILLED_PAGES) {
         anyHit: hit.some((el) => !!el && root.contains(el)),
       };
     });
-    // The /cm list is short (the harness build uses the sample calendar); the others carry whole pages.
-    expect(state.textLength, 'the filled text is in the document').toBeGreaterThan(p.path === '/cm' ? 100 : 300);
+    // /cm is a title and one sentence; the others carry whole pages.
+    expect(state.textLength, 'the filled text is in the document').toBeGreaterThan(p.path === '/cm' ? 60 : 300);
     expect(state.visibility, 'the root is hidden').toBe('hidden');
     expect(state.anyVisible, 'no element of the filled text is visible').toBe(false);
     expect(state.anyHit, 'no point of the page hits the filled text').toBe(false);

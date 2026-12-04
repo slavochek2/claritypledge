@@ -11,7 +11,7 @@ export default async function globalSetup() {
     execFileSync('npx', ['vite', 'build', '--outDir', FILLED_DIST, '--emptyOutDir'], {
       cwd: REPO_ROOT,
       stdio: ['ignore', 'ignore', 'inherit'],
-      // No Sentry upload from a harness build; not a production deploy, so /cm uses the sample calendar.
+      // No Sentry upload from a harness build.
       env: { ...process.env, SENTRY_AUTH_TOKEN: '', VERCEL_ENV: '' },
     });
   }

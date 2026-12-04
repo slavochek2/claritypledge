@@ -1,6 +1,6 @@
 /**
  * P1765: the build's server-side entry. The build plugin compiles this file in a nested Vite SSR
- * build and calls renderPage / renderCmPage. It renders the app's own page components to HTML
+ * build and calls renderPage. It renders the app's own page components to HTML
  * (no browser, no layout) and collects the SEO values each one hands over.
  */
 import type { ReactNode } from 'react';
@@ -19,8 +19,6 @@ import { FullArticlePage } from '@/app/pages/full-article-page';
 import { AboutPage } from '@/app/pages/about-page';
 import { OffersPage } from '@/app/pages/offers-page';
 import { ChiangMaiPage } from '@/app/pages/chiang-mai-page';
-import { CmFilledBody } from './cm-list';
-import type { CmEvent } from './cm-events';
 
 export interface Rendered {
   html: string;
@@ -60,16 +58,23 @@ async function render(path: string, node: ReactNode): Promise<Rendered> {
   return { html, seo };
 }
 
+/** /cm is a calendar frame, so its text is the page's own title and description. Never any event. */
+async function cmIntro(real: Rendered): Promise<Rendered> {
+  const description = real.seo?.metas.find((m) => m.attr === 'name' && m.key === 'description')?.content;
+  if (!real.seo || !description) throw new Error('/cm handed over no description');
+  const body = await render('/cm', (
+    <main>
+      <h1>Chiang Mai Events</h1>
+      <p>{description}</p>
+    </main>
+  ));
+  return { html: body.html, seo: real.seo };
+}
+
 /** The page at `path` as the app draws it (the page component only). */
 export async function renderPage(path: string): Promise<Rendered> {
   const page = PAGES[path];
   if (!page) throw new Error(`no page component registered for ${path}`);
-  return render(path, page());
-}
-
-/** /cm: SEO values come from the real page; the text is the calendar list, not its iframe. */
-export async function renderCmPage(events: CmEvent[]): Promise<Rendered> {
-  const real = await renderPage('/cm');
-  const list = await render('/cm', <CmFilledBody events={events} />);
-  return { html: list.html, seo: real.seo };
+  const rendered = await render(path, page());
+  return path === '/cm' ? cmIntro(rendered) : rendered;
 }

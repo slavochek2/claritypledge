@@ -119,7 +119,7 @@ describe('the build refuses a page that is not good enough', () => {
     expect(() => fillIndexHtml(PLAIN, input({ bodyHtml: `<p>${'a'.repeat(350)}</p><video>x</video>` }))).not.toThrow();
   });
 
-  it('lets a page lower its own floor (the /cm list)', () => {
+  it('lets a page lower its own floor (/cm)', () => {
     expect(() => fillIndexHtml(PLAIN, input({ bodyHtml: '<main><h1>Short</h1></main>', minChars: 0 }))).not.toThrow();
   });
 
