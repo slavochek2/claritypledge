@@ -1,7 +1,7 @@
 /**
  * @file p1738-push-registration.test.ts
- * @description P1738 Solution 3: a signed-in store app registers its push token, once per account per page load,
- * and only with notifications allowed.
+ * @description P1738 Solution 3: a signed-in store app registers its push token at most once a day per
+ * account, never from a hidden page, one call at a time; with notifications off it unregisters instead.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,41 +9,79 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc } }));
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
-import { __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
+import { REREGISTER_AFTER_MS, __resetPushRegistrationForTests, registerThisPhone } from '@/lib/push-registration';
 
 type W = { Capacitor?: unknown };
-function app(info: Record<string, unknown> | Error) {
-  const getInfo = vi.fn(async () => { if (info instanceof Error) throw info; return info; });
+function app(info: Record<string, unknown> | Error, delay = 0) {
+  const getInfo = vi.fn(async () => {
+    if (delay) await new Promise((r) => setTimeout(r, delay));
+    if (info instanceof Error) throw info;
+    return info;
+  });
   (window as unknown as W).Capacitor = { isNativePlatform: () => true, Plugins: { StoreShell: { getInfo } } };
   __resetStoreAppForTests();
   return getInfo;
 }
+const ON = { version: '1.0', notificationsEnabled: true, token: 'tok-1' };
+const register = ['register_push_token', { p_token: 'tok-1', p_shell: 'capacitor', p_app_version: '1.0' }];
+function setHidden(v: boolean) { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); }
 
-beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ error: null }); __resetPushRegistrationForTests(); });
-afterEach(() => { delete (window as unknown as W).Capacitor; sessionStorage.clear(); __resetStoreAppForTests(); });
+beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ error: null }); __resetPushRegistrationForTests(); setHidden(false); });
+afterEach(() => { delete (window as unknown as W).Capacitor; sessionStorage.clear(); __resetStoreAppForTests(); setHidden(false); });
 
 describe('registerThisPhone', () => {
   it('registers the token with the shell and version', async () => {
-    const getInfo = app({ version: '1.0', notificationsEnabled: true, token: 'tok-1' });
+    const getInfo = app(ON);
     expect(await registerThisPhone('user-1')).toBe('registered');
     expect(getInfo).toHaveBeenCalledWith({ token: true });
-    expect(rpc).toHaveBeenCalledWith('register_push_token', { p_token: 'tok-1', p_shell: 'capacitor', p_app_version: '1.0' });
+    expect(rpc).toHaveBeenCalledWith(...register);
   });
 
-  it('registers once per account per page load', async () => {
-    app({ version: '1.0', notificationsEnabled: true, token: 'tok-1' });
-    await registerThisPhone('user-1');
-    expect(await registerThisPhone('user-1')).toBe('already');
+  it('once a day per account; another account, or the same one after a sign-out, registers again', async () => {
+    app(ON);
+    await registerThisPhone('user-1', 1000);
+    expect(await registerThisPhone('user-1', 2000)).toBe('already');
+    expect(await registerThisPhone('user-1', 1000 + REREGISTER_AFTER_MS)).toBe('registered');
     expect(await registerThisPhone('user-2')).toBe('registered');
-    expect(rpc).toHaveBeenCalledTimes(2);
+    await registerThisPhone(null);
+    expect(await registerThisPhone('user-2')).toBe('registered');
+    expect(rpc).toHaveBeenCalledTimes(4);
   });
 
-  it('does nothing in a browser, signed out, without notifications, without a token, or when the app refuses', async () => {
+  it('two calls at once make one registration', async () => {
+    app(ON, 20);
+    const [a, b] = await Promise.all([registerThisPhone('user-1'), registerThisPhone('user-1')]);
+    expect([a, b].sort()).toEqual(['already', 'registered']);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lookup that finishes after a sign-out sends nothing', async () => {
+    app(ON, 20);
+    const pending = registerThisPhone('user-1');
+    await registerThisPhone(null);
+    expect(await pending).toBe('skipped');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('never from a hidden page', async () => {
+    app(ON);
+    setHidden(true);
     expect(await registerThisPhone('user-1')).toBe('skipped');
-    app({ version: '1.0', notificationsEnabled: true, token: 'tok-1' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('with notifications off, unregisters the token instead', async () => {
+    app({ ...ON, notificationsEnabled: false });
+    expect(await registerThisPhone('user-1')).toBe('unregistered');
+    expect(rpc).toHaveBeenCalledWith('unregister_push_token', { p_token: 'tok-1' });
+    expect(await registerThisPhone('user-1')).toBe('already');
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing in a browser, signed out, without a token, or when the app refuses', async () => {
+    expect(await registerThisPhone('user-1')).toBe('skipped');
+    app(ON);
     expect(await registerThisPhone(null)).toBe('skipped');
-    app({ version: '1.0', notificationsEnabled: false, token: 'tok-1' });
-    expect(await registerThisPhone('user-1')).toBe('skipped');
     app({ version: '1.0', notificationsEnabled: true, tokenError: 'no Firebase config' });
     expect(await registerThisPhone('user-1')).toBe('skipped');
     app(new Error('origin'));
@@ -52,7 +90,7 @@ describe('registerThisPhone', () => {
   });
 
   it('a failed registration is tried again on the next call', async () => {
-    app({ version: '1.0', notificationsEnabled: true, token: 'tok-1' });
+    app(ON);
     rpc.mockResolvedValueOnce({ error: { message: 'down' } });
     expect(await registerThisPhone('user-1')).toBe('failed');
     expect(await registerThisPhone('user-1')).toBe('registered');

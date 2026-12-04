@@ -35,6 +35,8 @@ public class MainActivity extends BridgeActivity {
     private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link", "/auth/callback");
     private View unreachable;
     /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
+    /** The page the main frame is loading or showing, to tell a page's own certificate error from its parts'. */
+    private String pageUrl;
     private String failedUrl;
     /** True while super.onCreate runs: Capacitor then calls onNewIntent(getIntent()) itself, and the launch link is handled once, below. */
     private boolean creating;
@@ -59,6 +61,7 @@ public class MainActivity extends BridgeActivity {
         } finally {
             creating = false;
         }
+        removeFrameReachableInterfaces();
         fitBetweenSystemBars();
         installRetryScreen();
         // Only on a fresh start: when Android recreates the activity, getIntent() is still the
@@ -76,6 +79,22 @@ public class MainActivity extends BridgeActivity {
         if (creating) return;
         // Not stored with setIntent: a refused link must not stay on the activity for later readers.
         loadAppLink(intent);
+    }
+
+    /**
+     * Solution 9: Capacitor adds three page-wide interfaces that any frame on the page can call, with no
+     * origin check: the bridge's fallback (used if the origin-checked listener could not be installed) and
+     * the built-in Cookies and Http plugins (their load() runs before our method-less replacements take
+     * their name). Removing them all fails closed: if the fallback was in use, the bridge stops working
+     * instead of answering frames. Removal takes effect from the next page load, so the page is reloaded.
+     */
+    private void removeFrameReachableInterfaces() {
+        Bridge bridge = getBridge();
+        if (bridge == null || bridge.getWebView() == null) return;
+        WebView web = bridge.getWebView();
+        web.removeJavascriptInterface("androidBridge");
+        web.removeJavascriptInterface("CapacitorCookiesAndroidInterface");
+        web.removeJavascriptInterface("CapacitorHttpAndroidInterface");
     }
 
     /** Android 15 draws apps under the status and navigation bars; pad the page so nothing hides behind them. */
@@ -115,13 +134,34 @@ public class MainActivity extends BridgeActivity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                pageUrl = url;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // Only the site loads inside the app. Anything else opens outside it, or nowhere.
+                if (!request.isForMainFrame()) return super.shouldOverrideUrlLoading(view, request);
+                String url = request.getUrl().toString();
+                if (StoreShellPlugin.isTrustedOrigin(url)) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (Exception ignored) {
+                    // no app for it: stay on the current page
+                }
+                return true;
+            }
+
+            @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 // Never proceed past a bad certificate (a captive portal, an intercepted network):
                 // cancel, and offer Retry instead of a blank page.
                 handler.cancel();
                 String url = error.getUrl();
-                // Only the site's own certificate: a bad one on another server (an image) must not hide the page.
-                if (!StoreShellPlugin.isTrustedOrigin(url)) return;
+                // Only the page itself: this callback has no main-frame flag, so a bad certificate on an
+                // image or an API call (even on the site's own host) must not hide a page that loaded.
+                if (url == null || !url.equals(pageUrl) || !StoreShellPlugin.isTrustedOrigin(url)) return;
                 failedUrl = url;
                 unreachable.setVisibility(View.VISIBLE);
             }
