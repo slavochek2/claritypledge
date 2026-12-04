@@ -20,9 +20,6 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
 
     (async () => {
       try {
-        // Agreed at sign-up, a moment ago: save that before asking. Not saved: the check below asks.
-        await saveSignupTick(userId).catch((err) => logDbError('letter-reading signup terms', err));
-        if (cancelled) return;
         const { data, error } = await supabase
           .from('profiles')
           .select('accepted_terms_version')
@@ -37,7 +34,14 @@ export function useLetterStaleTerms(reader: { id: string } | null, letter: unkno
         }
         const current = data?.accepted_terms_version;
         if (!current || !(ACCEPTED_TERMS_VERSIONS as readonly string[]).includes(current)) {
-          setShowStaleTerms(true);
+          // Agreed at sign-up, a moment ago: save that instead of asking.
+          const saved = await saveSignupTick(userId).catch((err) => {
+            logDbError('letter-reading signup terms', err);
+            return false;
+          });
+          if (cancelled) return;
+          if (saved) setStaleTermsResolved(true);
+          else setShowStaleTerms(true);
         } else {
           setStaleTermsResolved(true);
         }

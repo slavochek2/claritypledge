@@ -69,7 +69,7 @@ function counts(raw: string, user: User, accessToken: string): boolean {
     if (!user.email || tick.version !== CURRENT_TERMS_VERSION) return false;
     if (!google && tick.email !== normalize(user.email)) return false;
     const age = Date.now() - tick.at;
-    if (!(age >= 0 && age < MAX_AGE_MS)) return false;
+    if (!(age > -CLOCK_SLACK_MS && age < MAX_AGE_MS)) return false;
     const allowed = google ? GOOGLE_METHODS : EMAIL_LINK_METHODS;
     const methods = signInMethods(accessToken);
     // New: this sign-in is the one that confirmed the address. Both times are the server's.
