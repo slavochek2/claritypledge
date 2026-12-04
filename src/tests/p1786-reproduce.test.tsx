@@ -3,6 +3,7 @@
  * setState in a later task; a due frame can run first) must still land on the row, not give up after one frame.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 
@@ -81,4 +82,13 @@ it('going to the newest message ends a jump still waiting for its row', async ()
   view.rerender(list(conv(messages, ensureLoaded))); // the older jump's row lands now
   await new Promise((r) => setTimeout(r, 100));
   expect(scrolled).not.toHaveBeenCalledWith('old-1');
+});
+
+it('under StrictMode (as main.tsx renders the app) a jump on mount still lands', async () => {
+  let messages = [row('m3', 3), row('m4', 4)];
+  const ensureLoaded = vi.fn(async (id: string) => { messages = [row('old-1', 1), ...messages]; return id === 'old-1'; });
+  const view = render(<StrictMode>{list(conv(messages, ensureLoaded))}</StrictMode>);
+  await waitFor(() => expect(ensureLoaded).toHaveBeenCalledWith('old-1'));
+  view.rerender(<StrictMode>{list(conv(messages, ensureLoaded))}</StrictMode>);
+  await waitFor(() => expect(scrolled).toHaveBeenCalledWith('old-1'));
 });

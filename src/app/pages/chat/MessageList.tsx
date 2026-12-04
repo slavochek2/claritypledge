@@ -112,9 +112,14 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const [away, setAway] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
   const jumpedTo = useRef<string | null>(null);
-  /** P1786: bumped by every jump and on unmount, so a jump still waiting for its row stops once it is superseded. */
+  /** P1786: bumped by every jump and by going to the bottom, so a jump still waiting for its row stops once it is superseded. */
   const jumpSeq = useRef(0);
-  useEffect(() => () => { jumpSeq.current++; }, []);
+  /** A flag, not a jumpSeq bump: StrictMode's rehearsal unmount must not end the jump the first mount started. */
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   /** P1631: a just-published card this list opened on before it held it (published-cards.ts). */
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
   /** The message under the reader's eye and where it sits, noted when an earlier page is requested. */
@@ -165,7 +170,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const jumpTo = useCallback(
     async (id: string) => {
       const seq = ++jumpSeq.current;
-      const stale = () => seq !== jumpSeq.current;
+      const stale = () => seq !== jumpSeq.current || !mounted.current;
       const find = () => scroller.current?.querySelector<HTMLElement>(`[data-msg="${id}"]`) ?? null;
       let node = find();
       if (!node) {
