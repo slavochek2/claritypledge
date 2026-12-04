@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 457
+**Next ID:** 461
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5258,5 +5258,49 @@ While building P1769, two older parts of git-ops.sh ship looked open to another 
 **due:** month
 
 The test prints SKIP (ship finished before the first landed_sha was observed) and exits 0, so pre-commit shows a green tick though nothing was tested. It does the same on main without P1769. Done when it exercises the orphan path again or fails loudly when it cannot. Drop it if the test is removed.
+
+---
+
+## Two event-date tests fail in the ten minutes after midnight
+
+**ID:** INBOX-457
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** month
+
+`src/tests/p1757-same-day-and-duplicate.test.tsx` ("rejects a start 10 minutes ago", "moving the start into the past is rejected") builds its past time as now minus ten minutes, so just after local midnight the date is yesterday and the form gives another message. Failed at 00:08 and passed under TZ=UTC in the same minute (2026-12-04). Done when the test fixes its own clock.
+
+---
+
+## Offline regression tests fail against a self-hosted TEST server
+
+**ID:** INBOX-458
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** month
+
+16 tests in `e2e/offline/p1369-regressions.spec.ts` fail because the built site's CSP blocks a TEST server that is not on `.supabase.co`, and the spec matches `.supabase.co` in its request pattern. Seen 2026-12-03 while building P1765, not caused by it. Done when they pass on self-hosted TEST, or are dropped.
+
+---
+
+## P1764/P1765 after release: check addresses, headers and /cm on a preview, then live
+
+**ID:** INBOX-459
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** week
+
+Before the push goes live, open the nine filled pages on a preview deployment: exact address, no redirect, same headers as the plain frame. After: fetch each live with JavaScript off, and one real address per noindex pattern (has the header; `/meet` does not). Then resubmit the sitemap in Search Console.
+
+---
+
+## Filled pages: buttons that do nothing without JavaScript, and two weak tests
+
+**ID:** INBOX-460
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** month
+
+Codex, 2026-12-04, P1765. "Watch demo video" and the manifesto's contents button do nothing with JavaScript off. The filled signed-in test checks only the stored session (a one-off probe on three pages showed the app signed in). `/cm` would accept the generic default description if its own were removed. Done when fixed or judged not worth it.
 
 ---
