@@ -571,11 +571,25 @@ describe('P1725 EventRoomPrincipleOverlay (reused Clarity Meeting Principle in-p
     await waitFor(() => expect(screen.getByTestId('principle-roster-in')).toHaveTextContent('Elif'));
     expect(screen.getByTestId('principle-roster-out')).toHaveTextContent('Noor');
 
-    fireEvent.click(screen.getByTestId('principle-opt-in-yes'));
-    await waitFor(() => expect(onSelectChoice).toHaveBeenCalledWith(true));
-
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    // P1772 (founder): a saved choice returns you to the call. (Before P1772 the overlay stayed open after a choice.)
+    fireEvent.click(screen.getByTestId('principle-opt-in-yes'));
+    await waitFor(() => expect(onSelectChoice).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+  });
+
+  it('P1772: opting out also returns to the call; a failed save stays open with its error', async () => {
+    const onClose = vi.fn();
+    const onSelectChoice = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<EventRoomPrincipleOverlay open eventId="ev1" selfOptedIn onClose={onClose} onSelectChoice={onSelectChoice} />);
+    fireEvent.click(screen.getByTestId('principle-opt-in-no'));
+    await waitFor(() => expect(screen.getByText(/Could not save your choice/)).toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('principle-opt-in-no'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onSelectChoice).toHaveBeenLastCalledWith(false);
   });
 });
 

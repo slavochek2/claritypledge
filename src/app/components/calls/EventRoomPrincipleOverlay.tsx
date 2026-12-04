@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -142,7 +143,10 @@ function OverlayBody({
         setError('Could not save your choice. Please try again.');
         return;
       }
-      await loadRoster();
+      // P1772 (founder, 2026-12-04): a choice made, in or out, returns you to the call with a toast saying what happened.
+      // A failed save stays here with its error.
+      toast.success(optedIn ? LISTENING_GAME_UI.optedInToast : LISTENING_GAME_UI.optedOutToast);
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save your choice. Please try again.');
     } finally {

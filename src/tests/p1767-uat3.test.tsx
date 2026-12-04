@@ -114,7 +114,7 @@ describe('the point card', () => {
   });
   it('the picked point is the same card, with Change and Remove', async () => {
     const onSelect = vi.fn();
-    // P1772 item 1: a public point shows its full card at any window size; a private point (or a story) keeps one line.
+    // P1772 item 1: a public point shows its full card at any window size; a private point too (founder UAT 2026-12-04); a story keeps one line.
     const picker = (visibility: 'public' | 'private' = 'public') => <ListeningTopicPicker topics={[]} loading={false} selected={{ kind: 'point', id: 'p1', label: 'Meetings need a goal', visibility }} viewerId="u1" partnerId="u2" onSelect={onSelect} />;
     const v = render(picker());
     await screen.findByTestId('feed-point-card');
@@ -125,8 +125,8 @@ describe('the point card', () => {
     h.roomy = false;
     points.getPoint.mockClear();
     render(picker('private'));
-    expect(screen.queryByTestId('feed-point-card')).toBeNull();
-    expect(points.getPoint).not.toHaveBeenCalled();
+    // Founder UAT 2026-12-04: a private point is its full card too (before: one line, no read).
+    await screen.findByTestId('feed-point-card');
   });
 });
 

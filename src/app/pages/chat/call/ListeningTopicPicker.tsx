@@ -168,7 +168,8 @@ export function ListeningTopicPicker({
     );
   }
   if (selected) {
-    const fullCard = selected.kind === 'point' && selected.visibility === 'public';
+    // Founder UAT (2026-12-04): every picked point, public or private, is its full card; only a story stays one line.
+    const fullCard = selected.kind === 'point';
     return (
       <div data-testid="listening-topic-selected" className="flex w-full min-w-0 shrink-0 flex-col gap-2">
         {fullCard

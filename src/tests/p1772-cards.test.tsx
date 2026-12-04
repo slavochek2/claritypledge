@@ -70,14 +70,16 @@ describe('the picked topic in a draft (item 1)', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
     expect(screen.queryByTestId('listening-topic-line')).toBeNull();
   });
-  it('a story or a private point is one line with the same two buttons', () => {
+  // Founder UAT 2026-12-04 changed this: a private point is now its full card too; only a story is one line.
+  it('a story is one line with the same two buttons; a private point is its full card', () => {
     const v = render(pick({ kind: 'story', id: 's1', label: 'A story' }));
     expect(screen.getByTestId('listening-topic-line').textContent).toContain('A story');
     expect(screen.queryByTestId('round-card')).toBeNull();
     expect(screen.getByRole('button', { name: 'Change' })).toBeTruthy();
     v.unmount();
     render(pick({ kind: 'point', id: 'p2', label: 'Private one', visibility: 'private' }));
-    expect(screen.getByTestId('listening-topic-line').textContent).toContain('Private one');
+    expect(screen.getByTestId('round-card').textContent).toBe('p2');
+    expect(screen.queryByTestId('listening-topic-line')).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
   });
   it('Change then closing the list keeps the point, focus back on Change; picking replaces it', () => {
