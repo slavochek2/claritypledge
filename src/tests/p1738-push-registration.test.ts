@@ -107,6 +107,25 @@ describe('registerThisPhone', () => {
     vi.mocked(Math.random).mockRestore();
   });
 
+  it('the random extra never takes the wait past six hours', async () => {
+    app(ON);
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    rpc.mockResolvedValue({ error: { message: 'down' } });
+    let at = 0;
+    for (let i = 0; i < 12; i++) { await registerThisPhone('user-1', at); at += 2 * RETRY_MAX_MS; }
+    expect(await registerThisPhone('user-1', at - 2 * RETRY_MAX_MS + RETRY_MAX_MS)).toBe('failed');
+    vi.mocked(Math.random).mockRestore();
+  });
+
+  it('during the wait after a failure, the app is not even asked for its token', async () => {
+    const getInfo = app(ON);
+    rpc.mockResolvedValueOnce({ error: { message: 'down' } });
+    expect(await registerThisPhone('user-1', 0)).toBe('failed');
+    const asked = getInfo.mock.calls.length;
+    expect(await registerThisPhone('user-1', 1000)).toBe('skipped');
+    expect(getInfo.mock.calls.length).toBe(asked);
+  });
+
   it('notifications turned off or on in Android settings take effect at the next open, not a day later', async () => {
     const info = { ...ON };
     app(info);

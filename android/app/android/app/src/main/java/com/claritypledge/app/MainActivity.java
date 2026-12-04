@@ -48,6 +48,8 @@ public class MainActivity extends BridgeActivity {
         this.config = new CapConfig.Builder(this)
             .setServerUrl("https://" + HOST)
             .setAndroidScheme("https")
+            // Without this Capacitor also trusts https://localhost as a second origin for its bridge (review round 9).
+            .setHostname(HOST)
             .create();
         // The page asks this plugin for the app's version and push token.
         registerPlugin(StoreShellPlugin.class);

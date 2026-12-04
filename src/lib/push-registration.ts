@@ -9,7 +9,7 @@
  * A server call is made only when the account, the token or that answer changed, or once a day. What was
  * last sent is kept in localStorage, so a reload does not send again. Never from a hidden page, one call at
  * a time. After a failure the wait is five minutes, doubling with each further failure up to six hours, plus a
- * random extra of up to a fifth (so many phones do not retry together), also across reloads.
+ * random extra of up to a fifth (so many phones do not retry together), never over six hours, also across reloads.
  */
 import { supabase } from '@/lib/supabase';
 import { getStoreAppInfo } from '@/lib/store-app';
@@ -94,13 +94,14 @@ function sameAsSent(sent: Sent | null, userId: string, token: string, registered
 async function attempt(userId: string, now: number): Promise<RegisterResult> {
   const app = getStoreAppInfo();
   if (!app || app.shell !== 'capacitor' || pageHidden()) return 'skipped';
+  // After a failure, wait before anything else, the token lookup included (it can reach Firebase).
+  if (now - readMemory().failedAt < readMemory().waitMs) return 'skipped';
   const info = await askAppForToken();
   // The person may have signed out, switched account or left the app while the app answered.
   if (!info || currentUser !== userId || pageHidden()) return 'skipped';
   const wantRegistered = info.notificationsEnabled === true;
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
-  if (now - memory.failedAt < memory.waitMs) return 'skipped';
   // With notifications off, the token to remove is the one last registered (Firebase may have rotated it).
   const removeToken = memory.sent?.registered ? memory.sent.token : info.token;
   const { error } = wantRegistered
@@ -111,7 +112,7 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
     const m = readMemory();
     const failures = m.failures + 1;
     const base = Math.min(RETRY_AFTER_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-    writeMemory({ ...m, failedAt: now, failures, waitMs: base + Math.floor(Math.random() * base / 5) });
+    writeMemory({ ...m, failedAt: now, failures, waitMs: Math.min(base + Math.floor(Math.random() * base / 5), RETRY_MAX_MS) });
     return 'failed';
   }
   writeMemory({ sent: { userId, token: info.token, registered: wantRegistered, at: now }, failedAt: -Infinity, failures: 0, waitMs: 0 });
