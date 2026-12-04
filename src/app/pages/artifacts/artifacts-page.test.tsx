@@ -937,6 +937,10 @@ describe('Artifacts page: split by kind', () => {
         expect(screen.getByRole('searchbox')).toHaveFocus();
         resize(false);
         expect(screen.getByRole('button', { name: 'Search artifacts' })).toHaveFocus();
+        // nothing focused: a resize does not pull focus into search
+        (document.activeElement as HTMLElement).blur();
+        resize(true);
+        expect(document.body).toHaveFocus();
       });
 
       it('choosing a tab while searching empties the field and opens that tab', async () => {

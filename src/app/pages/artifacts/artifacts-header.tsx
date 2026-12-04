@@ -48,13 +48,20 @@ export function ArtifactsHeader({ searchOpen, query, onOpenSearch, onCloseSearch
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(searchOpen);
   const wasWide = useRef(wide);
+  /** Read while rendering, before a resize swaps the search control: did the reader have focus on it? */
+  const heldSearch = useRef(false);
+  if (typeof document !== 'undefined' && wasWide.current !== wide) {
+    const a = document.activeElement;
+    heldSearch.current = !!a && (a === inputRef.current || a === openButtonRef.current);
+  }
   // Opening moves focus into the field; closing hands it back to the button that opened it.
   useEffect(() => {
     // Focus moves only when it fell with a removed control: a tab chosen while searching keeps its own focus, and a resize
     // across 640px hands focus to the new field only if the old one held it.
     const lost = !document.activeElement || document.activeElement === document.body;
-    const resized = wasWide.current !== wide;
-    if (searchOpen && (wasOpen.current ? lost : !wide)) inputRef.current?.focus();
+    // a resize moves focus only when the focused control was the one taken away (not when nothing had focus)
+    const resized = wasWide.current !== wide && heldSearch.current;
+    if (searchOpen && (wasOpen.current ? resized : !wide)) inputRef.current?.focus();
     else if (!searchOpen && (wasOpen.current || resized) && lost) (wide ? inputRef : openButtonRef).current?.focus();
     wasOpen.current = searchOpen;
     wasWide.current = wide;
