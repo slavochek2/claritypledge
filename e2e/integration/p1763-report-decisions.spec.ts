@@ -1,3 +1,4 @@
+// e2e-exclusive: parks and restores the TEST server's single admin account, so no other spec may run beside it.
 /**
  * @file p1763-report-decisions.spec.ts
  * @description P1763 decisions on the real TEST database: what other people see after Remove, what a restricted

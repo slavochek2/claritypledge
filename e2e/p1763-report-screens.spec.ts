@@ -1,3 +1,4 @@
+// e2e-exclusive: parks and restores the TEST server's single admin account, so no other spec may run beside it.
 /**
  * @file p1763-report-screens.spec.ts
  * @description P1763 screens at 320, 375 and desktop: the Report form opened from a story's ⋯ on a profile,
