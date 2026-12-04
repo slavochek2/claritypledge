@@ -865,7 +865,8 @@ After successful commit, mark the feature ready for QA — do NOT move to `featu
    `/fix`-flow specs — it rejected every `/dev` spec with *"no qualifying stamp commit found"*
    (found on P1164, 2026-08-27). Do not reword this subject.
 6. Run fix-kanban: Invoke `/slava:maintain:fix-kanban`
-7. Tell user — **branch on owed boxes:**
+7. Tell user — **branch on what held the gate:**
+   - A non-owed item still `[ ]` (step 1, step 4's guard): "Cannot mark as ready — {N} completion items still unchecked: {list}." Never the ready text below.
    - None owed: "Feature ready for QA — on branch `feature/pN-xxx`, or on `main` if step 0 routed this there (say which) — at **http://localhost:{port}/**. Visual QA: {✅ passed / ⚠️ issues found — see above / — no user-visible change}. Look at it live if it changed something a user sees, then `/ship pN` to merge and close the spec."
    - Owed: "Held for a browser look — on {branch or `main`} at **http://localhost:{port}/**. Owed: {each box, verbatim}. `/ship pN` refuses until each is ticked with what you saw; the session that ticks the last one sets `qa` and writes the stamp."
 
