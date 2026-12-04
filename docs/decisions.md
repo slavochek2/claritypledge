@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: Artifacts search sits open in the row on desktop (P1792)
+
+**Context:** P1784 moved the search field to its own row under the tabs, at every width. The founder asked why desktop, which has room in the row, still needed a click and a jump.
+**Decision:** From 640px, one search field sits open in the row between the tabs and New, with no icon. Below 640px the P1784 icon and its row below stay. The page renders one field, chosen by `useMediaQuery`, never two hidden by CSS, so screen readers and tests meet one searchbox. An emptied field ends the search. A resize across 640px moves focus to the new control only if a search control held it, read during render before the swap.
+**Alternatives rejected:** keeping both fields in the DOM and hiding one with CSS (two searchboxes for assistive tech, duplicate test matches); expanding the icon into a field on click (still a click on desktop).
+**Consequences:** a 640px case joins the row-fit e2e. LOW accepted: the no-results "Clear search" leaves search mode on with an empty field.
+**References:** [p1792 spec](../features/done/2026-06-10/p1792_artifacts_search_open_in_row.md) · `src/app/pages/artifacts/artifacts-header.tsx`
+
 ## 2026-12-04 [technical]: Live positions on shared points come from one store and one kind of read (P1772)
 
 **Context:** Shared point cards (chat, draft, listening round) had to show the right person's position and update live. A first design with several read paths (counts, own vote, owner row) failed review three rounds running on races between them.
@@ -109,6 +117,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** `src/app/pages/chat/call/round-topics.ts`, `known-round-roots.ts`, `listening-round-point-kept.ts`
 
 ## 2026-12-04 [product]: Artifacts search opens below the tabs, not over them (P1784)
+
+**Reversed in part 2026-12-04, see "Artifacts search sits open in the row on desktop (P1792)". Still in force: below 640px the field opens from an icon onto its own row; tabs and New stay in the row.**
 
 **Context:** P1782 let the open search field take over the whole first row, hiding the Canvases/Letters tabs and the New button. The founder, on seeing it: "clicking on search icon overshadows everything".
 **Decision:** The first row never changes. The search field opens on its own row below it, and the search icon shows as pressed while it is open. Choosing a tab while searching, including the tab already open, closes search and shows that tab. Results render inside the open tab's panel, so every visible tab still points at a panel that exists.
