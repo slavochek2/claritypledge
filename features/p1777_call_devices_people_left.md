@@ -6,8 +6,8 @@ workstream: events
 created_date: '2026-12-04'
 tags: [calls, chat, meeting-room, devices]
 disclosure: public
-delivery_stage: qa
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
