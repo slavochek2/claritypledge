@@ -5288,3 +5288,14 @@ Codex, 2026-12-04, P1765. "Watch demo video" and the manifesto's contents button
 **due:** week
 
 After P1791 is pushed, read the next two `alert-escalator.yml` runs: no "stalled producer" mail while every producer ran within 36h (`gh run list --workflow <file> -L1`). Separately, backup-staleness.yml asserts the newest backup is under 25h old while GitHub has started db-backup up to ~12h late; check its issues for false staleness. Founder decision still open (P1791 spec): whether production checks need a trigger outside GitHub cron. Droppable once two clean escalator runs are seen and the founder has decided.
+
+---
+
+## Test lanes delete chat_voice_anon_key, which canvas drafts and mirror replies also need
+
+**ID:** INBOX-P1790-VOICEKEY
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** month
+
+Found in P1790 review (Codex): `VAULT_DENY_PREFIXES` in scripts/selfhosted/lanes/vm/lanectl.py deletes every `chat_voice_*` vault entry in a lane, but `chat_voice_anon_key` also authenticates canvas draft and mirror reply dispatch (migrations 20261029100000 and 20261027120700). In an e2e lane those runs stay queued or skip dispatch. Pre-existing since the deny list was written; not changed by P1790. Fix: classify `chat_voice_anon_key` as a lane secret (rotated) instead of deny, with a parity test. Also check whether `chat_call_sweep` should be unscheduled in lanes. Droppable if no e2e covers canvas or mirror in a lane.
