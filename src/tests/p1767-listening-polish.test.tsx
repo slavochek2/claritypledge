@@ -509,6 +509,15 @@ describe('P1767 review: tests that were missing', () => {
     expect(result.current.activeThreadId, 'a card posted into a thread opens that thread').toBe('root-9');
   });
 
+  it('P1775: a call that is ending hands the publish to the chat page (no in-call handler)', () => {
+    const { result } = renderHook(() => useCallListeningWiring({
+      ctx: { call: { tiles: ['u1', 'u2'].map(tile), status: 'leaving' } } as unknown as CallContextValue,
+      model: { conversationId: 'conv-dm', chat: {} } as unknown as ScreenModel,
+      isEventCall: false, userId: 'u1', authors: AUTHORS, chatOpen: false, setChatOpen: vi.fn(), panelKey: 'k-leaving',
+    }));
+    expect(result.current.listeningCtxValue.onPublishedInCall).toBeUndefined();
+  });
+
   it('P1775: an event call still keeps the person in the call after Publish', () => {
     const { result } = wire(['u1', 'u2']);
     expect(result.current.listeningCtxValue.onPublishedInCall).toBeTypeOf('function');

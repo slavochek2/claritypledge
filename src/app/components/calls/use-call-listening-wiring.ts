@@ -99,6 +99,7 @@ export function useCallListeningWiring({
   const handlePublishedInCall = useCallback((threadRootId: string | null) => {
     closeMirror?.();
     setActiveThreadId(threadRootId); // P1775 review: a card posted into a thread opens that thread, as the chat page does
+    if (beforeRound.current !== null) beforeRound.current = true; // P1775 review: the person asked for the chat; a round ending later returns to it, never closes it
     setChatOpen(true);
   }, [closeMirror, setChatOpen]);
 
@@ -108,9 +109,9 @@ export function useCallListeningWiring({
       authorNames,
       openThreadInCall,
       startFromPoint: handleStartFromPoint,
-      onPublishedInCall: handlePublishedInCall, // P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
+      onPublishedInCall: ctx.call.status !== 'leaving' ? handlePublishedInCall : undefined, // P1775 review: a call that is ending hands the publish to the chat page; P1775: every call keeps the person in it after Publish (the Mirror closes, the call's chat shows); before, a DM or group call left for the chat page
     }),
-    [listening, authorNames, openThreadInCall, handleStartFromPoint, handlePublishedInCall],
+    [listening, authorNames, openThreadInCall, handleStartFromPoint, handlePublishedInCall, ctx.call.status],
   );
 
   const pinnedIds = useMemo(

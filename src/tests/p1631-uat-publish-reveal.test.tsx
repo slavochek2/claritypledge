@@ -18,6 +18,8 @@ import { MessageList } from '@/app/pages/chat/MessageList';
 import { PUBLISHED_WAIT_MS, claimPublishedCard, notePublishedCard } from '@/app/pages/chat/published-cards';
 import type { useConversationMessages } from '@/app/pages/chat/use-conversation';
 import { useRevealPublished } from '@/app/pages/chat/use-reveal-published';
+import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext';
+import { useLocation } from 'react-router-dom';
 
 type Conv = ReturnType<typeof useConversationMessages>;
 const ME = 'user-id-1234';
@@ -155,6 +157,21 @@ describe('P1631 UAT: the jump to a just-published card', () => {
       mountReveal();
       act(() => reveal({ status: 'published', messageId: 'card-8', conversationId: 'conv-id-1234', threadRootId: null }));
       expect(claimPublishedCard('card-8')).toBe(true);
+    });
+
+    it('P1775: inside a call screen the card is noted, the call is told which thread, and the address does not change', () => {
+      const onPublishedInCall = vi.fn();
+      let path = '';
+      function Where() { const l = useLocation(); path = l.pathname + l.search; return null; }
+      render(
+        <MemoryRouter initialEntries={['/chats/c/conv-id-1234?clarify=root-id-1']}>
+          <ListeningGameContext.Provider value={{ onPublishedInCall } as never}><Probe /><Where /></ListeningGameContext.Provider>
+        </MemoryRouter>,
+      );
+      act(() => reveal({ status: 'published', messageId: 'card-12', conversationId: 'conv-id-1234', threadRootId: 'root-x' }));
+      expect(onPublishedInCall).toHaveBeenCalledWith('root-x');
+      expect(claimPublishedCard('card-12')).toBe(true);
+      expect(path, 'no navigation away from the call').toBe('/chats/c/conv-id-1234?clarify=root-id-1');
     });
 
     it('an existing card ("already") is not noted: the list pages back for it as for any jump', async () => {

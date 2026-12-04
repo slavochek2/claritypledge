@@ -16,7 +16,6 @@ export interface ListeningGameContextValue {
   openThreadInCall?: (rootId: string) => void;
   /** Open a point-linked listening round partner picker from a point card inside an active event call. */
   startFromPoint?: (pointId: string) => void;
-  /** Reveal a freshly published Clarify point inside the call panel without navigating/minimising the call. */
   /** After a publish inside the call screen: the Mirror closes and the call's panel shows the card, in its thread when it went into one (P1775). */
   onPublishedInCall?: (threadRootId: string | null) => void;
 }
