@@ -9,8 +9,8 @@ exec_effort: high
 tags: [selfhosted, test-server, infra, upkeep]
 disclosure: public
 intent: cold-start
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 ---
 
 # P1790: Upgrade the self-hosted TEST server's Supabase stack from the 2026-08-03 pin
