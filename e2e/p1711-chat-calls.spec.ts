@@ -308,10 +308,9 @@ test('A presses Call and the screen rings; B sees the incoming card, accepts, an
     await expect(statusOf(p)).toHaveText(TIMER, { timeout: 60_000 });
   }
   await expect(incoming).toHaveCount(0);
-  // Direct mode shows the other person large (and a self-view only with a camera): the group grid's tiles are not drawn
-  // (CallStage.tsx), so "two tiles" is not asserted; both sides show the in-call controls instead.
+  // P1776 D4: a one-on-one chat call plays the Listening Game, so it uses the meeting room stage: one tile per person.
   for (const p of [pageA, pageB]) {
-    await expect(tiles(p)).toHaveCount(0);
+    await expect(tiles(p)).toHaveCount(2);
     await expect(p.getByTestId('chat-call-mute')).toBeVisible();
     await expect(p.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.endCall);
   }
@@ -556,8 +555,9 @@ test("camera: A turns it on and B sees A's video playing; A turns it off and the
   await openScreen(pageA);
   await openScreen(pageB);
   const cam = pageA.getByTestId('chat-call-camera');
-  const remoteVideo = pageB.locator('[data-testid="call-remote"] video');
-  const selfVideo = pageA.locator('[data-testid="call-self-view"] video');
+  // P1776 D4: a one-on-one chat call is the meeting room stage, so each person's video is inside their tile.
+  const remoteVideo = pageB.locator('[data-testid="call-tile"] video');
+  const selfVideo = pageA.locator('[data-testid="call-tile"] video');
   const shown = (v: ReturnType<Page['locator']>) => v.first().evaluate((el) => {
     const m = el as HTMLVideoElement;
     return m.readyState >= 2 && !m.paused && m.videoWidth > 0;
@@ -570,8 +570,8 @@ test("camera: A turns it on and B sees A's video playing; A turns it off and the
       return q.totalVideoFrames - q.droppedVideoFrames;
     });
   await expect(cam).toHaveAttribute('aria-label', ROOM_CALL_COPY.turnCameraOn);
-  await expect(pageB.getByTestId('call-remote')).toHaveCount(0);
-  await expect(pageA.getByTestId('call-self-view')).toHaveCount(0);
+  await expect(remoteVideo).toHaveCount(0);
+  await expect(selfVideo).toHaveCount(0);
   // Review round 20 (Codex 6, metered-services rule 6): the camera is on for at most six 15-second waits (90 s), and is
   // turned off in `finally` when one of them fails, so the run's camera budget holds (spec: Cost, test run). Round 21
   // (Gemini 6): `finally` first waits up to 15 s for a camera still starting, then turns it off and waits until it is off,
@@ -593,8 +593,8 @@ test("camera: A turns it on and B sees A's video playing; A turns it off and the
     }
   }
   await expect(cam).toHaveAttribute('aria-label', ROOM_CALL_COPY.turnCameraOn, { timeout: 30_000 });
-  await expect(pageA.getByTestId('call-self-view')).toHaveCount(0, { timeout: 30_000 });
-  await expect(pageB.getByTestId('call-remote')).toHaveCount(0, { timeout: 30_000 });
+  await expect(selfVideo).toHaveCount(0, { timeout: 30_000 });
+  await expect(remoteVideo).toHaveCount(0, { timeout: 30_000 });
   expect(unexpectedErrors()).toEqual([]);
 });
 
