@@ -378,14 +378,13 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     isDesktop, isEventCall, chatOpen, openRoundThreadId: game.openRoundThreadId, conversationId: model.conversationId,
     minimise, goToChat, setActiveThreadId: game.setActiveThreadId, setChatOpen,
   });
-  const closePanel = () => closeSidePanel(root, setChatOpen, game.setActiveThreadId);
   const people = usePeopleWiring(ctx.call.tiles, inCall, authors, root);
   const handleEnd = useBoundedCallLeave(ctx, model.conversationId, game.listening, !model.direct);
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const panelProps = {
     model, callCount, mirror, isEventCall: isGameCall, userId, listening: game.listening, tiles: ctx.call.tiles,
     authorNames: game.authorNames, activeThreadId: game.activeThreadId,
-    onOpenRoundThread: game.openThreadInCall, onCloseThread: () => game.setActiveThreadId(null), onClose: closePanel,
+    onOpenRoundThread: game.openThreadInCall, onCloseThread: () => game.setActiveThreadId(null), onClose: () => closeSidePanel(root, setChatOpen, game.setActiveThreadId),
   };
 
   return (
