@@ -5,8 +5,8 @@ rank: 379
 created_date: '2026-12-03'
 tags: [chat, clarify, calls]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
