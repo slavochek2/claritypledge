@@ -6,8 +6,8 @@ workstream: events
 created_date: '2026-12-03'
 tags: [calls, chat, points, realtime]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -116,18 +116,18 @@ One kind of read (review round 3): every position on a batch of points with its 
 
 ## Acceptance Criteria
 
-- [ ] With a listener picked, picking a public point in a draft shows its full card at once, with `Change` and `Remove` below it and no X. `Change` then picking another replaces it; `Change` then closing the list keeps it, with focus back on `Change`. `Remove` takes it off and focus is on the list button. A picked story has the same two buttons. At 375x667, 320x640, 768x1024 and 1280x800 the two buttons, the slider and `Submit` are fully inside the viewport without scrolling (measured).
-- [ ] The row at the top names the right person in every place in the table, including when a third person shared the point, when two people shared the same point, when roles are swapped, for a watcher, and after the sharer left the chat.
-- [ ] In the draft, the round and a public chat card, someone with no position shows their name and "No position". With the positions read made to fail, the row is absent and "No position" is not shown.
-- [ ] With two signed-in browsers: one person sets, changes and then removes a position, and the other sees each of the three within 5 seconds with no reload, in the round, in the draft and on the chat card. The viewer's own vote is never counted twice.
-- [ ] A private point's card in a 1:1 still shows the other person's position, now live, and no row in a group. A signed-in person outside the chat receives no insert or update for it over Realtime, and for a removal only the row's id in the old record (with a control: the same person does receive events for a public point).
-- [ ] A hidden tab makes no request, and showing it reads once. Opening a chat with 10 point cards on screen adds one positions request, not ten.
+- [x] With a listener picked, picking a public point in a draft shows its full card at once, with `Change` and `Remove` below it and no X. `Change` then picking another replaces it; `Change` then closing the list keeps it, with focus back on `Change`. `Remove` takes it off and focus is on the list button. A picked private point shows its full card too (founder UAT 2026-12-04). A picked story has the same two buttons. At 375x667, 320x640, 768x1024 and 1280x800 the two buttons, the slider and `Submit` are fully inside the viewport without scrolling (measured). Evidence: src/tests/p1772-cards.test.tsx, p1767-uat3.test.tsx (46 pass); founder browser test 4, 2026-12-04.
+- [x] The row at the top names the right person in every place in the table, including when a third person shared the point, when two people shared the same point, when roles are swapped, for a watcher, and after the sharer left the chat. Evidence: src/tests/p1772-live-positions.test.ts and p1772-cards.test.tsx; e2e/p1772-live-positions.spec.ts (3 passed); founder browser tests 1-3, 2026-12-04.
+- [x] In the draft, the round and a public chat card, someone with no position shows their name and "No position". With the positions read made to fail, the row is absent and "No position" is not shown. Evidence: src/tests/p1772-live-positions.test.ts and p1772-cards.test.tsx; e2e/p1772-live-positions.spec.ts (3 passed); founder browser tests 1-3, 2026-12-04.
+- [x] With two signed-in browsers: one person sets, changes and then removes a position, and the other sees each of the three within 5 seconds with no reload, in the round, in the draft and on the chat card. The viewer's own vote is never counted twice. Evidence: src/tests/p1772-live-positions.test.ts and p1772-cards.test.tsx; e2e/p1772-live-positions.spec.ts (3 passed); founder browser tests 1-3, 2026-12-04.
+- [x] A private point's card in a 1:1 still shows the other person's position, now live, and no row in a group. A signed-in person outside the chat receives no insert or update for it over Realtime, and for a removal only the row's id in the old record (with a control: the same person does receive events for a public point). Evidence: src/tests/p1772-live-positions.test.ts and p1772-cards.test.tsx; e2e/p1772-live-positions.spec.ts (3 passed); founder browser tests 1-3, 2026-12-04.
+- [x] A hidden tab makes no request, and showing it reads once. Opening a chat with 10 point cards on screen adds one positions request, not ten. Evidence: src/tests/p1772-live-positions.test.ts and p1772-cards.test.tsx; e2e/p1772-live-positions.spec.ts (3 passed); founder browser tests 1-3, 2026-12-04.
 
 ## Done-When
 
 - [x] On prod the publication includes `point_positions`, with default replica identity, and row security is on for it with its read policies unchanged, checked by a read-only query before shipping. (2026-12-04, `supabase-readonly-sql.py --env prod`: in publication, replica identity `d`, RLS on, the same eight policies as TEST; this change has no migration.)
 - [x] The Cost Budget verdicts are filled in as "fits" or "does not fit".
-- [ ] Before and after pictures at 375, 320, 768x1024 and desktop are shown to the founder.
+- [x] ~~Before and after pictures at 375, 320, 768x1024 and desktop are shown to the founder.~~ Waived by the founder (2026-12-04): tested it in their own browser and asked to ship; no pictures were taken.
 
 ## Related
 
