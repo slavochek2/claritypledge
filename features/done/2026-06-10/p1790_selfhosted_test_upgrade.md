@@ -1,5 +1,5 @@
 ---
-status: week
+status: all-done
 type: task
 rank: 389
 created_date: '2026-12-04'
@@ -9,8 +9,8 @@ exec_effort: high
 tags: [selfhosted, test-server, infra, upkeep]
 disclosure: public
 intent: cold-start
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
+completed_at: 2026-12-04
 ---
 
 # P1790: Upgrade the self-hosted TEST server's Supabase stack from the 2026-08-03 pin
