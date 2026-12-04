@@ -372,13 +372,15 @@ describe('P1725 AC gaps: the round panel (AC 239, 252)', () => {
     for (const viewer of ['u1', 'u3']) {
       const view = renderThread(game, viewer);
       expect(view.container.textContent).not.toMatch(/(?<!\d)9(?!\d)/);
+      expect(view.container.innerHTML).not.toMatch(/(?<!\d)9 out of 10/); // P1783: nor in an accessible name
       view.unmount();
     }
     // Control: once revealed the same number is shown to a watcher.
     const revealedRound = makeRound({ status: 'active', speakerSlider: 3, listenerSlider: 9 });
     const revealed = makeCheck({ speakerAnswered: true, listenerAnswered: true, speakerRating: 3, listenerRating: 9, verifiedUnderstanding: 9, ratingGap: 6, revealedAt: '2026-12-02T10:01:00Z' });
     const view = renderThread(makeGame({ openRound: revealedRound, activeRound: revealedRound, rounds: [revealedRound], checksByRound: new Map([['r1', [revealed]]]) }), 'u3');
-    expect(view.container.textContent).toMatch(/(?<!\d)9(?!\d)/);
+    // P1783: the journey shows dots, the number lives in the row's accessible name.
+    expect(view.container.innerHTML).toMatch(/(?<!\d)9 out of 10/);
   });
 });
 

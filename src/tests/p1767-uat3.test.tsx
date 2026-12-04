@@ -157,7 +157,8 @@ describe('the journey', () => {
     render(<RoundJourneyCard viewer="speaker" speakerName="Slava" listenerName="Tessa" check1={{ speakerRating: 5, listenerRating: 7 } as ListeningCheck} liveBelief={7} liveConfidence={7} />);
     const [row] = screen.getAllByTestId('journey-row');
     expect(row!.compareDocumentPosition(screen.getByTestId('listening-shared-understanding')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getAllByTestId('journey-row').map((r) => r.textContent)).toEqual([expect.stringMatching(/7 →, now 7$/), expect.stringMatching(/5 →, now 7$/)]);
+    // P1783: no numbers on screen; each row's accessible name carries them.
+    expect(screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label'))).toEqual(["Tessa's belief: started at 7, now 7 out of 10", 'Your belief: started at 5, now 7 out of 10']);
   });
 });
 

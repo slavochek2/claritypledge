@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 385
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, listening-game, copy, transcription]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -48,9 +48,9 @@ Blast radius: low to medium. The journey card shows in every round; the Stop con
 
 1. **One number.** Each person's row in the journey keeps their label and ten dots; the "start → now" numbers are no longer shown. For a screen reader each row reads "{label}: started at {start}, now {now} out of 10". The only number on screen is "Shared understanding N/10". This holds wherever the shared line sits (on a short 320 px phone it is first in the card, elsewhere last).
 2. **Why the lower number.** An ⓘ button (at least 40 px to tap, its label "What is shared understanding?") sits next to "Shared understanding". The shared line becomes a container that can hold a button. It opens a small popover:
-   - First the short answer. For the Speaker and the Listener (founder-approved, 2026-12-04): "The lower of your two numbers. Understanding is only shared as far as you both believe it." For someone watching the round: [FOUNDER DECISION: watcher wording, draft "The lower of their two numbers. Understanding is only shared as far as they both believe it."]
+   - First the short answer. For the Speaker and the Listener (founder-approved, 2026-12-04): "The lower of your two numbers. Understanding is only shared as far as you both believe it." For someone watching the round (founder-approved as drafted, 2026-12-04): "The lower of their two numbers. Understanding is only shared as far as they both believe it."
    - Under it a "Why?" button. Pressing it adds the longer text below the short one and turns into "Less". Closing the popover and opening it again starts from the short answer.
-   - Longer text [FOUNDER DECISION: wording, draft below]:
+   - Longer text (founder-approved as drafted, 2026-12-04):
      "Assumed shared understanding is when we each think we understand. Verified shared understanding is when we have checked: you explained, I confirmed, and we both saw it. Then you know that I know that you know, and so on. If you say 9 and I say 3, neither of us can claim we both know it at 9. We can only claim 3. So the shared number is always the lower one."
    - Escape, a tap outside, or the ⓘ again closes it, and focus goes back to the ⓘ. It opens on the side with more room and scrolls inside itself if the longer text does not fit, so it never runs off the screen at 320x640.
 3. **Stop asks first.** Every Stop that ends a transcript for everyone (the call's Stop, the room's capture bar and the transcript room page) first asks "This stops the transcription for everyone. Stop?" with `Cancel` and `Stop`. It always asks, also when you are alone, so there is one rule.
@@ -78,10 +78,10 @@ Blast radius: low to medium. The journey card shows in every round; the Stop con
 
 ## Acceptance Criteria
 
-- [ ] In an active round at 320x640, 375x667, 768x1024 and 1280x800 the journey shows no "start → now" numbers, only dots and "Shared understanding N/10"; each row's accessible name is "{label}: started at {start}, now {now} out of 10".
-- [ ] The ⓘ is at least 40 px to tap; it shows the short line (the watcher's wording for someone watching); "Why?" adds the longer text and becomes "Less"; Escape, a tap outside and the ⓘ close it, with focus back on the ⓘ; opened and expanded at 320x640 and 375x667 nothing runs off the screen.
+- [x] In an active round at 320x640, 375x667, 768x1024 and 1280x800 the journey shows no "start → now" numbers, only dots and "Shared understanding N/10"; each row's accessible name is "{label}: started at {start}, now {now} out of 10".
+- [x] The ⓘ is at least 40 px to tap; it shows the short line (the watcher's wording for someone watching); "Why?" adds the longer text and becomes "Less"; Escape, a tap outside and the ⓘ close it, with focus back on the ⓘ; opened and expanded at 320x640 and 375x667 nothing runs off the screen.
 - [ ] In a transcribed call with two people, Stop asks "This stops the transcription for everyone. Stop?" with focus on `Cancel`; `Cancel` and Escape leave it running for both; `Stop` ends it for both. The same on the room's capture bar and the transcript room page.
-- [ ] While the question is open, the transcript being stopped by someone else closes it; a failed stop shows "Could not stop the transcription. Try again." and the transcript keeps running.
+- [x] While the question is open, the transcript being stopped by someone else closes it; a failed stop shows "Could not stop the transcription. Try again." and the transcript keeps running.
 
 ## UI Contract
 

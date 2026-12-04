@@ -16,6 +16,7 @@ import { FreeModeSuccess } from '@/app/components/partners/free-mode-success';
 import { getFirstName } from '@/app/components/partners/shared';
 import { cn } from '@/lib/utils';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
+import { SharedUnderstandingInfo } from './SharedUnderstandingInfo';
 import { LISTENING_GAME_UI, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
 
 /** Ten dots: black to where the person started, blue what they gained since, hollow what they lost (founder, P1767). */
@@ -31,15 +32,12 @@ function DotBar({ start, now }: { start: number; now: number }) {
   );
 }
 
-/** One person on one line: where they started and where they are now. */
+/** One person on one line: their label and the dots. P1783: no numbers on screen; a screen reader hears them. */
 function JourneyRow({ label, start, now, strong }: { label: string; start: number; now: number; strong?: boolean }) {
   return (
-    <div className="flex items-center gap-2 text-sm" data-testid="journey-row">
-      <span className={cn('min-w-0 flex-1 truncate', strong ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{label}</span>
+    <div role="img" aria-label={LISTENING_GAME_UI.journeyRowName(label, start, now)} className="flex items-center gap-2 text-sm" data-testid="journey-row">
+      <span aria-hidden="true" className={cn('min-w-0 flex-1 truncate', strong ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{label}</span>
       <DotBar start={start} now={now} />
-      <span className="w-12 shrink-0 whitespace-nowrap text-right tabular-nums text-foreground">
-        {start} <span aria-hidden="true">→</span><span className="sr-only">, now</span> <span className="font-semibold text-blue-700">{now}</span>
-      </span>
     </div>
   );
 }
@@ -55,14 +53,17 @@ function journeyLabels(viewer: Viewer, speakerName: string, listenerName: string
 }
 
 /** The lower of the two numbers: what the pair is trying to raise (founder, P1767). */
-function SharedUnderstanding({ value }: { value: number }) {
+function SharedUnderstanding({ value, watcher }: { value: number; watcher: boolean }) {
   return (
-    <p data-testid="listening-shared-understanding" className="max-[340px]:[@media(max-height:700px)]:order-first mt-1.5 flex items-baseline justify-between gap-2 border-t border-border pt-1 sm:mt-2 sm:pt-1.5 max-sm:[@media(max-height:700px)]:mt-0 max-sm:[@media(max-height:700px)]:border-t-0 max-sm:[@media(max-height:700px)]:pt-0">
-      <span className="text-sm font-semibold text-foreground">{LISTENING_GAME_UI.sharedUnderstanding}</span>
+    <div data-testid="listening-shared-understanding" className="max-[340px]:[@media(max-height:700px)]:order-first mt-1.5 flex items-center justify-between gap-2 border-t border-border pt-1 sm:mt-2 sm:pt-1.5 max-sm:[@media(max-height:700px)]:mt-0 max-sm:[@media(max-height:700px)]:border-t-0 max-sm:[@media(max-height:700px)]:pt-0">
+      <span className="inline-flex items-center gap-0.5 text-sm font-semibold text-foreground">
+        {LISTENING_GAME_UI.sharedUnderstanding}
+        <SharedUnderstandingInfo watcher={watcher} />
+      </span>
       <span className="text-2xl font-bold tabular-nums leading-7 text-blue-700 max-sm:[@media(max-height:700px)]:text-xl max-sm:[@media(max-height:700px)]:leading-6">
         {value}<span className="text-base font-medium text-muted-foreground">/10</span>
       </span>
-    </p>
+    </div>
   );
 }
 
@@ -83,7 +84,7 @@ export function RoundJourneyCard({ viewer, speakerName, listenerName, check1, li
         <JourneyRow label={labels.confidence} start={check1.listenerRating ?? 0} now={liveConfidence} strong={viewer === 'listener'} />
         <JourneyRow label={labels.belief} start={check1.speakerRating ?? 0} now={liveBelief} strong={viewer !== 'listener'} />
       </div>
-      <SharedUnderstanding value={Math.min(liveBelief, liveConfidence)} />
+      <SharedUnderstanding value={Math.min(liveBelief, liveConfidence)} watcher={viewer === 'watcher'} />
     </div>
   );
 }

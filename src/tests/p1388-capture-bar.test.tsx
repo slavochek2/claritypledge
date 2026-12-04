@@ -79,11 +79,13 @@ describe('P1388: silent failures are named on the bar', () => {
 });
 
 describe('P1388: stop control and info affordance', () => {
-  it('the stop control reads "Stop transcribing" and ends only this person\'s capture', () => {
+  it('the stop control reads "Stop transcribing" and ends only this person\'s capture', async () => {
     const endMyCapture = vi.fn();
     mockUseRoomCapture.mockReturnValue(state({ endMyCapture }));
     render(<RoomCaptureBar />);
     fireEvent.click(screen.getByRole('button', { name: /stop transcribing/i }));
+    expect(endMyCapture).not.toHaveBeenCalled();   // P1783: Stop asks first
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
     // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
     expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
   });

@@ -12,10 +12,10 @@ import { LISTENING_LINE } from '@/app/components/session/capture-copy';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 
 /** The right-hand end of the header row: what the page is for while a capture runs. */
-export function RoomHeaderActions({ onStop, readOnly = false }: { onStop: () => void; readOnly?: boolean }) {
+export function RoomHeaderActions({ onStop, readOnly = false }: { onStop: () => unknown; readOnly?: boolean }) {
   const { phase, eventId } = useRoomCapture();
   // Joined but the microphone could not open: nothing to pause or stop, only a way out that ends nothing.
-  if (readOnly) return <SessionStopButton label="Leave" onClick={onStop} testId="transcribe-end-session-button" />;
+  if (readOnly) return <SessionStopButton label="Leave" onClick={() => void onStop()} testId="transcribe-end-session-button" />;
   return (
     <>
       <CaptureInfoButton forEvent={!!eventId} />

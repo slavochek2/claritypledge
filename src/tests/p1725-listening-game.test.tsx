@@ -462,9 +462,9 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
       </ListeningGameContext.Provider>,
     );
     expect(screen.getAllByRole('slider')).toHaveLength(1);
-    const live = screen.getAllByTestId('journey-row').map((r) => r.textContent);
-    expect(live[0]).toMatch(/6$/);
-    expect(live[1]).toMatch(/7$/);
+    const live = screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label')) // P1783: numbers are in the accessible name only;
+    expect(live[0]).toMatch(/now 6 out of 10$/);
+    expect(live[1]).toMatch(/now 7 out of 10$/);
     expect(screen.getAllByTestId('listening-end-round-button')).toHaveLength(1);
     fireEvent.click(screen.getByTestId('listening-end-round-button'));
     expect(endRound).not.toHaveBeenCalled();
@@ -497,9 +497,9 @@ describe('P1725 ListeningRoundThreadView mini-/live reuse & Watcher read-only', 
     );
     const thread = screen.getByTestId('listening-round-thread');
     expect(thread).toHaveAttribute('data-viewer-role', 'watcher');
-    const live = screen.getAllByTestId('journey-row').map((r) => r.textContent);
-    expect(live[0]).toMatch(/7$/);
-    expect(live[1]).toMatch(/9$/);
+    const live = screen.getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label')) // P1783: numbers are in the accessible name only;
+    expect(live[0]).toMatch(/now 7 out of 10$/);
+    expect(live[1]).toMatch(/now 9 out of 10$/);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(screen.queryByTestId('listening-end-round-button')).not.toBeInTheDocument();
   });
@@ -674,9 +674,9 @@ describe('P1725 PointListeningResult, parsers, coherent reveal, monotonic merger
     expect(screen.getByTestId('listening-legacy-checks')).toBeInTheDocument();
     // Changed (UAT round 2): the final numbers are the journey's live row (no separate read-only box); a legacy round
     // with no sliders falls back to its last revealed check.
-    const live = within(screen.getByTestId('listening-journey-section')).getAllByTestId('journey-row').map((r) => r.textContent);
+    const live = within(screen.getByTestId('listening-journey-section')).getAllByTestId('journey-row').map((r) => r.getAttribute('aria-label')) // P1783: numbers are in the accessible name only;
     expect(live).toHaveLength(2);
-    expect(live.every((t) => /9$/.test(t ?? ''))).toBe(true);
+    expect(live.every((t) => /now 9 out of 10$/.test(t ?? ''))).toBe(true);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
   });
 

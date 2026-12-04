@@ -14,6 +14,8 @@ import { ArrowRight, Info, Mic, Pause, Play, Square } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { EVENT_TEXT_ARRIVES, whereItGoesText } from './capture-copy';
+import { ConfirmStopDialog } from './confirm-stop-dialog';
+import { useStopQuestion } from './confirm-stop';
 
 
 /** P1388 (founder, 2026-10-02): one compact row — Pause and Stop together as the recording
@@ -52,11 +54,16 @@ export function SessionGoButton({ onClick, label, disabled, testId }: { onClick:
   );
 }
 
-/** Visible "Stop" sits inside the accessible name "Stop transcribing" (label-in-name). */
-export function StopCaptureButton({ onClick, label = 'Stop', testId }: { onClick: () => void; label?: string; testId?: string }) {
+/** Visible "Stop" sits inside the accessible name "Stop transcribing" (label-in-name).
+ *  P1783: it stops the transcript for everyone, so it asks first (`onClick` runs on the answer Stop). */
+export function StopCaptureButton({ onClick, label = 'Stop', testId }: { onClick: () => unknown; label?: string; testId?: string }) {
   const { stopping } = useRoomCapture();
+  const question = useStopQuestion();
   return (
-    <SessionStopButton onClick={onClick} label={stopping ? 'Stopping…' : label} ariaLabel="Stop transcribing" disabled={stopping} testId={testId} />
+    <>
+      <SessionStopButton onClick={question.ask} label={stopping ? 'Stopping…' : label} ariaLabel="Stop transcribing" disabled={stopping} testId={testId} />
+      <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onClick} />
+    </>
   );
 }
 

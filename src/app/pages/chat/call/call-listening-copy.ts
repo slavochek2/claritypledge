@@ -126,5 +126,14 @@ export const LISTENING_GAME_UI = {
   roundEndedBadge: 'Ended', // [copy]
   liveSlidersHeading: 'Live understanding', // [copy]
   sharedUnderstanding: 'Shared understanding', // founder, P1767: the lower of the two numbers
+  // P1783 (founder, 2026-12-04): the ⓘ next to Shared understanding. Short answer first, longer text on "Why?".
+  sharedInfoLabel: 'What is shared understanding?',
+  sharedInfoShort: 'The lower of your two numbers. Understanding is only shared as far as you both believe it.',
+  sharedInfoShortWatcher: 'The lower of their two numbers. Understanding is only shared as far as they both believe it.',
+  sharedInfoLong:
+    'Assumed shared understanding is when we each think we understand. Verified shared understanding is when we have checked: you explained, I confirmed, and we both saw it. Then you know that I know that you know, and so on. If you say 9 and I say 3, neither of us can claim we both know it at 9. We can only claim 3. So the shared number is always the lower one.',
+  sharedInfoMore: 'Why?',
+  sharedInfoLess: 'Less',
+  journeyRowName: (label: string, start: number, now: number) => `${label}: started at ${start}, now ${now} out of 10`,
   watcherSliderHeading: 'Current understanding', // [copy]
 } as const;

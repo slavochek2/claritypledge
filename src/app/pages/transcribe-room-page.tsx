@@ -260,7 +260,7 @@ export function TranscribeRoomPage() {
       <TranscribeRoomTop
         running={showRunningRoom}
         fallback={BACK_FALLBACK}
-        actions={<RoomHeaderActions readOnly={showReadOnlyRoom} onStop={() => void handleEndSession()} />}
+        actions={<RoomHeaderActions readOnly={showReadOnlyRoom} onStop={handleEndSession} />}
       />
 
       {showReadOnlyRoom ? (

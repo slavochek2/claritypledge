@@ -111,6 +111,7 @@ describe('Stop never navigates: the ended view is the room, in place (founder)',
   const containerOf = () => document.querySelector('[data-clears-nav]') as HTMLElement;
   const stop = async () => {
     fireEvent.click(await screen.findByTestId('transcribe-end-session-button'));
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));   // P1783: Stop asks first
     await screen.findByTestId('transcribe-ended-banner');
   };
 

@@ -92,11 +92,13 @@ describe('P1307: RoomCaptureBar — content and actions', () => {
     expect(screen.getByRole('button', { name: /stop transcribing/i })).toBeInTheDocument();
   });
 
-  it('Stop transcribing calls the PER-PERSON end, never a room-wide end function', () => {
+  it('Stop transcribing calls the PER-PERSON end, never a room-wide end function', async () => {
     const endMyCapture = vi.fn();
     mockUseRoomCapture.mockReturnValue(baseCaptureState({ endMyCapture }));
     render(<RoomCaptureBar />);
     fireEvent.click(screen.getByRole('button', { name: /stop transcribing/i }));
+    expect(endMyCapture).not.toHaveBeenCalled();   // P1783: Stop asks first
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
     expect(endMyCapture).toHaveBeenCalledTimes(1);
     // Test change (P1711 round 122): a Stop pressed by hand now tells the server it was a Stop, so a call in the chat stops for everyone.
     expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });

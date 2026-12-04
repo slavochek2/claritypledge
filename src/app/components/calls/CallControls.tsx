@@ -15,6 +15,8 @@ import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CallChatNotice } from './CallChatNotice';
 import { RoundButton } from './RoundButton';
+import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
+import { useStopQuestion } from '@/app/components/session/confirm-stop';
 import type { ScreenModel } from './call-screen-model';
 
 const ICON = 'h-5 w-5 sm:h-6 sm:w-6';
@@ -79,9 +81,16 @@ function RingingControls({ direct }: { direct: CallContextValue['direct'] }) {
 
 function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) {
   if (!transcribe) return null;
+  return <TranscribeButton transcribe={transcribe} />;
+}
+
+/** P1783: Stop ends the transcript for everyone in the call, so it asks first. */
+function TranscribeButton({ transcribe }: { transcribe: TranscribeAction }) {
+  const question = useStopQuestion();
   const { on, starting, stopping = false, start, stop } = transcribe;
   const label = on ? CALL_SCREEN_COPY.stopTranscribing : starting ? TRANSCRIBE_STARTING : TRANSCRIBE_MENU_LABEL;
   return (
+    <>
     <RoundButton
       testId="call-transcribe"
       narrow
@@ -90,8 +99,10 @@ function TranscribeControl({ transcribe }: { transcribe: Props['transcribe'] }) 
       label={label}
       tone={on ? 'on' : 'start'}
       icon={<Captions className={ICON} />}
-      onClick={on ? stop : starting ? () => {} : start}
+      onClick={on ? question.ask : starting ? () => {} : start}
     />
+    <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={stop} />
+    </>
   );
 }
 

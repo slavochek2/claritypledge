@@ -165,7 +165,7 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
           <ReconnectOrPause needsReconnect={needsReconnect} observing={phase === 'observing'} paused={paused} stopping={stopping} onReconnect={() => void reconnectMic()} onToggle={paused ? resumeMine : pauseMine} />
           <RecordingClarifyButton compact />
           <button type="button" className={`${ICON_BUTTON} hover:text-destructive active:text-destructive active:bg-destructive/10`} disabled={stopping}
-            onClick={() => void endMyCapture(roomId, BY_HAND)} aria-label="Stop transcribing" data-testid="room-capture-bar-end">
+            onClick={() => endMyCapture(roomId, BY_HAND)} aria-label="Stop transcribing" data-testid="room-capture-bar-end">
             <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
           </button>
           <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={open} aria-label="Open the room" data-testid="room-capture-bar-open">
@@ -288,7 +288,7 @@ export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false 
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <PauseResumeButton />
           <RecordingClarifyButton compact={false} />
-          <StopCaptureButton onClick={() => void endMyCapture(roomId, BY_HAND)} testId="room-capture-bar-end" />
+          <StopCaptureButton onClick={() => endMyCapture(roomId, BY_HAND)} testId="room-capture-bar-end" />
           <OpenRoomButton onClick={open} testId="room-capture-bar-open" />
         </div>
       }

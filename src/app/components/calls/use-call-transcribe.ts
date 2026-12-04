@@ -28,11 +28,9 @@ export function useCallTranscribe(ctx: CallContextValue, model: ScreenModel, inC
   const on = capturingInChat(capture, model.conversationId, model.chat?.event?.id ?? null);
   const starting = startingInChat(capture, model.conversationId, model.chat?.event?.id ?? null);
   const { roomId, endMyCapture } = capture;
-  const stop = useCallback(() => {
-    if (!roomId) return;
-    // A press of Stop (P1711 review round 122): the others in the call stop too.
-    endMyCapture(roomId, { stop: true }).catch((err) => console.error('[calls] stopping the transcript failed:', err));
-  }, [roomId, endMyCapture]);
+  // A press of Stop (P1711 review round 122): the others in the call stop too. P1783: the promise reaches the
+  // Stop question, which says when the stop failed.
+  const stop = useCallback((): Promise<void> => (roomId ? endMyCapture(roomId, { stop: true }) : Promise.resolve()), [roomId, endMyCapture]);
   // The chat's action notes the press itself, once it takes it, so a start that only begins after the call ended is still
   // stopped as it begins (use-call-end-notices). Noting it here too let a second tap during the seen check, which the
   // action ignores, replace the first press, and then nothing started (review round 20, Codex 1).

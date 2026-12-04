@@ -12,6 +12,8 @@ import { useClarifyRecording } from '@/app/pages/chat/use-clarify-recording';
 import { CaptureLevelMeter } from '@/app/components/session/capture-level-meter';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
+import { useStopQuestion } from '@/app/components/session/confirm-stop';
 
 const CLARIFY_PHASES = new Set(['capturing', 'paused']);
 /** Desktop hover hint for Clarify (title only: the accessible name stays the visible "Clarify"). */
@@ -36,8 +38,9 @@ function PillClarifySlot() {
   return <PillClarifyPress roomId={roomId} conversationId={conversationId} />;
 }
 
-export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => void; onStop?: () => void }) {
+export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => void; onStop?: () => unknown }) {
   const { open, stopping, phase } = useRoomCapture();
+  const question = useStopQuestion();   // P1783: this Stop ends it for everyone, so it asks first
   const handleOpenRoom = () => {
     onOpenRoom();
     open();
@@ -57,7 +60,7 @@ export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => v
         <button
           type="button"
           disabled={stopping}
-          onClick={onStop}
+          onClick={question.ask}
           aria-label={CALL_SCREEN_COPY.stopTranscribing}
           title={CALL_SCREEN_COPY.stopTranscribing}
           data-testid="call-transcribe-stop"
@@ -66,6 +69,7 @@ export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => v
           <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
         </button>
       )}
+      {onStop && <ConfirmStopDialog open={question.open} onOpenChange={question.setOpen} onStop={onStop} />}
       <button
         type="button"
         disabled={stopping}

@@ -147,6 +147,9 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     expect(btn.hasAttribute('aria-pressed')).toBe(false);
     expect(btn.className).toContain('bg-blue-600');
     fireEvent.click(btn);
+    // P1783: Stop asks first; nothing stops until the answer is Stop.
+    expect(endMyCapture).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
     // Test change (P1711 round 122): the call screen's Stop is pressed by hand, so it tells the server it was a Stop.
     expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
     expect(h.ask).not.toHaveBeenCalled();
@@ -159,8 +162,9 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     h.capture.value = capturing('c1');
     render(withChat(<CallScreen />));
     fireEvent.click(await screen.findByTestId('call-transcribe'));
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));   // P1783: Stop asks first
     await act(async () => {});
-    expect(err).toHaveBeenCalledWith('[calls] stopping the transcript failed:', expect.any(Error));
+    expect(err).toHaveBeenCalledWith('[stop-confirm] stop failed:', expect.any(Error));
     err.mockRestore();
   });
   it('while the microphone and room open for this chat: "Starting…", busy, and a second press does nothing (review, Codex 6)', async () => {
@@ -216,6 +220,9 @@ describe('P1711 call screen: Transcribe is a main control (founder, 2026-11-26)'
     const btn = await screen.findByTestId('call-transcribe');
     expect(btn.getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
     fireEvent.click(btn);
+    // P1783: Stop asks first; nothing stops until the answer is Stop.
+    expect(endMyCapture).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('stop-confirm-stop'));
     // Test change (P1711 round 122): the call screen's Stop is pressed by hand, so it tells the server it was a Stop.
     expect(endMyCapture).toHaveBeenCalledWith('r1', { stop: true });
   });
