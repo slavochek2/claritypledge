@@ -161,6 +161,17 @@ describe('registerThisPhone', () => {
     vi.mocked(Math.random).mockRestore();
   });
 
+  it('at the six-hour cap, waits still differ from phone to phone', async () => {
+    app(ON);
+    rpc.mockResolvedValue({ error: { message: 'down' } });
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    let at = 0;
+    for (let i = 0; i < 10; i++) { await registerThisPhone('user-1', at); at += 2 * RETRY_MAX_MS; }
+    const last = at - 2 * RETRY_MAX_MS;
+    expect(await registerThisPhone('user-1', last + RETRY_MAX_MS * 0.85)).toBe('failed');
+    rnd.mockRestore();
+  });
+
   it('during the wait after a failure, the app is not even asked for its token', async () => {
     const getInfo = app(ON);
     rpc.mockResolvedValueOnce({ error: { message: 'down' } });
