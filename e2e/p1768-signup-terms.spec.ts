@@ -44,6 +44,8 @@ const popup = (page: Page) => page.getByRole('button', { name: 'Agree and contin
 const dialog = (page: Page) => page.getByRole('dialog').filter({ hasText: 'To continue, you need to agree to them' });
 const oneRecord = [{ terms_version: CURRENT_TERMS_VERSION, acceptance_mode: 'explicit' }];
 
+const oneNotice = [{ terms_version: CURRENT_TERMS_VERSION, acceptance_mode: 'notice' }];
+
 test.afterAll(async () => {
   if (made.length === 0) return;
   await supabaseAdmin.from('terms_acceptances').delete().in('user_id', made);
@@ -99,10 +101,8 @@ async function tickAndSubmit(page: Page, email: string) {
   await page.goto('/signup');
   await page.locator('#signup-name').fill('Terms Tester');
   await page.locator('#signup-email').fill(email);
-  await page.locator('button[type=submit]').click();
-  await expect(page.getByText('Please accept the Terms and Privacy Policy to continue')).toBeVisible();
-  expect(sent).toBeNull();
-  await page.locator('#terms-accept').click();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByTestId('signup-terms-line')).toHaveText('By creating an account, you agree to our Terms. Read our Privacy Policy.');
   await page.locator('button[type=submit]').click();
   await expect(page.getByText('Check Your Email')).toBeVisible();
   expect(sent).not.toBeNull();
@@ -113,11 +113,11 @@ test('email sign-up, same browser: the tick is saved once, no popup', async ({ p
   const u = await newAccount({});
   await tickAndSubmit(page, u.email);
   await signIn(page, baseURL!, u.email, { source: 'signup' });
-  await expect.poll(() => saved(u.id), { timeout: 20_000 }).toMatchObject({ version: CURRENT_TERMS_VERSION, rows: oneRecord });
+  await expect.poll(() => saved(u.id), { timeout: 20_000 }).toMatchObject({ version: CURRENT_TERMS_VERSION, rows: oneNotice });
   await page.reload();
   await page.waitForTimeout(4000);
   await expect(dialog(page)).toBeHidden();
-  expect((await saved(u.id)).rows).toEqual(oneRecord);
+  expect((await saved(u.id)).rows).toEqual(oneNotice);
 });
 
 test('email sign-up, opened in another browser: the popup asks', async ({ page, baseURL, browser }) => {
@@ -170,4 +170,49 @@ test('a tick on a shared computer does not count for a person who did not come t
   await page.goto('/events');
   await expect(popup(page)).toBeVisible({ timeout: 20_000 });
   expect(await saved(u.id)).toMatchObject({ version: null, rows: [] });
+});
+
+/** Google cannot be driven: the press is real, the redirect is stopped, and the account signs in as "oauth". */
+test('P1781: the Google button pressed, new account: one notice record, no popup', async ({ page }) => {
+  await page.route('**/auth/v1/authorize**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'Google' }));
+  await page.goto('/signup');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await page.waitForURL('**/auth/v1/authorize**');
+  await page.goto('/privacy-policy');
+  expect(await page.evaluate(() => localStorage.getItem('cp-signup-terms-tick'))).not.toBeNull();
+  const u = await newAccount(google);
+  const password = `pw-${Math.random().toString(36).slice(2)}A1!`;
+  expect((await supabaseAdmin.auth.admin.updateUserById(u.id, { password, email_confirm: true })).error).toBeNull();
+  const { error: pErr } = await supabaseAdmin.from('profiles').insert({ id: u.id, email: u.email, name: 'Terms Tester', slug: `p1781-${Date.now()}`, avatar_color: '#0044CC', is_verified: true, has_pledged: false, accepted_terms_version: null, pledge_version: 2 });
+  expect(pErr).toBeNull();
+  const res = await page.request.post(`${process.env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=password`, { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY! }, data: { email: u.email, password } });
+  const key = `sb-${new URL(process.env.VITE_SUPABASE_URL!).hostname.split('.')[0]}-auth-token`;
+  // The app decodes `amr` from the stored token; the server only accepts the signed one. So the signed
+  // token is kept for requests and only the app's decoding sees "oauth".
+  await page.addInitScript(() => {
+    const real = window.atob.bind(window);
+    window.atob = (v: string) => real(v).replace('"method":"password"', '"method":"oauth"');
+  });
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(await res.json())] as const);
+  await page.goto('/events');
+  await expect.poll(() => saved(u.id), { timeout: 20_000 }).toMatchObject({ version: CURRENT_TERMS_VERSION, pledged: false, rows: oneNotice });
+  await page.reload();
+  await page.waitForTimeout(4000);
+  await expect(dialog(page)).toBeHidden();
+});
+
+test('P1781: the line stands on every screen with a Google button', async ({ page }) => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  for (const route of ['signup', 'login', 'live']) {
+    for (const w of [1280, 375, 320]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.goto(`/${route}`);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: path.join(SHOTS, `line-${route}-${w}.png`) });
+      const google = await page.getByRole('button', { name: 'Continue with Google' }).count();
+      expect(await page.getByTestId('signup-terms-line').count(), `${route} ${w}`).toBe(google);
+      if (route !== 'live') expect(google).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }
 });

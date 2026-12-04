@@ -10,6 +10,7 @@
  * This is moved wording, not new wording, so it is exempt from the
  * `[FOUNDER DECISION]` placeholder rule that governs new room copy.
  */
+import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,6 +67,7 @@ export function GuestOrAccountJoin({
   return (
     <div className="space-y-6">
       <div className="space-y-3">
+        <SignupTermsLine />
         <GoogleAuthButton context={googleContext} source={googleSource} redirect={redirect} />
         <div className="text-center">
           <Link

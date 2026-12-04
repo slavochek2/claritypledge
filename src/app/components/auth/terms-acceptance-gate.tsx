@@ -73,7 +73,7 @@ export function TermsAcceptanceGate({ children }: TermsAcceptanceGateProps) {
     answeredRef.current = false;
     needsTermsAcceptance(userId).then(async (needs) => {
       if (!needs) return;
-      // P1768: they ticked the sign-up form's box in this browser. Not saved? Then ask, below.
+      // P1768: they pressed a sign-up button under the terms line in this browser. Not saved? Then ask, below.
       if (await saveSignupTick(userId).catch((err) => { reportAcceptFailure(err); return false; })) return;
       const accepted = await getAcceptedTermsVersion(userId);
       if (accepted === CURRENT_TERMS_VERSION) return; // accepted between the two reads

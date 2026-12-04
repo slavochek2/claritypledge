@@ -151,7 +151,6 @@ async function replyByEmail(page: Page) {
   await page.goto(`/signup?${new URLSearchParams({ source: 'letter-response', letterId: publicLetter, senderName: 'Sender', redirect: `/letter/${publicLetter}/confirm` })}`);
   await page.locator('#signup-name').fill('Terms Tester');
   await page.locator('#signup-email').fill(u.email);
-  await page.locator('#terms-accept').click();
   await page.locator('button[type=submit]').click();
   await expect(page.getByText(/check your email/i).first()).toBeVisible({ timeout: 20_000 });
   // What the server does when that request arrives (its own tests cover it): a profile with no version, and the stored reply.

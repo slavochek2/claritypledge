@@ -4,12 +4,12 @@
  * Users who just want to try /live or explore the platform can create an account here.
  * This creates a profile with has_pledged=false.
  */
+import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { CheckCircle2Icon, InfoIcon, RefreshCwIcon } from "lucide-react";
 import { signInWithEmail } from "@/app/data/api";
 import { requestLetterResponseSignin, submitLetterResponseAuthenticated } from "@/app/data/letters-service";
@@ -44,16 +44,15 @@ function buildSignupLinkOptions(redirect: string | null, action: string | null, 
 
 // P955 (P1229 D8): the submit button is always enabled, so every incomplete state has
 // to name itself here — a bare `return` would look like a dead button.
-function findSignupProblem(name: string, email: string, termsAccepted: boolean): string | null {
+function findSignupProblem(name: string, email: string): string | null {
   if (!name) return "Please enter your name";
   if (!email) return "Please enter your email address";
-  if (!termsAccepted) return "Please accept the Terms and Privacy Policy to continue";
   if (name.length < 2) return "Please enter your name";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Please enter a valid email address";
   return null;
 }
 
-/** After each email that was sent, which needs the box ticked. The tick counts as long as that link lives. */
+/** After each email that was sent, from the form under the terms line. It counts as long as that link lives. */
 function noteLinkSent(email: string, event: string, detail?: { source: string }) {
   rememberSignupTick(email);
   analytics.track(event, detail);
@@ -68,7 +67,6 @@ export function SignupPage() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [termsAccepted, setTermsAccepted] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [resendError, setResendError] = useState("");
@@ -166,7 +164,6 @@ export function SignupPage() {
     setName("");
     setEmail("");
     setError("");
-    setTermsAccepted(false);
   }, [location.key]);
 
   const signupLinkOptions = () => buildSignupLinkOptions(redirectParam, actionParam, name, authGateExtraParams);
@@ -174,7 +171,7 @@ export function SignupPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const problem = findSignupProblem(name.trim(), email.trim(), termsAccepted);
+    const problem = findSignupProblem(name.trim(), email.trim());
     if (problem) {
       setError(problem);
       return;
@@ -365,6 +362,7 @@ export function SignupPage() {
         )}
 
         <div className="space-y-6">
+          <SignupTermsLine />
           {/* Google OAuth button */}
           <GoogleAuthButton
             context="signup"
@@ -434,31 +432,6 @@ export function SignupPage() {
                   <p className="text-sm text-red-600">{error}</p>
                 </div>
               )}
-            </div>
-
-            {/* Terms & Privacy checkbox */}
-            <div className="flex items-start gap-3">
-              <Checkbox
-                id="terms-accept"
-                checked={termsAccepted}
-                onCheckedChange={(checked) => setTermsAccepted(checked === true)}
-                aria-describedby="terms-label"
-                className="mt-0.5"
-              />
-              <Label
-                id="terms-label"
-                htmlFor="terms-accept"
-                className="text-sm text-muted-foreground leading-relaxed font-normal cursor-pointer"
-              >
-                I accept the{' '}
-                <Link to="/terms-of-service" className="text-blue-600 hover:underline">
-                  Terms
-                </Link>{' '}
-                and{' '}
-                <Link to="/privacy-policy" className="text-blue-600 hover:underline">
-                  Privacy Policy
-                </Link>.
-              </Label>
             </div>
 
             <Button

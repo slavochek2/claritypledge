@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signInWithGoogle } from "@/app/data/api";
+import { forgetSignupTick, rememberGoogleSignup } from "@/app/data/signup-tick";
 import { analytics } from "@/lib/mixpanel";
 
 interface GoogleAuthButtonProps {
@@ -79,9 +80,11 @@ export function GoogleAuthButton({ context, source, redirect, action, extraParam
     setError(null);
     analytics.track('google_auth_initiated', { context, source, redirect, action });
 
+    rememberGoogleSignup(); // pressed under the terms line
     const { error: authError } = await signInWithGoogle(source, { redirect, action, extraParams });
 
     if (authError) {
+      forgetSignupTick();
       console.error('Google auth error:', authError);
       analytics.track('google_auth_error', { context, error: authError.message });
       setError('Unable to connect to Google. Please try again.');

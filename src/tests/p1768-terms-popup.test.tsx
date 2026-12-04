@@ -13,22 +13,22 @@ const signOut = vi.fn();
 vi.mock('@/app/data/terms-accepted', () => ({ getAcceptedTermsVersion: async () => null }));
 vi.mock('@/app/data/api', () => ({
   needsTermsAcceptance: (id: string) => needs(id),
-  recordTermsAcceptance: (id: string) => record(id),
+  recordTermsAcceptance: (id: string, mode?: string) => mode ? record(id, mode) : record(id),
 }));
 const EMAIL = 'reader@example.com';
 const auth = { user: { id: 'u-1768' }, isLoading: false, signOut };
-let session: { user: { id: string; email: string }; access_token: string };
+let session: { user: { id: string; email: string; created_at: string }; access_token: string };
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: async () => ({ data: { session } }) } } }));
 /** A session token as the auth server makes it: how and when this person signed in. */
-const signedIn = (method: string, at = Date.now() + 2000, id = 'u-1768') => ({
-  user: { id, email: EMAIL },
+const signedIn = (method: string, at = Date.now() + 2000, id = 'u-1768', created = Date.now()) => ({
+  user: { id, email: EMAIL, created_at: new Date(created).toISOString() },
   access_token: `h.${btoa(JSON.stringify({ amr: [{ method, timestamp: Math.ceil(at / 1000) }] }))}.s`,
 });
 vi.mock('@/auth/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
 import { TermsAcceptanceGate } from '@/app/components/auth/terms-acceptance-gate';
-import { rememberSignupTick, saveSignupTick } from '@/app/data/signup-tick';
+import { rememberGoogleSignup, rememberSignupTick, saveSignupTick } from '@/app/data/signup-tick';
 import { authStorageKey } from '@/auth/stored-session';
 import { announceTermsAccepted } from '@/app/data/terms-accepted-event';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
@@ -82,7 +82,7 @@ describe('P1768: popup for a person with no saved version', () => {
   it('a tick in this browser is saved, once, and no popup shows', async () => {
     rememberSignupTick(`  ${EMAIL.toUpperCase()} `);
     open('/feed');
-    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768'));
+    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768', 'notice'));
     await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
     expect(record).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -117,7 +117,7 @@ describe('P1768: popup for a person with no saved version', () => {
     session = signedIn(method);
     rememberSignupTick(EMAIL);
     open('/feed');
-    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768'));
+    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768', 'notice'));
   });
 
   // On a shared computer, somebody else may have typed this person's address and ticked the box.
@@ -172,6 +172,30 @@ describe('P1768: popup for a person with no saved version', () => {
     await act(async () => finish(true));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // --- P1781: the Google button, pressed under the terms line ---
+  it('a new Google account: saved as a notice, no popup', async () => {
+    session = signedIn('oauth', undefined, undefined, Date.now() + 2000);
+    rememberGoogleSignup();
+    open('/feed');
+    await waitFor(() => expect(record).toHaveBeenCalledWith('u-1768', 'notice'));
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  const HOUR = 3600 * 1000;
+  it.each([
+    ['Google, account made before the button was pressed', true, () => signedIn('oauth', undefined, undefined, Date.now() - 5000)],
+    ['Google button, but came in by email', true, () => signedIn('otp', undefined, undefined, Date.now() + 2000)],
+    ['Google button, account date unreadable', true, () => ({ ...signedIn('oauth'), user: { id: 'u-1768', email: EMAIL, created_at: '' } })],
+    ['email form, account made long ago', false, () => signedIn('otp', undefined, undefined, Date.now() - 2 * HOUR)],
+  ])('%s: the popup asks, nothing is saved', async (_name, viaGoogle, make) => {
+    session = make();
+    if (viaGoogle) rememberGoogleSignup(); else rememberSignupTick(EMAIL);
+    open('/feed');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(record).not.toHaveBeenCalled();
   });
 
   const tick = (over: object) => JSON.stringify({ email: EMAIL, version: CURRENT_TERMS_VERSION, at: Date.now(), ...over });

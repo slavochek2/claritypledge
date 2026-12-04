@@ -9,6 +9,7 @@
  * redact `/connect/<token>` (url-token-redaction.ts, index.html), and this page sends no referrer.
  * Every rule is on the server; this page never turns a token into a profile id.
  */
+import { SignupTermsLine } from "@/app/components/legal/signup-terms-line";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/auth";
@@ -175,6 +176,7 @@ export function ConnectPage() {
       <h1 className="text-xl font-semibold">{owner.name}</h1>
       <p className="text-sm text-muted-foreground">{COPY.signUpLine(first)}</p>
       <div className="flex w-full flex-col gap-3 pt-4">
+        <SignupTermsLine />
         <GoogleAuthButton
           context="connect-code"
           source="signup"
