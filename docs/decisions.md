@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-04 [product]: Sign-up agrees to the terms with one line, not a tick box (P1781)
+
+**Context:** Sign-up had a terms tick box on the email form only. A new Google user went past it, and after sign-up got the popup written for people whose terms changed. Founder: "this bump is for changes, but not for sign up. For sign up, I'm supposed to see the terms as part of sign up process." Google's own screen gives us no record that anyone agreed.
+**Decision:** One line, worded by the founder, stands above every Google button and the email form: "By creating an account, you agree to our Terms. Read our Privacy Policy." The tick box is gone. Pressing a sign-up button is remembered by that browser only; when the new account signs in, the version is saved together with a record marked `notice`. An account counts as new only when this sign-in is the one that confirmed its address (both times are the server's, so a device clock cannot fool it). An existing account gets nothing from the line. When in doubt, the change popup still asks. A live join and a letter save this answer before they decide to ask.
+**Alternatives rejected:** Keeping the tick box above both buttons (one more step; a notice plus link is enough to include terms, and the privacy policy is to be read, not agreed to). Rewording the popup for new people (an extra screen after sign-up). Marking every new account as accepted (a record of an agreement nobody was asked for).
+**Consequences:** Pledge sign-ups still get the popup; separate fix. Two people signing up in two tabs of one browser within minutes could match each other's press; accepted. Legal check covered German and EU guidance only, not a lawyer.
+**References:** [p1781](../features/done/2026-06-10/p1781_signup_terms_line.md), `src/app/data/signup-tick.ts`, `src/app/components/legal/signup-terms-line.tsx`
+
 ## 2026-12-03 [technical]: Tests cannot change the repo's author; fake authors are refused (P1346 follow-up)
 
 **Context:** Over 6,400 commits on main carry one of four fake authors from test scripts. Replayed in a throwaway clone: the P1211 schema-gate test, as it stood before 2026-09-22, writes `t@example.invalid` into the parent repo when run under a worktree hook's git variables. That matches the commit where the name first appears. P1346 covered tests started by the pre-commit hook and added no identity cleanup or check, so the value stayed. Which run left it there was not recorded.
