@@ -105,8 +105,9 @@ function inFailureWait(m: Memory, now: number): boolean {
 
 /** The wait plus a random part, so many phones do not retry together; at the six-hour cap the random part goes below it. */
 function waitAfter(base: number): number {
-  const spread = Math.floor(Math.random() * base / 5);
-  return base >= RETRY_MAX_MS ? RETRY_MAX_MS - spread : base + spread;
+  // Near the cap the random part goes below it, so it can never pass six hours.
+  if (base * 1.2 >= RETRY_MAX_MS) return RETRY_MAX_MS - Math.floor(Math.random() * RETRY_MAX_MS / 5);
+  return base + Math.floor(Math.random() * base / 5);
 }
 
 function recordFailure(now: number): 'failed' {

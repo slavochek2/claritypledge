@@ -161,6 +161,18 @@ describe('registerThisPhone', () => {
     vi.mocked(Math.random).mockRestore();
   });
 
+  it('no wait passes six hours, even with the largest random part', async () => {
+    app(ON);
+    rpc.mockResolvedValue({ error: { message: 'down' } });
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    let at = 0;
+    for (let i = 0; i < 12; i++) {
+      expect(await registerThisPhone('user-1', at)).toBe('failed');
+      at += RETRY_MAX_MS; // every wait must already be over by the six-hour mark
+    }
+    rnd.mockRestore();
+  });
+
   it('at the six-hour cap, waits still differ from phone to phone', async () => {
     app(ON);
     rpc.mockResolvedValue({ error: { message: 'down' } });
