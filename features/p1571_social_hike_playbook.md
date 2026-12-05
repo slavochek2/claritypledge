@@ -47,6 +47,7 @@ On top of that, the founder had to answer late arrivals and logistics questions 
 4. **Threshold: 15.**
 5. **Transport runs in WhatsApp, not the app** (2026-10-28). A transport lead is appointed per hike with the template below, and the private driver list holds the numbers. There is no transport tool. Revisit after the next hike over 15 people.
 6. **Dropped:** bike convoy, roster of verified people, organiser group, the Mira playbook.
+7. **Solo hikers and group names** (2026-12-05, from the founder's own hike-leader script of 2026-10-24). Groups are named "Workout" and "Leisure", never "fast" and "slow". Everyone walks the first 1.5 km together and splits at a named landmark. Anyone may hike solo in either direction by telling the Lead or Sweep. The Sweep then asks two questions (route offline on the phone? water and battery?) and lets them go on two yeses; on any no, keeps them with the group. This replaces the earlier "stay with them if unsure" rule, which left the group without a sweep.
 
 ## Solution
 
@@ -69,7 +70,7 @@ On top of that, the founder had to answer late arrivals and logistics questions 
 >
 > Are you confirmed to attend sunday hike?
 >
-> We have {registered} people registered, and if more than 15 people show up, I'm planning to split us into two groups: a brisk workout group and a relaxed, scenic group.
+> We have {registered} people registered, and if more than 15 people show up, I'm planning to split us into two groups: a workout group and a leisure group.
 >
 > To keep it safe and running smoothly without losing anyone, I am looking for a few people to help me as Lead (setting the pace at the front) and Sweep (bringing up the rear to ensure nobody gets left behind).
 >
@@ -85,7 +86,9 @@ On top of that, the founder had to answer late arrivals and logistics questions 
 >
 > If we're 15 or fewer, or everyone walks at a similar pace, we stay as one group.
 >
-> If we're more than 15, we walk the first 20 minutes together, then split after 20 min into a brisk group and a relaxed group. Both groups finish at the cafe where we started (it closes at 18:00).
+> If we're more than 15, we walk the first 1.5 km together to warm up and chat. At {landmark} we take a quick breather and split into a workout group and a leisure group. Both groups finish at the cafe where we started (it closes at 18:00).
+>
+> Anyone who wants to power ahead or take it slow alone is free to, as long as they tell the Lead or Sweep "I'm breaking off to hike solo." After that we don't wait for them at junctions, and we see them at the cafe.
 >
 > Roles
 >
@@ -94,7 +97,7 @@ On top of that, the founder had to answer late arrivals and logistics questions 
 >
 > As a Lead: People who want to go faster: Totally fine, let them go. Don't chase them and don't wait. Just ask them to have the route on their phone.
 >
-> As a Sweep: People who want to stay behind: This is where the sweep takes a bit more care. Only let someone stay behind alone if they clearly look prepared: enough water, the map on their phone, and they know the way back. If you're not sure, which will usually be the case, stay with them, or walk them back to the group at an easy pace.
+> As a Sweep: Your job is to look after people who want to stay with the group. If someone says they want to hike solo, ask two quick questions: "Do you have the route offline on your phone?" and "Do you have water and battery?" Two yeses: say "Sounds good!" and walk on with the group. Any no: keep them with the group. Never let one person strand you 45 minutes behind the event.
 >
 > Before Sunday, on wifi
 >
@@ -104,7 +107,7 @@ On top of that, the founder had to answer late arrivals and logistics questions 
 >
 > See u tomorrow!
 
-  The cafe name, closing time and offline regions in message 2 become placeholders.
+  The cafe name, closing time, split landmark and offline regions in message 2 become placeholders.
 - A transport-lead template, verbatim except `{name}` (founder-approved 2026-10-28). The driver numbers are NOT part of it. They live in the private driver list and are pasted in by hand.
 
 > Hey {name}, would you be our transport lead this Sunday?
