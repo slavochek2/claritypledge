@@ -231,10 +231,12 @@ test.describe('P1763 decisions', () => {
       expect((await supabaseAdmin.from('reports').select('id').in('id', [reps.old, reps.msg])).data, 'the old reports go too').toEqual([]);
       expect(await inForce(old.id), 'an expired removal is still in force').toBe(true);
       expect(await inForce(young.id)).toBe(true);
-      // Undo of an expired removal lifts the guard and brings nothing back.
-      expect((await a.rpc('admin_restore_item', { p_kind: 'story', p_item_id: old.id })).error).toBeNull();
-      expect(await inForce(old.id)).toBe(false);
+      // An expired removal is for good: Undo is refused and the item stays removed.
+      expect((await a.rpc('admin_restore_item', { p_kind: 'story', p_item_id: old.id })).error?.message).toContain('removed for good');
+      expect(await inForce(old.id)).toBe(true);
       expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
+      // Leave TEST as it was: the stub goes with its row, as account deletion does.
+      expect((await supabaseAdmin.from('report_removals').delete().eq('kind', 'story').eq('item_id', old.id)).error).toBeNull();
       expect((await decide(reps.young, 'open')).error).toBeNull();
       expect(await one(r, 'stories', 'content', young.id)).toEqual({ content: 'P1763 young words' });
     } finally {
