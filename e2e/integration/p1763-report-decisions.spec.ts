@@ -229,11 +229,16 @@ test.describe('P1763 decisions', () => {
       expect(JSON.stringify(base.data), 'no copy of the words is left').not.toContain('P1763 old chat');
       expect(JSON.stringify(fw), 'nor in the forward').not.toContain('P1763 old chat');
       expect((await supabaseAdmin.from('reports').select('id').in('id', [reps.old, reps.msg])).data, 'the old reports go too').toEqual([]);
-      expect(await inForce(old.id), 'an expired removal is still in force').toBe(true);
+      // Removed for good: not in the list of what can be undone, and Undo does nothing.
+      expect(await inForce(old.id), 'an expired removal is not offered for Undo').toBe(false);
       expect(await inForce(young.id)).toBe(true);
-      // An expired removal is for good: Undo is refused and the item stays removed.
-      expect((await a.rpc('admin_restore_item', { p_kind: 'story', p_item_id: old.id })).error?.message).toContain('removed for good');
-      expect(await inForce(old.id)).toBe(true);
+      expect((await a.rpc('admin_restore_item', { p_kind: 'story', p_item_id: old.id })).error).toBeNull();
+      expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
+      expect((await w.from('stories').update({ content: 'P1763 old words again' }).eq('id', old.id)).error, 'still guarded after Undo').not.toBeNull();
+      // A newer report on it can still be decided and reopened.
+      const again = await report('story', old.id);
+      expect((await decide(again, 'removed')).error).toBeNull();
+      expect((await decide(again, 'open')).error, 'reopening is not blocked').toBeNull();
       expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
       // Leave TEST as it was: the stub goes with its row, as account deletion does.
       expect((await supabaseAdmin.from('report_removals').delete().eq('kind', 'story').eq('item_id', old.id)).error).toBeNull();

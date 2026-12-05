@@ -63,6 +63,10 @@ const CRITICAL_TOKENS: ReadonlyArray<string> = ['p878_relationship_scope'];
  *             "<functionName>:token:<tokenString>" for token guards.
  */
 const KNOWN_INTENTIONAL_REMOVALS = new Set<string>([
+  // P1763 review round 9 (20261205161032_p1763_expired_out_of_list.sql), 2026-12-05: round 8's refusal on an
+  // expired removal blocked reopening a newer report; Undo on it is now a no-op and it leaves the admin's Undo list.
+  // The item stays removed (its row and the edit guards remain); assert_admin still gates the function.
+  'admin_restore_item:removed for good: the original was deleted after 12 months',
   // P1725 UAT redesign (20261202040544_p1725_listening_game_redesign.sql), founder 2026-12-02:
   // rounds always start as Speaker (p_starter_role parameter removed so two SPEAKER cards cannot occur).
   // All auth, opt-in, call-presence, topic-visibility, and rating-range guards remain enforced.
