@@ -73,6 +73,7 @@ migration). Decision density: a few, listed below.
 8. **Privacy, before launch.** The policy says we open chats only when the law requires it, and that deleted
    text is gone. A saved report breaks both, so both passages are rewritten with the legal basis.
    A report may copy only the private message being reported (founder, 2026-12-03).
+   The privacy policy text (privacy.md, "Reporting" and the two edited passages) is approved (founder, 2026-12-05, "ok").
    Reports are kept 12 months after the decision, then a daily job deletes them (founder, 2026-12-03).
    When the reported person deletes their account, the copied text is deleted at once (founder, 2026-12-03),
    and so is the note, which may quote it. For an agent's post, the owner is the reported person. A report being
