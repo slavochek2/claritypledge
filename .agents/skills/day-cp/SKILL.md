@@ -591,6 +591,19 @@ case "$UNCONF" in
   *) echo "CHECK cp.signups problem $UNCONF sign-ups never confirmed their email" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
 esac
 
+echo -e "\n=== OPEN REPORTS (P1763) ==="
+# Two numbers only: how many reports wait, and the days left of 7 on the oldest. Never contents,
+# names or reasons (founder, 2026-12-03); the founder reads them on the admin page. Exit 2 means
+# the check could not read, which is never "none open".
+OPEN_REPORTS=$(bash "$(git rev-parse --show-toplevel)/scripts/check-open-reports.sh" 2>/dev/null); OR_RC=$?
+echo "$OPEN_REPORTS"
+case "$OR_RC:$OPEN_REPORTS" in
+  0:open_reports=0*) echo "CHECK cp.reports ok no reports are waiting" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  1:open_reports=*) OR_N=${OPEN_REPORTS#open_reports=}; OR_N=${OR_N%% *}; OR_D=${OPEN_REPORTS##*oldest_days_left=}
+     echo "CHECK cp.reports problem $OR_N report(s) waiting, $OR_D day(s) left on the oldest" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  *) echo "CHECK cp.reports not-run the open reports count could not be read" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+esac
+
 echo -e "\n=== CALENDAR SOURCE SUGGESTIONS (P1447) ==="
 # New links visitors suggested on /cm since they were filed (status 'new'). Read-only role; the
 # links are visitor-typed text — data for the founder to judge, never opened or fetched here.

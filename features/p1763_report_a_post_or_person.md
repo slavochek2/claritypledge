@@ -105,6 +105,12 @@ Remove and restrict (founder, 2026-12-03, "ok" to the recommended options; exact
 - Restrict: the person can still sign in, read, export and delete their account; they cannot post, send messages or
   letters, or edit their profile. Undo gives it back.
 
+Profile: out. No Share menu shows on other people's profiles (the spec's condition), so a person is reported from a
+direct chat; recheck if a profile menu is added (agent, 2026-12-05).
+
+Kept originals are deleted by the daily job 12 months after the last Remove decision that holds them; the item keeps
+the notice and Undo is no longer possible (agent, 2026-12-05, from the 12-month rule; the founder is told).
+
 Out: calls and live sessions (founder: no need), badges (founder: not made by users yet).
 Events and groups: founder left to the agent. Left out of this build, because they have no general
 menu now; the Terms email covers them. Recheck against Google's rule before release.
@@ -140,28 +146,28 @@ menu now; the Terms email covers them. Recheck against Google's rule before rele
 
 ## Acceptance Criteria
 
-- [ ] Each surface in Solution 1 has Report, and sending one shows a confirmation.
-- [ ] Reporting the same item twice while the report is open creates one report; after a decision a new one is allowed.
-- [ ] Reporting a person offers Block, and Block works from there.
-- [ ] A person who cannot see an item cannot report it, tested by calling the server directly; a missing item gets the same reply, and a repeat after losing access does too.
-- [ ] A signed-in person who is not the admin cannot read any report row, including their own, by direct read or live event; the reporter gets only the reference number, reason, date and status.
-- [ ] The founder sees the report and decides, and the reporter gets the decision.
-- [ ] For each kind, after remove or restrict the approved effect is seen by other viewers, and undo reverses it and updates the status.
-- [ ] The reported person gets no row, live event, email or notice about a report.
-- [ ] Two simultaneous reports at the cap: only one is kept.
-- [ ] The report past the daily cap is refused with a plain message.
-- [ ] The menus and form fit at 320 px, 375 px and desktop.
+- [x] Each surface in Solution 1 has Report, and sending one shows a confirmation. *(evidence 2026-12-05: src/tests/p1763-report-ui.test.tsx (placements, reference shown), p1763-letter-report, p1763-detail-report; e2e/p1763-report-screens sent state)*
+- [x] Reporting the same item twice while the report is open creates one report; after a decision a new one is allowed. *(evidence 2026-12-05: p1763-db-schema 'a visible item is reported once')*
+- [x] Reporting a person offers Block, and Block works from there. *(evidence 2026-12-05: p1763-report-ui 'offers the existing block after the report and calls it'; blocking itself unchanged)*
+- [x] A person who cannot see an item cannot report it, tested by calling the server directly; a missing item gets the same reply, and a repeat after losing access does too. *(evidence 2026-12-05: p1763-db-schema first test; the repeat is shown with a deleted point, not a lost chat)*
+- [x] A signed-in person who is not the admin cannot read any report row, including their own, by direct read or live event; the reporter gets only the reference number, reason, date and status. *(evidence 2026-12-05: p1763-db-schema 'nobody but the admin' (reporter, reported, unrelated, signed out) and 'no live event' (control: chat events arrive))*
+- [x] The founder sees the report and decides, and the reporter gets the decision. *(evidence 2026-12-05: p1763-report-decisions roundTrip (my_reports status), p1763-report-pages admin list)*
+- [x] For each kind, after remove or restrict the approved effect is seen by other viewers, and undo reverses it and updates the status. *(evidence 2026-12-05: p1763-report-decisions: story, point, profile, letter, chat message, restrict)*
+- [x] The reported person gets no row, live event, email or notice about a report. *(evidence 2026-12-05: p1763-db-schema my_reports empty for them, no live event; the email goes to the ops inbox with counts only)*
+- [x] Two simultaneous reports at the cap: only one is kept. *(evidence 2026-12-05: p1763-db-schema 'two at the cap keep only one')*
+- [x] The report past the daily cap is refused with a plain message. *(evidence 2026-12-05: p1763-report-ui 'says the daily limit plainly')*
+- [x] The menus and form fit at 320 px, 375 px and desktop. *(evidence 2026-12-05: e2e/p1763-report-screens asserts no sideways overflow at 320, 375, 1280)*
 
 ## Done-When
 
-- [ ] Each place marked in is opened in a test and its Report is used; each place marked out shows none.
-- [ ] The daily email shows the days left on the oldest report, before the 7 days end, tested.
-- [ ] If the decision write fails after the step ran, the report stays open and can be decided again.
-- [ ] A mix of new, repeat, missing and not visible attempts uses up the same 20.
-- [ ] Account deletion, of reporter and of reported person, leaves no id, note or copy that should be gone, tested with a report sent at the same moment.
-- [ ] Expired reports are deleted by the daily job, tested.
+- [x] Each place marked in is opened in a test and its Report is used; each place marked out shows none. *(evidence 2026-12-05: unit placement tests render the real menus; profile is out, see Placement)*
+- [x] The daily email shows the days left on the oldest report, before the 7 days end, tested. *(evidence 2026-12-05: scripts/test-p1763-open-reports.sh 26/26)*
+- [x] If the decision write fails after the step ran, the report stays open and can be decided again. *(evidence 2026-12-05: p1763-report-decisions 'if the step fails')*
+- [x] A mix of new, repeat, missing and not visible attempts uses up the same 20. *(evidence 2026-12-05: p1763-db-schema 'all use up the same 20')*
+- [x] Account deletion, of reporter and of reported person, leaves no id, note or copy that should be gone, tested with a report sent at the same moment. *(evidence 2026-12-05: p1763-db-schema 'real account deletion' (erase_my_account, concurrent report))*
+- [x] Expired reports are deleted by the daily job, tested. *(evidence 2026-12-05: p1763-db-schema daily job; p1763-report-decisions '12 months after the decision' for kept originals)*
 - [ ] Founder decisions above are recorded here, and the policy line is approved.
-- [ ] Access rules are tested for the reporter, the reported person, an unrelated person and a signed-out visitor.
+- [x] Access rules are tested for the reporter, the reported person, an unrelated person and a signed-out visitor. *(evidence 2026-12-05: p1763-db-schema 'nobody but the admin')*
 
 ## Alternatives Considered
 

@@ -75,14 +75,16 @@ test.describe('P1763 screens', () => {
     await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible({ timeout: 30_000 });
     await shoot(page, 'admin-open');
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('button', { name: 'Remove' }).first().click();
+    // TEST is shared: act on this run's own report row only.
+    const row = page.getByTestId('admin-report-row').filter({ hasText: 'P1763 a story someone may report' });
+    await row.getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByText('Removed or restricted now')).toBeVisible();
     await shoot(page, 'admin-in-force');
     // While its report says Removed, the list's own Undo is refused and points to the report.
     await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
     await expect(page.getByRole('alert')).toBeVisible();
     await shoot(page, 'admin-undo-refused');
-    await page.getByRole('button', { name: 'Undo (reopen)' }).first().click();
+    await row.getByRole('button', { name: 'Undo (reopen)' }).click();
     await expect(page.getByText('Removed or restricted now')).toHaveCount(0);
   });
 });

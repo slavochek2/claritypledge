@@ -6,7 +6,8 @@
 import { test, expect } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
-import { signIn } from '../helpers/test-chat';
+import { ok, purgeChatFor, signIn, sleep } from '../helpers/test-chat';
+import { createTestMembership, createTestOrganization, deleteTestOrganization } from '../helpers/test-organization';
 import { createTestStory } from '../helpers/test-story';
 import { createTestPoint, deleteTestPoint } from '../helpers/test-point';
 import {
@@ -77,7 +78,9 @@ test.describe('P1763 reports', () => {
   test('nobody but the admin reads or decides', async () => {
     const c = await signedIn(reporter);
     expect((await send(c, pub)).ok).toBe(true);
-    for (const who of [c, await signedIn(author), newClient()]) {
+    const stranger = await createTestUser({ withProfile: true });
+    try {
+    for (const who of [c, await signedIn(author), await signedIn(stranger), newClient()]) {
       for (const table of ['reports', 'report_attempts']) {
         expect((await who.from(table).select('*')).error?.code, table).toBe('42501');
       }
@@ -86,9 +89,96 @@ test.describe('P1763 reports', () => {
       expect((await who.rpc('_report_read', { p_kind: 'story', p_item_id: pub })).error).not.toBeNull();
     }
     expect((await newClient().rpc('submit_report', { p_kind: 'story', p_item_id: pub, p_reason: 'spam' })).error).not.toBeNull();
-    const theirs = await (await signedIn(author)).rpc('my_reports');
-    expect(theirs.error).toBeNull();
-    expect(theirs.data).toEqual([]);
+    for (const u of [author, stranger]) {
+      const theirs = await (await signedIn(u)).rpc('my_reports');
+      expect(theirs.error).toBeNull();
+      expect(theirs.data).toEqual([]);
+    }
+    } finally {
+      await deleteTestUser(stranger.user.id);
+    }
+  });
+
+  test('no live event about a report reaches the reporter or the reported person', async () => {
+    const org = await createTestOrganization({ name: 'P1763 live' });
+    await createTestMembership(org.id, author.user.id);
+    await createTestMembership(org.id, reporter.user.id);
+    const [w, r] = [await signedIn(author), await signedIn(reporter)];
+    let conv = '';
+    const seen: Record<string, number> = { reports_r: 0, reports_w: 0, chat_r: 0 };
+    const channels = [
+      r.channel(`p1763-r-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () => { seen.reports_r++; }),
+      w.channel(`p1763-w-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () => { seen.reports_w++; }),
+    ];
+    try {
+      conv = await ok<string>(w.rpc('start_dm', { p_other: reporter.user.id }), 'start a chat');
+      channels.push(r.channel(`p1763-c-${crypto.randomUUID()}`).on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `conversation_id=eq.${conv}` }, () => { seen.chat_r++; }));
+      await Promise.all(channels.map((ch) => new Promise<void>((done, fail) => ch.subscribe((st) => {
+        if (st === 'SUBSCRIBED') done(); else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') fail(new Error(st));
+      }))));
+      // Each round writes reports (insert, update, delete) and then a chat line. The first writes after SUBSCRIBED can
+      // be missed, so rounds repeat until two chat lines arrived: the report writes of the second were seen by a live stream.
+      for (let round = 0; round < 20 && seen.chat_r < 2; round++) {
+        const before = seen.chat_r;
+        const msg = (await ok<{ id: string }>(w.rpc('send_chat_message', { p_conversation: conv, p_body: `P1763 live ${round}` }), 'send')).id;
+        expect((await send(r, msg, 'chat_message')).ok).toBe(true);
+        const ids = (await supabaseAdmin.from('reports').select('id').eq('reporter_id', reporter.user.id)).data!.map((x) => x.id as string);
+        expect((await supabaseAdmin.from('reports').update({ status: 'no_action', decided_at: new Date().toISOString() }).in('id', ids)).error).toBeNull();
+        expect((await supabaseAdmin.from('reports').delete().in('id', ids)).error).toBeNull();
+        await ok(w.rpc('send_chat_message', { p_conversation: conv, p_body: `P1763 marker ${round}` }), 'marker');
+        for (let i = 0; i < 12 && seen.chat_r === before; i++) await sleep(250);
+      }
+      await sleep(1500);
+      expect(seen.chat_r, 'control: live events reach this client').toBeGreaterThanOrEqual(2);
+      expect(seen.reports_r, 'the reporter gets no live event about a report').toBe(0);
+      expect(seen.reports_w, 'the reported person gets no live event about a report').toBe(0);
+    } finally {
+      for (const ch of channels) await ch.unsubscribe();
+      await purgeChatFor([author.user.id, reporter.user.id], conv ? [conv] : []);
+      await deleteTestOrganization(org.id);
+    }
+  });
+
+  test('new, repeat, missing and not visible attempts all use up the same 20', async () => {
+    const c = await signedIn(reporter);
+    const kinds = [() => send(c, pub), () => send(c, pub), () => send(c, MISSING), () => send(c, priv)];
+    for (let i = 0; i < 20; i++) expect((await kinds[i % 4]()).code).not.toBe('daily_limit');
+    expect((await send(c, author.user.id, 'profile')).code).toBe('daily_limit');
+    const rows = await supabaseAdmin.from('report_attempts').select('user_id').eq('user_id', reporter.user.id);
+    expect(rows.data, "a refusal at the cap is not stored, so it cannot extend the day").toHaveLength(20);
+  });
+
+  test('real account deletion, of the reported person while a report is sent, and of the reporter', async () => {
+    const c = await signedIn(reporter);
+    const w = await signedIn(author);
+    const first = await send(c, pub);
+    expect(first.ok).toBe(true);
+    // The reported person deletes the account while the reporter sends a second report about them.
+    const [erase, during] = await Promise.all([w.rpc('erase_my_account'), c.rpc('submit_report', { p_kind: 'profile', p_item_id: author.user.id, p_reason: 'spam', p_note: 'about them' })]);
+    expect(erase.error).toBeNull();
+    expect(during.error).toBeNull();
+    const about = await supabaseAdmin.from('reports').select('reported_id, item_id, copy, note, status').eq('reporter_id', reporter.user.id);
+    expect(about.error).toBeNull();
+    for (const row of about.data!) {
+      expect(row, 'nothing about the person who left').toMatchObject({ reported_id: null, item_id: null, copy: null, note: null });
+    }
+    expect(about.data!.length).toBeGreaterThan(0);
+    await supabaseAdmin.from('reports').delete().eq('reporter_id', reporter.user.id);
+    // The reporter deletes the account: the report stays, without the reporter or the note.
+    const other = await createTestUser({ withProfile: true });
+    try {
+      const pt = await createTestPoint(other.user.id);
+      const sent = await send(c, pt.id, 'point');
+      expect(sent.ok).toBe(true);
+      expect((await c.rpc('erase_my_account')).error).toBeNull();
+      const kept = await supabaseAdmin.from('reports').select('reporter_id, note, reported_id').eq('reference', sent.reference!);
+      expect(kept.data).toEqual([{ reporter_id: null, note: null, reported_id: other.user.id }]);
+      await supabaseAdmin.from('reports').delete().eq('reference', sent.reference!);
+      await deleteTestPoint(pt.id);
+    } finally {
+      await deleteTestUser(other.user.id);
+    }
   });
 
   test('every attempt counts, and two at the cap keep only one', async () => {

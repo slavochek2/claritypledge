@@ -150,6 +150,7 @@ test.describe('P1763 decisions', () => {
     await createTestMembership(org.id, x.user.id);
     await createTestMembership(org.id, reporter.user.id);
     let conv = '';
+    const made: string[] = [];
     try {
       const xc = (await signIn(x)).client;
       const xName = `P1763 Xavier ${crypto.randomUUID().slice(0, 8)}`;
@@ -163,8 +164,10 @@ test.describe('P1763 decisions', () => {
       const sent = await xc.rpc('submit_report', { p_kind: 'chat_message', p_item_id: mine, p_reason: 'spam', p_note: null });
       expect(sent.data).toMatchObject({ ok: true });
       const msgRep = (await supabaseAdmin.from('reports').select('id').eq('reference', (sent.data as { reference: string }).reference).single()).data!.id as string;
+      made.push(msgRep);
       expect((await decide(msgRep, 'removed')).error).toBeNull();
       const profRep = await report('profile', x.user.id);
+      made.push(profRep);
       expect((await decide(profRep, 'removed')).error).toBeNull();
       expect((await snap()).conversation_title).toBe(GONE);
       // The risky state: the kept original of this copy still holds X's name.
@@ -180,7 +183,8 @@ test.describe('P1763 decisions', () => {
       expect(JSON.stringify(after), 'X\'s name never returns').not.toContain(xName);
       expect(after.conversation_title).toBe('Deleted user');
     } finally {
-      await supabaseAdmin.from('reports').delete().eq('reporter_id', x.user.id);
+      // Erasure clears the reporter's id, so the rows are found by their own ids.
+      if (made.length) await supabaseAdmin.from('reports').delete().in('id', made);
       await purgeChatFor([x.user.id, reporter.user.id], conv ? [conv] : []);
       await deleteTestOrganization(org.id);
       await deleteTestUser(x.user.id).catch(() => undefined);
