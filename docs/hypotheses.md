@@ -75,6 +75,7 @@ These apply to **new or materially-updated** hypotheses. Existing entries are **
 | H-CheapGapReveal | A cheap gap reveal, used in high-stakes encounters, beats forgiveness as the fix for misunderstanding; a visible committed minority tips the group through the check, not the badge | **Refuted (model)** | — | — | New 2026-11-17, founder conjecture from the Third Condition film. **Refuted the same day in a restricted P1702 model** (0/765 cells; the check is worth exactly the misreadings it removes; the pledger leg untested by design). Model only, no human data. decisions.md 2026-11-17 [product] "refuted in the P1702 model" |
 | H-CheckBeforeActing | Where a misunderstanding wastes the work (not only trust), a quick check before acting keeps what forgiveness cannot; where only trust is at stake, forgiveness is enough | Active | P2 (scientific) | — | New 2026-11-19, from the Third Condition film draft 6; a new bet beside H-CheapGapReveal, not a rescue. **UNTESTED, n=0**; model test not yet pre-registered. decisions.md 2026-11-19 [product] |
 | H-VerifiedMeritocracy | When understanding is verified first, a group can let the better-understood argument win instead of seniority (autocracy) or headcount (democracy); verified groups are better counterparties to other groups | Active | P2 (scientific) | — | New 2026-11-18, founder conjecture. Scoped to high-stakes decisions per P1702. Not modelled. **UNTESTED, n=0.** decisions.md 2026-11-18 [product] |
+| H-ClarityPreContract | A Sandler-style up-front contract with a two-way understanding check on "no" (seller explains the buyer's reason back first; buyer's explain-back of the offer optional) keeps "no" cheap and recovers deals lost to misunderstanding | Active | P2 | — | New 2026-12-05, founder conjecture. Separate from parked H-SalesTeamAdoption (seller-side only). Test = the founder's own pilot asks. Novel prediction recorded before test. **UNTESTED, n=0.** decisions.md 2026-12-05 [product] |
 | H-AccountingLayer | Misunderstanding-harm goes unfixed in institutions because they can't *attribute/account for* it (no metric/owner/budget), not because they can't see it — so CP could be an accounting layer that makes it countable | Blocked | P2 | H-LegibilityVsCost | New 2026-07-21 — counter recorded: absence may be correct triage. Test = find countable "corpses" (aviation CRM). **UNTESTED.** |
 
 **Parked (12+ months):** H-AgentCoordination, H-SalesTeamAdoption, H-TeamCommunication, H-ProtocolReachesScale, H-ToleranceAmplifies — see [Parked](#parked) section.
@@ -744,6 +745,34 @@ Surviving differentiators, narrower than the docs previously implied: (1) **a nu
 **Transform if:** in groups that verify first, the chosen option still tracks seniority or headcount as closely as in groups that do not, on decisions that score high on the stakes criteria ⟹ verification improves the inputs but does not change the decision rule, and the claim narrows to "better inputs to any rule".
 
 **Status (2026-11-18):** New. **UNTESTED, n=0.** See [decisions.md](decisions.md) 2026-11-18 [product] "H-VerifiedMeritocracy".
+
+---
+
+#### H-ClarityPreContract: A sales up-front contract that adds a two-way understanding check on "no" keeps "no" cheap and recovers deals lost to misunderstanding
+
+> **Programme tag:** `business` · **Core-adjacent: no (belt).** Separate from the parked H-SalesTeamAdoption, which bets on the *seller's* explain-back raising conversion; this one bets on a check both sides agree to before the call, including the *buyer's* explain-back of the offer.
+
+**Bet (2026-12-05, founder conjecture, deductive, UNTESTED, n=0):** Sandler-style selling opens with an up-front contract, which makes "no" a safe answer. Extend it with one clause: *"If either of us says no, we take about three minutes to check that we each understood why. I explain your reason back first."* After that, the buyer may (optionally) explain the offer back. Active listening by the seller is long established in consultative sales; listening *asked of the buyer*, agreed in advance, is not. The bet: the clause separates a real "no" from a "no" built on a misunderstanding, so fewer deals are lost to misunderstanding and the remaining no's are clearer, while "no" stays as cheap to say as before.
+
+**The design risk this entry is built around:** a clause that puts an obligation on "no" makes "no" more expensive, and buyers avoid expensive answers by stalling or going quiet, which is the opposite of what the up-front contract is for. So the clause has to be **two-way, short, seller-first, and the buyer's half optional**. A one-sided version ("if you say no, you commit to the clarity step") is predicted to fail.
+
+**Bounds already recorded elsewhere, which cap the claim:**
+- **Interest conflict:** seller and buyer want different outcomes, the case where the protocol's value shifts "from preventing misalignment to honoring the disagreement" ([lean-canvas.md](lean-canvas.md) §Unique Value Proposition, "Where the protocol's value shifts"). The honest promise is fewer misunderstanding losses and faster, clearer no's, not more yeses.
+- **Strangers:** conversion "only works with existing high-stakes relationships ... not strangers" ([theory-of-change.md](theory-of-change.md) §Activities). A cold first call fails this; a late-stage deal with a live proposal may pass it. Low-stakes one-shot calls are also one of the four value-shift contexts.
+- **Comprehension is not commitment** ([theory-of-change.md](theory-of-change.md) §Scope limit): a buyer who verifiably understood the offer may still say no, correctly.
+- **Being used as a closing tactic:** if buyers read the check as a way to talk their no around, it backfires and contradicts the pledge.
+
+**Evidence today:** none direct. The listening–outcome correlation in sales (Kluger et al. 2023, r=.47; see §Research Priors, H-Foundation-ListeningMatters) concerns *perceived listening by the seller*, so it does not bear on buyer-side explain-back. The only sales-audience run (sales mastermind session 1, 2 attendees, strangers) produced no follow-up request ([research-programme.md](research-programme.md) ledger L4/L5) and did not test this clause.
+
+**Test:** the founder's own pilot asks to champions under the active channel ([lean-canvas.md](lean-canvas.md) §Customer Segments → Active focus) are sales calls; run the two-way clause on them and record, per call: (1) whether the buyer accepts the clause up front; (2) on any no or objection, whether the check changes the stated reason (misunderstanding found / same reason, now clearer); (3) stalls and silences, compared with calls without the clause. After a signal, one warm-network salesperson runs it on their own late-stage deals.
+
+**Novel prediction, recorded 2026-12-05 before any test.** In calls using the two-way clause, at least one "no" turns out to rest on a misunderstanding that the check surfaces, and the stall-and-silence rate is no higher than in calls without it. Plain Sandler predicts no change in the reason behind a no (it treats a no as final information); the "obligation raises the cost of no" reading predicts more stalls. *Corroboration status: pending.*
+
+**Transform if:** over about 10 calls, most buyers decline the clause, OR calls using it stall or go silent more often than calls without it ⟹ the clause makes "no" expensive in any wording tried, and it is withdrawn. If buyers accept it but no "no" ever changes, the claim narrows to "clearer no's" only (qualification speed, not recovered deals).
+
+**Upside, stated as untested:** if it works, every seller has a reason to sell through the pledge, which would make salespeople a spread channel. That collides with "Practices spread through communities, not sales funnels" ([lean-canvas.md](lean-canvas.md) §Unique Value Proposition, "Platform") only in wording: the claim there is about how the practice spreads, and this is a use of it inside someone else's funnel. It is not acted on before the test.
+
+**Status (2026-12-05):** New. **UNTESTED, n=0.** Not merged into event planning. See [decisions.md](decisions.md) 2026-12-05 [product] "Record H-ClarityPreContract".
 
 ---
 

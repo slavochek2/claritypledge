@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-05 [product]: Record H-ClarityPreContract, a two-way understanding check inside the sales up-front contract
+
+**Context:** Founder conjecture in conversation: the Sandler up-front contract, extended so that a "no" triggers a short clarity step, could make Clarity Pledge a sales tool and raise conversion. Asked whether anything rules it out deductively or empirically.
+**Decision:** Record it as a separate `business` hypothesis in [hypotheses.md](hypotheses.md), not a revival of the parked H-SalesTeamAdoption (that bet is seller-side explain-back only). The design carried is the two-way, short, seller-first clause with the buyer's half optional, because a clause that obliges only the buyer raises the cost of "no", the opposite of the up-front contract's purpose. Claim capped by recorded bounds: interest conflict (value shifts to honoring the disagreement), strangers, comprehension is not commitment. Test runs on the founder's own pilot asks; it is kept out of event planning. Founder decision, deductive, n=0, `UNTESTED`.
+**Alternatives rejected:** the one-sided wording as first stated ("if you say no, you commit to the clarity experience"), predicted to increase stalls; testing at a public sales-audience event, which repeats the stranger setup that produced no follow-up twice.
+**Falsifier:** over about 10 calls most buyers decline the clause, or calls using it stall or go silent more often than calls without it.
+**References:** [hypotheses.md](hypotheses.md) H-ClarityPreContract · [research-programme.md](research-programme.md) ledger L4/L5
+
 ## 2026-12-04 [product]: Every Listening Game call is the meeting room, and the round must fit a phone (P1776)
 
 **Context:** Founder UAT of the game in one-on-one and group calls: the one-on-one call had its own layout (a corner principle button, tiles only after the second yes), and on a phone the round panel scrolled and the "5/10" number row took a whole line. The 10/10 screen also said "Achieved in N rounds", which in a call is always 1 or 2 (first rating plus the final), so it said nothing.
