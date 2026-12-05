@@ -33,8 +33,8 @@ export function AppReturnPage() {
         <CheckCircle2 aria-hidden="true" className="h-16 w-16 text-green-600" />
       )}
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold">{failed ? 'Sign-in did not finish' : 'You are signed in'}</h1>
-        <p className="text-muted-foreground">{failed ? 'Go back to the app and try again.' : 'Tap below to continue in the app.'}</p>
+        <h1 className="text-2xl font-bold">{failed ? 'Sign-in did not finish' : 'Signed in with Google'}</h1>
+        <p className="text-muted-foreground">{failed ? 'Go back to the app and try again.' : 'Tap below to finish in the app.'}</p>
       </div>
       <Button asChild className="h-12 w-full text-base">
         <a href={backToAppHref(window.location.href)}>Open Clarity Pledge</a>

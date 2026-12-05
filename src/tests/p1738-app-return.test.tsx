@@ -50,7 +50,7 @@ describe('Google sign-in from the store app', () => {
 
   it('in Chrome, the return page says the sign-in worked and offers one button to the app', () => {
     render(<MemoryRouter initialEntries={['/auth/app-return?code=abc']}><Routes><Route path="/auth/app-return" element={<AppReturnPage />} /></Routes></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: 'You are signed in' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Signed in with Google' })).toBeTruthy();
     expect(screen.getByText('Open Clarity Pledge')).toBeTruthy(); // the test page is http, so it carries no intent link
   });
 
@@ -60,6 +60,16 @@ describe('Google sign-in from the store app', () => {
     expect(backToAppHref('https://claritypledge.com/auth/app-return?code=abc'))
       .toBe('intent://claritypledge.com/auth/app-return?code=abc#Intent;scheme=https;package=com.claritypledge.app;end');
     expect(backToAppHref('javascript:alert(1)')).toBeUndefined();
+    expect(backToAppHref('https://claritypledge.com/auth/app-return#error=access_denied'))
+      .toBe('intent://claritypledge.com/auth/app-return?error=access_denied#Intent;scheme=https;package=com.claritypledge.app;end');
+    expect(backToAppHref('/auth/app-return?code=abc')).toBeUndefined();
+  });
+
+  it('an error from Google shows "Sign-in did not finish"', () => {
+    window.history.replaceState(null, '', '/auth/app-return#error=access_denied');
+    render(<MemoryRouter initialEntries={['/auth/app-return']}><Routes><Route path="/auth/app-return" element={<AppReturnPage />} /></Routes></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: 'Sign-in did not finish' })).toBeTruthy();
+    window.history.replaceState(null, '', '/');
   });
 
   it('inside the app, the return page passes the sign-in on to /auth/callback', () => {
@@ -70,7 +80,7 @@ describe('Google sign-in from the store app', () => {
       <Route path="/auth/callback" element={<Where />} />
     </Routes></MemoryRouter>);
     expect(screen.getByText('at /auth/callback?code=abc&redirect=%2Fme')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Back to the app' })).toBeNull();
+    expect(screen.queryByText('Open Clarity Pledge')).toBeNull();
     window.history.replaceState(null, '', '/');
   });
 });

@@ -14,7 +14,11 @@ function appPackage(host: string): string {
 /** An Android intent link to this same address in the app; Chrome opens the named app instead of staying. */
 export function backToAppHref(href: string): string | undefined {
   if (!safeLinkHref(href)) return undefined;
-  const u = new URL(href);
+  let u: URL;
+  try { u = new URL(href); } catch { return undefined; }
   if (u.protocol !== 'https:') return undefined;
-  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=${appPackage(u.hostname)};end`;
+  // The intent link uses the fragment itself, so a fragment (an error from Google) moves into the query.
+  const extra = u.hash.slice(1);
+  const query = extra ? `${u.search ? `${u.search}&` : '?'}${extra}` : u.search;
+  return `intent://${u.host}${u.pathname}${query}#Intent;scheme=https;package=${appPackage(u.hostname)};end`;
 }
