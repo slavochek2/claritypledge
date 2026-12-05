@@ -187,6 +187,51 @@ test.describe('P1763 decisions', () => {
     }
   });
 
+  test('12 months after the decision the kept original is deleted and the notice stays; a younger one is kept', async () => {
+    const org = await createTestOrganization({ name: 'P1763 expiry' });
+    await createTestMembership(org.id, author.user.id);
+    await createTestMembership(org.id, reporter.user.id);
+    let conv = '';
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    try {
+      const old = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 old words' });
+      const young = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 young words' });
+      conv = await ok<string>(w.rpc('start_dm', { p_other: reporter.user.id }), 'start a chat');
+      const msg = (await ok<{ id: string }>(w.rpc('send_chat_message', { p_conversation: conv, p_body: 'P1763 old chat' }), 'send')).id;
+      const fwd = (await ok<{ id: string }>(r.rpc('forward_chat_message', { p_source: msg, p_target_conversation: conv }), 'forward')).id;
+      const reps = { old: await report('story', old.id), young: await report('story', young.id), msg: await report('chat_message', msg) };
+      for (const id of Object.values(reps)) expect((await decide(id, 'removed')).error).toBeNull();
+      const age = async (kind: string, item: string, rep: string, days: number) => {
+        expect((await supabaseAdmin.from('report_removals').update({ removed_at: ago(days) }).eq('kind', kind).eq('item_id', item)).error).toBeNull();
+        expect((await supabaseAdmin.from('reports').update({ decided_at: ago(days) }).eq('id', rep)).error).toBeNull();
+      };
+      await age('story', old.id, reps.old, 400);
+      await age('story', young.id, reps.young, 330);
+      await age('chat_message', msg, reps.msg, 400);
+      expect((await supabaseAdmin.rpc('reports_daily')).error).toBeNull();
+      const kept = async (kind: string, item: string) =>
+        ((await supabaseAdmin.from('report_removals').select('item_id').eq('kind', kind).eq('item_id', item)).data ?? []).length;
+      expect(await kept('story', old.id), 'the old original is deleted').toBe(0);
+      expect(await kept('chat_message', msg), 'the old message original is deleted').toBe(0);
+      expect(await kept('story', young.id), 'control: an original under 12 months is kept').toBe(1);
+      expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
+      expect(await one(r, 'stories', 'content', young.id)).toEqual({ content: GONE });
+      const fw = (await supabaseAdmin.from('chat_messages').select('body, forward_snapshot').eq('id', fwd).single()).data!;
+      expect((fw.forward_snapshot as { body: string }).body, 'the forward keeps the notice').toBe(GONE);
+      const base = await supabaseAdmin.from('report_removed_forwards').select('base').eq('message_id', fwd);
+      expect(JSON.stringify(base.data), 'no copy of the words is left').not.toContain('P1763 old chat');
+      expect(JSON.stringify(fw), 'nor in the forward').not.toContain('P1763 old chat');
+      expect((await supabaseAdmin.from('reports').select('id').in('id', [reps.old, reps.msg])).data, 'the old reports go too').toEqual([]);
+      expect(await inForce(old.id)).toBe(false);
+      expect(await inForce(young.id)).toBe(true);
+      expect((await decide(reps.young, 'open')).error).toBeNull();
+      expect(await one(r, 'stories', 'content', young.id)).toEqual({ content: 'P1763 young words' });
+    } finally {
+      await purgeChatFor([author.user.id, reporter.user.id], conv ? [conv] : []);
+      await deleteTestOrganization(org.id);
+    }
+  });
+
   test('a restricted person reads but does not publish; undo gives it back', async () => {
     const s = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 before' });
     const rep = await report('profile', author.user.id);
