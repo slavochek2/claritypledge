@@ -144,6 +144,49 @@ test.describe('P1763 decisions', () => {
     }
   });
 
+  test('a deleted account\'s name stays out of a Clarify title after another removal is undone', async () => {
+    const x = await createTestUser({ withProfile: true });
+    const org = await createTestOrganization({ name: 'P1763 title' });
+    await createTestMembership(org.id, x.user.id);
+    await createTestMembership(org.id, reporter.user.id);
+    let conv = '';
+    try {
+      const xc = (await signIn(x)).client;
+      const xName = `P1763 Xavier ${crypto.randomUUID().slice(0, 8)}`;
+      expect((await supabaseAdmin.from('profiles').update({ name: xName }).eq('id', x.user.id)).error).toBeNull();
+      conv = await ok<string>(xc.rpc('start_dm', { p_other: reporter.user.id }), 'start a chat');
+      const mine = (await ok<{ id: string }>(r.rpc('send_chat_message', { p_conversation: conv, p_body: 'P1763 title words' }), 'send')).id;
+      const copy = (await ok<{ id: string; forward_snapshot: { conversation_title: string } }>(r.rpc('clarify_chat_message', { p_source: mine }), 'clarify'));
+      expect(copy.forward_snapshot.conversation_title, 'control: the copy is titled with X').toBe(xName);
+      const snap = async () => (await supabaseAdmin.from('chat_messages').select('forward_snapshot').eq('id', copy.id).single()).data!.forward_snapshot as Record<string, unknown>;
+      // X reports the reporter's message; the reporter reports X. Both removed.
+      const sent = await xc.rpc('submit_report', { p_kind: 'chat_message', p_item_id: mine, p_reason: 'spam', p_note: null });
+      expect(sent.data).toMatchObject({ ok: true });
+      const msgRep = (await supabaseAdmin.from('reports').select('id').eq('reference', (sent.data as { reference: string }).reference).single()).data!.id as string;
+      expect((await decide(msgRep, 'removed')).error).toBeNull();
+      const profRep = await report('profile', x.user.id);
+      expect((await decide(profRep, 'removed')).error).toBeNull();
+      expect((await snap()).conversation_title).toBe(GONE);
+      // The risky state: the kept original of this copy still holds X's name.
+      const kept = await supabaseAdmin.from('report_removed_forwards').select('base').eq('message_id', copy.id).maybeSingle();
+      expect(kept.error).toBeNull();
+      expect(JSON.stringify(kept.data?.base), 'control: the kept original names X').toContain(xName);
+      // X deletes the account, then the other removal is undone.
+      expect((await xc.rpc('erase_my_account')).error).toBeNull();
+      expect(JSON.stringify(await snap()), 'after erasure').not.toContain(xName);
+      expect((await decide(msgRep, 'open')).error).toBeNull();
+      const after = await snap();
+      expect(after.body, 'undo brought the words back').toBe('P1763 title words');
+      expect(JSON.stringify(after), 'X\'s name never returns').not.toContain(xName);
+      expect(after.conversation_title).toBe('Deleted user');
+    } finally {
+      await supabaseAdmin.from('reports').delete().eq('reporter_id', x.user.id);
+      await purgeChatFor([x.user.id, reporter.user.id], conv ? [conv] : []);
+      await deleteTestOrganization(org.id);
+      await deleteTestUser(x.user.id).catch(() => undefined);
+    }
+  });
+
   test('a restricted person reads but does not publish; undo gives it back', async () => {
     const s = await createTestStory(author.user.id, { visibility: 'public', content: 'P1763 before' });
     const rep = await report('profile', author.user.id);
