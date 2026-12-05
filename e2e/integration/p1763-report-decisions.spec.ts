@@ -214,10 +214,13 @@ test.describe('P1763 decisions', () => {
       await age('chat_message', msg, reps.msg, 400);
       expect((await supabaseAdmin.rpc('reports_daily')).error).toBeNull();
       const kept = async (kind: string, item: string) =>
-        ((await supabaseAdmin.from('report_removals').select('item_id').eq('kind', kind).eq('item_id', item)).data ?? []).length;
-      expect(await kept('story', old.id), 'the old original is deleted').toBe(0);
-      expect(await kept('chat_message', msg), 'the old message original is deleted').toBe(0);
-      expect(await kept('story', young.id), 'control: an original under 12 months is kept').toBe(1);
+        JSON.stringify((await supabaseAdmin.from('report_removals').select('original').eq('kind', kind).eq('item_id', item)).data);
+      expect(await kept('story', old.id), 'the old original is deleted').not.toContain('P1763 old words');
+      expect(await kept('chat_message', msg), 'the old message original is deleted').not.toContain('P1763 old chat');
+      expect(await kept('story', young.id), 'control: an original under 12 months is kept').toContain('P1763 young words');
+      // Still removed: its author cannot write the words back.
+      expect((await w.from('stories').update({ content: 'P1763 old words again' }).eq('id', old.id)).error, 'the guard stays').not.toBeNull();
+      expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
       expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
       expect(await one(r, 'stories', 'content', young.id)).toEqual({ content: GONE });
       const fw = (await supabaseAdmin.from('chat_messages').select('body, forward_snapshot').eq('id', fwd).single()).data!;
@@ -226,8 +229,12 @@ test.describe('P1763 decisions', () => {
       expect(JSON.stringify(base.data), 'no copy of the words is left').not.toContain('P1763 old chat');
       expect(JSON.stringify(fw), 'nor in the forward').not.toContain('P1763 old chat');
       expect((await supabaseAdmin.from('reports').select('id').in('id', [reps.old, reps.msg])).data, 'the old reports go too').toEqual([]);
-      expect(await inForce(old.id)).toBe(false);
+      expect(await inForce(old.id), 'an expired removal is still in force').toBe(true);
       expect(await inForce(young.id)).toBe(true);
+      // Undo of an expired removal lifts the guard and brings nothing back.
+      expect((await a.rpc('admin_restore_item', { p_kind: 'story', p_item_id: old.id })).error).toBeNull();
+      expect(await inForce(old.id)).toBe(false);
+      expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
       expect((await decide(reps.young, 'open')).error).toBeNull();
       expect(await one(r, 'stories', 'content', young.id)).toEqual({ content: 'P1763 young words' });
     } finally {

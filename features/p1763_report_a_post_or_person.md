@@ -109,7 +109,8 @@ Profile: out. No Share menu shows on other people's profiles (the spec's conditi
 direct chat; recheck if a profile menu is added (agent, 2026-12-05).
 
 Kept originals are deleted by the daily job 12 months after the last Remove decision that holds them; the item keeps
-the notice and Undo is no longer possible (agent, 2026-12-05, from the 12-month rule; the founder is told).
+the notice and stays removed: its author still cannot edit it. Undo on it lifts only that guard and brings nothing back
+(agent, 2026-12-05, from the 12-month rule; the founder is told).
 
 Out: calls and live sessions (founder: no need), badges (founder: not made by users yet).
 Events and groups: founder left to the agent. Left out of this build, because they have no general
