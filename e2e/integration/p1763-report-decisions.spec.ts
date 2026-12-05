@@ -220,7 +220,7 @@ test.describe('P1763 decisions', () => {
       expect(await kept('story', young.id), 'control: an original under 12 months is kept').toContain('P1763 young words');
       // Still removed: its author cannot write the words back.
       expect((await w.from('stories').update({ content: 'P1763 old words again' }).eq('id', old.id)).error, 'the guard stays').not.toBeNull();
-      expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
+      expect(await one(w, 'stories', 'content', old.id), 'the author reads the notice too').toEqual({ content: GONE });
       expect(await one(r, 'stories', 'content', old.id)).toEqual({ content: GONE });
       expect(await one(r, 'stories', 'content', young.id)).toEqual({ content: GONE });
       const fw = (await supabaseAdmin.from('chat_messages').select('body, forward_snapshot').eq('id', fwd).single()).data!;
