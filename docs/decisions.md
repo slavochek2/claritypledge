@@ -8,6 +8,24 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-05 [technical]: Google sign-in returns to the Android app through an intent link, not a same-site link
+
+**Context:** P1738. Google sign-in started in the store app runs in Chrome and returns to `/auth/app-return`. The page's "Back to the app" button linked to the same address, which the app claims through App Links. The founder's phone test: the button did nothing. Chrome does not hand a link to the app when it points at the site the page is already on, and it never hands over a page it was forwarded to.
+**Decision:** The button is an Android `intent://` link naming the app package (`.test` on the test host), which Chrome opens in the app. A query or fragment error from Google moves into the intent's query, because the intent uses the fragment itself. The page shows a check mark, "Signed in with Google" and one large "Open Clarity Pledge" button (copy is a draft). Verified on the phone: a full Google sign-in returned to `/feed` signed in, and a push registration row was written on TEST.
+**Alternatives rejected:** A same-site https link (tested: stays in Chrome). An automatic redirect (Chrome does not hand a forwarded page to the app either).
+**Consequences:** The link is Android-only; an iOS shell would need its own return. **Falsifier:** on a phone with the store app installed, tapping the button leaves the person in Chrome.
+**References:** `src/auth/app-return-link.ts`, `src/auth/AppReturnPage.tsx` (P1738)
+
+## 2026-12-05 [product]: The Play Store 12-tester, 14-day rule does not apply to this release
+
+**Context:** Google requires new personal developer accounts (created after 2023-11-13) to run a closed test with 12 testers for 14 days before production. The launch plan had budgeted for it.
+**Decision:** The Play developer account is an organization account, which the rule does not cover, so the first release goes straight to Google's review once the app and its listing are ready.
+**Alternatives rejected:** Running the closed test anyway (two weeks of delay with no requirement behind it).
+**Consequences:** The time to public is set by finishing the Report button (P1763) and Google's review. **Falsifier:** Play Console refuses production access for this account citing the testing requirement.
+**References:** Google Play Console help, answer 14151465
+
+---
+
 ## 2026-12-05 [product]: Record H-ClarityPreContract, a two-way understanding check inside the sales up-front contract
 
 **Context:** Founder conjecture in conversation: the Sandler up-front contract, extended so that a "no" triggers a short clarity step, could make Clarity Pledge a sales tool and raise conversion. Asked whether anything rules it out deductively or empirically.
