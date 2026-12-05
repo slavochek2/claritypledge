@@ -348,6 +348,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Falsifier:** duplicate cards cost the founder enough time that they ask for this again.
 **References:** P1758 entry below
 
+## 2026-12-05 [product]: A removed item's kept original is deleted after 12 months, and the removal then becomes permanent (P1763)
+
+**Context:** After a Remove, the original words are kept privately so the decision can be undone. Keeping them forever contradicts the privacy policy's promise that deleted text is gone. A first version deleted the kept row after 12 months, and review found that this also lifted the edit guard, so the author could have put the removed words back.
+**Decision:** 12 months after the last Remove decision that holds an item, the nightly job deletes the kept original. Every copy keeps "Removed by Clarity Pledge". The removal itself stays, with no words in it: the author still cannot edit the item, the admin's Undo list leaves it out, and Undo on it does nothing. A newer report on the same item can still be decided and reopened. The job runs its expiry before touching any report row and takes the same locks, in the same order, as an admin decision, so the two queue rather than deadlock.
+**Alternatives rejected:** Keep originals forever (breaks the privacy promise). Delete the removal row at 12 months (lifts the guard; the removed content could return). Refuse Undo with an error on an expired removal (it blocked reopening a newer report on the same item).
+**Consequences:** Undo is possible for 12 months only. The privacy policy needs one sentence saying originals are kept for up to 12 months (founder decision pending; it is the last open box on P1763). Falsifier: a removed item whose author can edit it, or whose words come back, after the nightly expiry.
+**References:** [p1763 spec](../features/p1763_report_a_post_or_person.md), `supabase/migrations/20261205161032_p1763_expired_out_of_list.sql`, `e2e/integration/p1763-report-decisions.spec.ts`
+
 ## 2026-12-04 [product]: Removing a reported item hides the copies that can still be linked to it (P1763)
 
 **Context:** The earlier ruling said Remove hides "all copies" (versions, forwards, quotes, sent letters). Review kept finding copies that had lost their link, for example a forward whose source was deleted. The founder asked whether hiding every copy is required, and said that a person who forwards something is responsible for their copy.
