@@ -2,17 +2,17 @@
  * @file AppReturnPage.tsx
  * @description P1738: where Google sends someone who started "Sign in with Google" inside the store app.
  *
- * Google's sign-in runs in Chrome and returns here. Chrome does not hand a page it was forwarded to over to
- * the app, only a link the person taps, so in Chrome this page shows one button, "Back to the app", linking
- * to this same address. The app claims this path (App Links), so the tap opens the app on this page, which
- * passes the sign-in on to /auth/callback. The one-time code works only there: the secret that goes with it
+ * Google's sign-in runs in Chrome and returns here. Chrome hands neither a forwarded page nor a link to the same
+ * site over to the app (tested on the phone: the button stayed in Chrome), so the button is an Android intent
+ * link that names the app package. The app opens on this same address and passes the sign-in on to /auth/callback. The one-time code works only there: the secret that goes with it
  * was kept by the app when the sign-in started (PKCE).
  */
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getStoreAppInfo } from '@/lib/store-app';
-import { safeLinkHref } from '@/app/prototypes/events/location-utils';
+import { backToAppHref } from '@/auth/app-return-link';
 
 export function AppReturnPage() {
   const navigate = useNavigate();
@@ -23,10 +23,21 @@ export function AppReturnPage() {
   }, [inApp, navigate]);
 
   if (inApp) return null;
+  const failed = /(^|[?&#])error=/.test(window.location.search + window.location.hash);
+  // [FOUNDER DECISION: copy — draft; founder asked for success feedback, centred, visual, mobile-first]
   return (
-    <div className="mx-auto flex max-w-sm flex-col items-center px-6 py-16">
-      <Button asChild className="w-full">
-        <a href={safeLinkHref(window.location.href)}>Back to the app</a>
+    <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col items-center justify-center gap-6 px-6 py-12 text-center">
+      {failed ? (
+        <XCircle aria-hidden="true" className="h-16 w-16 text-muted-foreground" />
+      ) : (
+        <CheckCircle2 aria-hidden="true" className="h-16 w-16 text-green-600" />
+      )}
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-bold">{failed ? 'Sign-in did not finish' : 'You are signed in'}</h1>
+        <p className="text-muted-foreground">{failed ? 'Go back to the app and try again.' : 'Tap below to continue in the app.'}</p>
+      </div>
+      <Button asChild className="h-12 w-full text-base">
+        <a href={backToAppHref(window.location.href)}>Open Clarity Pledge</a>
       </Button>
     </div>
   );

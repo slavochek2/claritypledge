@@ -13,6 +13,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth: { signInWithOAuth } } }));
 
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import { AppReturnPage } from '@/auth/AppReturnPage';
+import { backToAppHref } from '@/auth/app-return-link';
 import { signInWithGoogle } from '@/app/data/api';
 
 type W = { Capacitor?: unknown };
@@ -47,10 +48,18 @@ describe('Google sign-in from the store app', () => {
     expect(signInWithOAuth.mock.calls.map((c) => new URL(c[0].options.redirectTo).pathname)).toEqual(['/auth/callback', '/auth/app-return']);
   });
 
-  it('in Chrome, the return page shows only "Back to the app", linking to the same address', () => {
+  it('in Chrome, the return page says the sign-in worked and offers one button to the app', () => {
     render(<MemoryRouter initialEntries={['/auth/app-return?code=abc']}><Routes><Route path="/auth/app-return" element={<AppReturnPage />} /></Routes></MemoryRouter>);
-    const link = screen.getByRole('link', { name: 'Back to the app' });
-    expect(link.getAttribute('href')).toBe(window.location.href);
+    expect(screen.getByRole('heading', { name: 'You are signed in' })).toBeTruthy();
+    expect(screen.getByText('Open Clarity Pledge')).toBeTruthy(); // the test page is http, so it carries no intent link
+  });
+
+  it('the button names the app, because Chrome keeps a plain link to the same site in Chrome (seen on the phone)', () => {
+    expect(backToAppHref('https://app-test.claritypledge.com/auth/app-return?code=abc'))
+      .toBe('intent://app-test.claritypledge.com/auth/app-return?code=abc#Intent;scheme=https;package=com.claritypledge.app.test;end');
+    expect(backToAppHref('https://claritypledge.com/auth/app-return?code=abc'))
+      .toBe('intent://claritypledge.com/auth/app-return?code=abc#Intent;scheme=https;package=com.claritypledge.app;end');
+    expect(backToAppHref('javascript:alert(1)')).toBeUndefined();
   });
 
   it('inside the app, the return page passes the sign-in on to /auth/callback', () => {
