@@ -74,7 +74,7 @@ Coffee first — "[BEST CAFE QUOTE]" ([CAFE RATING]★, [N] reviews) — then we
 
 We aim for the full loop, but the mountain decides. There are many paths here, and when one does not work we take another. That is usually the best part of the day.
 
-Up to about 15 people, we walk as one group, with someone at the back. If more come, we warm up together for 20 minutes, then split at the water break into a brisk group and a relaxed group, each with a volunteer at the front and back. Prefer your own pace? Go ahead, with the route on your phone, and tell someone.
+Up to about 15 people, we walk as one group, with someone at the back. If more come, we warm up together for the first 1.5 km, then split at the water break into a workout group and a leisure group, each with a volunteer at the front and back. Prefer to go solo? Tell the lead or sweep, and bring the route offline, water and a charged phone.
 
 ## What to bring
 

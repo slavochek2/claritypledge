@@ -20,7 +20,7 @@ Hey {name},
 
 Are you confirmed to attend sunday hike?
 
-We have {registered} people registered, and if more than 15 people show up, I'm planning to split us into two groups: a brisk workout group and a relaxed, scenic group.
+We have {registered} people registered, and if more than 15 people show up, I'm planning to split us into two groups: a workout group and a leisure group.
 
 To keep it safe and running smoothly without losing anyone, I am looking for a few people to help me as Lead (setting the pace at the front) and Sweep (bringing up the rear to ensure nobody gets left behind).
 
@@ -38,7 +38,9 @@ The plan
 
 If we're 15 or fewer, or everyone walks at a similar pace, we stay as one group.
 
-If we're more than 15, we walk the first 20 minutes together, then split after 20 min into a brisk group and a relaxed group. Both groups finish at {end_place} (it closes at {closing_time}).
+If we're more than 15, we walk the first 1.5 km together to warm up and chat. At {split_landmark} we take a quick breather and split into a workout group and a leisure group. Both groups finish at {end_place} (it closes at {closing_time}).
+
+Anyone who wants to power ahead or take it slow alone is free to, as long as they tell the Lead or Sweep "I'm breaking off to hike solo." After that we don't wait for them at junctions, and we see them at the end.
 
 Roles
 
@@ -47,7 +49,7 @@ Roles
 
 As a Lead: People who want to go faster: Totally fine, let them go. Don't chase them and don't wait. Just ask them to have the route on their phone.
 
-As a Sweep: People who want to stay behind: This is where the sweep takes a bit more care. Only let someone stay behind alone if they clearly look prepared: enough water, the map on their phone, and they know the way back. If you're not sure, which will usually be the case, stay with them, or walk them back to the group at an easy pace.
+As a Sweep: Your job is to look after people who want to stay with the group. If someone says they want to hike solo, ask two quick questions: "Do you have the route offline on your phone?" and "Do you have water and battery?" Two yeses: say "Sounds good!" and walk on with the group. Any no: keep them with the group. Never let one person strand you 45 minutes behind the event.
 
 Before Sunday, on wifi
 
