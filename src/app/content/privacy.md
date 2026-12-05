@@ -274,7 +274,8 @@ Incoming calls can notify you (see Calls in Clarity Chat).
 keep earlier versions. When you delete a message, its text, attachment and any copy it carried
 are removed from our database, not just hidden. A record that a message was there, with its
 author and time, stays and shows as "Message deleted". Copies that others forwarded or clarified
-before you deleted it keep their copy.
+before you deleted it keep their copy, and so does a report made before you deleted it (see
+Reporting, below).
 
 **Speaking instead of typing.** Signed-in people can use the microphone in any chat composer.
 *Dictation* (the microphone inside the text field) sends your recording to **Google's Gemini API**,
@@ -302,6 +303,16 @@ replay is still attached, with all text masked, so the words of a chat are not i
 **Do we read your messages?** We do not monitor or read chats. Because they are not end-to-end
 encrypted, the people who run the service could technically open them in the database. We do so
 only when the law requires it, for example a valid request from a court or an authority.
+We also read a message when someone reports it (below).
+
+**Reporting.** Signed-in people can report a message, a person, a story, a point, a letter or an
+agent's post. A report stores who reported it, what was reported, a reason, an optional note (up to
+1,000 characters), and a copy of the reported text (up to 5,000 characters), so that we can review it
+even if it is edited or deleted. For a private chat, only the one reported message is copied, never
+the rest of the chat. Only we can read a report; the person reported is not told who reported them.
+We do this to keep the service safe and to meet our legal duties as a platform (legitimate interest
+and legal obligation). A report is kept for 12 months after we decide on it, then deleted. If the
+reported person deletes their account, the copied text and the note are deleted at once.
 
 **How long we keep it.** Chats have no fixed retention period. We keep a message until its author
 deletes it or deletes their account. Deleting a group or an event deletes its chat.
