@@ -69,11 +69,17 @@ export async function startShare(s: Session, room: CallRoom, live: () => boolean
 
 /** Removes every screen-share publication left on this page, waiting for each, so the next start is a new track. */
 async function unpublishOldShares(room: CallRoom): Promise<void> {
+  const old: MediaStreamTrack[] = [];
   for (const pub of room.localParticipant.getTrackPublications()) {
-    if (pub.source !== Track.Source.ScreenShare || !pub.track) continue;
-    pub.track.mediaStreamTrack.stop();
-    await room.localParticipant.unpublishTrack(pub.track.mediaStreamTrack, false);
+    if (pub.source === Track.Source.ScreenShare && pub.track) old.push(pub.track.mediaStreamTrack);
   }
+  if (old.length === 0) return;
+  for (const t of old) t.stop();
+  // Bounded like stopShare (review round 4): a stalled connection must not keep the chooser from opening.
+  await Promise.race([
+    Promise.allSettled(old.map((t) => room.localParticipant.unpublishTrack(t, false))),
+    new Promise((resolve) => setTimeout(resolve, RELEASE_TIMEOUT_MS)),
+  ]);
 }
 
 /** Stops the capture first (the browser's sharing bar goes away at once), then unpublishes. Never throws. */
@@ -105,9 +111,11 @@ function shareCandidates(room: CallRoom, s: Session): { candidates: Candidate[];
     const pub = p.getTrackPublication(Track.Source.ScreenShare);
     if (!pub) continue;
     const isLocal = p === room.localParticipant;
-    // This page never mutes its own share; a muted one was ended by the server (a newer share, or too large).
-    if (pub.isMuted) { mutedLocal ||= isLocal; continue; }
     const key = pub.trackSid || `${p.identity}:local`;
+    // This page never mutes its own share; a muted one was ended by the server (a newer share, or too large). A share
+    // seen muted that comes back unmuted was unmuted by a modified page: never shown, never the newest (review r4).
+    if (pub.isMuted) { mutedLocal ||= isLocal; if (pub.trackSid) s.shareEnded.add(pub.trackSid); continue; }
+    if (s.shareEnded.has(key)) continue;
     live.add(key);
     if (!s.shareSeen.has(key)) s.shareSeen.set(key, isLocal && s.shareStartedAt ? s.shareStartedAt : now);
     const video = pub.track ? (pub.track as VideoTrack) : null;

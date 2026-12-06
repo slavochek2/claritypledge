@@ -25,7 +25,7 @@ export interface EngineParticipant {
   session: string | null;
   /** P1780: a published, unmuted screen share, with its size when the engine reports one, and how many unmuted screen
    *  shares this connection has (an honest page has one); null when none. */
-  screen: { track: string; width: number | null; height: number | null; count: number } | null;
+  screen: { track: string; width: number | null; height: number | null; count: number; tracks: string[] } | null;
 }
 
 export interface Engine {
@@ -86,7 +86,7 @@ export function parseParticipant(p: Json): EngineParticipant | null {
   const screens = tracks.filter((t) => SCREEN_SOURCE.has(t?.source) && t?.muted !== true && typeof t?.sid === 'string' && t.sid);
   const shared = screens[0];
   const size = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
-  const screen = shared ? { track: shared.sid as string, width: size(shared.width), height: size(shared.height), count: screens.length } : null;
+  const screen = shared ? { track: shared.sid as string, width: size(shared.width), height: size(shared.height), count: screens.length, tracks: screens.map((t) => t.sid as string) } : null;
   return { sid, identity, joinedAt: Number.isFinite(joined) && (joined as number) > 0 ? joined : null, camera, session, screen };
 }
 

@@ -27,7 +27,7 @@ export interface SweepCallResult {
   end: string | null;
   /** P1780: shares that must end (the picture too big, or a newer share); `revoke` also takes the right to share (the
    *  call has more people than the limit). */
-  unshare?: { identity: string; track: string; revoke: boolean }[];
+  unshare?: { identity: string; track: string; tracks?: string[]; revoke: boolean }[];
   /** P1780: the share step failed in the database (its own subtransaction); the call's own sweep still committed. */
   share_error?: string;
 }
@@ -64,7 +64,7 @@ export interface SweepParticipant {
   joined_at: number | null;
   camera: boolean;
   session: string | null;
-  screen: { track: string; width: number | null; height: number | null; count: number } | null;
+  screen: { track: string; width: number | null; height: number | null; count: number; tracks: string[] } | null;
 }
 
 export interface SweepResult {
@@ -269,6 +269,23 @@ async function listCalls(deps: SweepDeps, run: Run, calls: { id: string }[], sta
   return listed;
 }
 
+/** P1780: a share the database refused ends; its person stays. Every share track on the connection is muted. */
+async function endShares(deps: SweepDeps, run: Run, c: Listed, unshare: SweepCallResult['unshare'], removed: Set<string | undefined>): Promise<void> {
+  for (const u of Array.isArray(unshare) ? unshare : []) {
+    if (typeof u?.identity !== 'string' || typeof u?.track !== 'string' || !u.track || removed.has(u.identity)) continue;
+    if (!(c.people ?? []).some((p) => p.identity === u.identity)) continue;
+    try {
+      if (u.revoke === true) await deps.engine.stopShare(c.room, u.identity);
+      // Every share on the connection is muted, not only the first reported (Gemini r4).
+      const extra = Array.isArray(u.tracks) ? u.tracks.filter((t): t is string => typeof t === 'string' && !!t) : [];
+      for (const track of new Set([u.track, ...extra])) await deps.engine.endShare(c.room, u.identity, track);
+      run.unshared++;
+    } catch (e) {
+      fail(run, 'share end', e);
+    }
+  }
+}
+
 /**
  * 3. Acts on one call's answer: the rule's removals, then, for an ended call, everyone not yet removed and the room.
  * Review round 21 (Opus 1): only removals that worked are skipped at the end, so a failed one is tried once more.
@@ -290,19 +307,8 @@ async function actOn(deps: SweepDeps, run: Run, c: Listed, result: SweepCallResu
   }
   if (result.share_error) fail(run, 'share step', result.share_error);
   if (!result.end) {
-    // P1780: a share the database refused ends; its person stays. A person just removed has no share left to end.
-    const removed = new Set([...gone].map((sid) => bySid.get(sid)));
-    for (const u of Array.isArray(result.unshare) ? result.unshare : []) {
-      if (typeof u?.identity !== 'string' || typeof u?.track !== 'string' || !u.track || removed.has(u.identity)) continue;
-      if (!(c.people ?? []).some((p) => p.identity === u.identity)) continue;
-      try {
-        if (u.revoke === true) await deps.engine.stopShare(c.room, u.identity);
-        await deps.engine.endShare(c.room, u.identity, u.track);
-        run.unshared++;
-      } catch (e) {
-        fail(run, 'share end', e);
-      }
-    }
+    // P1780: a person just removed has no share left to end.
+    await endShares(deps, run, c, result.unshare, new Set([...gone].map((sid) => bySid.get(sid))));
     return;
   }
   if (c.people !== null) await emptyAndDelete(deps, run, c.room, c.people, gone);

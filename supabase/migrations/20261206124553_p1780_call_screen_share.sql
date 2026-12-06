@@ -24,7 +24,10 @@ ALTER TABLE public.chat_call_seen
   -- client unmuting its own track): the right to share is taken then (security review, round 1).
   ADD COLUMN IF NOT EXISTS share_ended_track text,
   -- Shares this connection had ended for size. An honest page sends the preset size, so a second is a modified page.
-  ADD COLUMN IF NOT EXISTS share_size_ends   integer NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS share_size_ends   integer NOT NULL DEFAULT 0,
+  -- How many times the sweep has ended share_ended_track. Still reported after two ends: revoked (a failed mute gets
+  -- one retry; a page that unmutes it again does not get a third) (security review r4, Opus r4).
+  ADD COLUMN IF NOT EXISTS share_track_ends  integer NOT NULL DEFAULT 0;
 
 -- D3: the most people a call may hold while someone shares.
 CREATE OR REPLACE FUNCTION public._chat_call_share_max()
@@ -86,6 +89,7 @@ DECLARE
   v_back    boolean;
   v_multi   boolean;
   v_size    boolean;
+  v_cnt     integer;
   v_add     integer;
   v_mb      numeric;
   v_mb_all  numeric := 0;
@@ -137,10 +141,12 @@ BEGIN
     -- the next runs).
     v_add := CASE WHEN r.share_credited_at IS NULL THEN 1
                   ELSE LEAST(5, floor(extract(epoch FROM now() - r.share_credited_at) / 60.0)::integer) END;
+    -- Every share on the connection is counted, not only the one reported first (Gemini r4).
+    v_cnt := GREATEST(1, COALESCE(CASE WHEN r.scr ->> 'count' ~ '^[0-9]+$' THEN (r.scr ->> 'count')::integer END, 1));
     IF v_add > 0 AND v_people > 1 THEN
-      v_mb := v_add * v_rate * (v_people - 1);
+      v_mb := v_add * v_rate * v_cnt * (v_people - 1);
       v_mb_all := v_mb_all + v_mb;
-      UPDATE public.chat_call_seen s SET mb_credited = s.mb_credited + v_add * v_rate
+      UPDATE public.chat_call_seen s SET mb_credited = s.mb_credited + v_add * v_rate * v_cnt
        WHERE s.call_id = p_call AND s.gone_at IS NULL AND s.sid <> r.sid;
     END IF;
     IF v_add > 0 THEN
@@ -152,22 +158,27 @@ BEGIN
     -- A size that is not a number counts as none (a size the engine does not report is not checked: spec, ACCEPT).
     v_w := CASE WHEN r.scr ->> 'width' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'width')::numeric END;
     v_h := CASE WHEN r.scr ->> 'height' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'height')::numeric END;
-    -- Came back: the ended track went away (muted, so not reported) and is reported again this run. A mute that failed
-    -- leaves the track reported throughout, so it is ended again without a revoke (Gemini r3).
-    v_back := r.share_since = now() AND r.share_track IS NOT DISTINCT FROM r.share_ended_track;
+    -- An ended track reported unmuted on any later run is always ended again: its mute failed, or its page unmuted it
+    -- (an honest page never does: it unpublishes and starts a new track). Whether it went away in between is not asked,
+    -- so a quick unmute does not escape (security review r4, Opus r4).
+    v_back := r.share_track IS NOT DISTINCT FROM r.share_ended_track;
     -- More than one share on one connection: never an honest page (Gemini r3, Opus r3).
-    v_multi := COALESCE(CASE WHEN r.scr ->> 'count' ~ '^[0-9]+$' THEN (r.scr ->> 'count')::integer END, 1) > 1;
+    v_multi := v_cnt > 1;
     -- The size limit in either orientation: a portrait window of 720x1280 is the same size as 1280x720 (Gemini r2).
     v_size := GREATEST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 1280 OR LEAST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 720;
     v_bad := v_over OR v_back OR v_multi OR v_size OR (v_newest IS NOT NULL AND r.sid <> v_newest);
     IF v_bad THEN
       v_unshare := v_unshare || jsonb_build_array(jsonb_build_object(
                      'identity', r.user_id::text, 'track', r.share_track,
-                     -- A second size end on one connection is a page republishing past the limit (Opus r3).
-                     'revoke', v_over OR v_back OR v_multi OR (v_size AND r.share_size_ends >= 1)));
+                     'tracks', CASE WHEN jsonb_typeof(r.scr -> 'tracks') = 'array' THEN r.scr -> 'tracks' ELSE '[]'::jsonb END,
+                     -- The same track still there after two ends; a second size end on a NEW track (a page republishing
+                     -- past the limit; a failed mute of one oversize track is not counted twice: Gemini r4).
+                     'revoke', v_over OR v_multi OR (v_back AND r.share_track_ends >= 2)
+                               OR (v_size AND NOT v_back AND r.share_size_ends >= 1)));
       UPDATE public.chat_call_seen s
          SET share_ended_track = r.share_track,
-             share_size_ends = s.share_size_ends + CASE WHEN v_size THEN 1 ELSE 0 END
+             share_track_ends = CASE WHEN v_back THEN s.share_track_ends + 1 ELSE 1 END,
+             share_size_ends = s.share_size_ends + CASE WHEN v_size AND NOT v_back THEN 1 ELSE 0 END
        WHERE s.call_id = p_call AND s.sid = r.sid;
     END IF;
   END LOOP;

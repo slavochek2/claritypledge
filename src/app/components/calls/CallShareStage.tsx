@@ -69,20 +69,26 @@ export function ShareLine({ share, onOpen }: { share: CallShare; onOpen: () => v
 
 /** The share full screen, fitted to the width; pinch to zoom; Back returns. */
 export function ShareFullscreen({ share, onBack }: { share: CallShare; onBack: () => void }) {
-  // Focus moves to Back on open and returns to what opened it on close (review round 3).
+  // Focus: Back on open, kept there (it is the only control), and returned to the opener on close. The opener is read
+  // during the first render, before anything in the dialog takes focus (review round 4).
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    back.current?.focus();
     return () => { if (opener?.isConnected) opener.focus(); };
-  }, []);
+  }, [opener]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onBack(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack();
+      else if (e.key === 'Tab') { e.preventDefault(); back.current?.focus(); }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack]);
   return (
     <div data-testid="call-share-fullscreen" role="dialog" aria-modal="true" aria-label={ROOM_CALL_COPY.isSharing(share.name)} className="fixed inset-0 z-50 flex flex-col bg-black">
       <div className="flex shrink-0 items-center gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Button type="button" variant="outline" data-testid="call-share-back" autoFocus className="min-h-10 border-blue-400 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={onBack}>
+        <Button type="button" variant="outline" data-testid="call-share-back" ref={back} className="min-h-10" onClick={onBack}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {ROOM_CALL_COPY.backToCall}
         </Button>
@@ -125,11 +131,11 @@ function PeopleStrip({ tiles, phone, listening, userId, authorNames, extras }: {
   };
   const pager = totalPages > 1 && (
     <div className="flex shrink-0 items-center justify-center gap-1" data-testid="call-share-strip-pager">
-      <Button type="button" variant="outline" size="icon" aria-label="Previous people" className="h-10 w-10 border-blue-400 bg-transparent text-white hover:bg-white/10 hover:text-white" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+      <Button type="button" variant="outline" size="icon" aria-label="Previous people" className="h-10 w-10" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </Button>
       <span className="text-xs tabular-nums text-white/80">{safePage + 1}/{totalPages}</span>
-      <Button type="button" variant="outline" size="icon" aria-label="Next people" className="h-10 w-10 border-blue-400 bg-transparent text-white hover:bg-white/10 hover:text-white" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
+      <Button type="button" variant="outline" size="icon" aria-label="Next people" className="h-10 w-10" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </Button>
     </div>
@@ -198,7 +204,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
     <div className="relative min-h-0 min-w-0 flex-1">
       <SharePicture share={share} className="rounded-lg" />
       {phone && (
-        <Button type="button" size="icon" variant="outline" aria-label={ROOM_CALL_COPY.openShare} data-testid="call-share-open" className="absolute right-2 top-2 h-10 w-10 border-blue-400 bg-neutral-900/80 text-white hover:bg-neutral-800 hover:text-white" onClick={() => setFull(true)}>
+        <Button type="button" size="icon" variant="outline" aria-label={ROOM_CALL_COPY.openShare} data-testid="call-share-open" className="absolute right-2 top-2 h-10 w-10" onClick={() => setFull(true)}>
           <Maximize2 className="h-4 w-4" aria-hidden="true" />
         </Button>
       )}

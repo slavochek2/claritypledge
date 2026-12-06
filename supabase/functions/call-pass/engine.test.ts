@@ -241,8 +241,8 @@ Deno.test('P1780 endShare: MutePublishedTrack on that track only', async () => {
 
 Deno.test('P1780 parseParticipant: screen share read by name or number, muted and missing sid ignored, size kept', () => {
   const t = (track: Record<string, unknown>) => parseParticipant({ sid: 's', identity: 'i', tracks: [track] })?.screen;
-  assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE', width: 1280, height: 720 }), { track: 'TR_1', width: 1280, height: 720, count: 1 });
-  assertEquals(t({ sid: 'TR_1', source: 3 }), { track: 'TR_1', width: null, height: null, count: 1 });
+  assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE', width: 1280, height: 720 }), { track: 'TR_1', width: 1280, height: 720, count: 1, tracks: ['TR_1'] });
+  assertEquals(t({ sid: 'TR_1', source: 3 }), { track: 'TR_1', width: null, height: null, count: 1, tracks: ['TR_1'] });
   assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE', muted: true }), null);
   assertEquals(t({ source: 'SCREEN_SHARE' }), null);
   assertEquals(t({ sid: 'TR_1', source: 'CAMERA' }), null);
@@ -251,5 +251,5 @@ Deno.test('P1780 parseParticipant: screen share read by name or number, muted an
   const two = parseParticipant({ sid: 's', identity: 'i', tracks: [
     { sid: 'TR_1', source: 'SCREEN_SHARE' }, { sid: 'TR_2', source: 3 }, { sid: 'TR_3', source: 3, muted: true },
   ] })?.screen;
-  assertEquals(two, { track: 'TR_1', width: null, height: null, count: 2 });
+  assertEquals(two, { track: 'TR_1', width: null, height: null, count: 2, tracks: ['TR_1', 'TR_2'] });
 });

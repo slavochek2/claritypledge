@@ -132,6 +132,22 @@ describe('P1780 shareOf (D2: the newer share replaces the older)', () => {
     expect(shareOf(r, s)).toMatchObject({ sharing: true, stopLocal: true, share: { identity: 'u2' } });
   });
 
+  it('a share the server ended that comes back unmuted is never shown and never the newest (review r4)', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000);
+    const s = emptySession();
+    const mine = pub(Track.Source.ScreenShare, 'TR_me');
+    const me = person('me', 'Me', [mine]);
+    s.shareStartedAt = 1_000;
+    const cheat = { ...pub(Track.Source.ScreenShare, 'TR_old'), isMuted: true };
+    const other = person('u2', 'Ana', [cheat]);
+    const r = room(me, [other]);
+    expect(shareOf(r, s)).toMatchObject({ sharing: true, stopLocal: false, share: { isLocal: true } });
+    vi.setSystemTime(9_000);
+    cheat.isMuted = false; // the other page unmutes the ended track
+    expect(shareOf(r, s)).toMatchObject({ sharing: true, stopLocal: false, share: { isLocal: true } });
+  });
+
   it('an older share already running when this page starts its own is not newer: this page keeps sharing', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);

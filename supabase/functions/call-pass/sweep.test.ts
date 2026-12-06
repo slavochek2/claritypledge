@@ -799,6 +799,18 @@ Deno.test('P1780: a failed share end makes the run not ok; an ended call ends no
   assertEquals(ended.log.filter((l) => l.startsWith('unshare')), []);
 });
 
+Deno.test('P1780: every share on a connection is muted, the reported one once', async () => {
+  const room = `${PREFIX}${A}`;
+  const w = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1')] },
+    result: { [A]: { remove: [], end: null, unshare: [{ identity: 'u1', track: 'TR_a', tracks: ['TR_a', 'TR_b', 7] as unknown as string[], revoke: true }] } },
+  });
+  await runSweep(w.deps);
+  assertEquals(w.log.filter((l) => l.startsWith('unshare') || l.startsWith('revoke')),
+    [`revoke ${room} u1`, `unshare ${room} u1 TR_a`, `unshare ${room} u1 TR_b`]);
+});
+
 Deno.test('P1780: a share step the database could not run makes the run not ok', async () => {
   const room = `${PREFIX}${A}`;
   const w = world({
@@ -814,9 +826,9 @@ Deno.test('P1780: the share is sent to the database with each person', async () 
   const room = `${PREFIX}${A}`;
   const w = world({
     begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
-    people: { [room]: [ep('PA_1', 'u1', { screen: { track: 'TR_s', width: 1280, height: 720, count: 1 } })] },
+    people: { [room]: [ep('PA_1', 'u1', { screen: { track: 'TR_s', width: 1280, height: 720, count: 1, tracks: ['TR_s'] } })] },
     result: { [A]: { remove: [], end: null } },
   });
   await runSweep(w.deps);
-  assertEquals(w.sweepCalls[0].people[0].screen, { track: 'TR_s', width: 1280, height: 720, count: 1 }); // count: two shares on one connection end (r3)
+  assertEquals(w.sweepCalls[0].people[0].screen, { track: 'TR_s', width: 1280, height: 720, count: 1, tracks: ['TR_s'] }); // count: two shares on one connection end (r3)
 });

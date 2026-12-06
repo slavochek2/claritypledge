@@ -252,6 +252,8 @@ export interface Session {
   shareStartedAt: number | null;
   /** P1780: when this page first saw each share (track id), for D2's newest. */
   shareSeen: Map<string, number>;
+  /** P1780: share tracks this page has seen muted (ended by the server); never shown again if they come back. */
+  shareEnded: Set<string>;
   shareBusy: boolean;
   /** P1780: the pass allowed sharing. */
   shareAllowed: boolean;
@@ -261,6 +263,6 @@ export function emptySession(): Session {
   return {
     room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
-    shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
+    shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareEnded: new Set(), shareBusy: false, shareAllowed: false,
   };
 }

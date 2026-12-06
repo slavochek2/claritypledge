@@ -60,10 +60,17 @@ describe('P1780 call stage with a share', () => {
     expect(stage.className).toContain('flex-col');
     expect(stage.firstElementChild?.getAttribute('data-testid')).toBe('call-share-strip');
     expect(within(screen.getByTestId('call-share-strip')).getByText('1/2')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('call-share-open'));
+    const open = screen.getByTestId('call-share-open');
+    open.focus();
+    fireEvent.click(open);
     expect(screen.getByTestId('call-share-fullscreen')).toBeTruthy();
+    // Focus: on Back, kept there on Tab, returned to Open on close (review r4).
+    expect(document.activeElement).toBe(screen.getByTestId('call-share-back'));
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByTestId('call-share-back'));
     fireEvent.click(screen.getByTestId('call-share-back'));
     expect(screen.queryByTestId('call-share-fullscreen')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('call-share-open'));
   });
 
   it('a phone viewer during a round keeps the round stage and gets one line that opens the share', () => {
