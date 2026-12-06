@@ -30,7 +30,8 @@ function valueImports(src: string): string[] {
 }
 
 /** The engine module a specifier names, by its last path segment, whatever the prefix ('./', '@/lib/calls/', '../'). */
-const ENGINE_MODULES = ['call-engine', 'call-join', 'call-mic', 'call-session', 'call-runtime'];
+// P1780: call-share.ts value-imports the engine and is reached only through call-runtime, call-session and call-join.
+const ENGINE_MODULES = ['call-engine', 'call-join', 'call-mic', 'call-session', 'call-runtime', 'call-share'];
 function engineBound(spec: string): boolean {
   if (spec === 'livekit-client' || spec.startsWith('livekit-client/')) return true;
   const last = spec.split('/').pop() ?? '';

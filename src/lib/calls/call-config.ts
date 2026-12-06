@@ -123,6 +123,27 @@ export interface CallTile {
   video: VideoTrack | null;
 }
 
+/** P1780: the screen share on show: the newest one in the call (D2). */
+export interface CallShare {
+  identity: string;
+  name: string;
+  isLocal: boolean;
+  /** null while this page does not receive it (hidden tab, off screen: the engine's adaptive stream). */
+  video: VideoTrack | null;
+}
+
+/**
+ * P1780: this browser can share a screen: it has the browser's chooser and is not a touch-only device (phones and tablets
+ * watch only). A wide phone held sideways is still touch-only.
+ */
+export function canShareScreen(): boolean {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
+  if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') return false;
+  const touchOnly = typeof window.matchMedia === 'function'
+    && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
+  return !touchOnly;
+}
+
 /** The slice of the engine's Room this hook uses; a test stands in for it. */
 export type CallRoom = Pick<Room, 'connect' | 'disconnect' | 'on' | 'off' | 'localParticipant' | 'remoteParticipants' | 'startAudio' | 'canPlaybackAudio'>;
 
@@ -167,6 +188,18 @@ export interface UseCall {
   /** P1777: the last device chosen by hand could not be used; the old one stayed. Cleared by the next switch. */
   deviceError: 'mic' | 'cam' | 'speaker' | null;
   tiles: CallTile[];
+  /** P1780: the share on show (newest), or null. */
+  share: CallShare | null;
+  /** P1780: this page is sharing its screen. */
+  sharing: boolean;
+  /** P1780: a start or stop is in progress; further presses are ignored. */
+  sharePending: boolean;
+  /** P1780: the last start was refused (the call is too large to share, or the browser refused the capture). */
+  shareRefused: boolean;
+  /** P1780: this browser can share, and the call's pass allows it. */
+  canShare: boolean;
+  /** P1780: starts (browser chooser) or stops this page's share. */
+  toggleShare: () => Promise<void>;
   /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
   leave: () => Promise<void>;
@@ -214,11 +247,20 @@ export interface Session {
    * publish is pending reaches the track the engine holds.
    */
   spare: { stream: MediaStream; clone: MediaStreamTrack; engineTrack?: LocalAudioTrack } | null;
+  /** P1780: this page's published screen-share capture, stopped by the teardown (leaving never leaves it running). */
+  shareTracks: MediaStreamTrack[];
+  shareStartedAt: number | null;
+  /** P1780: when this page first saw each share (track id), for D2's newest. */
+  shareSeen: Map<string, number>;
+  shareBusy: boolean;
+  /** P1780: the pass allowed sharing. */
+  shareAllowed: boolean;
 }
 
 export function emptySession(): Session {
   return {
     room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
+    shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
   };
 }

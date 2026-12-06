@@ -8,7 +8,7 @@
  * - outcomes: Call again and Close; refusal: Close.
  */
 import type { ReactNode } from 'react';
-import { Captions, MessageSquare, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { Captions, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { TRANSCRIBE_MENU_LABEL, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
 import { Button } from '@/components/ui/button';
 import { switchMic } from '@/lib/audio/mic-owner';
@@ -176,6 +176,24 @@ function ChatControl({ model, chatOpen, chatDot, onChat }: Pick<Props, 'model' |
   );
 }
 
+/** P1780: only on a browser that can share, in a call the pass lets share. While sharing it is Stop. */
+function ShareControl({ call }: { call: CallContextValue['call'] }) {
+  if (!call.canShare && !call.sharing) return null;
+  const label = call.sharing ? ROOM_CALL_COPY.stopSharing : call.sharePending ? ROOM_CALL_COPY.shareStarting : ROOM_CALL_COPY.shareScreen;
+  return (
+    <RoundButton
+      testId="chat-call-share"
+      narrow
+      showLabel="sm"
+      label={label}
+      tone={call.sharing ? 'on' : 'neutral'}
+      busy={call.sharePending}
+      icon={call.sharing ? <MonitorX className={ICON} /> : <MonitorUp className={ICON} />}
+      onClick={() => void call.toggleShare()}
+    />
+  );
+}
+
 /** P1777 D1: offered once the call is up (connecting, the join opens the remembered devices itself). */
 function callActions(call: CallContextValue['call']): DeviceActions | null {
   if (call.status !== 'in-call' && call.status !== 'reconnecting') return null;
@@ -211,6 +229,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
       />
       </WithArrow>
       <PhoneDevices actions={actions} />
+      <ShareControl call={call} />
       {!(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />}
       <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
       <Gap />

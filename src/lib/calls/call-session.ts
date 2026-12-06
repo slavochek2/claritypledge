@@ -6,6 +6,7 @@
 import { Track } from 'livekit-client';
 import { CAMERA_PUBLISH_ATTEMPTS, RELEASE_TIMEOUT_MS, isPublishTimeout, type CallRoom } from './call-engine';
 import type { Session } from './call-config';
+import { stopShare } from './call-share';
 
 // P1749: the session's shape and its empty value live in call-config.ts, which the app shell can load without the engine.
 export { emptySession, type Session } from './call-config';
@@ -69,7 +70,8 @@ export async function releaseCamera(s: Session, room: CallRoom | null = s.room):
   const all = new Set<MediaStreamTrack>(s.videoTracks.splice(0));
   if (room) {
     for (const pub of room.localParticipant.getTrackPublications()) {
-      if (pub.kind === Track.Kind.Video && pub.track) all.add(pub.track.mediaStreamTrack);
+      // P1780: the camera only; a screen share is its own (call-share.ts).
+      if (pub.source === Track.Source.Camera && pub.track) all.add(pub.track.mediaStreamTrack);
     }
   }
   for (const t of all) t.stop(); // hardware first: the camera light goes off before anything can stall
@@ -97,6 +99,8 @@ function stopLocal(s: Session): void {
   s.spare?.clone.stop();
   s.spare?.stream.getTracks().forEach((t) => t.stop());
   s.videoTracks.forEach((t) => t.stop());
+  // P1780: leaving ends the share; the engine's disconnect leaves local tracks running.
+  s.shareTracks.forEach((t) => t.stop());
 }
 
 /**
@@ -110,7 +114,7 @@ export function releaseSession(s: Session): Promise<void> {
     const room = s.room;
     if (!room) return;
     const clone = s.clone;
-    const steps: Promise<unknown>[] = [releaseCamera(s, room)];
+    const steps: Promise<unknown>[] = [releaseCamera(s, room), stopShare(s, room)];
     if (clone) steps.push(attempt(() => room.localParticipant.unpublishTrack(clone, false)));
     steps.push(attempt(() => room.disconnect(false)));
     await boundedBy(Promise.allSettled(steps), RELEASE_TIMEOUT_MS);

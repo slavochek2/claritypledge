@@ -28,6 +28,8 @@ export interface CallPass {
   /** P1711: the call this pass joins, and when it ends (unix seconds). Absent from a step-one pass. */
   callId?: string;
   endsAt?: number;
+  /** P1780: the pass may publish a screen share (the call is small enough). */
+  share?: boolean;
 }
 
 /**

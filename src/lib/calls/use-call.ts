@@ -20,6 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { acquireMic } from '@/lib/audio/mic-owner';
 import { openWithWish } from './call-devices';
 import { useCallDevices } from './use-call-devices';
+import { useCallShare } from './use-call-share';
 import { requestCallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
@@ -85,6 +86,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
   const [tiles, setTiles] = useState<CallTile[]>([]);
+
   const gen = useRef(0);
   /** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
    *  the commit that unmounts, before a pending join can resume, and under StrictMode it is true again before any child's
@@ -98,6 +100,9 @@ export function useCall(options: UseCallOptions): UseCall {
   }, []);
   const session = useRef<Session>(emptySession());
   const statusRef = useRef<CallStatus>('idle');
+  // P1780: the screen share's state and its start/stop (use-call-share.ts).
+  const shareState = useCallShare(session, gen, statusRef);
+  const { setShare, resetShare, onJoined } = shareState;
   const micLostRef = useRef(false);
   const limits = useRef({ maxCallMs, hiddenMaxMs, forceRelay });
   limits.current = { maxCallMs, hiddenMaxMs, forceRelay };
@@ -114,6 +119,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
   const resetFlags = useCallback(() => {
     setTiles([]);
+    resetShare();
     setMuted(false);
     setCameraOn(false);
     setCameraPending(false);
@@ -122,7 +128,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setAudioBlocked(false);
     setDeviceError(null);
     setLost(false);
-  }, [setLost]);
+  }, [resetShare, setLost]);
 
   /** Marks the microphone lost when this clone's source ends (unplugged). Never reopens it. */
   const watchMic = useCallback((s: Session, clone: MediaStreamTrack) => {
@@ -222,7 +228,8 @@ export function useCall(options: UseCallOptions): UseCall {
       if (document.visibilityState === 'hidden') return await end('unavailable');
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
-      const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked });
+      mine.shareAllowed = result.pass.share === true;
+      const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare });
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
       if (stale()) return await rt.releaseLate(mine);
@@ -233,6 +240,7 @@ export function useCall(options: UseCallOptions): UseCall {
       rt.startCallLimits(mine, endMine, limits);
 
       setTiles(rt.tilesOf(room, mine.muted));
+      onJoined(room, mine);
       onPlayback();
       move('in-call');
     } catch {
@@ -241,7 +249,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, resetFlags, watchMic]);
+  }, [end, move, onJoined, resetFlags, setShare, watchMic]);
 
   const leave = useCallback(async () => {
     const s = session.current;
@@ -384,6 +392,7 @@ export function useCall(options: UseCallOptions): UseCall {
 
   return {
     status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles,
+    ...shareState.view,
     join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
   };
 }

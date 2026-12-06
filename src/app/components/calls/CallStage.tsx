@@ -17,6 +17,7 @@ import type { ScreenModel } from './call-screen-model';
 import { sliceMeetingRows } from './call-grid-layout';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
 import { buildTileListeningProps, computeGroupStageLayout, type StageListeningExtras } from './call-stage-listening';
+import { SharedStage } from './CallShareStage';
 
 function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
   const other = model.chat?.kind === 'dm' ? model.chat.other : null;
@@ -297,6 +298,15 @@ function GroupStage({
   );
 }
 
+/** P1780: the watcher's own bell during a round, for the share stage; null when it has none or is a player. */
+function shareRing(props: Parameters<typeof CallStage>[0]): ReactNode {
+  const { call, listening, userId, authorNames = {}, pinnedParticipantIds, listeningExtras } = props;
+  const self = call.tiles.find((t) => t.identity === userId);
+  if (!self || (pinnedParticipantIds ?? []).includes(self.identity)) return null;
+  const ring = compactRingOf([self], listening, userId, authorNames, { ...listeningExtras, participantIds: call.tiles.map((t) => t.identity) });
+  return ring ? <CompactRingButton ring={ring} beside={false} /> : null;
+}
+
 export function CallStage(props: {
   model: ScreenModel;
   call: UseCall;
@@ -314,8 +324,14 @@ export function CallStage(props: {
 }) {
   const { model, call, preview, onOk } = props;
   // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
-  if (model.mode === 'direct' && !props.listening?.enabled) return <DirectStage model={model} call={call} />;
-  if (model.mode === 'direct' || model.mode === 'group') return <GroupStage {...props} />;
+  if (model.mode === 'direct' && !props.listening?.enabled) {
+    const base = <DirectStage model={model} call={call} />;
+    return call.share ? <SharedStage {...props} base={base} ring={shareRing(props)} /> : base;
+  }
+  if (model.mode === 'direct' || model.mode === 'group') {
+    const base = <GroupStage {...props} />;
+    return call.share ? <SharedStage {...props} base={base} ring={shareRing(props)} /> : base;
+  }
   return (
     <div className="relative flex h-full w-full items-center justify-center">
       {preview && model.mode === 'ringing' && (

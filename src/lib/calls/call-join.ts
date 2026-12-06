@@ -13,7 +13,9 @@ import {
   type CallStatus,
   type CallTile,
   type RemoteAudio,
+  type CallShare,
 } from './call-engine';
+import { shareOf, stopShare } from './call-share';
 import type { Session } from './call-session';
 import { applySpeaker } from './call-devices';
 
@@ -28,6 +30,8 @@ export interface JoinHooks {
   endMine: (to: 'idle' | CallFailure) => void;
   setTiles: (tiles: CallTile[]) => void;
   setAudioBlocked: (blocked: boolean) => void;
+  /** P1780: the share on show, and whether this page is sharing. */
+  setShare: (share: CallShare | null, sharing: boolean) => void;
 }
 
 /** The limits the hook last rendered with. Read at the moment each is needed, never captured earlier. */
@@ -54,12 +58,26 @@ export function endFromDisconnect(reason: DisconnectReason | undefined): CallFai
  * returns the playback-status reader, which the caller also runs once when the call is up.
  */
 export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
-  const { mine, stale, move, endMine, setTiles, setAudioBlocked } = h;
+  const { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare } = h;
   // Read after the engine finishes handling the event: it can drop a publication just after emitting
   // (a remote camera that was turned off was still drawn when the tiles were read inside the event).
   const refresh = () => {
     queueMicrotask(() => {
-      if (!stale()) setTiles(tilesOf(room, mine.muted));
+      if (stale()) return;
+      setTiles(tilesOf(room, mine.muted));
+      // P1780 D2: a newer share from someone else stops this page's own.
+      const seen = shareOf(room, mine);
+      if (seen.stopLocal && !mine.shareBusy) {
+        mine.shareBusy = true;
+        void stopShare(mine, room).finally(() => {
+          mine.shareBusy = false;
+          if (!stale()) {
+            const after = shareOf(room, mine);
+            setShare(after.share, after.sharing);
+          }
+        });
+      }
+      setShare(seen.share, seen.sharing && !seen.stopLocal);
     });
   };
   const onPlayback = () => {
