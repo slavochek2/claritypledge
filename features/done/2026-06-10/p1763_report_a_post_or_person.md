@@ -1,18 +1,18 @@
 ---
-status: week
+status: all-done
 type: story
 rank: 371
 workstream: product
 created_date: '2026-12-03'
 tags: [safety, android, chat, stories]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, inline, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
 related: [p1738]
+completed_at: 2026-12-06
 ---
 
 # P1763: A Report button for posts and people
