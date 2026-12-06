@@ -22,7 +22,9 @@ ALTER TABLE public.chat_call_seen
   ADD COLUMN IF NOT EXISTS share_credited_at timestamptz,
   -- The last share track the sweep ended on this connection. Seen again unmuted, the page did not stop it (a modified
   -- client unmuting its own track): the right to share is taken then (security review, round 1).
-  ADD COLUMN IF NOT EXISTS share_ended_track text;
+  ADD COLUMN IF NOT EXISTS share_ended_track text,
+  -- Shares this connection had ended for size. An honest page sends the preset size, so a second is a modified page.
+  ADD COLUMN IF NOT EXISTS share_size_ends   integer NOT NULL DEFAULT 0;
 
 -- D3: the most people a call may hold while someone shares.
 CREATE OR REPLACE FUNCTION public._chat_call_share_max()
@@ -82,6 +84,8 @@ DECLARE
   v_newest  text;
   v_over    boolean;
   v_back    boolean;
+  v_multi   boolean;
+  v_size    boolean;
   v_add     integer;
   v_mb      numeric;
   v_mb_all  numeric := 0;
@@ -148,16 +152,23 @@ BEGIN
     -- A size that is not a number counts as none (a size the engine does not report is not checked: spec, ACCEPT).
     v_w := CASE WHEN r.scr ->> 'width' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'width')::numeric END;
     v_h := CASE WHEN r.scr ->> 'height' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'height')::numeric END;
-    v_back := r.share_track IS NOT DISTINCT FROM r.share_ended_track;
+    -- Came back: the ended track went away (muted, so not reported) and is reported again this run. A mute that failed
+    -- leaves the track reported throughout, so it is ended again without a revoke (Gemini r3).
+    v_back := r.share_since = now() AND r.share_track IS NOT DISTINCT FROM r.share_ended_track;
+    -- More than one share on one connection: never an honest page (Gemini r3, Opus r3).
+    v_multi := COALESCE(CASE WHEN r.scr ->> 'count' ~ '^[0-9]+$' THEN (r.scr ->> 'count')::integer END, 1) > 1;
     -- The size limit in either orientation: a portrait window of 720x1280 is the same size as 1280x720 (Gemini r2).
-    v_bad := v_over OR v_back
-             OR (v_newest IS NOT NULL AND r.sid <> v_newest)
-             OR GREATEST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 1280
-             OR LEAST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 720;
+    v_size := GREATEST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 1280 OR LEAST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 720;
+    v_bad := v_over OR v_back OR v_multi OR v_size OR (v_newest IS NOT NULL AND r.sid <> v_newest);
     IF v_bad THEN
       v_unshare := v_unshare || jsonb_build_array(jsonb_build_object(
-                     'identity', r.user_id::text, 'track', r.share_track, 'revoke', v_over OR v_back));
-      UPDATE public.chat_call_seen s SET share_ended_track = r.share_track WHERE s.call_id = p_call AND s.sid = r.sid;
+                     'identity', r.user_id::text, 'track', r.share_track,
+                     -- A second size end on one connection is a page republishing past the limit (Opus r3).
+                     'revoke', v_over OR v_back OR v_multi OR (v_size AND r.share_size_ends >= 1)));
+      UPDATE public.chat_call_seen s
+         SET share_ended_track = r.share_track,
+             share_size_ends = s.share_size_ends + CASE WHEN v_size THEN 1 ELSE 0 END
+       WHERE s.call_id = p_call AND s.sid = r.sid;
     END IF;
   END LOOP;
 

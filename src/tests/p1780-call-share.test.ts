@@ -67,6 +67,26 @@ describe('P1780 startShare', () => {
     }
   });
 
+  it('a share the server ended and left published is removed first, so the new start is a new track (review r3)', async () => {
+    const s = emptySession();
+    const old = rawTrack();
+    const me = person('me', 'Me', [{ ...pub(Track.Source.ScreenShare, 'TR_old', old), isMuted: true }]);
+    const r = room(me);
+    const order: string[] = [];
+    r.localParticipant.unpublishTrack.mockImplementation(async (t: MediaStreamTrack) => {
+      order.push('unpublish');
+      const i = me.pubs.findIndex((p) => p.track?.mediaStreamTrack === t);
+      if (i >= 0) me.pubs.splice(i, 1);
+    });
+    r.localParticipant.setScreenShareEnabled.mockImplementation(async () => {
+      order.push(`start with ${me.pubs.length} old`);
+      return { track: { mediaStreamTrack: rawTrack() } };
+    });
+    expect(await startShare(s, r, () => true)).toBe('started');
+    expect(order).toEqual(['unpublish', 'start with 0 old']);
+    expect(old.stop).toHaveBeenCalled();
+  });
+
   it('a call that moved on while the chooser was open stops the share it got', async () => {
     const s = emptySession();
     const t = rawTrack();

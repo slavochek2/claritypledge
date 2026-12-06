@@ -23,8 +23,9 @@ export interface EngineParticipant {
   camera: boolean;
   /** The login session attribute from the pass, or null. */
   session: string | null;
-  /** P1780: a published, unmuted screen share, with its size when the engine reports one; null when none. */
-  screen: { track: string; width: number | null; height: number | null } | null;
+  /** P1780: a published, unmuted screen share, with its size when the engine reports one, and how many unmuted screen
+   *  shares this connection has (an honest page has one); null when none. */
+  screen: { track: string; width: number | null; height: number | null; count: number } | null;
 }
 
 export interface Engine {
@@ -82,9 +83,10 @@ export function parseParticipant(p: Json): EngineParticipant | null {
   const tracks: Json[] = Array.isArray(p?.tracks) ? p.tracks : [];
   const camera = tracks.some((t) => CAMERA_SOURCE.has(t?.source) && t?.muted !== true);
   const session = p?.attributes && typeof p.attributes.session === 'string' && p.attributes.session ? p.attributes.session : null;
-  const shared = tracks.find((t) => SCREEN_SOURCE.has(t?.source) && t?.muted !== true && typeof t?.sid === 'string' && t.sid);
+  const screens = tracks.filter((t) => SCREEN_SOURCE.has(t?.source) && t?.muted !== true && typeof t?.sid === 'string' && t.sid);
+  const shared = screens[0];
   const size = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
-  const screen = shared ? { track: shared.sid as string, width: size(shared.width), height: size(shared.height) } : null;
+  const screen = shared ? { track: shared.sid as string, width: size(shared.width), height: size(shared.height), count: screens.length } : null;
   return { sid, identity, joinedAt: Number.isFinite(joined) && (joined as number) > 0 ? joined : null, camera, session, screen };
 }
 

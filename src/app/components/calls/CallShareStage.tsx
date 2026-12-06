@@ -69,6 +69,11 @@ export function ShareLine({ share, onOpen }: { share: CallShare; onOpen: () => v
 
 /** The share full screen, fitted to the width; pinch to zoom; Back returns. */
 export function ShareFullscreen({ share, onBack }: { share: CallShare; onBack: () => void }) {
+  // Focus moves to Back on open and returns to what opened it on close (review round 3).
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => { if (opener?.isConnected) opener.focus(); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onBack(); };
     window.addEventListener('keydown', onKey);
@@ -77,7 +82,7 @@ export function ShareFullscreen({ share, onBack }: { share: CallShare; onBack: (
   return (
     <div data-testid="call-share-fullscreen" role="dialog" aria-modal="true" aria-label={ROOM_CALL_COPY.isSharing(share.name)} className="fixed inset-0 z-50 flex flex-col bg-black">
       <div className="flex shrink-0 items-center gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Button type="button" variant="outline" data-testid="call-share-back" className="min-h-10 border-blue-400 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={onBack}>
+        <Button type="button" variant="outline" data-testid="call-share-back" autoFocus className="min-h-10 border-blue-400 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={onBack}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {ROOM_CALL_COPY.backToCall}
         </Button>

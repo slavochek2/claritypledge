@@ -37,6 +37,9 @@ function localShareTracks(room: CallRoom): MediaStreamTrack[] {
 
 export async function startShare(s: Session, room: CallRoom, live: () => boolean): Promise<ShareStart> {
   try {
+    // A share the server ended can still be published (muted). The engine would unmute that same track instead of
+    // publishing a new one, and the sweep takes a returning ended track for a modified page (review round 3).
+    await unpublishOldShares(room);
     const pub = await room.localParticipant.setScreenShareEnabled(
       true,
       {
@@ -61,6 +64,15 @@ export async function startShare(s: Session, room: CallRoom, live: () => boolean
     for (const t of localShareTracks(room)) t.stop();
     if (isCancel(e)) return 'cancelled';
     return 'refused';
+  }
+}
+
+/** Removes every screen-share publication left on this page, waiting for each, so the next start is a new track. */
+async function unpublishOldShares(room: CallRoom): Promise<void> {
+  for (const pub of room.localParticipant.getTrackPublications()) {
+    if (pub.source !== Track.Source.ScreenShare || !pub.track) continue;
+    pub.track.mediaStreamTrack.stop();
+    await room.localParticipant.unpublishTrack(pub.track.mediaStreamTrack, false);
   }
 }
 

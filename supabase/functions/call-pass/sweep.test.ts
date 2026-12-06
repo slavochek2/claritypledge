@@ -814,9 +814,9 @@ Deno.test('P1780: the share is sent to the database with each person', async () 
   const room = `${PREFIX}${A}`;
   const w = world({
     begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
-    people: { [room]: [ep('PA_1', 'u1', { screen: { track: 'TR_s', width: 1280, height: 720 } })] },
+    people: { [room]: [ep('PA_1', 'u1', { screen: { track: 'TR_s', width: 1280, height: 720, count: 1 } })] },
     result: { [A]: { remove: [], end: null } },
   });
   await runSweep(w.deps);
-  assertEquals(w.sweepCalls[0].people[0].screen, { track: 'TR_s', width: 1280, height: 720 });
+  assertEquals(w.sweepCalls[0].people[0].screen, { track: 'TR_s', width: 1280, height: 720, count: 1 }); // count: two shares on one connection end (r3)
 });

@@ -64,7 +64,7 @@ export interface SweepParticipant {
   joined_at: number | null;
   camera: boolean;
   session: string | null;
-  screen: { track: string; width: number | null; height: number | null } | null;
+  screen: { track: string; width: number | null; height: number | null; count: number } | null;
 }
 
 export interface SweepResult {
