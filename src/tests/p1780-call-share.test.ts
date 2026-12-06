@@ -87,6 +87,18 @@ describe('P1780 startShare', () => {
     expect(old.stop).toHaveBeenCalled();
   });
 
+  it('an old share still published after the bounded wait: refused, the chooser never opens (review r5)', async () => {
+    vi.useFakeTimers();
+    const s = emptySession();
+    const me = person('me', 'Me', [{ ...pub(Track.Source.ScreenShare, 'TR_old'), isMuted: true }]);
+    const r = room(me);
+    r.localParticipant.unpublishTrack.mockImplementation(() => new Promise(() => {})); // stalls
+    const started = startShare(s, r, () => true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await started).toBe('refused');
+    expect(r.localParticipant.setScreenShareEnabled).not.toHaveBeenCalled();
+  });
+
   it('a call that moved on while the chooser was open stops the share it got', async () => {
     const s = emptySession();
     const t = rawTrack();
@@ -132,19 +144,26 @@ describe('P1780 shareOf (D2: the newer share replaces the older)', () => {
     expect(shareOf(r, s)).toMatchObject({ sharing: true, stopLocal: true, share: { identity: 'u2' } });
   });
 
-  it('a share the server ended that comes back unmuted is never shown and never the newest (review r4)', () => {
+  it('a muted share that comes back keeps its first-seen time: shown again, never taken for a newer one (review r5)', () => {
+    // The engine pauses an honest share by itself (the browser muted the capture) and resumes the same track; a modified
+    // page can unmute an ended one. Either way the share started before this page's own, so this page keeps sharing.
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
     const s = emptySession();
-    const mine = pub(Track.Source.ScreenShare, 'TR_me');
-    const me = person('me', 'Me', [mine]);
-    s.shareStartedAt = 1_000;
-    const cheat = { ...pub(Track.Source.ScreenShare, 'TR_old'), isMuted: true };
-    const other = person('u2', 'Ana', [cheat]);
+    const theirs = pub(Track.Source.ScreenShare, 'TR_old');
+    const other = person('u2', 'Ana', [theirs]);
+    const me = person('me', 'Me', []);
     const r = room(me, [other]);
+    expect(shareOf(r, s).share).toMatchObject({ identity: 'u2' });
+    vi.setSystemTime(3_000);
+    theirs.isMuted = true; // paused
+    expect(shareOf(r, s).share).toBeNull();
+    vi.setSystemTime(5_000);
+    s.shareStartedAt = 5_000;
+    me.pubs.push(pub(Track.Source.ScreenShare, 'TR_me'));
     expect(shareOf(r, s)).toMatchObject({ sharing: true, stopLocal: false, share: { isLocal: true } });
     vi.setSystemTime(9_000);
-    cheat.isMuted = false; // the other page unmutes the ended track
+    theirs.isMuted = false; // resumed, same track
     expect(shareOf(r, s)).toMatchObject({ sharing: true, stopLocal: false, share: { isLocal: true } });
   });
 

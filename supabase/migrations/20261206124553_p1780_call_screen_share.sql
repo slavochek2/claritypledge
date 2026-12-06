@@ -27,7 +27,11 @@ ALTER TABLE public.chat_call_seen
   ADD COLUMN IF NOT EXISTS share_size_ends   integer NOT NULL DEFAULT 0,
   -- How many times the sweep has ended share_ended_track. Still reported after two ends: revoked (a failed mute gets
   -- one retry; a page that unmutes it again does not get a third) (security review r4, Opus r4).
-  ADD COLUMN IF NOT EXISTS share_track_ends  integer NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS share_track_ends  integer NOT NULL DEFAULT 0,
+  -- The last share track seen on this connection. The engine pauses an honest share by itself (the browser muted the
+  -- capture for 5 s, e.g. a minimised window) and resumes the same track: it keeps its first-seen time, so it never
+  -- comes back as the newest share and ends a share started meanwhile (Opus r5).
+  ADD COLUMN IF NOT EXISTS share_last_track  text;
 
 -- D3: the most people a call may hold while someone shares.
 CREATE OR REPLACE FUNCTION public._chat_call_share_max()
@@ -102,7 +106,7 @@ BEGIN
   -- 1. Each kept connection's share as the engine reports it now. A share the engine no longer reports (stopped, or a
   --    connection not listed) is cleared first, so it is neither counted nor kept as the newest.
   UPDATE public.chat_call_seen s
-     SET share_track = NULL, share_since = NULL, share_credited_at = NULL
+     SET share_last_track = share_track, share_track = NULL, share_credited_at = NULL
    WHERE s.call_id = p_call AND s.share_track IS NOT NULL
      AND (s.gone_at IS NOT NULL OR NOT EXISTS (
            SELECT 1 FROM jsonb_array_elements(COALESCE(p_participants, '[]'::jsonb)) x
@@ -111,7 +115,9 @@ BEGIN
     scr := p -> 'screen';
     IF jsonb_typeof(scr) = 'object' AND COALESCE(scr ->> 'track', '') <> '' THEN
       UPDATE public.chat_call_seen s
-         SET share_track = scr ->> 'track', share_since = now(), share_credited_at = NULL
+         SET share_track = scr ->> 'track', share_credited_at = NULL,
+             share_since = CASE WHEN s.share_last_track = scr ->> 'track' AND s.share_since IS NOT NULL THEN s.share_since
+                                ELSE now() END
        WHERE s.call_id = p_call AND s.sid = p ->> 'sid' AND s.gone_at IS NULL
          AND s.share_track IS DISTINCT FROM scr ->> 'track';
     END IF;
@@ -142,7 +148,9 @@ BEGIN
     v_add := CASE WHEN r.share_credited_at IS NULL THEN 1
                   ELSE LEAST(5, floor(extract(epoch FROM now() - r.share_credited_at) / 60.0)::integer) END;
     -- Every share on the connection is counted, not only the one reported first (Gemini r4).
-    v_cnt := GREATEST(1, COALESCE(CASE WHEN r.scr ->> 'count' ~ '^[0-9]+$' THEN (r.scr ->> 'count')::integer END, 1));
+    -- At most 2 counted: the count is the page's own claim, and more than one share is ended and revoked this minute
+    -- anyway; uncapped, a page could fill the month's meter and its watchers' shares in one run (security review r5).
+    v_cnt := LEAST(2, GREATEST(1, COALESCE(CASE WHEN r.scr ->> 'count' ~ '^[0-9]{1,6}$' THEN (r.scr ->> 'count')::integer END, 1)));
     IF v_add > 0 AND v_people > 1 THEN
       v_mb := v_add * v_rate * v_cnt * (v_people - 1);
       v_mb_all := v_mb_all + v_mb;

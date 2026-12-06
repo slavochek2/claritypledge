@@ -38,8 +38,9 @@ function localShareTracks(room: CallRoom): MediaStreamTrack[] {
 export async function startShare(s: Session, room: CallRoom, live: () => boolean): Promise<ShareStart> {
   try {
     // A share the server ended can still be published (muted). The engine would unmute that same track instead of
-    // publishing a new one, and the sweep takes a returning ended track for a modified page (review round 3).
-    await unpublishOldShares(room);
+    // publishing a new one, and the sweep takes a returning ended track for a modified page (review round 3). Still
+    // there after the bounded wait: refused, so the person presses again rather than reviving it (review round 5).
+    if (!(await unpublishOldShares(room))) return 'refused';
     const pub = await room.localParticipant.setScreenShareEnabled(
       true,
       {
@@ -67,19 +68,18 @@ export async function startShare(s: Session, room: CallRoom, live: () => boolean
   }
 }
 
-/** Removes every screen-share publication left on this page, waiting for each, so the next start is a new track. */
-async function unpublishOldShares(room: CallRoom): Promise<void> {
-  const old: MediaStreamTrack[] = [];
-  for (const pub of room.localParticipant.getTrackPublications()) {
-    if (pub.source === Track.Source.ScreenShare && pub.track) old.push(pub.track.mediaStreamTrack);
-  }
-  if (old.length === 0) return;
+/** Removes every screen-share publication left on this page, so the next start is a new track. False when one is
+ *  still published after the bounded wait. */
+async function unpublishOldShares(room: CallRoom): Promise<boolean> {
+  const old = localShareTracks(room);
+  if (old.length === 0) return true;
   for (const t of old) t.stop();
-  // Bounded like stopShare (review round 4): a stalled connection must not keep the chooser from opening.
+  // Bounded like stopShare (review round 4): a stalled connection must not hold the press.
   await Promise.race([
     Promise.allSettled(old.map((t) => room.localParticipant.unpublishTrack(t, false))),
     new Promise((resolve) => setTimeout(resolve, RELEASE_TIMEOUT_MS)),
   ]);
+  return localShareTracks(room).length === 0;
 }
 
 /** Stops the capture first (the browser's sharing bar goes away at once), then unpublishes. Never throws. */
@@ -112,11 +112,11 @@ function shareCandidates(room: CallRoom, s: Session): { candidates: Candidate[];
     if (!pub) continue;
     const isLocal = p === room.localParticipant;
     const key = pub.trackSid || `${p.identity}:local`;
-    // This page never mutes its own share; a muted one was ended by the server (a newer share, or too large). A share
-    // seen muted that comes back unmuted was unmuted by a modified page: never shown, never the newest (review r4).
-    if (pub.isMuted) { mutedLocal ||= isLocal; if (pub.trackSid) s.shareEnded.add(pub.trackSid); continue; }
-    if (s.shareEnded.has(key)) continue;
     live.add(key);
+    // Muted: not shown, but its first-seen time is kept, so a share that comes back (the engine pauses and resumes an
+    // honest share by itself when the browser mutes the capture; or a modified page) is never taken for a newer one
+    // (review round 5). This page's own share is only ever muted by the server (the engine's pause does not mark it).
+    if (pub.isMuted) { mutedLocal ||= isLocal; if (!s.shareSeen.has(key)) s.shareSeen.set(key, now); continue; }
     if (!s.shareSeen.has(key)) s.shareSeen.set(key, isLocal && s.shareStartedAt ? s.shareStartedAt : now);
     const video = pub.track ? (pub.track as VideoTrack) : null;
     candidates.push({ identity: p.identity, name: p.name?.trim() || UNNAMED_SHARER, isLocal, video, at: s.shareSeen.get(key) ?? now });

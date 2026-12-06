@@ -75,7 +75,11 @@ export function ShareFullscreen({ share, onBack }: { share: CallShare; onBack: (
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     back.current?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
+    // The opener can be gone (the share ended while open): the call's share button, else the page, takes focus.
+    return () => {
+      const target = opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-testid="chat-call-share"]');
+      target?.focus();
+    };
   }, [opener]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
