@@ -312,7 +312,7 @@ even if it is edited or deleted. For a private chat, only the one reported messa
 the rest of the chat. Only we can read a report; the person reported is not told who reported them.
 We do this to keep the service safe and to meet our legal duties as a platform (legitimate interest
 and legal obligation). A report is kept for 12 months after we decide on it, then deleted. If the
-reported person deletes their account, the copied text and the note are deleted at once.
+reported person deletes their account, the copied text and the note are deleted at once. If we remove something after a report, we keep its original privately, readable only by us, so the decision can be undone. We delete it 12 months after the decision, or at once if its author deletes their account.
 
 **How long we keep it.** Chats have no fixed retention period. We keep a message until its author
 deletes it or deletes their account. Deleting a group or an event deletes its chat.

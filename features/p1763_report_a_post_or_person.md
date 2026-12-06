@@ -167,7 +167,7 @@ menu now; the Terms email covers them. Recheck against Google's rule before rele
 - [x] A mix of new, repeat, missing and not visible attempts uses up the same 20. *(evidence 2026-12-05: p1763-db-schema 'all use up the same 20')*
 - [x] Account deletion, of reporter and of reported person, leaves no id, note or copy that should be gone, tested with a report sent at the same moment. *(evidence 2026-12-05: p1763-db-schema 'real account deletion' (erase_my_account, concurrent report))*
 - [x] Expired reports are deleted by the daily job, tested. *(evidence 2026-12-05: p1763-db-schema daily job; p1763-report-decisions '12 months after the decision' for kept originals)*
-- [ ] Founder decisions above are recorded here, and the policy line is approved.
+- [x] Founder decisions above are recorded here, and the policy line is approved. *(evidence 2026-12-06: kept-originals line added to privacy.md "Reporting", approved by founder 2026-12-06, "Approve as written")*
 - [x] Access rules are tested for the reporter, the reported person, an unrelated person and a signed-out visitor. *(evidence 2026-12-05: p1763-db-schema 'nobody but the admin')*
 
 ## Alternatives Considered
