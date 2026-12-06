@@ -8,8 +8,13 @@ import { SHARE_PRESET, shareOf, startShare, stopShare } from '@/lib/calls/call-s
 import { releaseCamera, releaseSession } from '@/lib/calls/call-session';
 import { canShareScreen, emptySession, type CallRoom } from '@/lib/calls/call-config';
 
-function rawTrack(): MediaStreamTrack {
-  return { stop: vi.fn(), readyState: 'live' } as unknown as MediaStreamTrack;
+function rawTrack(size = { width: 1280, height: 720 }): MediaStreamTrack {
+  return { stop: vi.fn(), readyState: 'live', applyConstraints: vi.fn(async () => undefined), getSettings: () => size } as unknown as MediaStreamTrack;
+}
+
+/** What createScreenTracks gives: one video LocalTrack wrapping a raw track. */
+function captured(t: MediaStreamTrack) {
+  return [{ kind: Track.Kind.Video, mediaStreamTrack: t }];
 }
 
 interface FakePub { source: Track.Source; kind: Track.Kind; isMuted: boolean; trackSid: string; track: { mediaStreamTrack: MediaStreamTrack } | null }
@@ -34,7 +39,8 @@ function room(local: ReturnType<typeof person>, remotes: ReturnType<typeof perso
       if (i >= 0) local.pubs.splice(i, 1);
       return Promise.resolve();
     }),
-    setScreenShareEnabled: vi.fn(),
+    createScreenTracks: vi.fn(),
+    publishTrack: vi.fn(),
     ...over,
   };
   return { localParticipant: lp, remoteParticipants: new Map(remotes.map((r) => [r.identity, r])) } as unknown as CallRoom & { localParticipant: typeof lp };
@@ -47,12 +53,15 @@ describe('P1780 startShare', () => {
     const s = emptySession();
     const t = rawTrack();
     const r = room(person('me', 'Me', []));
-    r.localParticipant.setScreenShareEnabled.mockResolvedValue({ track: { mediaStreamTrack: t } });
+    r.localParticipant.createScreenTracks.mockResolvedValue(captured(t));
+    r.localParticipant.publishTrack.mockResolvedValue({ track: { mediaStreamTrack: t } });
     expect(await startShare(s, r, () => true)).toBe('started');
-    const [on, capture, publish] = r.localParticipant.setScreenShareEnabled.mock.calls[0];
-    expect(on).toBe(true);
+    const [capture] = r.localParticipant.createScreenTracks.mock.calls[0];
     expect(capture).toMatchObject({ audio: false, systemAudio: 'exclude', resolution: { width: 1280, height: 720, frameRate: 5 }, contentHint: 'text' });
-    expect(publish).toMatchObject({ screenShareEncoding: { maxBitrate: 800_000, maxFramerate: 5 }, simulcast: false });
+    const [, publish] = r.localParticipant.publishTrack.mock.calls[0];
+    expect(publish).toMatchObject({ source: Track.Source.ScreenShare, screenShareEncoding: { maxBitrate: 800_000, maxFramerate: 5 }, simulcast: false });
+    // Capped to the size before publishing: outside Safari the engine only asks for it as `ideal` (review r7).
+    expect(t.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ width: { max: 1280 }, height: { max: 720 } }));
     expect(SHARE_PRESET.encoding.maxBitrate).toBe(800_000);
     expect(s.shareTracks).toEqual([t]);
   });
@@ -61,10 +70,37 @@ describe('P1780 startShare', () => {
     for (const [name, want] of [['NotAllowedError', 'cancelled'], ['AbortError', 'cancelled'], ['NotReadableError', 'refused']] as const) {
       const s = emptySession();
       const r = room(person('me', 'Me', []));
-      r.localParticipant.setScreenShareEnabled.mockRejectedValue(Object.assign(new Error(name), { name }));
+      r.localParticipant.createScreenTracks.mockRejectedValue(Object.assign(new Error(name), { name }));
       expect(await startShare(s, r, () => true)).toBe(want);
       expect(s.shareTracks).toEqual([]);
     }
+  });
+
+  it('a Mac that blocks screen recording is a refusal the person is told about, not a closed chooser (review r7)', async () => {
+    const s = emptySession();
+    const r = room(person('me', 'Me', []));
+    r.localParticipant.createScreenTracks.mockRejectedValue(Object.assign(new Error('Permission denied by system'), { name: 'NotAllowedError' }));
+    expect(await startShare(s, r, () => true)).toBe('refused');
+  });
+
+  it('a capture still larger than 1280x720 after the cap is refused and stopped, never published (review r7)', async () => {
+    for (const size of [{ width: 2560, height: 1440 }, { width: 1080, height: 1920 }]) {
+      const s = emptySession();
+      const t = rawTrack(size);
+      const r = room(person('me', 'Me', []));
+      r.localParticipant.createScreenTracks.mockResolvedValue(captured(t));
+      expect(await startShare(s, r, () => true)).toBe('refused');
+      expect(t.stop).toHaveBeenCalled();
+      expect(r.localParticipant.publishTrack).not.toHaveBeenCalled();
+      expect(s.shareTracks).toEqual([]);
+    }
+    // A portrait screen scaled into the limit is fine.
+    const s = emptySession();
+    const r = room(person('me', 'Me', []));
+    const t = rawTrack({ width: 405, height: 720 });
+    r.localParticipant.createScreenTracks.mockResolvedValue(captured(t));
+    r.localParticipant.publishTrack.mockResolvedValue({ track: { mediaStreamTrack: t } });
+    expect(await startShare(s, r, () => true)).toBe('started');
   });
 
   it('a share the server ended and left published is removed first, so the new start is a new track (review r3)', async () => {
@@ -78,10 +114,11 @@ describe('P1780 startShare', () => {
       const i = me.pubs.findIndex((p) => p.track?.mediaStreamTrack === t);
       if (i >= 0) me.pubs.splice(i, 1);
     });
-    r.localParticipant.setScreenShareEnabled.mockImplementation(async () => {
+    r.localParticipant.createScreenTracks.mockImplementation(async () => {
       order.push(`start with ${me.pubs.length} old`);
-      return { track: { mediaStreamTrack: rawTrack() } };
+      return captured(rawTrack());
     });
+    r.localParticipant.publishTrack.mockResolvedValue({ track: { mediaStreamTrack: rawTrack() } });
     expect(await startShare(s, r, () => true)).toBe('started');
     expect(order).toEqual(['unpublish', 'start with 0 old']);
     expect(old.stop).toHaveBeenCalled();
@@ -96,7 +133,7 @@ describe('P1780 startShare', () => {
     const started = startShare(s, r, () => true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await started).toBe('refused');
-    expect(r.localParticipant.setScreenShareEnabled).not.toHaveBeenCalled();
+    expect(r.localParticipant.createScreenTracks).not.toHaveBeenCalled();
   });
 
   it('a call that moved on while the chooser was open stops the share it got', async () => {
@@ -104,7 +141,8 @@ describe('P1780 startShare', () => {
     const t = rawTrack();
     const me = person('me', 'Me', []);
     const r = room(me);
-    r.localParticipant.setScreenShareEnabled.mockImplementation(async () => {
+    r.localParticipant.createScreenTracks.mockResolvedValue(captured(t));
+    r.localParticipant.publishTrack.mockImplementation(async () => {
       const p = pub(Track.Source.ScreenShare, 'TR_me', t);
       me.pubs.push(p);
       return p;

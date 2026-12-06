@@ -262,16 +262,15 @@ export function SharedStage({ call, listening, userId, authorNames = {}, pinnedP
   // A share opened full screen in one round does not cover the next round (review round 1).
   const roundId = listening?.activeRound ? (listening.activeRound as { id?: string }).id ?? 'on' : null;
   useEffect(() => setOpen(false), [roundId]);
-  if (!share) return <>{base}</>;
-  if (share.isLocal) {
-    return <div className="relative h-full w-full">{base}<TopOverlay><SharerNotice call={call} /></TopOverlay></div>;
-  }
-  if (phone && listening?.activeRound) {
+  // One wrapper, the stage always its first child: a share starting or stopping adds or removes an overlay and never
+  // remounts the stage, so the grid page and the videos stay (review round 7).
+  if (!share || share.isLocal || (phone && listening?.activeRound)) {
     return (
       <div className="relative h-full w-full">
         {base}
-        <TopOverlay><ShareLine share={share} onOpen={() => setOpen(true)} /></TopOverlay>
-        {open && <ShareFullscreen share={share} onBack={() => setOpen(false)} />}
+        {share?.isLocal && <TopOverlay><SharerNotice call={call} /></TopOverlay>}
+        {share && !share.isLocal && <TopOverlay><ShareLine share={share} onOpen={() => setOpen(true)} /></TopOverlay>}
+        {share && !share.isLocal && open && <ShareFullscreen share={share} onBack={() => setOpen(false)} />}
       </div>
     );
   }

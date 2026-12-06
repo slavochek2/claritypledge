@@ -21,9 +21,27 @@ const UNNAMED_SHARER = 'Someone'; // [copy] same as an unnamed tile
 /** What one start ended in. 'refused': the browser or the server would not let it be sent. */
 export type ShareStart = 'started' | 'cancelled' | 'refused';
 
+/** A chooser the person closed. Chrome on a Mac without the Screen Recording permission throws the same error name
+ *  with "by system" in its message: that is a refusal, so the person is told (review round 7). */
 function isCancel(e: unknown): boolean {
-  const name = (e as { name?: unknown } | null)?.name;
-  return name === 'NotAllowedError' || name === 'AbortError';
+  const err = e as { name?: unknown; message?: unknown } | null;
+  if (typeof err?.message === 'string' && /by system/i.test(err.message)) return false;
+  return err?.name === 'NotAllowedError' || err?.name === 'AbortError';
+}
+
+/** Outside Safari the engine asks for the size as `ideal`, so a browser may capture the whole screen. The size is
+ *  capped before publishing; a capture still larger is refused here rather than ended (and revoked) by the server
+ *  (review round 7). True when the track fits 1280x720 in either orientation. */
+async function capSize(t: MediaStreamTrack): Promise<boolean> {
+  const { width: W, height: H } = SHARE_PRESET.resolution;
+  try {
+    await t.applyConstraints({ width: { max: W }, height: { max: H }, frameRate: { max: SHARE_PRESET.encoding.maxFramerate ?? 5 } });
+  } catch {
+    // Judged by the size it now has.
+  }
+  const { width, height } = t.getSettings();
+  if (typeof width !== 'number' || typeof height !== 'number') return true;
+  return Math.max(width, height) <= W && Math.min(width, height) <= H;
 }
 
 /** The screen-share tracks this page has published, as raw tracks (so a teardown can stop them without the engine). */
@@ -41,19 +59,22 @@ export async function startShare(s: Session, room: CallRoom, live: () => boolean
     // publishing a new one, and the sweep takes a returning ended track for a modified page (review round 3). Still
     // there after the bounded wait: refused, so the person presses again rather than reviving it (review round 5).
     if (!(await unpublishOldShares(room))) return 'refused';
-    const pub = await room.localParticipant.setScreenShareEnabled(
-      true,
-      {
-        audio: false,
-        systemAudio: 'exclude',
-        selfBrowserSurface: 'exclude',
-        resolution: { ...SHARE_PRESET.resolution, frameRate: SHARE_PRESET.encoding.maxFramerate },
-        contentHint: 'text',
-      },
-      { screenShareEncoding: SHARE_PRESET.encoding, simulcast: false },
-    );
-    const track = pub?.track?.mediaStreamTrack;
-    if (track) s.shareTracks.push(track);
+    // Capture, cap the size, then publish: always a new track, never an old publication unmuted.
+    const created = await room.localParticipant.createScreenTracks({
+      audio: false,
+      systemAudio: 'exclude',
+      selfBrowserSurface: 'exclude',
+      resolution: { ...SHARE_PRESET.resolution, frameRate: SHARE_PRESET.encoding.maxFramerate },
+      contentHint: 'text',
+    });
+    for (const t of created) s.shareTracks.push(t.mediaStreamTrack);
+    const video = created.find((t) => t.kind === Track.Kind.Video);
+    if (!video || !(await capSize(video.mediaStreamTrack))) {
+      for (const t of created) t.mediaStreamTrack.stop();
+      s.shareTracks.length = 0;
+      return 'refused';
+    }
+    const pub = await room.localParticipant.publishTrack(video, { source: Track.Source.ScreenShare, screenShareEncoding: SHARE_PRESET.encoding, simulcast: false });
     s.shareStartedAt = Date.now();
     if (!live()) {
       await stopShare(s, room);
@@ -62,7 +83,7 @@ export async function startShare(s: Session, room: CallRoom, live: () => boolean
     return pub ? 'started' : 'refused';
   } catch (e) {
     // A chooser the person closed, or a capture the browser refused, leaves the call as it was.
-    for (const t of localShareTracks(room)) t.stop();
+    for (const t of [...s.shareTracks.splice(0), ...localShareTracks(room)]) t.stop();
     if (isCancel(e)) return 'cancelled';
     return 'refused';
   }

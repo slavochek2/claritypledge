@@ -325,12 +325,11 @@ export function CallStage(props: {
   const { model, call, preview, onOk } = props;
   // P1776 (D4): a one-on-one call with the game on is the meeting room stage from the start; without it, today's layout.
   if (model.mode === 'direct' && !props.listening?.enabled) {
-    const base = <DirectStage model={model} call={call} />;
-    return call.share ? <SharedStage {...props} base={base} ring={shareRing(props)} /> : base;
+    // Always through SharedStage, so a share starting or stopping keeps the stage mounted (review round 7).
+    return <SharedStage {...props} base={<DirectStage model={model} call={call} />} ring={shareRing(props)} />;
   }
   if (model.mode === 'direct' || model.mode === 'group') {
-    const base = <GroupStage {...props} />;
-    return call.share ? <SharedStage {...props} base={base} ring={shareRing(props)} /> : base;
+    return <SharedStage {...props} base={<GroupStage {...props} />} ring={shareRing(props)} />;
   }
   return (
     <div className="relative flex h-full w-full items-center justify-center">

@@ -85,6 +85,21 @@ describe('P1780 call stage with a share', () => {
     expect(screen.getByTestId('call-share-fullscreen')).toBeTruthy();
   });
 
+  it('a share starting and stopping keeps the stage mounted: the grid is not rebuilt (review r7)', () => {
+    const own = { identity: 'me', name: 'Me', isLocal: true, video: null };
+    const { rerender } = render(<CallStage model={model} call={call(null)} preview={null} onOk={vi.fn()} />);
+    const before = screen.getByTestId('call-stage-viewport');
+    rerender(<CallStage model={model} call={call(own)} preview={null} onOk={vi.fn()} />);
+    expect(screen.getByTestId('call-stage-viewport')).toBe(before);
+    rerender(<CallStage model={model} call={call(null)} preview={null} onOk={vi.fn()} />);
+    expect(screen.getByTestId('call-stage-viewport')).toBe(before);
+    phone.value = true;
+    rerender(<CallStage model={model} call={call(remoteShare)} preview={null} onOk={vi.fn()} listening={round} pinnedParticipantIds={['u3', 'u4']} />);
+    const during = screen.getByTestId('call-stage-viewport');
+    rerender(<CallStage model={model} call={call(null)} preview={null} onOk={vi.fn()} listening={round} pinnedParticipantIds={['u3', 'u4']} />);
+    expect(screen.getByTestId('call-stage-viewport')).toBe(during);
+  });
+
   it('a wide-screen viewer during a round: the share beside the two players, stacked', () => {
     render(<CallStage model={model} call={call(remoteShare)} preview={null} onOk={vi.fn()} listening={round} pinnedParticipantIds={['u3', 'u4']} />);
     const side = screen.getByTestId('call-share-round-side');
