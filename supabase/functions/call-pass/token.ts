@@ -20,6 +20,13 @@ export interface PassInput {
   notAfter?: number;
   /** Participant attributes, e.g. the login session the pass was issued to (P1711 D3). */
   attributes?: Record<string, string>;
+  /** P1780: the pass may also publish a screen share (never its sound). */
+  share?: boolean;
+}
+
+/** P1780: what a pass may publish. Never `screen_share_audio`: no sound is shared. */
+export function publishSources(share: boolean): string[] {
+  return share ? ['microphone', 'camera', 'screen_share'] : ['microphone', 'camera'];
 }
 
 const enc = new TextEncoder();
@@ -52,7 +59,7 @@ export async function mintCallToken(input: PassInput): Promise<string> {
       roomJoin: true,
       canSubscribe: true,
       canPublish: true,
-      canPublishSources: ['microphone', 'camera'],
+      canPublishSources: publishSources(!!input.share),
       canPublishData: false,
       // Stated, not left to the engine's default: a person must not rewrite the name the database gave them, nor the
       // session attribute the sweep reads.

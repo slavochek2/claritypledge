@@ -422,6 +422,7 @@ function sweepDeps(calls: { n: number }) {
       deleteRoom: () => Promise.resolve(),
       listParticipants: () => Promise.resolve(null),
       removeParticipant: () => Promise.resolve(),
+      stopShare: () => Promise.resolve(),
     },
     begin: () => { calls.n++; return Promise.resolve({ lease: null, engine: false, calls: [] }); },
     running: () => Promise.resolve([]),
@@ -472,7 +473,7 @@ Deno.test('sweep: right secret -> 200 and the runSweep result', async () => {
   const full = await handleCallPass(cronPost(CRON, { mode: 'sweep' }), d);
   // P1711 r3 (Opus L1) changed this expectation from ok: true: this run skipped the engine (engine: false), and a run
   // that never reached the engine no longer reports or records a success.
-  assertEquals(await full.json(), { ok: false, calls: 1, removed: 0, ended: 0, orphans: 0 });
+  assertEquals(await full.json(), { ok: false, calls: 1, removed: 0, ended: 0, orphans: 0, unshared: 0 });
 });
 
 Deno.test('sweep: the room prefix passed to the sweep comes from CALL_ENV', async () => {
@@ -603,4 +604,27 @@ Deno.test('P1711 r4: getDisplayName throws after the room was made -> the pass i
   );
   assertEquals(res.status, 503);
   assertEquals(refunds, [[7, ALICE]]);
+});
+
+// P1780: the pass carries screen_share only when the database allows it; never its sound; a failed check withholds it.
+Deno.test('P1780: share allowed -> screen_share in the pass and share:true; never screen_share_audio', async () => {
+  const asked: Array<[string, string]> = [];
+  const out = await success({ shareAllowed: (c, u) => { asked.push([c, u]); return Promise.resolve(true); } }) as unknown as { token: string; share: boolean };
+  assertEquals(asked, [[CALL, ALICE]]);
+  assertEquals(out.share, true);
+  const v = decode(out.token.split('.')[1]).video;
+  assertEquals(v.canPublishSources, ['microphone', 'camera', 'screen_share']);
+  assertFalse(v.canPublishSources.includes('screen_share_audio'));
+});
+
+Deno.test('P1780: share refused, check failing, or no check -> no screen_share, share:false, the call still joins', async () => {
+  for (const over of [
+    { shareAllowed: () => Promise.resolve(false) },
+    { shareAllowed: () => Promise.reject(new Error('db down')) },
+    {},
+  ] as Partial<HandlerDeps>[]) {
+    const out = await success(over) as unknown as { token: string; share: boolean };
+    assertEquals(out.share, false);
+    assertEquals(decode(out.token.split('.')[1]).video.canPublishSources, ['microphone', 'camera']);
+  }
 });

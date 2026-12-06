@@ -96,6 +96,9 @@ Deno.serve((req: Request) =>
       await engine.createRoom(room, roomCap ?? ROOM_CAP, ROOM_EMPTY_TIMEOUT_SECONDS);
     },
 
+    shareAllowed: async (callId, userId) =>
+      (await rpc<boolean | null>('chat_call_share_allowed', { p_call: callId, p_uid: userId }, 'ShareCheckError')) === true,
+
     getDisplayName: async (userId) => {
       const { data, error } = await service().from('profiles').select('name').eq('id', userId).maybeSingle();
       if (error) throw named('ProfileReadError');

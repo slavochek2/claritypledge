@@ -25,6 +25,8 @@ export interface SweepBegin {
 export interface SweepCallResult {
   remove: string[];
   end: string | null;
+  /** P1780: identities whose screen share must end (the call is too large, the picture too big, or a newer share). */
+  unshare?: string[];
 }
 
 /** The database's answer for one call of the batch: its result, or the SQLSTATE of the error that stopped it. */
@@ -59,6 +61,7 @@ export interface SweepParticipant {
   joined_at: number | null;
   camera: boolean;
   session: string | null;
+  screen: { track: string; width: number | null; height: number | null } | null;
 }
 
 export interface SweepResult {
@@ -68,6 +71,7 @@ export interface SweepResult {
   removed?: number;
   ended?: number;
   orphans?: number;
+  unshared?: number;
 }
 
 /**
@@ -99,7 +103,7 @@ export const ORPHAN_LAST_MS = 42_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function toSweep(p: EngineParticipant): SweepParticipant {
-  return { sid: p.sid, identity: p.identity, joined_at: p.joinedAt, camera: p.camera, session: p.session };
+  return { sid: p.sid, identity: p.identity, joined_at: p.joinedAt, camera: p.camera, session: p.session, screen: p.screen };
 }
 
 /** Fisher-Yates over a copy. */
@@ -119,6 +123,7 @@ interface Run {
   removed: number;
   ended: number;
   orphans: number;
+  unshared: number;
 }
 
 function fail(run: Run, what: string, e: unknown): void {
@@ -280,7 +285,21 @@ async function actOn(deps: SweepDeps, run: Run, c: Listed, result: SweepCallResu
       fail(run, 'removal', e);
     }
   }
-  if (!result.end) return;
+  if (!result.end) {
+    // P1780: a share the database refused ends; its person stays. A person just removed has no share left to end.
+    const removed = new Set([...gone].map((sid) => bySid.get(sid)));
+    for (const identity of new Set(Array.isArray(result.unshare) ? result.unshare : [])) {
+      if (typeof identity !== 'string' || removed.has(identity)) continue;
+      if (!(c.people ?? []).some((p) => p.identity === identity)) continue;
+      try {
+        await deps.engine.stopShare(c.room, identity);
+        run.unshared++;
+      } catch (e) {
+        fail(run, 'share end', e);
+      }
+    }
+    return;
+  }
   if (c.people !== null) await emptyAndDelete(deps, run, c.room, c.people, gone);
   run.ended++;
 }
@@ -289,7 +308,7 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
   const startedAt = (deps.now ?? Date.now)();
   const b = await deps.begin();
   if (!b.lease) return { skipped: true };
-  const run: Run = { lease: b.lease, ok: true, removed: 0, ended: 0, orphans: 0 };
+  const run: Run = { lease: b.lease, ok: true, removed: 0, ended: 0, orphans: 0, unshared: 0 };
   let recorded = false;
   try {
     if (b.engine) {
@@ -326,6 +345,6 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
     // Only a run that reached the engine without an error records a success (P1711 r3, Opus L1).
     recorded = await deps.finish(run.lease, run.ok && b.engine);
   }
-  const { ok, removed, ended, orphans } = run;
-  return { ok: ok && b.engine && recorded, calls: b.calls.length, removed, ended, orphans };
+  const { ok, removed, ended, orphans, unshared } = run;
+  return { ok: ok && b.engine && recorded, calls: b.calls.length, removed, ended, orphans, unshared };
 }

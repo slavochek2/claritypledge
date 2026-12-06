@@ -61,6 +61,9 @@ export interface HandlerDeps {
   refundPass: (passId: number, userId: string) => Promise<void>;
   /** Engine: make sure the call's room exists, with the call's cap. Throws on error. */
   ensureRoom: (room: string, roomCap?: number) => Promise<void>;
+  /** P1780: may this person share their screen in this call (D3's size limit)? Throws on error; the pass is then
+   *  issued without sharing. */
+  shareAllowed?: (callId: string, userId: string) => Promise<boolean>;
   /** The display name held in the database for this user; null when there is none. Throws on error. */
   getDisplayName: (userId: string) => Promise<string | null>;
   /** Unix seconds. */
@@ -216,9 +219,17 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
 
   const room = callRoomName(config.callEnv, pass.callId);
   let token: string;
+  let share = false;
   try {
     await deps.ensureRoom(room, pass.roomCap);
     const name = await deps.getDisplayName(userId);
+    // P1780: a failed check only withholds sharing; the call itself goes on (fail closed for the share alone).
+    share = deps.shareAllowed
+      ? await deps.shareAllowed(pass.callId, userId).catch((e) => {
+        console.error('[call-pass] share check failed:', e instanceof Error ? e.name : typeof e);
+        return false;
+      })
+      : false;
     token = await mintCallToken({
       apiKey: config.apiKey,
       apiSecret: config.apiSecret,
@@ -228,6 +239,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
       now: deps.now(),
       notAfter: pass.endsAt,
       attributes: { session: sessionId },
+      share,
     });
   } catch (err) {
     // The pass was recorded but the person gets no engine pass (no room, no name, no token): a call made only for it
@@ -239,7 +251,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
     );
     return reply(503, { error: 'engine' });
   }
-  return reply(200, { token, url: config.url, callId: pass.callId, endsAt: pass.endsAt });
+  return reply(200, { token, url: config.url, callId: pass.callId, endsAt: pass.endsAt, share });
 }
 
 export async function handleCallPass(req: Request, deps: HandlerDeps): Promise<Response> {

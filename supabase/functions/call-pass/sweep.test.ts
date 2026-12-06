@@ -20,7 +20,7 @@ interface World {
 }
 
 function ep(sid: string, identity: string, over: Partial<EngineParticipant> = {}): EngineParticipant {
-  return { sid, identity, joinedAt: 1000, camera: false, session: null, ...over };
+  return { sid, identity, joinedAt: 1000, camera: false, session: null, screen: null, ...over };
 }
 
 function world(opts: {
@@ -31,6 +31,7 @@ function world(opts: {
   result?: Record<string, SweepCallResult | Error>;
   deleteFails?: string[];
   removeFails?: string[]; // identities whose removal fails
+  unshareFails?: string[]; // P1780: identities whose share end fails
   batchError?: Error; // the one database request for the run fails as a whole
   recorded?: boolean; // what the finish reports; false = the database recorded no success (round 19, Codex 4)
   omit?: string[]; // call ids the database's answer leaves out (round 20, Opus 9)
@@ -58,6 +59,10 @@ function world(opts: {
     removeParticipant: (r, id) => {
       log.push(`remove ${r} ${id}`);
       return opts.removeFails?.includes(id) ? Promise.reject(new Error('remove failed')) : Promise.resolve();
+    },
+    stopShare: (r, id) => {
+      log.push(`unshare ${r} ${id}`);
+      return opts.unshareFails?.includes(id) ? Promise.reject(new Error('unshare failed')) : Promise.resolve();
     },
   };
   w.deps = {
@@ -123,7 +128,7 @@ Deno.test('engine=false -> no engine calls, finish(lease, true); control: engine
   // P1711 r3 (Opus L1) changed this test: a run that skipped the engine used to record ok=true. It now records
   // ok=false, since last_ok_at is what the sweep-down rule reads as "the engine was reached".
   const off = world({ begin: { lease: LEASE, engine: false, calls: [{ id: A }] } });
-  assertEquals(await runSweep(off.deps), { ok: false, calls: 1, removed: 0, ended: 0, orphans: 0 });
+  assertEquals(await runSweep(off.deps), { ok: false, calls: 1, removed: 0, ended: 0, orphans: 0, unshared: 0 });
   assertEquals(off.log, []);
   assertEquals(off.sweepCalls, []);
   assertEquals(off.finishes, [[LEASE, false]]);
@@ -187,8 +192,8 @@ Deno.test('per call: participants are mapped to snake_case', async () => {
   await runSweep(w.deps);
   assertEquals(w.sweepCalls[0].roomExists, true);
   assertEquals(w.sweepCalls[0].people, [
-    { sid: 'PA_1', identity: 'u1', joined_at: 1234, camera: true, session: 'S1' },
-    { sid: 'PA_2', identity: 'u2', joined_at: null, camera: false, session: null },
+    { sid: 'PA_1', identity: 'u1', joined_at: 1234, camera: true, session: 'S1', screen: null },
+    { sid: 'PA_2', identity: 'u2', joined_at: null, camera: false, session: null, screen: null },
   ]);
 });
 
@@ -296,7 +301,7 @@ Deno.test('finish receives ok=true only when nothing failed', async () => {
     result: { [A]: { remove: ['PA_1'], end: null }, [B]: { remove: [], end: 'time' } },
   });
   const r = await runSweep(w.deps);
-  assertEquals(r, { ok: true, calls: 2, removed: 1, ended: 1, orphans: 1 });
+  assertEquals(r, { ok: true, calls: 2, removed: 1, ended: 1, orphans: 1, unshared: 0 });
   assertEquals(w.finishes, [[LEASE, true]]);
 });
 
@@ -739,4 +744,51 @@ Deno.test('round 22 (Opus 1): a lost batch answer still empties and deletes the 
   assertEquals(w.log.filter((l) => l.startsWith('remove') || l.startsWith('deleteRoom')), [`remove ${room} u1`, `deleteRoom ${room}`]);
   assertEquals(r.orphans, 1);
   assertEquals(r.ok, false);
+});
+
+// P1780: shares the database refuses end without removing the person.
+Deno.test('P1780: unshare ends each named share once; skips people removed this run and people not in the room', async () => {
+  const room = `${PREFIX}${A}`;
+  const w = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1'), ep('PA_2', 'u2'), ep('PA_3', 'u3')] },
+    result: { [A]: { remove: ['PA_2'], end: null, unshare: ['u1', 'u1', 'u2', 'ghost'] } },
+  });
+  const r = await runSweep(w.deps);
+  assertEquals(w.log.filter((l) => l.startsWith('unshare')), [`unshare ${room} u1`]);
+  assertEquals(r.unshared, 1);
+  assertEquals(r.removed, 1);
+  assertEquals(r.ok, true);
+});
+
+Deno.test('P1780: a failed share end makes the run not ok; an ended call ends no share (its room goes)', async () => {
+  const room = `${PREFIX}${A}`;
+  const failing = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1')] },
+    result: { [A]: { remove: [], end: null, unshare: ['u1'] } },
+    unshareFails: ['u1'],
+  });
+  const r = await runSweep(failing.deps);
+  assertEquals(r.ok, false);
+  assertEquals(r.unshared, 0);
+
+  const ended = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1')] },
+    result: { [A]: { remove: [], end: 'hour', unshare: ['u1'] } },
+  });
+  await runSweep(ended.deps);
+  assertEquals(ended.log.filter((l) => l.startsWith('unshare')), []);
+});
+
+Deno.test('P1780: the share is sent to the database with each person', async () => {
+  const room = `${PREFIX}${A}`;
+  const w = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1', { screen: { track: 'TR_s', width: 1280, height: 720 } })] },
+    result: { [A]: { remove: [], end: null } },
+  });
+  await runSweep(w.deps);
+  assertEquals(w.sweepCalls[0].people[0].screen, { track: 'TR_s', width: 1280, height: 720 });
 });

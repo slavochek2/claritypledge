@@ -213,3 +213,28 @@ Deno.test('every engine request carries a timeout signal of ENGINE_REQUEST_MS', 
     AbortSignal.timeout = real;
   }
 });
+
+// P1780
+Deno.test('P1780 stopShare: UpdateParticipant with sources microphone+camera only, other rights restated', async () => {
+  const { calls, engine } = setup();
+  await engine.stopShare('test-call-a', 'u1');
+  assertEquals(calls[0].url, `${BASE}/UpdateParticipant`);
+  assertEquals(calls[0].claims.video, { roomAdmin: true, room: 'test-call-a' });
+  assertEquals(calls[0].body, {
+    room: 'test-call-a',
+    identity: 'u1',
+    permission: { can_subscribe: true, can_publish: true, can_publish_data: false, can_publish_sources: ['MICROPHONE', 'CAMERA'], can_update_metadata: false },
+  });
+  await setup({ status: 404, body: { code: 'not_found' } }).engine.stopShare('r', 'u');
+  await assertRejects(() => setup({ status: 500 }).engine.stopShare('r', 'u'), EngineError);
+});
+
+Deno.test('P1780 parseParticipant: screen share read by name or number, muted and missing sid ignored, size kept', () => {
+  const t = (track: Record<string, unknown>) => parseParticipant({ sid: 's', identity: 'i', tracks: [track] })?.screen;
+  assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE', width: 1280, height: 720 }), { track: 'TR_1', width: 1280, height: 720 });
+  assertEquals(t({ sid: 'TR_1', source: 3 }), { track: 'TR_1', width: null, height: null });
+  assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE', muted: true }), null);
+  assertEquals(t({ source: 'SCREEN_SHARE' }), null);
+  assertEquals(t({ sid: 'TR_1', source: 'CAMERA' }), null);
+  assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE_AUDIO' }), null);
+});

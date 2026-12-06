@@ -23,6 +23,8 @@ export interface EngineParticipant {
   camera: boolean;
   /** The login session attribute from the pass, or null. */
   session: string | null;
+  /** P1780: a published, unmuted screen share, with its size when the engine reports one; null when none. */
+  screen: { track: string; width: number | null; height: number | null } | null;
 }
 
 export interface Engine {
@@ -33,6 +35,12 @@ export interface Engine {
   /** null when the room does not exist. */
   listParticipants(room: string): Promise<EngineParticipant[] | null>;
   removeParticipant(room: string, identity: string): Promise<void>;
+  /**
+   * P1780: ends this person's screen share and takes back their right to share for this connection, leaving them in
+   * the call. LiveKit's UpdateParticipant replaces the permission; a published track whose source is no longer allowed
+   * is unpublished by the engine. Every other field restates what the pass grants.
+   */
+  stopShare(room: string, identity: string): Promise<void>;
 }
 
 export class EngineError extends Error {
@@ -47,6 +55,7 @@ export function httpBase(url: string): string {
 }
 
 const CAMERA_SOURCE = new Set(['CAMERA', 1]);
+const SCREEN_SOURCE = new Set(['SCREEN_SHARE', 3]);
 const DISCONNECTED_STATE = new Set(['DISCONNECTED', 3]);
 
 // The engine's JSON is read field by field, each checked before use.
@@ -68,7 +77,10 @@ export function parseParticipant(p: Json): EngineParticipant | null {
   const tracks: Json[] = Array.isArray(p?.tracks) ? p.tracks : [];
   const camera = tracks.some((t) => CAMERA_SOURCE.has(t?.source) && t?.muted !== true);
   const session = p?.attributes && typeof p.attributes.session === 'string' && p.attributes.session ? p.attributes.session : null;
-  return { sid, identity, joinedAt: Number.isFinite(joined) && (joined as number) > 0 ? joined : null, camera, session };
+  const shared = tracks.find((t) => SCREEN_SOURCE.has(t?.source) && t?.muted !== true && typeof t?.sid === 'string' && t.sid);
+  const size = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const screen = shared ? { track: shared.sid as string, width: size(shared.width), height: size(shared.height) } : null;
+  return { sid, identity, joinedAt: Number.isFinite(joined) && (joined as number) > 0 ? joined : null, camera, session, screen };
 }
 
 /** Each engine request gives up after this long; the sweep's time limits count on it (review round 25, Opus 3). */
@@ -127,6 +139,23 @@ export function makeEngine(cfg: EngineConfig, now: () => number, fetchFn: typeof
       } catch (e) {
         if (isNotFound(e)) return null;
         throw e;
+      }
+    },
+    async stopShare(room, identity) {
+      try {
+        await call('UpdateParticipant', { roomAdmin: true, room }, {
+          room,
+          identity,
+          permission: {
+            can_subscribe: true,
+            can_publish: true,
+            can_publish_data: false,
+            can_publish_sources: ['MICROPHONE', 'CAMERA'],
+            can_update_metadata: false,
+          },
+        });
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
       }
     },
     async removeParticipant(room, identity) {
