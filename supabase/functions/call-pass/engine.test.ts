@@ -229,6 +229,16 @@ Deno.test('P1780 stopShare: UpdateParticipant with sources microphone+camera onl
   await assertRejects(() => setup({ status: 500 }).engine.stopShare('r', 'u'), EngineError);
 });
 
+Deno.test('P1780 endShare: MutePublishedTrack on that track only', async () => {
+  const { calls, engine } = setup();
+  await engine.endShare('test-call-a', 'u1', 'TR_1');
+  assertEquals(calls[0].url, `${BASE}/MutePublishedTrack`);
+  assertEquals(calls[0].claims.video, { roomAdmin: true, room: 'test-call-a' });
+  assertEquals(calls[0].body, { room: 'test-call-a', identity: 'u1', track_sid: 'TR_1', muted: true });
+  await setup({ status: 404, body: { code: 'not_found' } }).engine.endShare('r', 'u', 't');
+  await assertRejects(() => setup({ status: 500 }).engine.endShare('r', 'u', 't'), EngineError);
+});
+
 Deno.test('P1780 parseParticipant: screen share read by name or number, muted and missing sid ignored, size kept', () => {
   const t = (track: Record<string, unknown>) => parseParticipant({ sid: 's', identity: 'i', tracks: [track] })?.screen;
   assertEquals(t({ sid: 'TR_1', source: 'SCREEN_SHARE', width: 1280, height: 720 }), { track: 'TR_1', width: 1280, height: 720 });

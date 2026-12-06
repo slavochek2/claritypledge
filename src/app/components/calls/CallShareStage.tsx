@@ -134,10 +134,14 @@ function PeopleStrip({ tiles, phone, listening, userId, authorNames, extras }: {
       data-testid="call-share-strip"
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
-      className={cn('flex shrink-0 gap-2', phone ? 'h-24 w-full flex-row items-center justify-center' : 'h-full w-44 flex-col items-stretch justify-center lg:w-56')}
+      // Phone: tiles share the width left after the pager (never wider than the screen); held sideways, the strip is a
+      // narrow column beside the share so the share keeps the height (review round 1).
+      className={cn('flex shrink-0 gap-2', phone
+        ? 'h-24 w-full flex-row items-stretch landscape:h-full landscape:w-28 landscape:flex-col'
+        : 'h-full w-44 flex-col items-stretch justify-center lg:w-56')}
     >
       {visible.map((t) => (
-        <div key={t.identity} className={cn('min-w-0 shrink-0', phone ? 'aspect-video h-full' : 'aspect-video w-full')}>
+        <div key={t.identity} className={cn('min-h-0 min-w-0', phone ? 'flex-1' : 'aspect-video w-full shrink-0')}>
           <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t, listening, userId, authorNames, false, extras)} />
         </div>
       ))}
@@ -158,7 +162,7 @@ function RoundSide({ players, listening, userId, authorNames, extras, ring }: {
   return (
     <section data-testid="call-share-round-side" aria-label="Pinned participants" className="flex h-full w-[min(42%,380px)] shrink-0 flex-col items-stretch justify-center gap-2">
       {players.map((t) => (
-        <div key={t.identity} data-testid="meeting-pinned-tile" className="aspect-video w-full min-w-0 shrink">
+        <div key={t.identity} data-testid="meeting-pinned-tile" className="aspect-video min-h-0 w-full min-w-0 shrink">
           <CallTileView tile={t} speakingLabel={ROOM_CALL_COPY.speaking} mutedLabel={ROOM_CALL_COPY.mutedMark} listening={buildTileListeningProps(t, listening, userId, authorNames, false, extras)} />
         </div>
       ))}
@@ -196,7 +200,7 @@ export function ShareViewerStage({ call, share, phone, pinnedIds, listening, use
     </div>
   );
   return (
-    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3', phone ? 'flex-col' : 'flex-row')}>
+    <div data-testid="call-share-stage" className={cn('flex h-full w-full gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3', phone ? 'flex-col landscape:flex-row' : 'flex-row')}>
       {inRound && !phone ? (
         <>
           {picture}
@@ -240,6 +244,9 @@ export function SharedStage({ call, listening, userId, authorNames = {}, pinnedP
   const share = call.share;
   const phone = useSharePhoneLayout();
   const [open, setOpen] = useState(false);
+  // A share opened full screen in one round does not cover the next round (review round 1).
+  const roundId = listening?.activeRound ? (listening.activeRound as { id?: string }).id ?? 'on' : null;
+  useEffect(() => setOpen(false), [roundId]);
   if (!share) return <>{base}</>;
   if (share.isLocal) {
     return <div className="relative h-full w-full">{base}<TopOverlay><SharerNotice call={call} /></TopOverlay></div>;

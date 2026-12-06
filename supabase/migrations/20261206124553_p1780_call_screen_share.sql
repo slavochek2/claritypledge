@@ -5,10 +5,12 @@
 -- 2. chat_call_seen gains the share's state per connection: which track, since when (D2: the newest share wins), and
 --    up to when its data was counted.
 -- 3. _chat_call_sweep_share: run by the sweep for each running call that did not end this minute. It counts 6 MB a
---    minute per share for every other person in the call (Cost Budget; people, not who is looking, so it can only count
---    too much) into the month's meter and each watcher's own share, and names the people whose share must end: the
---    call is over the size limit, the picture is larger than 1280x720, or a newer share started (D2).
--- 4. chat_call_sweep_calls: as before, plus `unshare` in each call's answer.
+--    minute per share for every other connection in the call (Cost Budget; people, not who is looking, so it can only
+--    count too much) into the month's meter and each watcher's own share, and names the shares that must end: the call
+--    has more people than the limit (`revoke`: the right to share goes too), the picture is larger than 1280x720, or a
+--    newer share started (D2). Ending a share mutes that one track; the right to share stays (review round 1).
+-- 4. chat_call_sweep_calls: as before, plus `unshare` in each call's answer. The share step runs in its own
+--    subtransaction, so its failure never undoes the call's own sweep (review round 1, Opus M5).
 --
 -- Client-safe: additive nullable columns on a table clients cannot read, and service-role-only functions.
 -- diffed against: 20261124204941_p1711_room_calls_sweep_batch.sql (chat_call_sweep_calls, unchanged apart from the
@@ -37,8 +39,9 @@ SET search_path = ''
 AS $$ SELECT 6.0::numeric $$;
 REVOKE ALL ON FUNCTION public._chat_call_share_mb_per_minute() FROM PUBLIC, anon, authenticated;
 
--- The people the sweep last saw in this call, the asker not counted, plus the asker. A call the sweep has not yet seen
--- counts only the asker. Lags the engine by up to a minute; the sweep ends a share in a call that grew past the limit.
+-- The people in this call, the asker not counted, plus the asker: everyone the sweep last saw and everyone given a pass
+-- for it in the last 5 minutes (a pass lives 5 minutes), so a call that fills before its first sweep is counted too
+-- (review round 1). Can count someone who never joined; then sharing is refused, never wrongly allowed.
 CREATE OR REPLACE FUNCTION public.chat_call_share_allowed(p_call uuid, p_uid uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -46,8 +49,12 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT (SELECT count(DISTINCT s.user_id) FROM public.chat_call_seen s
-           WHERE s.call_id = p_call AND s.gone_at IS NULL AND s.user_id <> p_uid) + 1
+  SELECT (SELECT count(DISTINCT x.user_id) FROM (
+            SELECT s.user_id FROM public.chat_call_seen s WHERE s.call_id = p_call AND s.gone_at IS NULL
+            UNION
+            SELECT pa.user_id FROM public.chat_call_passes pa
+             WHERE pa.call_id = p_call AND pa.issued_at > now() - interval '5 minutes') x
+           WHERE x.user_id <> p_uid) + 1
          <= public._chat_call_share_max()
 $$;
 REVOKE ALL ON FUNCTION public.chat_call_share_allowed(uuid, uuid) FROM PUBLIC, anon, authenticated;
@@ -55,7 +62,8 @@ GRANT EXECUTE ON FUNCTION public.chat_call_share_allowed(uuid, uuid) TO service_
 
 -- p_participants: the engine's list as the sweep sends it; a person sharing carries
 -- "screen": {"track": <track sid>, "width": <int|null>, "height": <int|null>}. Runs after chat_call_sweep_call, which
--- has already marked every connection not kept as gone. Returns the identities whose share must end.
+-- has already marked every connection not kept as gone. Returns [{identity, track, revoke}] for each share that must
+-- end; `revoke` only when the call is over the size limit.
 CREATE OR REPLACE FUNCTION public._chat_call_sweep_share(p_call uuid, p_participants jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -67,12 +75,16 @@ DECLARE
   scr       jsonb;
   r         record;
   v_people  integer;
+  v_users   integer;
   v_newest  text;
+  v_over    boolean;
   v_add     integer;
   v_mb      numeric;
   v_mb_all  numeric := 0;
   v_bad     boolean;
-  v_unshare text[] := '{}';
+  v_unshare jsonb := '[]'::jsonb;
+  v_w       numeric;
+  v_h       numeric;
   v_rate    numeric := public._chat_call_share_mb_per_minute();
 BEGIN
   -- 1. Each kept connection's share as the engine reports it now. A share the engine no longer reports (stopped, or a
@@ -93,18 +105,24 @@ BEGIN
     END IF;
   END LOOP;
 
-  SELECT count(*) INTO v_people FROM public.chat_call_seen s WHERE s.call_id = p_call AND s.gone_at IS NULL;
-  -- D2: the newest share wins; a tie goes to the larger sid, so exactly one is kept.
-  SELECT s.sid INTO v_newest FROM public.chat_call_seen s
+  -- Connections receive the share (the count); people decide the size limit, as the pass does (review round 1, Opus M3).
+  SELECT count(*), count(DISTINCT s.user_id) INTO v_people, v_users
+    FROM public.chat_call_seen s WHERE s.call_id = p_call AND s.gone_at IS NULL;
+  v_over := v_users > public._chat_call_share_max();
+  -- D2: the newest share wins. Two shares first seen in the same run tie; the server ends neither and the pages decide
+  -- (each stops its own on seeing a newer one), so the server never ends the newer of two close starts (Opus M1).
+  SELECT CASE WHEN count(*) = 1 THEN min(s.sid) END INTO v_newest FROM public.chat_call_seen s
    WHERE s.call_id = p_call AND s.gone_at IS NULL AND s.share_track IS NOT NULL
-   ORDER BY s.share_since DESC, s.sid DESC LIMIT 1;
+     AND s.share_since = (SELECT max(t.share_since) FROM public.chat_call_seen t
+                           WHERE t.call_id = p_call AND t.gone_at IS NULL AND t.share_track IS NOT NULL);
 
   -- 2. Count and decide, share by share.
   FOR r IN SELECT s.*, (SELECT x FROM jsonb_array_elements(COALESCE(p_participants, '[]'::jsonb)) x
                          WHERE x ->> 'sid' = s.sid LIMIT 1) -> 'screen' AS scr
              FROM public.chat_call_seen s
             WHERE s.call_id = p_call AND s.gone_at IS NULL AND s.share_track IS NOT NULL LOOP
-    -- Whole minutes since the last count, at least one on first sight, at most 5 (a run that was skipped).
+    -- Whole minutes since the last count, at least one on first sight, at most 5 per run (a long gap is caught up over
+    -- the next runs).
     v_add := CASE WHEN r.share_credited_at IS NULL THEN 1
                   ELSE LEAST(5, floor(extract(epoch FROM now() - r.share_credited_at) / 60.0)::integer) END;
     IF v_add > 0 AND v_people > 1 THEN
@@ -119,12 +137,16 @@ BEGIN
                                       ELSE r.share_credited_at + make_interval(mins => v_add) END
        WHERE s.call_id = p_call AND s.sid = r.sid;
     END IF;
-    v_bad := v_people > public._chat_call_share_max()
-             OR r.sid <> v_newest
-             OR COALESCE((r.scr ->> 'width')::numeric, 0) > 1280
-             OR COALESCE((r.scr ->> 'height')::numeric, 0) > 720;
-    IF v_bad AND NOT (r.user_id::text = ANY (v_unshare)) THEN
-      v_unshare := v_unshare || r.user_id::text;
+    -- A size that is not a number counts as none (a size the engine does not report is not checked: spec, ACCEPT).
+    v_w := CASE WHEN r.scr ->> 'width' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'width')::numeric END;
+    v_h := CASE WHEN r.scr ->> 'height' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'height')::numeric END;
+    v_bad := v_over
+             OR (v_newest IS NOT NULL AND r.sid <> v_newest)
+             OR COALESCE(v_w, 0) > 1280
+             OR COALESCE(v_h, 0) > 720;
+    IF v_bad THEN
+      v_unshare := v_unshare || jsonb_build_array(jsonb_build_object(
+                     'identity', r.user_id::text, 'track', r.share_track, 'revoke', v_over));
     END IF;
   END LOOP;
 
@@ -132,7 +154,7 @@ BEGIN
     INSERT INTO public.chat_call_meter AS m (month, minutes, mb) VALUES (public._chat_call_month(), 0, v_mb_all)
     ON CONFLICT (month) DO UPDATE SET mb = m.mb + EXCLUDED.mb;
   END IF;
-  RETURN to_jsonb(v_unshare);
+  RETURN v_unshare;
 END;
 $$;
 REVOKE ALL ON FUNCTION public._chat_call_sweep_share(uuid, jsonb) FROM PUBLIC, anon, authenticated;
@@ -163,8 +185,12 @@ BEGIN
         COALESCE(it -> 'participants', '[]'::jsonb));
       -- P1780: a call that runs on gets its shares counted and checked.
       IF v_res ->> 'end' IS NULL AND NOT (v_res ? 'already_ended') THEN
-        v_res := v_res || jsonb_build_object('unshare',
-                   public._chat_call_sweep_share(v_key::uuid, COALESCE(it -> 'participants', '[]'::jsonb)));
+        BEGIN
+          v_res := v_res || jsonb_build_object('unshare',
+                     public._chat_call_sweep_share(v_key::uuid, COALESCE(it -> 'participants', '[]'::jsonb)));
+        EXCEPTION WHEN OTHERS THEN
+          v_res := v_res || jsonb_build_object('share_error', SQLSTATE);
+        END;
       END IF;
       v_out := v_out || jsonb_build_object(v_key, v_res);
     EXCEPTION WHEN OTHERS THEN

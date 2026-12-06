@@ -25,8 +25,9 @@ export interface SweepBegin {
 export interface SweepCallResult {
   remove: string[];
   end: string | null;
-  /** P1780: identities whose screen share must end (the call is too large, the picture too big, or a newer share). */
-  unshare?: string[];
+  /** P1780: shares that must end (the picture too big, or a newer share); `revoke` also takes the right to share (the
+   *  call has more people than the limit). */
+  unshare?: { identity: string; track: string; revoke: boolean }[];
 }
 
 /** The database's answer for one call of the batch: its result, or the SQLSTATE of the error that stopped it. */
@@ -288,11 +289,12 @@ async function actOn(deps: SweepDeps, run: Run, c: Listed, result: SweepCallResu
   if (!result.end) {
     // P1780: a share the database refused ends; its person stays. A person just removed has no share left to end.
     const removed = new Set([...gone].map((sid) => bySid.get(sid)));
-    for (const identity of new Set(Array.isArray(result.unshare) ? result.unshare : [])) {
-      if (typeof identity !== 'string' || removed.has(identity)) continue;
-      if (!(c.people ?? []).some((p) => p.identity === identity)) continue;
+    for (const u of Array.isArray(result.unshare) ? result.unshare : []) {
+      if (typeof u?.identity !== 'string' || typeof u?.track !== 'string' || !u.track || removed.has(u.identity)) continue;
+      if (!(c.people ?? []).some((p) => p.identity === u.identity)) continue;
       try {
-        await deps.engine.stopShare(c.room, identity);
+        if (u.revoke === true) await deps.engine.stopShare(c.room, u.identity);
+        await deps.engine.endShare(c.room, u.identity, u.track);
         run.unshared++;
       } catch (e) {
         fail(run, 'share end', e);

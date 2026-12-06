@@ -45,6 +45,8 @@ export function useCallShare(session: MutableRefObject<Session>, gen: MutableRef
         setShareRefused(false);
         const outcome = await startShare(s, room, live);
         if (live() && outcome === 'refused') setShareRefused(true);
+        // D2: a newer share that started while the chooser was open wins; the room event skipped it while busy.
+        if (outcome === 'started' && shareOf(room, s).stopLocal) await stopShare(s, room);
       }
     } finally {
       s.shareBusy = false;

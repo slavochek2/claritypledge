@@ -81,31 +81,36 @@ export async function stopShare(s: Session, room: CallRoom | null = s.room): Pro
  * The share to show: the newest one this page has seen (D2). `seen` maps a track id to when this page first saw it,
  * kept on the session. `stopLocal` is true when this page is sharing and a newer share from someone else has started.
  */
-export function shareOf(room: CallRoom, s: Session): { share: CallShare | null; sharing: boolean; stopLocal: boolean } {
+type Candidate = CallShare & { at: number };
+
+/** Every unmuted share in the room, with when this page first saw it; `mutedLocal` when this page's own is muted. */
+function shareCandidates(room: CallRoom, s: Session): { candidates: Candidate[]; mutedLocal: boolean } {
   const now = Date.now();
-  const candidates: (CallShare & { at: number })[] = [];
-  const people = [room.localParticipant, ...room.remoteParticipants.values()];
+  const candidates: Candidate[] = [];
   const live = new Set<string>();
-  for (const p of people) {
+  let mutedLocal = false;
+  for (const p of [room.localParticipant, ...room.remoteParticipants.values()]) {
     const pub = p.getTrackPublication(Track.Source.ScreenShare);
-    if (!pub || pub.isMuted) continue;
+    if (!pub) continue;
     const isLocal = p === room.localParticipant;
+    // This page never mutes its own share; a muted one was ended by the server (a newer share, or too large).
+    if (pub.isMuted) { mutedLocal ||= isLocal; continue; }
     const key = pub.trackSid || `${p.identity}:local`;
     live.add(key);
     if (!s.shareSeen.has(key)) s.shareSeen.set(key, isLocal && s.shareStartedAt ? s.shareStartedAt : now);
-    candidates.push({
-      identity: p.identity,
-      name: p.name?.trim() || UNNAMED_SHARER,
-      isLocal,
-      video: pub.track ? (pub.track as VideoTrack) : null,
-      at: s.shareSeen.get(key) ?? now,
-    });
+    const video = pub.track ? (pub.track as VideoTrack) : null;
+    candidates.push({ identity: p.identity, name: p.name?.trim() || UNNAMED_SHARER, isLocal, video, at: s.shareSeen.get(key) ?? now });
   }
   for (const k of [...s.shareSeen.keys()]) if (!live.has(k)) s.shareSeen.delete(k);
+  return { candidates, mutedLocal };
+}
+
+export function shareOf(room: CallRoom, s: Session): { share: CallShare | null; sharing: boolean; stopLocal: boolean } {
+  const { candidates, mutedLocal } = shareCandidates(room, s);
   candidates.sort((a, b) => b.at - a.at);
   const newest = candidates[0] ?? null;
-  const sharing = candidates.some((c) => c.isLocal);
-  const stopLocal = sharing && !!newest && !newest.isLocal;
+  const sharing = mutedLocal || candidates.some((c) => c.isLocal);
+  const stopLocal = mutedLocal || (sharing && !!newest && !newest.isLocal);
   const share = newest ? { identity: newest.identity, name: newest.name, isLocal: newest.isLocal, video: newest.video } : null;
   return { share, sharing, stopLocal };
 }

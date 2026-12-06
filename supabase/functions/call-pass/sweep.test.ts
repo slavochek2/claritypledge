@@ -61,7 +61,11 @@ function world(opts: {
       return opts.removeFails?.includes(id) ? Promise.reject(new Error('remove failed')) : Promise.resolve();
     },
     stopShare: (r, id) => {
-      log.push(`unshare ${r} ${id}`);
+      log.push(`revoke ${r} ${id}`);
+      return Promise.resolve();
+    },
+    endShare: (r, id, track) => {
+      log.push(`unshare ${r} ${id} ${track}`);
       return opts.unshareFails?.includes(id) ? Promise.reject(new Error('unshare failed')) : Promise.resolve();
     },
   };
@@ -746,19 +750,32 @@ Deno.test('round 22 (Opus 1): a lost batch answer still empties and deletes the 
   assertEquals(r.ok, false);
 });
 
-// P1780: shares the database refuses end without removing the person.
-Deno.test('P1780: unshare ends each named share once; skips people removed this run and people not in the room', async () => {
+// P1780: shares the database refuses end without removing the person; the right to share goes only with `revoke`.
+const U = (identity: string, track = `TR_${identity}`, revoke = false) => ({ identity, track, revoke });
+
+Deno.test('P1780: unshare mutes each named track; skips people removed this run and people not in the room', async () => {
   const room = `${PREFIX}${A}`;
   const w = world({
     begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
     people: { [room]: [ep('PA_1', 'u1'), ep('PA_2', 'u2'), ep('PA_3', 'u3')] },
-    result: { [A]: { remove: ['PA_2'], end: null, unshare: ['u1', 'u1', 'u2', 'ghost'] } },
+    result: { [A]: { remove: ['PA_2'], end: null, unshare: [U('u1'), U('u2'), U('ghost')] } },
   });
   const r = await runSweep(w.deps);
-  assertEquals(w.log.filter((l) => l.startsWith('unshare')), [`unshare ${room} u1`]);
+  assertEquals(w.log.filter((l) => l.startsWith('unshare') || l.startsWith('revoke')), [`unshare ${room} u1 TR_u1`]);
   assertEquals(r.unshared, 1);
   assertEquals(r.removed, 1);
   assertEquals(r.ok, true);
+});
+
+Deno.test('P1780: revoke takes the right to share before muting; without it the right stays', async () => {
+  const room = `${PREFIX}${A}`;
+  const w = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1'), ep('PA_2', 'u2')] },
+    result: { [A]: { remove: [], end: null, unshare: [U('u1', 'TR_a', true), U('u2', 'TR_b', false)] } },
+  });
+  await runSweep(w.deps);
+  assertEquals(w.log.filter((l) => l.startsWith('unshare') || l.startsWith('revoke')), [`revoke ${room} u1`, `unshare ${room} u1 TR_a`, `unshare ${room} u2 TR_b`]);
 });
 
 Deno.test('P1780: a failed share end makes the run not ok; an ended call ends no share (its room goes)', async () => {
@@ -766,7 +783,7 @@ Deno.test('P1780: a failed share end makes the run not ok; an ended call ends no
   const failing = world({
     begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
     people: { [room]: [ep('PA_1', 'u1')] },
-    result: { [A]: { remove: [], end: null, unshare: ['u1'] } },
+    result: { [A]: { remove: [], end: null, unshare: [U('u1')] } },
     unshareFails: ['u1'],
   });
   const r = await runSweep(failing.deps);
@@ -776,7 +793,7 @@ Deno.test('P1780: a failed share end makes the run not ok; an ended call ends no
   const ended = world({
     begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
     people: { [room]: [ep('PA_1', 'u1')] },
-    result: { [A]: { remove: [], end: 'hour', unshare: ['u1'] } },
+    result: { [A]: { remove: [], end: 'hour', unshare: [U('u1')] } },
   });
   await runSweep(ended.deps);
   assertEquals(ended.log.filter((l) => l.startsWith('unshare')), []);

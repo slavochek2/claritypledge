@@ -423,6 +423,7 @@ function sweepDeps(calls: { n: number }) {
       listParticipants: () => Promise.resolve(null),
       removeParticipant: () => Promise.resolve(),
       stopShare: () => Promise.resolve(),
+      endShare: () => Promise.resolve(),
     },
     begin: () => { calls.n++; return Promise.resolve({ lease: null, engine: false, calls: [] }); },
     running: () => Promise.resolve([]),

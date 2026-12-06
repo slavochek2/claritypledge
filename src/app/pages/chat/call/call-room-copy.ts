@@ -30,7 +30,7 @@ export const ROOM_CALL_COPY = {
   isSharing: (name: string) => `${name} is sharing their screen`,
   openShare: 'Open',
   backToCall: 'Back to the call',
-  shareRefused: 'Your screen could not be shared. Sharing works in calls of up to 10 people.',
+  shareRefused: 'Your screen could not be shared. Check that this browser may record your screen, then try again.',
   shareLoading: 'Loading the shared screen...',
   leave: 'Leave',
   micLost: 'Your microphone was lost.',

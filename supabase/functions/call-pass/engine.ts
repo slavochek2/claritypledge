@@ -36,9 +36,14 @@ export interface Engine {
   listParticipants(room: string): Promise<EngineParticipant[] | null>;
   removeParticipant(room: string, identity: string): Promise<void>;
   /**
-   * P1780: ends this person's screen share and takes back their right to share for this connection, leaving them in
-   * the call. LiveKit's UpdateParticipant replaces the permission; a published track whose source is no longer allowed
-   * is unpublished by the engine. Every other field restates what the pass grants.
+   * P1780: ends one screen share by muting that track on the server (MutePublishedTrack); the person stays and keeps
+   * the right to share again. Their page stops its capture when it sees its share muted.
+   */
+  endShare(room: string, identity: string, trackSid: string): Promise<void>;
+  /**
+   * P1780: takes back this connection's right to share (the call is over the size limit), leaving them in the call.
+   * UpdateParticipant replaces the permission, so every other field restates what the pass grants. Whether LiveKit
+   * also unpublishes a running share on this is not relied on: the sweep mutes the track with endShare as well.
    */
   stopShare(room: string, identity: string): Promise<void>;
 }
@@ -139,6 +144,13 @@ export function makeEngine(cfg: EngineConfig, now: () => number, fetchFn: typeof
       } catch (e) {
         if (isNotFound(e)) return null;
         throw e;
+      }
+    },
+    async endShare(room, identity, trackSid) {
+      try {
+        await call('MutePublishedTrack', { roomAdmin: true, room }, { room, identity, track_sid: trackSid, muted: true });
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
       }
     },
     async stopShare(room, identity) {
