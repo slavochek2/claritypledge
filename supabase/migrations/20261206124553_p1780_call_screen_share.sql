@@ -19,7 +19,10 @@
 ALTER TABLE public.chat_call_seen
   ADD COLUMN IF NOT EXISTS share_track       text,
   ADD COLUMN IF NOT EXISTS share_since       timestamptz,
-  ADD COLUMN IF NOT EXISTS share_credited_at timestamptz;
+  ADD COLUMN IF NOT EXISTS share_credited_at timestamptz,
+  -- The last share track the sweep ended on this connection. Seen again unmuted, the page did not stop it (a modified
+  -- client unmuting its own track): the right to share is taken then (security review, round 1).
+  ADD COLUMN IF NOT EXISTS share_ended_track text;
 
 -- D3: the most people a call may hold while someone shares.
 CREATE OR REPLACE FUNCTION public._chat_call_share_max()
@@ -78,6 +81,7 @@ DECLARE
   v_users   integer;
   v_newest  text;
   v_over    boolean;
+  v_back    boolean;
   v_add     integer;
   v_mb      numeric;
   v_mb_all  numeric := 0;
@@ -109,12 +113,16 @@ BEGIN
   SELECT count(*), count(DISTINCT s.user_id) INTO v_people, v_users
     FROM public.chat_call_seen s WHERE s.call_id = p_call AND s.gone_at IS NULL;
   v_over := v_users > public._chat_call_share_max();
-  -- D2: the newest share wins. Two shares first seen in the same run tie; the server ends neither and the pages decide
-  -- (each stops its own on seeing a newer one), so the server never ends the newer of two close starts (Opus M1).
-  SELECT CASE WHEN count(*) = 1 THEN min(s.sid) END INTO v_newest FROM public.chat_call_seen s
+  -- D2: the newest share wins. Two shares first seen in this run tie; the server ends neither this run and the pages
+  -- decide (each stops its own on seeing a newer one), so the server never ends the newer of two close starts (Opus
+  -- M1). A tie that outlives its first run is broken by the larger sid, so two shares never run on (security review).
+  -- A share the sweep already ended and that came back (same track, unmuted by its page) never counts as newest.
+  SELECT CASE WHEN count(*) = 1 OR max(s.share_since) < now() THEN max(s.sid) END INTO v_newest FROM public.chat_call_seen s
    WHERE s.call_id = p_call AND s.gone_at IS NULL AND s.share_track IS NOT NULL
+     AND s.share_track IS DISTINCT FROM s.share_ended_track
      AND s.share_since = (SELECT max(t.share_since) FROM public.chat_call_seen t
-                           WHERE t.call_id = p_call AND t.gone_at IS NULL AND t.share_track IS NOT NULL);
+                           WHERE t.call_id = p_call AND t.gone_at IS NULL AND t.share_track IS NOT NULL
+                             AND t.share_track IS DISTINCT FROM t.share_ended_track);
 
   -- 2. Count and decide, share by share.
   FOR r IN SELECT s.*, (SELECT x FROM jsonb_array_elements(COALESCE(p_participants, '[]'::jsonb)) x
@@ -140,13 +148,16 @@ BEGIN
     -- A size that is not a number counts as none (a size the engine does not report is not checked: spec, ACCEPT).
     v_w := CASE WHEN r.scr ->> 'width' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'width')::numeric END;
     v_h := CASE WHEN r.scr ->> 'height' ~ '^[0-9]+(\.[0-9]+)?$' THEN (r.scr ->> 'height')::numeric END;
-    v_bad := v_over
+    v_back := r.share_track IS NOT DISTINCT FROM r.share_ended_track;
+    -- The size limit in either orientation: a portrait window of 720x1280 is the same size as 1280x720 (Gemini r2).
+    v_bad := v_over OR v_back
              OR (v_newest IS NOT NULL AND r.sid <> v_newest)
-             OR COALESCE(v_w, 0) > 1280
-             OR COALESCE(v_h, 0) > 720;
+             OR GREATEST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 1280
+             OR LEAST(COALESCE(v_w, 0), COALESCE(v_h, 0)) > 720;
     IF v_bad THEN
       v_unshare := v_unshare || jsonb_build_array(jsonb_build_object(
-                     'identity', r.user_id::text, 'track', r.share_track, 'revoke', v_over));
+                     'identity', r.user_id::text, 'track', r.share_track, 'revoke', v_over OR v_back));
+      UPDATE public.chat_call_seen s SET share_ended_track = r.share_track WHERE s.call_id = p_call AND s.sid = r.sid;
     END IF;
   END LOOP;
 

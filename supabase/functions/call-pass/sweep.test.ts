@@ -799,6 +799,17 @@ Deno.test('P1780: a failed share end makes the run not ok; an ended call ends no
   assertEquals(ended.log.filter((l) => l.startsWith('unshare')), []);
 });
 
+Deno.test('P1780: a share step the database could not run makes the run not ok', async () => {
+  const room = `${PREFIX}${A}`;
+  const w = world({
+    begin: { lease: LEASE, engine: true, calls: [{ id: A }] },
+    people: { [room]: [ep('PA_1', 'u1')] },
+    result: { [A]: { remove: [], end: null, share_error: 'XX000' } },
+  });
+  const r = await runSweep(w.deps);
+  assertEquals(r.ok, false);
+});
+
 Deno.test('P1780: the share is sent to the database with each person', async () => {
   const room = `${PREFIX}${A}`;
   const w = world({

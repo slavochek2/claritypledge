@@ -28,6 +28,8 @@ export interface SweepCallResult {
   /** P1780: shares that must end (the picture too big, or a newer share); `revoke` also takes the right to share (the
    *  call has more people than the limit). */
   unshare?: { identity: string; track: string; revoke: boolean }[];
+  /** P1780: the share step failed in the database (its own subtransaction); the call's own sweep still committed. */
+  share_error?: string;
 }
 
 /** The database's answer for one call of the batch: its result, or the SQLSTATE of the error that stopped it. */
@@ -286,6 +288,7 @@ async function actOn(deps: SweepDeps, run: Run, c: Listed, result: SweepCallResu
       fail(run, 'removal', e);
     }
   }
+  if (result.share_error) fail(run, 'share step', result.share_error);
   if (!result.end) {
     // P1780: a share the database refused ends; its person stays. A person just removed has no share left to end.
     const removed = new Set([...gone].map((sid) => bySid.get(sid)));
