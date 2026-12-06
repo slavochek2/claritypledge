@@ -40,8 +40,8 @@ Blast radius: high. It changes the layout of every call, the server's pass and t
 ## Decisions
 
 - **D1 (founder, 2026-12-04):** screen sharing is wanted, as its own piece of work, because it changes the layout.
-- **D2:** [FOUNDER DECISION: a second person starts sharing. Recommended: the newer share replaces the older one, as in Google Meet.]
-- **D3:** [FOUNDER DECISION: on the free plan, how big a call may share. One hour to 90 people uses about 32 GB of the month's 50 GB (Cost Budget). Recommended: up to 10 people in the call until we are on the paid plan.]
+- **D2 (founder, 2026-12-06):** when a second person starts sharing, the newer share replaces the older one, as in Google Meet.
+- **D3 (founder, 2026-12-06):** on the free plan, sharing is allowed in calls of up to 10 people, until we are on the paid plan. (One hour to 90 people would use about 32 GB of the month's 50 GB, see Cost Budget.)
 
 ## Invariants
 
