@@ -6,8 +6,8 @@ workstream: product
 created_date: '2026-12-03'
 tags: [safety, android, chat, stories]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: ship
+pipeline_ran: [create-spec, inline, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
