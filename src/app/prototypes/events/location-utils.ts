@@ -43,8 +43,9 @@ const MISSING_PROTOCOL = /^([\w-]+\.)+[\w-]+(\/|$)/;
 // Has a protocol but it's garbled (htp, htps, hhttps, etc.)
 const MALFORMED_PROTOCOL = /^h[a-z]{1,4}s?:\/\//i;
 
-export function classifyLocation(raw: string): LocationClassification {
-  const location = raw.trim();
+export function classifyLocation(raw: string | null | undefined): LocationClassification {
+  // P1795: a row missing its location must not crash the page.
+  const location = (raw ?? '').trim();
 
   // --- Warning: missing https:// ---
   if (!location.startsWith('http') && MISSING_PROTOCOL.test(location)) {

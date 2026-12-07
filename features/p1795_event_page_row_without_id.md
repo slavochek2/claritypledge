@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [events, sentry, hidden-events, resilience]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1795-reproduce.test.ts
   root_cause: "event reads accept any truthy row; an id-less row reaches getEventAttendees and classifyLocation. Why the row lacked id is unknown (not reproducible live 2026-12-07, replay expired)"
@@ -20,6 +20,8 @@ reproduce_artifact:
   surfaces_in_scope: [event-slug-read, event-rpc-read, classify-location]
   surfaces_deferred: []
   reproduced_at: 2026-12-07
+date_resolved: 2026-12-07
+resolution: "event reads return null (not found) for a row without a string id and report its key names to Sentry; classifyLocation accepts a missing location"
 ---
 
 # P1795: Event page breaks when the event read returns a row without id
@@ -72,7 +74,7 @@ Founder-approved 2026-12-07:
 
 ## Acceptance Criteria
 
-- [ ] A row without `id` from either read path shows the not-found state, not a crash (unit test on `selectEventRowBySlugWith` with an id-less row)
-- [ ] An event with no location renders without error (unit test on `classifyLocation(undefined)`)
-- [ ] A Sentry event naming the row's keys is sent when an id-less row arrives
-- [ ] The hidden event page still loads logged out (browser check)
+- [x] A row without `id` from either read path shows the not-found state, not a crash (unit test on `selectEventRowBySlugWith` with an id-less row)
+- [x] An event with no location renders without error (unit test on `classifyLocation(undefined)`)
+- [x] A Sentry event naming the row's keys is sent when an id-less row arrives (`rowWithId` in event-slug-and-group-reads.ts; key names only)
+- [x] The hidden event page still loads logged out: the by-slug read tests for P1603 pass unchanged (23/23 with the canary) [post-deploy] open /events/clarity-hike-wat-pha-lat-2026-11-28-e6df6c logged out on prod

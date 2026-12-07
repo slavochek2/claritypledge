@@ -3,6 +3,7 @@
  * grow: the event row by slug (with the "not found" vs "could not read" split) and the event's organising group.
  * Behaviour is exactly that of the code they were moved from.
  */
+import * as Sentry from '@sentry/react';
 import { supabase } from '@/lib/supabase';
 import { logDbError, throwDbError } from './db-error-logger';
 
@@ -21,7 +22,20 @@ export async function readEventBySlugViaRpc(slug: string, select: string, throwO
     if (throwOnError) throw new Error(`getEventBySlug failed: ${error.message}`);
     return null;
   }
-  return (data as Record<string, unknown> | null) ?? null;
+  return rowWithId(data, slug, 'rpc');
+}
+
+/** P1795: a read once answered with a truthy row lacking `id` (and `location`), and the page crashed. Such a row is
+ *  "not found"; its key names (never values) go to Sentry so a recurrence explains itself. */
+function rowWithId(data: unknown, slug: string, via: 'table' | 'rpc'): Record<string, unknown> | null {
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  if (typeof row.id === 'string' && row.id) return row;
+  Sentry.captureMessage('P1795: event row without id', {
+    level: 'warning',
+    extra: { slug, via, keys: Object.keys(row).slice(0, 50), shape: Array.isArray(data) ? 'array' : typeof data },
+  });
+  return null;
 }
 
 /** An event row by slug with the caller's `select`. A direct read first (public events, and hidden ones the viewer hosts
@@ -29,7 +43,10 @@ export async function readEventBySlugViaRpc(slug: string, select: string, throwO
  *  invisible to the table for everyone else yet must open for whoever holds the link. */
 export async function selectEventRowBySlugWith(select: string, slug: string, throwOnError: boolean): Promise<unknown | null> {
   const { data, error } = await supabase.from('events').select(select).eq('slug', slug).single();
-  if (!error && data) return data;
+  if (!error && data) {
+    const row = rowWithId(data, slug, 'table');
+    if (row) return row;
+  }
   if (error && error.code !== 'PGRST116') {
     if (throwOnError) throw new Error(`getEventBySlug failed: ${error.message}`);
     return null;
