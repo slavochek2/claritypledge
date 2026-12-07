@@ -82,6 +82,13 @@ Read `.private/event-exclusions.json` (gitignored; create from the schema below 
 - Report the drops in one line so the list staying short is never mysterious: `Excluded: Wat Pha Lat (too close to Chiang Mai, 2026-08-31)`.
 - `hard: true` means never again under any phrasing. `hard: false` (the default) means don't volunteer it — if the founder explicitly names it himself, it is allowed.
 
+**Already walked = derived from prod, not from this file.** Before searching, list every past hike
+from prod (`events?title=ilike.*Hike*&select=datetime,title,location`, anon key, as in
+`publish-run` step 7) and drop any candidate whose name or area matches a past title. The
+exclusions file only holds what was *shown*; on 2026-12-07 Ban Mae Khi (walked 25 Oct) was
+re-offered because only this file was checked. A walked trail may come back only if the founder
+names it.
+
 **Capturing a new exclusion is part of this skill, not a favour.** The moment the founder
 rejects a candidate with a reason — *"what pha lat dont offer next time unless i ask for
 it, this is because its too close to chiang mai"* — append it to `trails` with his reason
@@ -171,6 +178,41 @@ step 2. Gather candidates with: name, URL, distance, elevation gain, route type,
 rating, review count, and drive time from the city centre.
 
 **Drive time is Google Maps driving time from Tha Phae Gate, read in the founder's Chrome, never straight-line km. Over 1 h 30 min is dropped before any tab opens, and every index line shows it (`55 min drive`).** Founder, 2026-11-10: *"it shoudl be not more than 1.30 horus"*, after the index showed straight-line "28 km out" and he had to check the drive himself.
+
+**Every gate runs before a candidate is shown, in chat or in a tab.** Drive cap, distance band,
+walked/excluded, trail status: a candidate that fails any of them is reported in the one-line
+rejection list, never offered "to check". On 2026-12-07 links over 1 h 30 and over 15 km were
+offered first and filtered only after the founder repeated the cap twice.
+
+**Only direct trail links.** Each candidate is one trail page (`alltrails.com/trail/...`,
+a Wikiloc trail, or our own drawn route). Never an area or search page for the founder to browse
+himself (2026-12-07: *"give me only links to trails not general ones"*).
+
+**Numbers come from the trail page or from a measured track, never from a search snippet.** A
+distance, climb or rating read from a search result is a lead: label it `unchecked` or leave it
+out. On 2026-12-07 a snippet's "11 km" was a 6 km trail, and the founder asked whether people
+could rely on our data at all.
+
+#### 3b. When AllTrails blocks the browser — build the route on OpenStreetMap
+
+AllTrails bot-blocks the automated browser after a few page loads ("Access is temporarily
+restricted"). Do not retry, switch IP or open a fresh browser; that is getting around a bot check.
+Switch to this path, which is what produced the 2026-12-13 Mae Kampong route:
+
+1. Find candidate areas from web search, Wikiloc and OSM (waterfalls, viewpoints, peaks within
+   the drive cap). AllTrails links the founder opens himself are fine.
+2. Draw the loop over OSM paths with BRouter, several waypoints, `profile=hiking-mountain`
+   (the step 5 curl with more `lonlats`), and open it for the founder in the BRouter web map
+   (`https://brouter.de/brouter-web/#...&lonlats=<...>&profile=hiking-mountain`), not on
+   openstreetmap.org, which routes between two points only and picks the road.
+3. Read distance, climb and road share from the BRouter result: `track-length`, `filtered ascend`,
+   and the share of `highway=` road segments in the messages. Show them as a table per option
+   (loop only / with spur), with the km of road and of doubled path.
+4. Check the elevation profile before quoting a climb: start altitude, high point, and whether the
+   high point is reachable on a mapped path. Climb comes from BRouter's SRTM data, so say so if
+   asked; it is accurate to about ±100 m.
+5. Save the GPX to `~/Downloads/` and hand the GeoJSON to `publish-run` step 8d as the route.
+   Label the route "our own" in the handoff; the description just says it is new for us.
 
 Apply step 1's exclusions **and step 1b's trail status** — a `blocked` or unmet-`conditional` trail never reaches the ranking. Then **rank by fit to the stated constraints, and cut to 3–5** —
 enough to choose from, few enough to actually look at. Ranking factors, in order: matches the
@@ -355,9 +397,12 @@ in the same turn as step 6:
 - **Given:** follow `docs/events/series/social-hike.md` § "Series content, not per event" and
   § "Videos (P1517)" — the recipe (metadata strip, `hikes/social-hike/` upload, versioned names,
   `alt`, consent and no-children rules, video limits and poster) lives there; do not restate it here.
-  Ordering for this skill: **new photos go to the front, newest first** (lowest `sort_order`); videos
-  are mixed in **after the first few photos, never first**. Read back the inserted rows ordered by
-  `sort_order` and confirm the first row is a photo before handing off. The founder's face and
+  Ordering for this skill: **photos with people go to the front, newest first** (lowest
+  `sort_order`); **nature-only photos are few and placed between people photos**, never two in a
+  row; drop extra nature shots rather than append them (founder 2026-12-07: *"put the photos with
+  people more in front ... people between nature pictures ... nature pictures must be also
+  reduced"*). Videos are mixed in **after the first few photos, never first**. Read back the
+  whole gallery ordered by `sort_order` and check that pattern before handing off. The founder's face and
   consent calls stay his.
 
 ### 7. Hand off
