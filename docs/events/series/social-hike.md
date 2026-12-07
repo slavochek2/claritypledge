@@ -61,40 +61,59 @@ runs into the afternoon. Walking time is the AllTrails estimate; breaks and the 
 the "Plan for up to …" sentence, not the stats.
 
 ```
-A hike for people who do a short introduction first, so we have better conversations on the trail. Children welcome with a registered adult.
+Sunday day hike. Everyone welcome, bring your friends and family. Part of the [Clarity Practice Community](/groups/cm). Everyone does a short introduction before the hike, online or at the cafe.
 
-**[TRAIL NAME]**, [PARK NAME]
-[2-3 HIGHLIGHTS: where it starts, what you see]. "[BEST TRAIL QUOTE]" — one recent hiker ([RATING]★, [N] reviews).
-[View on AllTrails]([ALLTRAILS_URL])
+## The route
 
-**Meet [TIME] at [CAFE NAME]**, [AREA].
-[Directions]([CAFE_PIN_URL])
+[2-3 SENTENCES FROM THE DRAWN TRACK: where it starts, what you pass, the high point and its altitude.]
 
-Coffee first — "[BEST CAFE QUOTE]" ([CAFE RATING]★, [N] reviews) — then we walk to the trailhead.
+[ONLY FOR A ROUTE WE DREW OURSELVES: "New route for us, so expect a bit of route finding."]
 
-We aim for the full loop, but the mountain decides. There are many paths here, and when one does not work we take another. That is usually the best part of the day.
+## Where we meet
 
-Up to about 15 people, we walk as one group, with someone at the back. If more come, we warm up together for the first 1.5 km, then split at the water break into a workout group and a leisure group, each with a volunteer at the front and back. Prefer to go solo? Tell the lead or sweep, and bring the route offline, water and a charged phone.
+**[TIME] at [CAFE NAME]** ([THAI NAME]), [WHERE]. Coffee first, then a [N] minute walk to the trail.
+
+*[CAFE NAME], [RATING]★ over [N] reviews:*
+
+> [BEST CAFE QUOTE]
+
+**Need a ride, or have free seats?** Say so in the WhatsApp group after registering. A transport lead coordinates, and sharing is cheaper.
+
+## What to expect
+
+We aim for the full loop, but the mountain decides. [ONE ACTIONABLE CONDITION, e.g. "It is cool up on the ridge in December."] I have blocked until [END TIME] so nobody has to watch the clock. [SHORTER-WAY OPTION, e.g. "Had enough after Kew Fin? The ridge back to the village is the shorter way home."]
+
+If we are fewer than 15, we walk as one group. If more come, we warm up together, then split into two groups and meet again at [STOP] (marked Break on the map). Prefer your own pace? Go ahead, with the route on your phone, and tell someone.
+
+## [Lunch|Dinner] after the hike
+
+We finish where we started, [WHERE]. Then join us for [lunch|dinner] at [PLACE], [HOW FAR], to talk about the hike, future hikes, the community, or anything else. [Directions]([MAP_URL])
+
+*[PLACE], [RATING]★ over [N] reviews:*
+
+> [BEST QUOTE]
 
 ## What to bring
 
-- [x] Before Sunday: AllTrails for the route ([Android](https://play.google.com/store/apps/details?id=com.alltrails.alltrails), [iPhone](https://apps.apple.com/app/id405075943)) and Mapy.com with [OFFLINE REGIONS] saved offline ([Android](https://play.google.com/store/apps/details?id=cz.seznam.mapy), [iPhone](https://apps.apple.com/app/id411411020))
+- [x] Before Sunday: Mapy.com with [OFFLINE REGIONS] saved offline ([Android](https://play.google.com/store/apps/details?id=cz.seznam.mapy), [iPhone](https://apps.apple.com/app/id411411020))
 - [x] Dog food for the hungry dogs on the way
 - [x] Grippy trail shoes
+- [x] Long trousers, for the grassy and overgrown stretches
 - [x] 2L water and snacks
 - [x] [Warm layer — only at altitude]
-- [x] Change of clothes, swimwear
-- [x] Rain jacket, cap, mosquito spray
+- [x] Rain jacket, cap, sun cream, mosquito spray
 - [x] Cash and a power bank
-
-The hike itself takes about [QUOTED]. Plan for up to [OUTER] in total and to finish by [END TIME]. [WEATHER — only if actionable, e.g. "Rain likely, around 40 percent."]
-
-[END POINT: "We finish where we started, at [CAFE NAME]," for a loop, else the end point,] a good spot for a drink while the others come in. Carpools leave once everyone in them is back. Everyone else heads off when they like. [Then join us for dinner around [TIME] at [PLACE], [ONE-LINE DESCRIPTION]. It's where we close the day together: talk about the hike, future hikes, the community, or anything else. [Directions]([MAP_URL])] [Optional: "Still have energy? [EVENT] at [VENUE] from [TIME]. [Details]([URL])"]
 
 *Not a commercial or guided hike: nobody charges, and volunteers at the front and back only help keep the group together. We are all adults looking after ourselves. I try to make it a good day for everyone, but I am not responsible for anyone.*
 
-*Photos: take as many as you like and share them in the group. I may use group photos to promote future hikes. If you would rather not appear, just tell me and I'll leave you out.*
+*Photos: share your pictures in the group. I may use group photos to promote future hikes. Tell me if you prefer not to be in them.*
 ```
+
+**This base is the 2026-12-13 Mae Kampong description as the founder finished it by hand on
+2026-12-07.** What he changed, so it is not undone: the community intro line with its link and the
+one-sentence introduction (no claim about when or how the intro happens; the product decides that);
+the fewer-than-15 group sentence; "blocked until" with no promised return time; "New route for us"
+instead of explaining OpenStreetMap; sun cream and long trousers; terms and photos lines last.
 
 **Rules that survived founder edits — do not undo them.**
 
@@ -102,7 +121,7 @@ The hike itself takes about [QUOTED]. Plan for up to [OUTER] in total and to fin
 - **Gallery videos carry background music instead of their original audio**, old and new, faded out at the end. Upload under a new file name. Founder, 2026-11-01.
 - **Every video gets its own newly generated track that fits its mood, never reused across videos.** Generate it with Lyria (`lyria-3-clip-preview`, Gemini API key, an instrumental prompt describing the clip). Founder, 2026-11-10: *"each time its new track generated that fits ... otherwise boring always hear same part of same track under any video"*.
 - **Dog food is on every bring list.** Founder, 2026-11-11: *"dog food always because there are often dogs there"*.
-- **The opening is: "A hike for people who do a short introduction first, so we have better conversations on the trail. Children welcome with a registered adult."** No minutes in it (the registration form shows the computed length). Founder, 2026-11-17 (P1675), replacing the 2026-11-11 "Everyone welcome. Bring your friends and family." Still no "Sunday day hike" (the page shows the date) and no "Hosted by the Clarity Practice Community" or intro-call sentence (the page already says "Organized by"). Founder, 2026-11-11.
+- **The opening is the community line in the base above** (founder 2026-12-07, replacing the 2026-11-17 P1675 opening). It links the Clarity Practice Community and says everyone does a short introduction, online or at the cafe. Never promise what happens after registering beyond that; read the registration flow before describing it.
 - **"What to bring" is a tick-box list (`- [x]`), shortest wording, apps first, dog food second, the obvious last.** One app line, not a "Before Sunday, on wifi" paragraph that repeats itself; a power bank, not "a charged phone". Founder, 2026-11-11: *"Redundant, can we shorten to minimum?"*
 - **The dinner place gets a quote too**, with its Google rating and review count, exactly like the trail and the cafe. Founder, 2026-11-11: *"for the dinner maybe we should also say stars ... like we did for cafe"*.
 - **Few near-duplicates in the gallery.** One or two shots per scene, never several of the same waterfall. Founder, 2026-11-11.
@@ -145,7 +164,7 @@ The hike itself takes about [QUOTED]. Plan for up to [OUTER] in total and to fin
   hands the group to every visitor and defeats the gate. The description carries only the one-line
   pointer above, which is also a reason to register. That line is not invented here — it is the
   wording the founder shipped by hand on the 2026-09-06 event; keep it.
-- **Two duration numbers, and they are not the same number.** The description quotes AllTrails'
+- **Two duration numbers (wording superseded 2026-12-07: the stats row shows one walking time and the description says only "I have blocked until [END TIME]"; the computation below still sets the end time).** The description quotes AllTrails'
   walk time × 1.35 plus 30 min for coffee, rounded up. The event's stored duration is that plus an
   hour of slack, rounded up to the next full hour — the OUTER bound, what someone should keep
   free. A hard end time equal to a figure the copy calls "likely more" contradicts itself, and the
