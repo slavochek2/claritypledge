@@ -1,7 +1,7 @@
 /**
  * P1542 round 10: reads used by events-service-real that live here so that file (over the P1566 size limit) does not
  * grow: the event row by slug (with the "not found" vs "could not read" split) and the event's organising group.
- * Behaviour is exactly that of the code they were moved from.
+ * Behaviour is that of the code they were moved from, except that a row without `id` reads as not found (P1795).
  */
 import * as Sentry from '@sentry/react';
 import { supabase } from '@/lib/supabase';
@@ -22,18 +22,20 @@ export async function readEventBySlugViaRpc(slug: string, select: string, throwO
     if (throwOnError) throw new Error(`getEventBySlug failed: ${error.message}`);
     return null;
   }
-  return rowWithId(data, slug, 'rpc');
+  return rowWithId(data, 'rpc');
 }
 
 /** P1795: a read once answered with a truthy row lacking `id` (and `location`), and the page crashed. Such a row is
- *  "not found"; its key names (never values) go to Sentry so a recurrence explains itself. */
-function rowWithId(data: unknown, slug: string, via: 'table' | 'rpc'): Record<string, unknown> | null {
+ *  "not found"; its key names go to Sentry so a recurrence explains itself. Never the slug: a hidden event's slug is its
+ *  link. Every `select` passed through this file must include `id` (all callers do: `*` or an explicit `id`). */
+function rowWithId(data: unknown, via: 'table' | 'rpc'): Record<string, unknown> | null {
   if (!data) return null;
-  const row = data as Record<string, unknown>;
-  if (typeof row.id === 'string' && row.id) return row;
+  const isRecord = typeof data === 'object' && !Array.isArray(data);
+  const row = isRecord ? (data as Record<string, unknown>) : null;
+  if (row && typeof row.id === 'string' && row.id) return row;
   Sentry.captureMessage('P1795: event row without id', {
     level: 'warning',
-    extra: { slug, via, keys: Object.keys(row).slice(0, 50), shape: Array.isArray(data) ? 'array' : typeof data },
+    extra: { via, keys: row ? Object.keys(row).slice(0, 50) : [], shape: Array.isArray(data) ? 'array' : typeof data },
   });
   return null;
 }
@@ -44,7 +46,7 @@ function rowWithId(data: unknown, slug: string, via: 'table' | 'rpc'): Record<st
 export async function selectEventRowBySlugWith(select: string, slug: string, throwOnError: boolean): Promise<unknown | null> {
   const { data, error } = await supabase.from('events').select(select).eq('slug', slug).single();
   if (!error && data) {
-    const row = rowWithId(data, slug, 'table');
+    const row = rowWithId(data, 'table');
     if (row) return row;
   }
   if (error && error.code !== 'PGRST116') {

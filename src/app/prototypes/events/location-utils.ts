@@ -45,7 +45,7 @@ const MALFORMED_PROTOCOL = /^h[a-z]{1,4}s?:\/\//i;
 
 export function classifyLocation(raw: string | null | undefined): LocationClassification {
   // P1795: a row missing its location must not crash the page.
-  const location = (raw ?? '').trim();
+  const location = typeof raw === 'string' ? raw.trim() : '';
 
   // --- Warning: missing https:// ---
   if (!location.startsWith('http') && MISSING_PROTOCOL.test(location)) {

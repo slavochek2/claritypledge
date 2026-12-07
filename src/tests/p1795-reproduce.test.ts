@@ -6,6 +6,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockSingle = vi.fn();
+const mockCapture = vi.fn();
+vi.mock('@sentry/react', () => ({ captureMessage: (...a: unknown[]) => mockCapture(...a) }));
 const mockMaybeSingle = vi.fn();
 
 vi.mock('@/lib/supabase', () => ({
@@ -18,7 +20,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }));
 
-beforeEach(() => { mockSingle.mockReset(); mockMaybeSingle.mockReset(); });
+beforeEach(() => { mockSingle.mockReset(); mockMaybeSingle.mockReset(); mockCapture.mockReset(); });
 
 describe('P1795: a row without id reads as not found', () => {
   it('from the direct table read', async () => {
@@ -26,6 +28,16 @@ describe('P1795: a row without id reads as not found', () => {
     mockMaybeSingle.mockResolvedValue({ data: null, error: null });
     const { selectEventRowBySlug } = await import('@/app/data/event-slug-and-group-reads');
     expect(await selectEventRowBySlug('s', false)).toBeNull();
+    const extras = mockCapture.mock.calls.map(c => (c[1] as { extra: Record<string, unknown> }).extra);
+    expect(extras[0]).toEqual({ via: 'table', keys: ['slug'], shape: 'object' });
+    expect(JSON.stringify(extras)).not.toContain('"s"'); // the slug (a hidden event's link) is never sent
+  });
+
+  it('a malformed table row is rescued by a good row from the exact-slug function', async () => {
+    mockSingle.mockResolvedValue({ data: { slug: 's' }, error: null });
+    mockMaybeSingle.mockResolvedValue({ data: { id: 'e1', slug: 's' }, error: null });
+    const { selectEventRowBySlug } = await import('@/app/data/event-slug-and-group-reads');
+    expect(await selectEventRowBySlug('s', false)).toEqual({ id: 'e1', slug: 's' });
   });
 
   it('from the exact-slug function', async () => {
@@ -39,6 +51,9 @@ describe('P1795: a row without id reads as not found', () => {
 describe('P1795: a missing location never throws', () => {
   it('classifyLocation(undefined)', async () => {
     const { classifyLocation } = await import('@/app/prototypes/events/location-utils');
-    expect(() => classifyLocation(undefined as unknown as string)).not.toThrow();
+    const empty = classifyLocation('');
+    expect(classifyLocation(undefined)).toEqual(empty);
+    expect(classifyLocation(null)).toEqual(empty);
+    expect(classifyLocation(123 as unknown as string)).toEqual(empty);
   });
 });
