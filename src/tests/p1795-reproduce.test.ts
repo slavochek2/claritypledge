@@ -45,6 +45,18 @@ describe('P1795: a row without id reads as not found', () => {
     mockMaybeSingle.mockResolvedValue({ data: { slug: 's', host: null }, error: null });
     const { selectEventRowBySlug } = await import('@/app/data/event-slug-and-group-reads');
     expect(await selectEventRowBySlug('s', false)).toBeNull();
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(mockCapture.mock.calls[0][1].extra).toEqual({ via: 'rpc', keys: ['slug', 'host'], shape: 'object' });
+  });
+
+  it('an array or a primitive is not a row', async () => {
+    mockSingle.mockResolvedValue({ data: null, error: { code: 'PGRST116', message: 'no rows' } });
+    const { selectEventRowBySlug } = await import('@/app/data/event-slug-and-group-reads');
+    mockMaybeSingle.mockResolvedValue({ data: [{ id: 'e1' }], error: null });
+    expect(await selectEventRowBySlug('s', false)).toBeNull();
+    mockMaybeSingle.mockResolvedValue({ data: 'oops', error: null });
+    expect(await selectEventRowBySlug('s', false)).toBeNull();
+    expect(mockCapture.mock.calls.map(c => c[1].extra.shape)).toEqual(['array', 'string']);
   });
 });
 
