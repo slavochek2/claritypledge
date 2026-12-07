@@ -42,6 +42,7 @@ fails:
 - the group-blurb **staleness check** (every language's text must contain this event's date and venue token),
 - the promo-blurb **freshness guard** (same idea, defined in the hike series doc),
 - the **link-liveness** check (the event URL resolves before anything links to it),
+- the **group-link** check (in-person series with a group chat, hikes first): `event_private_info.group_chat_url` is set for this event, read from prod, before any promotion stage starts. Missing → stop and run `publish-run` step 8c; never promote an event whose registrants get no group button (6 Dec 2026),
 - the **transport probe** (the messaging bridge is actually connected before a send is claimed),
 - the **auth preflight** (every platform confirmed logged in as the operator, in one pass, before any form is touched),
 - the **do_not_post enforcement** (a blocked group present in the send list refuses the run).
