@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 391
 severity: medium
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [events, sentry, hidden-events, resilience]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1795-reproduce.test.ts
@@ -22,6 +21,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-07
 date_resolved: 2026-12-07
 resolution: "event reads return null (not found) for a row without a string id and report its key names to Sentry; classifyLocation accepts a missing location"
+completed_at: 2026-12-07
 ---
 
 # P1795: Event page breaks when the event read returns a row without id
