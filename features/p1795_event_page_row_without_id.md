@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 391
 severity: medium
@@ -11,8 +11,15 @@ exec_model: opus
 exec_effort: high
 tags: [events, sentry, hidden-events, resilience]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: src/tests/p1795-reproduce.test.ts
+  root_cause: "event reads accept any truthy row; an id-less row reaches getEventAttendees and classifyLocation. Why the row lacked id is unknown (not reproducible live 2026-12-07, replay expired)"
+  confidence: medium
+  surfaces_in_scope: [event-slug-read, event-rpc-read, classify-location]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-07
 ---
 
 # P1795: Event page breaks when the event read returns a row without id
