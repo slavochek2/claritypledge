@@ -82,9 +82,11 @@ Read `.private/event-exclusions.json` (gitignored; create from the schema below 
 - Report the drops in one line so the list staying short is never mysterious: `Excluded: Wat Pha Lat (too close to Chiang Mai, 2026-08-31)`.
 - `hard: true` means never again under any phrasing. `hard: false` (the default) means don't volunteer it — if the founder explicitly names it himself, it is allowed.
 
-**Already walked = derived from prod, not from this file.** Before searching, list every past hike
-from prod (`events?title=ilike.*Hike*&select=datetime,title,location`, anon key, as in
-`publish-run` step 7) and drop any candidate whose name or area matches a past title. The
+**Already walked = derived from prod, not from this file.** Read every past hike from prod once
+(`events?title=ilike.*Hike*&datetime=lt.<today>&select=datetime,title,location`, anon key, as in
+`publish-run` step 7). Before any candidate is offered, drop it when a distinctive word of its name
+(a village, peak or waterfall, e.g. "Mae Khi", "Mon Jing", lowercase substring) appears in a past
+title. The
 exclusions file only holds what was *shown*; on 2026-12-07 Ban Mae Khi (walked 25 Oct) was
 re-offered because only this file was checked. A walked trail may come back only if the founder
 names it.
@@ -202,17 +204,23 @@ Switch to this path, which is what produced the 2026-12-13 Mae Kampong route:
 1. Find candidate areas from web search, Wikiloc and OSM (waterfalls, viewpoints, peaks within
    the drive cap). AllTrails links the founder opens himself are fine.
 2. Draw the loop over OSM paths with BRouter, several waypoints, `profile=hiking-mountain`
-   (the step 5 curl with more `lonlats`), and open it for the founder in the BRouter web map
-   (`https://brouter.de/brouter-web/#...&lonlats=<...>&profile=hiking-mountain`), not on
-   openstreetmap.org, which routes between two points only and picks the road.
-3. Read distance, climb and road share from the BRouter result: `track-length`, `filtered ascend`,
-   and the share of `highway=` road segments in the messages. Show them as a table per option
-   (loop only / with spur), with the km of road and of doubled path.
+   (the step 5 curl with more `lonlats` separated by `|`, `format=geojson`; call again with
+   `format=gpx` for the file), and open it for the founder in the BRouter web map
+   (`https://brouter.de/brouter-web/#map=14/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=hiking-mountain`,
+   `;` between points here), one tab per option, not on
+   openstreetmap.org, whose router takes two points and picks the road for a multi-point loop.
+3. Read distance, climb and road share from the GeoJSON result: `track-length`, `filtered ascend`,
+   and the share of `highway=` road segments in `messages`. One index line per option tab
+   (loop only / with spur): km, climb, km of road, km walked twice.
 4. Check the elevation profile before quoting a climb: start altitude, high point, and whether the
    high point is reachable on a mapped path. Climb comes from BRouter's SRTM data, so say so if
    asked; it is accurate to about ±100 m.
 5. Save the GPX to `~/Downloads/` and hand the GeoJSON to `publish-run` step 8d as the route.
    Label the route "our own" in the handoff; the description just says it is new for us.
+
+If BRouter does not answer either, say so and stop: no estimated routes.
+
+#### 3c. Rank and cut
 
 Apply step 1's exclusions **and step 1b's trail status** — a `blocked` or unmet-`conditional` trail never reaches the ranking. Then **rank by fit to the stated constraints, and cut to 3–5** —
 enough to choose from, few enough to actually look at. Ranking factors, in order: matches the
@@ -376,7 +384,7 @@ So ask for it **now**, at selection time, while the founder is already making ch
 > skip, the event gets the auto-generated banner and we don't revisit it."
 
 - **Path given:** record it in the handoff. `publish-run` uploads it via `./scripts/event-photo-prep.sh <slug> <path>` after the event row exists, then verifies the crop at desktop and 375 px before anything is promoted.
-- **The banner photo also goes in the gallery, as the last photo of this upload batch** (founder, 2026-11-01).
+- **The banner photo also goes in the gallery, as the last photo of this upload batch** (founder, 2026-11-01) If that puts two nature-only photos next to each other, move it to the nearest slot that does not (step 6b).
 - **Skipped:** the auto-generated banner stands, and the photo is **not raised again this run**. A reminder the founder already declined is just a second interruption.
 
 Faces near the top of a wide crop get cut. When a photo is supplied, check the rendered
@@ -410,7 +418,7 @@ in the same turn as step 6:
 Print the resolved selection and pass it straight into `/slava:events:publish-run`:
 
 ```
-Trail:   <name> — <alltrails url>
+Trail:   <name> — <alltrails url | "our own" + GPX/GeoJSON path (step 3b)>
 Shape:   <distance> <type>, <elevation>m climb, ~<time>
 Meet:    <cafe name in Latin script, Thai original in brackets if any> — <maps pin url>, <time>
          (cafe-name rule: docs/events/series/social-hike.md § Social Hike skin)
