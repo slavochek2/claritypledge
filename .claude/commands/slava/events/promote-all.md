@@ -92,6 +92,10 @@ If no match, leave `series_doc` null — fall back to generated blurb in step 5.
 
 If the file exists, read it and resume from the first `pending` platform. Otherwise initialize all three to `pending`.
 
+### 1b. Group link preflight (hikes and other group-chat series)
+
+Read this event's `event_private_info.group_chat_url` from prod (`python3 scripts/supabase-readonly-sql.py --env prod "SELECT group_chat_url IS NOT NULL FROM public.event_private_info WHERE event_id = '<id>'"`). No row, or false: stop and run `publish-run` step 8c first. Promotion brings registrants; without the link they get no group button (6 Dec 2026).
+
 ### 2b. Auth/session preflight — all platforms, one pass
 
 Before any copy review or form-filling, check every platform in this run's scope (per the operator config's `platforms` list from step 0) is logged in as the operator — **together, in one pass**, not discovered one at a time mid-run.
