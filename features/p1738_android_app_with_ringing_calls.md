@@ -827,6 +827,7 @@ Part 0:
 
 Part A, on a build delivered by Google Play's internal track:
 - [ ] The app opens the site. With the site unreachable, it shows its retry screen.
+      Practice run 2026-12-08, apptest debug build on the S25 by USB (not yet a Play-delivered build, so not ticked): the app opened app-test signed in; with Wi-Fi off it showed "Can't reach Clarity Pledge" with Retry; Retry after Wi-Fi returned loaded the site.
 - [ ] Email sign-in, started in the app, ends signed in inside the app, using a prod-shaped email.
 - [ ] Email sign-in started in Chrome on the same phone, with the app installed, behaves as
       designed in Solution 2.
