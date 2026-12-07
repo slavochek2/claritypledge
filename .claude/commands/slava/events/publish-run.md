@@ -95,7 +95,7 @@ reader is sitting, not a place. (The site-side version of this bug was fixed in
 Ask all in one message, and **skip any part `select-hike` already resolved** — re-asking a
 question the founder answered ten minutes ago is the friction this pipeline exists to remove:
 1. **Date & time?** (e.g. "Sunday 21 Jun, 9:00 AM") — skip if already provided
-2. **WhatsApp group link?** (paste invite link or skip; check prod DB for a recent event in the same city if the user says "same as last time"). It goes into the registration-gated field in step 8c and renders as a button for registered attendees — **never into the description**.
+2. **WhatsApp group link — not a question for hikes.** Step 8c fills it from the standing hike group; ask only for other event types, and accept only a link or an explicit "no group". Never into the description.
 3. **Post-activity idea?** (optional — breakfast topic, discussion theme, or skip)
 4. **Banner photo?** — ask ONLY if `select-hike` did not run. A path uploads via step 8b; "skip" means the auto-generated banner stands and the photo is not raised again this run.
 
@@ -132,9 +132,10 @@ the page contradicts its own description and the calendar invite tells people th
 what someone should keep free — and finishing early is the good outcome. Founder caught this on
 2026-09-07: *"if its 6.5 hours then end is probably 17:00?"*
 
-**Say both in the description, in one sentence**, so the end time on the page reads as deliberate:
-*"Plan for [QUOTED] of hiking, likely more. I have blocked until [END TIME] so nobody has to watch
-the clock, and we will almost certainly finish earlier."*
+**What the page says (founder, 2026-12-07):** the stats row carries one walking time, never a
+range (`walk_time_text: "3.5 h"`, not "3-3.5 h"); the description says only *"I have blocked until
+[END TIME] so nobody has to watch the clock."* No promised return time. Block generously: the
+founder moved 16:00 to 17:00 on a 3.5 h walk.
 
 Never publish the bare AllTrails figure as the event length.
 
@@ -232,6 +233,21 @@ description hands the group to anyone who opens the page and defeats the gate en
 ### 7.5. Review gate — show the draft before publishing
 
 Step 8 writes directly to **prod**. Before that, show the user the assembled draft — title, date/time, meeting point, duration, and the full description — and wait for explicit approval (CLAUDE.md "draft → show → confirm → act"). Do NOT collapse draft + publish into one step. Only proceed to step 8 after the user confirms.
+
+**For a hike, show the draft as a page, not as chat text: a test preview identical to prod, the
+first time.** Insert the event row on the active TEST server (`scripts/selfhosted/run-test-sql.sh`),
+start the site against test (`npx vite --port <free port>`) and open the event in the founder's
+Chrome. Before he looks, make test match what prod will show, because on 2026-12-07 the map, banner
+and photos were missing and had to be fixed while he watched:
+
+- **Route map and banner are uploaded to the media bucket first** (`gs://claritypledge-story-images/...`,
+  versioned names) and the row holds those URLs. The page refuses data: URLs and silently falls
+  back to the bare line. The same URLs then go to prod in step 8.
+- **Copy prod's `series_photos` and `series_reviews` for the series onto test** (prod anon read,
+  test write), plus any new photos from select-hike 6b.
+- Check the stats row against the measured track (distance, climb, walking time).
+
+The founder approves on that page. Copy changes he makes there go to prod with the event.
 
 ### 8. Publish to prod Supabase
 
@@ -372,8 +388,19 @@ above the heads; a 5.6:1 strip of a group usually reads heads to chest.
 
 ### 8c. Group chat link — the gated field, never the description
 
-If the founder supplied a WhatsApp (or Telegram / Signal / Discord) invite link in step 5, write
-it to `public.event_private_info`, keyed by the new event's `id`:
+**Required. A hike is not published until this row exists or the founder said "no group" in so
+many words.** Hikes share one standing WhatsApp group (every hike from 6 Sep to 8 Nov used the
+same invite). So: read `group_chat_url` from the most recent earlier hike that has one in
+`event_private_info`, check the invite page still loads, say in one line "Using the standing hike
+group link from <event>", write it, and read it back (below). For other event types, use the link
+the founder gave in step 5. Why: the 6 Dec hike was created early, this step was skipped as
+optional, and registered people had no button; one asked after the hike how to join.
+
+**Never say you have a link you have not just read from `event_private_info`.** On 2026-12-07 the
+agent told the founder it had the 6 Dec link "in the posting records"; those records list groups
+posted into, not invite links.
+
+Write it to `public.event_private_info`, keyed by the new event's `id`:
 
 In-process, so the key never reaches a command's argv (the earlier `subprocess.run(["curl", ...])`
 form put it there, visible to every process via `ps`). One authorization dialog — **Allow**, never
@@ -408,13 +435,8 @@ WhatsApp group", coloured and labelled per provider, derived from the link's hos
 registering they see a locked state that says the link exists and why to register, never the link
 itself.
 
-If no link was supplied, skip this step and do not invent one.
-
-**Reusing the previous event's link is the default, but never silently.** Fetch it from the
-previous event's `event_private_info` row, **open it and confirm it still resolves to a live
-invite** (WhatsApp invites can be rotated or revoked), then state in one line which event it came
-from and let the founder confirm. A dead invite gives registered attendees a broken button and no
-cancellation channel — worse than no link at all, because it looks like it works.
+A dead invite (rotated or revoked) gives registered attendees a broken button, which is why the
+invite page is loaded before the write. If it is dead, ask the founder for the new one.
 
 **Verify before promoting.** Read the row back and confirm `group_chat_url` is set:
 
