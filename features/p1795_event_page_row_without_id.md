@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [events, sentry, hidden-events, resilience]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1795-reproduce.test.ts
   root_cause: "event reads accept any truthy row; an id-less row reaches getEventAttendees and classifyLocation. Why the row lacked id is unknown (not reproducible live 2026-12-07, replay expired)"
