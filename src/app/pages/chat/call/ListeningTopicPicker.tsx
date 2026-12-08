@@ -3,15 +3,16 @@
  * @description P1725 (UAT round 2): the optional point-or-story choice for a listening round.
  * A single button in the draft panel; pressing it opens a search and its list in the same place (as /live's
  * picker does, founder P1767): the panel stays, and only the list scrolls. Once a topic is
- * chosen, a public point shows as its full card (P1772), a story or a private point as one line, with Change and
+ * chosen, a point or a story shows as its full card (P1772; a story from P1778 UAT 1), with Change and
  * Remove side by side under it. Change, then closing the list, keeps the choice; Remove brings back the list button, focused.
  */
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
+import { ListeningRoundStoryCard } from './ListeningRoundStoryCard';
 
 function KindBadge({ kind }: { kind: EligibleRoundTopic['kind'] }) {
   return (
@@ -56,7 +57,9 @@ function PickerSheet({
   useSheetEscape(sheet, onClose);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? topics.filter((t) => t.label.toLowerCase().includes(q)) : topics;
+    if (!q) return topics;
+    const tag = q.replace(/^#/, '');
+    return topics.filter((t) => t.label.toLowerCase().includes(q) || (t.tags ?? []).some((x) => x.toLowerCase() === tag));
   }, [topics, query]);
   return (
     <div
@@ -113,8 +116,13 @@ function PickerSheet({
   );
 }
 
-/** P1772: a picked point's card scrolls inside its own area, so the buttons under it, the number and Submit stay on screen. */
-const CARD_AREA = 'min-h-0 max-h-[min(20rem,34dvh)] overflow-y-auto [@media(max-height:700px)]:max-h-[24dvh]';
+/**
+ * P1772: a picked card scrolls inside its own area, so the buttons under it, the number and Submit stay on screen.
+ * It takes the panel's free height rather than a fixed share (founder UAT 2026-12-08).
+ */
+const CARD_AREA = 'min-h-0 flex-1 overflow-y-auto';
+/** On a phone or a short window the picked topic is one line that opens on a tap, as in the round (P1767). */
+const COMPACT = 'max-sm:flex [@media(max-height:700px)]:flex';
 
 export function ListeningTopicPicker({
   topics,
@@ -136,6 +144,11 @@ export function ListeningTopicPicker({
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpenState] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const cardId = useId();
+  // A newly picked topic starts as its one line again on a phone.
+  const selectedKey = selected ? `${selected.kind}:${selected.id}` : null;
+  useEffect(() => setCardOpen(false), [selectedKey]);
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);
@@ -168,18 +181,27 @@ export function ListeningTopicPicker({
     );
   }
   if (selected) {
-    // Founder UAT (2026-12-04): every picked point, public or private, is its full card; only a story stays one line.
-    const fullCard = selected.kind === 'point';
+    // Founder UAT (2026-12-04): every picked point, public or private, is its full card, and only a story stayed one line.
+    // The founder reversed that on 2026-12-07 (P1778 UAT 1): a picked story is its full card too.
     return (
-      <div data-testid="listening-topic-selected" className="flex w-full min-w-0 shrink-0 flex-col gap-2">
-        {fullCard
-          ? <div className={CARD_AREA}><ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} /></div>
-          : (
-            <div data-testid="listening-topic-line" className="flex items-start rounded-lg border bg-white px-3 py-2 text-sm shadow-sm">
-              <KindBadge kind={selected.kind} />
-              <span className="line-clamp-2 min-w-0">{selected.label}</span>
-            </div>
-          )}
+      <div data-testid="listening-topic-selected" className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 max-sm:flex-none [@media(max-height:700px)]:flex-none">
+        <button
+          type="button"
+          data-testid="listening-topic-selected-line"
+          aria-expanded={cardOpen}
+          aria-controls={cardId}
+          onClick={() => setCardOpen((o) => !o)}
+          className={`hidden min-h-10 w-full shrink-0 items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm ${COMPACT}`}
+        >
+          <KindBadge kind={selected.kind} />
+          <span className="min-w-0 flex-1 truncate">{selected.label}</span>
+          <ChevronDown className={`ml-1 h-4 w-4 shrink-0 text-muted-foreground ${cardOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        <div id={cardId} data-testid="listening-topic-card-area" className={`${CARD_AREA} ${cardOpen ? 'max-sm:max-h-[40dvh] [@media(max-height:700px)]:max-h-[30dvh]' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}`}>
+          {selected.kind === 'point'
+            ? <ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} />
+            : <ListeningRoundStoryCard storyId={selected.id} viewerId={viewerId} fallbackText={selected.label} />}
+        </div>
         {/* Below the card, side by side, as the buttons under a point draft (founder, P1772). */}
         <div className="flex shrink-0 items-center justify-end gap-2">
           <Button ref={trigger} type="button" variant="outline" data-testid="listening-topic-change" onClick={() => setOpen(true)} className="min-h-10">

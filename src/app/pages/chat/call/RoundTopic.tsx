@@ -8,6 +8,7 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ListeningRound } from '@/app/data/call-listening-game';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
+import { ListeningRoundStoryCard } from './ListeningRoundStoryCard';
 import { roundPointOwnerId } from './listening-round-point-owner';
 import { keptTopicText } from './round-topics';
 
@@ -24,7 +25,8 @@ export function RoundTopic({ round, viewerId, topicPreview }: { round: Listening
   if (!kind) return null;
   // The Speaker picked it from their list a moment ago: its words are known before the round's own preview arrives.
   const text = topicPreview?.text ?? keptTopicText(viewerId, kind, round.pointId ?? round.storyId ?? '');
-  if (kind === 'story' && !text) return null;
+  // A story with an id is read by its card, so a watcher with no preview text yet still gets it; a story known only by a preview needs the words.
+  if (kind === 'story' && !text && !round.storyId) return null;
   return (
     <div className="shrink-0" data-testid="listening-round-topic">
       <button
@@ -42,6 +44,8 @@ export function RoundTopic({ round, viewerId, topicPreview }: { round: Listening
       <div id={bodyId} className={open ? 'max-sm:mt-2 [@media(max-height:700px)]:mt-2' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}>
         {round.pointId ? (
           <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={roundPointOwnerId(round, viewerId)} fallbackText={text} />
+        ) : round.storyId ? (
+          <ListeningRoundStoryCard storyId={round.storyId} viewerId={viewerId} fallbackText={text} />
         ) : (
           <div data-testid="listening-topic-preview" className="rounded-lg border bg-white px-3 py-2 text-xs shadow-sm">
             <KindLabel kind={kind} />

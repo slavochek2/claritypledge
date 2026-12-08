@@ -4,6 +4,7 @@
  * Matches guided mode celebration pattern: sparkle + headline + journey + Continue button.
  */
 import { Award } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import type { FreeRoundRecord } from '@/app/types';
 
@@ -42,6 +43,8 @@ interface FreeModeSuccessProps {
   finalSpeakerBelief: number;
   /** P1776 (founder): a call counts no explain-back rounds (the sliders move live), so it shows no "Achieved in N rounds". */
   hideRoundCount?: boolean;
+  /** P1778: where the earned-badge headline links (an in-app route). Without it the headline is plain text, as on /live. */
+  badgeHref?: string;
 }
 
 export function FreeModeSuccess({
@@ -60,11 +63,16 @@ export function FreeModeSuccess({
   finalListenerConfidence,
   finalSpeakerBelief,
   hideRoundCount,
+  badgeHref,
 }: FreeModeSuccessProps) {
   // Role-aware headline — matches guided mode celebration
   const headline = isChecker
     ? `${partnerName} understood you perfectly!`
     : `You understood ${partnerName} perfectly!`;
+
+  const badgeHeadline = isFullBadge
+    ? `Full badge earned! 9/9 clarity points verified`
+    : `Badge point earned! ${Math.min(badgeCount ?? 0, 9)}/9 clarity points verified`;
 
   // Rounds message — count includes guided round(s) + free mode rounds
   const totalRounds = rounds.length + 1; // +1 for the final 10/10 round
@@ -77,10 +85,11 @@ export function FreeModeSuccess({
         <div className="text-center mb-4">
           <Award className="h-6 w-6 text-green-600 mx-auto mb-1" aria-hidden />
           <h2 className="text-green-700 font-semibold">
-            {isFullBadge
-              ? `Full badge earned! 9/9 clarity points verified`
-              : `Badge point earned! ${Math.min(badgeCount ?? 0, 9)}/9 clarity points verified`
-            }
+            {badgeHref ? (
+              <Link to={badgeHref} data-testid="badge-earned-link" className="inline-flex min-h-10 items-center underline underline-offset-2">
+                {badgeHeadline}
+              </Link>
+            ) : badgeHeadline}
           </h2>
           {isCertifier && (
             <p className="text-sm text-green-600 mt-1">

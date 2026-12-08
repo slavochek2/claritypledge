@@ -29,6 +29,7 @@ export interface ListeningRoundRow {
   speaker_slider?: number | null;
   listener_slider?: number | null;
   verified_10_at?: string | null;
+  badge_agreed_at?: string | null;
   last_ring_by: string | null;
   last_ring_at: string | null;
   state_version?: number;
@@ -60,6 +61,8 @@ export interface ListeningRound {
   speakerSlider: number | null;
   listenerSlider: number | null;
   verified10At: string | null;
+  /** P1778: set by the server when the Listener's agreement at 10/10 earned the badge; a change means "read the badge again". */
+  badgeAgreedAt: string | null;
   lastRingBy: string | null;
   lastRingAt: string | null;
   stateVersion: number;
@@ -138,6 +141,8 @@ export interface EligibleRoundTopic {
   label: string;
   /** P1772: a point's visibility; a public point shows as its full card once picked, a private one as one line. */
   visibility?: 'public' | 'private';
+  /** Its hashtags and system tags (st1..st9, understanding), so the picker's search finds a station by "st1". */
+  tags?: string[];
 }
 
 export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
@@ -160,6 +165,7 @@ export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {
     speakerSlider: typeof r.speaker_slider === 'number' ? r.speaker_slider : null,
     listenerSlider: typeof r.listener_slider === 'number' ? r.listener_slider : null,
     verified10At: r.verified_10_at ?? null,
+    badgeAgreedAt: r.badge_agreed_at ?? null,
     lastRingBy: r.last_ring_by,
     lastRingAt: r.last_ring_at,
     ringSeq: r.ring_seq ?? 0,

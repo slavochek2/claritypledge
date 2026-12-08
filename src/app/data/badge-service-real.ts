@@ -10,7 +10,8 @@ interface DbBadgePointRow {
   point_id: string;
   story_id: string | null;
   verified_by: string;
-  session_id: string;
+  session_id: string | null;
+  round_id: string | null;
   position: string;
   verified_at: string;
   created_at: string;
@@ -26,6 +27,7 @@ function mapDbRow(row: DbBadgePointRow): BadgePoint {
     storyId: row.story_id,
     verifiedBy: row.verified_by,
     sessionId: row.session_id,
+    roundId: row.round_id ?? null,
     position: row.position as BadgePosition,
     verifiedAt: row.verified_at,
     createdAt: row.created_at,

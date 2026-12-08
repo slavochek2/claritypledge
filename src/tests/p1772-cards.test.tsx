@@ -28,6 +28,9 @@ vi.mock('@/app/components/feed/feed-point-card', () => ({
 vi.mock('@/app/pages/chat/call/ListeningRoundPointCard', () => ({
   ListeningRoundPointCard: ({ pointId }: { pointId: string }) => <div data-testid="round-card">{pointId}</div>,
 }));
+vi.mock('@/app/pages/chat/call/ListeningRoundStoryCard', () => ({
+  ListeningRoundStoryCard: ({ storyId }: { storyId: string }) => <div data-testid="round-story-card">{storyId}</div>,
+}));
 vi.mock('@/app/pages/chat/call/ListeningGameContext', () => ({
   useListeningGameContext: () => null,
   usePointListeningSummaries: () => ({ summaries: [], onOpenRoundThread: undefined }),
@@ -70,12 +73,14 @@ describe('the picked topic in a draft (item 1)', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
     expect(screen.queryByTestId('listening-topic-line')).toBeNull();
   });
-  // Founder UAT 2026-12-04 changed this: a private point is now its full card too; only a story is one line.
-  it('a story is one line with the same two buttons; a private point is its full card', () => {
+  // Founder UAT 2026-12-04 made a private point its full card; the founder's UAT 1 of P1778 (2026-12-07) made a story its full card too.
+  it('a story and a private point are each their full card, with the same two buttons', () => {
     const v = render(pick({ kind: 'story', id: 's1', label: 'A story' }));
-    expect(screen.getByTestId('listening-topic-line').textContent).toContain('A story');
+    expect(screen.getByTestId('round-story-card').textContent).toBe('s1');
+    expect(screen.queryByTestId('listening-topic-line')).toBeNull();
     expect(screen.queryByTestId('round-card')).toBeNull();
     expect(screen.getByRole('button', { name: 'Change' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
     v.unmount();
     render(pick({ kind: 'point', id: 'p2', label: 'Private one', visibility: 'private' }));
     expect(screen.getByTestId('round-card').textContent).toBe('p2');

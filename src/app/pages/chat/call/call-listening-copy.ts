@@ -38,6 +38,17 @@ export const LISTENING_GAME_UI = {
   listenerQuestion: (speakerName: string, topic: RoundTopicKind = null) =>
     `How well do you believe you understand ${topicObject(`${first(speakerName)}'s`, topic, 'their')}?`,
   answeredHidden: 'Answered · hidden',
+  // P1778 UAT 1: why no badge at 10/10. The Speaker's screen names the Listener; the Listener's own screen speaks to them.
+  badgeReasonForSpeaker: {
+    no_position: (listener: string) => `No badge point: ${first(listener)} hasn't agreed with this point yet`,
+    disagrees: (listener: string) => `No badge point: ${first(listener)} doesn't agree with this point`,
+    already_earned: (listener: string) => `${first(listener)} already has this badge point`,
+  },
+  badgeReasonForListener: {
+    no_position: "No badge point: you haven't agreed with this point yet",
+    disagrees: "No badge point: you don't agree with this point",
+    already_earned: 'You already have this badge point',
+  },
   endRound: 'End round',
   endRoundConfirm: 'End this round for both of you?', // UAT 3 confirmation [copy]
   keepGoing: 'Keep going', // [copy]

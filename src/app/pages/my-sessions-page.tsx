@@ -10,6 +10,7 @@ import { CheckCircle2, XCircle, ChevronRight, Copy, Check, ExternalLink, Refresh
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { useAuth } from '@/auth';
 import { getUserSessions, type SessionSummary } from '@/app/data/sessions-service';
+import { fetchRoundHistory, roundHistoryCursor, type RoundHistoryItem } from '@/app/data/round-history';
 import { fetchRoomTranscript, fetchSessionTranscript, retryTranscription, type RoomTranscript } from '@/app/data/api';
 import { analytics } from '@/lib/mixpanel';
 import { SessionList } from '@/app/components/sessions/session-list';
@@ -281,6 +282,10 @@ export function MySessionsPage() {
   const { user, isLoading, sessionChecked } = useAuth();
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [rounds, setRounds] = useState<RoundHistoryItem[]>([]);
+  const [hasMoreRounds, setHasMoreRounds] = useState(false);
+  const [loadingMoreRounds, setLoadingMoreRounds] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [fetchState, setFetchState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [view, setView] = useState<SessionView>({ type: 'list' });
   const listSessions = useStateOverlay(sessions, view.type === 'list');
@@ -296,14 +301,35 @@ export function MySessionsPage() {
     if (!user?.id) return;
     setFetchState('loading');
     try {
-      const data = await getUserSessions(user.id);
+      // P1778: either read failing is the page's error state, never "no sessions".
+      const [data, firstRounds] = await Promise.all([getUserSessions(user.id), fetchRoundHistory()]);
       setSessions(data);
+      setRounds(firstRounds.items);
+      setHasMoreRounds(firstRounds.hasMore);
+      setLoadMoreFailed(false);
       setFetchState('idle');
     } catch (err) {
       console.error('[my-sessions-page] Failed to load sessions:', err);
       setFetchState('error');
     }
   }, [user?.id]);
+
+  const loadMoreRounds = useCallback(async () => {
+    const last = rounds[rounds.length - 1];
+    if (!last) return;
+    setLoadingMoreRounds(true);
+    setLoadMoreFailed(false);
+    try {
+      const next = await fetchRoundHistory(roundHistoryCursor(last));
+      setRounds((prev) => [...prev, ...next.items]);
+      setHasMoreRounds(next.hasMore);
+    } catch (err) {
+      console.error('[my-sessions-page] Failed to load more rounds:', err);
+      setLoadMoreFailed(true);
+    } finally {
+      setLoadingMoreRounds(false);
+    }
+  }, [rounds]);
 
   useEffect(() => {
     if (user?.id) fetchSessions();
@@ -366,6 +392,11 @@ export function MySessionsPage() {
           isError={fetchState === 'error'}
           onRetry={fetchSessions}
           onSessionClick={(s) => setView(openFromList(s))}
+          rounds={rounds}
+          hasMoreRounds={hasMoreRounds}
+          onLoadMoreRounds={loadMoreRounds}
+          isLoadingMoreRounds={loadingMoreRounds}
+          loadMoreRoundsFailed={loadMoreFailed}
         />
       )}
 

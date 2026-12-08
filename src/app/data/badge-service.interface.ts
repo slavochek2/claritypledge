@@ -8,7 +8,10 @@ export interface BadgePoint {
   pointId: string;
   storyId: string | null;
   verifiedBy: string;
-  sessionId: string;
+  /** The /live session it was earned in; null for a badge earned in a listening round (P1778). */
+  sessionId: string | null;
+  /** The listening round it was earned in (P1778); null for /live, or once the round is deleted. */
+  roundId: string | null;
   position: BadgePosition;
   verifiedAt: string; // ISO timestamp
   createdAt: string;  // ISO timestamp

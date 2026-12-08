@@ -39,19 +39,30 @@ function pointTopic(id: string, statement: string, visibility: string | undefine
   return { kind: 'point', id, label: statement, visibility: visibility === 'public' ? 'public' : 'private' };
 }
 
+/** Upper bounds that a real chat or author does not reach; they only keep one read bounded. */
+const OWN_STORY_LIMIT = 1000;
+const CHAT_ATTACHMENT_LIMIT = 500;
+
+type TaggedRow = { tags?: string[] | null; system_tags?: string[] | null };
+function rowTags(r: TaggedRow): string[] {
+  return [...(r.tags ?? []), ...(r.system_tags ?? [])];
+}
+
 export async function listEligibleRoundTopics(
   conversationId: string,
   userId: string,
 ): Promise<EligibleRoundTopic[]> {
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return [];
   // P1767: your own stories need nothing from the chat, so they are read at the same time.
+  // Every public story of yours can be a topic (lg_start_round accepts any), so all of them are listed,
+  // not only the newest: the picker's search has to find an old station too.
   const ownStories = Promise.resolve(untypedSupabase
       .from('stories')
-      .select('id, content')
+      .select('id, content, tags, system_tags')
       .eq('author_id', userId)
       .eq('visibility', 'public')
       .order('created_at', { ascending: false })
-      .limit(10));
+      .limit(OWN_STORY_LIMIT));
   ownStories.catch(() => undefined);
   const { data: attData, error: attErr } = await untypedSupabase
     .from('chat_messages')
@@ -60,7 +71,7 @@ export async function listEligibleRoundTopics(
     .in('attachment_kind', ['point', 'story'])
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
-    .limit(40);
+    .limit(CHAT_ATTACHMENT_LIMIT);
   if (attErr) throw new Error(attErr.message);
 
   const attRows = (attData ?? []) as { attachment_kind: string; attachment_id: string | null }[];
@@ -75,33 +86,33 @@ export async function listEligibleRoundTopics(
   if (chatPointIds.length > 0) {
     const [{ data: posData }, { data: ptData }] = await Promise.all([
       untypedSupabase.from('point_positions').select('point_id').eq('user_id', userId).in('point_id', chatPointIds),
-      currentVersionsOnly(untypedSupabase.from('points').select('id, statement, visibility').in('id', chatPointIds)),
+      currentVersionsOnly(untypedSupabase.from('points').select('id, statement, visibility, tags, system_tags').in('id', chatPointIds)),
     ]);
     const myPointIds = new Set(((posData ?? []) as { point_id: string }[]).map((r) => r.point_id));
-    const byId = new Map(((ptData ?? []) as { id: string; statement: string; visibility?: string }[]).map((p) => [p.id, p]));
+    const byId = new Map(((ptData ?? []) as ({ id: string; statement: string; visibility?: string } & TaggedRow)[]).map((p) => [p.id, p]));
     for (const id of chatPointIds) {
       if (!myPointIds.has(id)) continue;
       const row = byId.get(id);
-      if (row?.statement) topics.push(pointTopic(id, row.statement, row.visibility));
+      if (row?.statement) topics.push({ ...pointTopic(id, row.statement, row.visibility), tags: rowTags(row) });
     }
   }
 
   const [{ data: chatStories }, { data: myPublicStories }] = await Promise.all([
     chatStoryIds.length > 0
-      ? untypedSupabase.from('stories').select('id, content').in('id', chatStoryIds)
+      ? untypedSupabase.from('stories').select('id, content, tags, system_tags').in('id', chatStoryIds)
       : Promise.resolve({ data: [], error: null }),
     ownStories,
   ]);
 
   const seenStories = new Set<string>();
   for (const s of [
-    ...((chatStories ?? []) as { id: string; content: string }[]),
-    ...((myPublicStories ?? []) as { id: string; content: string }[]),
+    ...((chatStories ?? []) as ({ id: string; content: string } & TaggedRow)[]),
+    ...((myPublicStories ?? []) as ({ id: string; content: string } & TaggedRow)[]),
   ]) {
     if (!s.id || seenStories.has(s.id)) continue;
     seenStories.add(s.id);
     const trimmed = (s.content ?? '').replace(/\s+/g, ' ').trim();
-    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120) });
+    if (trimmed) topics.push({ kind: 'story', id: s.id, label: trimmed.slice(0, 120), tags: rowTags(s) });
   }
   return topics;
 }

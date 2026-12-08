@@ -239,6 +239,39 @@ export async function submitListeningRating(
   return { round: mapListeningRoundRow(payload.round), check: mapListeningCheckRow(payload.check) };
 }
 
+export type RoundBadgeReason = 'no_position' | 'disagrees' | 'already_earned' | 'none';
+
+const ROUND_BADGE_REASONS: readonly string[] = ['no_position', 'disagrees', 'already_earned', 'none'];
+
+export interface RoundBadge {
+  earned: boolean;
+  count: number;
+  /** Why no badge at 10/10, as the server decided; null before 10/10 or for a code this client does not know. */
+  reason: RoundBadgeReason | null;
+  /** The understanding point, for the Listener only and only with no_position or disagrees. */
+  pointId: string | null;
+}
+
+/** P1778: the badge a round earned, for its Speaker or Listener (null for anyone else). A failed read returns null:
+ *  the 10/10 view must never break over a badge line. */
+export async function getRoundBadge(roundId: string): Promise<RoundBadge | null> {
+  try {
+    const { data, error } = await untypedSupabase.rpc('lg_get_round_badge', { p_round_id: roundId });
+    if (error) throw new Error(error.message);
+    if (data === null || typeof data !== 'object') return null;
+    const badge = data as { earned?: unknown; count?: unknown; reason?: unknown; point_id?: unknown };
+    return {
+      earned: badge.earned === true,
+      count: typeof badge.count === 'number' ? badge.count : 0,
+      reason: typeof badge.reason === 'string' && ROUND_BADGE_REASONS.includes(badge.reason) ? (badge.reason as RoundBadgeReason) : null,
+      pointId: typeof badge.point_id === 'string' ? badge.point_id : null,
+    };
+  } catch (err) {
+    console.error('[call-listening-game] Failed to read round badge:', err);
+    return null;
+  }
+}
+
 export async function updateListeningSlider(roundId: string, value: number): Promise<ListeningRound> {
   const { data, error } = await untypedSupabase.rpc('lg_update_slider', {
     p_round_id: roundId,

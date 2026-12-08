@@ -14,6 +14,8 @@ const transcript = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'user-id-1' }, isLoading: false, sessionChecked: true }) }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('@/app/data/sessions-service', () => ({ getUserSessions: vi.fn(async () => svc.sessions) }));
+// P1778: Session History also loads listening rounds; none here.
+vi.mock('@/app/data/round-history', async (orig) => ({ ...(await orig<typeof import('@/app/data/round-history')>()), fetchRoundHistory: vi.fn(async () => ({ items: [], hasMore: false })) }));
 vi.mock('@/app/data/room-transcription-state', () => ({
   getMyRoomStates: vi.fn(async () => new Map([['room-1', { state: states.next, chatName: 'Ben' }]])),
 }));

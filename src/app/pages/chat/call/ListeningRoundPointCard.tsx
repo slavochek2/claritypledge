@@ -142,12 +142,14 @@ function keptOwnerFor(kept: FeedPointCardOwner | null | undefined, ownerId: stri
   return kept && kept.id === ownerId ? kept : undefined;
 }
 
-export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackText }: {
+export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackText, onPositionSaved }: {
   pointId: string;
   viewerId: string;
   /** Whose position the owner row shows: your round partner's, or the Speaker's for a watcher. */
   ownerId: string | null;
   fallbackText: string | null;
+  /** Called after a position save resolved (and the kept read was dropped). */
+  onPositionSaved?: () => void;
 }) {
   const { point: read, failed, key } = useRoundPoint(pointId, viewerId);
   const { live, named, shownOwner, ownerPending } = useRoundOwner(pointId, viewerId, ownerId, key);
@@ -160,7 +162,7 @@ export function ListeningRoundPointCard({ pointId, viewerId, ownerId, fallbackTe
   return (
     <div data-testid="listening-round-point-card" className={`${HIDE_CARD_CHROME} ${THREE_LINES}`}>
       {/* P1767: in a round the one thing to do on the card is your position, so no spread and no footer (they cost a scrollbar). */}
-      <FeedPointCard point={point} owner={shownOwner} spread={false} decideOnly onPositionSaved={() => forgetPointRead(key)} />
+      <FeedPointCard point={point} owner={shownOwner} spread={false} decideOnly onPositionSaved={() => { forgetPointRead(key); onPositionSaved?.(); }} />
     </div>
   );
 }

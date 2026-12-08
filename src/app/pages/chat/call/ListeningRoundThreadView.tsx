@@ -268,10 +268,11 @@ function RoundBodyContent({
   const topic = <RoundTopic round={round} viewerId={viewerId} topicPreview={topicPreview} />;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-1.5 overflow-y-auto px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:700px)]:pt-1.5 [@media(max-height:700px)]:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-      {!showPostReveal && topic}
+      {/* P1778: a story card is tall; it scrolls in its own area so the actions below stay on screen (P1767). */}
+      {!showPostReveal && <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="listening-round-topic-area">{topic}</div>}
       {/* UAT 3: the panel's actions (your number, Submit, Waiting / Cancel) sit at the bottom, never at the top. */}
       {(round.status === 'pending' || (round.status === 'active' && !revealed)) && (
-        <div className="mt-auto flex flex-col gap-3" data-testid="listening-round-actions">
+        <div className="mt-auto flex shrink-0 flex-col gap-3" data-testid="listening-round-actions">
           {round.status === 'pending' ? (
             <PendingSection round={round} viewerId={viewerId} busy={handlers.busy} nameOf={nameOf} onCancel={handlers.onCancel} onNotNow={handlers.onNotNow} inCall={inCall} />
           ) : (

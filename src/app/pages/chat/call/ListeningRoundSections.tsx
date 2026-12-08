@@ -15,8 +15,11 @@ import { SliderTrack } from '@/app/components/partners/slider-track';
 import { FreeModeSuccess } from '@/app/components/partners/free-mode-success';
 import { getFirstName } from '@/app/components/partners/shared';
 import { cn } from '@/lib/utils';
+import { profilePath } from '@/lib/profile-path';
 import { isInRoundPair, type ListeningCheck, type ListeningRound } from '@/app/data/call-listening-game';
 import { SharedUnderstandingInfo } from './SharedUnderstandingInfo';
+import { RoundBadgeOutcome } from './RoundBadgeOutcome';
+import { useRoundBadge } from './use-round-badge';
 import { LISTENING_GAME_UI, questionClass, roundTopicKind, type RoundTopicKind } from './call-listening-copy';
 
 /** Ten dots: black to where the person started, blue what they gained since, hollow what they lost (founder, P1767). */
@@ -266,7 +269,15 @@ function OwnSlider({ question, kind, value, onChange, onCommit }: {
 /** The 10/10 view. Ending is the next step here, so its button is the main one (founder): it stays on screen while the
  *  card above it scrolls, and the header shows none meanwhile. It opens at the top, on the good news. With no `onEnd`
  *  (a phone held sideways has no room for it) the header keeps End round instead. */
-function Celebration({ partnerName, isSpeaker, check1, belief, confidence, ending, onEnd }: {
+function Celebration({ roundId, verified10At, badgeAgreedAt, listenerId, listenerName, viewerId, partnerName, isSpeaker, check1, belief, confidence, ending, onEnd }: {
+  roundId: string;
+  /** The server writes the badge in the same transaction that sets this; until it is set there is nothing to read. */
+  verified10At: string | null;
+  /** The server sets this when the Listener's agreement at 10/10 earned the badge: read the badge again. */
+  badgeAgreedAt: string | null;
+  listenerId: string;
+  listenerName: string;
+  viewerId: string;
   partnerName: string;
   isSpeaker: boolean;
   check1: ListeningCheck;
@@ -277,6 +288,7 @@ function Celebration({ partnerName, isSpeaker, check1, belief, confidence, endin
 }) {
   const reachedOnInitialCheck = check1.speakerRating === 10 && check1.listenerRating === 10;
   const rounds = reachedOnInitialCheck ? [] : [{ label: '1', listenerConfidence: check1.listenerRating ?? 0, speakerBelief: check1.speakerRating ?? 0 }];
+  const { badge, refresh } = useRoundBadge(roundId, verified10At, badgeAgreedAt);
   return (
     <div className="flex min-h-0 shrink flex-col rounded-xl border border-green-200 bg-white shadow-sm" data-testid="listening-verified-10">
       <div className="min-h-0 shrink overflow-y-auto [&>div]:pb-0 [@media(max-height:700px)]:[&_.text-4xl]:hidden [@media(max-height:700px)]:[&>div]:pt-2 max-sm:[@media(max-height:700px)]:[&_.bg-green-50]:hidden max-sm:[@media(max-height:700px)]:[&_.text-center]:mb-2 max-sm:[@media(max-height:700px)]:[&_.text-center]:space-y-0">
@@ -287,7 +299,13 @@ function Celebration({ partnerName, isSpeaker, check1, belief, confidence, endin
           finalListenerConfidence={confidence}
           finalSpeakerBelief={belief}
           hideRoundCount
+          badgePointEarned={badge?.earned === true}
+          badgeCount={badge?.count}
+          isFullBadge={(badge?.count ?? 0) >= 9}
+          isCertifier={isSpeaker}
+          badgeHref={`${profilePath(listenerId)}/badge`}
         />
+        <RoundBadgeOutcome badge={badge} isListener={viewerId === listenerId} listenerName={getFirstName(listenerName)} viewerId={viewerId} onPositionSaved={refresh} />
       </div>
       {onEnd && (
         <div className="flex shrink-0 flex-col gap-1 px-4 pb-2 pt-2 [@media(max-height:700px)]:flex-row [@media(max-height:700px)]:border-t [@media(max-height:700px)]:border-green-200 [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1">
@@ -348,7 +366,7 @@ export function PostRevealLiveSliders({ round, check1, checks = [], viewerId, na
         {!celebrating && topic}
       </div>
       {celebrating && (
-        <Celebration partnerName={partnerName} isSpeaker={isSpeaker} check1={check1} belief={belief} confidence={confidence} ending={ending} onEnd={onEnd} />
+        <Celebration roundId={round.id} verified10At={round.verified10At} badgeAgreedAt={round.badgeAgreedAt} listenerId={round.listenerId} listenerName={listenerName} viewerId={viewerId} partnerName={partnerName} isSpeaker={isSpeaker} check1={check1} belief={belief} confidence={confidence} ending={ending} onEnd={onEnd} />
       )}
       {isLivePair && !celebrating && (
         <OwnSlider

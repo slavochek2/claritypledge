@@ -3,31 +3,25 @@ import { CheckCircle2, XCircle, ChevronRight, MicIcon } from 'lucide-react';
 import type { SessionSummary } from '@/app/data/sessions-service';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import type { RoundHistoryItem } from '@/app/data/round-history';
 import { TranscriptionSessionRow } from './transcription-session-row';
+import { RoundHistoryRow } from './round-history-row';
+import { formatGroupDate, formatRowTime, groupByDay } from './session-dates';
 
-// ─── Date grouping ────────────────────────────────────────────────────────────
+// ─── Merged history ───────────────────────────────────────────────────────────
 
-function formatGroupDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-}
+type HistoryEntry =
+  | { kind: 'session'; date: string; session: SessionSummary }
+  | { kind: 'round'; date: string; round: RoundHistoryItem };
 
-function formatRowTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-}
-
-function groupByDay(sessions: SessionSummary[]): Array<{ label: string; items: SessionSummary[] }> {
-  const map = new Map<string, SessionSummary[]>();
-  for (const s of sessions) {
-    const key = new Date(s.date).toDateString();
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)?.push(s);
-  }
-  return Array.from(map.entries()).map(([, items]) => ({
-    label: formatGroupDate(items[0].date),
-    items,
-  }));
+/** Sessions and listening rounds as one list, newest first (sessions first on an exact tie). */
+function mergeHistory(sessions: SessionSummary[], rounds: RoundHistoryItem[]): HistoryEntry[] {
+  const entries: HistoryEntry[] = [
+    ...sessions.map((session): HistoryEntry => ({ kind: 'session', date: session.date, session })),
+    ...rounds.map((round): HistoryEntry => ({ kind: 'round', date: round.date, round })),
+  ];
+  return entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 }
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
@@ -143,31 +137,69 @@ export interface SessionListProps {
   isError: boolean;
   onRetry: () => void;
   onSessionClick: (session: SessionSummary) => void;
+  /** P1778: the user's listening rounds, shown among the sessions by date. */
+  rounds?: RoundHistoryItem[];
+  hasMoreRounds?: boolean;
+  onLoadMoreRounds?: () => void;
+  isLoadingMoreRounds?: boolean;
+  /** The last "Show more rounds" failed: say so inline, the rest of the list stays. */
+  loadMoreRoundsFailed?: boolean;
 }
 
-export function SessionList({ sessions, isLoading, isError, onRetry, onSessionClick }: SessionListProps) {
+function MoreRounds({ onLoadMore, isLoading, failed }: { onLoadMore?: () => void; isLoading: boolean; failed: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 pb-4">
+      {failed && (
+        <div role="alert" className="flex flex-col items-center gap-2">
+          <p className="text-xs text-muted-foreground">Couldn't load more rounds.</p>
+          <Button type="button" variant="outline" className="min-h-10" disabled={isLoading} aria-busy={isLoading} onClick={onLoadMore}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {!failed && (
+        <Button type="button" variant="outline" className="min-h-10" disabled={isLoading} aria-busy={isLoading} onClick={onLoadMore}>
+          Show more rounds
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function SessionList({
+  sessions, isLoading, isError, onRetry, onSessionClick,
+  rounds = [], hasMoreRounds = false, onLoadMoreRounds, isLoadingMoreRounds = false, loadMoreRoundsFailed = false,
+}: SessionListProps) {
   if (isLoading) return <SessionSkeleton />;
   if (isError) return <ErrorState onRetry={onRetry} />;
-  if (sessions.length === 0) return <EmptyState />;
+  if (sessions.length === 0 && rounds.length === 0) return <EmptyState />;
 
-  const groups = groupByDay(sessions);
+  const groups = groupByDay(mergeHistory(sessions, rounds));
+  const loadedLabel = rounds.length === 0
+    ? `${sessions.length} sessions loaded`
+    : `${sessions.length} sessions and ${rounds.length} rounds loaded`;
 
   return (
-    <div aria-live="polite" aria-label={`${sessions.length} sessions loaded`}>
+    <div aria-live="polite" aria-label={loadedLabel}>
       {groups.map((group) => (
         <div key={group.label} className="mb-4">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide px-4 py-2">
             {group.label}
           </p>
           <ul>
-            {group.items.map((session) => (
-              session.roomId
+            {group.items.map((entry) => {
+              if (entry.kind === 'round') return <RoundHistoryRow key={`round-${entry.round.roundId}`} item={entry.round} />;
+              const { session } = entry;
+              return session.roomId
                 ? <TranscriptionSessionRow key={session.id} session={session} time={formatRowTime(session.date)} dateLabel={formatGroupDate(session.date)} onClick={onSessionClick} />
-                : <SessionRow key={session.id} session={session} onClick={onSessionClick} />
-            ))}
+                : <SessionRow key={session.id} session={session} onClick={onSessionClick} />;
+            })}
           </ul>
         </div>
       ))}
+      {(hasMoreRounds || loadMoreRoundsFailed) && (
+        <MoreRounds onLoadMore={onLoadMoreRounds} isLoading={isLoadingMoreRounds} failed={loadMoreRoundsFailed} />
+      )}
     </div>
   );
 }
