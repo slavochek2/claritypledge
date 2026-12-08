@@ -29,8 +29,14 @@ const STYLE_SELECTOR = 'style, link[rel="stylesheet"]';
 /** Copies the page's styles and its root classes into the window, then keeps adding styles the page adds later. */
 export function mirrorStyles(from: Document, to: Document): () => void {
   const copies = new Map<Node, Node>();
+  /** A copy whose link points at the page's resolved address: the window's own document has no base of the page's. */
+  const cloneOf = (node: Element) => {
+    const c = node.cloneNode(true) as Element;
+    if (node instanceof HTMLLinkElement && c instanceof HTMLLinkElement && node.href) c.href = node.href;
+    return c;
+  };
   const copy = (node: Element) => {
-    const c = node.cloneNode(true);
+    const c = cloneOf(node);
     copies.set(node, c);
     to.head.appendChild(c);
   };
@@ -55,9 +61,12 @@ export function mirrorStyles(from: Document, to: Document): () => void {
       // A style whose text changed in place (the dev server's updates): replace its copy.
       const owner = r.type === 'characterData' ? r.target.parentNode : r.target;
       if (r.type !== 'childList' || owner !== from.head) {
-        if (owner instanceof Element && owner.matches(STYLE_SELECTOR) && copies.has(owner)) {
-          copies.get(owner)?.parentNode?.removeChild(copies.get(owner) as Node);
-          copy(owner);
+        const old = owner instanceof Element && owner.matches(STYLE_SELECTOR) ? copies.get(owner) : undefined;
+        if (old instanceof Element && owner instanceof Element) {
+          // Replaced where it stands, so the cascade order of the window's styles stays the page's.
+          const next = cloneOf(owner);
+          old.replaceWith(next);
+          copies.set(owner, next);
         }
       }
     }

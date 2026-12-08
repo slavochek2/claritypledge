@@ -1,6 +1,8 @@
 /**
  * P1796: the floating call window: who it shows, what it draws, how it opens and closes, and the style mirror.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallTile } from '@/lib/calls/call-config';
@@ -296,5 +298,39 @@ describe('P1796 mirrorStyles keeps in step', () => {
     s.remove();
     await waitFor(() => expect(to.head.querySelectorAll('style')).toHaveLength(0));
     stop();
+  });
+});
+
+describe('P1796 mirrorStyles links and order', () => {
+  it('a copied stylesheet link carries the page\'s resolved address; a changed style keeps its place', async () => {
+    const from = document.implementation.createHTMLDocument('from');
+    const base = from.createElement('base');
+    base.href = 'https://app.example.test/chats/';
+    from.head.appendChild(base);
+    const link = from.createElement('link');
+    link.rel = 'stylesheet';
+    link.setAttribute('href', '/assets/index-abc.css');
+    const first = from.createElement('style');
+    first.textContent = '.one{}';
+    const second = from.createElement('style');
+    second.textContent = '.two{}';
+    from.head.append(link, first, second);
+    const to = document.implementation.createHTMLDocument('to');
+    const stop = mirrorStyles(from, to);
+    expect((to.head.querySelector('link') as HTMLLinkElement).href).toBe('https://app.example.test/assets/index-abc.css');
+    first.textContent = '.uno{}';
+    await waitFor(() => expect([...to.head.querySelectorAll('style')].map((n) => n.textContent)).toEqual(['.uno{}', '.two{}']));
+    stop();
+  });
+});
+
+describe('P1796 the window code stays out of the app shell', () => {
+  const src = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8');
+  it('only the host reaches the window code, and only by a lazy import', () => {
+    for (const rel of ['app/contexts/chat-layer.tsx', 'app/components/calls/CallScreen.tsx', 'app/components/calls/floating-window-store.ts', 'app/components/calls/CallFloatingWindowHost.tsx']) {
+      const text = src(rel);
+      expect(text, rel).not.toMatch(/^\s*import(?!\s+type\s)[^;]*from\s*['"][^'"]*(CallFloatingWindow|use-floating-window|floating-window-model)['"]/m);
+    }
+    expect(src('app/components/calls/CallFloatingWindowHost.tsx')).toContain("lazy(() => import('./CallFloatingWindow'))");
   });
 });
