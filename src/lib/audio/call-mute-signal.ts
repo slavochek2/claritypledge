@@ -98,6 +98,8 @@ function syncRefresh(): void {
  */
 function onPageHide(): void {
   pageHidden = true;
+  // A tab with no muted call has no entry: it must not rewrite the shared key on every close (review round 3).
+  if (mutedHere.size === 0) return;
   syncRefresh();
   writeMine();
 }

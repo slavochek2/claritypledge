@@ -81,6 +81,15 @@ describe('P1802: the mute signal', () => {
     off();
   });
 
+  it('a tab with no muted call leaves the shared entries alone when it is closed', () => {
+    // A lapsed entry beside a live one: any rewrite by this tab would prune it, so its survival shows no write happened.
+    const others = JSON.stringify({ lapsed: Date.now() - 1_000, live: Date.now() + 60_000 });
+    subscribeCallMuted(() => {});   // every capture tab listens, so every one hears pagehide
+    localStorage.setItem(CALL_MUTE_STORAGE_KEY, others);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY)).toBe(others);
+  });
+
   it('unmuted after the page was left: the refresh is gone too (no timer outlives the mute)', () => {
     vi.useFakeTimers();
     const call = Symbol('call');
