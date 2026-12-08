@@ -5,7 +5,7 @@
       "canvas-draft": "da198ab6f3f9114dd7f92c2d5d36fbe8f50c3fbca2d8fffe97dc0dd0af64c4b9",
       "chat-voice": "58cbb40df3dc94506dda65b74a0bc443d8aad69345d25e43310e914f8cf8147a",
       "check-login-email": "915757415f744ad96e799b380fce81ef62bc99e7bbe5bee8d565b22afaa27f8f",
-      "confirm-letter-response": "afc6e8fe2291bf30d7fb2ce63295142476ca50bbee622a69c28670bd14854242",
+      "confirm-letter-response": "db35e9e097ee2df85fe5d5895bd5eda7f7285e9d503f4757ba52123db17fe8dd",
       "create-and-open-letter": "03f391709729b014a4cf259a6294d35549d52257a38f0fedffee2dc5a9c4d875",
       "create-and-sign": "d27610068f848c028a178ebf8cf8c0092e34a5c91a6ffb11397df0c0580b2784",
       "dispatch-event-emails": "227020f2cc4d2f3c733d8ef876d47d0ac343c67f23e5369e441fe7d8ed508dbf",
@@ -28,7 +28,7 @@
       "clarify-draft": "2cd94374a8faa1d62958faa729eae269e2c87c6a247a8b22fc038cfb6562f414",
       "call-pass": "fc82643fa53ef0b33a66fbacdc9d7b98b0a2458bd349904393b84f8d2503b69d"
     },
-    "functions_deployed_at": "2026-12-08T07:08:04Z",
+    "functions_deployed_at": "2026-12-08T15:07:24Z",
     "migrations": [
       "20250101",
       "20250117",
