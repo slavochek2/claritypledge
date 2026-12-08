@@ -30,6 +30,7 @@ import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN } from './helpers/test-chat';
 import { ARCHIVE_CEILING, capArchiveTraffic, LEAK_CUTOFF, SCRIPT, words, within, writeSpeechWav } from './helpers/p1688-proof';
+import { CALL_MUTE_STORAGE_KEY } from '../src/lib/audio/call-mute-signal';
 
 const LIVE = process.env.P1688_LIVE === '1';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
@@ -1823,7 +1824,12 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       shots?: string;
     }
 
-    /** The muted bar on `p` at each width, each resize confirmed by the page's own innerWidth before the picture. */
+    /**
+     * The muted bar on `p` at each width, each resize confirmed by the page's own innerWidth before the picture. At each
+     * width the words are drawn, not only present (a word hidden for assistive tech is in the text too): whole at 1280 px,
+     * and at least 60 px of them on a phone, where the proposed words (153 px) are cut short beside the controls (108 px
+     * free at 375); every control lies inside the bar; nothing says "Transcribing into". Each width logs its layout.
+     */
     async function shootMutedBar(p: Page, bar: Locator, name: string) {
       const size = p.viewportSize();
       fs.mkdirSync(SHOTS, { recursive: true });
@@ -1831,6 +1837,29 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
         await p.setViewportSize({ width, height: 800 });
         await expect.poll(() => p.evaluate(() => window.innerWidth), { timeout: 5_000, message: `the page is ${width} px wide` }).toBe(width);
         await expect(bar).toContainText(MUTED_WORDS);
+        const fit = await within(5_000, `measuring the muted bar at ${width} px`, bar.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const words = el.querySelector('[data-testid="room-capture-bar-status"]') as HTMLElement | null;
+          const wordsBox = words?.getBoundingClientRect();
+          const outside = [...el.querySelectorAll('button')].map((b) => ({ b, r: b.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5))
+            .map(({ b, r }) => `${b.getAttribute('aria-label') ?? b.textContent} at ${Math.round(r.left)}-${Math.round(r.right)} of ${Math.round(box.left)}-${Math.round(box.right)}`);
+          const row = el.querySelector('[data-testid="room-capture-bar-row"]');
+          return {
+            wordsWidth: wordsBox ? Math.round(wordsBox.width) : 0,
+            whole: !!words && words.scrollWidth <= words.clientWidth,
+            // Why the words do not fit, when they do not: what they need, and what each item of the row takes.
+            layout: `words ${words?.clientWidth ?? 0}/${words?.scrollWidth ?? 0} px; row ${Math.round(row?.getBoundingClientRect().width ?? 0)} px: `
+              + [...(row?.children ?? [])].map((c) => `${c.getAttribute('data-testid') ?? c.tagName.toLowerCase()} ${Math.round(c.getBoundingClientRect().width)}`).join(', '),
+            outside,
+            destination: !!el.querySelector('[data-testid="capture-destination"]'),
+          };
+        }));
+        expect(fit.outside, `${name} at ${width} px: every control inside the bar`).toEqual([]);
+        expect(fit.destination, `${name} at ${width} px: no "Transcribing into" while muted`).toBe(false);
+        console.log(`P1802 ${name} at ${width} px: ${fit.layout}`);
+        if (width < 1280) expect(fit.wordsWidth, `${name} at ${width} px: the muted words are drawn (${fit.layout})`).toBeGreaterThanOrEqual(60);
+        else expect(fit.whole, `${name} at ${width} px: the muted words are drawn whole (${fit.layout})`).toBe(true);
         await p.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`) });
       }
       if (size) await p.setViewportSize(size);
@@ -1915,6 +1944,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       // recorder is its latest slice timer.
       const lastA = (await timersMade(a)) - 1;
       const lastB = (await timersMade(b)) - 1;
+      expect([lastA + 1, lastB + 1], 'S1: two recorders each (the start, and the resume after the unmute)').toEqual([2, 2]);
       await barA.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
       await a.getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
       await expect(barA, 'S1: Stop ended A\'s transcript').toHaveCount(0, { timeout: END_WAIT_MS });
@@ -1922,11 +1952,41 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await expect(barB, 'S1: Stop ended B\'s transcript').toHaveCount(0, { timeout: END_WAIT_MS });
       expect(await timerCleared(a, lastA), 'S1: A\'s recorder stopped').toBe(true);
       expect(await timerCleared(b, lastB), 'S1: B\'s recorder stopped').toBe(true);
+      expect([await timersMade(a), await timersMade(b)], 'S1: no recorder started by the Stops').toEqual([lastA + 1, lastB + 1]);
       // Each unmute restarted that person's recorder (numbered from 0 again): each slice is still sent once.
       const seqsOf = (sends: SliceSend[]) => sends.filter((x) => x.room === cap.room).map((x) => x.seq);
       expect(sliceRunProblems(seqsOf(sendsA), lastA + 1), `S1 A: each slice sent once (${JSON.stringify(seqsOf(sendsA))})`).toEqual([]);
       expect(sliceRunProblems(seqsOf(sendsB), lastB + 1), `S1 B: each slice sent once (${JSON.stringify(seqsOf(sendsB))})`).toEqual([]);
       expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
+    });
+
+    // No call and no LiveKit minutes: another tab of the same browser says "muted" the way a muted call tab does (its
+    // entry in localStorage), which is the cross-tab path S1b drives with a real call.
+    test('S1c. a mute published by another tab pauses this tab\'s transcript, and its bar keeps the words and every control at 1280, 375 and 320 px', async ({ baseURL }) => {
+      test.setTimeout(300_000);
+      await endOpenRooms('before S1c');
+      const recorder = await person(speaker(), userNamed(0), undefined, { limits: true, baseURL });
+      const sends = watchSlices(recorder);
+      const { bar, cap } = await startCapture(recorder);
+      await expect.poll(() => sends.some((x) => x.room === cap.room && x.status === 200), { timeout: 40_000, message: 'transcribing' }).toBe(true);
+      const other = await recorder.context().newPage();
+      watch(other);
+      await other.goto('/');
+      const timerIndex = (await timersMade(recorder)) - 1;
+      await within(5_000, 'muting from the other tab', other.evaluate((key) => localStorage.setItem(key, JSON.stringify({ 'e2e-other-tab': Date.now() + 120_000 })), CALL_MUTE_STORAGE_KEY));
+      await expect(bar, 'S1c: the bar says muted').toContainText(MUTED_WORDS, { timeout: 5_000 });
+      expect(await timerCleared(recorder, timerIndex), 'S1c: the recorder stopped').toBe(true);
+      await shootMutedBar(recorder, bar, 'p1802-muted-bar-short');
+      await within(5_000, 'unmuting from the other tab', other.evaluate((key) => localStorage.removeItem(key), CALL_MUTE_STORAGE_KEY));
+      await expect(bar, 'S1c: the bar no longer says muted').not.toContainText(MUTED_WORDS, { timeout: 5_000 });
+      const last = (await timersMade(recorder)) - 1;
+      expect(last, 'S1c: the unmute started one new recorder').toBe(timerIndex + 1);
+      await bar.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
+      await expect(bar, 'S1c: Stop ended the transcript').toHaveCount(0, { timeout: END_WAIT_MS });
+      expect(await timerCleared(recorder, last), 'S1c: the recorder stopped at Stop').toBe(true);
+      expect(await timersMade(recorder), 'S1c: no recorder started by the Stop').toBe(last + 1);
+      const seqs = sends.filter((x) => x.room === cap.room).map((x) => x.seq);
+      expect(sliceRunProblems(seqs, last + 1), `S1c: each slice sent once (${JSON.stringify(seqs)})`).toEqual([]);
     });
 
     test('S1b. a transcript started before the call, in another tab: Mute in the call tab pauses it, Unmute resumes it, and leaving the call while muted resumes it', async ({ baseURL }) => {
@@ -1948,9 +2008,11 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await mutedSpan({ presser: callTab, recorder, bar, mine: sends, room: cap.room, label: 'S1b left the call while muted', end: 'leave' });
       // Stop, as the case's own step (alone in the transcript, so not asked).
       const last = (await timersMade(recorder)) - 1;
+      expect(last + 1, 'S1b: three recorders (the start, the resume after the unmute, the resume after leaving)').toBe(3);
       await bar.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
       await expect(bar, 'S1b: Stop ended the transcript').toHaveCount(0, { timeout: END_WAIT_MS });
       expect(await timerCleared(recorder, last), 'S1b: the recorder stopped').toBe(true);
+      expect(await timersMade(recorder), 'S1b: no recorder started by the Stop').toBe(last + 1);
       const seqs = sends.filter((x) => x.room === cap.room).map((x) => x.seq);
       expect(sliceRunProblems(seqs, last + 1), `S1b: each slice sent once (${JSON.stringify(seqs)})`).toEqual([]);
       expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);

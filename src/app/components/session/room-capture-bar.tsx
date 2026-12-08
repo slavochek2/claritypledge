@@ -126,6 +126,26 @@ function ChatLinkOrSpacer({ roomId, conversationId }: { roomId: string; conversa
   return useCallInChat(conversationId) ? <span aria-hidden="true" className="flex-1" /> : <CaptureChatLink roomId={roomId} conversationId={conversationId} className="min-w-0 flex-1 basis-0" />;
 }
 
+/** The short bar's words and how they sit in its row: the status, or who started the transcript (P1711), or the muted words
+ *  (P1802). `muted`: muted in the call with no Reconnect owed (a lost microphone outranks the muted words). */
+function useCompactStatus(roomId: string, muted: boolean) {
+  const status = useCaptureStatus();
+  // P1711 (founder, 2026-11-27): one line says who is transcribing. Joined automatically in a call, the starter's name
+  // replaces the word; during this chat's call the "into {chat}" link is dropped, since the call already names the chat.
+  const starter = useStarter(roomId, status.kind);
+  const named = starter ? liveSessionLine(starter) : null;
+  // A long name is cut short and "is transcribing" always shows, as on the call screen (review round 117, Gemini 5, Codex 7).
+  // On a phone the controls leave room for the status alone, so the name went to nothing: there it sits above "is
+  // transcribing" in small type, inside the row's height (round 119 visual QA at 375 px).
+  const short = starter ? <LiveSessionText name={starter} className={STACKED} /> : SHORT[status.kind];
+  // P1802: muted in the call, the words are the whole message. The meter has nothing to show and the destination reads
+  // "Transcribing into …", so both step aside (in the bar); the words stay drawn below 360 px (no dot) and give way before
+  // the controls do, as a starter's name does (visual QA at 375 and 320 px: the → was clipped, then only "Transcribing"
+  // showed). Their own width first (no flex-1: a chat link beside them would take half), shrinking only when too narrow.
+  const statusFit = muted ? 'min-w-0 truncate' : `max-[359px]:sr-only ${named ? 'min-w-0' : 'shrink-0'}`;
+  return { status, named, short, muted, statusFit, title: named ?? (muted ? SHORT.muted : undefined) };
+}
+
 /**
  * The short bar — the ONLY form on ordinary pages (founder, 2026-10-02): the status in a few
  * words, the meter, ⓘ, and the three controls as icons. One look everywhere, no expand control
@@ -135,31 +155,23 @@ function ChatLinkOrSpacer({ roomId, conversationId }: { roomId: string; conversa
 function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; roundEvent?: boolean }) {
   const { phase, open, endMyCapture, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, eventId, destination, conversationId, pausedForMute } = useRoomCapture();
   const needsReconnect = micLost || tapDown;   // nothing is being recorded: the one way back is this tap
-  const status = useCaptureStatus();
   const paused = phase === 'paused';
-  // P1711 (founder, 2026-11-27): one line says who is transcribing. Joined automatically in a call, the starter's name
-  // replaces the word; during this chat's call the "into {chat}" link is dropped, since the call already names the chat.
-  const starter = useStarter(roomId, status.kind);
-  const named = starter ? liveSessionLine(starter) : null;
-  // A long name is cut short and "is transcribing" always shows, as on the call screen (review round 117, Gemini 5, Codex 7).
-  // On a phone the controls leave room for the status alone, so the name went to nothing: there it sits above "is
-  // transcribing" in small type, inside the row's height (round 119 visual QA at 375 px).
-  const short = starter ? <LiveSessionText name={starter} className={STACKED} /> : SHORT[status.kind];
+  const { status, named, short, muted, statusFit, title } = useCompactStatus(roomId, pausedForMute && !needsReconnect);
   return (
     // The starter's name reaches assistive tech too, and a name cut short shows in full on hover (review round 114, Gemini 7, GLM 13).
     <div role="status" aria-label={`Room transcription: ${named ?? status.text}`} data-testid="room-capture-bar" data-form="short"
       className="relative z-40 bg-blue-50 border-b border-blue-200 px-4 max-[359px]:px-2 py-1 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
       <div className="max-w-4xl mx-auto flex items-center gap-2 max-[359px]:gap-1" data-testid="room-capture-bar-row">
         {/* below 360 px the five controls and the word do not fit (320 px overflowed by 51 px): the word becomes a dot and keeps its text for assistive tech; the level meter steps aside */}
-        <span aria-hidden="true" data-testid="room-capture-bar-dot" data-warn={status.warn}
-          className="hidden max-[359px]:inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-blue-700 data-[warn=true]:bg-red-700" />
-        <span data-warn={status.warn} className={`text-sm font-medium text-blue-900 data-[warn=true]:text-red-800 max-[359px]:sr-only ${named ? 'min-w-0' : 'shrink-0'}`} data-testid="room-capture-bar-status" title={named ?? undefined}>{short}</span>
-        <CaptureDestination destination={eventId || conversationId ? null : destination} className="min-w-0 flex-1 basis-0" />
+        {!muted && <span aria-hidden="true" data-testid="room-capture-bar-dot" data-warn={status.warn}
+          className="hidden max-[359px]:inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-blue-700 data-[warn=true]:bg-red-700" />}
+        <span data-warn={status.warn} className={`text-sm font-medium text-blue-900 data-[warn=true]:text-red-800 ${statusFit}`} data-testid="room-capture-bar-status" title={title}>{short}</span>
+        <CaptureDestination destination={eventId || conversationId || muted ? null : destination} className="min-w-0 flex-1 basis-0" />
         {conversationId && !eventId && <ChatLinkOrSpacer roomId={roomId} conversationId={conversationId} />}
         {eventId && !roundEvent && <EventArrivalHint />}
         {/* With the starter's name on a phone, " is transcribing" needs about 80 px and the row left it 57 at 375 px: the meter
             steps aside there and the controls sit closer (round 120 e2e), as they already do below 360 px. */}
-        <LevelMeterFor phase={phase} compact hideBelowSm={!!named} />
+        {!muted && <LevelMeterFor phase={phase} compact hideBelowSm={!!named} />}
         <CaptureInfoButton forEvent={!!eventId} onOpenRoom={roundEvent ? open : undefined} message={roundEvent ? EVENT_IDLE_INFO : undefined} />
         {/* The controls never shrink: a squeezed row cut them under 40 px at 360 and 375 px with a name (round 124 visual QA);
             the name gives way instead. */}
