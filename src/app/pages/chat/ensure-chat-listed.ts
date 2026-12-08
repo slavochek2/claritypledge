@@ -1,7 +1,7 @@
 /**
  * P1803: opening a chat the loaded list does not know yet (a DM created a moment ago, a link from elsewhere).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * P1803: a chat id just returned by the server (a new DM) may not be in the loaded list yet. Re-read the
@@ -22,29 +22,31 @@ export async function ensureChatListed(
 /**
  * P1803: a conversation missing from a READY list is re-read once before it is called unavailable: the list
  * may simply predate the chat (a DM created a moment ago, a link from a notification or a call).
- * 'checking' while that read runs, 'failed' when it errored, 'missing' when the chat is still not there.
+ * phase is 'checking' while that read runs, 'failed' when it errored, 'missing' when the chat is still not
+ * there. retry() runs the re-read again (the Retry on the 'failed' screen), back through 'checking'.
  */
 export function useMissingChatRecheck(
   conversationId: string,
   missing: boolean,
   refresh: () => Promise<unknown | null>,
-): 'checking' | 'failed' | 'missing' {
-  const [result, setResult] = useState<{ id: string; phase: 'failed' | 'missing' } | null>(null);
-  const started = useRef<string | null>(null);
+): { phase: 'checking' | 'failed' | 'missing'; retry: () => void } {
+  const [result, setResult] = useState<{ id: string; attempt: number; phase: 'failed' | 'missing' } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const read = useRef(refresh);
   read.current = refresh;
   useEffect(() => {
-    if (!missing || started.current === conversationId) return;
-    started.current = conversationId;
+    if (!missing) return;
     let live = true;
     read.current().then(
-      (fresh) => live && setResult({ id: conversationId, phase: fresh === null ? 'failed' : 'missing' }),
-      () => live && setResult({ id: conversationId, phase: 'failed' }),
+      (fresh) => live && setResult({ id: conversationId, attempt, phase: fresh === null ? 'failed' : 'missing' }),
+      () => live && setResult({ id: conversationId, attempt, phase: 'failed' }),
     );
     return () => {
       live = false;
-      if (started.current === conversationId) started.current = null;
     };
-  }, [conversationId, missing]);
-  return result?.id === conversationId ? result.phase : 'checking';
+    // `missing` turning false (the chat arrived) ends the check; a fresh id or a retry starts a new one.
+  }, [conversationId, missing, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const phase = result?.id === conversationId && result.attempt === attempt ? result.phase : 'checking';
+  return { phase, retry };
 }

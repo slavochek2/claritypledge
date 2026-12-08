@@ -150,7 +150,7 @@ export function ConversationPane({ conversationId, highlightId, paneVisible, thr
   const chat = useChat();
   const summary = chat.chats.find((c) => c.conversationId === conversationId);
   // P1803: a ready list that lacks this chat may just predate it: read the list once more before saying "not available".
-  const recheck = useMissingChatRecheck(conversationId, !summary && chat.status === 'ready', chat.refresh);
+  const { phase: recheck, retry: recheckAgain } = useMissingChatRecheck(conversationId, !summary && chat.status === 'ready', chat.refresh);
   if (!summary) {
     if (chat.status === 'loading' || (chat.status === 'ready' && recheck === 'checking')) {
       return (
@@ -159,7 +159,8 @@ export function ConversationPane({ conversationId, highlightId, paneVisible, thr
         </div>
       );
     }
-    if (chat.status === 'error' || recheck === 'failed') return <InlineError what="this chat" onRetry={() => void chat.refresh()} />;
+    if (chat.status === 'error') return <InlineError what="this chat" onRetry={() => void chat.refresh()} />;
+    if (recheck === 'failed') return <InlineError what="this chat" onRetry={recheckAgain} />;
     return <Unavailable />;
   }
   return (

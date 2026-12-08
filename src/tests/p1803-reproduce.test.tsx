@@ -4,7 +4,7 @@
  * a DM just created from a profile, or any deep link — must show a loading state and re-read the list,
  * never "This chat isn't available" straight away. A chat still missing after that re-read stays unavailable.
  */
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
@@ -50,6 +50,18 @@ describe('P1803: a chat missing from a ready list', () => {
     renderPane(ctx(refresh));
     expect(await screen.findByTestId('chat-unavailable')).toHaveTextContent("This chat isn't available");
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('P1803: the re-read itself fails', () => {
+  it('shows an error with Retry, and Retry re-reads, then says "not available" if the chat is still missing', async () => {
+    const refresh = vi.fn<() => Promise<null | never[]>>().mockResolvedValueOnce(null).mockResolvedValueOnce([]);
+    renderPane(ctx(refresh as unknown as ChatContextValue['refresh']));
+    const retry = await screen.findByRole('button', { name: /retry/i });
+    expect(screen.queryByTestId('chat-unavailable')).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    expect(await screen.findByTestId('chat-unavailable')).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 });
 
