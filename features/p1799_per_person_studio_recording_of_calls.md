@@ -61,6 +61,16 @@ camera's capture resolution, rather than the scaled layers the call sends. It up
 recording in the background, finishing after the call if needed. A post-call job combines the
 people into one file.
 
+**Two parts, one spec (founder, 2026-12-08):**
+- **Part 1: laptops and desktops.** Everything below. It ships on its own. On a phone (website,
+  installed web app or Android app, which all share the browser engine), the Record panel says
+  [FOUNDER DECISION: copy, e.g. "Recording isn't available on phones yet"]. Phone users can still
+  join a recorded call, see the indicator and press Stop.
+- **Part 2: phones, straight after Part 1 ships, proof first.** Run the pre-registered phone proof
+  in Decision Criteria below on a real Android phone. Pass: build phone recording (same design) and
+  remove the message. Fail: phones keep the message, and the result is recorded here. Either way
+  Part 2 closes this spec.
+
 1. **Starting and stopping follow call transcription's model** (P1711, founder 2026-11-27) but
    with its own Record button: one person starts it for the call after a confirm, every desktop
    device in the call joins automatically, and anyone pressing Stop stops it for all.
@@ -148,12 +158,12 @@ people into one file.
 
 | Risk | Label | Note |
 |---|---|---|
-| A second `MediaRecorder` breaks call plus capture on Android (decisions.md 2026-11-17; 2026-09-03 "`MediaRecorder` starves `SpeechRecognition` on Android") | MITIGATE | Desktop only. Phones show "recording not available on this device" |
+| A second `MediaRecorder` breaks call plus capture on Android (decisions.md 2026-11-17; 2026-09-03 "`MediaRecorder` starves `SpeechRecognition` on Android") | MITIGATE | Part 1 is desktop only. Part 2 tests phones with a pre-registered proof before building |
 | Encoding the call and a local recording at once overloads slow laptops and hurts the call | MITIGATE | Measure CPU on a low-end laptop. Lower the recording resolution before the call suffers |
 | An upload saturates a slow uplink before the quality signal reacts | MITIGATE | A bandwidth-share cap and small parts, not pause alone. AC below throttles to a fixed uplink |
 | IndexedDB quota, or Safari evicting or lacking it (private browsing falls back to memory) | MITIGATE | Upload during the call when possible. On a quota error or no IndexedDB, say "recording may not survive closing this tab", never silently |
 | Someone never returns, so a track never arrives | ACCEPT | Combine after timeout with what exists; re-run if it arrives later |
-| Phones record nothing, so they appear only as a name card while still seeing the indicator and able to Stop | ACCEPT | Join notice says so; Open Question 1 |
+| Phones record nothing, so they appear only as a name card while still seeing the indicator and able to Stop | ACCEPT | Until Part 2 passes. Join notice says so |
 | Only the starter can delete early, so someone who pressed Stop cannot remove what was captured of them | ACCEPT | Founder ruling 2026-12-08; privacy policy says so |
 | Late joiners and leavers make the layout complex | MITIGATE | Layout rules in Solution §6 |
 
@@ -190,6 +200,10 @@ people into one file.
 - [ ] A recording older than 90 days (from the call's end) is gone from the bucket and its Session
       History entry is removed, not left as a dead link
 - [ ] A late-arriving track triggers a re-run, and the download updates
+- [ ] (Part 1) On a phone, the Record panel shows the not-available message; a phone user in a
+      recorded call sees the indicator and can Stop
+- [ ] (Part 2) The phone proof ran and its result is recorded here; on pass, phone recording
+      meets the same criteria as desktop, on fail the message stays
 - [ ] The privacy policy states that video may be recorded, in the founder-approved wording
 
 ## Cost Budget
@@ -223,11 +237,19 @@ the registry in `docs/technical/metered-services.md`. Assumed volume: 10 recorde
 - [ ] Any new signer or edge function deployed to prod and stamped
 - [ ] Retention rule (bucket lifecycle) deletes recordings after 90 days
 
+## Decision Criteria
+
+**Part 2 phone proof (pre-registered).** On one real Android phone (the store app) against a desktop
+peer, a 20-minute call with recording and transcription on, including switching to another app for
+30 s and back twice. Run 3 times in fresh sessions. **Pass** = all 3 runs give (a) a complete phone
+track whose only gaps are the two app switches, (b) a complete phone transcript, (c) no call drop
+and no audio dropout over 1 s while the app is open. **Fail** = any run misses any of these. No
+re-running a failed proof until a named fix is in place. An iPhone run follows the same rule if
+one is available; if not, iPhone stays on the message and that is stated.
+
 ## Open Questions
 
-1. Do phone participants appear in the combined file at all? (Their call stream is not recorded
-   anywhere without Egress.)
-2. Are call sessions listed in Session History today? Decides where the download lives.
+1. Are call sessions listed in Session History today? Decides where the download lives.
 
 ## Related
 
