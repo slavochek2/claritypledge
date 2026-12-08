@@ -4,7 +4,7 @@ type: story
 rank: 332
 workstream: events
 created_date: '2026-11-30'
-tags: [calls, meeting-room, guests, invitations]
+tags: [calls, meeting-room, guests, invitations, iphone]
 disclosure: public
 delivery_stage: create-spec
 pipeline_ran: [create-spec]
@@ -15,81 +15,179 @@ driver: heuristic
 related:
   - p1746
   - p1711
+  - p1380
   - p747
+  - p1777
 ---
 
-# P1748: Ad hoc meeting links that people without an account can join
+# P1748: New meeting from Chats — invite by email or link; everyone joins with an account
 
 ## Problem
 
-> Founder framing, verbatim, 2026-11-30: *"do we need a separate spec where people can create meeting links ad hoc and invite people who are not users ... these temporary users can become proper users"* and, on placement: *"From chat? But why from chat? Does it make sense to do it from chat?"*
+> Founder, 2026-11-30: *"do we need a separate spec where people can create meeting links ad hoc and invite people who are not users ... these temporary users can become proper users"*
 
-**Situation:** P1746 gives online **events** a meeting room, reached by registered, signed-in people.
-P1711's calls live inside chats and need an account: the call pass is issued only to a
-signed-in user (`supabase/functions/call-pass`). Clarity Live already lets a guest join a session
-through a shared code (guest seats, P1302, P1494), but its guests are ephemeral and keep nothing
-(P396). Claiming guest data into a later account exists only as a backlog proposal for letters
-(P747), not as a built flow.
+> Founder, 2026-12-08: *"while I'm planning an event, I also want to allow one-on-one meetings. Sometimes I just want to quickly demonstrate it. And I don't want to always create events ... Creating events and only letting people join through registration just limits my ability to demonstrate it."* And: *"it's an amazing viral loop, because if I demonstrate it well, they create it. If I invite them by email ... they already created an account, they can use it."*
 
-**Complication:** Outside events and Clarity Live there is no way to send someone a link to
-a video meeting, and someone without an account cannot join a P1711 call. The founder agreed on 2026-11-30 that this waits
-until the event meeting room works: *"ok so this is follow spec after i guess but not needed now"*.
+**Situation:** Calls exist in chats (P1711) and in online event rooms (P1746). Every call participant
+is a signed-in member of the chat: the call pass is issued only to a user id that passes
+`chat_call_check_join` (`supabase/functions/call-pass`, `chat_call_issue_pass`). Chat membership is
+derived per kind and nowhere else: a `dm` is two named people, a `group` is an organization's
+`membership`, an `event` is the host plus RSVPs (`_chat_my_conversations`,
+`20261019203000_p1512_clarity_chat.sql`). Transcription, Clarify, points, positions and listening
+rounds all live inside those chats.
 
-**Question:** Where does a host create a meeting link, who can join it without an account, and
-what does a guest keep if they sign up afterwards?
+**Complication:** There is no way to start a meeting with someone outside an event or an existing
+chat: no chat kind takes a member by invitation, and a person without an account cannot join a call
+at all. Calls are also off on iPhone and iPad (P1711 D13, `call-provider.tsx`), so a demo to anyone
+holding an iPhone fails before identity is even asked.
+
+**Question:** How does a host start a meeting in one tap, get one or more people into it (by email or
+by a shared link), and have every function of the room work for them, with the least new trust
+surface?
 
 ## Appetite
 
-Blast radius: high. It opens calls to people without an account, which touches access control,
-consent and who can read a chat's transcript and points. Reversibility: medium. Decision density:
-high. Every Open Question below needs a founder decision (3 and 4 also have a legal side: processing a non-account's voice). Backlog: designed only after P1746 has run one real online event, and released to guests only after P1711's founder-only waiver items are done.
+Blast radius: medium-high. A new chat kind with an invitation-based member list, a new sign-in
+ticket (a credential), a waiting state for link joiners, and calls switched on for iPhone and iPad.
+No change to who can read existing chats. Reversibility: medium; the chat kind and ticket table are
+additive, the iPhone switch is one check. Decision density: medium; the founder answered the shape
+on 2026-12-08 (below), copy and three policy questions remain.
+
+## Resolved Decisions
+
+Founder, 2026-12-08, after the analysis in conversation and the mockups at `/tree/new-meeting`
+(branch `feature/p1748-meeting-mockups`, commit 3f0c6d139):
+
+1. **Proceed now.** The 2026-11-30 gate ("not before P1746 has run one real online event") is lifted:
+   ad hoc 1:1 demos are the reason, not events.
+2. **Everyone joins with a real account.** No placeholder or anonymous guests in this spec: they would
+   reverse P396 and the 2026-04-09 decision against anonymous sign-in, and need every chat, Clarify
+   and round function re-checked for a new kind of caller. Placeholder guests are a follow-up, built
+   only if people drop off at the door.
+3. **Two ways in:** an **email invite** (one press creates or signs in the account and opens the
+   meeting) and a **copied link** (sign in or sign up at the door, then wait to be let in).
+4. **No Meetings tab.** "New meeting" is a camera button in the Chats header between My code and +
+   (option B). My code stays one tap because it is how people connect in person. Accepted cost: the
+   search field is narrower on 320px phones.
+5. **Turn calls on for iPhone and iPad in this spec**, after the iPhone test run that P1711 required
+   and never ran (decisions.md 2026-11-17, P1688: "offers no call on an iPhone until someone runs the iPhone
+   cells").
 
 ## Solution
 
-Not designed yet. Starting direction from the 2026-11-30 conversation (agent's recommendation, not
-a decision): a call always belongs to a chat, so the link is a share link to a group chat's
-meeting room ("Start a meeting → copy invite link"). A **New meeting** button would create that chat
-quietly, so the host never thinks about chats. A guest opens the link, sees whose meeting it is,
-enters a name and joins, then may create an account and keep what they are entitled to keep.
+### 1. Entry: the Chats header
 
-### "Your meeting is ready" (founder-requested, 2026-12-04)
+A camera button (`New meeting`) sits between My code and + in `ChatList.tsx`'s header, same round
+blue-bordered style. It opens a small menu with two items:
+- **Start a meeting now**: creates the meeting chat and joins its call; the "ready" card shows.
+- **Get a link for later**: creates the meeting chat and shows its link; no call starts. The meeting
+  is in the chat list, and its call starts from the chat as any call does.
 
-> "when we do in meetings room meeting for guests we can also have this thing … You see this add others and this cool thing that pops up and you can close."
+### 2. The meeting chat
 
-When a meeting is created from a link, the host gets a small card inside the call with the meeting link, a copy button, and a way to add people. The card can be closed and does not cover the controls or a round. Closing it only hides the card; the link stays valid. How it is found again, who sees it, and what "add people" offers depend on Open Questions 1, 6 and 7, so it is designed with them. Wording: [FOUNDER DECISION: card title and buttons. The example was "Your meeting's ready" and "Add others".]
+A new conversation kind, `meeting`, whose membership is an explicit list (host + people who
+redeemed an invite or were let in). Everything the room offers today works unchanged, because every
+participant is a signed-in member: call, transcription, Clarify, points, positions, rounds, Session
+History, and chatting afterwards. It appears in the chat list for every member. Call limits stay as
+P1711/P1746 set them (8 people per room, the shared monthly minutes).
+
+Design note for `/dev`: a 1:1 meeting could reuse a `dm`, but a second invitee could not. One kind
+for 1..8 people is preferred over two paths; confirm against the membership functions before
+choosing.
+
+### 3. "Your meeting's ready" card (founder-requested 2026-12-04)
+
+Inside the call, closable, never covering the controls or a round: **Invite by email** (primary), the
+link with a copy button, and one line saying that people who open the link wait until the host lets
+them in. Closing it only hides it; the link stays valid.
+
+### 4. Email invite: one press into the meeting
+
+Reuses P1380's shape exactly (decisions.md 2026-10-02): the email carries an opaque single-use ticket
+(only its sha256 stored, service-role only); the link opens an app page that **peeks** without
+spending, so mail scanners spend nothing; only the press redeems it.
+- **Page:** "{host} invited you to a meeting", the host's photo, a name field if the address has no
+  account, **Join**, and at the bottom: "By joining, you agree to our Terms and Privacy Policy"
+  (reuse `consent-notice.tsx`).
+- **Press:** spends the ticket, creates the account if none exists (P684's create-user path; holding
+  the inbox is the proof), records terms acceptance, adds the person to the meeting's members, signs
+  them in, and opens the pre-join screen.
+- Existing account: signed in, as P1380 does. Admin accounts are never signed in this way (P1380).
+- A spent or expired ticket lands on normal sign-in with the meeting as the destination.
+
+### 5. Copied link: sign in at the door, then wait
+
+The link opens the same page. Not signed in: **Continue with Google** or email sign-in, then back to
+the meeting. Signed in but not a member: **Ask to join**, then "Please wait until {host} lets you in".
+The host sees `1 waiting · Let in` in the call and in the meeting chat; **Let in** adds them to the
+members, **Decline** ends their wait. People already in the members list go straight in.
+
+### 6. Pre-join and leaving
+
+Pre-join reuses P1777's mic, camera and speaker choice. Leaving shows "You left the meeting" with
+**Rejoin** and **Go to chat**.
+
+### 7. iPhone and iPad
+
+Run the iPhone checklist on a real device (founder's hands): two-person call with video; the call
+and transcription sharing the microphone; locking the screen mid-call (iOS mutes capture while
+locked, decisions.md 2026-10-02, so the transcript has a gap; the call must recover); output plays
+through the phone speaker (no speaker choice on iPhone, `call-devices.ts:88`). If it passes, remove
+the D13 gate in `call-provider.tsx`, `use-incoming-call.ts` and `EventMeetingRoom.tsx`; any failing
+item is written down with what the person sees, and the gate stays for that case only.
 
 ## Open Questions
 
-1. Where is the link created: from a chat, from a **New meeting** button, or both?
-2. Per link, may the host choose "registered people only" versus "anyone with the link"? (The founder raised this.)
-3. What can a guest see: the chat history before they joined, the transcript, the points?
-4. Consent: how does a guest consent to transcription without an account (P1711 reuses the transcribe banner)?
-5. On signing up afterwards, what is claimed into the new account? Reuse Clarity Live's guest-claim (P747, P1494) or design new?
-6. Abuse: what stops a forwarded link from filling a meeting or draining the shared monthly minutes (account-wide limits, P1746)? Who may create links?
-7. What does a link admit to: one meeting, every future meeting in that chat, or chat membership? How long does it live, and can the host revoke it?
-8. Guest identity: a typed name only, or a verified email? How is the guest tied to their later account across devices?
-9. iPhone and iPad guests, where calls are not offered (P1711): what do they see?
-10. Read access for account-less guests: P1302 existed because guests had no identity for row-level security to test. What identity does a call guest carry?
+1. **Who may create meetings?** Every signed-in person (the viral loop: invitees start their own) or,
+   at first, only the founder and admins. Every call spends the shared monthly minutes.
+   [FOUNDER DECISION]
+2. **How long does a link live?** Recommendation: until the host closes the meeting chat; the host can
+   make a new link, which stops the old one. Email tickets: single use, valid 7 days. [FOUNDER DECISION]
+3. **What does a later joiner see?** Recommendation: a meeting chat is one meeting; anyone let in
+   sees that chat's history and transcript, as any chat member does. "Get a link for later" reused for
+   a second meeting would show the first one's transcript to the second group. [FOUNDER DECISION]
+4. **Copy:** button and menu labels, the card, the invite email, the waiting line, the chat's name in
+   the list. Mockup placeholders: "New meeting", "Start a meeting now", "Get a link for later",
+   "Your meeting's ready", "Invite by email". [FOUNDER DECISION]
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| Guests read a chat's private history or transcript | DEFER | Open Question 3, decided before any build |
-| Forwarded links consume the account-wide call capacity | DEFER | Open Question 6; P1746's limits apply |
+| A forwarded link fills the meeting | MITIGATE | Accounts required and the host lets each link joiner in; 8-person cap |
+| A forwarded invite email signs in whoever presses first | ACCEPT | Same trade P1380 accepted: single use, then normal sign-in |
+| Meetings drain the shared monthly call minutes | MITIGATE | Open Question 1; existing P1746 limits apply |
+| People drop off at the email or sign-in step | ACCEPT | Measured; it is the trigger for the placeholder-guest follow-up |
+| iPhone transcript gaps while the screen is locked | ACCEPT | Platform behaviour; the call must survive it, the transcript may not |
 
 **Non-Goals**
-- Do NOT design before P1746 has run one real online event; do NOT release to guests before P1711's waiver items are done.
-- Do NOT change event meeting rooms (P1746) or the in-person event flow.
+- Do NOT add placeholder, anonymous or name-only guests (follow-up spec).
+- Do NOT add a Meetings tab or scheduling; scheduled meetings are events.
+- Do NOT change event meeting rooms (P1746) or who can read existing chats.
+- Do NOT put a magic link in any email (P1380).
 
 ## Acceptance Criteria
 
-- [ ] Open Questions 1 to 10 are answered by the founder and recorded here before `/dev`.
-- [ ] In a signed-out browser on a second device, a person opens a host's meeting link, enters a name and appears in the host's meeting.
-- [ ] A host who creates a meeting from a link sees the card, copies the link with one press, and closes the card; the link still admits the guest afterwards. The card fits at 375 and 320 wide and does not cover the call controls.
-- [ ] That guest signs up afterwards and finds in their account each item Open Question 5 listed, and a second guest from the same meeting who did not sign up sees nothing from it.
+- [ ] The Chats header shows My code, the camera button and + in that order; at 320px all three fit and the search field still shows its placeholder start.
+- [ ] Start a meeting now: the host is in a call within one menu press and sees the ready card; closing it hides it, the link still works.
+- [ ] Get a link for later: the link shows and the meeting appears in the chat list without a call starting.
+- [ ] Email invite to an address with no account: from a signed-out browser, one press on the invite page creates the account, records terms acceptance and opens the pre-join screen of that meeting.
+- [ ] Email invite to an address with an account: one press signs them in and opens the meeting. A second press of the same ticket lands on sign-in.
+- [ ] A mail scanner fetching the invite URL spends nothing (the ticket still works afterwards).
+- [ ] Copied link, signed-out person: sign in or sign up returns them to the meeting's waiting state; the host sees them waiting and Let in brings them into the call.
+- [ ] A person let in can transcribe, Clarify, see points and take positions in that meeting, and finds the meeting in their chat list afterwards.
+- [ ] A signed-in person who is not a member and was not let in cannot get a call pass or read the meeting chat (server-side refusal, tested).
+- [ ] iPhone checklist run on a real iPhone, results recorded here; calls offered on iPhone and iPad for every item that passed.
+- [ ] Leaving shows Rejoin and Go to chat.
+
+## Done-When
+
+- [ ] Every Acceptance Criterion above is ticked with evidence.
+- [ ] Open Questions 1 to 4 answered by the founder and recorded under Resolved Decisions.
+- [ ] Placeholder-guest follow-up filed as its own spec.
 
 ## Related
 
-- P1746 (event meeting rooms), P1711 (calls in chats), P747 (letters guest flow with claim), Clarity
-  Live guest seats (P1302, P1494), ephemeral guests (P396).
+P1711 (calls in chats), P1746 (event meeting rooms), P1380 (email ticket + "Continue as" page),
+P684 (account created from an email), P1777 (device choice), P396 (no unverified users), P747
+(letter guest claim, for the follow-up). Mockups: `/tree/new-meeting`.
