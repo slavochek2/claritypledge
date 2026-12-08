@@ -2,13 +2,14 @@
  * @file CallFloatingWindow.tsx
  * @description P1796: the floating call window, a second view of the same call drawn into a document picture-in-picture
  * window. Loaded only once a call is live (the host lazy-imports this file). It shows the other person (video, or name and
- * initial), Mute, Stop sharing while this person shares, and the call page's End call / Leave; alone, "Waiting for others
- * to join". It publishes nothing and only attaches tracks this page already receives; the engine counts video attached in a
- * document picture-in-picture window as visible, so the adaptive stream keeps it moving while the tab is hidden.
+ * initial), this person's own camera small in a corner while it is on, and the call page's own Mute, camera, Share screen /
+ * Stop sharing and End call / Leave (founder, 2026-12-08, after Google Meet's window); alone, "Waiting for others to join".
+ * It adds no track of its own and only attaches tracks this page already receives or sends; the engine counts video
+ * attached in a document picture-in-picture window as visible, so the adaptive stream keeps it moving while the tab is hidden.
  */
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Mic, MicOff, MonitorX, PhoneOff } from 'lucide-react';
+import { Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff } from 'lucide-react';
 import type { CallTile, UseCall } from '@/lib/calls/call-config';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
@@ -45,25 +46,54 @@ function Person({ tile }: { tile: CallTile }) {
   );
 }
 
-export function FloatingCallView({ call, direct, onEnd, shown }: Props & { shown: CallTile | null }) {
+/** The other person large; this person's own camera small in a corner while it is on, mirrored as on the call page. */
+function FloatingStage({ call, shown }: { call: UseCall; shown: CallTile | null }) {
+  const self = call.tiles.find((t) => t.isLocal);
+  return (
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" data-testid="floating-call-stage">
+      {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80">{CALL_SCREEN_COPY.waitingForOthers}</p>}
+      {shown?.video && shown.name.trim() && (
+        <span className="absolute bottom-1 left-1.5 max-w-[60%] truncate rounded bg-black/50 px-1.5 text-xs" data-testid="floating-call-name">{shown.name}</span>
+      )}
+      {self?.video && (
+        <div data-testid="floating-call-self-view" className="absolute bottom-1.5 right-1.5 aspect-video w-[30%] max-w-40 overflow-hidden rounded-md border border-white/20 bg-black shadow-lg">
+          <TrackVideo track={self.video} mirror />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Share screen while not sharing (where the call page offers it), Stop sharing while sharing: the call page's button. */
+function FloatingShare({ call }: { call: UseCall }) {
+  if (!call.canShare && !call.sharing) return null;
+  const label = call.sharing ? ROOM_CALL_COPY.stopSharing : call.sharePending ? ROOM_CALL_COPY.shareStarting : ROOM_CALL_COPY.shareScreen;
+  return (
+    <RoundButton testId="floating-call-share" small showLabel={false} label={label} tone={call.sharing ? 'on' : 'neutral'} busy={call.sharePending} icon={call.sharing ? <MonitorX className={ICON} /> : <MonitorUp className={ICON} />} onClick={() => void call.toggleShare()} />
+  );
+}
+
+function FloatingControls({ call, direct, onEnd }: Props) {
   const leaving = call.status === 'leaving';
+  const cameraLabel = call.cameraOn ? ROOM_CALL_COPY.turnCameraOff : call.cameraPending ? ROOM_CALL_COPY.cameraStarting : ROOM_CALL_COPY.turnCameraOn;
+  return (
+    <div className="flex shrink-0 items-center justify-center gap-2 px-2 py-1.5" data-testid="floating-call-controls">
+      {!call.micLost && (
+        <RoundButton testId="floating-call-mute" small showLabel={false} label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
+      )}
+      <RoundButton testId="floating-call-camera" small showLabel={false} label={cameraLabel} tone={call.cameraOn ? 'neutral' : 'active'} busy={call.cameraPending} icon={call.cameraOn ? <Video className={ICON} /> : <VideoOff className={ICON} />} onClick={() => void call.toggleCamera()} />
+      <FloatingShare call={call} />
+      <RoundButton testId="floating-call-end" small showLabel={false} label={direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
+    </div>
+  );
+}
+
+/** No ⋮ menu (founder, 2026-12-08): the window holds the stage and the four call buttons only. */
+export function FloatingCallView({ call, direct, onEnd, shown }: Props & { shown: CallTile | null }) {
   return (
     <div data-testid="floating-call-window" className="flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" data-testid="floating-call-stage">
-        {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80">{CALL_SCREEN_COPY.waitingForOthers}</p>}
-        {shown?.video && shown.name.trim() && (
-          <span className="absolute bottom-1 left-1.5 max-w-[70%] truncate rounded bg-black/50 px-1.5 text-xs" data-testid="floating-call-name">{shown.name}</span>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center justify-center gap-2 px-2 py-1.5" data-testid="floating-call-controls">
-        {!call.micLost && (
-          <RoundButton testId="floating-call-mute" small showLabel={false} label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
-        )}
-        {call.sharing && (
-          <RoundButton testId="floating-call-stop-share" small showLabel={false} label={ROOM_CALL_COPY.stopSharing} tone="on" busy={call.sharePending} icon={<MonitorX className={ICON} />} onClick={() => void call.toggleShare()} />
-        )}
-        <RoundButton testId="floating-call-end" small showLabel={false} label={direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
-      </div>
+      <FloatingStage call={call} shown={shown} />
+      <FloatingControls call={call} direct={direct} onEnd={onEnd} />
     </div>
   );
 }

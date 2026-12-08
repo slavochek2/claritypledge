@@ -5,7 +5,8 @@
  *   media-session "enter picture-in-picture" action, which Chrome fires for a page in a call (verified in the founder's
  *   Chrome, 2026-12-08).
  * - If the person closes the window themselves, it does not open by itself again until they press Pop out (agent decision
- *   under the founder's delegation).
+ *   under the founder's delegation). Chrome closes a window it opened by itself when the person comes back to the call tab;
+ *   that is not a no, so a close counts as one only while the call tab is still in the background a moment later.
  * - A refusal is silent: the call and any share go on (spec Invariants).
  * - The window closes when this hook's owner unmounts (the call ended, or the page went away).
  */
@@ -19,6 +20,9 @@ interface DocumentPiP {
 }
 
 export const FLOATING_WINDOW_SIZE = { width: 320, height: 240 } as const;
+
+/** How long after a close the call tab may take to come to the front for the close to be Chrome's, not the person's. */
+export const RETURN_GRACE_MS = 1000;
 
 function pipApi(): DocumentPiP | null {
   return (window as unknown as { documentPictureInPicture?: DocumentPiP }).documentPictureInPicture ?? null;
@@ -122,8 +126,13 @@ export function useFloatingWindow(): Window | null {
         stopMirror();
         winRef.current = null;
         setWin(null);
-        // Closed by the person: no opening by itself again until they press Pop out.
-        if (!closingOurselves.current && alive.current) setEnterHandler(null);
+        // Closed by the person while away from the call tab: no opening by itself again until they press Pop out. Closed as
+        // they came back to the call tab (Chrome does this to a window it opened): the next tab switch opens it again.
+        if (!closingOurselves.current && alive.current) {
+          setTimeout(() => {
+            if (alive.current && !winRef.current && document.visibilityState !== 'visible') setEnterHandler(null);
+          }, RETURN_GRACE_MS);
+        }
         closingOurselves.current = false;
       }, { once: true });
       winRef.current = w;

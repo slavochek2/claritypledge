@@ -2,8 +2,9 @@
  * @file p1796-floating-call-window.spec.ts
  * @description P1796: the floating call window in a real group call between two people on TEST, against the real call
  * engine. Pop out opens it; alone it waits for others; with the other person in it shows them, video moving; Mute in it
- * mutes the call page too; a share shows Stop sharing in it and pressing it ends the share; closing it keeps the call and
- * Pop out reopens it; Leave from it closes it. Chromium's fake devices stand in for cameras, microphones and the screen.
+ * mutes the call page too; its camera button turns the camera on and off, with the self-view in its corner; Share screen in
+ * it starts a share (wiring only: the fake capture flags skip the chooser) and Stop sharing ends it; closing it keeps the call and Pop out
+ * reopens it; Leave from it closes it. Chromium's fake devices stand in for cameras, microphones and the screen.
  * The window opening by itself on a tab switch, and the video moving with the call tab hidden, need a real person switching
  * tabs (Playwright brought a second tab to the front and the call tab still reported visible), so both are browser checks.
  *
@@ -69,12 +70,16 @@ function floating(p: Page) {
     const d = w.document;
     const root = d.querySelector('[data-testid="floating-call-window"]');
     const label = (id: string) => d.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-label') ?? null;
-    const video = d.querySelector('video');
+    // The other person's video, never the self-view's.
+    const video = Array.from(d.querySelectorAll('video')).find((v) => !v.closest('[data-testid="floating-call-self-view"]'));
     return {
       text: root?.textContent ?? '',
       background: root ? w.getComputedStyle(root).backgroundColor : '',
       mute: label('floating-call-mute'),
-      stopShare: label('floating-call-stop-share'),
+      share: label('floating-call-share'),
+      camera: label('floating-call-camera'),
+      selfView: !!d.querySelector('[data-testid="floating-call-self-view"]'),
+      buttons: Array.from(d.querySelectorAll('button')).map((b) => b.getAttribute('data-testid')),
       end: label('floating-call-end'),
       videoTime: video ? video.currentTime : null,
     };
@@ -87,6 +92,24 @@ function clickInWindow(p: Page, testId: string) {
     const w = (window as unknown as { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window;
     (w?.document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null)?.click();
   }, testId);
+}
+
+/** The floating window as a Playwright page, for real pointer clicks inside it. */
+async function pipPage(p: Page): Promise<Page> {
+  await expect.poll(() => p.context().pages().some((x) => x !== p && !x.url().startsWith('http')), { timeout: 10_000 }).toBe(true);
+  const found = p.context().pages().find((x) => x !== p && !x.url().startsWith('http'));
+  if (!found) throw new Error('p1796: the floating window is not reachable as a page');
+  return found;
+}
+
+/** The window drawn at its opening size and at a small size (its controls must still fit), for the visual check. */
+async function pipShot(p: Page, name: string) {
+  const pip = await pipPage(p).catch(() => null);
+  if (!pip) return;
+  for (const [w, h] of [[320, 240], [240, 160]]) {
+    await pip.setViewportSize({ width: w, height: h }).catch(() => undefined);
+    await pip.screenshot({ path: `${SHOTS}/${name}-${w}x${h}.png` }).catch(() => undefined);
+  }
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -140,7 +163,10 @@ test('alone: Pop out opens the window, styled as the call, saying "Waiting for o
   // bg-neutral-900: the page's styles reached the window.
   expect(f?.background).toBe('rgb(23, 23, 23)');
   expect(f?.end).toBe('Leave');
-  expect(f?.stopShare).toBeNull();
+  // Founder 2026-12-08: the share button works both ways; the four call buttons and no ⋮ menu.
+  expect(f?.share).toBe('Share screen');
+  expect(f?.buttons).toEqual(['floating-call-mute', 'floating-call-camera', 'floating-call-share', 'floating-call-end']);
+  expect(f?.selfView).toBe(false);
 });
 
 test('with B in the call: the window shows B, with B\'s video moving', async () => {
@@ -164,20 +190,35 @@ test('Mute in the window mutes the call page too', async () => {
   await expect(pageA.getByTestId('chat-call-mute')).toHaveAttribute('aria-label', 'Mute', { timeout: 10_000 });
 });
 
-test('sharing shows Stop sharing in the window; pressing it ends the share and the window stays', async () => {
-  await pageA.getByTestId('chat-call-share').click();
-  await expect(pageA.getByTestId('chat-call-share')).toHaveAttribute('aria-label', 'Stop sharing', { timeout: 20_000 });
-  await expect.poll(() => floating(pageA).then((f) => f?.stopShare)).toBe('Stop sharing');
-  await clickInWindow(pageA, 'floating-call-stop-share');
-  await expect(pageA.getByTestId('chat-call-share')).toHaveAttribute('aria-label', 'Share screen', { timeout: 20_000 });
-  await expect.poll(() => floating(pageA).then((f) => (f ? f.stopShare : 'closed'))).toBeNull();
+test('the camera button in the window turns the camera on and off; the self-view shows in its corner while on', async () => {
+  expect((await floating(pageA))?.camera).toBe('Turn camera on');
+  await clickInWindow(pageA, 'floating-call-camera');
+  await expect(pageA.getByTestId('chat-call-camera')).toHaveAttribute('aria-label', 'Turn camera off', { timeout: 20_000 });
+  await expect.poll(() => floating(pageA).then((f) => f?.selfView), { timeout: 10_000 }).toBe(true);
+  expect((await floating(pageA))?.camera).toBe('Turn camera off');
+  await pipShot(pageA, 'self-view');
+  await clickInWindow(pageA, 'floating-call-camera');
+  await expect(pageA.getByTestId('chat-call-camera')).toHaveAttribute('aria-label', 'Turn camera on', { timeout: 20_000 });
+  await expect.poll(() => floating(pageA).then((f) => f?.selfView), { timeout: 10_000 }).toBe(false);
 });
 
-test('a share stopped from the call page takes Stop sharing out of the window', async () => {
+test('Share screen pressed inside the window starts a share; Stop sharing there ends it', async () => {
+  const pip = await pipPage(pageA);
+  // A pointer click in the window. This proves the wiring only: with the fake capture flags above, a script's click() starts
+  // a share too (control run, 2026-12-08), so whether Chrome's real chooser opens from a click in the window is a browser check.
+  await pip.getByTestId('floating-call-share').click();
+  await expect(pageA.getByTestId('chat-call-share')).toHaveAttribute('aria-label', 'Stop sharing', { timeout: 20_000 });
+  await expect.poll(() => floating(pageA).then((f) => f?.share)).toBe('Stop sharing');
+  await pip.getByTestId('floating-call-share').click();
+  await expect(pageA.getByTestId('chat-call-share')).toHaveAttribute('aria-label', 'Share screen', { timeout: 20_000 });
+  await expect.poll(() => floating(pageA).then((f) => (f ? f.share : 'closed'))).toBe('Share screen');
+});
+
+test('a share stopped from the call page turns the window\'s button back to Share screen', async () => {
   await pageA.getByTestId('chat-call-share').click();
-  await expect.poll(() => floating(pageA).then((f) => f?.stopShare), { timeout: 20_000 }).toBe('Stop sharing');
+  await expect.poll(() => floating(pageA).then((f) => f?.share), { timeout: 20_000 }).toBe('Stop sharing');
   await pageA.getByTestId('chat-call-share').click();
-  await expect.poll(() => floating(pageA).then((f) => (f ? f.stopShare : 'closed')), { timeout: 20_000 }).toBeNull();
+  await expect.poll(() => floating(pageA).then((f) => (f ? f.share : 'closed')), { timeout: 20_000 }).toBe('Share screen');
 });
 
 test('closing the window keeps the call; Pop out opens it again', async () => {

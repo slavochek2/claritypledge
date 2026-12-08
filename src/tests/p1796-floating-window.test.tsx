@@ -11,7 +11,7 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers, type SpeakerMemory } from '@/app/components/calls/floating-window-model';
 import { openFloatingWindow, useFloatingWindowAvailable } from '@/app/components/calls/floating-window-store';
-import { mirrorStyles } from '@/app/components/calls/use-floating-window';
+import { mirrorStyles, RETURN_GRACE_MS } from '@/app/components/calls/use-floating-window';
 import CallFloatingWindow, { FloatingCallView } from '@/app/components/calls/CallFloatingWindow';
 import { fakeCall } from './helpers/p1711-call-fakes';
 
@@ -109,16 +109,65 @@ describe('P1796 FloatingCallView', () => {
     expect(call.toggleMute).toHaveBeenCalledTimes(1);
   });
 
-  it('Stop sharing only while sharing; press calls toggleShare', () => {
+  it('share works both ways (founder 2026-12-08): Share screen when allowed, Stop sharing while sharing; press calls toggleShare', () => {
+    const { call: idle } = view({ sharing: false, canShare: true, tiles: [tile('u1')] });
+    const start = screen.getByTestId('floating-call-share');
+    expect(start.getAttribute('aria-label')).toBe(ROOM_CALL_COPY.shareScreen);
+    fireEvent.click(start);
+    expect(idle.toggleShare).toHaveBeenCalledTimes(1);
     cleanup();
-    view({ sharing: false, tiles: [tile('u1')] });
-    expect(screen.queryByTestId('floating-call-stop-share')).toBeNull();
+    view({ sharing: false, canShare: true, sharePending: true, tiles: [tile('u1')] });
+    expect(screen.getByTestId('floating-call-share').getAttribute('aria-label')).toBe(ROOM_CALL_COPY.shareStarting);
+    expect(screen.getByTestId('floating-call-share').getAttribute('aria-busy')).toBe('true');
     cleanup();
-    const { call } = view({ sharing: true, tiles: [tile('u1')] });
-    const b = screen.getByTestId('floating-call-stop-share');
-    expect(b.getAttribute('aria-label')).toBe(ROOM_CALL_COPY.stopSharing);
-    fireEvent.click(b);
+    const { call } = view({ sharing: true, canShare: true, tiles: [tile('u1')] });
+    const stop = screen.getByTestId('floating-call-share');
+    expect(stop.getAttribute('aria-label')).toBe(ROOM_CALL_COPY.stopSharing);
+    fireEvent.click(stop);
     expect(call.toggleShare).toHaveBeenCalledTimes(1);
+  });
+
+  it('no share button where the call page offers none (cannot share, not sharing)', () => {
+    view({ sharing: false, canShare: false, tiles: [tile('u1')] });
+    expect(screen.queryByTestId('floating-call-share')).toBeNull();
+  });
+
+  it('camera button (founder 2026-12-08): the call page labels and busy state; press calls toggleCamera', () => {
+    const { call } = view({ cameraOn: false, tiles: [tile('u1')] });
+    const b = screen.getByTestId('floating-call-camera');
+    expect(b.getAttribute('aria-label')).toBe(ROOM_CALL_COPY.turnCameraOn);
+    fireEvent.click(b);
+    expect(call.toggleCamera).toHaveBeenCalledTimes(1);
+    cleanup();
+    view({ cameraOn: true, tiles: [tile('u1')] });
+    expect(screen.getByTestId('floating-call-camera').getAttribute('aria-label')).toBe(ROOM_CALL_COPY.turnCameraOff);
+    cleanup();
+    view({ cameraOn: false, cameraPending: true, tiles: [tile('u1')] });
+    expect(screen.getByTestId('floating-call-camera').getAttribute('aria-label')).toBe(ROOM_CALL_COPY.cameraStarting);
+    expect(screen.getByTestId('floating-call-camera').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('self-view (founder 2026-12-08): own camera small and mirrored while on, alone too; none with the camera off', () => {
+    const own = { attach: vi.fn(), detach: vi.fn() } as unknown as NonNullable<CallTile['video']>;
+    const other = { attach: vi.fn(), detach: vi.fn() } as unknown as NonNullable<CallTile['video']>;
+    view({ tiles: [tile('me', { isLocal: true, video: own }), tile('u1', { video: other })] });
+    const selfView = screen.getByTestId('floating-call-self-view');
+    expect(selfView.querySelector('video')?.className).toContain('-scale-x-100');
+    expect(own.attach).toHaveBeenCalledTimes(1);
+    expect(other.attach).toHaveBeenCalledTimes(1);
+    cleanup();
+    view({ tiles: [tile('me', { isLocal: true, video: own })] });
+    expect(screen.getByTestId('floating-call-self-view')).toBeTruthy();
+    expect(screen.getByText(CALL_SCREEN_COPY.waitingForOthers)).toBeTruthy();
+    cleanup();
+    view({ tiles: [tile('me', { isLocal: true }), tile('u1')] });
+    expect(screen.queryByTestId('floating-call-self-view')).toBeNull();
+  });
+
+  it('no ⋮ menu (founder 2026-12-08): exactly the four call buttons', () => {
+    view({ canShare: true, tiles: [tile('u1')] });
+    const buttons = Array.from(screen.getByTestId('floating-call-window').querySelectorAll('button')).map((b) => b.getAttribute('data-testid'));
+    expect(buttons).toEqual(['floating-call-mute', 'floating-call-camera', 'floating-call-share', 'floating-call-end']);
   });
 
   it('end button: End call when direct, Leave otherwise; press calls onEnd', () => {
@@ -206,11 +255,21 @@ describe('P1796 floating window lifecycle', () => {
     expect(win.focus).toHaveBeenCalled();
   });
 
-  it('user closes the window: handler set to null; Pop out re-registers and reopens', async () => {
+  const setVisibility = (state: DocumentVisibilityState) =>
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  const afterGrace = () => act(async () => { await new Promise((r) => setTimeout(r, RETURN_GRACE_MS + 50)); });
+
+  it('user closes the window while away from the call tab: handler set to null; Pop out re-registers and reopens', async () => {
     mount();
     await act(async () => { openFloatingWindow(); });
     await waitFor(() => expect(win.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), expect.anything()));
-    act(() => win.fire('pagehide'));
+    setVisibility('hidden');
+    try {
+      act(() => win.fire('pagehide'));
+      await afterGrace();
+    } finally {
+      setVisibility('visible');
+    }
     expect(lastHandler()).toBeNull();
     const next = makeWin();
     requestWindow.mockResolvedValue(next);
@@ -218,6 +277,16 @@ describe('P1796 floating window lifecycle', () => {
     expect(lastHandler()).toEqual(expect.any(Function));
     expect(requestWindow).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(next.document.body.querySelector('[data-testid="floating-call-window"]')).not.toBeNull());
+  });
+
+  it('closed as the person comes back to the call tab (Chrome closes a window it opened): the handler stays', async () => {
+    mount();
+    await act(async () => { openFloatingWindow(); });
+    await waitFor(() => expect(win.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), expect.anything()));
+    setVisibility('visible');
+    act(() => win.fire('pagehide'));
+    await afterGrace();
+    expect(lastHandler()).toEqual(expect.any(Function));
   });
 
   it('unmount closes the open window and sets the handler to null', async () => {
