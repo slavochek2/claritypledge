@@ -5,7 +5,7 @@
 import { type ReactNode, type RefObject, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, PictureInPicture2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -31,6 +31,7 @@ import { useNow, useWakeLock } from './call-ui-kit';
 import { useFocusTrap } from './use-focus-trap';
 import { useCallMirror, type CallMirror } from './use-call-mirror';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
+import { openFloatingWindow, useEndSharedWithFloatingWindow, useFloatingWindowAvailable } from './floating-window-store';
 import { CallPartBoundary } from './call-part-boundary';
 import { CallChatPanel } from './CallChatPanel';
 import { CallTranscribePill } from './CallTranscribePill';
@@ -69,6 +70,25 @@ function MinimiseButton({ onClick }: { onClick: () => void }) {
       {/* P1725 UAT 3: no larger than the pill's Clarify (40px, text-xs; the 40px touch-target floor). */}
       <ChevronDown className="h-4 w-4" aria-hidden="true" />
       <span className="hidden sm:inline">{CALL_SCREEN_COPY.minimise}</span>
+    </button>
+  );
+}
+
+/** P1796: opens the floating call window; shown only once the window's code is loaded in a browser that offers it. */
+function PopOutButton() {
+  const available = useFloatingWindowAvailable();
+  if (!available) return null;
+  return (
+    <button
+      type="button"
+      data-testid="call-pop-out"
+      aria-label={CALL_SCREEN_COPY.popOut}
+      title={CALL_SCREEN_COPY.popOut}
+      onClick={openFloatingWindow}
+      className="pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3"
+    >
+      <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
+      <span className="hidden sm:inline">{CALL_SCREEN_COPY.popOut}</span>
     </button>
   );
 }
@@ -149,7 +169,7 @@ function CallScreenTopChrome({
         {/* Review (Opus): one row that is always there, so Minimise never moves or loses focus and the name never jumps
             when the pill comes and goes. */}
         <div data-testid="call-direct-pill-row" className={`flex min-h-11 shrink-0 items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-3 ${topHeader}`}>
-          <div className="flex shrink-0" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /></div>
+          <div className="flex shrink-0 gap-1" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /><PopOutButton /></div>
           <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
             {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />}
           </div>
@@ -175,8 +195,9 @@ function CallScreenTopChrome({
         data-testid="call-floating-top-row"
         className={`pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 sm:px-3 ${topHeader}`}
       >
-        <div className="flex shrink-0" data-testid="call-minimise-column">
+        <div className="flex shrink-0 gap-1" data-testid="call-minimise-column">
           <MinimiseButton onClick={minimise} />
+          <PopOutButton />
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
           {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : undefined} />}
@@ -379,7 +400,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     minimise, goToChat, setActiveThreadId: game.setActiveThreadId, setChatOpen,
   });
   const people = usePeopleWiring(ctx.call.tiles, inCall, authors, root);
-  const handleEnd = useBoundedCallLeave(ctx, model.conversationId, game.listening, !model.direct);
+  const handleEnd = useEndSharedWithFloatingWindow(useBoundedCallLeave(ctx, model.conversationId, game.listening, !model.direct));
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const panelProps = {
     model, callCount, mirror, isEventCall: isGameCall, userId, listening: game.listening, tiles: ctx.call.tiles,

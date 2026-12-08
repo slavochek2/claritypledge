@@ -39,6 +39,10 @@ export const CALL_SCREEN_COPY = {
   close: 'Close', // [copy]
   cancel: 'Cancel', // [copy]
   minimise: 'Minimise', // [copy]
+  /** P1796: opens the floating call window that stays on top of other tabs and apps. */
+  popOut: 'Pop out', // [copy]
+  /** P1796: the floating window while nobody else is in the call (founder, 2026-12-08). */
+  waitingForOthers: 'Waiting for others to join',
   chat: 'Chat', // [copy]
   closeChat: 'Close chat', // [copy]
   // The browser keeps a failed download for the page, so reopening the panel cannot fix it; a reload would end the call

@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { ChatProvider } from '@/app/pages/chat/chat-provider';
 import { CallBarFallback } from '@/app/components/calls/call-bar-slot';
 import { CallScreen } from '@/app/components/calls/CallScreen';
+import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
 import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
 import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
@@ -32,6 +33,8 @@ export function ChatLayer({ children }: { children: ReactNode }) {
         {children}
         {/* P1711 D21, D24: above every page (portals to the body): the call screen, and the incoming call above it. */}
         <CallScreen />
+        {/* P1796: the floating call window, for the live call whether its screen is open or minimised. */}
+        <CallFloatingWindowHost />
         <IncomingCall />
         {/* P1770: after a connected call ends, the one question about call notifications. */}
         <CallNotifyCard />

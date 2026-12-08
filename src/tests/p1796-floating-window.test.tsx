@@ -1,0 +1,252 @@
+/**
+ * P1796: the floating call window: who it shows, what it draws, how it opens and closes, and the style mirror.
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CallTile } from '@/lib/calls/call-config';
+import type { UseCall } from '@/lib/calls/use-call';
+import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
+import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
+import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers, type SpeakerMemory } from '@/app/components/calls/floating-window-model';
+import { openFloatingWindow, useFloatingWindowAvailable } from '@/app/components/calls/floating-window-store';
+import { mirrorStyles } from '@/app/components/calls/use-floating-window';
+import CallFloatingWindow, { FloatingCallView } from '@/app/components/calls/CallFloatingWindow';
+import { fakeCall } from './helpers/p1711-call-fakes';
+
+afterEach(cleanup);
+
+function tile(identity: string, over: Partial<CallTile> = {}): CallTile {
+  return { identity, name: identity, isLocal: false, isSpeaking: false, micMuted: false, video: null, ...over };
+}
+
+/** Feeds snapshots in order, as the window does across renders. */
+function fold(steps: Array<{ tiles: CallTile[]; now: number }>): SpeakerMemory {
+  let m: SpeakerMemory = EMPTY_SPEAKER_MEMORY;
+  for (const s of steps) m = rememberSpeakers(m, s.tiles, s.now);
+  return m;
+}
+
+describe('P1796 pickShownTile', () => {
+  it('no remote tiles: null', () => {
+    expect(pickShownTile([], EMPTY_SPEAKER_MEMORY)).toBeNull();
+    expect(pickShownTile([tile('me', { isLocal: true })], EMPTY_SPEAKER_MEMORY)).toBeNull();
+  });
+
+  it('never the local tile, even while local is speaking', () => {
+    const tiles = [tile('me', { isLocal: true, isSpeaking: true }), tile('a')];
+    const m = rememberSpeakers(EMPTY_SPEAKER_MEMORY, tiles, 1);
+    expect(pickShownTile(tiles, m)?.identity).toBe('a');
+  });
+
+  it('a remote speaking now wins over a more recent past speaker', () => {
+    const past = [tile('a', { isSpeaking: true }), tile('b')];
+    const now = [tile('a'), tile('b', { isSpeaking: true })];
+    const m = fold([{ tiles: past, now: 10 }, { tiles: now, now: 20 }]);
+    expect(pickShownTile(now, m)?.identity).toBe('b');
+  });
+
+  it('otherwise the most recent speaker', () => {
+    const quiet = [tile('a'), tile('b'), tile('c')];
+    const m = fold([
+      { tiles: [tile('a', { isSpeaking: true }), tile('b'), tile('c')], now: 10 },
+      { tiles: [tile('a'), tile('b', { isSpeaking: true }), tile('c')], now: 20 },
+      { tiles: quiet, now: 30 },
+    ]);
+    expect(pickShownTile(quiet, m)?.identity).toBe('b');
+  });
+
+  it('nobody spoke: the earliest joined', () => {
+    const first = [tile('early')];
+    const both = [tile('early'), tile('late')];
+    const m = fold([{ tiles: first, now: 1 }, { tiles: both, now: 2 }]);
+    expect(pickShownTile([tile('late'), tile('early')], m)?.identity).toBe('early');
+  });
+
+  it('shown speaker leaves: next most recent speaker, else the earliest joined', () => {
+    const all = [tile('a'), tile('b'), tile('c')];
+    const m = fold([
+      { tiles: all, now: 1 },
+      { tiles: [tile('a', { isSpeaking: true }), tile('b'), tile('c')], now: 10 },
+      { tiles: [tile('a'), tile('b', { isSpeaking: true }), tile('c')], now: 20 },
+      { tiles: all, now: 30 },
+    ]);
+    expect(pickShownTile(all, m)?.identity).toBe('b');
+    expect(pickShownTile([tile('a'), tile('c')], m)?.identity).toBe('a');
+    const m2 = fold([{ tiles: all, now: 1 }, { tiles: [tile('b', { isSpeaking: true }), tile('a'), tile('c')], now: 5 }]);
+    expect(pickShownTile([tile('a'), tile('c')], m2)?.identity).toBe('a');
+  });
+});
+
+function view(over: Partial<UseCall> = {}, props: { direct?: boolean; onEnd?: () => void } = {}) {
+  const call = fakeCall({ status: 'in-call', sharing: false, sharePending: false, toggleShare: vi.fn(), ...over } as Partial<UseCall>);
+  const onEnd = props.onEnd ?? vi.fn();
+  render(<FloatingCallView call={call} direct={props.direct ?? true} onEnd={onEnd} />);
+  return { call, onEnd };
+}
+
+describe('P1796 FloatingCallView', () => {
+  it('alone: Waiting for others to join', () => {
+    view({ tiles: [tile('me', { isLocal: true })] });
+    expect(screen.getByText(CALL_SCREEN_COPY.waitingForOthers)).toBeTruthy();
+  });
+
+  it('remote camera off: name and initial', () => {
+    view({ tiles: [tile('u1', { name: 'ada' })] });
+    expect(screen.getByTestId('floating-call-person').textContent).toContain('A');
+    expect(screen.getAllByText('ada').length).toBeGreaterThan(0);
+  });
+
+  it('Mute hidden when the mic is lost', () => {
+    view({ micLost: true, tiles: [tile('u1')] });
+    expect(screen.queryByTestId('floating-call-mute')).toBeNull();
+  });
+
+  it('Mute press calls toggleMute', () => {
+    const { call } = view({ tiles: [tile('u1')] });
+    fireEvent.click(screen.getByTestId('floating-call-mute'));
+    expect(call.toggleMute).toHaveBeenCalledTimes(1);
+  });
+
+  it('Stop sharing only while sharing; press calls toggleShare', () => {
+    cleanup();
+    view({ sharing: false, tiles: [tile('u1')] });
+    expect(screen.queryByTestId('floating-call-stop-share')).toBeNull();
+    cleanup();
+    const { call } = view({ sharing: true, tiles: [tile('u1')] });
+    const b = screen.getByTestId('floating-call-stop-share');
+    expect(b.getAttribute('aria-label')).toBe(ROOM_CALL_COPY.stopSharing);
+    fireEvent.click(b);
+    expect(call.toggleShare).toHaveBeenCalledTimes(1);
+  });
+
+  it('end button: End call when direct, Leave otherwise; press calls onEnd', () => {
+    const { onEnd } = view({ tiles: [tile('u1')] }, { direct: true });
+    const b = screen.getByTestId('floating-call-end');
+    expect(b.getAttribute('aria-label')).toBe('End call');
+    fireEvent.click(b);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    cleanup();
+    view({ tiles: [tile('u1')] }, { direct: false });
+    expect(screen.getByTestId('floating-call-end').getAttribute('aria-label')).toBe('Leave');
+  });
+
+  it('leaving: end button is busy', () => {
+    view({ status: 'leaving', tiles: [tile('u1')] });
+    expect(screen.getByTestId('floating-call-end').getAttribute('aria-busy')).toBe('true');
+  });
+});
+
+interface FakeWin {
+  document: Document;
+  focus: ReturnType<typeof vi.fn>;
+  close: ReturnType<typeof vi.fn>;
+  addEventListener: ReturnType<typeof vi.fn>;
+  fire(type: string): void;
+}
+
+function makeWin(): FakeWin {
+  const handlers = new Map<string, Array<() => void>>();
+  const w: FakeWin = {
+    document: document.implementation.createHTMLDocument('pip'),
+    focus: vi.fn(),
+    close: vi.fn(),
+    addEventListener: vi.fn((type: string, fn: () => void) => {
+      handlers.set(type, [...(handlers.get(type) ?? []), fn]);
+    }),
+    fire: (type) => { for (const fn of handlers.get(type) ?? []) fn(); },
+  };
+  return w;
+}
+
+function Probe() {
+  return <span data-testid="avail">{String(useFloatingWindowAvailable())}</span>;
+}
+
+describe('P1796 floating window lifecycle', () => {
+  let setActionHandler: ReturnType<typeof vi.fn>;
+  let requestWindow: ReturnType<typeof vi.fn>;
+  let win: FakeWin;
+  const original = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
+
+  beforeEach(() => {
+    win = makeWin();
+    setActionHandler = vi.fn();
+    requestWindow = vi.fn().mockResolvedValue(win);
+    Object.defineProperty(navigator, 'mediaSession', { value: { setActionHandler }, configurable: true });
+    (window as unknown as Record<string, unknown>).documentPictureInPicture = { window: null, requestWindow };
+  });
+
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).documentPictureInPicture;
+    if (original) Object.defineProperty(navigator, 'mediaSession', original);
+    else delete (navigator as unknown as Record<string, unknown>).mediaSession;
+  });
+
+  const mount = () => {
+    const call = fakeCall({ status: 'in-call', tiles: [tile('u1', { name: 'ada' })] });
+    return render(<><Probe /><CallFloatingWindow call={call} direct onEnd={vi.fn()} /></>);
+  };
+  const lastHandler = () => setActionHandler.mock.calls.at(-1)?.[1];
+
+  it('mount registers the enterpictureinpicture handler and makes the window available', () => {
+    mount();
+    expect(setActionHandler).toHaveBeenCalledWith('enterpictureinpicture', expect.any(Function));
+    expect(screen.getByTestId('avail').textContent).toBe('true');
+  });
+
+  it('open renders the view into the window; a second open focuses instead', async () => {
+    mount();
+    await act(async () => { openFloatingWindow(); });
+    await waitFor(() => expect(win.document.body.querySelector('[data-testid="floating-call-window"]')).not.toBeNull());
+    expect(requestWindow).toHaveBeenCalledTimes(1);
+    await act(async () => { openFloatingWindow(); });
+    expect(requestWindow).toHaveBeenCalledTimes(1);
+    expect(win.focus).toHaveBeenCalled();
+  });
+
+  it('user closes the window: handler set to null; Pop out re-registers and reopens', async () => {
+    mount();
+    await act(async () => { openFloatingWindow(); });
+    await waitFor(() => expect(win.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), expect.anything()));
+    act(() => win.fire('pagehide'));
+    expect(lastHandler()).toBeNull();
+    const next = makeWin();
+    requestWindow.mockResolvedValue(next);
+    await act(async () => { openFloatingWindow(); });
+    expect(lastHandler()).toEqual(expect.any(Function));
+    expect(requestWindow).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(next.document.body.querySelector('[data-testid="floating-call-window"]')).not.toBeNull());
+  });
+
+  it('unmount closes the open window and sets the handler to null', async () => {
+    const { unmount } = mount();
+    await act(async () => { openFloatingWindow(); });
+    await waitFor(() => expect(win.document.body.querySelector('[data-testid="floating-call-window"]')).not.toBeNull());
+    unmount();
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(lastHandler()).toBeNull();
+  });
+
+  it('a refused request throws nothing and renders nothing', async () => {
+    requestWindow.mockRejectedValue(new Error('not allowed'));
+    mount();
+    await act(async () => { openFloatingWindow(); });
+    expect(requestWindow).toHaveBeenCalledTimes(1);
+    expect(win.document.body.children.length).toBe(0);
+  });
+});
+
+describe('P1796 mirrorStyles', () => {
+  it('copies a style from the head and the root class', () => {
+    const from = document.implementation.createHTMLDocument('from');
+    const to = document.implementation.createHTMLDocument('to');
+    const s = from.createElement('style');
+    s.textContent = '.x{color:red}';
+    from.head.appendChild(s);
+    from.documentElement.className = 'dark theme-x';
+    const stop = mirrorStyles(from, to);
+    expect(to.head.querySelector('style')?.textContent).toBe('.x{color:red}');
+    expect(to.documentElement.className).toBe('dark theme-x');
+    stop();
+  });
+});
