@@ -387,6 +387,7 @@ Last updated: 2026-12-08
 ## Badge & Certification
 
 - **P686** (Apr 13) Badge Step 1 — auto-cert from /live: badge-service interface pattern isolates real/mock; `free_mode_success` triggers certification inline; badge page at `/badge/:userId`; export to PNG via html2canvas; profile ring shows partial progress (N/9)
+- **P1778** (Dec 26) Listening rounds earn badge points + show in Session History — badge row has one source (session or round); server awards on agree at 10/10; round card shows no nested stories
 
 ## Auth & Verification
 - **P1418** (Oct 26) Users upload their own profile picture — first browser-writable bucket (owner-folder RLS); `upload` provider survives Google sign-in

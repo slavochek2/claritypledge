@@ -8,6 +8,17 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-08 [product]: Listening rounds in calls earn badge points as /live does; the round's story card shows the story and its points only (P1778)
+
+**Context:** P1778 brought `/live`'s badge rule to listening rounds in calls (founder D1, 2026-12-04): a badge giver as Speaker, both at 10/10, and the Listener agrees with the point. In spec review (2026-12-07) the round's story card gained a third layer, each linked point's *other* stories behind an "N stories" toggle. In UAT the founder saw it as a story inside the story ("Why there is another story under linked points inside? We never had it.").
+**Decision:**
+- A badge point records exactly one source, a `/live` session or a round. Clients may still write only session badges; a round badge is awarded by the server, including when the Listener agrees on the spot at 10/10, and it outlives the call and the chat.
+- The round's topic is the normal story card: the story, its linked points collapsed behind their toggle (UAT 2), and nothing under the points (UAT 3). This matches the story page, which hides linked stories on its own points (P456). The shared linked-stories component built for the round was removed, so the story page's code is as main has it (P1763).
+- Finished rounds show in Session History. What that page is for, and one form for its kinds of entry, is P1797 (backlog).
+**Alternatives rejected:** the other-stories toggle under each point (reads as nesting; the story page deliberately has none). A fake `/live` session to carry a round badge (it would pollute Session History and session counts).
+**Consequences:** A layer added in spec review, not asked for by the founder, reached UAT and was cut there; the spec's Decisions line records the reversal. Session History now has three kinds of entry with no shared form until P1797 decides one.
+**References:** [p1778](../features/done/2026-06-10/p1778_rounds_badges_history.md), [p1797](../features/p1797_session_history_one_shape.md)
+
 ## 2026-12-08 [technical]: Screen sharing is granted by the call pass and policed by the sweep, not by the client (P1780)
 
 **Context:** P1780 adds screen sharing to calls. Sharing is the most expensive thing a call can do (about 6 MB a minute per watcher), and a page can call the engine directly, so a button the client hides is not a limit.
