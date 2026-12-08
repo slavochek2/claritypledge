@@ -51,6 +51,7 @@ const GateFixtureClarifyThread = lazy(() => import("@/app/tree/_gate/clarify-thr
 const GateFixtureListeningGame = lazy(() => import('@/app/tree/_gate/listening-game/GateFixture').then(m => ({ default: m.GateFixture })));
 
 const OffersPage = lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
+const NewMeetingMockups = lazy(() => import("@/app/tree/new-meeting/NewMeetingMockups").then(m => ({ default: m.NewMeetingMockups })));
 const CallProofPage = lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
 
 type LazyRouteComponent = ComponentType<{ children: ReactNode }>;
@@ -141,6 +142,7 @@ function prototypeRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/event-transcription" element={<LazyRoute><EventTranscriptionPrototype /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/calls" element={<LazyRoute><CallProofPage /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/clarify-topics" element={<LazyRoute><ClarifyTopicsMockups /></LazyRoute>} />}
+      {import.meta.env.DEV && <Route path="/tree/new-meeting" element={<LazyRoute><NewMeetingMockups /></LazyRoute>} />}
     </>
   );
 }

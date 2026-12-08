@@ -115,6 +115,11 @@ const devPages = [
     description: 'Clickable prototype — transcribe toggle on /ready, cross-page bar, transcript view, practice session. Mock state only.'
   },
   {
+    path: '/tree/new-meeting',
+    label: 'P1748: Where New meeting goes',
+    description: 'Four placements for New meeting on the Chats screen (no new tab), as clickable phones. Mock data only.'
+  },
+  {
     path: '/tree/clarify-topics',
     label: 'P1733: Clarify other topics',
     description: 'Three card layouts for listing the other topics Clarify found, in every state, side by side. Mock data only.'
