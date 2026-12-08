@@ -17,6 +17,7 @@ import type {
 } from '@/app/types';
 import { currentVersionsOnly } from './point-versions';
 import { supabase } from '@/lib/supabase';
+import { isUsablePointRow } from './point-row-guard';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { isSystemTag } from '@/lib/feed-utils';
 import { CANVAS_BOX_TAGS, canvasOfTag, canvasTagFor } from '@/lib/canvas-boxes';
@@ -24,9 +25,8 @@ import { logDbError, throwDbError } from './db-error-logger';
 import { earCountOf } from './ear-count';
 
 // Debug logging - only in development
-const DEBUG = import.meta.env.DEV;
-// eslint-disable-next-line no-console -- gated by DEBUG (import.meta.env.DEV); dev-only diagnostic (P1200)
-const log = (...args: unknown[]) => DEBUG && console.log('[points-service-real]', ...args);
+// eslint-disable-next-line no-console -- gated by import.meta.env.DEV; dev-only diagnostic (P1200)
+const log = (...args: unknown[]) => import.meta.env.DEV && console.log('[points-service-real]', ...args);
 
 // All position types for counting
 const ALL_POSITIONS: PositionType[] = [
@@ -287,7 +287,7 @@ export const realPointsService: PointsService = {
       .eq('id', pointId)
       .single();
 
-    if (error || !data) {
+    if (error || !isUsablePointRow(data)) {
       log(' getPoint not found:', pointId);
       return null;
     }

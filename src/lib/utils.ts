@@ -221,6 +221,7 @@ const TAG_IN_TEXT = new RegExp(`${TAG_START}#(\\w+)(?!\\w|\\.\\w|[/#])`, 'gu');
 
 /** Lowercased, de-duplicated tags in `content`, links masked first (P1660). */
 function tagsInText(content: string): string[] {
+  if (typeof content !== 'string') return []; // P1804: missing text must not crash a page
   const tags = [...maskLinks(content).text.matchAll(TAG_IN_TEXT)].map(m => (m[2] ?? '').toLowerCase());
   return [...new Set(tags)];
 }
@@ -236,6 +237,7 @@ function extractAllHashtags(content: string): string[] {
 }
 
 export function stripHashtags(content: string, tags?: string[]): string {
+  if (typeof content !== 'string') return ''; // P1804
   // P630: Strip user tags from the tags array AND any system-pattern hashtags found in the text.
   // This ensures #st8 #understanding are stripped even when callers only pass user tags.
   const userTags = tags && tags.length > 0 ? tags : extractHashtags(content);
