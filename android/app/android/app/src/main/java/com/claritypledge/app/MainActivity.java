@@ -159,7 +159,10 @@ public class MainActivity extends BridgeActivity {
         if (ACTION_ANSWER.equals(action)) {
             if (call == null || !CallRing.UUID.matcher(call).matches()) return;
             // Only the Accept our own call screen just recorded; anything else opens the chat without answering.
-            if (CallRing.takePendingAnswer(this, call)) url += "#answer=" + call;
+            if (CallRing.takePendingAnswer(this, call)) {
+                url += "#answer=" + call;
+                CallRing.offerPageAnswer(this, call); // the page confirms the marker with the app before it answers
+            }
         }
         if (unreachable != null) unreachable.setVisibility(View.GONE);
         if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().loadUrl(url);

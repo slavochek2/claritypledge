@@ -48,6 +48,8 @@ function installApp(over: Shell = {}): Shell {
     setReceiveCalls: vi.fn(async () => ({})),
     openCallSetting: vi.fn(async () => {}),
     callState: vi.fn(async () => {}),
+    // The app confirms the Accept it handed over (security review); tests that refuse it override this.
+    confirmAnswer: vi.fn(async () => ({ ok: true })),
     getInfo: vi.fn(async () => ({})),
     addListener: vi.fn(async () => ({ remove: vi.fn() })),
     ...over,
@@ -73,7 +75,6 @@ beforeEach(() => {
   h.showCallNotice.mockReset();
   h.closeCallNotice.mockReset();
   h.ctx.value = idleCtx('user-1');
-  sessionStorage.clear();
   localStorage.clear();
   sessionStorage.clear();
   history.replaceState(null, '', '/chats');
@@ -83,7 +84,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   delete (window as unknown as W).Capacitor;
-  sessionStorage.clear();
   localStorage.clear();
   sessionStorage.clear();
   __resetStoreAppForTests();
@@ -208,11 +208,34 @@ describe('useStoreAppCall', () => {
     const { accept, view, base } = setup();
     expect(accept).not.toHaveBeenCalled();
     view.rerender({ ...base, incomingCallId: CALL_X });
+    await act(async () => { await Promise.resolve(); });
     expect(accept).toHaveBeenCalledTimes(1);
     view.rerender({ ...base, incomingCallId: null });
     view.rerender({ ...base, incomingCallId: CALL_X });
+    await act(async () => { await Promise.resolve(); });
     expect(accept).toHaveBeenCalledTimes(1);
     expect(window.location.hash).toBe('');
+  });
+
+  it('a call that stopped ringing while the app confirmed is not answered (security review round 1)', async () => {
+    let release: (v: { ok: boolean }) => void = () => {};
+    installApp({ confirmAnswer: vi.fn(() => new Promise<{ ok: boolean }>((r) => { release = r; })) });
+    setHash(`#answer=${CALL_X}`);
+    const { accept, view, base } = setup();
+    view.rerender({ ...base, incomingCallId: CALL_X });
+    view.rerender({ ...base, incomingCallId: null });
+    await act(async () => { release({ ok: true }); await Promise.resolve(); });
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  it('a marker the app did not hand over (a link in a chat) never answers (security review)', async () => {
+    const shell = installApp({ confirmAnswer: vi.fn(async () => ({ ok: false })) });
+    setHash(`#answer=${CALL_X}`);
+    const { accept, view, base } = setup();
+    view.rerender({ ...base, incomingCallId: CALL_X });
+    await act(async () => { await Promise.resolve(); });
+    expect(shell.confirmAnswer).toHaveBeenCalledWith({ callId: CALL_X });
+    expect(accept).not.toHaveBeenCalled();
   });
 
   it('a marker for another call never accepts and expires after 20 s', () => {
@@ -227,17 +250,18 @@ describe('useStoreAppCall', () => {
     expect(accept).not.toHaveBeenCalled();
   });
 
-  it('a marker still waits just before 20 s', () => {
+  it('a marker still waits just before 20 s', async () => {
     vi.useFakeTimers();
     installApp();
     setHash(`#answer=${CALL_X}`);
     const { accept, view, base } = setup();
     act(() => { vi.advanceTimersByTime(19_000); });
     view.rerender({ ...base, incomingCallId: CALL_X });
+    await act(async () => { await Promise.resolve(); });
     expect(accept).toHaveBeenCalledTimes(1);
   });
 
-  it('a later Accept (hashchange) is read too', () => {
+  it('a later Accept (hashchange) is read too', async () => {
     installApp();
     const { accept, view, base } = setup({ incomingCallId: CALL_X });
     expect(accept).not.toHaveBeenCalled();
@@ -246,6 +270,7 @@ describe('useStoreAppCall', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     view.rerender({ ...base, incomingCallId: CALL_X });
+    await act(async () => { await Promise.resolve(); });
     expect(accept).toHaveBeenCalledTimes(1);
   });
 

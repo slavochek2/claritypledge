@@ -22,8 +22,16 @@ let client: ReturnType<typeof createClient<any>> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const service = () => (client ??= createClient<any>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }));
 
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+}
+
 const deps: PushDeps = {
-  config: ready ? { secret: CALL_PUSH_SECRET } : null,
+  config: ready ? { secret: CALL_PUSH_SECRET, ownOrigin: originOf(SUPABASE_URL) } : null,
   rpc: async (fn, args) => {
     const { data, error } = await service().rpc(fn, args);
     if (error) {

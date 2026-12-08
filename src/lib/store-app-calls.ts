@@ -16,6 +16,7 @@ type Shell = {
   setAccount?: (o: { userId: string | null; anonKey?: string }) => Promise<CallSettings>;
   setReceiveCalls?: (o: { on: boolean }) => Promise<CallSettings>;
   openCallSetting?: (o: { which: 'notifications' | 'fullScreen' }) => Promise<void>;
+  confirmAnswer?: (o: { callId: string }) => Promise<{ ok?: unknown }>;
   callState?: (o: { state: 'connected' | 'ended' | 'ringDone'; conversationId?: string }) => Promise<void>;
   getInfo?: (o: { token: boolean }) => Promise<Partial<CallSettings>>;
   addListener?: (event: string, fn: (data: { held?: boolean }) => void) => Promise<Listener> | Listener;
@@ -100,6 +101,20 @@ function listen(event: string, fn: (data: { held?: boolean }) => void): () => vo
     gone = true;
     if (handle) void handle.remove();
   };
+}
+
+/**
+ * Whether the app really handed this Accept to the page. A marker that arrived any other way (a link in a chat, a
+ * typed address) is refused, so it can never answer a ringing call by itself (security review).
+ */
+export async function confirmAnswerWithApp(callId: string): Promise<boolean> {
+  const s = shell();
+  if (!s?.confirmAnswer || !UUID.test(callId)) return false;
+  try {
+    return (await s.confirmAnswer({ callId }))?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Reads and removes `#answer=<call id>` from the address, so a reload does not answer again. Only inside the app

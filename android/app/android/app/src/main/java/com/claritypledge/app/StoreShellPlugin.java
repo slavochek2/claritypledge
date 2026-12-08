@@ -110,6 +110,17 @@ public class StoreShellPlugin extends Plugin {
         });
     }
 
+    /** Whether the `#answer=` marker the page read is the Accept the app just handed over (security review). */
+    @PluginMethod
+    public void confirmAnswer(PluginCall call) {
+        whenTrusted(call, () -> {
+            String id = call.getString("callId");
+            JSObject r = new JSObject();
+            r.put("ok", id != null && CallRing.UUID.matcher(id).matches() && CallRing.confirmPageAnswer(getContext(), id));
+            call.resolve(r);
+        });
+    }
+
     /** The page's call connected or ended: start or stop the ongoing-call service (Solution 6). */
     @PluginMethod
     public void callState(PluginCall call) {

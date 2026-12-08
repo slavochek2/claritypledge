@@ -9,6 +9,8 @@ import { secretMatches } from '../_shared/secret-matches.ts';
 export interface PushConfig {
   /** The shared secret the database trigger sends as x-push-secret (vault chat_call_push_secret). */
   secret: string;
+  /** This project's own origin (SUPABASE_URL): its public avatars bucket is the one storage host a photo may come from. */
+  ownOrigin?: string;
 }
 
 export type SendOutcome = 'sent' | 'unregistered' | 'failed';
@@ -45,17 +47,22 @@ export function displayName(raw: unknown): string {
   return s ? s.slice(0, 60) : 'Someone';
 }
 
-/** Hosts a profile photo may come from: Google sign-in pictures and the projects' own storage. The phone fetches the
- *  photo before anyone touches it, so any other host would learn the callee's address from a ring (review round 1). */
-function photoHostAllowed(host: string): boolean {
-  return host.endsWith('.googleusercontent.com') || host === 'storage.googleapis.com' || host.endsWith('.supabase.co');
+/**
+ * Exactly where profile photos come from: Google sign-in, our public media bucket, and this project's avatars bucket.
+ * The phone fetches the photo unasked, so a broader rule (any `*.supabase.co`, any bucket) would let a caller point it at
+ * a server they run and learn the callee's IP address when the phone rings (security review).
+ */
+function photoSourceAllowed(u: URL, ownOrigin: string): boolean {
+  if (u.hostname === 'lh3.googleusercontent.com') return true;
+  if (u.hostname === 'storage.googleapis.com') return u.pathname.startsWith('/claritypledge-story-images/');
+  return !!ownOrigin && u.origin === ownOrigin && u.pathname.startsWith('/storage/v1/object/public/avatars/');
 }
 
-export function photoUrl(raw: unknown): string {
+export function photoUrl(raw: unknown, ownOrigin = ''): string {
   if (typeof raw !== 'string' || raw.length > 500) return '';
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && !u.username && !u.password && !u.port && photoHostAllowed(u.hostname) ? u.toString() : '';
+    return u.protocol === 'https:' && !u.username && !u.password && !u.port && photoSourceAllowed(u, ownOrigin) ? u.toString() : '';
   } catch {
     return '';
   }
@@ -120,7 +127,7 @@ export async function ring(deps: PushDeps, callId: string): Promise<{ phones: nu
     conv: row.conversation_id,
     for: row.callee,
     caller: displayName(row.caller_name),
-    photo: photoUrl(row.caller_photo),
+    photo: photoUrl(row.caller_photo, deps.config?.ownOrigin ?? ''),
     video: row.video === true ? '1' : '0',
     until: String(until),
     now: String(now),

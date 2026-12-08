@@ -226,6 +226,32 @@ final class CallRing {
     }
 
     /**
+     * The Accept the app has just handed to the page by `#answer=`. The page answers only if this confirms it, so a
+     * link carrying the marker (sent in a chat, say) answers nothing (security review). Kept in prefs, not memory, so
+     * the page of an app Android restarted in between can still confirm it; valid for the page's own marker wait.
+     */
+    private static final String P_PAGE_ANSWER = "page_answer";
+    private static final long PAGE_ANSWER_MS = 30_000;
+
+    static synchronized void offerPageAnswer(Context c, String callId) {
+        prefs(c).edit().putString(P_PAGE_ANSWER, System.currentTimeMillis() + ":" + callId).commit(); // on disk before the page loads
+    }
+
+    /** True once, for the call the app handed over in the last 30 seconds. */
+    static synchronized boolean confirmPageAnswer(Context c, String callId) {
+        String v = prefs(c).getString(P_PAGE_ANSWER, null);
+        int i = v == null ? -1 : v.indexOf(':');
+        if (i < 0 || callId == null || !v.substring(i + 1).equals(callId)) return false;
+        prefs(c).edit().remove(P_PAGE_ANSWER).apply();
+        try {
+            long at = Long.parseLong(v.substring(0, i)), now = System.currentTimeMillis();
+            return now >= at && now - at < PAGE_ANSWER_MS;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
      * MainActivity is exported, so any app could send it an Accept. It acts only on the Accept this app's own call
      * screen recorded here moments before, once (review round 1, Opus).
      */
@@ -351,14 +377,23 @@ final class CallRing {
                 i.getStringExtra("photo"), i.getBooleanExtra("video", false), i.getLongExtra("deadline", 0), i.getStringExtra("token"));
         }
 
-        /** The same hosts the push function allows (handler.ts photoHostAllowed): the phone fetches it unasked. */
+        /**
+         * The same sources the push function allows (handler.ts photoSourceAllowed): Google sign-in, our public media
+         * bucket, and this app's own server's avatars bucket. The phone fetches the photo unasked, so nothing broader
+         * (security review).
+         */
         static boolean photoAllowed(String photo) {
             if (photo == null || photo.length() > 500) return false;
             try {
-                java.net.URI u = new java.net.URI(photo);
-                String h = u.getHost();
-                return "https".equals(u.getScheme()) && u.getUserInfo() == null && u.getPort() == -1 && h != null
-                    && (h.endsWith(".googleusercontent.com") || h.equals("storage.googleapis.com") || h.endsWith(".supabase.co"));
+                // Normalised first: "/bucket/../other" must not pass as "/bucket/" (security review round 1).
+                java.net.URI u = new java.net.URI(photo).normalize();
+                String h = u.getHost(), path = u.getRawPath();
+                if (path != null && (path.contains("/../") || path.contains("%2e") || path.contains("%2E"))) return false;
+                if (!"https".equals(u.getScheme()) || u.getUserInfo() != null || u.getPort() != -1 || h == null || path == null) return false;
+                if (h.equals("lh3.googleusercontent.com")) return true;
+                if (h.equals("storage.googleapis.com")) return path.startsWith("/claritypledge-story-images/");
+                java.net.URI own = new java.net.URI(BuildConfig.API_ORIGIN);
+                return h.equals(own.getHost()) && own.getPort() == -1 && path.startsWith("/storage/v1/object/public/avatars/");
             } catch (java.net.URISyntaxException e) {
                 return false;
             }

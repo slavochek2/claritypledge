@@ -147,5 +147,16 @@ Deno.test('display helpers: names are capped and never empty; photos only https'
   assertEquals(photoUrl('https://evil.example/a.png'), '');
   assertEquals(photoUrl('https://lh3.googleusercontent.com.evil.example/a'), '');
   assertEquals(photoUrl('https://lh3.googleusercontent.com/a/x'), 'https://lh3.googleusercontent.com/a/x');
-  assertEquals(photoUrl('https://abc.supabase.co/storage/v1/object/public/avatars/u.png'), 'https://abc.supabase.co/storage/v1/object/public/avatars/u.png');
+  // Only this project's avatars bucket, the public media bucket and Google sign-in (security review).
+  const own = 'https://abc.supabase.co';
+  assertEquals(photoUrl(`${own}/storage/v1/object/public/avatars/u.png`, own), `${own}/storage/v1/object/public/avatars/u.png`);
+  assertEquals(photoUrl('https://other.supabase.co/storage/v1/object/public/avatars/u.png', own), '');
+  assertEquals(photoUrl(`${own}/storage/v1/object/public/banners/u.png`, own), '');
+  assertEquals(photoUrl(`${own}/storage/v1/object/public/avatars/u.png`), '');
+  assertEquals(photoUrl('https://storage.googleapis.com/claritypledge-story-images/a.png'), 'https://storage.googleapis.com/claritypledge-story-images/a.png');
+  assertEquals(photoUrl('https://storage.googleapis.com/someone-elses-bucket/a.png'), '');
+  assertEquals(photoUrl('https://sites.googleusercontent.com/a.png'), '');
+  // Dot segments, plain or percent-encoded, are resolved before the bucket check (security review round 2).
+  assertEquals(photoUrl('https://storage.googleapis.com/claritypledge-story-images/../attacker/x.png'), '');
+  assertEquals(photoUrl('https://storage.googleapis.com/claritypledge-story-images/%2e%2e/attacker/x.png'), '');
 });

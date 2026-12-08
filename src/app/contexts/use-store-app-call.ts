@@ -8,7 +8,7 @@
  * - A phone call answered meanwhile holds the Clarity call: the microphone and the sound go off, and come back after.
  */
 import { useEffect, useRef, useState } from 'react';
-import { onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker } from '@/lib/store-app-calls';
+import { onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker, confirmAnswerWithApp } from '@/lib/store-app-calls';
 
 interface Args {
   incomingCallId: string | null;
@@ -27,6 +27,11 @@ interface Args {
 const MARKER_WAIT_MS = 20_000;
 
 export function useStoreAppCall({ incomingCallId, accept, connected, conversationId, muted, toggleMute, leave, answering }: Args): void {
+  // The call ringing now and the latest accept, read after the app's confirmation returns (security review round 1).
+  const ringingRef = useRef(incomingCallId);
+  ringingRef.current = incomingCallId;
+  const acceptRef = useRef(accept);
+  acceptRef.current = accept;
   const [marker, setMarker] = useState<{ id: string; at: number } | null>(() => {
     const id = takeAnswerMarker();
     return id ? { id, at: Date.now() } : null;
@@ -44,12 +49,14 @@ export function useStoreAppCall({ incomingCallId, accept, connected, conversatio
     if (!marker) return;
     if (incomingCallId === marker.id) {
       setMarker(null);
-      accept();
+      // Answers only an Accept the app itself handed over, and only while that call still rings (security review).
+      const id = marker.id;
+      void confirmAnswerWithApp(id).then((ok) => { if (ok && ringingRef.current === id) acceptRef.current(); });
       return;
     }
     const t = setTimeout(() => setMarker(null), Math.max(0, marker.at + MARKER_WAIT_MS - Date.now()));
     return () => clearTimeout(t);
-  }, [marker, incomingCallId, accept]);
+  }, [marker, incomingCallId]);
 
   // The page's ring ended here (answered, declined, or gone): a ring the app held back must not ring natively when the
   // app is then put away (review round 2).
