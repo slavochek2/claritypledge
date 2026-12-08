@@ -1,0 +1,226 @@
+---
+status: backlog
+type: story
+rank: 337
+workstream: clarity-chat
+created_date: '2026-12-08'
+tags: [clarity-chat, groups, p1748]
+disclosure: public
+depends_on: p1748
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: heuristic
+spec_review_hash: 42c2f559ed45b1d3f53743c3b49ba9d249eb4689a9cf1f69be8fed4eb7fffe21
+spec_review_vendors: [gemini, openrouter]
+---
+
+# P1800: New group from Chats: pick people, name it, Create
+
+Promoted from the task inbox, 2026-12-08.
+
+## Problem
+
+**Situation:** P1748 builds a group chat made by people: "New meeting" creates one and starts its
+call, and people join it through a link or an email invite (P1748 decisions 3 and 7; the object is decisions 11 and 12). Apart from
+that, a chat holds either two people (a direct message) or the members of an organization or an
+event (a channel), and nobody can make a chat for three friends without starting a meeting.
+
+**Complication:** The founder, comparing WhatsApp and Telegram (2026-12-08):
+
+> "similar like whatsapp click on plus but then instead of just there is a new group ... So then you
+> say group name. And then you add members, right? And then you click on Create, and then it's done."
+
+and on how it relates to meetings:
+
+> "there is only chat with the meeting. And it's just ad hoc chat. So people join this ad hoc channel
+> or group or whatever this entity is. And then it shows where everything else is shown."
+
+**Question:** Add a second way to create the group chat P1748 builds: from the + menu, without a call,
+choosing people by name. Plus the two things a group needs once it exists: renaming it and adding
+people from inside it.
+
+## Appetite
+
+Blast radius: medium. It decides who can put whom into a chat, which is a consent question (an added
+person did not ask to be there). Reversibility: medium; no new kind of chat (P1748's is reused), but
+membership rules are a migration. Decision density: a few founder calls, listed under Open Questions,
+each with a recommendation.
+
+## Invariants
+
+- **The same object as P1748's meeting chat, never a second kind** (P1748 decision 12). A group made
+  here and a meeting chat behave identically afterwards (the checks are listed in AC 8).
+- **You can add only someone you could message directly today**, checked by the server the same way
+  a 1:1 is (P1751, decisions.md 2026-12-01): by the person's id where `can_message_profile` allows
+  it, or by exact @handle through the handle-bound check, never by widening the id check (P1751
+  rejected that); a person chosen by @handle carries that handle and the expected person to the
+  server, so a handle that changed meanwhile fails closed. Agent accounts and the admin account are
+  never addable (the admin can still join by link). Blocked pairs are never addable.
+- **No way in puts two people who have blocked each other into one group**: adding, Let in, and
+  redeeming an email invite are each refused when the person and any current member, or anyone
+  added in the same Create, have a block between them in either direction. The picker still offers
+  such a person (hiding them would show the adder that a block exists); the refusal comes on
+  Create and says only "{name} can't be added", never who blocked whom. A block made later, between
+  two people already in a group, removes nobody; either can leave.
+- **Nobody is put back into a group they left or were removed from.** They return only through the
+  link, by asking to join (P1748 §5); an email invite they still hold sends them to ask to join too.
+- **Adding counts toward the adder's limit of 20 new chats a day** (the P1751 cap), so a group is not
+  a way around it: each added person the adder has no direct chat with counts one, as starting that
+  1:1 would; people the adder already has a direct chat with count nothing.
+- **It lives in the Inbox with every other chat, not in Channels.** P1503 D4/D5: "A multi-person chat
+  outside any group is a group chat in the inbox." Channels stay an organization's or an event's
+  space, and people still cannot create channels.
+- **Every member can leave**, and leaving removes them from the member list, so they stop
+  receiving the chat and cannot get a call pass for it.
+
+## Solution
+
+### 1. Entry: "New group" in the + menu
+
+The + button opens New message as today. A **New group** row (a people icon) goes at the top of its
+action rows, above My code, as in WhatsApp's "New chat" dialog, and behaves like those rows while
+the person types a search.
+
+### 2. Name it, add people, Create
+
+In the founder's order (Telegram's):
+
+1. **Name:** one field, optional, up to 60 characters. **Next**.
+2. **Add people:** the same search and people list as New message, the @handle search always
+   available, a checkbox per person, and chosen people as removable chips. Only people the
+   invariants allow are offered. At most 7 can be chosen (8 with the creator; Open Question 2).
+   **Create** shows once at least one person is chosen: a group of two is allowed, as a one-to-one
+   meeting chat is in P1748.
+3. **Create** makes the chat and opens it. Anyone refused (a block, the daily limit, a changed
+   handle) is named in one line shown only to the adder, never as a line in the chat; the others are
+   added. If none can be added, nothing is created and the picker stays open with a message.
+
+Unnamed, the chat shows its members' names in the list, as P1748 defines.
+
+### 3. Inside a group chat (⋮ menu)
+
+Rename, Add people, Let in, Remove and making a new link are the creator's (Open Question 1) and
+refused by the server for anyone else; every member can see and share the link and the member list.
+
+- **Rename:** up to 60 characters; clearing the name goes back to members' names, with the line
+  "{name} removed the group name".
+- **Add people:** the picker from step 2.2. Current members show as "In group" and cannot be
+  chosen; it offers at most the free places.
+- **Invite link:** the chat's P1748 link (sign in at the door, ask to join, let in). New in this
+  spec: the same link also shown as a **QR** to scan in person. People asking to join show in the
+  chat as `1 waiting · Let in`, as in P1748, and in the call too if one is running. As in P1748, a
+  new link stops the old one, and the link stops when the last member leaves.
+- **Members:** the list; the creator also sees **Remove** next to each person (Open Question 3). A
+  removed person loses the chat and, if they are in the group's call, is taken out of it.
+- **Leave group.**
+
+System lines in the chat: "{name} added {name}", "{name} left", "{name} renamed the group to {x}",
+"{name} removed {name}". A person added opens the chat at the line that added them, with the
+earlier history above it (P1748 decision 8).
+
+### 4. When the creator leaves
+
+The creator's rights (Open Question 1) pass to the member who joined earliest; people added in one
+Create count in the order they were chosen. When the last member leaves, the group closes and its
+link stops working.
+
+### 5. Privacy page
+
+`src/app/content/privacy.md` says who can add you to a group, that you can leave, and what a block
+does inside a group, beside its list of the ways a direct message can start.
+
+## UX Notes
+
+- **No one in the list yet:** the @handle search and My code stay available; the list says "Search
+  for someone by @handle, or share My code".
+- **Error:** creating fails → the picker stays open with the people still chosen and a retry.
+
+## UI Contract
+
+All labels are placeholders. [FOUNDER DECISION: copy] "New group", "Group name (optional)", "Next",
+"Add people", "Create", "In group", "Rename", "Members", "Remove", "Leave group", "Invite link",
+"{name} can't be added", and the system lines in Solution §3.
+
+## Open Questions
+
+The Solution is written with each recommendation; a different answer changes the Solution and the
+Acceptance Criteria before `/dev` starts.
+
+1. **Who may add people, rename and let people in?** Recommendation: the creator only, as only the
+   host lets people in for P1748; passed on when the creator leaves (Solution §4). Any member is the
+   WhatsApp default for small groups. [FOUNDER DECISION]
+2. **How many members?** Recommendation: 8, as a meeting, because every member can start the
+   group's call and a call holds 8. Raising it is a later decision. [FOUNDER DECISION]
+3. **Can the creator remove someone?** Recommendation: yes. This is a power P1748 does not have (its
+   host can only let in or decline). [FOUNDER DECISION]
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| Adding people becomes a way to message strangers | MITIGATE | Only people you could message directly; agents and blocked pairs excluded; adds count toward the daily cap. |
+| Two people who blocked each other meet in a group | MITIGATE | Adding refuses it; a later block removes nobody and either can leave (ACCEPT for that case: WhatsApp behaves the same). |
+| An added person does not want to be there | MITIGATE | Leave is one tap away, and nobody can put them back except through the link. |
+| Two ways in at once (an add and a Let in, or an email redeem) both pass the block or cap check | MITIGATE | Every way in locks the chat first, then reads its members, then takes the P1751 lock order with pair locks in a fixed order (e.g. sorted ids). |
+| A meeting chat and a group drift apart in behaviour | MITIGATE | Same object; AC 8 runs on both. |
+
+**Non-Goals**
+- Do NOT create a second kind of chat; reuse P1748's.
+- Do NOT add group photos, descriptions, admin roles beyond the creator, or member permissions.
+- Do NOT let people create channels or organizations. That is WhatsApp's "New community", a separate
+  idea.
+- Do NOT add agents to groups (placeholder P1458) or build the channel settings panel (P1461).
+- Do NOT build anything before P1748 has shipped.
+
+## Acceptance Criteria
+
+- [ ] From + → New group, a person names a group, picks two people they can message (one found by
+      exact @handle) and creates it; all three see it in their Inbox, can write in it and can start
+      its call.
+- [ ] Created without a name, the group shows its members' names; after Rename every member sees the
+      new name and the system line.
+- [ ] Not offered, and refused by the server (tested): a person with a block either way with the
+      adder, an agent account, the admin account, and someone the adder could not message directly.
+      Offered but refused on Create with only "{name} can't be added" (tested): a person with a block
+      either way with any current member or with another person in the same Create.
+- [ ] A non-creator is refused by the server for Rename, Add people, Let in, Remove and making a new
+      link (tested).
+- [ ] An email invite is refused for a blocked pair, and sends someone who left or was removed to ask
+      to join (tested).
+- [ ] Two concurrent ways in for a blocked pair, or past the eighth place, never both succeed (tested
+      with two concurrent calls).
+- [ ] Add people from inside the group adds a member, who sees the earlier messages; current members
+      show as "In group"; a ninth member is refused by the server, whether added or let in by link.
+- [ ] Leave removes the member: the chat leaves their list, they cannot get a call pass (server-side
+      refusal, tested) and cannot be re-added except by asking to join through the link.
+- [ ] Remove (creator) takes the person out of the chat and out of a running call.
+- [ ] The invite link and QR open P1748's sign-in-and-ask-to-join flow; the waiting person shows in the
+      group chat with Let in. When the creator leaves, the earliest member can let people in; when the
+      last member leaves, the link stops working.
+- [ ] A group made here and a P1748 meeting chat both pass: members write and read; members get a
+      call pass and non-members are refused; transcription and Clarify work in the call; the chat
+      shows in each member's Inbox.
+- [ ] Adding someone the adder has no direct chat with counts one toward the daily limit of 20 new
+      chats; adding someone they already chat with counts nothing; at the limit the rest are refused
+      and named.
+- [ ] The privacy page describes group adds, leaving and blocks in groups.
+
+## Done-When
+
+- [ ] Open Questions 1 to 3 answered by the founder and recorded in this spec.
+- [ ] Every Acceptance Criterion ticked, with the server-side refusals covered by tests.
+
+## Related
+
+- [P1748](p1748_ad_hoc_meeting_links_for_guests.md): builds the group chat made by people; this spec
+  adds a second way to create it (P1748 decisions 11, 12). Depends on it.
+- [P1461](p1461_clarity_chat_channel_members_settings.md): members and adding people for channels;
+  this spec covers people-made group chats only.
+- P1503 D4, D5: a multi-person chat outside any group lives in the inbox.
+- decisions.md 2026-11-06 (P1556): quick groups were deferred to a later spec; the personal code
+  carries consent for a 1:1.
+- decisions.md 2026-12-01 (P1751): who can start a 1:1, the handle-bound check, the daily cap, the
+  lock order and Block.

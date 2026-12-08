@@ -8,6 +8,29 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-08 [product]: A meeting is a group chat made by people; everyone joins with an account; New group comes next (P1748, P1800)
+
+**Context:** The founder wanted Google-Meet-style ad hoc meetings for quick 1:1 demos without creating an event, with invites by email or by copied link, and everyone able to use the room (transcribe, Clarify, points, positions, rounds). Chats held only direct messages (two people) and channels (an organization's or an event's members); /live guests are name-only, and anonymous sign-in was rejected on 2026-04-09.
+**Decision:**
+- **Proceed now**, without waiting for an online event (the 2026-11-30 gate in P1748 is lifted).
+- **Accounts at the door:** an email invite creates or signs in the account with one press (P1380's ticket pattern, never a magic link in the email); a copied link asks the person to sign in, ask to join, and wait for the host to let them in. No placeholder or anonymous guests; that is a follow-up only if people drop off at the door.
+- **There is no "meeting" object.** New meeting creates a group chat made by people and starts its call; whoever joins becomes a member; it stays in the Inbox afterwards. Up to 8 people (the call's limit). Anyone signed in can create one. One meeting is one chat: "Get a link for later" makes a new chat each time. Nobody can create channels.
+- **Entry:** a camera button between My code and + in the Chats header (founder picked option B of four mockups: My code stays one tap because it is how people connect in person). No Meetings tab.
+- **New group** (name it, add people, Create, as in WhatsApp and Telegram) is the same object through a second door, specified as P1800 and built after P1748.
+- **iPhone and iPad calls are turned on in P1748**, after the iPhone checklist P1711 required and never ran.
+- From the P1800 review: no way in (adding, Let in, an email invite) puts two people who have blocked each other into one chat, and the refusal never says who blocked whom.
+**Alternatives rejected:** Placeholder guests from the start (a new kind of caller every chat, Clarify and round function would need re-checking, and it reverses the anonymous-sign-in ruling). Reusing a direct message for a 1:1 meeting (a second invitee could not join). A Meetings tab, or New meeting inside the + menu (an extra tap, or it displaces My code). Building New group inside P1748 (the first demo would wait for screens it does not need).
+**Consequences:** P1748 builds a new kind of chat with an explicit member list, generic enough that P1800 adds only its screens. Two follow-ups: placeholder guests (filed when P1748 closes) and P1800. UNTESTED. **Falsifier:** invited people drop off at the sign-in door rather than join; that is the trigger for placeholder guests.
+**References:** [P1748](../features/p1748_ad_hoc_meeting_links_for_guests.md) (on branch `feature/p1748-meeting-mockups`; mockups at `/tree/new-meeting`) · [P1800](../features/p1800_new_group_from_chats.md)
+
+## 2026-12-08 [product]: Signed in, Chats is the first tab and where you land; Home becomes Feed, second (P1801)
+
+**Context:** With meetings and groups, chats become the main thing people do. The founder: "once we did it, chats now is the main feature, not feed anymore ... when they're logged in, I think chats should be the most left ... and then be renamed home to feed and put it as a second ... both desktop and mobile."
+**Decision:** Signed in, the order is Chats · Feed · Events · Artifacts (phone bar, Me sheet unchanged) and Chats · Feed · Events · Artifacts · My Profile (desktop); Home is renamed Feed with a newspaper icon; "/" lands on Chats for everyone signed in. An empty Chats Inbox shows New meeting, Find people and See the feed instead of "No chats yet". Signed out, nothing changes. Built after P1748.
+**Alternatives rejected:** Landing people with no chats on the feed (founder: a landing place that depends on activity is "weird"). Keeping Feed first (the reason it came back in October was an empty first screen, now answered by the empty state).
+**Consequences:** Reverses in part 2026-10-22 "Feed home again" once P1801 ships; until then the feed is still the signed-in landing. UNTESTED. **Falsifier:** new members land on an empty Chats screen and leave without using any of its three actions.
+**References:** [P1801](../features/p1801_chats_first_feed_second.md)
+
 ## 2026-12-08 [technical]: Chrome opens the floating call window by itself only on https; the first real check is the live site (P1796)
 
 **Context:** P1796 opens the call's floating window when the person switches tabs (media-session "enter picture-in-picture" handler, as Meet does). On the http dev server it never opened, though the page registered the handler on every call start (read in the page's own log). Meet opened its window in the same Chrome at the same time, which ruled out the "another picture-in-picture window is open" rule.
@@ -3413,6 +3436,8 @@ An objection is answered with the member's own tools: delete messages, or delete
 **References:** [p1544](../features/p1544_mirror_launch_on_prod.md) · [p1546](../features/p1546_threads_in_every_chat.md) · [p1547](../features/p1547_mirror_memory_token_budget.md)
 
 ## 2026-10-22 [product]: Feed home again; Artifacts replaces Letters; one Inbox rule by chat kind (P1545)
+
+**Reversed in part 2026-12-08, see "Signed in, Chats is the first tab and where you land; Home becomes Feed, second (P1801)" (takes effect when P1801 ships). Still in force: Artifacts with Yours and Shared with you, the card icons, the one Inbox rule by chat kind, the Events list, and the signed-out landing on the feed.**
 
 **Context:** Home became the chat list in P1512, but there are few chats, so the first screen looks empty. Letters had their own email-style menu (2026-04-06), while canvases (P1508, P1515) had no menu at all.
 **Decision:**
