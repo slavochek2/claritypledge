@@ -88,17 +88,27 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] In a call, the call page shows a pop-out button; pressing it opens the floating window, and the window stays visible after switching to another tab or another app (not a full-screen app).
 - [ ] Switching away from the call tab opens the window without a click, with or without a share.
 - [ ] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial.
-- [ ] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle.
-- [ ] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does.
+- [x] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle. (E2E `p1796` "Mute in the window mutes the call page too"; unit "Mute hidden when the mic is lost")
+- [x] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does. (unit: both labels; E2E: Leave from the window runs the call page's Leave, screen shows "left")
 - [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears and the window stays.
-- [ ] Leaving or ending the call, from the window or the call page, closes the window.
+- [x] Leaving or ending the call, from the window or the call page, closes the window. (E2E "Leave from the window … closes the window"; the host unmounts the window for any end, unit "unmount closes the open window")
 - [ ] In a call of three, the window shows the other person who spoke last, never yourself.
-- [ ] Alone in a call, the window shows "Waiting for others to join".
-- [ ] After closing the window yourself, switching tabs does not reopen it until the pop-out button is pressed.
-- [ ] Closing the window leaves the call and any share running, and the pop-out button opens it again.
+- [x] Alone in a call, the window shows "Waiting for others to join". (E2E "alone: Pop out opens the window …")
+- [x] After closing the window yourself, switching tabs does not reopen it until the pop-out button is pressed. (unit: closing by the person clears the tab-switch handler; Pop out restores it)
+- [x] Closing the window leaves the call and any share running, and the pop-out button opens it again. (E2E "closing the window keeps the call; Pop out opens it again")
 - [ ] The window is styled like the call controls, in the dev server and in a production build.
 - [ ] In a browser without the feature, no pop-out button shows and sharing works as before.
-- [ ] The build output shows the engine chunk still separate and the app shell's entry chunk not importing the window's code.
+- [x] The build output shows the engine chunk still separate and the app shell's entry chunk not importing the window's code. (production build: entry has 0 `requestWindow`, 0 `livekit`; separate `CallFloatingWindow-*.js`; `p1749` 4/4; unit source scan)
+
+- [ ] Browser check owed: a call in Chrome, Pop out — the window stays on top after switching to another tab and to another app (not full-screen)
+- [ ] Browser check owed: a call in Chrome with camera or mic on — switching tabs opens the window with no click, with and without a share
+- [ ] Browser check owed: a call in Chrome, call tab in the background for 2 minutes — the other person's video in the window is still moving; their camera off shows name and initial
+- [ ] Browser check owed: sharing in Chrome — Stop sharing in the window ends it; stopping from Chrome's own sharing bar removes Stop sharing and the window stays
+- [ ] Browser check owed: a call of three — the window shows the other person who spoke last, never yourself
+- [ ] Browser check owed: a production build (preview or prod) — the window is styled like the call controls [post-deploy] look on prod
+- [ ] Browser check owed: Safari or Firefox (no document picture-in-picture) — no Pop out button, and sharing works as before
+
+**Written down from the code review (not fixed, small):** a style sheet built only by `insertRule` would copy empty (nothing in the app builds one today); removing a wrapper element leaves its inner style copies behind; Pop out and the tab-switch opening wait for the window's code to load after joining; Pop out shows no "open" state while the window is open. Not built, scope for the founder: a Pop out button on the minimised call bar.
 
 ## UX Notes
 
