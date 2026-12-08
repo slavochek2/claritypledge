@@ -96,8 +96,15 @@ function clickInWindow(p: Page, testId: string) {
 
 /** The floating window as a Playwright page, for real pointer clicks inside it. */
 async function pipPage(p: Page): Promise<Page> {
-  await expect.poll(() => p.context().pages().some((x) => x !== p && !x.url().startsWith('http')), { timeout: 10_000 }).toBe(true);
-  const found = p.context().pages().find((x) => x !== p && !x.url().startsWith('http'));
+  const find = async () => {
+    for (const x of p.context().pages()) {
+      if (x === p || x.isClosed()) continue;
+      if (await x.locator('[data-testid="floating-call-window"]').count().catch(() => 0)) return x;
+    }
+    return null;
+  };
+  await expect.poll(async () => (await find()) !== null, { timeout: 10_000 }).toBe(true);
+  const found = await find();
   if (!found) throw new Error('p1796: the floating window is not reachable as a page');
   return found;
 }

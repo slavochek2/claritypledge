@@ -39,9 +39,9 @@ function Person({ tile }: { tile: CallTile }) {
   const name = tile.name.trim();
   const initial = name.charAt(0).toUpperCase() || '?';
   return (
-    <div className="flex flex-col items-center gap-2" data-testid="floating-call-person">
-      <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 text-2xl font-semibold">{initial}</span>
-      {name && <span className="max-w-full truncate px-2 text-sm">{name}</span>}
+    <div className="flex max-w-full flex-col items-center gap-1" data-testid="floating-call-person">
+      <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-xl font-semibold">{initial}</span>
+      {name && <span className="max-w-full truncate px-2 text-xs">{name}</span>}
     </div>
   );
 }
@@ -49,8 +49,11 @@ function Person({ tile }: { tile: CallTile }) {
 /** The other person large; this person's own camera small in a corner while it is on, mirrored as on the call page. */
 function FloatingStage({ call, shown }: { call: UseCall; shown: CallTile | null }) {
   const self = call.tiles.find((t) => t.isLocal);
+  // Centred content (initial and name, or the waiting line) sits above the self-view, never under it: the self-view's
+  // height is about 17% of the window's width (30% wide, 16:9).
+  const clearSelfView = !!self?.video && !shown?.video;
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" data-testid="floating-call-stage">
+    <div className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${clearSelfView ? 'pb-[18vw]' : ''}`} data-testid="floating-call-stage">
       {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80">{CALL_SCREEN_COPY.waitingForOthers}</p>}
       {shown?.video && shown.name.trim() && (
         <span className="absolute bottom-1 left-1.5 max-w-[60%] truncate rounded bg-black/50 px-1.5 text-xs" data-testid="floating-call-name">{shown.name}</span>

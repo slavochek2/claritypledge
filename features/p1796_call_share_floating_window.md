@@ -36,7 +36,7 @@ Blast radius: one surface (the call page, in any call; sharing is the main use).
 
 ## Solution
 
-Where the browser offers a document picture-in-picture window (feature-detected at run time with `'documentPictureInPicture' in window`, never by browser name; Chrome on a computer is known to (Edge shares Chrome's engine, UNVERIFIED); whether current Safari does is UNVERIFIED), a person in a call can have a small floating window that stays on top of other windows and shows:
+Where the browser offers a document picture-in-picture window (feature-detected at run time with `'documentPictureInPicture' in window`, never by browser name; Chrome on a computer is known to offer it (Edge shares Chrome's engine, UNVERIFIED); whether current Safari does is UNVERIFIED), a person in a call can have a small floating window that stays on top of other windows and shows:
 
 - the other person's video, or their name and initial when their camera is off; in a call of three or more, the other person who spoke most recently (agent decision under the founder's delegation, 2026-12-08: never yourself; before anyone has spoken, the person who joined earliest; if the shown person leaves, the next most recent speaker, else the earliest joined). This needs a new last-speaker record kept from the engine's speaking events; the call does not track it today
 - "Waiting for others to join" when nobody else is in the call
@@ -48,7 +48,7 @@ Where the browser offers a document picture-in-picture window (feature-detected 
 
 No ⋮ (more) menu in the window (founder, 2026-12-08). The Pop out button on the call page stays, as the fallback when the window does not open by itself and the way back after closing it (founder, 2026-12-08).
 
-**Share from inside the window.** Share screen in the window opens the browser's screen chooser from a click in the window. Whether Chrome allows that from a document picture-in-picture window is checked in Chrome before building it (founder, 2026-12-08); the window shows Share screen wherever the call page offers it (the call lets this person share, on a browser that can). If the check in Chrome finds the chooser does not open from the window, Share screen is removed from the window, Stop sharing stays, and the call page's button stays the way to start.
+**Share from inside the window.** Share screen in the window opens the browser's screen chooser from a click in the window. Whether Chrome allows that from a document picture-in-picture window is a check owed in Chrome (founder, 2026-12-08, asked it checked first; no session so far could drive a click inside the window in real Chrome, and the test runner's fake capture skips the chooser). The window shows Share screen wherever the call page offers it (the call lets this person share, on a browser that can). If the check in Chrome finds the chooser does not open from the window, Share screen is removed from the window, Stop sharing stays, and the call page's button stays the way to start.
 
 **How it opens.** Opening this window from a page needs a click of the person's own (or Chrome's own tab-switch action, below), and the screen chooser already uses the click that starts a share (reviewers' claim; UNVERIFIED until tried in a browser, which is the first build step). So it cannot simply open inside the share click. Two ways that do not depend on that click:
 
@@ -59,7 +59,7 @@ Founder decision, 2026-12-08: **B** (opens by itself on tab switch, plus the but
 
 Verified 2026-12-08 in the founder's Chrome: a page with the camera on and a media-session "enter picture-in-picture" handler opened the floating window on tab switch with no click. Chrome may ask once per site whether to allow this (UNVERIFIED), and may not offer it while no camera or mic is live (UNVERIFIED; it is Chrome's rule, not ours); then the button is the way in. Switching to another app (Cmd+Tab) is not a tab switch and opens nothing by itself.
 
-**Returning to the call tab.** Chrome closes a window it opened by itself when the person comes back to the call tab (UNVERIFIED). That close is not the person's no: the next tab switch opens it again. Agent decision: a close counts as the person's no only when the call tab is still in the background a moment later.
+**Returning to the call tab.** Chrome closes a window it opened by itself when the person comes back to the call tab (UNVERIFIED). That close is not the person's no: the next tab switch opens it again. Agent decision: only a window Chrome opened on a tab switch gets this reading, and only when the call tab is at the front at the close or comes to the front within half a second; a window opened from Pop out and then closed is always the person's no.
 
 **Agent decisions under the founder's delegation, 2026-12-08:** if the person closes the window themselves, it does not open by itself again in that call until they press the pop-out button (no window that keeps coming back after a no). Pressing the button while the window is open brings it to the front instead of opening a second one. The window opens at about 320×240 and its controls stay usable down to Chrome's smallest size. The pop-out button sits outside the call's control row, which is budgeted for six controls at 320px.
 
@@ -102,8 +102,8 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] The camera button in the window turns the camera off and on, and the call page shows the same state.
 - [ ] Share screen in the window opens the browser's screen chooser and starts a share the other person sees; it shows only where the call page's Share screen shows.
 - [ ] The window has no ⋮ menu, and the call page's Pop out button still opens it.
-- [ ] At the smallest size Chrome lets the window shrink to, all four buttons fit and work.
-- [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears and the window stays.
+- [ ] At the smallest size Chrome lets the window shrink to, all its buttons fit and work.
+- [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears, Share screen shows again, and the window stays.
 - [x] Leaving or ending the call, from the window or the call page, closes the window. (E2E "Leave from the window … closes the window"; the host unmounts the window for any end, unit "unmount closes the open window")
 - [ ] In a call of three, the window shows the other person who spoke last, never yourself.
 - [x] Alone in a call, the window shows "Waiting for others to join". (E2E "alone: Pop out opens the window …")
@@ -114,10 +114,10 @@ Checked by a person in Chrome on a computer unless stated.
 - [x] The build output shows the engine chunk still separate and the app shell's entry chunk not importing the window's code. (production build: entry has 0 `requestWindow`, 0 `livekit`; separate `CallFloatingWindow-*.js`; `p1749` 4/4; unit source scan)
 
 - [ ] Browser check owed: a call in Chrome, Pop out — the window stays on top after switching to another tab and to another app (not full-screen)
-- [ ] Browser check owed: a call in Chrome with camera or mic on — switching tabs opens the window with no click, with and without a share; back to the call tab and away again opens it again
+- [ ] Browser check owed: a call in Chrome with camera or mic on — switching tabs opens the window with no click, with and without a share; back to the call tab and away again opens it again. If it does not open, record which cause: Chrome's per-site prompt or setting, no live mic or camera, or the handler not registered (checked 2026-12-08: only this window's code sets it, and Chrome 158 accepts it; the Pop out button shows only after it is set)
 - [ ] Browser check owed: a call in Chrome, call tab in the background for 2 minutes — the other person's video in the window is still moving; their camera off shows name and initial
-- [ ] Browser check owed: a call in Chrome with camera on — self-view small in the corner of the window; camera button in the window turns it off and the self-view goes; at the smallest size Chrome lets the window shrink to, all four buttons fit and work
-- [ ] Browser check owed: a call in Chrome, not sharing — Share screen in the window opens Chrome's screen chooser; choosing a tab starts the share
+- [ ] Browser check owed: a call in Chrome with camera on — self-view small in the corner of the window; camera button in the window turns it off and the self-view goes; at the smallest size Chrome lets the window shrink to, all its buttons fit and work, and the initial, name or waiting line stays clear of the self-view
+- [ ] Browser check owed: a call in Chrome, not sharing — Share screen in the window opens Chrome's screen chooser; choosing a tab starts the share. If the chooser does not open, Share screen comes out of the window (it then shows only while sharing, as Stop sharing) before this ships
 - [ ] Browser check owed: sharing in Chrome — Stop sharing in the window ends it; stopping from Chrome's own sharing bar removes Stop sharing and the window stays
 - [ ] Browser check owed: a call of three — the window shows the other person who spoke last, never yourself
 - [ ] Browser check owed: a production build (preview or prod) — the window is styled like the call controls [post-deploy] look on prod

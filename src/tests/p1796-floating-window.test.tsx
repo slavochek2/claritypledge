@@ -11,7 +11,7 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers, type SpeakerMemory } from '@/app/components/calls/floating-window-model';
 import { openFloatingWindow, useFloatingWindowAvailable } from '@/app/components/calls/floating-window-store';
-import { mirrorStyles, RETURN_GRACE_MS } from '@/app/components/calls/use-floating-window';
+import { awaitReturnToTab, mirrorStyles, RETURN_GRACE_MS } from '@/app/components/calls/use-floating-window';
 import CallFloatingWindow, { FloatingCallView } from '@/app/components/calls/CallFloatingWindow';
 import { fakeCall } from './helpers/p1711-call-fakes';
 
@@ -155,10 +155,14 @@ describe('P1796 FloatingCallView', () => {
     expect(selfView.querySelector('video')?.className).toContain('-scale-x-100');
     expect(own.attach).toHaveBeenCalledTimes(1);
     expect(other.attach).toHaveBeenCalledTimes(1);
+    // The other person's video fills the stage: nothing centred to keep clear of the self-view.
+    expect(screen.getByTestId('floating-call-stage').className).not.toContain('pb-[18vw]');
     cleanup();
     view({ tiles: [tile('me', { isLocal: true, video: own })] });
     expect(screen.getByTestId('floating-call-self-view')).toBeTruthy();
     expect(screen.getByText(CALL_SCREEN_COPY.waitingForOthers)).toBeTruthy();
+    // The waiting line sits above the self-view, never under it.
+    expect(screen.getByTestId('floating-call-stage').className).toContain('pb-[18vw]');
     cleanup();
     view({ tiles: [tile('me', { isLocal: true }), tile('u1')] });
     expect(screen.queryByTestId('floating-call-self-view')).toBeNull();
@@ -258,18 +262,16 @@ describe('P1796 floating window lifecycle', () => {
   const setVisibility = (state: DocumentVisibilityState) =>
     Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
   const afterGrace = () => act(async () => { await new Promise((r) => setTimeout(r, RETURN_GRACE_MS + 50)); });
+  const pageHide = async () => {
+    await waitFor(() => expect(win.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), expect.anything()));
+    act(() => win.fire('pagehide'));
+  };
 
-  it('user closes the window while away from the call tab: handler set to null; Pop out re-registers and reopens', async () => {
+  it('a Pop out window the person closes is their no, even with the call tab at the front; Pop out re-registers and reopens', async () => {
     mount();
     await act(async () => { openFloatingWindow(); });
-    await waitFor(() => expect(win.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), expect.anything()));
-    setVisibility('hidden');
-    try {
-      act(() => win.fire('pagehide'));
-      await afterGrace();
-    } finally {
-      setVisibility('visible');
-    }
+    setVisibility('visible');
+    await pageHide();
     expect(lastHandler()).toBeNull();
     const next = makeWin();
     requestWindow.mockResolvedValue(next);
@@ -279,12 +281,26 @@ describe('P1796 floating window lifecycle', () => {
     await waitFor(() => expect(next.document.body.querySelector('[data-testid="floating-call-window"]')).not.toBeNull());
   });
 
-  it('closed as the person comes back to the call tab (Chrome closes a window it opened): the handler stays', async () => {
+  it('a window Chrome opened on a tab switch, closed while the call tab stays in the background: the no lands after the grace', async () => {
     mount();
-    await act(async () => { openFloatingWindow(); });
-    await waitFor(() => expect(win.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), expect.anything()));
+    setVisibility('hidden');
+    try {
+      await act(async () => { (lastHandler() as () => void)(); });
+      await pageHide();
+      expect(lastHandler()).toEqual(expect.any(Function));
+      await afterGrace();
+      expect(lastHandler()).toBeNull();
+    } finally {
+      setVisibility('visible');
+    }
+  });
+
+  it('a window Chrome opened, closed as the person comes back to the call tab: the handler stays', async () => {
+    mount();
+    setVisibility('hidden');
+    await act(async () => { (lastHandler() as () => void)(); });
     setVisibility('visible');
-    act(() => win.fire('pagehide'));
+    await pageHide();
     await afterGrace();
     expect(lastHandler()).toEqual(expect.any(Function));
   });
@@ -415,5 +431,53 @@ describe('P1796 mirrorStyles across the document', () => {
     from.body.appendChild(wrap);
     await waitFor(() => expect(to.head.querySelector('style')?.textContent).toBe('.late{}'));
     stop();
+  });
+});
+
+describe('P1796 awaitReturnToTab', () => {
+  const setVisibility = (state: DocumentVisibilityState) =>
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    setVisibility('visible');
+  });
+
+  it('the call tab already at the front: never a no', () => {
+    setVisibility('visible');
+    const no = vi.fn();
+    awaitReturnToTab(no);
+    vi.advanceTimersByTime(RETURN_GRACE_MS * 2);
+    expect(no).not.toHaveBeenCalled();
+  });
+
+  it('still in the background after the grace: a no', () => {
+    setVisibility('hidden');
+    const no = vi.fn();
+    awaitReturnToTab(no);
+    vi.advanceTimersByTime(RETURN_GRACE_MS - 1);
+    expect(no).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(no).toHaveBeenCalledTimes(1);
+  });
+
+  it('the call tab comes to the front within the grace: not a no', () => {
+    setVisibility('hidden');
+    const no = vi.fn();
+    awaitReturnToTab(no);
+    vi.advanceTimersByTime(RETURN_GRACE_MS / 2);
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(RETURN_GRACE_MS);
+    expect(no).not.toHaveBeenCalled();
+  });
+
+  it('stopped (the call ended, or the window opened again): no later no', () => {
+    setVisibility('hidden');
+    const no = vi.fn();
+    const stop = awaitReturnToTab(no);
+    stop();
+    vi.advanceTimersByTime(RETURN_GRACE_MS * 2);
+    expect(no).not.toHaveBeenCalled();
   });
 });

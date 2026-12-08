@@ -6,7 +6,8 @@
  *   Chrome, 2026-12-08).
  * - If the person closes the window themselves, it does not open by itself again until they press Pop out (agent decision
  *   under the founder's delegation). Chrome closes a window it opened by itself when the person comes back to the call tab;
- *   that is not a no, so a close counts as one only while the call tab is still in the background a moment later.
+ *   that is not a no: a window Chrome opened, closed as the call tab comes to the front (now or within a moment), leaves
+ *   the tab-switch opening on. A window opened from Pop out and then closed is always the person's no.
  * - A refusal is silent: the call and any share go on (spec Invariants).
  * - The window closes when this hook's owner unmounts (the call ended, or the page went away).
  */
@@ -22,7 +23,28 @@ interface DocumentPiP {
 export const FLOATING_WINDOW_SIZE = { width: 320, height: 240 } as const;
 
 /** How long after a close the call tab may take to come to the front for the close to be Chrome's, not the person's. */
-export const RETURN_GRACE_MS = 1000;
+export const RETURN_GRACE_MS = 500;
+
+/**
+ * After a window Chrome opened by itself closes: calls `onNo` unless the call tab is at the front now or comes to the front
+ * within RETURN_GRACE_MS (Chrome closing it on the person's return). Returns the call that stops waiting.
+ */
+export function awaitReturnToTab(onNo: () => void): () => void {
+  if (document.visibilityState === 'visible') return () => {};
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') stop();
+  };
+  const timer = setTimeout(() => {
+    stop();
+    onNo();
+  }, RETURN_GRACE_MS);
+  function stop() {
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+  return stop;
+}
 
 function pipApi(): DocumentPiP | null {
   return (window as unknown as { documentPictureInPicture?: DocumentPiP }).documentPictureInPicture ?? null;
@@ -105,8 +127,20 @@ export function useFloatingWindow(): Window | null {
   const opening = useRef(false);
   const closingOurselves = useRef(false);
   const alive = useRef(true);
+  /** Whether the open window was opened by Chrome on a tab switch, not by Pop out. */
+  const openedByTabSwitch = useRef(false);
+  const stopWaiting = useRef<() => void>(() => {});
 
-  const open = useCallback(() => {
+  /** The window closed, not by us: the person's no, unless Chrome closed a window it opened as they came back. */
+  const closedFromOutside = useCallback(() => {
+    const no = () => {
+      if (alive.current && !winRef.current && !opening.current) setEnterHandler(null);
+    };
+    if (openedByTabSwitch.current) stopWaiting.current = awaitReturnToTab(no);
+    else no();
+  }, []);
+
+  const open = useCallback((byTabSwitch: boolean) => {
     const api = pipApi();
     if (!api) return;
     if (winRef.current) {
@@ -114,6 +148,7 @@ export function useFloatingWindow(): Window | null {
       return;
     }
     if (opening.current) return;
+    stopWaiting.current();
     opening.current = true;
     api.requestWindow({ ...FLOATING_WINDOW_SIZE }).then((w) => {
       opening.current = false;
@@ -122,17 +157,12 @@ export function useFloatingWindow(): Window | null {
         return;
       }
       const stopMirror = mirrorStyles(document, w.document);
+      openedByTabSwitch.current = byTabSwitch;
       w.addEventListener('pagehide', () => {
         stopMirror();
         winRef.current = null;
         setWin(null);
-        // Closed by the person while away from the call tab: no opening by itself again until they press Pop out. Closed as
-        // they came back to the call tab (Chrome does this to a window it opened): the next tab switch opens it again.
-        if (!closingOurselves.current && alive.current) {
-          setTimeout(() => {
-            if (alive.current && !winRef.current && document.visibilityState !== 'visible') setEnterHandler(null);
-          }, RETURN_GRACE_MS);
-        }
+        if (!closingOurselves.current && alive.current) closedFromOutside();
         closingOurselves.current = false;
       }, { once: true });
       winRef.current = w;
@@ -141,17 +171,19 @@ export function useFloatingWindow(): Window | null {
       // Refused (no user action, a policy, or another window open): silent, the call goes on.
       opening.current = false;
     });
-  }, []);
+  }, [closedFromOutside]);
 
   useEffect(() => {
     alive.current = true;
-    setEnterHandler(open);
+    const openOnTabSwitch = () => open(true);
+    setEnterHandler(openOnTabSwitch);
     const unregister = registerFloatingOpener(() => {
-      setEnterHandler(open);
-      open();
+      setEnterHandler(openOnTabSwitch);
+      open(false);
     });
     return () => {
       alive.current = false;
+      stopWaiting.current();
       unregister();
       setEnterHandler(null);
       if (winRef.current) {
