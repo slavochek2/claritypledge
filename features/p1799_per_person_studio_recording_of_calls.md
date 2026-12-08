@@ -12,6 +12,8 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: e4f28d015555ed9c6cce4023e5562e08b59e39f5c0666953a9669692011183fd
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1799: Studio-quality recording of calls, recorded in each person's own browser
@@ -64,15 +66,21 @@ people into one file.
    device in the call joins automatically, and anyone pressing Stop stops it for all.
 2. **Local recording, persisted.** Each desktop device records camera and mic into segments that
    can be decoded on their own, so a lost segment or a reload never makes the rest unreadable.
-   Segments are written to **IndexedDB, keyed by user id and call**, before upload. This is new
-   persistence; call capture has none today. The mic comes from the existing single owner (P1688);
+   Segments are written to a **new IndexedDB store** (not P566's, whose keys carry no user id),
+   keyed by user id, call, device and recording part, before upload. This is new persistence;
+   call capture has none today. Each segment carries its own header (for example fragmented MP4,
+   or WebM with the header written to every segment), or two recorders overlap at the boundaries.
+   Stopping and restarting one recorder every 30 s is ruled out because it drops media at every
+   boundary. The combine job normalizes Chrome and Safari output. The mic comes from the existing single owner (P1688);
    the camera from the call's camera track (one camera opening).
 3. **Mute and camera-off are honoured.** While a person is muted, their recording carries silence.
-   While their camera is off, it carries a black or placeholder frame. This deliberately differs
+   While their camera is off, it carries a black or placeholder frame. If the call releases the
+   camera (light off), the recorder keeps running on a synthetic frame rather than ending. `/dev`
+   proves this toggle sequence first. This deliberately differs
    from transcription's rule that muting the call never silences capture.
 4. **A separate video upload queue that never delays audio.** Video does not join the in-memory
-   audio queue. It is rate-limited to a share of measured upstream bandwidth, uses small upload
-   parts, and **pauses while the call's connection is poor**. The call's connection-quality signal
+   audio queue. It is paced by sending small parts with gaps (a browser cannot throttle one
+   upload), sized to a share of measured upstream bandwidth, and **pauses while the call's connection is poor**. The call's connection-quality signal
    is not read anywhere in `src` today; this spec wires it up. On a poor connection, video uploads
    only after the call.
 5. **Leaving.** Every exit (Leave, host ends for all, removed, the last other person leaving,
@@ -80,12 +88,13 @@ people into one file.
    this tab open" plus a progress bar. Closing the tab triggers the browser's leave warning. Leftover
    segments resume uploading next time the same user opens the site **in the same browser**. A
    different user signing in on that browser never uploads them.
-6. **Combining.** A server job (a Cloud Run **job**, not an HTTP service, with disk or memory sized
-   for the inputs) builds the combined MP4: side by side for 2, a grid for 3 or more, black or a
+6. **Combining.** A server job (a Cloud Run **job**, not an HTTP service, with its timeout raised
+   above the longest call, inputs streamed from the bucket rather than held in its in-memory disk;
+   memory and speed measured on a 4-person hour in `/dev`) builds the combined MP4: side by side for 2, a grid for 3 or more, black or a
    name card while a person is absent. Per-person tracks are kept. Tracks are aligned with a
-   server-clock offset measured in the call. Client wall clocks alone are not trusted (they can
+   server-clock offset measured repeatedly during the call, so drift is corrected as well. Client wall clocks alone are not trusted (they can
    differ by seconds). The job runs when every expected track has arrived, or after a timeout, and
-   **re-runs if a late track arrives**. "Expected" means every device that joined the recording.
+   **re-runs if a late track arrives**, unless the recording was deleted. The timeout is 24 h. "Expected" means every device that joined the recording.
 7. **Session History.** The call's entry shows "Recording: still arriving (n of m people)", then
    downloads through short-lived signed URLs. UNVERIFIED: whether call sessions appear in Session
    History today (`my-sessions-page.tsx`); if not, the download lives on the chat's call entry,
@@ -98,11 +107,24 @@ people into one file.
 - **Everyone in the call can download** the combined file and all per-person tracks.
 - **Kept 90 days, then deleted.** The person who started a recording can delete it earlier.
 
-[FOUNDER DECISION, recommended and awaiting confirmation: consent works like Google Meet plus our
-transcription rule. (a) Starting asks "Make sure everyone is ready" before it begins. (b) Someone
-joining a call that is already recording sees "This call is being recorded" with Join / Leave
-before entering. (c) **Anyone in the call can stop the recording for everyone**, as with
-transcription today. Google Meet does not allow (c). Per-person "don't record me" is not offered.]
+- **Consent works like Google Meet plus our transcription rule:** (a) starting asks "Make sure
+  everyone is ready" first; (b) someone joining a call that is already recording sees "This call is
+  being recorded" (plus "and transcribed" when it is) with Join / Leave before entering;
+  everyone already in the call sees "<name> started recording" with Stop, and recording begins
+  3 s later; (c) **anyone in the call can stop the
+  recording for everyone**, as with transcription, behind a one-tap confirm so a misclick does not
+  end it. No per-person "don't record me".
+- **Recording and transcription are separate but paired** (founder, 2026-12-08, modelled on Meet's
+  "Also start a transcript"):
+  - The Record start panel has "Also transcribe", ticked by default. Shown as already on, and
+    locked, when transcription is running.
+  - Recording without transcribing is allowed.
+  - The top bar shows two pills side by side, "Recording" and "Transcribing", in the same style,
+    each with its own Stop.
+  - Stopping the recording asks "Also stop transcribing?" (default: keep transcribing). Stopping
+    transcription never stops the recording.
+  - Starting again after a stop makes a new recording; Session History lists the parts in order.
+
 [FOUNDER DECISION: exit-screen copy, indicator label, privacy policy wording.]
 
 ## Invariants
@@ -126,11 +148,13 @@ transcription today. Google Meet does not allow (c). Per-person "don't record me
 
 | Risk | Label | Note |
 |---|---|---|
-| A second `MediaRecorder` breaks call plus capture on Android (decisions.md 2026-11-17; 2026-09-03 "`MediaRecorder` starves `SpeechRecognition` on Android") | MITIGATE | Desktop only. Phones show "recording not available on this device" and appear in the combined file only through their call audio and video, if at all (see Open Questions) |
+| A second `MediaRecorder` breaks call plus capture on Android (decisions.md 2026-11-17; 2026-09-03 "`MediaRecorder` starves `SpeechRecognition` on Android") | MITIGATE | Desktop only. Phones show "recording not available on this device" |
 | Encoding the call and a local recording at once overloads slow laptops and hurts the call | MITIGATE | Measure CPU on a low-end laptop. Lower the recording resolution before the call suffers |
 | An upload saturates a slow uplink before the quality signal reacts | MITIGATE | A bandwidth-share cap and small parts, not pause alone. AC below throttles to a fixed uplink |
 | IndexedDB quota, or Safari evicting or lacking it (private browsing falls back to memory) | MITIGATE | Upload during the call when possible. On a quota error or no IndexedDB, say "recording may not survive closing this tab", never silently |
 | Someone never returns, so a track never arrives | ACCEPT | Combine after timeout with what exists; re-run if it arrives later |
+| Phones record nothing, so they appear only as a name card while still seeing the indicator and able to Stop | ACCEPT | Join notice says so; Open Question 1 |
+| Only the starter can delete early, so someone who pressed Stop cannot remove what was captured of them | ACCEPT | Founder ruling 2026-12-08; privacy policy says so |
 | Late joiners and leavers make the layout complex | MITIGATE | Layout rules in Solution §6 |
 
 **Non-Goals**
@@ -159,8 +183,12 @@ transcription today. Google Meet does not allow (c). Per-person "don't record me
       in that person's track for that span
 - [ ] Transcription of the same call is complete and unaffected
 - [ ] One Safari desktop participant's track arrives and combines
+- [ ] Starting a recording with "Also transcribe" ticked starts both; unticked records with no
+      transcript; stopping transcription leaves the recording running; stopping the recording asks
+      whether to stop transcribing too
 - [ ] Someone joining a call already recording sees the notice with Join / Leave before entering
-- [ ] A recording older than 90 days is gone from the bucket and Session History
+- [ ] A recording older than 90 days (from the call's end) is gone from the bucket and its Session
+      History entry is removed, not left as a dead link
 - [ ] A late-arriving track triggers a re-run, and the download updates
 - [ ] The privacy policy states that video may be recorded, in the founder-approved wording
 
@@ -172,9 +200,9 @@ the registry in `docs/technical/metered-services.md`. Assumed volume: 10 recorde
 
 | Measure | Per recorded hour (2 people) | Per month (10 h) |
 |---|---|---|
-| Upload requests | 2 people x 120 segments (3600 s / 30 s) x 2 requests (sign + PUT) = 480; retries add more | 480 x 10 = 4,800 |
-| Stored bytes | 2.5 Mbit/s: 2.5e6 / 8 x 3600 = 1.125 GB per person x 2 = 2.25 GB, plus combined about 2 GB = about 4.3 GB | 43 GB added per month until the retention decision |
-| Storage cost | 4.3 GB x about $0.02/GB-month = about $0.09 a month | 43 GB x $0.02 = about $0.86 for the first month, growing until retention applies |
+| Upload requests | paced in parts of about 0.5 MB: 1.125 GB / 0.5 MB = about 2,250 PUTs per person x 2 = about 4,500, plus signing; retries add more | 4,500 x 10 = about 45,000 |
+| Stored bytes | 2.5 Mbit/s: 2.5e6 / 8 x 3600 = 1.125 GB per person x 2 = 2.25 GB, plus combined about 2 GB = about 4.3 GB | steady state 3 months x 43 GB = about 129 GB under the 90-day rule |
+| Storage cost | 4.3 GB x about $0.02/GB-month = about $0.09 a month | 129 GB x $0.02 = about $2.60 a month at steady state |
 | Combine job (Cloud Run job) | assumed 1x realtime, 2 vCPU, 8 GiB: 3600 s x 2 = 7,200 vCPU-s; 3600 s x 8 = 28,800 GiB-s | 72,000 vCPU-s (40% of 180,000 free); 288,000 GiB-s (80% of 360,000 free) |
 | Download egress | 2 GB per combined download x about $0.12/GB = about $0.24 | depends on downloads |
 | LiveKit | 0 (no Egress) | 0 |
