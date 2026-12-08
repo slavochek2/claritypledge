@@ -16,7 +16,7 @@ related:
   - p1780
 ---
 
-# P1796: A floating call window while you share your screen
+# P1796: A floating call window when you leave the call tab
 
 ## Problem
 
@@ -30,27 +30,27 @@ The founder pointed at Google Meet's floating window as the example of the behav
 
 ## Appetite
 
-Blast radius: one flow (a person sharing, in a call). Reversibility: git revert, no schema or server change. Decision density: three founder calls, marked below.
+Blast radius: one flow (a person sharing, in a call). Reversibility: git revert, no schema or server change. Decision density: three founder calls, all made 2026-12-08 (see Solution).
 
 ## Solution
 
-Where the browser offers a document picture-in-picture window (feature-detected at run time with `'documentPictureInPicture' in window`, never by browser name; Chrome and Edge on a computer are known to; whether current Safari does is UNVERIFIED), the sharer can have a small floating window that stays on top of other windows and shows:
+Where the browser offers a document picture-in-picture window (feature-detected at run time with `'documentPictureInPicture' in window`, never by browser name; Chrome and Edge on a computer are known to; whether current Safari does is UNVERIFIED), a person in a call can have a small floating window that stays on top of other windows and shows:
 
-- the other person's video, or their name and initial when their camera is off; in a call of three or more, the person speaking most recently [FOUNDER DECISION: who appears in a call of three or more — most recent speaker, or a small row of everyone]
+- the other person's video, or their name and initial when their camera is off; in a call of three or more, the person who spoke most recently
 - a mic toggle, hidden when the mic is lost, as on the call page
-- Stop sharing
+- Stop sharing, only while this person is sharing
 - the same end button the call page shows: "End call" in a 1:1 call, "Leave" in a room
 
 **How it opens.** Opening this window needs a fresh click, and the screen chooser already uses the click that starts a share (reviewers' claim; UNVERIFIED until tried in a browser, which is the first build step). So it cannot simply open inside the share click. Two ways that do not depend on that click:
 
-- **A. Pop-out button:** while sharing, a button on the call page opens the window. It always works, and it also reopens the window after the person closes it.
-- **B. Opens when you leave the tab:** Chrome can open it by itself when the person switches away from the call tab during a share (its media-session "enter picture-in-picture" action), with A's button as the fallback and the way back.
+- **A. Pop-out button:** a button on the call page opens the window. It always works, and it also reopens the window after the person closes it.
+- **B. Opens when you leave the tab:** Chrome can open it by itself when the person switches away from the call tab (its media-session "enter picture-in-picture" action), with A's button as the fallback and the way back.
 
 Founder decision, 2026-12-08: **B** (opens by itself on tab switch, plus the button).
 
-[FOUNDER DECISION: open: does the window also appear on a tab switch when nobody is sharing (any call), or only during a share? The founder asked whether it works that way; not yet decided.]
+Scope, 2026-12-08: the window works in any call, shared or not, as Meet does; the founder asked for it to appear on any tab switch and delegated the remaining choices to the agent's recommendation. Who shows in a call of three or more (most recent speaker) was decided the same way.
 
-**How it stays in step.** The window is a second view of the same call. It renders from the call page's existing state, so a share that ends any way (our button, the browser's bar, the server, leaving) closes it. Its buttons call the same actions as the call page and are disabled the same way while leaving or reconnecting. If the call page unloads or the call component goes away, the window closes too. Closing the window leaves the share running; the pop-out button brings it back.
+**How it stays in step.** The window is a second view of the same call. It renders from the call page's existing state, so when a share ends any way (our button, the browser's bar, the server) its Stop sharing button goes, and when the call ends or the person leaves it closes. Its buttons call the same actions as the call page and are disabled the same way while leaving or reconnecting. If the call page unloads or the call component goes away, the window closes too. Closing the window leaves the call and any share running; the pop-out button brings it back.
 
 ## Invariants
 
@@ -78,20 +78,22 @@ Founder decision, 2026-12-08: **B** (opens by itself on tab switch, plus the but
 
 Checked by a person in Chrome on a computer unless stated.
 
-- [ ] While sharing, the call page shows a pop-out button; pressing it opens the floating window, and the window stays visible after switching to another tab or another app (not a full-screen app).
-- [ ] If the founder picks B: switching away from the call tab during a share opens the window without a click.
+- [ ] In a call, the call page shows a pop-out button; pressing it opens the floating window, and the window stays visible after switching to another tab or another app (not a full-screen app).
+- [ ] Switching away from the call tab opens the window without a click, with or without a share.
 - [ ] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial.
 - [ ] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle.
 - [ ] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does.
-- [ ] Stop sharing in the window ends the share for everyone and closes the window. Stopping from the browser's bar, from the call page, or by the server also closes it.
-- [ ] Closing the window leaves the share running, and the pop-out button opens it again.
+- [ ] Stop sharing shows in the window only while this person shares; pressing it ends the share for everyone. When the share ends any other way (browser bar, call page, server), Stop sharing disappears and the window stays.
+- [ ] Leaving or ending the call, from the window or the call page, closes the window.
+- [ ] In a call of three, the window shows the person who spoke last.
+- [ ] Closing the window leaves the call and any share running, and the pop-out button opens it again.
 - [ ] The window is styled like the call controls, in the dev server and in a production build.
 - [ ] In a browser without the feature, no pop-out button shows and sharing works as before.
 - [ ] The build output shows the engine chunk still separate and the app shell's entry chunk not importing the window's code.
 
 ## UX Notes
 
-- Happy path: the share starts, the sharer pops the window out (or, with B, switches tab and it appears), works in their document and still sees the other person.
+- Happy path: a person in a call switches to another tab or starts sharing and switches to their document; the window appears and they still see the other person.
 - Refused: the window does not open; sharing continues with no message.
 - Empty: the sharer is alone in the call, so the window shows "Waiting for others to join" (founder, 2026-12-08).
 - Reconnecting: the window's buttons are disabled as the call page's are, until the call is back.
