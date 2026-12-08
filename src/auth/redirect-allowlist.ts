@@ -39,7 +39,7 @@
  *     so where a new member lands after sign-in is unchanged.
  */
 
-export const ALLOWED_REDIRECT_PREFIXES = ['/events', '/settings', '/me', '/p', '/about', '/pledgers', '/manifesto', '/live', '/agreements', '/create', '/point', '/chat', '/letter', '/letters', '/artifacts', '/org', '/groups', '/sessions', '/docs', '/transcribe', '/story', '/connect', '/topics', '/compare', '/pricing'];
+export const ALLOWED_REDIRECT_PREFIXES = ['/events', '/settings', '/me', '/p', '/about', '/pledgers', '/manifesto', '/live', '/agreements', '/create', '/point', '/chat', '/letter', '/letters', '/artifacts', '/org', '/groups', '/sessions', '/docs', '/transcribe', '/story', '/connect', '/topics', '/compare', '/pricing', '/m'];
 
 /** Accepted only by isSafeReturnPath (see the header). */
 export const RETURN_ONLY_PREFIXES = ['/feed', '/stake'];

@@ -1,0 +1,17 @@
+/** P1748: the invite email. It carries the ticket only, never a sign-in link (P1380). */
+import { emailButton, escapeHtml, htmlEmail } from '../_shared/email-helpers.ts';
+
+export function buildMeetingInvite(hostName: string, url: string): { subject: string; html: string; text: string } {
+  const host = hostName.trim().slice(0, 100) || 'Someone';
+  const subject = `${host} invited you to a meeting`;
+  const body = `
+    <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#111827;">
+      ${escapeHtml(host)}, a Clarity Pledge member, invited you to a meeting on Clarity Pledge.
+    </p>
+    <div style="margin:24px 0;">${emailButton('Open the invite', url)}</div>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280;">
+      The button works once and for 7 days. If you weren't expecting this, you can ignore this email.
+    </p>`;
+  const text = `${host}, a Clarity Pledge member, invited you to a meeting on Clarity Pledge.\n\nOpen the invite: ${url}\n\nThe link works once and for 7 days. If you weren't expecting this, you can ignore this email.\n\nClarity Pledge`;
+  return { subject, html: htmlEmail(subject, body, { preheader: `${host} invited you to a meeting` }), text };
+}

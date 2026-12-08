@@ -1,0 +1,573 @@
+/**
+ * @file p1748-meeting-chats.spec.ts
+ * @description P1748: a meeting is a group chat made by people (kind 'circle'), against the real TEST database.
+ * Who may read it and call in it, ask / let in / decline, host-only calls, blocks at the door, the cap of 8, concurrent
+ * ways in, two meetings kept apart, the re-created chat functions, email invites (service role) and leaving.
+ * Each refusal sits next to a passing control. No browser page.
+ *
+ * Run: npx playwright test --project=integration e2e/integration/p1748-meeting-chats.spec.ts
+ */
+import { test, expect } from '@playwright/test';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '../helpers/supabase-admin';
+import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { createTestAgentAccount, deleteTestAgentAccount, type TestAgentAccount } from '../helpers/test-agent-account';
+import { isTestProjectUrl } from '../helpers/e2e-namespace';
+import { signIn, ok, refused, purgeChatFor, RUN, type SignedIn } from '../helpers/test-chat';
+
+test.describe.configure({ mode: 'serial', timeout: 180_000 });
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
+const PROD_REF = 'besjtuodziykmjidubzw';
+
+interface Meeting { id: string; code: string }
+interface Person { u: TestUser; id: string; first: string }
+
+const people: Person[] = [];
+const made: string[] = []; // every chat row this file made
+const adminProfiles: string[] = []; // profiles flipped to is_admin
+const restricted: string[] = []; // profiles given an account_restrictions row
+let agent: TestAgentAccount | undefined;
+
+let H: Person; let A: Person; let B: Person; let S: Person; let N: Person;
+let sH: SignedIn; let sA: SignedIn; let sB: SignedIn; let sS: SignedIn; let sN: SignedIn;
+
+async function mk(label: string): Promise<Person> {
+  const first = `${label}${RUN}`;
+  const u = await createTestUser({ name: `${first} Tester` });
+  const p = { u, id: u.user.id, first };
+  people.push(p);
+  return p;
+}
+
+const hash = () => randomBytes(32).toString('hex');
+
+/** circle_create as `who`; tracked for cleanup. */
+async function create(who: SignedIn, title?: string): Promise<Meeting> {
+  const r = await ok<{ conversation_id: string; code: string }>(
+    who.client.rpc('circle_create', title ? { p_title: title } : {}), 'circle_create');
+  made.push(r.conversation_id);
+  return { id: r.conversation_id, code: r.code };
+}
+
+/** A meeting row made by the service role (for a creator who cannot sign in or cannot create), host as its first member. */
+async function createAdmin(creatorId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin.from('chat_conversations')
+    .insert({ kind: 'circle', created_by: creatorId }).select('id').single();
+  if (error || !data) throw new Error(`insert circle: ${error?.message}`);
+  const id = (data as { id: string }).id;
+  made.push(id);
+  const { error: me } = await supabaseAdmin.from('chat_circle_members').insert({ conversation_id: id, profile_id: creatorId, way: 'host' });
+  if (me) throw new Error(`insert host member: ${me.message}`);
+  return id;
+}
+
+async function addMember(conv: string, uid: string, joinedAt?: string): Promise<void> {
+  const row: Record<string, unknown> = { conversation_id: conv, profile_id: uid, way: 'link' };
+  if (joinedAt) row.joined_at = joinedAt;
+  const { error } = await supabaseAdmin.from('chat_circle_members').insert(row);
+  if (error) throw new Error(`addMember: ${error.message}`);
+}
+
+async function addRequest(conv: string, uid: string): Promise<void> {
+  const { error } = await supabaseAdmin.from('chat_circle_requests').insert({ conversation_id: conv, profile_id: uid, status: 'waiting' });
+  if (error) throw new Error(`addRequest: ${error.message}`);
+}
+
+async function memberRow(conv: string, uid: string): Promise<{ joined_at: string; left_at: string | null } | null> {
+  const { data } = await supabaseAdmin.from('chat_circle_members').select('joined_at,left_at')
+    .eq('conversation_id', conv).eq('profile_id', uid).maybeSingle();
+  return (data as { joined_at: string; left_at: string | null } | null) ?? null;
+}
+
+async function activeCount(conv: string): Promise<number> {
+  const { count } = await supabaseAdmin.from('chat_circle_members').select('profile_id', { count: 'exact', head: true })
+    .eq('conversation_id', conv).is('left_at', null);
+  return count ?? 0;
+}
+
+async function requestStatus(conv: string, uid: string): Promise<string | null> {
+  const { data } = await supabaseAdmin.from('chat_circle_requests').select('status')
+    .eq('conversation_id', conv).eq('profile_id', uid).maybeSingle();
+  return (data as { status: string } | null)?.status ?? null;
+}
+
+async function seedMessage(conv: string, authorId: string, body: string): Promise<string> {
+  const { data, error } = await supabaseAdmin.from('chat_messages')
+    .insert({ conversation_id: conv, author_id: authorId, body }).select('id').single();
+  if (error || !data) throw new Error(`seed message: ${error?.message}`);
+  return (data as { id: string }).id;
+}
+
+/** What a signed-in client can read of one chat's messages (RLS: a non-member sees none). */
+async function readMessages(c: SupabaseClient, conv: string): Promise<string[]> {
+  const { data, error } = await c.from('chat_messages').select('id').eq('conversation_id', conv);
+  if (error) throw new Error(`read messages: ${error.message}`);
+  return ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+}
+
+interface ChatRow { conversation_id: string; kind: string; title: string | null }
+async function myChats(c: SupabaseClient): Promise<ChatRow[]> {
+  return ok<ChatRow[]>(c.rpc('get_my_chats'), 'get_my_chats');
+}
+
+const pass = (uid: string, conv: string) =>
+  supabaseAdmin.rpc('chat_call_issue_pass', { p_uid: uid, p_conversation: conv, p_session: randomUUID() });
+
+/** Ask through the link and have the host let them in (the real path). */
+async function joinByLink(m: Meeting, host: SignedIn, who: SignedIn): Promise<void> {
+  const asked = await ok<{ state: string }>(who.client.rpc('circle_ask', { p_code: m.code }), 'ask');
+  expect(asked.state).toBe('waiting');
+  expect(await ok<string>(host.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: who.userId }), 'let in')).toBe('ok');
+}
+
+test.beforeAll(async () => {
+  if (!SUPABASE_URL || SUPABASE_URL.includes(PROD_REF) || !isTestProjectUrl(SUPABASE_URL)) {
+    throw new Error('p1748-meeting-chats: VITE_SUPABASE_URL is not the TEST server; refusing to run');
+  }
+  H = await mk('Hosty'); A = await mk('Amber'); B = await mk('Bryn'); S = await mk('Stranger'); N = await mk('Ninth');
+  sH = await signIn(H.u); sA = await signIn(A.u); sB = await signIn(B.u); sS = await signIn(S.u); sN = await signIn(N.u);
+});
+
+test.afterAll(async () => {
+  const ids = people.map((p) => p.id);
+  const step = async (what: string, f: () => PromiseLike<{ error: { message: string } | null }>) => {
+    const { error } = await f();
+    if (error) console.warn(`[p1748 cleanup] ${what}: ${error.message}`);
+  };
+  if (restricted.length) await step('restrictions', () => supabaseAdmin.from('account_restrictions').delete().in('profile_id', restricted));
+  if (adminProfiles.length) await step('is_admin', () => supabaseAdmin.from('profiles').update({ is_admin: false }).in('id', adminProfiles));
+  if (made.length) await purgeChatFor([], made);
+  if (ids.length) {
+    await step('circles by creator', () => supabaseAdmin.from('chat_conversations').delete().eq('kind', 'circle').in('created_by', ids));
+    await step('blocks by', () => supabaseAdmin.from('chat_blocks').delete().in('blocker_id', ids));
+    await step('blocks of', () => supabaseAdmin.from('chat_blocks').delete().in('blocked_id', ids));
+    await step('mirror chats', () => supabaseAdmin.from('chat_conversations').delete().eq('kind', 'mirror').in('owner_id', ids));
+    await purgeChatFor(ids);
+  }
+  if (agent) {
+    await supabaseAdmin.from('chat_conversations').delete().eq('kind', 'circle').eq('created_by', agent.profileId);
+    await deleteTestAgentAccount(agent.profileId);
+  }
+  for (const p of people) await deleteTestUser(p.id);
+});
+
+test('1. create and list: 22-char code, titled Meeting while alone, then the other first name', async () => {
+  const m = await create(sH);
+  expect(m.code).toMatch(/^[A-Za-z0-9_-]{22}$/);
+
+  const alone = (await myChats(sH.client)).find((c) => c.conversation_id === m.id);
+  expect(alone, 'the creator lists the new meeting').toBeTruthy();
+  expect(alone!.kind).toBe('circle');
+  expect(alone!.title).toBe('Meeting');
+
+  await joinByLink(m, sH, sA);
+
+  const forHost = (await myChats(sH.client)).find((c) => c.conversation_id === m.id);
+  const forMember = (await myChats(sA.client)).find((c) => c.conversation_id === m.id);
+  expect(forHost!.title, 'host sees the other first name').toBe(A.first);
+  expect(forMember!.title, 'member sees the host first name').toBe(H.first);
+
+  // A given title wins over the names.
+  const titled = await create(sH, `Standup ${RUN}`);
+  expect((await myChats(sH.client)).find((c) => c.conversation_id === titled.id)!.title).toBe(`Standup ${RUN}`);
+});
+
+test('2. a stranger cannot read, cannot get a call pass, cannot circle_info; a member can', async () => {
+  const m = await create(sH);
+  const msg = await seedMessage(m.id, H.id, `hello ${RUN}`);
+
+  // controls: the member
+  expect(await readMessages(sH.client, m.id)).toEqual([msg]);
+  const info = await ok<{ is_host: boolean; members: number; code: string }>(sH.client.rpc('circle_info', { p_conversation: m.id }), 'member circle_info');
+  expect(info.is_host).toBe(true);
+  expect(info.code).toBe(m.code);
+  const memberPass = await pass(H.id, m.id);
+  expect(['42501', '55000'], `member pass is past the access and switch rules: ${memberPass.error?.code ?? 'ok'}`).not.toContain(memberPass.error?.code);
+
+  // refusals: the stranger
+  expect(await readMessages(sS.client, m.id), 'a stranger reads nothing').toEqual([]);
+  const strangerPass = await pass(S.id, m.id);
+  expect(strangerPass.error, 'the stranger is refused a pass').not.toBeNull();
+  expect(strangerPass.error!.code).toBe('42501');
+  const e = await refused(sS.client.rpc('circle_info', { p_conversation: m.id }), 'stranger circle_info');
+  expect(e.code).toBe('42501');
+  expect((await myChats(sS.client)).some((c) => c.conversation_id === m.id)).toBe(false);
+  await supabaseAdmin.from('chat_call_passes').delete().in('user_id', [H.id, S.id]);
+});
+
+test('3. ask, let in, decline, new link', async () => {
+  const m = await create(sH);
+
+  const peek = await ok<{ state: string }>(sS.client.rpc('circle_peek', { p_code: m.code }), 'peek');
+  expect(peek.state).toBe('can_ask');
+  expect((await ok<{ state: string }>(sS.client.rpc('circle_ask', { p_code: m.code }), 'ask')).state).toBe('waiting');
+  const waiting = await ok<Array<{ profile_id: string }>>(sH.client.rpc('circle_waiting', { p_conversation: m.id }), 'waiting');
+  expect(waiting.map((w) => w.profile_id)).toEqual([S.id]);
+  // control: letting in someone who is not waiting is 'gone', not a membership
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: N.id }), 'let in nobody')).toBe('gone');
+  expect(await memberRow(m.id, N.id)).toBeNull();
+
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: S.id }), 'let in')).toBe('ok');
+  const after = await ok<{ state: string; conversation_id: string }>(sS.client.rpc('circle_peek', { p_code: m.code }), 'peek member');
+  expect(after.state).toBe('member');
+  expect(after.conversation_id).toBe(m.id);
+
+  // decline: stays declined on re-ask until the host makes a new link
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'N asks')).state).toBe('waiting');
+  await ok(sH.client.rpc('circle_decline', { p_conversation: m.id, p_profile: N.id }), 'decline');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'N asks again')).state).toBe('declined');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), 'N peeks')).state).toBe('declined');
+  expect(await memberRow(m.id, N.id)).toBeNull();
+
+  const fresh = await ok<string>(sH.client.rpc('circle_new_link', { p_conversation: m.id }), 'new link');
+  expect(fresh).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  expect(fresh).not.toBe(m.code);
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), 'old code')).state, 'the old code is gone').toBe('gone');
+  expect((await ok<{ state: string }>(sA.client.rpc('circle_peek', { p_code: m.code }), 'old code for anyone')).state).toBe('gone');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: fresh }), 'new code')).state, 'the declined person can ask again').toBe('can_ask');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: fresh }), 'ask on new code')).state).toBe('waiting');
+});
+
+test('4. host-only calls raise 42501 for a member; waiting is empty for a non-host', async () => {
+  const m = await create(sH);
+  await joinByLink(m, sH, sA);
+  await addRequest(m.id, S.id);
+  await addRequest(m.id, N.id);
+
+  for (const [what, call] of [
+    ['let_in', () => sA.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: S.id })],
+    ['decline', () => sA.client.rpc('circle_decline', { p_conversation: m.id, p_profile: S.id })],
+    ['new_link', () => sA.client.rpc('circle_new_link', { p_conversation: m.id })],
+  ] as const) {
+    const e = await refused(call(), `non-host ${what}`);
+    expect(e.code, `non-host ${what}`).toBe('42501');
+  }
+  expect(await requestStatus(m.id, S.id), 'the refused calls changed nothing').toBe('waiting');
+  expect(await memberRow(m.id, S.id)).toBeNull();
+
+  const forMember = await ok<unknown[]>(sA.client.rpc('circle_waiting', { p_conversation: m.id }), 'member waiting');
+  expect(forMember, 'a non-host sees no waiting list').toHaveLength(0);
+  const forHost = await ok<Array<{ profile_id: string }>>(sH.client.rpc('circle_waiting', { p_conversation: m.id }), 'host waiting');
+  expect(forHost.map((w) => w.profile_id).sort()).toEqual([S.id, N.id].sort());
+
+  // controls: the host's own calls succeed
+  await ok(sH.client.rpc('circle_decline', { p_conversation: m.id, p_profile: N.id }), 'host decline');
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: S.id }), 'host let in')).toBe('ok');
+  expect(await ok<string>(sH.client.rpc('circle_new_link', { p_conversation: m.id }), 'host new link')).not.toBe(m.code);
+});
+
+test('5. blocks: let_in refuses a block with a member either way; the host never sees someone blocked with them', async () => {
+  const m = await create(sH);
+  await joinByLink(m, sH, sA);
+  const X = await mk('BlkX'); const Y = await mk('BlkY'); const Z = await mk('BlkZ');
+  for (const p of [X, Y, Z]) await addRequest(m.id, p.id);
+
+  // a member blocks the waiting person (real block_user), and a waiting person blocks the member (row seeded)
+  await ok(sA.client.rpc('block_user', { p_other: X.id }), 'A blocks X');
+  const { error: be } = await supabaseAdmin.from('chat_blocks').insert({ blocker_id: Y.id, blocked_id: A.id });
+  if (be) throw new Error(`seed block: ${be.message}`);
+
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: X.id }), 'let in X')).toBe('blocked');
+  expect(await memberRow(m.id, X.id), 'X is not a member').toBeNull();
+  expect(await requestStatus(m.id, X.id)).toBe('declined');
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: Y.id }), 'let in Y')).toBe('blocked');
+  expect(await memberRow(m.id, Y.id), 'Y is not a member').toBeNull();
+  // control: unblocked Z gets in
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: Z.id }), 'let in Z')).toBe('ok');
+  expect(await memberRow(m.id, Z.id)).not.toBeNull();
+
+  // blocks with the HOST: never in the waiting list (either direction); an unblocked asker is
+  const m2 = await create(sH);
+  const V1 = await mk('HBlkA'); const V2 = await mk('HBlkB'); const U = await mk('HBlkC');
+  for (const p of [V1, V2, U]) await addRequest(m2.id, p.id);
+  await ok(sH.client.rpc('block_user', { p_other: V1.id }), 'host blocks V1');
+  const { error: be2 } = await supabaseAdmin.from('chat_blocks').insert({ blocker_id: V2.id, blocked_id: H.id });
+  if (be2) throw new Error(`seed block: ${be2.message}`);
+  const list = (await ok<Array<{ profile_id: string }>>(sH.client.rpc('circle_waiting', { p_conversation: m2.id }), 'waiting')).map((w) => w.profile_id);
+  expect(list, 'the unblocked asker appears').toContain(U.id);
+  expect(list, 'blocked by the host').not.toContain(V1.id);
+  expect(list, 'blocked the host').not.toContain(V2.id);
+  expect(await ok<string>(sH.client.rpc('circle_let_in', { p_conversation: m2.id, p_profile: V1.id }), 'let in V1')).toBe('gone');
+  expect(await memberRow(m2.id, V1.id)).toBeNull();
+});
+
+test('6a. two let-ins at once at 7 members: one ok, one full, never more than 8', async () => {
+  const m = await create(sH);
+  const fillers: Person[] = [];
+  for (let i = 0; i < 6; i++) fillers.push(await mk(`Fill${i}`));
+  for (const f of fillers) await addMember(m.id, f.id);
+  expect(await activeCount(m.id)).toBe(7);
+  const W1 = await mk('RaceW1'); const W2 = await mk('RaceW2');
+  await addRequest(m.id, W1.id); await addRequest(m.id, W2.id);
+
+  const results = await Promise.all([
+    sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: W1.id }),
+    sH.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: W2.id }),
+  ]);
+  for (const r of results) expect(r.error, `let_in error: ${r.error?.message}`).toBeNull();
+  expect(results.map((r) => r.data as string).sort()).toEqual(['full', 'ok']);
+  expect(await activeCount(m.id)).toBe(8);
+});
+
+test('6b. let in vs block at once, 3 times: a let-in that says ok came before the block; otherwise blocked', async () => {
+  for (let round = 1; round <= 3; round++) {
+    // B hosts, A is a member and blocks the waiting person while B lets them in.
+    const m = await create(sB);
+    await addMember(m.id, A.id);
+    const X = await mk(`BRace${round}`);
+    await addRequest(m.id, X.id);
+
+    const [li, bl] = await Promise.all([
+      sB.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: X.id }),
+      sA.client.rpc('block_user', { p_other: X.id }),
+    ]);
+    expect(li.error, `round ${round} let_in error: ${li.error?.message}`).toBeNull();
+    expect(bl.error, `round ${round} block error: ${bl.error?.message}`).toBeNull();
+
+    const { data: block } = await supabaseAdmin.from('chat_blocks').select('created_at')
+      .eq('blocker_id', A.id).eq('blocked_id', X.id).single();
+    const row = await memberRow(m.id, X.id);
+    expect(['ok', 'blocked'], `round ${round}: ${String(li.data)}`).toContain(li.data);
+    if (li.data === 'ok') {
+      expect(row, `round ${round}: ok means a member`).not.toBeNull();
+      expect(new Date((block as { created_at: string }).created_at).getTime(),
+        `round ${round}: the block row (${(block as { created_at: string }).created_at}) is after the join (${row!.joined_at})`)
+        .toBeGreaterThanOrEqual(new Date(row!.joined_at).getTime());
+    } else {
+      expect(row, `round ${round}: blocked means not a member`).toBeNull();
+    }
+    await supabaseAdmin.from('chat_blocks').delete().eq('blocker_id', A.id).eq('blocked_id', X.id);
+  }
+});
+
+test('7. cap: at 7 a ninth-in-waiting can ask; at 8 peek and ask say full', async () => {
+  const m = await create(sH);
+  const fillers: Person[] = [];
+  for (let i = 0; i < 6; i++) fillers.push(await mk(`Cap${i}`));
+  for (const f of fillers) await addMember(m.id, f.id);
+  expect(await activeCount(m.id)).toBe(7);
+  // control: room left
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), 'peek at 7')).state).toBe('can_ask');
+
+  const eighth = await mk('Cap7');
+  await addMember(m.id, eighth.id);
+  expect(await activeCount(m.id)).toBe(8);
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), 'peek at 8')).state).toBe('full');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'ask at 8')).state).toBe('full');
+  expect(await requestStatus(m.id, N.id), 'a full ask records nothing').toBeNull();
+});
+
+test('8. two meetings by one host are isolated', async () => {
+  const one = await create(sH);
+  const two = await create(sH);
+  const m1 = await seedMessage(one.id, H.id, `one ${RUN}`);
+  const m2 = await seedMessage(two.id, H.id, `two ${RUN}`);
+  await joinByLink(two, sH, sA);
+
+  expect(await readMessages(sA.client, two.id), 'control: A reads the second').toEqual([m2]);
+  expect(await myChats(sA.client).then((r) => r.some((c) => c.conversation_id === two.id))).toBe(true);
+  expect(await readMessages(sA.client, one.id), 'A reads nothing of the first').toEqual([]);
+  expect(await myChats(sA.client).then((r) => r.some((c) => c.conversation_id === one.id))).toBe(false);
+  expect((await refused(sA.client.rpc('circle_info', { p_conversation: one.id }), 'info of the first')).code).toBe('42501');
+  expect(await readMessages(sH.client, one.id), 'the host still reads the first').toEqual([m1]);
+});
+
+test('9. re-created functions work in a meeting chat: opt-in, opt-in list, mirror_ask', async () => {
+  const m = await create(sH);
+  await joinByLink(m, sH, sA);
+
+  const set = await ok<{ opted_in?: boolean }>(sA.client.rpc('lg_set_chat_optin', { p_conversation_id: m.id, p_opted_in: true }), 'member opts in');
+  expect(set).toBeTruthy();
+  const list = await ok<Array<{ user_id: string; opted_in: boolean }>>(
+    sA.client.rpc('lg_get_chat_optins', { p_conversation_id: m.id }), 'member reads opt-ins');
+  const mine = list.find((r) => r.user_id === A.id);
+  expect(mine, 'the opt-ins list names the member').toBeTruthy();
+  expect(mine!.opted_in).toBe(true);
+  // control above; refusals: a stranger
+  expect((await refused(sS.client.rpc('lg_set_chat_optin', { p_conversation_id: m.id, p_opted_in: true }), 'stranger opt-in')).code).toBe('42501');
+  expect((await refused(sS.client.rpc('lg_get_chat_optins', { p_conversation_id: m.id }), 'stranger opt-in list')).code).toBe('42501');
+
+  const asked = await ok<{ context_conversation_id: string }>(
+    sA.client.rpc('mirror_ask', { p_channel: m.id, p_body: `what did they mean ${RUN}` }), 'member mirror_ask');
+  expect(asked.context_conversation_id).toBe(m.id);
+  expect((await refused(sS.client.rpc('mirror_ask', { p_channel: m.id, p_body: 'let me in' }), 'stranger mirror_ask')).code).toBe('42501');
+});
+
+test('10a. invites: host-only, agent, restricted', async () => {
+  const m = await create(sH);
+  await joinByLink(m, sH, sA);
+  const prepare = (uid: string, conv: string, email: string, h = hash()) =>
+    supabaseAdmin.rpc('circle_invite_prepare', { p_uid: uid, p_conversation: conv, p_email: email, p_token_hash: h });
+
+  // control: the host
+  const good = await prepare(H.id, m.id, `invite-a-${RUN}@gmail.com`);
+  expect(good.error, good.error?.message).toBeNull();
+  expect((good.data as { outcome: string }).outcome).toBe('send');
+  // refusal: a member who is not the host
+  const nonHost = await prepare(A.id, m.id, `invite-b-${RUN}@gmail.com`);
+  expect(nonHost.error?.code).toBe('42501');
+
+  // agent account as the host of a meeting made for it
+  agent = await createTestAgentAccount();
+  const agentMeeting = await createAdmin(agent.profileId);
+  const byAgent = await prepare(agent.profileId, agentMeeting, `invite-c-${RUN}@gmail.com`);
+  expect(byAgent.error, 'an agent host is refused').not.toBeNull();
+  expect(byAgent.error!.code).toBe('42501');
+
+  // restricted account as host; control just before restricting
+  const R = await mk('Restrict');
+  const rMeeting = await createAdmin(R.id);
+  const before = await prepare(R.id, rMeeting, `invite-d-${RUN}@gmail.com`);
+  expect(before.error, before.error?.message).toBeNull();
+  const { error: re } = await supabaseAdmin.from('account_restrictions').insert({ profile_id: R.id });
+  if (re) throw new Error(`restrict: ${re.message}`);
+  restricted.push(R.id);
+  const byRestricted = await prepare(R.id, rMeeting, `invite-e-${RUN}@gmail.com`);
+  expect(byRestricted.error, 'a restricted host is refused').not.toBeNull();
+  expect(byRestricted.error!.code).toBe('42501');
+  expect(byRestricted.error!.hint ?? byRestricted.error!.message).toContain('p1763_restricted');
+});
+
+test('10b. invites: limits (20 a day per inviter, 3 an hour per address) and skip for a member', async () => {
+  const prepare = (uid: string, conv: string, email: string) =>
+    supabaseAdmin.rpc('circle_invite_prepare', { p_uid: uid, p_conversation: conv, p_email: email, p_token_hash: hash() });
+
+  // 21st in a day
+  const I = await mk('Inviter');
+  const im = await createAdmin(I.id);
+  const rows = Array.from({ length: 19 }, (_, i) => ({
+    token_hash: hash(), conversation_id: im, email: `bulk${i}-${RUN}@gmail.com`, invited_by: I.id,
+    expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+  }));
+  const { error: ie } = await supabaseAdmin.from('chat_circle_invites').insert(rows);
+  if (ie) throw new Error(`seed invites: ${ie.message}`);
+  const twentieth = await prepare(I.id, im, `twentieth-${RUN}@gmail.com`);
+  expect(twentieth.error, `20th invite is allowed: ${twentieth.error?.message}`).toBeNull();
+  const twentyFirst = await prepare(I.id, im, `twentyfirst-${RUN}@gmail.com`);
+  expect(twentyFirst.error, 'the 21st in a day is refused').not.toBeNull();
+  expect(twentyFirst.error!.code).toBe('54000');
+
+  // 4th to the same address in an hour
+  const J = await mk('Inviter2');
+  const jm = await createAdmin(J.id);
+  const same = `same-${RUN}@gmail.com`;
+  for (let i = 1; i <= 3; i++) {
+    const r = await prepare(J.id, jm, same);
+    expect(r.error, `invite ${i} to one address: ${r.error?.message}`).toBeNull();
+  }
+  const fourth = await prepare(J.id, jm, same);
+  expect(fourth.error, 'the 4th to one address in an hour is refused').not.toBeNull();
+  expect(fourth.error!.code).toBe('54000');
+
+  // existing member's address: skip. A not-yet-member's address: send.
+  const K = await mk('Inviter3');
+  const km = await createAdmin(K.id);
+  const member = await mk('InvMember');
+  await addMember(km, member.id);
+  const skip = await prepare(K.id, km, member.u.email);
+  expect(skip.error, skip.error?.message).toBeNull();
+  expect((skip.data as { outcome: string }).outcome).toBe('skip');
+  const outsider = await mk('InvOutsider');
+  const send = await prepare(K.id, km, outsider.u.email);
+  expect(send.error, send.error?.message).toBeNull();
+  expect((send.data as { outcome: string }).outcome).toBe('send');
+});
+
+test('10c. invites: redeem spends once, a wrong user does not spend; peek says restricted for an admin address', async () => {
+  const host = await mk('InvHost');
+  const m = await createAdmin(host.id);
+  const prepare = async (email: string): Promise<string> => {
+    const h = hash();
+    const r = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m, p_email: email, p_token_hash: h });
+    if (r.error) throw new Error(`prepare: ${r.error.message}`);
+    expect((r.data as { outcome: string }).outcome).toBe('send');
+    return h;
+  };
+  const redeem = (h: string, uid: string) => supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: uid });
+  const peek = (h: string) => supabaseAdmin.rpc('circle_invite_peek', { p_token_hash: h });
+  const usedAt = async (h: string) =>
+    ((await supabaseAdmin.from('chat_circle_invites').select('used_at').eq('token_hash', h).single()).data as { used_at: string | null }).used_at;
+
+  // spends once
+  const R1 = await mk('Redeem1');
+  const h1 = await prepare(R1.u.email);
+  expect(((await peek(h1)).data as { state: string }).state, 'peek spends nothing').toBe('ok');
+  expect(await usedAt(h1)).toBeNull();
+  const first = await redeem(h1, R1.id);
+  expect(first.error, first.error?.message).toBeNull();
+  expect((first.data as { outcome: string; conversation_id: string }).outcome).toBe('member');
+  expect((first.data as { conversation_id: string }).conversation_id).toBe(m);
+  expect(await memberRow(m, R1.id)).not.toBeNull();
+  expect(await usedAt(h1)).not.toBeNull();
+  expect(((await redeem(h1, R1.id)).data as { outcome: string }).outcome).toBe('used');
+  expect(((await peek(h1)).data as { state: string }).state).toBe('used');
+
+  // wrong user: mismatch, nothing spent, a correct redeem afterwards still works
+  const R2 = await mk('Redeem2'); const R3 = await mk('Redeem3');
+  const h2 = await prepare(R2.u.email);
+  const wrong = await redeem(h2, R3.id);
+  expect(wrong.error, wrong.error?.message).toBeNull();
+  expect((wrong.data as { outcome: string }).outcome).toBe('mismatch');
+  expect(await usedAt(h2), 'a mismatch does not spend the ticket').toBeNull();
+  expect(await memberRow(m, R3.id), 'the wrong user did not get in').toBeNull();
+  expect(((await redeem(h2, R2.id)).data as { outcome: string }).outcome).toBe('member');
+  expect(await memberRow(m, R2.id)).not.toBeNull();
+
+  // peek for an admin's address
+  // Only one admin may exist (unique_admin), so a second cannot be made: use the existing admin's address on an
+  // invite row of our own (nothing is mailed, the row goes with the meeting). Skipped when TEST has no admin.
+  const { data: adm } = await supabaseAdmin.from('profiles').select('id').eq('is_admin', true).limit(1).maybeSingle();
+  if (!adm) {
+    test.info().annotations.push({ type: 'skip-subcase', description: 'no admin profile on TEST' });
+    return;
+  }
+  const { data: au } = await supabaseAdmin.auth.admin.getUserById((adm as { id: string }).id);
+  const admEmail = au?.user?.email?.toLowerCase();
+  if (!admEmail) {
+    test.info().annotations.push({ type: 'skip-subcase', description: 'admin has no email' });
+    return;
+  }
+  const hAdm = hash();
+  const { error: ie } = await supabaseAdmin.from('chat_circle_invites').insert({
+    token_hash: hAdm, conversation_id: m, email: admEmail, invited_by: host.id,
+    expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+  });
+  if (ie) throw new Error(`seed admin invite: ${ie.message}`);
+  expect(((await peek(hAdm)).data as { state: string }).state).toBe('restricted');
+  expect(((await redeem(hAdm, (adm as { id: string }).id)).data as { outcome: string }).outcome, 'redeem agrees').toBe('restricted');
+  expect(await usedAt(hAdm), 'restricted does not spend').toBeNull();
+});
+
+test('11. leave: the leaver is out of list, reads and calls; host passes on; the last one out closes the link', async () => {
+  const m = await create(sH);
+  const early = new Date(Date.now() - 120_000).toISOString();
+  const late = new Date(Date.now() - 60_000).toISOString();
+  await addMember(m.id, A.id, early);
+  await addMember(m.id, B.id, late);
+  const msg = await seedMessage(m.id, H.id, `leave ${RUN}`);
+
+  // B leaves: out everywhere; A (still in) is the control
+  await ok(sB.client.rpc('circle_leave', { p_conversation: m.id }), 'B leaves');
+  expect((await memberRow(m.id, B.id))!.left_at).not.toBeNull();
+  expect((await myChats(sB.client)).some((c) => c.conversation_id === m.id), 'out of B\'s list').toBe(false);
+  expect(await readMessages(sB.client, m.id), 'B reads nothing').toEqual([]);
+  const leaverPass = await pass(B.id, m.id);
+  expect(leaverPass.error?.code, 'the leaver is refused a pass').toBe('42501');
+  expect(await readMessages(sA.client, m.id), 'control: A still reads').toEqual([msg]);
+  const stillPass = await pass(A.id, m.id);
+  expect(['42501', '55000']).not.toContain(stillPass.error?.code);
+  await supabaseAdmin.from('chat_call_passes').delete().in('user_id', [A.id, B.id]);
+
+  // the host leaves: the earliest-joined remaining member (A) becomes host
+  expect((await ok<{ is_host: boolean }>(sA.client.rpc('circle_info', { p_conversation: m.id }), 'A info')).is_host, 'A is not host yet').toBe(false);
+  await ok(sH.client.rpc('circle_leave', { p_conversation: m.id }), 'host leaves');
+  expect((await ok<{ is_host: boolean }>(sA.client.rpc('circle_info', { p_conversation: m.id }), 'A info after')).is_host, 'host passed to A').toBe(true);
+
+  // control: the link is alive while A is in; last one out closes it
+  expect((await ok<{ state: string }>(sS.client.rpc('circle_peek', { p_code: m.code }), 'peek before')).state).toBe('can_ask');
+  await ok(sA.client.rpc('circle_leave', { p_conversation: m.id }), 'last leaves');
+  expect((await ok<{ state: string }>(sS.client.rpc('circle_peek', { p_code: m.code }), 'peek after')).state).toBe('gone');
+  expect((await ok<{ state: string }>(sS.client.rpc('circle_ask', { p_code: m.code }), 'ask after')).state).toBe('gone');
+});

@@ -10,5 +10,8 @@
 #   returns a session).
 # event-email-link: P1380, opened from an inbox with no session; its ticket is the credential
 #   (hashed, scoped to one page of one event, dies with the event).
+# meeting-invite: P1748, peek and redeem come from an inbox with no session; the ticket is the credential
+#   (hashed, single use, 7 days, dies with the meeting). Its send action verifies the caller's JWT itself.
 create-and-sign
 event-email-link
+meeting-invite

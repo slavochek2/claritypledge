@@ -23,6 +23,7 @@ import { SECONDARY_PILL_COLOURS } from '@/app/components/canvas/canvas-pill-styl
 import { useChatNavigate } from './chat-hooks';
 import { NewMessageDialog } from './NewMessageDialog';
 import { ChatsEmptyState } from './ChatsEmptyState';
+import { NewMeetingButton } from './meeting/NewMeetingButton';
 import { ContactCodeSheet } from '@/app/components/chat/contact-code-sheet';
 import { useChat } from './chat-state';
 import { CHAT_TABS, chatPath, chatTitle, listTime, mirrorRole, splitChats, unreadChatCount, type ChatTab } from './chat-view-model';
@@ -171,6 +172,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
               </TooltipTrigger>
               <TooltipContent>My code</TooltipContent>
             </Tooltip>
+            <NewMeetingButton />
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

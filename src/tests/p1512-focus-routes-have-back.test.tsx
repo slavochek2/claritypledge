@@ -69,6 +69,7 @@ const SHELL_ROUTES: Row[] = [
   { pattern: '/create', component: 'CreateStoryPage', files: ['src/app/pages/create-story-page.tsx'] },
   { pattern: '/letters/drafts/:docId', component: 'DocDetailPage', files: ['src/app/components/docs/doc-header.tsx'] },
   { pattern: '/me/calibration', component: 'CalibrationBreakdownPage', files: ['src/app/pages/calibration-breakdown-page.tsx'] },
+  { pattern: '/m/:code', component: 'MeetingLinkPage', files: ['src/app/pages/meeting/MeetingLinkPage.tsx'] },
   { pattern: '/topics', component: 'TopicsPage', files: ['src/app/pages/topics-page.tsx'] },
   { pattern: '/groups/:slug/join', component: 'OrgJoinPage', files: ['src/app/pages/org-join-page.tsx'] },
   { pattern: '/prepare', component: 'PreparePage', files: ['src/app/prototypes/events/prep/PreparePage.tsx'] },

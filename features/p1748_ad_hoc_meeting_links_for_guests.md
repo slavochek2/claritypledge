@@ -195,6 +195,9 @@ Four new tables, readable only through functions:
   cap and the call's 8 are then the same number.
 - link `(conversation, code)`: one live code, 22 random URL-safe characters, at `/m/{code}`. It is not a
   sign-in credential (it only lets a signed-in person ask), so it is stored as is and members can read it.
+  `/m/` already carried the short event link (`/m/<first 8 hex of an event id>`, which opens the event room).
+  Both share the one route: 8 hex digits still go to the event, any other code is a meeting (22 characters
+  never look like 8 hex). The meeting code is redacted from analytics and error reports like a `/live` code.
 - requests `(conversation, person, waiting | declined)`: stored, so a waiter who closes the tab is still
   waiting when they come back. Let in turns a request into a member row.
 - email invites `(sha256 of the ticket, conversation, address, inviter, expires 7 days, used_at)`.
@@ -234,20 +237,24 @@ in between), then checks the cap and the blocks. A block with any member: the ho
 join", never with whom.
 
 **Email invites** go through a new edge function `meeting-invite`, host only. Sending refuses a closed
-or full meeting, an address whose account has a block either way with the host, more than 20 invites a
-day per inviter and more than 3 an hour per address (counted in the invites table). The email names the
+or full meeting, an agent or restricted inviter, more than 20 invites a day per inviter and more than 3
+an hour per address (counted in the invites table). An address that is already a member, or whose
+account has a block either way with the host, is mailed nothing and the host sees "sent" as for any
+other address (a refusal would tell the host about a block they did not make). The email names the
 host as "{name}, a Clarity Pledge member" and carries the ticket only. The page `/auth/meeting-invite`
 peeks without spending (P1380). The press, in order: refuse an admin's address (P1380: normal sign-in);
 find the account by address, or create it unconfirmed with the name given (P684's path, P1487 reset for
 an unconfirmed one); then one database transaction spends the ticket and adds the member (or, for
 someone who left, a block with a member, or a full meeting, records the outcome instead); then a sign-in
 link is minted to the meeting chat, carrying the terms acceptance nonce for an account this press
-created (P1487: recorded only by the session that signs in through it). Whatever the outcome, the
-ticket is spent and the person is signed in: a member lands in the chat, the others on `/m/{code}`
-showing ask, full or no longer works. A browser signed in as someone else is switched to the invited account.
+created (P1487: recorded only by the session that signs in through it). Whatever the outcome of a
+valid press, the ticket is spent and the person is signed in: a member lands in the chat, the others on
+`/m/{code}` showing ask, full or no longer works. A ticket already used or expired, or an admin's
+address, goes to normal sign-in with the meeting as the destination, spending and creating nothing. A browser signed in as someone else is switched to the invited account.
 
 **Leaving and closing.** "Leave meeting" in the meeting chat's menu sets `left_at`. When no member is
-left the chat closes: `closed_at`, the link and invites are deleted, waiting requests dropped.
+left the chat closes: `closed_at`, the link deleted, waiting requests dropped. Its invite rows stay,
+unusable, because the send limits count them (deleting them would reset an inviter's daily count).
 "The host closes the meeting" (decision 7) is the host leaving when alone; a host who leaves with others
 present passes the host role on. Removing someone is P1800's.
 
@@ -265,7 +272,7 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 | A forwarded link fills the meeting | MITIGATE | Accounts required and the host lets each link joiner in; 8-person cap |
 | A forwarded invite email signs in whoever presses first | ACCEPT | Same trade P1380 accepted: single use, then normal sign-in |
 | Meetings drain the shared monthly call minutes | MITIGATE | Unlike a new 1:1, a meeting needs no shared connection, so decision 6 does open a new way to spend minutes. Bounded by 20 new meetings a day per person, entry only by the host's Let in or email invite, and P1711's limits (8 a call, 90 people across all calls, 60 minutes a call, the shared month) |
-| Invite emails used to mail strangers from our domain | MITIGATE | Host only, not restricted accounts; 20 a day per inviter and 3 an hour per address (P1225 limiter); no address that blocked the host; the host's name is shown as a member's name, never as the sender |
+| Invite emails used to mail strangers from our domain | MITIGATE | Host only, not restricted or agent accounts; 20 a day per inviter and 3 an hour per address (counted in the invites table, under the chat lock); no mail to an address with a block either way with the host; the host's name is shown as a member's name, never as the sender |
 | A forwarded invite to an address with no account lets whoever presses first create that account | ACCEPT | The inbox holder chose to forward it; mail scanners never press. Same trade as P1380, extended to creation |
 | Two people with a block meet in a meeting after a later block | ACCEPT | As P1800: a later block removes nobody; either can leave |
 | People drop off at the email or sign-in step | ACCEPT | Measured; it is the trigger for the placeholder-guest follow-up |

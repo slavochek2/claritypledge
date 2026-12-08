@@ -7,7 +7,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { MessageRowsSkeleton } from '@/app/components/shared/presentational/message-rows-skeleton';
 import { useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { CalendarDays, Lock, User } from 'lucide-react';
+import { CalendarDays, Lock, User, Video } from 'lucide-react';
 import { REACTION_EMOJI } from '@/app/data/chat-reactions-service';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { Button } from '@/components/ui/button';
@@ -77,9 +77,9 @@ export function PersonMark({ person, size = 'md', className }: { person: PersonL
   );
 }
 
-/** A group's General channel (lock: members only) or an event's channel (calendar). */
-export function ChannelMark({ kind, size = 'list', selected = false, className }: { kind: 'group' | 'event'; size?: 'list' | 'sm'; selected?: boolean; className?: string }) {
-  const Icon = kind === 'event' ? CalendarDays : Lock;
+/** A group's General channel (lock: members only), an event's channel (calendar) or a meeting chat (camera, P1748). */
+export function ChannelMark({ kind, size = 'list', selected = false, className }: { kind: 'group' | 'event' | 'circle'; size?: 'list' | 'sm'; selected?: boolean; className?: string }) {
+  const Icon = kind === 'event' ? CalendarDays : kind === 'circle' ? Video : Lock;
   return (
     <span
       aria-hidden="true"

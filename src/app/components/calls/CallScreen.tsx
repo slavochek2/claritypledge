@@ -25,6 +25,7 @@ import { CallPeoplePanel } from './CallPeoplePanel';
 import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
 import { CallControls, type ListeningBarActions } from './CallControls';
 import { CallNotices } from './CallNotices';
+import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
 import { useNow, useWakeLock } from './call-ui-kit';
@@ -276,6 +277,7 @@ function CallScreenMainColumn({
         </div>
       )}
       <div className="flex shrink-0 flex-col gap-1">
+        <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} />
         {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} />}
         <CallControls
           model={model}

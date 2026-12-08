@@ -1,6 +1,6 @@
 /**
  * @file call-listening-chat.ts
- * @description P1776: the Listening Game outside events. A person's yes belongs to one dm or group chat
+ * @description P1776: the Listening Game outside events. A person's yes belongs to one dm, group or meeting (circle) chat
  * (`chat_listening_optins`), written only by them through `lg_set_chat_optin`.
  */
 import { supabase } from '@/lib/supabase';
@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase';
  * The app switch (rollback strategy): which chat kinds offer the game. The server has its own
  * (`_lg_chat_game_on`); either one off hides or refuses it outside events. Events are always in.
  */
-export const LISTENING_GAME_CHAT_KINDS: ReadonlySet<string> = new Set(['dm', 'group']);
+export const LISTENING_GAME_CHAT_KINDS: ReadonlySet<string> = new Set(['dm', 'group', 'circle']);
 
 /** Whether a chat of this kind offers the game. 'mirror' never does. */
 export function chatOffersListeningGame(kind: string | null | undefined): boolean {

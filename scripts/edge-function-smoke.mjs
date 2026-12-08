@@ -179,6 +179,14 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1748: deployed --no-verify-jwt (the invite page calls peek/redeem before sign-in; the hashed,
+  // single-use ticket is the credential, and `send` checks the caller's JWT itself). A POST {} has
+  // no action and no ticket, so the deny reply is the handler's input check — a boot proof, like
+  // event-email-link. Recorded from the handler code: confirm on the first post-deploy smoke.
+  'meeting-invite': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 400, bodyIncludes: 'invalid_ticket' },
+  },
   'mirror-portrait': {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },

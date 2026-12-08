@@ -1,0 +1,26 @@
+/**
+ * @file chat-source-label.ts
+ * @description Where a clarified copy came from, as the clarifier saw it. Split out of chat-view-model.ts, which is
+ * over its size limit and may not grow; chat-view-model.ts re-exports it so callers keep one import.
+ */
+
+/**
+ * Where a clarified copy came from, as the clarifier saw it, to follow "from ": "your chat with Ada" for a 1:1,
+ * the channel or event title for a channel.
+ */
+export function sourceLabel(kind: string | null, title: string | null): string {
+  if (kind === 'dm') return title ? `your chat with ${title}` : 'your chat';
+  if (title) return title;
+  switch (kind) {
+    case 'group':
+      return 'a group chat';
+    case 'event':
+      return 'an event chat';
+    case 'mirror':
+      return 'your mirror agent';
+    case 'circle':
+      return 'a meeting';
+    default:
+      return 'a chat';
+  }
+}

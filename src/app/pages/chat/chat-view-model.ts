@@ -172,27 +172,13 @@ export function chatTitle(chat: ChatSummary): string {
       return chat.event?.title ?? 'Event';
     case 'mirror':
       return mirrorLabel(chat);
+    case 'circle':
+      // P1748: the server names it (the meeting's title, else the other members' first names, else "Meeting").
+      return chat.title?.trim() || 'Meeting';
   }
 }
 
-/**
- * Where a clarified copy came from, as the clarifier saw it, to follow "from ": "your chat with Ada" for a 1:1,
- * the channel or event title for a channel.
- */
-export function sourceLabel(kind: string | null, title: string | null): string {
-  if (kind === 'dm') return title ? `your chat with ${title}` : 'your chat';
-  if (title) return title;
-  switch (kind) {
-    case 'group':
-      return 'a group chat';
-    case 'event':
-      return 'an event chat';
-    case 'mirror':
-      return 'your mirror agent';
-    default:
-      return 'a chat';
-  }
-}
+export { sourceLabel } from './chat-source-label';
 
 // ---------------------------------------------------------------------------
 // The list
@@ -284,7 +270,7 @@ export function previewLine(chat: ChatSummary, viewerId: string | null): { prefi
   const text = last.isDeleted ? 'Message deleted' : last.body || (last.kind === 'forward' ? 'Forwarded message' : 'Attachment');
   if (last.isDeleted) return { prefix: '', text };
   if (viewerId && last.authorId === viewerId) return { prefix: 'You: ', text };
-  if (isChannel(chat) && last.authorName) return { prefix: `${last.authorName.split(' ')[0]}: `, text };
+  if ((isChannel(chat) || chat.kind === 'circle') && last.authorName) return { prefix: `${last.authorName.split(' ')[0]}: `, text };
   return { prefix: '', text };
 }
 

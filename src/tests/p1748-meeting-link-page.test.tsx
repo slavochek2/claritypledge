@@ -1,0 +1,130 @@
+/**
+ * @file p1748-meeting-link-page.test.tsx
+ * @description P1748: the /m/:code page, every state; one primary button at most per state.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+
+const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
+const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn() }));
+vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
+vi.mock('@/lib/supabase', () => ({ supabase: {} }));
+vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: () => <div data-testid="focus-header" /> }));
+
+import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
+
+const CODE = 'A'.repeat(22);
+const host = { name: 'Ada Lovelace', avatarUrl: null, avatarColor: null, hasPledged: false };
+const peek = (state: string, extra: Record<string, unknown> = {}) => ({ state, conversationId: null, host, ...extra });
+
+function Where() {
+  return <div data-testid="where">{useLocation().pathname}</div>;
+}
+function renderAt(code = CODE) {
+  return render(
+    <MemoryRouter initialEntries={[`/m/${code}`]}>
+      <Routes>
+        <Route path="/m/:code" element={<MeetingLinkPage />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+const buttons = () => screen.queryAllByRole('button');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  auth.value = { user: { id: 'u1' }, isLoading: false, sessionChecked: true };
+});
+afterEach(() => vi.useRealTimers());
+
+describe('MeetingLinkPage', () => {
+  it('an invalid code is the gone state, with no network', () => {
+    renderAt('short');
+    expect(screen.getByText('This meeting link no longer works')).toBeTruthy();
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+  });
+
+  it('signed out: Sign in (primary) and Create an account both carry the redirect', async () => {
+    auth.value = { user: null, isLoading: false, sessionChecked: true };
+    renderAt();
+    expect(screen.getByText('Sign in to join this meeting')).toBeTruthy();
+    expect(buttons()).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/signup');
+    expect(svc.peekMeeting).not.toHaveBeenCalled();
+  });
+
+  it('signed out: Sign in goes to /login', async () => {
+    auth.value = { user: null, isLoading: false, sessionChecked: true };
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/login');
+  });
+
+  it('shows a skeleton while the first look is out', () => {
+    svc.peekMeeting.mockReturnValue(new Promise(() => undefined));
+    renderAt();
+    expect(screen.getByTestId('meeting-link-loading')).toBeTruthy();
+  });
+
+  it('a member goes straight to the chat', async () => {
+    svc.peekMeeting.mockResolvedValue(peek('member', { conversationId: 'conv-1' }));
+    renderAt();
+    expect((await screen.findByTestId('where')).textContent).toBe('/chats/c/conv-1');
+  });
+
+  it('can_ask: host line, one primary "Ask to join"; pressing asks and moves to waiting', async () => {
+    svc.peekMeeting.mockResolvedValue(peek('can_ask'));
+    svc.askToJoin.mockResolvedValue(peek('waiting'));
+    renderAt();
+    expect(await screen.findByText('Ada Lovelace invited you to a meeting')).toBeTruthy();
+    expect(buttons().map((b) => b.textContent)).toEqual(['Ask to join']);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
+    expect(await screen.findByText('Please wait until Ada Lovelace lets you in')).toBeTruthy();
+    expect(svc.askToJoin).toHaveBeenCalledWith(CODE);
+  });
+
+  it('waiting: only a secondary Cancel; cancel returns to can_ask', async () => {
+    svc.peekMeeting.mockResolvedValue(peek('waiting'));
+    svc.cancelAsk.mockResolvedValue(undefined);
+    renderAt();
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel']);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
+    expect(svc.cancelAsk).toHaveBeenCalledWith(CODE);
+  });
+
+  it('waiting: polls every 4 s while visible and follows to the chat when let in', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    svc.peekMeeting.mockResolvedValueOnce(peek('waiting')).mockResolvedValue(peek('member', { conversationId: 'conv-9' }));
+    renderAt();
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/chats/c/conv-9'));
+  });
+
+  it.each([
+    ['declined', "Ada Lovelace didn't let you in"],
+    ['full', 'This meeting is full'],
+    ['gone', 'This meeting link no longer works'],
+  ])('%s: the line, and no primary button', async (state, line) => {
+    svc.peekMeeting.mockResolvedValue(peek(state));
+    renderAt();
+    expect(await screen.findByText(line)).toBeTruthy();
+    expect(buttons()).toHaveLength(0);
+  });
+
+  it('a failed first look offers one primary "Try again"', async () => {
+    svc.peekMeeting.mockRejectedValueOnce(new Error('x')).mockResolvedValue(peek('can_ask'));
+    renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
+  });
+});

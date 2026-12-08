@@ -68,6 +68,9 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/intro': 'unchanged',
   '/auth/callback': 'private',
   '/auth/event-link': 'private',
+  // P1748: a meeting link, or the older 8-hex short event link (one route). Unchanged: it can show the host's name.
+  '/m/:code': 'unchanged',
+  '/auth/meeting-invite': 'private',
   '/auth/verify': 'private',
   '/manifesto': 'public',
   '/article': 'unchanged',
@@ -128,7 +131,6 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/partner-template': 'public',
   '/game': 'public',
   // event-routes.tsx
-  '/m/:id': 'unchanged',
   '/roundtable': 'unchanged',
   '/events/:slug/arriving': 'private',
   // tree-routes.tsx, the one route live in production

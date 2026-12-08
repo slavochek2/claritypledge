@@ -18,6 +18,7 @@ import { ComposerBlocked } from './ComposerBlocked';
 import { useConversationRead } from './use-conversation-read';
 import { Composer, type MentionEntry } from './Composer';
 import { MessageList } from './MessageList';
+import { MeetingChatWaiting } from './meeting/MeetingChatWaiting';
 import { ConversationTop } from './MyRounds';
 import { PendingQuote } from './PendingQuote';
 import { InlineError, MessagesSkeleton, MirrorMark } from './chat-kit';
@@ -290,6 +291,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="conversation" data-chat-open={conversationId}>
       {!embedded && <ConversationTop summary={summary} blocked={blocked} actions={headerActions} cameFromElsewhere={cameFromElsewhere} paneVisible={paneVisible && !covered} />}
+      <MeetingChatWaiting kind={summary.kind} embedded={!!embedded} conversationId={conversationId} />
       <PointListeningSummariesContext.Provider value={pointSummariesValue}>
         <MessageList
           conv={conv}

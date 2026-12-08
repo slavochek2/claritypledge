@@ -1,0 +1,225 @@
+/**
+ * @file MeetingLinkPage.tsx
+ * @description P1748: the page a meeting link opens (/m/:code; an 8-hex code is the older short event link). Signed out: sign in or create an account first, then
+ * come back here. Signed in: a member goes straight to the chat; anyone else can ask to join and waits until the
+ * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
+ */
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useAuth } from '@/auth';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
+import { FocusHeader } from '@/app/components/layout/focus-header';
+import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingHost, type MeetingPeek } from '@/app/data/meeting-service';
+import { chatPath } from '@/app/pages/chat/chat-view-model';
+import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
+
+const POLL_MS = 4000;
+
+function Shell({ children, testId }: { children: ReactNode; testId: string }) {
+  return (
+    <div className="mx-auto w-full max-w-sm px-4 py-4">
+      <FocusHeader fallback="/chats" />
+      <section className="flex min-h-[50vh] flex-col items-center justify-center gap-5 text-center" data-testid={testId}>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+function HostAvatar({ host }: { host: MeetingHost | null }) {
+  return (
+    <GravatarAvatar
+      name={host?.name ?? 'Host'}
+      photoUrl={host?.avatarUrl ?? undefined}
+      avatarColor={host?.avatarColor ?? undefined}
+      isPledger={host?.hasPledged ?? false}
+      size="xl"
+    />
+  );
+}
+
+/** The short event link (P-events): the first 8 hex digits of an event id. A meeting code is 22 characters, so the
+ * two never collide on `/m/`. */
+const EVENT_SHORT_CODE_RE = /^[0-9a-f]{8}$/i;
+
+/** `/m/:code`: a meeting link, or the older short event link that has always lived on `/m/` and still must work. */
+export function MeetingLinkPage() {
+  const { code = '' } = useParams<{ code: string }>();
+  if (EVENT_SHORT_CODE_RE.test(code)) return <ShortMeetingRedirect />;
+  return <MeetingLinkScreen code={code} />;
+}
+
+function MeetingLinkScreen({ code }: { code: string }) {
+  const navigate = useNavigate();
+  const { user, isLoading, sessionChecked } = useAuth();
+  const [peek, setPeek] = useState<MeetingPeek | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  const valid = MEETING_CODE_RE.test(code);
+  const signedIn = Boolean(user);
+  const authReady = sessionChecked && !isLoading;
+  const redirect = encodeURIComponent(`/m/${code}`);
+
+  const apply = useCallback(
+    (p: MeetingPeek) => {
+      if (p.state === 'member' && p.conversationId) navigate(chatPath(p.conversationId), { replace: true });
+      else setPeek(p);
+    },
+    [navigate],
+  );
+
+  // First look, once signed in.
+  useEffect(() => {
+    if (!valid || !signedIn) return;
+    let live = true;
+    setFailed(false);
+    peekMeeting(code)
+      .then((p) => live && apply(p))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [code, valid, signedIn, apply, reload]);
+
+  // While waiting: look again every few seconds, only while the tab is visible.
+  const waiting = peek?.state === 'waiting';
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      peekMeeting(code)
+        .then(apply)
+        .catch(() => undefined);
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [waiting, code, apply]);
+
+  if (!valid) return <Gone />;
+
+  if (!authReady) return <LoadingSkeleton />;
+
+  if (!signedIn) {
+    return (
+      <Shell testId="meeting-link-signed-out">
+        <h1 className="text-2xl font-bold text-foreground">Sign in to join this meeting</h1>
+        <div className="flex w-full flex-col gap-3">
+          <Button size="lg" className="w-full" onClick={() => navigate(`/login?redirect=${redirect}`)}>
+            Sign in
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" onClick={() => navigate(`/signup?redirect=${redirect}`)}>
+            Create an account
+          </Button>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (failed && !peek) {
+    return (
+      <Shell testId="meeting-link-offline">
+        <h1 className="text-2xl font-bold text-foreground">We couldn&apos;t reach the meeting</h1>
+        <p className="text-muted-foreground">Check your connection and try again.</p>
+        <Button size="lg" className="w-full" onClick={() => setReload((n) => n + 1)}>
+          Try again
+        </Button>
+      </Shell>
+    );
+  }
+
+  if (!peek) return <LoadingSkeleton />;
+
+  const host = peek.host?.name?.trim() || 'Someone';
+
+  const ask = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      apply(await askToJoin(code));
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await cancelAsk(code);
+      setPeek((p) => (p ? { ...p, state: 'can_ask' } : p));
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const error = failed ? (
+    <p className="text-sm text-red-600" role="alert" data-testid="meeting-link-error">
+      We couldn&apos;t reach the meeting. Please try again.
+    </p>
+  ) : null;
+
+  switch (peek.state) {
+    case 'can_ask':
+      return (
+        <Shell testId="meeting-link-can-ask">
+          <HostAvatar host={peek.host} />
+          <h1 className="text-xl font-semibold text-foreground">{host} invited you to a meeting</h1>
+          <Button size="lg" className="w-full" onClick={ask} disabled={busy}>
+            Ask to join
+          </Button>
+          {error}
+        </Shell>
+      );
+    case 'waiting':
+      return (
+        <Shell testId="meeting-link-waiting">
+          <HostAvatar host={peek.host} />
+          <h1 className="text-xl font-semibold text-foreground">Please wait until {host} lets you in</h1>
+          <Button size="lg" variant="outline" className="w-full" onClick={cancel} disabled={busy}>
+            Cancel
+          </Button>
+          {error}
+        </Shell>
+      );
+    case 'declined':
+      return (
+        <Shell testId="meeting-link-declined">
+          <HostAvatar host={peek.host} />
+          <h1 className="text-xl font-semibold text-foreground">{host} didn&apos;t let you in</h1>
+        </Shell>
+      );
+    case 'full':
+      return (
+        <Shell testId="meeting-link-full">
+          <h1 className="text-xl font-semibold text-foreground">This meeting is full</h1>
+        </Shell>
+      );
+    default:
+      return <Gone />;
+  }
+}
+
+function Gone() {
+  return (
+    <Shell testId="meeting-link-gone">
+      <h1 className="text-xl font-semibold text-foreground">This meeting link no longer works</h1>
+    </Shell>
+  );
+}
+
+function LoadingSkeleton() {
+  return (
+    <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 px-4 py-16" data-testid="meeting-link-loading" aria-busy="true">
+      <Skeleton className="h-16 w-16 rounded-full" />
+      <Skeleton className="h-6 w-56" />
+      <Skeleton className="h-11 w-full" />
+    </div>
+  );
+}

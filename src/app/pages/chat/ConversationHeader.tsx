@@ -5,7 +5,8 @@
  * the organisation + General (link to the live group page); an event names itself with its date
  * (link to the live event page); the mirror always says whose mirror it is, also on a phone.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { MeetingMenuDialogs, MeetingMenuItems, type MeetingDialogKind } from './meeting/MeetingHeaderMenu';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Ban, CircleDot, ExternalLink, Flag, MoreHorizontal, Pin, UserRound } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -45,6 +46,25 @@ const TITLE_BOX = 'inline-flex max-w-full min-h-11 min-w-0 items-center gap-2.5 
 function eventWhen(iso: string): string {
   const d = new Date(iso);
   return `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${viewerTime(d)}`;
+}
+
+function MeetingTitle({ title }: { title?: string | null }) {
+  return (
+    <div className={TITLE_BOX}>
+      <ChannelMark kind="circle" size="sm" className="hidden sm:flex" />
+      <h1 className={NAME}>{title ?? 'Meeting'}</h1>
+    </div>
+  );
+}
+
+/** P1748: the meeting chat's menu items; nothing for any other kind. */
+function CircleMenuItems({ chat, onOpen }: { chat: ChatSummary; onOpen: (kind: MeetingDialogKind) => void }) {
+  return chat.kind === 'circle' ? <MeetingMenuItems onOpen={onOpen} /> : null;
+}
+
+/** P1748: the dialogs the meeting menu items open; nothing for any other kind. */
+function CircleMenuDialogs({ chat, open, onClose }: { chat: ChatSummary; open: MeetingDialogKind | null; onClose: () => void }) {
+  return chat.kind === 'circle' ? <MeetingMenuDialogs conversationId={chat.conversationId} open={open} onClose={onClose} /> : null;
 }
 
 function Title({ chat, onMirrorInfo }: { chat: ChatSummary; onMirrorInfo?: () => void }) {
@@ -104,6 +124,8 @@ function Title({ chat, onMirrorInfo }: { chat: ChatSummary; onMirrorInfo?: () =>
         <div className={TITLE_BOX}>{body}</div>
       );
     }
+    case 'circle':
+      return <MeetingTitle title={chat.title} />;
     case 'mirror': {
       const body = (
         <>
@@ -149,6 +171,7 @@ interface HeaderProps {
 export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere = false, rounds, onOpenRound, onTranscribe, transcribeBusy, pointsCount, onOpenPoints, callControl }: HeaderProps) {
   const other = chat.other;
   const canBlock = chat.kind === 'dm' && !!other?.id;
+  const [meetingDialog, setMeetingDialog] = useState<MeetingDialogKind | null>(null);
   return (
     <header className="relative z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background px-2 lg:px-4">
       <button
@@ -200,6 +223,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
               </Link>
             </DropdownMenuItem>
           )}
+          <CircleMenuItems chat={chat} onOpen={setMeetingDialog} />
           {chat.kind === 'mirror' && <MirrorMenuItems chat={chat} actions={actions} />}
           <ArchiveMenuItem chat={chat} onSelect={actions.onArchive} />
           <DropdownMenuItem className="min-h-10" onSelect={actions.onMarkUnread}>
@@ -230,6 +254,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <CircleMenuDialogs chat={chat} open={meetingDialog} onClose={() => setMeetingDialog(null)} />
     </header>
   );
 }

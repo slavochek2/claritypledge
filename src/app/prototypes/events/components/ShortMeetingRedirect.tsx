@@ -6,8 +6,9 @@ import { supabase } from '@/lib/supabase';
 const SHORT_CODE_RE = /^[0-9a-f]{8}$/i;
 
 export function ShortMeetingRedirect() {
-  const { id } = useParams<{ id: string }>();
-  const normalized = id?.toLowerCase() ?? '';
+  // Mounted at `/m/:code` (P1748 shares `/m/` with meeting links; MeetingLinkPage routes 8 hex digits here).
+  const { code } = useParams<{ code: string }>();
+  const normalized = code?.toLowerCase() ?? '';
   const validCode = SHORT_CODE_RE.test(normalized);
 
   const [slug, setSlug] = useState<string | null>(null);

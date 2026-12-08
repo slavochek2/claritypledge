@@ -1,20 +1,20 @@
 import { AdminReportsPage, AdminUsersPage, AdminTopicsPage } from "@/app/pages/admin-lazy";
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from "react-router-dom";
-import { lazy, Suspense, Component, ReactNode, useState, useEffect } from "react";
+import { lazy, Suspense, ReactNode, useState, useEffect } from "react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
-import { isChunkErrorMessage } from "@/lib/chunk-error";
 import * as Sentry from "@sentry/react";
 import { HelmetProvider } from "react-helmet-async";
 import { ClarityLandingLayout } from "@/app/layouts/clarity-landing-layout";
 import { signInRoutes } from "@/app/routes/sign-in-routes";
 import { HomeLegacyRedirect, HomeRedirect, HomeRoute } from "@/app/routes/home-redirect";
-import { AuthCallbackPage, AuthVerifyPage, EventLinkPage, AuthProvider, useAuth } from "@/auth";
+import { AuthCallbackPage, AuthVerifyPage, EventLinkPage, MeetingInvitePage, AuthProvider, useAuth } from "@/auth";
 import { AgentAccountsProvider } from "@/app/contexts/agent-accounts-context";
 import { RoomCaptureProvider } from "@/app/contexts/room-capture-context";
 import { ChatLayer } from "@/app/contexts/chat-layer";
 import { treeRoutes, publicTreeRoutes } from "@/app/tree/tree-routes";
 import { codeRoutes } from "@/app/routes/code-routes";
 import { templateRoutes } from "@/app/routes/template-routes";
+import { ChunkErrorBoundary } from "@/components/chunk-error-boundary";
 import { RoomCaptureBarFallback } from "@/app/components/session/room-capture-bar";
 import { ScrollToTop } from "@/app/components/scroll-to-top";
 import { useClearListReturnCacheOnAuthChange } from "@/lib/list-return-cache";
@@ -26,7 +26,6 @@ import { AppRouteEffects } from "@/app/components/layout/app-route-effects";
 import { AppUpdatePrompt } from "@/app/components/pwa/app-update-prompt";
 import { readThrough } from "@/lib/offline-read-cache";
 import { NeedsConnection } from "@/app/components/offline/needs-connection";
-import { isAppServerReachable } from "@/lib/reachability";
 import { TermsAcceptanceGate } from "@/app/components/auth/terms-acceptance-gate";
 import { ChatRedirect, DocDetailRedirect, FeedTagRedirect } from "@/app/routes/legacy-redirects";
 import { LANDING_REDIRECTS } from "@/app/routes/landing-redirects";
@@ -34,6 +33,7 @@ import { USE_CASE_LANDINGS } from "@/app/routes/use-case-landings";
 import { LettersRedirect, DocsRedirect } from "@/app/pages/artifacts/legacy-redirects";
 
 // P553: All pages lazy-loaded to reduce initial bundle size
+const MeetingLinkPage = lazy(() => import("@/app/pages/meeting/MeetingLinkPage").then(m => ({ default: m.MeetingLinkPage })));
 const OldLanding2Page = lazy(() => import("@/app/pages/old-landing-2").then(m => ({ default: m.OldLanding2Page })));
 const SignPledgePage = lazy(() => import("@/app/pages/sign-pledge-page").then(m => ({ default: m.SignPledgePage })));
 const PledgeConfirmationPage = lazy(() => import("@/app/pages/pledge-confirmation-page").then(m => ({ default: m.PledgeConfirmationPage })));
@@ -202,84 +202,6 @@ function PageLoader() {
   return <ClarityPageLoader />;
 }
 
-// Error boundary for chunk loading failures (after deployments, users with stale cache)
-
-interface ChunkErrorBoundaryState {
-  hasError: boolean;
-  isChunkError: boolean;
-}
-
-class ChunkErrorBoundary extends Component<{ children: ReactNode }, ChunkErrorBoundaryState> {
-  state: ChunkErrorBoundaryState = { hasError: false, isChunkError: false };
-  private originalError: Error | null = null;
-
-  static getDerivedStateFromError(error: Error): ChunkErrorBoundaryState {
-    // Detect chunk loading errors (happen after deployments with stale cache).
-    // Message list lives in lib/chunk-error so it can be unit-tested.
-    return { hasError: true, isChunkError: isChunkErrorMessage(error.message) };
-  }
-
-  componentDidCatch(error: Error) {
-    // Store original error for re-throwing to preserve stack trace for Sentry
-    this.originalError = error;
-  }
-
-  render() {
-    if (this.state.hasError && this.state.isChunkError) {
-      return <ChunkErrorFallback />;
-    }
-    // Re-throw original error to parent boundary, preserving stack trace for Sentry
-    if (this.state.hasError && this.originalError) {
-      throw this.originalError;
-    }
-    return this.props.children;
-  }
-}
-
-/**
- * P1369: a failed code-split import has two causes, and they need opposite answers.
- * A stale deploy (server reachable, the old chunk is gone) → "New version available", reload.
- * No connection (a page whose code was never downloaded, opened offline) → the needs-connection
- * body; "Refresh" would only loop offline, which is exactly what the offline invariant forbids.
- */
-function ChunkErrorFallback() {
-  const [reachable, setReachable] = useState<boolean | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void isAppServerReachable().then((ok) => {
-      if (!cancelled) setReachable(ok);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  if (reachable === null) return <PageLoader />;
-  if (!reachable) return <NeedsConnection />;
-  return <StaleChunkPrompt />;
-}
-
-function StaleChunkPrompt() {
-  const isDev = import.meta.env.DEV;
-  return (
-    <div className="min-h-[50vh] flex flex-col items-center justify-center px-4 text-center">
-      <h2 className="text-xl font-semibold text-gray-900 mb-2">
-        {isDev ? 'Module load failed' : 'New version available'}
-      </h2>
-      <p className="text-gray-600 mb-4">
-        {isDev
-          ? 'A dynamic import failed — check your dev server terminal for errors.'
-          : 'Please refresh to get the latest version.'}
-      </p>
-      <button
-        onClick={() => window.location.reload()}
-        className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-      >
-        Refresh Page
-      </button>
-    </div>
-  );
-}
-
 // Helper component for lazy routes with chunk error handling.
 // Keyed by pathname so each navigation mounts fresh error + Suspense boundaries —
 // allowing the PageLoader fallback to show even inside React Router's startTransition (P938),
@@ -339,6 +261,25 @@ function legacyRedirectRoutes() {
           shared invite links carry ?from= attribution and must not lose it. */}
       <Route path="/org" element={<OrgLegacyRedirect />} />
       <Route path="/org/*" element={<OrgLegacyRedirect />} />
+    </>
+  );
+}
+
+/** The "Continue" pages an email button opens; only the press there redeems the ticket, so link scanners spend nothing. */
+function emailContinueRoutes() {
+  return (
+    <>
+      {/* P1380: every event-email button opens this page. Eager for the same reason as /auth/verify. */}
+      <Route
+        path="/auth/event-link"
+        element={
+          <ClarityLandingLayout surface="public">
+            <EventLinkPage />
+          </ClarityLandingLayout>
+        }
+      />
+      {/* P1748: the meeting email invite's "Continue" page; the same shape as /auth/event-link. */}
+      <Route path="/auth/meeting-invite" element={<ClarityLandingLayout surface="public"><MeetingInvitePage /></ClarityLandingLayout>} />
     </>
   );
 }
@@ -784,18 +725,10 @@ export default function ClarityPledgeApp() {
           inbox-delivered entry point, so a lazy chunk fetch is one more thing that can
           fail between the tap and the session.
         */}
-        {/*
-          P1380: every event-email button opens this "Continue" page; only the press redeems the
-          ticket, so link scanners spend nothing. Eager for the same reason as /auth/verify.
-        */}
-        <Route
-          path="/auth/event-link"
-          element={
-            <ClarityLandingLayout surface="public">
-              <EventLinkPage />
-            </ClarityLandingLayout>
-          }
-        />
+        {emailContinueRoutes()}
+
+        {/* P1748: a meeting link. A focus page (own Back, no bottom bar). */}
+        <Route path="/m/:code" element={<ClarityLandingLayout surface="product"><LazyRoute><MeetingLinkPage /></LazyRoute></ClarityLandingLayout>} />
 
         <Route
           path="/auth/verify"

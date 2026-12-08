@@ -10,7 +10,7 @@ import { displaySystemBody } from './session-thread-title';
 
 /** The kinds this build can render; the type derives from it so the two cannot drift. A migration may add a
  *  kind before its frontend ships, and getMyChats drops it (P1824). */
-export const KNOWN_CHAT_KINDS = ['dm', 'group', 'event', 'mirror'] as const;
+export const KNOWN_CHAT_KINDS = ['dm', 'group', 'event', 'mirror', 'circle'] as const; // P1748: circle = a meeting chat made by people
 export type ChatKind = (typeof KNOWN_CHAT_KINDS)[number];
 
 /** Shown for an author that no longer exists (account erased). */
@@ -76,7 +76,7 @@ export function mapForwardSnapshot(raw: Record<string, unknown> | null): Forward
     authorName: asString(raw.author_name) ?? DELETED_USER_NAME,
     body: displaySystemBody(asString(raw.body), asString(raw.system_kind)),
     createdAt: asString(raw.created_at) ?? '',
-    conversationKind: kind === 'dm' || kind === 'group' || kind === 'event' || kind === 'mirror' ? kind : null,
+    conversationKind: kind === 'dm' || kind === 'group' || kind === 'event' || kind === 'mirror' || kind === 'circle' ? kind : null,
     conversationTitle: asString(raw.conversation_title),
     isTranscription: raw.is_transcription === true,
     systemKind: asSystemKind(raw.system_kind),

@@ -1,0 +1,198 @@
+/**
+ * @file meeting-service.ts
+ * @description P1748: meeting chats (chat kind 'circle'). Every call goes through a server function that decides
+ * who may do what (supabase/migrations/20261208135956_p1748_meeting_chats.sql); the email invite goes through the
+ * `meeting-invite` edge function. Nothing here decides access.
+ */
+import { FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+import { throwDbError } from './db-error-logger';
+
+/** What the link page shows (circle_peek / circle_ask). */
+export type MeetingLinkState = 'member' | 'can_ask' | 'waiting' | 'declined' | 'full' | 'gone';
+
+export interface MeetingHost {
+  name: string | null;
+  avatarUrl: string | null;
+  avatarColor: string | null;
+  hasPledged: boolean;
+}
+
+export interface MeetingPeek {
+  state: MeetingLinkState;
+  /** Set only for a member. */
+  conversationId: string | null;
+  host: MeetingHost | null;
+}
+
+export interface MeetingInfo {
+  code: string | null;
+  isHost: boolean;
+  members: number;
+  cap: number;
+}
+
+export interface WaitingPerson {
+  profileId: string;
+  name: string | null;
+  avatarUrl: string | null;
+  avatarColor: string | null;
+  hasPledged: boolean;
+  requestedAt: string;
+}
+
+/** circle_let_in: ok · blocked (a block with a member; show only "{name} can't join") · full · gone (no such wait). */
+export type LetInResult = 'ok' | 'blocked' | 'full' | 'gone';
+
+export type InviteSendResult = 'sent' | 'not_allowed' | 'full' | 'too_many' | 'bad_email' | 'failed';
+
+export interface InvitePeek {
+  state: 'ok' | 'used' | 'expired' | 'gone' | 'restricted';
+  /** Where to go when the state is not 'ok' (normal sign-in, back to the meeting). */
+  to: string | null;
+  email: string | null;
+  hasAccount: boolean;
+  host: MeetingHost | null;
+}
+
+/** The link people open, on this origin. */
+export function meetingUrl(code: string, origin: string = window.location.origin): string {
+  return `${origin}/m/${encodeURIComponent(code)}`;
+}
+
+/** The meeting chat link code shape (circle_create: 16 random bytes, base64url). */
+export const MEETING_CODE_RE = /^[A-Za-z0-9_-]{22}$/;
+
+function fail(what: string, error: PostgrestError): never {
+  throwDbError(`meeting-service.${what}`, error, "Couldn't reach the meeting. Please try again.");
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+function hostFrom(row: Record<string, unknown>): MeetingHost {
+  return {
+    name: str(row.host_name ?? row.hostName),
+    avatarUrl: str(row.host_avatar_url ?? row.hostAvatarUrl),
+    avatarColor: str(row.host_avatar_color ?? row.hostAvatarColor),
+    hasPledged: Boolean(row.host_has_pledged ?? row.hostHasPledged),
+  };
+}
+
+export async function createMeeting(): Promise<{ conversationId: string; code: string }> {
+  const { data, error } = await supabase.rpc('circle_create', { p_title: null });
+  if (error) fail('circle_create', error);
+  const row = data as { conversation_id: string; code: string };
+  return { conversationId: row.conversation_id, code: row.code };
+}
+
+export async function getMeetingInfo(conversationId: string): Promise<MeetingInfo> {
+  const { data, error } = await supabase.rpc('circle_info', { p_conversation: conversationId });
+  if (error) fail('circle_info', error);
+  const row = data as { code: string | null; is_host: boolean; members: number; cap: number };
+  return { code: row.code, isHost: row.is_host, members: row.members, cap: row.cap };
+}
+
+/** Host only: a new link; the old one stops working and people the host declined may ask again. */
+export async function makeNewMeetingLink(conversationId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('circle_new_link', { p_conversation: conversationId });
+  if (error) fail('circle_new_link', error);
+  return data as string;
+}
+
+function toPeek(data: unknown): MeetingPeek {
+  const row = (data ?? {}) as Record<string, unknown>;
+  const state = (str(row.state) ?? 'gone') as MeetingLinkState;
+  return { state, conversationId: str(row.conversation_id), host: state === 'gone' ? null : hostFrom(row) };
+}
+
+export async function peekMeeting(code: string): Promise<MeetingPeek> {
+  const { data, error } = await supabase.rpc('circle_peek', { p_code: code });
+  if (error) fail('circle_peek', error);
+  return toPeek(data);
+}
+
+export async function askToJoin(code: string): Promise<MeetingPeek> {
+  const { data, error } = await supabase.rpc('circle_ask', { p_code: code });
+  if (error) fail('circle_ask', error);
+  return toPeek(data);
+}
+
+export async function cancelAsk(code: string): Promise<void> {
+  const { error } = await supabase.rpc('circle_cancel_ask', { p_code: code });
+  if (error) fail('circle_cancel_ask', error);
+}
+
+/** The host's waiting list; empty for anyone else. */
+export async function getWaiting(conversationId: string): Promise<WaitingPerson[]> {
+  const { data, error } = await supabase.rpc('circle_waiting', { p_conversation: conversationId });
+  if (error) fail('circle_waiting', error);
+  return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+    profileId: String(r.profile_id),
+    name: str(r.name),
+    avatarUrl: str(r.avatar_url),
+    avatarColor: str(r.avatar_color),
+    hasPledged: Boolean(r.has_pledged),
+    requestedAt: String(r.requested_at),
+  }));
+}
+
+export async function letIn(conversationId: string, profileId: string): Promise<LetInResult> {
+  const { data, error } = await supabase.rpc('circle_let_in', { p_conversation: conversationId, p_profile: profileId });
+  if (error) fail('circle_let_in', error);
+  return data as LetInResult;
+}
+
+export async function declineAsk(conversationId: string, profileId: string): Promise<void> {
+  const { error } = await supabase.rpc('circle_decline', { p_conversation: conversationId, p_profile: profileId });
+  if (error) fail('circle_decline', error);
+}
+
+export async function leaveMeeting(conversationId: string): Promise<void> {
+  const { error } = await supabase.rpc('circle_leave', { p_conversation: conversationId });
+  if (error) fail('circle_leave', error);
+}
+
+async function errorCode(error: unknown): Promise<string | null> {
+  if (!(error instanceof FunctionsHttpError)) return null;
+  try {
+    const body = await (error.context as Response).clone().json();
+    return typeof body?.error === 'string' ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Host only. 'sent' also for an address that will not be mailed (already a member, or a block): the host is never told which. */
+export async function sendMeetingInvite(conversationId: string, email: string): Promise<InviteSendResult> {
+  const { error } = await supabase.functions.invoke('meeting-invite', {
+    body: { action: 'send', conversation_id: conversationId, email },
+  });
+  if (!error) return 'sent';
+  const code = await errorCode(error);
+  if (code === 'not_allowed' || code === 'full' || code === 'too_many' || code === 'bad_email') return code;
+  return 'failed';
+}
+
+/** The invite page's first look: spends nothing, so a mail scanner changes nothing. */
+export async function peekInvite(ticket: string): Promise<InvitePeek> {
+  const { data, error } = await supabase.functions.invoke('meeting-invite', { body: { action: 'peek', t: ticket } });
+  if (error) return { state: 'gone', to: null, email: null, hasAccount: false, host: null };
+  const row = (data ?? {}) as Record<string, unknown>;
+  const state = (str(row.state) ?? 'gone') as InvitePeek['state'];
+  return {
+    state,
+    to: str(row.to),
+    email: str(row.email),
+    hasAccount: Boolean(row.hasAccount),
+    host: state === 'ok' ? hostFrom(row) : null,
+  };
+}
+
+/** The press. Returns where to go next (a sign-in link into the meeting, or normal sign-in), or null on failure. */
+export async function redeemInvite(ticket: string, termsVersion: string, name: string | null): Promise<string | null> {
+  const { data, error } = await supabase.functions.invoke('meeting-invite', {
+    body: { action: 'redeem', t: ticket, termsVersion, ...(name ? { name } : {}) },
+  });
+  if (error) return null;
+  return str((data as Record<string, unknown> | null)?.to);
+}

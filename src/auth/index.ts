@@ -20,6 +20,7 @@ export { useAuth, AuthProvider } from './AuthContext';
 export { AuthCallbackPage } from './AuthCallbackPage';
 export { AuthVerifyPage } from './AuthVerifyPage';
 export { EventLinkPage } from './EventLinkPage';
+export { MeetingInvitePage } from './MeetingInvitePage';
 
 // Re-export types for convenience
 export type { Profile } from '@/app/types';
