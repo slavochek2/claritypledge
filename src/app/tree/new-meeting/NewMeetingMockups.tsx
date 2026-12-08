@@ -30,7 +30,7 @@ function Frame({ option, width }: { option: Option; width: number }) {
   // In D the menu opens from the dialog's "New meeting" row, so it sits under that row instead of under the header.
   const menu = (onMessage?: () => void) => (
     <div className={cn('absolute inset-x-0 bottom-0 z-30', option.id === 'd' ? 'top-[112px]' : 'top-0')}>
-      <MeetingMenu align="right" onNow={() => setStep('ready')} onLater={() => setStep('later')} onClose={toList} onMessage={onMessage} />
+      <MeetingMenu onNow={() => setStep('ready')} onLater={() => setStep('later')} onClose={option.id === 'd' ? () => setStep('dialog') : toList} onMessage={onMessage} />
     </div>
   );
   const camera = <HeaderButton label="New meeting" onClick={() => setStep('menu')}><Video className="h-5 w-5" aria-hidden="true" /></HeaderButton>;
@@ -68,6 +68,7 @@ export function NewMeetingMockups() {
           <button
             key={w}
             type="button"
+            aria-pressed={width === w}
             onClick={() => setParams(w === 320 ? { w: '320' } : {})}
             className={cn('min-h-11 rounded-full border px-4 text-sm font-medium', width === w ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-600 bg-blue-50 text-blue-700')}
           >

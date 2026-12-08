@@ -11,7 +11,7 @@ import { FOCUS_RING, HOVER } from '@/app/pages/chat/chat-kit';
 import { SECONDARY_PILL_COLOURS } from '@/app/components/canvas/canvas-pill-styles';
 
 const ROWS = [
-  { name: 'Example Partner', line: 'See you tomorrow', time: '14:02', tint: 'bg-emerald-600' },
+  { name: 'Example Partner', line: 'See you tomorrow', time: '14:02', tint: 'bg-slate-600' },
   { name: 'Clarity Night group', line: 'Thanks everyone for today', time: '12:40', tint: 'bg-sky-600' },
   { name: 'Mirror', line: 'Clarify: what did they mean?', time: 'Mon', tint: 'bg-blue-600' },
   { name: 'Test Person', line: 'Voice message', time: 'Sun', tint: 'bg-rose-600' },
@@ -93,7 +93,7 @@ export function NewMessageDialog({ withMeetingRow, onMeeting, onClose }: { withM
       <div className="pt-1">
         {withMeetingRow && (
           <button type="button" onClick={onMeeting} className={DIALOG_ROW}>
-            <span className={cn(DIALOG_ICON, 'bg-blue-50 text-blue-700')}><Video className="h-4 w-4" aria-hidden="true" /></span>
+            <span className={DIALOG_ICON}><Video className="h-4 w-4" aria-hidden="true" /></span>
             New meeting
           </button>
         )}
