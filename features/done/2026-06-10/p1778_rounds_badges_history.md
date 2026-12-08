@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 382
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, listening-game, badges, session-history]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -18,6 +17,7 @@ related:
   - p685
 spec_review_hash: 1f1c382b7336de2ef83b62bfe63995f55de728abae3c929f9996b8690ce0eba2
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-08
 ---
 
 # P1778: Listening rounds earn badge points and appear in Session History
