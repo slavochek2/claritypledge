@@ -46,7 +46,9 @@ Where the browser offers a document picture-in-picture window (feature-detected 
 - **A. Pop-out button:** while sharing, a button on the call page opens the window. It always works, and it also reopens the window after the person closes it.
 - **B. Opens when you leave the tab:** Chrome can open it by itself when the person switches away from the call tab during a share (its media-session "enter picture-in-picture" action), with A's button as the fallback and the way back.
 
-[FOUNDER DECISION: A only, or B (automatic on tab switch, with A's button as well). B is closer to Meet; A is the smaller build.]
+Founder decision, 2026-12-08: **B** (opens by itself on tab switch, plus the button).
+
+[FOUNDER DECISION: open: does the window also appear on a tab switch when nobody is sharing (any call), or only during a share? The founder asked whether it works that way; not yet decided.]
 
 **How it stays in step.** The window is a second view of the same call. It renders from the call page's existing state, so a share that ends any way (our button, the browser's bar, the server, leaving) closes it. Its buttons call the same actions as the call page and are disabled the same way while leaving or reconnecting. If the call page unloads or the call component goes away, the window closes too. Closing the window leaves the share running; the pop-out button brings it back.
 
@@ -91,5 +93,5 @@ Checked by a person in Chrome on a computer unless stated.
 
 - Happy path: the share starts, the sharer pops the window out (or, with B, switches tab and it appears), works in their document and still sees the other person.
 - Refused: the window does not open; sharing continues with no message.
-- Empty: the sharer is alone in the call, so the window shows a short waiting line [FOUNDER DECISION: copy].
+- Empty: the sharer is alone in the call, so the window shows "Waiting for others to join" (founder, 2026-12-08).
 - Reconnecting: the window's buttons are disabled as the call page's are, until the call is back.
