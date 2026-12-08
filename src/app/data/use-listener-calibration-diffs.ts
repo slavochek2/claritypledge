@@ -14,15 +14,24 @@ import { supabase } from '@/lib/supabase';
 
 export interface CalibrationDiffRow {
   id: string;
-  story_id: string;
+  /** null for a round row (P1798). */
+  story_id: string | null;
   listener_rating: number | null;
   speaker_rating: number | null;
   /** null when the speaker was a guest — no profile to name or link (P1278 D). */
   speaker_name: string | null;
   speaker_slug: string | null;
-  story_title: string;
+  story_title: string | null;
   created_at: string;
   sort_order: number | null;
+  /** 'live' = a /live record, 'round' = a listening round (P1798). */
+  kind: 'live' | 'round';
+  round_id: string | null;
+  /** null when the caller can no longer read the round's chat. */
+  conversation_id: string | null;
+  thread_root_id: string | null;
+  /** The round's topic text when readable by the caller; null otherwise. */
+  topic_text: string | null;
 }
 
 export interface CalibrationFooter {

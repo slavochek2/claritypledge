@@ -1403,9 +1403,9 @@ export interface StoryVerification {
   /** null only for a guest's side of a /live round (P1278 D). */
   speakerId: string | null;
   listenerId: string | null;
-  speakerRating: number; // 0-10
+  speakerRating: number | null; // 0-10; null = the sender did not rate (letters, P1798)
   listenerRating: number; // 0-10
-  accuracyAchieved: boolean; // true if speakerRating >= 8
+  accuracyAchieved: boolean | null; // true if speakerRating >= 8; null when not rated
   createdAt: string;
   source?: string; // default 'live'
   verified?: boolean; // default true
@@ -1427,9 +1427,9 @@ export interface DbStoryVerification {
   session_id?: string;
   speaker_id: string;
   listener_id: string;
-  speaker_rating: number;
+  speaker_rating: number | null;
   listener_rating: number;
-  accuracy_achieved: boolean;
+  accuracy_achieved: boolean | null;
   created_at: string;
 }
 

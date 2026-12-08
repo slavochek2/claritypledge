@@ -35,9 +35,9 @@ interface DbVerificationWithProfiles {
   session_id: string | null;
   speaker_id: string | null;
   listener_id: string | null;
-  speaker_rating: number;
+  speaker_rating: number | null;
   listener_rating: number;
-  accuracy_achieved: boolean;
+  accuracy_achieved: boolean | null;
   created_at: string;
   speaker: {
     name: string | null;
@@ -59,9 +59,9 @@ function mapVerificationFromDb(row: {
   session_id: string | null;
   speaker_id: string | null;
   listener_id: string | null;
-  speaker_rating: number;
+  speaker_rating: number | null;
   listener_rating: number;
-  accuracy_achieved: boolean;
+  accuracy_achieved: boolean | null;
   created_at: string;
   source?: string | null;
   verified?: boolean | null;
@@ -134,35 +134,23 @@ export const realCalibrationService: CalibrationService = {
       };
     }
 
-    // Compute calibration averages on-read using SQL AVG() (per spec decision)
-    // Use direct aggregate queries — the RPC helpers (get_listener_calibration_avgs,
-    // get_speaker_calibration_avgs) are not available on all environments and would
-    // produce browser-level 404 errors when missing.
-    let listenerCalibrationAvg: number | null = null;
-    let listenerSelfRatingAvg: number | null = null;
-    let calibrationGap: number | null = null;
-    let speakerCalibrationAvg: number | null = null;
-    let speakerListenerSelfRatingAvg: number | null = null;
+    // The server computes the score, so every visitor sees the owner's score (P1798 D3).
+    const { data: rpcRows, error: rpcError } = await supabase.rpc('get_profile_calibration', {
+      p_profile_id: userId,
+    });
+    const agg = Array.isArray(rpcRows) ? rpcRows[0] : null;
 
-    const [listenerAgg, speakerAgg] = await Promise.all([
-      supabase
-        .from('story_verifications')
-        .select('speaker_rating, listener_rating')
-        .eq('listener_id', userId)
-        // eligibility: matches get_my_listener_calibration_diffs WHERE clause
-        .not('speaker_rating', 'is', null)
-        .not('listener_rating', 'is', null),
-      supabase
-        .from('story_verifications')
-        .select('speaker_rating, listener_rating')
-        .eq('speaker_id', userId),
-    ]);
-
-    if (listenerAgg.error) logDbError('getCalibration.listenerAgg', listenerAgg.error);
-    if (speakerAgg.error) logDbError('getCalibration.speakerAgg', speakerAgg.error);
+    if (rpcError || !agg) {
+      logDbError('getCalibration.rpc', rpcError);
+      return {
+        status: 'insufficient',
+        sessionsCompleted: 0,
+        sessionsRequired: SESSIONS_THRESHOLD,
+      };
+    }
 
     // Gate on listener-specific count — verification_session_count counts both roles
-    const listenerCount = listenerAgg.data?.length ?? 0;
+    const listenerCount = agg.listener_count;
     if (listenerCount < SESSIONS_THRESHOLD) {
       return {
         status: 'insufficient',
@@ -171,25 +159,19 @@ export const realCalibrationService: CalibrationService = {
       };
     }
 
-    if (listenerAgg.data && listenerAgg.data.length > 0) {
-      listenerCalibrationAvg =
-        listenerAgg.data.reduce((sum, v) => sum + v.speaker_rating, 0) / listenerAgg.data.length;
-      listenerSelfRatingAvg =
-        listenerAgg.data.reduce((sum, v) => sum + v.listener_rating, 0) / listenerAgg.data.length;
-      calibrationGap = listenerSelfRatingAvg - listenerCalibrationAvg;
-    }
-
-    if (speakerAgg.data && speakerAgg.data.length > 0) {
-      speakerCalibrationAvg =
-        speakerAgg.data.reduce((sum, v) => sum + v.speaker_rating, 0) / speakerAgg.data.length;
-      speakerListenerSelfRatingAvg =
-        speakerAgg.data.reduce((sum, v) => sum + v.listener_rating, 0) / speakerAgg.data.length;
-    }
+    const listenerCalibrationAvg: number | null = agg.listener_partner_avg;
+    const listenerSelfRatingAvg: number | null = agg.listener_self_avg;
+    const calibrationGap =
+      listenerSelfRatingAvg !== null && listenerCalibrationAvg !== null
+        ? listenerSelfRatingAvg - listenerCalibrationAvg
+        : null;
+    const speakerCalibrationAvg: number | null = agg.speaker_given_avg;
+    const speakerListenerSelfRatingAvg: number | null = agg.speaker_partner_self_avg;
 
     const calibration: CalibrationStats = {
       earsCount: earCountOf(profile),
       listenerSessionCount: listenerCount,
-      speakerSessionCount: speakerAgg.data?.length ?? 0,
+      speakerSessionCount: agg.speaker_count,
       listenerCalibrationAvg,
       listenerSelfRatingAvg,
       speakerCalibrationAvg,

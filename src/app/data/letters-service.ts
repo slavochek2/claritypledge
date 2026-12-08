@@ -316,7 +316,7 @@ export async function submitRating(
     speaker_id: senderId,
     listener_id: userId,
     listener_rating: rating,
-    speaker_rating: 0, // Placeholder — sender predicts separately
+    speaker_rating: null, // P1798: the sender did not rate — stored as not rated (NULL), never a placeholder 0
     // Bug #1 fix: accuracy_achieved is GENERATED ALWAYS — do not set
     // Bug #2 fix: session_id is FK to clarity_sessions — letters use NULL
     source: 'letter',
@@ -1061,7 +1061,7 @@ export async function submitLetterResponseAuthenticated(
       speaker_id: letterData.sender_id,
       listener_id: user.id,
       listener_rating: r.rating,
-      speaker_rating: 0, // Placeholder — sender predicts separately
+      speaker_rating: null, // P1798: the sender did not rate — stored as not rated (NULL), never a placeholder 0
       source: 'letter',
       verified: false,
       session_id: null,

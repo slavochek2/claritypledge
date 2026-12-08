@@ -220,7 +220,7 @@ serve(async (req: Request) => {
 
     // ── Step 7b: Insert story_verifications from ratings_json ─────────────────
     // Mirrors submit_rating_by_token: source='letter', verified=false, session_id=NULL.
-    // speaker_rating=0 (sender not rating in this flow).
+    // P1798: speaker_rating is NULL (the sender did not rate in this flow — never a placeholder 0).
     const ratings = own.ratings;
 
     if (ratings.length > 0) {
@@ -230,7 +230,7 @@ serve(async (req: Request) => {
         speaker_id: senderId,
         listener_id: user.id,
         listener_rating: r.rating,
-        speaker_rating: 0,
+        speaker_rating: null,
         source: 'letter',
         verified: false,
         session_id: null,

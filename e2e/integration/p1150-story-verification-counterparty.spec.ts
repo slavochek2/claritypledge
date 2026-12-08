@@ -512,13 +512,14 @@ test.describe('P1150: story_verifications INSERT — counterparty and attributed
 
   // ── CONTROLS — the shapes the product writes ──────────────────────────────────────────────
 
-  test('control: letters-service submitRating shape still submits and records (receiver rates sender\'s story)', async () => {
+  test('control: a deployed client\'s submitRating shape (speaker_rating 0) still submits, stored as not rated (P1798)', async () => {
     const ids: string[] = [];
     const readerBefore = await counters(reader.user.id);
     const senderBefore = await counters(sender.user.id);
     try {
       const readerClient = makeUserClient(await signIn(reader.email));
-      // Exact payload of letters-service.ts submitRating.
+      // Exact payload of letters-service.ts submitRating as deployed before P1798 (placeholder 0). P1798's trigger
+      // turns the 0 into NULL before the policy check, so an old client keeps working.
       const { data, error } = await readerClient
         .from('story_verifications')
         .insert({
@@ -538,8 +539,8 @@ test.describe('P1150: story_verifications INSERT — counterparty and attributed
       expect(error, `letter-screening rating regressed: ${error?.message}`).toBeNull();
       ids.push(data!.id);
       expect(data!.listener_rating).toBe(8);
-      expect(data!.speaker_rating).toBe(0);
-      expect(data!.accuracy_achieved).toBe(false);
+      expect(data!.speaker_rating).toBeNull();
+      expect(data!.accuracy_achieved).toBeNull();
 
       // Counters move exactly as the product intends: the reader's ears_count is recomputed as
       // the number of distinct stories they hold rows on (P940 definition — a plain +1 would be
@@ -556,6 +557,36 @@ test.describe('P1150: story_verifications INSERT — counterparty and attributed
       expect(readerAfter.ears).toBe(distinctStories);
       expect(readerAfter.sessions).toBe(readerBefore.sessions + 1);
       expect(senderAfter.sessions).toBe(senderBefore.sessions + 1);
+    } finally {
+      await cleanupVerifications(ids);
+    }
+  });
+
+  test('control: the P1798 submitRating shape (speaker_rating null) submits and is stored as not rated', async () => {
+    const ids: string[] = [];
+    try {
+      const readerClient = makeUserClient(await signIn(reader.email));
+      const { data, error } = await readerClient
+        .from('story_verifications')
+        .insert({
+          story_id: letter.storyId,
+          version_id: letter.versionId,
+          speaker_id: sender.user.id,
+          listener_id: reader.user.id,
+          listener_rating: 7,
+          speaker_rating: null,
+          source: 'letter',
+          verified: false,
+          session_id: null,
+          delivery_id: letter.deliveryId,
+        })
+        .select('id, listener_rating, speaker_rating, accuracy_achieved')
+        .single();
+      expect(error, `letter rating with a not-rated sender side refused: ${error?.message}`).toBeNull();
+      ids.push(data!.id);
+      expect(data!.listener_rating).toBe(7);
+      expect(data!.speaker_rating).toBeNull();
+      expect(data!.accuracy_achieved).toBeNull();
     } finally {
       await cleanupVerifications(ids);
     }

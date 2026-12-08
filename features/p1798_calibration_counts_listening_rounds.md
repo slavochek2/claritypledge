@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 392
 workstream: live
 created_date: '2026-12-08'
 tags: [calibration, listening-round, profile, calls]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -88,6 +88,13 @@ Listening rounds in calls and meeting rooms (P1725, P1776, P1778) give the same 
    - Link: to the round (`roundHref` in `src/app/data/round-history.ts`: its thread, else the chat) only while the person can read the chat now; text without a link otherwise.
    - No topic, or text not readable: no label, as a storyless `/live` row today. The numbers always show.
 5. **Letters store "not rated" (D6).** Every writer of a letter rating writes `speaker_rating` NULL: `letters-service.ts` (both places), `confirm-letter-response`, and `submit_rating_by_token` (latest SQL body). The letter insert policy accepts NULL. Already-deployed clients still send 0, so they keep working: a trigger before insert turns `speaker_rating = 0` into NULL **only** when `source = 'letter' AND verified = false` (every letter rating row today; a `/live` 0 is a real rating and is never touched), before the policy check (the builder confirms the order on TEST). The edge function and `submit_rating_by_token` write with rights that skip the policy, so the trigger is what covers them between the migration and their deploy. The trigger is transitional: removed by a later spec once no deployed client or function writes the 0. Existing letter rows (`source = 'letter' AND verified = false AND speaker_rating = 0`) are set to NULL in the same migration, counted before and after; no writer has ever stored a real sender rating on a letter, so no real 0 is lost. Every reader of a letter row's `speaker_rating` or `accuracy_achieved` (generated from `speaker_rating`, so it turns from false to NULL) is listed in this spec with what was done. Found so far: the position-movement reads (`20261117160000`, `20261117190000`, `20261117200000`, P1061) pass it through, and `src/app/data/movement-service.ts:33` already maps a non-boolean to null; the account-erasure functions (P520, latest in `20261030090000`) name the column; `calibration-service-real.ts` types it as `boolean`. Tests that write or expect the letter 0 change with it: `p1150-story-verification-counterparty`, `20260817120000_p1067_anon_rating_gates`, `p684-rpc-auth-guards`, `20260930120000_p1379_public_letters_no_author_prediction`, `20260630130000_p977_p979_restore_dropped_sd_guards`, `20261014071448_p1485_profile_counters_server_owned` (all `e2e/integration/`), `e2e/p1379-public-letter-no-prediction.spec.ts`, and `src/tests/p1278-live-calibration-write.test.ts`.
+   - **Readers, as built (`/dev`, 2026-12-08):**
+     - `get_point_movement_rows` / `get_story_movement_rows` (P1061) pass `accuracy_achieved` through; `movement-service.ts:33` maps a non-boolean to null and `position-movement.ts:212` treats anything but `true` as "tried", which is what a letter row always was. No change.
+     - Erasure (P520) names the column only to delete rows. No change.
+     - `calibration-service-real.ts` row interfaces and `StoryVerification` / `DbStoryVerification` in `src/app/types/index.ts`: `speaker_rating` / `speakerRating` and `accuracy_achieved` / `accuracyAchieved` typed nullable. The verification-history methods that map them are called by no page.
+     - Calibration itself: the shared rule needs both ratings, so a letter row drops out.
+   - **Tests, as built:** `p684-rpc-auth-guards`, `20260817120000_p1067_anon_rating_gates`, `20260930120000_p1379_public_letters_no_author_prediction`, `20260630130000_p977_p979_restore_dropped_sd_guards` and `20261014071448_p1485_profile_counters_server_owned` still insert a letter row with 0 and their letter tests pass unchanged on TEST: the trigger stores NULL, so they now double as deployed-client coverage. (`p684`'s `submit_point_response_by_token: authenticated caller succeeds` fails, unrelated: that function never touches `story_verifications`; its fixture predates P1631's sealed-point check. Filed to the task inbox.) `e2e/p1379-public-letter-no-prediction.spec.ts` (browser): 8 of 9 pass unchanged; `author overview of a public letter` fails, unrelated: it expects the text "Their rating", which P1545 (`e1b1ee085`) removed from the app. Filed to the task inbox. `src/tests/p1278-live-calibration-write.test.ts` reads the P1278 C migration file, which is unchanged, so it passes unchanged. `p1150-story-verification-counterparty`'s control asserted the stored 0; it now asserts NULL for the deployed-client shape (0) and gains a sibling control for the new shape (NULL), both through the signed-in policy path.
+   - **Old rows on TEST (self-hosted):** after the migration, 0 letter rows hold the placeholder 0 (the migration raises if any remain). The before count is not recorded: `migrate.sh` does not print the migration's notices. For prod, read the before count with a read-only query just before `/push` applies the migration.
 6. **The 5-session counter** reads the Listener count from step 2; the breakdown's own "N of 5" counts step 3's rows.
 
 ## Invariants
@@ -135,10 +142,12 @@ Listening rounds in calls and meeting rooms (P1725, P1776, P1778) give the same 
 
 ## Done-When
 
-- [ ] Before changing anything, the owner's and another viewer's view of one TEST profile with a storyless `/live` record are compared once and the result is written into this spec (evidence for Problem item 1; if they match, the Problem is corrected first).
+- [x] Before changing anything, the owner's and another viewer's view of one TEST profile with a storyless `/live` record are compared once and the result is written into this spec (evidence for Problem item 1; if they match, the Problem is corrected first).
+  - **Evidence (TEST, self-hosted, 2026-12-08, today's `getCalibration` before any change):** one Listener with 5 `/live` records, (Speaker, Listener) = (8,9) and (6,8) about a public story, (7,7), (9,9), (5,6) storyless. Owner: `sufficient`, 5 sessions. Signed-in stranger: `insufficient`, 2 sessions. Signed out: `insufficient`, 2 sessions. Problem item 1 holds.
 - [ ] Integration tests on TEST pin exact counts and averages, hand-computed, for three people: `/live` only, rounds only, and mixed; each at 5 or more Listener records, plus one under 5 for each. Mixed example: `/live` (Speaker, Listener) = (8,9), (6,8), (7,7) and rounds (Speaker's resting slider, Listener's hidden number) = (5,9), (9,9) give a Listener count of 5, a Speaker-number average of 35 / 5 = 7.0, a Listener-number average of 42 / 5 = 8.4, a gap of +1.4 (shown as -1.4, "overconfident").
 - [ ] Each fixture also holds a declined, a cancelled, a pending, an active and an ended-but-unrevealed round, a round whose Speaker never moved the slider, a round whose slider moved 6 then 7 (counts with 7), a round ended as `left` after its reveal (counts), a round where the person was Speaker, a round they only watched, and a rated letter. Tests assert which move which numbers.
 - [ ] The `/live`-only person's Listener count and averages equal what today's `getCalibration` returns for the same fixture (hand-computed, and the old code's result recorded once here as evidence).
+  - **Old code's result (same run as above, read as the owner):** `listenerSessionCount` 5, `listenerCalibrationAvg` 7, `listenerSelfRatingAvg` 7.8, `calibrationGap` 0.7999999999999998, `speakerSessionCount` 0, Speaker averages null.
 - [ ] A test asserts the breakdown rows rebuild the profile's Listener average and count for the mixed person, within 1e-9.
 - [ ] Tests assert: the profile function returns one row of counts and averages only; `anon` gets the owner's numbers; averages are NULL below 5 for each role; `anon` cannot call the breakdown function or the internal rule; the grant drift check passes with the allowlist entry.
 - [ ] Tests assert a Speaker record with either number NULL is left out of the Speaker numbers.

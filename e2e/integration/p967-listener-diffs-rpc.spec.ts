@@ -90,7 +90,7 @@ async function insertPublicStory(authorId: string): Promise<string> {
     .from('stories')
     .insert({
       author_id: authorId,
-      title: `P967 integration test story ${Date.now()}`,
+      content: `P967 integration test story ${Date.now()}`,
       visibility: 'public',
     })
     .select('id')
@@ -285,8 +285,15 @@ test.describe('P967 Integration: get_my_listener_calibration_diffs() RPC', () =>
     expect(typeof row['speaker_rating']).toBe('number');
     expect(typeof row['speaker_name']).toBe('string');
     expect(typeof row['speaker_slug']).toBe('string');
-    expect(typeof row['story_title']).toBe('string');
+    // The function has returned NULL for story_title since P967 (`NULL::TEXT AS story_title`); P1798 keeps it and
+    // adds the round columns, which are NULL on a /live row.
+    expect(row['story_title']).toBeNull();
     expect(typeof row['created_at']).toBe('string');
+    expect(row['kind']).toBe('live');
+    expect(row['round_id']).toBeNull();
+    expect(row['conversation_id']).toBeNull();
+    expect(row['thread_root_id']).toBeNull();
+    expect(row['topic_text']).toBeNull();
   });
 
   // ── 5. Eligibility filter ─────────────────────────────────────────────────

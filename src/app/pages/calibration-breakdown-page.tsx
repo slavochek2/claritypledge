@@ -23,6 +23,7 @@ import { FocusHeader } from '@/app/components/layout/focus-header';
 import { BottomBackButton } from '@/app/components/layout/bottom-back-button';
 import { ClarityPageLoader } from '@/components/ui/clarity-loader';
 import { profilePath } from '@/lib/profile-path';
+import { roundHref } from '@/app/data/round-history';
 import {
   useListenerCalibrationDiffs,
   computeDiff,
@@ -283,8 +284,23 @@ export function CalibrationBreakdownPage() {
                             <div className="text-xs text-muted-foreground">
                               {new Date(row.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                             </div>
-                            {(() => {
-                              const sameStory = rows.filter(r => r.story_id === row.story_id);
+                            {row.kind === 'round' ? (
+                              row.topic_text ? (
+                                row.conversation_id ? (
+                                  <Link
+                                    to={roundHref({ conversationId: row.conversation_id, threadRootId: row.thread_root_id })}
+                                    className="text-xs text-muted-foreground/70 hover:text-muted-foreground truncate max-w-[120px] block hover:underline"
+                                  >
+                                    {row.topic_text}
+                                  </Link>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground/70 truncate max-w-[120px] block">
+                                    {row.topic_text}
+                                  </span>
+                                )
+                              ) : null
+                            ) : (() => {
+                              const sameStory = row.story_id === null ? [row] : rows.filter(r => r.story_id === row.story_id);
                               const roundIdx = sameStory.indexOf(row);
                               // Null guard: the RPC returns no story_title, and a storyless round (every
                               // guest round) has no story to link — "null (round N)" linked to /story/null.

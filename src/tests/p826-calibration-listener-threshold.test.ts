@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { CalibrationResult } from '@/app/types';
 
 const mockSelect = vi.fn();
+const mockRpc = vi.fn();
 const mockFrom = vi.fn(() => ({
   select: mockSelect,
 }));
@@ -9,6 +10,7 @@ const mockFrom = vi.fn(() => ({
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: (_table: string) => mockFrom(_table),
+    rpc: (fn: string, params: Record<string, unknown>) => mockRpc(fn, params),
     auth: { getUser: vi.fn() },
   },
 }));
@@ -26,36 +28,28 @@ describe('P826: calibration listener-only threshold', () => {
 
   it('returns insufficient when user has >= 5 total sessions but 0 as listener (speaker-only)', async () => {
     // User has 5 sessions in profile counter (all as speaker), 0 as listener
-    mockSelect
-      .mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { ears_count: 3, verification_session_count: 5 },
-            error: null,
-          }),
-        }),
-      })
-      // listenerAgg: 0 eligible rows — mock the .not().not() eligibility chain (P967)
-      .mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          not: vi.fn().mockReturnValue({
-            not: vi.fn().mockResolvedValue({ data: [], error: null }),
-          }),
-        }),
-      })
-      // speakerAgg: 5 rows
-      .mockReturnValueOnce({
-        eq: vi.fn().mockResolvedValue({
-          data: [
-            { speaker_rating: 7, listener_rating: 8 },
-            { speaker_rating: 8, listener_rating: 9 },
-            { speaker_rating: 6, listener_rating: 7 },
-            { speaker_rating: 9, listener_rating: 8 },
-            { speaker_rating: 7, listener_rating: 6 },
-          ],
+    mockSelect.mockReturnValueOnce({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { ears_count: 3, verification_session_count: 5 },
           error: null,
         }),
-      });
+      }),
+    });
+    // 0 counted listener records, 5 speaker records (the server's averages: (7+8+6+9+7)/5, (8+9+7+8+6)/5)
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          listener_count: 0,
+          speaker_count: 5,
+          listener_partner_avg: null,
+          listener_self_avg: null,
+          speaker_given_avg: 7.4,
+          speaker_partner_self_avg: 7.6,
+        },
+      ],
+      error: null,
+    });
 
     const result = await getCalibration('speaker-only-user');
 
@@ -65,43 +59,28 @@ describe('P826: calibration listener-only threshold', () => {
   });
 
   it('returns sufficient with listener-only session count when user has >= 5 listener sessions', async () => {
-    mockSelect
-      .mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { ears_count: 3, verification_session_count: 8 },
-            error: null,
-          }),
-        }),
-      })
-      // listenerAgg: 5 eligible rows — mock the .not().not() eligibility chain (P967)
-      .mockReturnValueOnce({
-        eq: vi.fn().mockReturnValue({
-          not: vi.fn().mockReturnValue({
-            not: vi.fn().mockResolvedValue({
-              data: [
-                { speaker_rating: 7, listener_rating: 8 },
-                { speaker_rating: 8, listener_rating: 7 },
-                { speaker_rating: 6, listener_rating: 6 },
-                { speaker_rating: 9, listener_rating: 9 },
-                { speaker_rating: 7, listener_rating: 8 },
-              ],
-              error: null,
-            }),
-          }),
-        }),
-      })
-      // speakerAgg: 3 rows
-      .mockReturnValueOnce({
-        eq: vi.fn().mockResolvedValue({
-          data: [
-            { speaker_rating: 7, listener_rating: 6 },
-            { speaker_rating: 8, listener_rating: 7 },
-            { speaker_rating: 9, listener_rating: 8 },
-          ],
+    mockSelect.mockReturnValueOnce({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { ears_count: 3, verification_session_count: 8 },
           error: null,
         }),
-      });
+      }),
+    });
+    // 5 counted listener records ((7+8+6+9+7)/5, (8+7+6+9+8)/5), 3 speaker records (averages null below 5)
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          listener_count: 5,
+          speaker_count: 3,
+          listener_partner_avg: 7.4,
+          listener_self_avg: 7.6,
+          speaker_given_avg: null,
+          speaker_partner_self_avg: null,
+        },
+      ],
+      error: null,
+    });
 
     const result = await getCalibration('real-listener-user');
 

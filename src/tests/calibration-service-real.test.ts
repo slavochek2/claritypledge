@@ -21,6 +21,28 @@ vi.mock('@/lib/supabase', () => ({
   },
 }));
 
+// The one row get_profile_calibration returns (P1798); averages are null below 5 records per role.
+function rpcRow(over: Record<string, number | null> = {}) {
+  return {
+    listener_count: 0,
+    speaker_count: 0,
+    listener_partner_avg: null,
+    listener_self_avg: null,
+    speaker_given_avg: null,
+    speaker_partner_self_avg: null,
+    ...over,
+  };
+}
+
+// The profiles read getCalibration still does first.
+function mockProfile(data: Record<string, number>) {
+  mockSelect.mockReturnValueOnce({
+    eq: vi.fn().mockReturnValue({
+      single: vi.fn().mockResolvedValue({ data, error: null }),
+    }),
+  });
+}
+
 describe('realCalibrationService', () => {
   let realCalibrationService: CalibrationService;
 
@@ -36,38 +58,16 @@ describe('realCalibrationService', () => {
 
   describe('getCalibration', () => {
     it('returns insufficient when listener sessions < 5', async () => {
-      mockSelect
-        // Profile lookup
-        .mockReturnValueOnce({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
-              data: { ears_count: 2, verification_session_count: 10 },
-              error: null,
-            }),
-          }),
-        })
-        // listenerAgg: 3 eligible rows (< threshold) — mock .not().not() chain (P967)
-        .mockReturnValueOnce({
-          eq: vi.fn().mockReturnValue({
-            not: vi.fn().mockReturnValue({
-              not: vi.fn().mockResolvedValue({
-                data: [
-                  { speaker_rating: 7, listener_rating: 8 },
-                  { speaker_rating: 8, listener_rating: 9 },
-                  { speaker_rating: 6, listener_rating: 7 },
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        })
-        // speakerAgg: 7 rows
-        .mockReturnValueOnce({
-          eq: vi.fn().mockResolvedValue({ data: new Array(7).fill({ speaker_rating: 7, listener_rating: 7 }), error: null }),
-        });
+      mockProfile({ ears_count: 2, verification_session_count: 10 });
+      // 3 counted listener records (< threshold), 7 speaker records; the server nulls averages below 5
+      mockRpc.mockResolvedValueOnce({
+        data: [rpcRow({ listener_count: 3, speaker_count: 7, speaker_given_avg: 7, speaker_partner_self_avg: 7 })],
+        error: null,
+      });
 
       const result = await realCalibrationService.getCalibration('user-1');
 
+      expect(mockRpc).toHaveBeenCalledWith('get_profile_calibration', { p_profile_id: 'user-1' });
       expect(result.status).toBe('insufficient');
       expect(result.sessionsCompleted).toBe(3); // listener count
       expect(result.sessionsRequired).toBe(5);
@@ -75,40 +75,12 @@ describe('realCalibrationService', () => {
     });
 
     it('returns sufficient with calibration stats when listener sessions >= 5', async () => {
-      mockSelect
-        // Profile lookup
-        .mockReturnValueOnce({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
-              data: { ears_count: 4, verification_session_count: 7 },
-              error: null,
-            }),
-          }),
-        })
-        // listenerAgg: 5 eligible rows so threshold passes — mock .not().not() chain (P967)
-        .mockReturnValueOnce({
-          eq: vi.fn().mockReturnValue({
-            not: vi.fn().mockReturnValue({
-              not: vi.fn().mockResolvedValue({
-                data: [
-                  { speaker_rating: 7.5, listener_rating: 8.2 },
-                  { speaker_rating: 7.5, listener_rating: 8.2 },
-                  { speaker_rating: 7.5, listener_rating: 8.2 },
-                  { speaker_rating: 7.5, listener_rating: 8.2 },
-                  { speaker_rating: 7.5, listener_rating: 8.2 },
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        })
-        // speakerAgg
-        .mockReturnValueOnce({
-          eq: vi.fn().mockResolvedValue({
-            data: [{ speaker_rating: 6.8, listener_rating: 7.0 }],
-            error: null,
-          }),
-        });
+      mockProfile({ ears_count: 4, verification_session_count: 7 });
+      // 5 counted listener records (7.5 / 8.2 each); 1 speaker record (below the gate: averages null)
+      mockRpc.mockResolvedValueOnce({
+        data: [rpcRow({ listener_count: 5, speaker_count: 1, listener_partner_avg: 7.5, listener_self_avg: 8.2 })],
+        error: null,
+      });
 
       const result = await realCalibrationService.getCalibration('user-1');
 
@@ -138,46 +110,80 @@ describe('realCalibrationService', () => {
     });
 
     it('returns sufficient using raw aggregate queries', async () => {
-      mockSelect
-        // Profile lookup
-        .mockReturnValueOnce({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
-              data: { ears_count: 5, verification_session_count: 6 },
-              error: null,
-            }),
-          }),
-        })
-        // listenerAgg: 5 eligible rows (>= threshold) — mock .not().not() chain (P967)
-        .mockReturnValueOnce({
-          eq: vi.fn().mockReturnValue({
-            not: vi.fn().mockReturnValue({
-              not: vi.fn().mockResolvedValue({
-                data: [
-                  { speaker_rating: 8, listener_rating: 9 },
-                  { speaker_rating: 7, listener_rating: 8 },
-                  { speaker_rating: 8, listener_rating: 9 },
-                  { speaker_rating: 7, listener_rating: 8 },
-                  { speaker_rating: 7, listener_rating: 8 },
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        })
-        // speakerAgg
-        .mockReturnValueOnce({
-          eq: vi.fn().mockResolvedValue({
-            data: [{ speaker_rating: 7, listener_rating: 6 }],
-            error: null,
-          }),
-        });
+      mockProfile({ ears_count: 5, verification_session_count: 6 });
+      // 5 counted listener records: partner (8+7+8+7+7)/5, self (9+8+9+8+8)/5
+      mockRpc.mockResolvedValueOnce({
+        data: [rpcRow({ listener_count: 5, speaker_count: 1, listener_partner_avg: 7.4, listener_self_avg: 8.4 })],
+        error: null,
+      });
 
       const result = await realCalibrationService.getCalibration('user-1');
 
       expect(result.status).toBe('sufficient');
-      expect(result.calibration?.listenerCalibrationAvg).toBe(7.4); // (8+7+8+7+7)/5
-      expect(result.calibration?.listenerSelfRatingAvg).toBe(8.4); // (9+8+9+8+8)/5
+      expect(result.calibration?.listenerCalibrationAvg).toBe(7.4);
+      expect(result.calibration?.listenerSelfRatingAvg).toBe(8.4);
+    });
+
+    it('returns insufficient with 0 when the rpc errors', async () => {
+      mockProfile({ ears_count: 5, verification_session_count: 6 });
+      mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'rpc failed' } });
+
+      const result = await realCalibrationService.getCalibration('user-1');
+
+      expect(result.status).toBe('insufficient');
+      expect(result.sessionsCompleted).toBe(0);
+      expect(result.sessionsRequired).toBe(5);
+    });
+
+    it('passes null speaker averages through as null', async () => {
+      mockProfile({ ears_count: 5, verification_session_count: 6 });
+      mockRpc.mockResolvedValueOnce({
+        data: [rpcRow({ listener_count: 6, speaker_count: 2, listener_partner_avg: 7, listener_self_avg: 8 })],
+        error: null,
+      });
+
+      const result = await realCalibrationService.getCalibration('user-1');
+
+      expect(result.status).toBe('sufficient');
+      expect(result.calibration?.speakerCalibrationAvg).toBeNull();
+      expect(result.calibration?.speakerListenerSelfRatingAvg).toBeNull();
+      expect(result.calibration?.speakerSessionCount).toBe(2);
+    });
+
+    it('maps speaker averages and computes the gap as self minus partner', async () => {
+      mockProfile({ ears_count: 5, verification_session_count: 6 });
+      mockRpc.mockResolvedValueOnce({
+        data: [
+          rpcRow({
+            listener_count: 5,
+            speaker_count: 5,
+            listener_partner_avg: 7,
+            listener_self_avg: 8,
+            speaker_given_avg: 6.5,
+            speaker_partner_self_avg: 7.5,
+          }),
+        ],
+        error: null,
+      });
+
+      const result = await realCalibrationService.getCalibration('user-1');
+
+      expect(result.calibration?.speakerCalibrationAvg).toBe(6.5);
+      expect(result.calibration?.speakerListenerSelfRatingAvg).toBe(7.5);
+      expect(result.calibration?.calibrationGap).toBeCloseTo(1);
+    });
+
+    it('gap is null when a listener average is null', async () => {
+      mockProfile({ ears_count: 5, verification_session_count: 6 });
+      mockRpc.mockResolvedValueOnce({
+        data: [rpcRow({ listener_count: 5, listener_partner_avg: null, listener_self_avg: 8 })],
+        error: null,
+      });
+
+      const result = await realCalibrationService.getCalibration('user-1');
+
+      expect(result.status).toBe('sufficient');
+      expect(result.calibration?.calibrationGap).toBeNull();
     });
   });
 

@@ -47,6 +47,7 @@ get_featured_profiles(integer)                # the landing page and /pledgers l
 get_organization_members(text)                # a public organization page renders its roster without an account — src/app/pages/org-page.tsx:68
 get_profile_by_slug(text)                     # public profile route /p/:slug — src/app/pages/profile-page-v2.tsx:216
 get_profile_by_id(uuid)                       # same route, id fallback when the param is not a slug — src/app/pages/profile-page-v2.tsx:219
+get_profile_calibration(uuid)                 # a signed-out visitor opens a profile and sees its listening calibration (P1798) — src/app/pages/profile-page-v2.tsx:407
 
 # --- Partner agreement: the invitee acts from the emailed link, no account ---
 get_agreement_by_token(text)                  # the invitation link renders the agreement before the invitee logs in — src/app/pages/accept-agreement-page.tsx:113 (unauthenticated state set at :125)
