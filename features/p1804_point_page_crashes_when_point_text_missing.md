@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 395
 severity: medium
@@ -10,8 +10,15 @@ exec_model: opus
 exec_effort: high
 tags: [points, hashtags, crash, sentry]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: src/tests/p1804-reproduce.test.ts
+  root_cause: "getPoint accepts a truthy row without a string statement; the embed passes undefined text to stripHashtags, whose maskLinks calls .replace on it. Why the row lacked statement is unknown: the prod row has 752 chars and a live anonymous read returns all 11 fields"
+  confidence: medium
+  surfaces_in_scope: [point-read-getPoint, hashtag-helpers]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-08
 ---
 
 # P1804: Point page crashes when the point has no text
@@ -22,9 +29,12 @@ Opening a point page whose point arrives without `text` shows the error screen: 
 
 ## Root Cause
 
-Crash mechanism (confirmed from the Sentry stack trace, release `a642fa62`): `PointCardWithLinks` (`src/app/components/social/point-card-with-links.tsx:154`) calls `stripHashtags(point.text, tags)`. With `tags` empty, `stripHashtags` → `extractHashtags` → `tagsInText` → `maskLinks(content)`, and `content.replace(LINK_SPAN, …)` (`src/lib/utils.ts:202`) throws on `undefined`.
+Confirmed (canary `src/tests/p1804-reproduce.test.ts`, both cases fail on current code):
 
-Why `point.text` is undefined is **under investigation**: either the point row really has no text (data gap), or the fetch/mapping for `/point/:id` drops the field for some shape of point. UNVERIFIED either way; `/reproduce` should read the prod row for the point below (read-only) and the mapping code.
+- The crash was in the **embed** view (`point-detail-page.tsx`, `isEmbed` branch, `text: point.statement`), for a logged-out visitor, so the read was `getPointWithCounts` → `getPoint` (`points-service-real.ts`), which maps any truthy row.
+- A row without `statement` gives `text: undefined`; `stripHashtags` → `maskLinks` calls `.replace` on it (the exact Sentry error).
+
+Ruled out on 2026-12-08: the prod row has its statement (752 chars); an anonymous REST read with the app's exact select returns all 11 fields, including `statement`. So why that visitor got a partial row is unknown. It matches P1795 (event row without `id`): also a logged-out visitor in Singapore on Chrome/Windows, also not reproducible live, so a proxy or translation layer is the leading untested guess.
 
 ## Reproduction Steps
 
@@ -54,7 +64,7 @@ The page's point card crashes into the error boundary; the visitor sees no point
 
 ## Fix Approach
 
-1. Find why `text` is missing (data vs mapping) and fix that at the source if it is a mapping bug.
+1. Mirror P1795: `getPoint` treats a row without a string `statement` as not found, and reports its key names (never values) to Sentry so a recurrence explains itself.
 2. Make the hashtag helpers total: treat a non-string `content` as `''` in `stripHashtags` / `extractHashtags` (one guard at the entry points), so any other caller with a missing text cannot crash a page. Check other `stripHashtags(` call sites for the same pattern.
 
 No entry in `docs/decisions.md` rejects a guard here (grep `stripHashtags`, `maskLinks`: only P1660's tag-rule decisions, unrelated).
@@ -62,6 +72,6 @@ No entry in `docs/decisions.md` rejects a guard here (grep `stripHashtags`, `mas
 ## Acceptance Criteria
 
 - [ ] `/point/ba8d7e91-cbca-4501-930f-cb456891c848` (or a local point with null text) renders without the error screen
-- [ ] The cause of the missing text is named in this spec (data gap or mapping), with evidence
+- [ ] A point row without `statement` reads as not found and reports only its key names to Sentry
 - [ ] A unit test: `stripHashtags(undefined)` and `extractHashtags(undefined)` return without throwing
 - [ ] No console errors on the point page
