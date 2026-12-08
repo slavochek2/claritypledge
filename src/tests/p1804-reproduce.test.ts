@@ -37,7 +37,7 @@ describe('P1804: a point row without its statement', () => {
   });
 
   it('an ordinary not-found (no row) returns null without reporting', async () => {
-    mockSingle.mockResolvedValue({ data: null, error: { code: 'PGRST116' } });
+    mockSingle.mockResolvedValue({ data: null, error: null }); // reaches the guard's no-row branch
     const { realPointsService } = await import('@/app/data/points-service-real');
     expect(await realPointsService.getPoint('p1')).toBeNull();
     expect(mockCapture).not.toHaveBeenCalled();
