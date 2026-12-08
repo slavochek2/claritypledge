@@ -1,13 +1,13 @@
 ---
-status: backlog
+status: in-progress
 type: story
 rank: 332
 workstream: events
 created_date: '2026-11-30'
 tags: [calls, meeting-room, guests, invitations, iphone]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -18,6 +18,8 @@ related:
   - p1380
   - p747
   - p1777
+spec_review_hash: f00fefb4c9a1704e010802b715e30b31d0a945bc8e405b326ce4acc9f9687cb0
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1748: New meeting from Chats — invite by email or link; everyone joins with an account
@@ -113,9 +115,10 @@ blue-bordered style. It opens a small menu with two items:
 
 A new conversation kind for group chats made by people (not `meeting`: decision 11; not `group`,
 which is taken by organization channels), whose membership is an explicit list (host + people who
-redeemed an invite or were let in). Everything the room offers today works unchanged, because every
-participant is a signed-in member: call, transcription, Clarify, points, positions, rounds, Session
-History, and chatting afterwards. It appears in the chat list for every member. Call limits stay as
+redeemed an invite or were let in). Every participant is a signed-in member, so the room's functions
+can work as in any chat: call, transcription, Clarify, points, positions, rounds, Session History, and
+chatting afterwards. They do not work unchanged: about twenty database functions decide by chat kind
+and refuse or mislabel a new one; Technical Design lists them. It appears in the chat list for every member. Call limits stay as
 P1711/P1746 set them (8 people per room, the shared monthly minutes).
 
 Design note for `/dev`: a 1:1 meeting could reuse a `dm`, but a second invitee could not. One kind
@@ -132,12 +135,13 @@ them in. Closing it only hides it; the link stays valid.
 
 ### 4. Email invite: one press into the meeting
 
-Reuses P1380's shape exactly (decisions.md 2026-10-02): the email carries an opaque single-use ticket
+Follows P1380's ticket pattern (decisions.md 2026-10-02), with account creation added (P1380 never creates
+accounts; Technical Design): the email carries an opaque single-use ticket
 (only its sha256 stored, service-role only); the link opens an app page that **peeks** without
 spending, so mail scanners spend nothing; only the press redeems it.
 - **Page:** "{host} invited you to a meeting", the host's photo, a name field if the address has no
-  account, **Join**, and at the bottom: "By joining, you agree to our Terms and Privacy Policy"
-  (reuse `consent-notice.tsx`).
+  account, **Join**, and at the bottom: "By joining, you agree to our Terms & Privacy."
+  (`consent-notice.tsx` as it is).
 - **Press:** spends the ticket, creates the account if none exists (P684's create-user path; holding
   the inbox is the proof), records terms acceptance, adds the person to the meeting's members, signs
   them in, and opens the pre-join screen.
@@ -168,9 +172,91 @@ Pre-join reuses P1777's mic, camera and speaker choice. Leaving shows "You left 
 Run the iPhone checklist on a real device (founder's hands): two-person call with video; the call
 and transcription sharing the microphone; locking the screen mid-call (iOS mutes capture while
 locked, decisions.md 2026-10-02, so the transcript has a gap; the call must recover); output plays
-through the phone speaker (no speaker choice on iPhone, `call-devices.ts:88`). If it passes, remove
-the D13 gate in `call-provider.tsx`, `use-incoming-call.ts` and `EventMeetingRoom.tsx`; any failing
+through the phone speaker (no speaker choice on iPhone, `call-devices.ts:89`). If it passes, remove
+the D13 gate at all seven places that call `isIOSDevice()` for calls: `call-provider.tsx`,
+`use-incoming-call.ts`, `EventMeetingRoom.tsx`, `CallControl.tsx`, `CallLineRow.tsx`,
+`CallNotifyCard.tsx` and `ChatTranscribe.tsx` (decision 5 turns calls on for event rooms too; the
+Non-Goal on event rooms is about their design, not this switch); any failing
 item is written down with what the person sees, and the gate stays for that case only.
+
+### 8. Technical design (from the 2026-12-08 spec review)
+
+The spec review (Gemini, GLM and Opus; Codex out of quota) found that the sections above named reuse
+where the work is new. These are the builder's decisions, taken for the least new trust surface; the
+founder can change any of them at the browser check. New labels are placeholders like decision 9's:
+"Leave meeting", "Meeting link", "Make a new link", "Ask to join", "{name} can't join", "This meeting is
+full", "This meeting link no longer works", "{host} didn't let you in".
+
+**Data.** A new conversation kind `circle` (internal name: "meeting" and "group" are taken). Its row
+has no organization, event, owner or 1:1 pair, an optional title, `created_by`, and a new `closed_at`.
+Four new tables, readable only through functions:
+- members `(conversation, person, joined_at, left_at, way)`: the explicit list. Leaving keeps the row
+  with `left_at` set, which is how "left or removed" is known. At most 8 without `left_at`: the member
+  cap and the call's 8 are then the same number.
+- link `(conversation, code)`: one live code, 22 random URL-safe characters, at `/m/{code}`. It is not a
+  sign-in credential (it only lets a signed-in person ask), so it is stored as is and members can read it.
+- requests `(conversation, person, waiting | declined)`: stored, so a waiter who closes the tab is still
+  waiting when they come back. Let in turns a request into a member row.
+- email invites `(sha256 of the ticket, conversation, address, inviter, expires 7 days, used_at)`.
+
+**Who is in.** `_chat_access_since` and `_chat_my_conversations` gain the kind: a member without
+`left_at` of a chat that is not closed reads from the beginning (decision 8; like a 1:1, unlike an
+organization channel, whose history starts at joining). The functions that decide by kind are changed
+for it: rounds (`lg_start_round`, `lg_set_chat_optin`, `lg_get_chat_optins`, `_lg_assert_chat_pair`,
+`_lg_conv_opted_in`, and a round ends when a seated member leaves, as for an organization), Clarify and
+transcription titles (`clarify_chat_message`, `clarify_start_chat`, `clarify_start_recording`,
+`_transcribe_chat_name`, `_mirror_begin_job`), `@mirror` (`mirror_ask`), the chat list title
+(`get_my_chats`: the name, else the other members' first names, else "Meeting"), and the restricted
+account rule (P1763 refuses creating one, as it refuses a new 1:1). Canvas and letter sharing stay
+refused (Non-Goals).
+
+**The host** is derived from the member list, never stored: the creator while a member, else the member
+who joined earliest. An erased or departed host therefore always has a successor. Only the host lets
+in, declines, invites by email and makes a new link; every member can see and copy the link.
+
+**Creating.** Anyone signed in, except agent accounts and restricted accounts, up to 20 new meetings a
+day.
+
+**Asking to join (the link).** Signed out: sign in or sign up, then back to `/m/{code}`. Signed in: a
+member goes straight in; anyone else presses Ask to join and waits on that page, which checks every few
+seconds. A full meeting says so; a closed meeting, a replaced link or an unknown code all say the link no longer works. A
+declined person sees that the host didn't let them in and cannot ask again until the host makes a new
+link. Someone with a block either way with the host may ask, but never appears in the host's list (the
+host learns nothing). At most 20 people wait at once.
+
+**The host's waiting list** shows in the meeting chat and in its call (`1 waiting · Let in`), read every
+few seconds while either is on screen. There is no push: with "Get a link for later" the host sees a
+waiter when they open the meeting chat.
+
+**Every way in** (Let in, an email redeem) locks the chat row, then takes the P1751 pair locks between
+the newcomer and every member in sorted order (the same lock `block_user` takes, so a block cannot commit
+in between), then checks the cap and the blocks. A block with any member: the host sees "{name} can't
+join", never with whom.
+
+**Email invites** go through a new edge function `meeting-invite`, host only. Sending refuses a closed
+or full meeting, an address whose account has a block either way with the host, more than 20 invites a
+day per inviter and more than 3 an hour per address (counted in the invites table). The email names the
+host as "{name}, a Clarity Pledge member" and carries the ticket only. The page `/auth/meeting-invite`
+peeks without spending (P1380). The press, in order: refuse an admin's address (P1380: normal sign-in);
+find the account by address, or create it unconfirmed with the name given (P684's path, P1487 reset for
+an unconfirmed one); then one database transaction spends the ticket and adds the member (or, for
+someone who left, a block with a member, or a full meeting, records the outcome instead); then a sign-in
+link is minted to the meeting chat, carrying the terms acceptance nonce for an account this press
+created (P1487: recorded only by the session that signs in through it). Whatever the outcome, the
+ticket is spent and the person is signed in: a member lands in the chat, the others on `/m/{code}`
+showing ask, full or no longer works. A browser signed in as someone else is switched to the invited account.
+
+**Leaving and closing.** "Leave meeting" in the meeting chat's menu sets `left_at`. When no member is
+left the chat closes: `closed_at`, the link and invites are deleted, waiting requests dropped.
+"The host closes the meeting" (decision 7) is the host leaving when alone; a host who leaves with others
+present passes the host role on. Removing someone is P1800's.
+
+**Pre-join** is the meeting chat with its call panel's Join (a press is needed for the microphone
+anyway); the device choice is P1777's in-call menu. Leaving the call shows P1777's after-leave screen,
+which already has Rejoin and back to the chat.
+
+**iPhone (§7)** needs the founder's hands. Until the checklist runs, the D13 gates stay and the iPhone
+AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 
 ## Risks / Non-Goals
 
@@ -178,7 +264,10 @@ item is written down with what the person sees, and the gate stays for that case
 |---|---|---|
 | A forwarded link fills the meeting | MITIGATE | Accounts required and the host lets each link joiner in; 8-person cap |
 | A forwarded invite email signs in whoever presses first | ACCEPT | Same trade P1380 accepted: single use, then normal sign-in |
-| Meetings drain the shared monthly call minutes | MITIGATE | Open Question 1; existing P1746 limits apply |
+| Meetings drain the shared monthly call minutes | MITIGATE | Unlike a new 1:1, a meeting needs no shared connection, so decision 6 does open a new way to spend minutes. Bounded by 20 new meetings a day per person, entry only by the host's Let in or email invite, and P1711's limits (8 a call, 90 people across all calls, 60 minutes a call, the shared month) |
+| Invite emails used to mail strangers from our domain | MITIGATE | Host only, not restricted accounts; 20 a day per inviter and 3 an hour per address (P1225 limiter); no address that blocked the host; the host's name is shown as a member's name, never as the sender |
+| A forwarded invite to an address with no account lets whoever presses first create that account | ACCEPT | The inbox holder chose to forward it; mail scanners never press. Same trade as P1380, extended to creation |
+| Two people with a block meet in a meeting after a later block | ACCEPT | As P1800: a later block removes nobody; either can leave |
 | People drop off at the email or sign-in step | ACCEPT | Measured; it is the trigger for the placeholder-guest follow-up |
 | iPhone transcript gaps while the screen is locked | ACCEPT | Platform behaviour; the call must survive it, the transcript may not |
 
@@ -187,6 +276,9 @@ item is written down with what the person sees, and the gate stays for that case
 - Do NOT add a Meetings tab or scheduling; scheduled meetings are events.
 - Do NOT change event meeting rooms (P1746) or who can read existing chats.
 - Do NOT put a magic link in any email (P1380).
+- Do NOT add renaming, adding people by name, or removing members (P1800).
+- Do NOT allow sharing a canvas or letter into a meeting chat (the sharing model has no audience for it;
+  points and stories attach as in any chat).
 
 ## Acceptance Criteria
 
@@ -203,6 +295,12 @@ item is written down with what the person sees, and the gate stays for that case
 - [ ] Leaving shows Rejoin and Go to chat.
 - [ ] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call.
 - [ ] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript.
+- [ ] Every function Technical Design lists works in a meeting chat: a listening round starts in its call, Clarify and transcription name the meeting, the list shows its title or members' names (tested in the database).
+- [ ] Let in is refused for a person with a block either way with any member, and the host sees only "{name} can't join"; a person with a block with the host who asks never appears in the host's list (tested).
+- [ ] Two ways in at once (two Let ins, or a Let in and an email redeem) never pass the eighth place or a block together (tested with concurrent calls).
+- [ ] Only the host can let in, decline, invite by email and make a new link (server refusals tested); after a new link the old one says it no longer works, and a declined person can ask again.
+- [ ] Sending invites stops at 20 a day per inviter and 3 an hour per address, and refuses an agent or restricted account (tested); an admin's address lands on normal sign-in.
+- [ ] Leave meeting removes the person (no list entry, no call pass, history gone); the host role passes to the earliest member; when the last member leaves the link says it no longer works.
 
 ## Done-When
 
