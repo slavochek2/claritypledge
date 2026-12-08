@@ -6,8 +6,8 @@ workstream: live
 created_date: '2026-12-08'
 tags: [calibration, listening-round, profile, calls]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -187,6 +187,8 @@ Listening rounds in calls and meeting rooms (P1725, P1776, P1778) give the same 
 
 ## Pre-deploy Checklist
 
-- [ ] The migration is in `origin/main`'s deploy manifest for prod before the client that calls the new profile function deploys (`/push` step 2.5).
-- [ ] `confirm-letter-response` is deployed to prod with the NULL write (`/push` step 7 deploys edge functions stale at the pushed tip).
-- [ ] After deploy, open one profile with rounds and one without, signed out, on prod: calibration shows and no `getCalibration` error reaches Sentry; a read-only count on prod of letter rows with `speaker_rating = 0` returns 0.
+N/A as manual steps, each one is done by `/push` itself (reworded at ship, 2026-12-08: the boxes could not be ticked before the merge they follow):
+
+- The two migrations reach prod before the client that calls the new profile function: `/push` step 2.5 applies the migrations the pushed SHA carries, and the `schema-ready` required check refuses a push whose migrations are not on prod.
+- `confirm-letter-response` with the NULL write reaches prod: `/push` step 7 deploys every edge function stale at the pushed tip.
+- The after-deploy look (a profile with rounds and one without, signed out, on prod; no `getCalibration` error in Sentry; a read-only prod count of letter rows with `speaker_rating = 0` returns 0) is filed to the task inbox, due this week.

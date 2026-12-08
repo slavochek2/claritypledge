@@ -27,8 +27,8 @@ const log = (...args: unknown[]) =>
   // eslint-disable-next-line no-console -- gated by DEBUG (import.meta.env.DEV); dev-only diagnostic (P1200)
   DEBUG && console.log('[calibration-service-real]', ...args);
 
-// Database row type for verifications with joined profiles
-interface DbVerificationWithProfiles {
+// A story_verifications row as read here (speaker_rating NULL means "not rated", P1798)
+interface DbVerificationRow {
   id: string;
   story_id: string | null;
   version_id: string | null;
@@ -39,6 +39,10 @@ interface DbVerificationWithProfiles {
   listener_rating: number;
   accuracy_achieved: boolean | null;
   created_at: string;
+}
+
+// Database row type for verifications with joined profiles
+interface DbVerificationWithProfiles extends DbVerificationRow {
   speaker: {
     name: string | null;
     slug: string | null;
@@ -52,17 +56,7 @@ interface DbVerificationWithProfiles {
 /**
  * Transform database row to StoryVerification type
  */
-function mapVerificationFromDb(row: {
-  id: string;
-  story_id: string | null;
-  version_id: string | null;
-  session_id: string | null;
-  speaker_id: string | null;
-  listener_id: string | null;
-  speaker_rating: number | null;
-  listener_rating: number;
-  accuracy_achieved: boolean | null;
-  created_at: string;
+function mapVerificationFromDb(row: DbVerificationRow & {
   source?: string | null;
   verified?: boolean | null;
   sort_order?: number | null;
