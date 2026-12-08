@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 391
 workstream: events
 created_date: '2026-12-08'
 tags: [calls, screen-sharing, picture-in-picture]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -16,6 +15,7 @@ related:
   - p1780
 spec_review_hash: c3345b21e2c24449259721b40c9094e9bc2b5c7a7097306d7f2901e3a7f10894
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-08
 ---
 
 # P1796: A floating call window when you leave the call tab
