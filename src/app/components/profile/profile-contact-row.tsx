@@ -27,6 +27,7 @@ const COPY = {
   myCode: "My code",
   message: "Message",
   messageFailed: "Could not start this chat. Try again.",
+  openFailed: "Could not open this chat. Try again.",
 };
 
 export function ProfileContactRow({
@@ -91,7 +92,7 @@ export function ProfileContactRow({
       const listed = await ensureChatListed(chat, id);
       if (!alive.current) return;
       if (listed === "failed") {
-        toast.error(COPY.messageFailed);
+        toast.error(COPY.openFailed);
         return;
       }
       requestComposerFocus(id);

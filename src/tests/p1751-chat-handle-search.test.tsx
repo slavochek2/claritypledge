@@ -370,7 +370,7 @@ describe('P1803: ProfileContactRow puts a new chat in the list before opening it
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByTestId('profile-message'));
-    await waitFor(() => expect(toastFn.error).toHaveBeenCalledWith('Could not start this chat. Try again.'));
+    await waitFor(() => expect(toastFn.error).toHaveBeenCalledWith('Could not open this chat. Try again.'));
     expect(screen.queryByTestId('loc')).not.toBeInTheDocument();
   });
 });

@@ -74,6 +74,28 @@ describe('P1803: the re-read itself fails', () => {
   });
 });
 
+describe('P1803: the chat stops being missing, then is missing again', () => {
+  it('re-reads again (loading first) instead of reusing the earlier "not available" answer', async () => {
+    const refresh = vi.fn(async () => []);
+    const value = ctx(refresh as unknown as ChatContextValue['refresh']);
+    const pane = (v: ChatContextValue) => (
+      <MemoryRouter initialEntries={['/chats/c/new-dm']}>
+        <ChatContext.Provider value={v}>
+          <ConversationPane conversationId="new-dm" highlightId={null} paneVisible />
+        </ChatContext.Provider>
+      </MemoryRouter>
+    );
+    const view = render(pane(value));
+    expect(await screen.findByTestId('chat-unavailable')).toBeInTheDocument();
+    // "Missing" ends (here: the list reloads; in use: the chat arrives) and then begins again.
+    view.rerender(pane({ ...value, status: 'loading' }));
+    view.rerender(pane(value));
+    expect(screen.queryByTestId('chat-unavailable')).not.toBeInTheDocument();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId('chat-unavailable')).toBeInTheDocument();
+  });
+});
+
 describe('P1803: ensureChatListed (the entry points\' shared step before opening a chat)', () => {
   it('re-reads only when the chat is missing, and reports what the re-read found', async () => {
     const { ensureChatListed } = await import('@/app/pages/chat/ensure-chat-listed');

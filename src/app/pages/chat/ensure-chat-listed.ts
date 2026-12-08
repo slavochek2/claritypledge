@@ -36,13 +36,21 @@ export function useMissingChatRecheck(
   refresh: () => Promise<readonly { conversationId: string }[] | null>,
 ): { phase: 'checking' | 'failed' | 'missing'; retry: () => void } {
   const [result, setResult] = useState<{ id: string; attempt: number; phase: 'failed' | 'missing' } | null>(null);
+  // Bumped by retry() and each time the chat shows up, so an old answer never speaks for a later absence.
   const [attempt, setAttempt] = useState(0);
+  const [seen, setSeen] = useState(false);
+  if (!missing && !seen) setSeen(true);
+  if (missing && seen) {
+    setSeen(false);
+    setAttempt((n) => n + 1);
+  }
   const read = useRef(refresh);
   read.current = refresh;
   useEffect(() => {
     if (!missing) return;
     let live = true;
-    read.current().then(
+    // Promise.resolve().then: a refresh that throws synchronously reads as failed too.
+    Promise.resolve().then(() => read.current()).then(
       (fresh) => {
         if (!live) return;
         if (fresh === null) setResult({ id: conversationId, attempt, phase: 'failed' });
