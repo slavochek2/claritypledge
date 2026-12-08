@@ -8,6 +8,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ---
 
+## 2026-12-08 [technical]: Screen sharing is granted by the call pass and policed by the sweep, not by the client (P1780)
+
+**Context:** P1780 adds screen sharing to calls. Sharing is the most expensive thing a call can do (about 6 MB a minute per watcher), and a page can call the engine directly, so a button the client hides is not a limit.
+**Decision:** The call-pass function grants a `screen_share` source only when the database allows it (10 people or fewer), never `screen_share_audio`. The sweep reads each connection's unmuted share and ends any share the call no longer allows within one sweep, and the database counts share data per watcher. The client caps capture at 1280x720 at 5 a second, one layer, before publishing, and refuses a capture still larger after the cap. A second share replaces the first (founder D2). Phones receive shares but cannot start one.
+**Alternatives rejected:** Limiting sharing in the client only (a direct publish with the pass bypasses it). Allowing tab sound (doubles the cost for a use nobody asked for). A floating sharer window in the same release (separate risk; filed as P1796).
+**Consequences:** A change to who may share is a database and call-pass change, deployed with `/push` (migration first, then the function). The floating window follow-up (P1796) must keep the engine out of the app shell and attach its video through the engine so adaptive streaming keeps it playing. Post-deploy checks for data count, hidden tabs and over-limit calls are named on the closed spec.
+**References:** [P1780](../features/done/2026-06-10/p1780_call_screen_sharing.md) · [P1796](../features/p1796_call_share_floating_window.md)
+
 ## 2026-12-05 [technical]: Google sign-in returns to the Android app through an intent link, not a same-site link
 
 **Context:** P1738. Google sign-in started in the store app runs in Chrome and returns to `/auth/app-return`. The page's "Back to the app" button linked to the same address, which the app claims through App Links. The founder's phone test: the button did nothing. Chrome does not hand a link to the app when it points at the site the page is already on, and it never hands over a page it was forwarded to.
