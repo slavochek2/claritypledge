@@ -14,6 +14,9 @@ export interface EngineConfig {
   url: string;
 }
 
+/** P1780: one connection's screen share as the engine reports it. */
+export interface EngineScreen { track: string; width: number | null; height: number | null; count: number; tracks: string[] }
+
 export interface EngineParticipant {
   sid: string;
   identity: string;
@@ -25,7 +28,7 @@ export interface EngineParticipant {
   session: string | null;
   /** P1780: a published, unmuted screen share, with its size when the engine reports one, and how many unmuted screen
    *  shares this connection has (an honest page has one); null when none. */
-  screen: { track: string; width: number | null; height: number | null; count: number; tracks: string[] } | null;
+  screen: EngineScreen | null;
 }
 
 export interface Engine {

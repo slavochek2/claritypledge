@@ -3,11 +3,12 @@
  * @description P1711 D24 + P1746 + P1725 (2026-12-02 redesign): the middle of the call screen.
  * Container-measured zero-scroll group/event stage (`h-full w-full overflow-hidden`).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/person-avatar';
 import { cn } from '@/lib/utils';
+import { useSwipePager } from './use-swipe-pager';
 import type { CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
@@ -91,7 +92,6 @@ function useContainerSize(ref: React.RefObject<HTMLDivElement | null>): { width:
 
 const MOBILE_PAGE_SIZE = 4;
 const DESKTOP_PAGE_SIZE = 9;
-const SWIPE_THRESHOLD_PX = 40;
 // Review round 34: the observer's bell under the pair (min-h-10) and the stage gap above it, kept out of the tiles.
 const COMPACT_RING_RESERVE_PX = 46;
 const COMPACT_RING_SHORT_STAGE_PX = 200;
@@ -225,7 +225,6 @@ function GroupStage({
   const wideStage = useIsWideStage();
   const isDesktop = isDesktopOverride ?? wideStage;
   const [page, setPage] = useState(0);
-  const touchStartX = useRef<number | null>(null);
   const { pinnedTiles, gridTiles } = useMemo(() => splitPinnedTiles(call.tiles, pinnedParticipantIds), [call.tiles, pinnedParticipantIds]);
   const pageSize = isDesktop ? DESKTOP_PAGE_SIZE : MOBILE_PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(gridTiles.length / pageSize));
@@ -261,14 +260,7 @@ function GroupStage({
     totalPages,
   });
 
-  const onTouchStart = (e: TouchEvent<HTMLDivElement>) => { touchStartX.current = e.touches[0]?.clientX ?? null; };
-  const onTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    if (touchStartX.current === null || totalPages <= 1) return;
-    const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-    touchStartX.current = null;
-    if (dx < -SWIPE_THRESHOLD_PX) setPage((p) => Math.min(totalPages - 1, p + 1));
-    else if (dx > SWIPE_THRESHOLD_PX) setPage((p) => Math.max(0, p - 1));
-  };
+  const { onTouchStart, onTouchEnd } = useSwipePager(totalPages, setPage);
 
   return (
     <div

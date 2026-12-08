@@ -11,10 +11,11 @@
  * - The sharer: the call as it looks today plus a notice, never their own screen (it would mirror itself).
  * - A phone held sideways keeps the phone layout (touch-only and short), although it is wider than 640px.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, MonitorUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useSwipePager } from './use-swipe-pager';
 import type { CallShare, CallTile, UseCall } from '@/lib/calls/use-call';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import type { ListeningGameState } from '@/app/hooks/use-listening-game';
@@ -25,7 +26,6 @@ import { useSharePhoneLayout } from './call-share-layout';
 
 const STRIP_PAGE_WIDE = 4;
 const STRIP_PAGE_PHONE = 3;
-const SWIPE_THRESHOLD_PX = 40;
 
 /** The shared picture, whole (never cropped). Without a track (not yet received, or paused off screen): a line. */
 export function SharePicture({ share, className }: { share: CallShare; className?: string }) {
@@ -120,19 +120,11 @@ function PeopleStrip({ tiles, phone, listening, userId, authorNames, extras }: {
   extras: StageListeningExtras;
 }) {
   const [page, setPage] = useState(0);
-  const touchStartX = useRef<number | null>(null);
   const pageSize = phone ? STRIP_PAGE_PHONE : STRIP_PAGE_WIDE;
   const totalPages = Math.max(1, Math.ceil(tiles.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
   const visible = tiles.slice(safePage * pageSize, (safePage + 1) * pageSize);
-  const onTouchStart = (e: TouchEvent<HTMLDivElement>) => { touchStartX.current = e.touches[0]?.clientX ?? null; };
-  const onTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    if (touchStartX.current === null || totalPages <= 1) return;
-    const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-    touchStartX.current = null;
-    if (dx < -SWIPE_THRESHOLD_PX) setPage((p) => Math.min(totalPages - 1, p + 1));
-    else if (dx > SWIPE_THRESHOLD_PX) setPage((p) => Math.max(0, p - 1));
-  };
+  const { onTouchStart, onTouchEnd } = useSwipePager(totalPages, setPage);
   const pager = totalPages > 1 && (
     <div className="flex shrink-0 items-center justify-center gap-1" data-testid="call-share-strip-pager">
       <Button type="button" variant="outline" size="icon" aria-label="Previous people" className="h-10 w-10" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>

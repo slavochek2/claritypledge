@@ -14,7 +14,7 @@
  *   → finish (records a success only when every engine and database step succeeded, and the run says ok only when the
  *     database recorded it: round 19, Codex 4)
  */
-import type { Engine, EngineParticipant } from './engine.ts';
+import type { Engine, EngineParticipant, EngineScreen } from './engine.ts';
 
 export interface SweepBegin {
   lease: string | null;
@@ -64,7 +64,7 @@ export interface SweepParticipant {
   joined_at: number | null;
   camera: boolean;
   session: string | null;
-  screen: { track: string; width: number | null; height: number | null; count: number; tracks: string[] } | null;
+  screen: EngineScreen | null;
 }
 
 export interface SweepResult {
