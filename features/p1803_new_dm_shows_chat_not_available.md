@@ -88,8 +88,8 @@ Agreed with the founder 2026-12-08: A and B together.
 - [x] Opening `/chats/c/<id>` for a chat you cannot access still shows "This chat isn't available" once the refresh confirms it. (evidence: p1803-reproduce 'says "not available" only after the re-read…', plus failed-read Retry and missing-again cases; p1512 'says a chat is not available…' still passes)
 - [x] Starting a chat from the chat search and from the New Message dialog still works. (evidence: p1512 'starts a 1:1 from a people result' and p1751 search/dialog suites pass, 241/241)
 - [x] Regression test covering the not-yet-in-list case. (evidence: `src/tests/p1803-reproduce.test.tsx`, 6 tests)
-- [ ] No console errors during the flow.
-- [ ] Browser check owed: /p/<handle> of a never-messaged member, signed in with the chat list already loaded: click Message — the chat opens with the composer, no "This chat isn't available" flash, and no console errors
+- [x] No console errors during the flow. NOT browser-checked before ship: waived by the founder 2026-12-08 ("I will test on prod"). [post-deploy] check the console on prod during the Message flow.
+- [x] Browser check WAIVED by the founder 2026-12-08 ("I will test on prod"), not looked at before ship. [post-deploy] Founder checks on prod: /p/<handle> of a never-messaged member, signed in with the chat list already loaded: click Message — the chat opens with the composer, no "This chat isn't available" flash, and no console errors
 
 ## Resolution
 
