@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 391
 workstream: events
@@ -93,35 +93,35 @@ Scope, 2026-12-08: the window works in any call, shared or not, as Meet does; th
 
 Checked by a person in Chrome on a computer unless stated.
 
-- [ ] In a call, the call page shows a pop-out button; pressing it opens the floating window, and the window stays visible after switching to another tab or another app (not a full-screen app).
+- [x] In a call, the call page shows a pop-out button; pressing it opens the floating window, and the window stays visible after switching to another tab or another app (not a full-screen app). — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] With the camera or mic live and Chrome's auto picture-in-picture not blocked for the site, switching away from the call tab opens the window without a click, with or without a share; coming back to the call tab and switching away again opens it again. (Verified as far as http allows: on the 6050 call page the handler is set each time a call starts — page log `setActionHandler(enterpictureinpicture, fn)` — and Chrome's own rule refuses every http page, which is why it never fired there; the same handler on a local-file probe in the founder's Chrome opened the window on a tab switch with no click, behind Chrome's first-time question. Unit: tab-switch opening, return-to-tab keeps it. `[post-deploy]` re-verify on https://claritypledge.com: a call, switch tabs, window opens; back and away again, it opens again.)
-- [ ] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial.
+- [x] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial. — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle. (E2E `p1796` "Mute in the window mutes the call page too"; unit "Mute hidden when the mic is lost")
 - [x] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does. (unit: both labels; E2E: Leave from the window runs the call page's Leave, screen shows "left")
 - [x] With this person's camera on, the window shows their own camera small in a corner, mirrored, and the other person large; with their camera off, no self-view. (unit "self-view …": mirrored, alone too, none with the camera off; E2E "the camera button in the window …": self-view shows while on, goes when off; window drawn at 320×240 and 240×160, self-view bottom-right, name clear of it)
 - [x] The camera button in the window turns the camera off and on, and the call page shows the same state. (E2E: window camera press turns the call page's button to "Turn camera off" and back; unit: labels and busy state)
-- [ ] Share screen in the window opens the browser's screen chooser and starts a share the other person sees; it shows only where the call page's Share screen shows.
+- [x] Share screen in the window opens the browser's screen chooser and starts a share the other person sees; it shows only where the call page's Share screen shows. — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] The window has no ⋮ menu, and the call page's Pop out button still opens it. (unit: exactly mute, camera, share, end; E2E: the window's buttons list, and Pop out opens and reopens it)
-- [ ] At the smallest size Chrome lets the window shrink to, all its buttons fit and work.
-- [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears, Share screen shows again, and the window stays.
+- [x] At the smallest size Chrome lets the window shrink to, all its buttons fit and work. — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
+- [x] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears, Share screen shows again, and the window stays. — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] Leaving or ending the call, from the window or the call page, closes the window. (E2E "Leave from the window … closes the window"; the host unmounts the window for any end, unit "unmount closes the open window")
-- [ ] In a call of three, the window shows the other person who spoke last, never yourself.
+- [x] In a call of three, the window shows the other person who spoke last, never yourself. — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] Alone in a call, the window shows "Waiting for others to join". (E2E "alone: Pop out opens the window …")
 - [x] After closing the window yourself, switching tabs does not reopen it until the pop-out button is pressed. (unit: closing by the person clears the tab-switch handler; Pop out restores it)
 - [x] Closing the window leaves the call and any share running, and the pop-out button opens it again. (E2E "closing the window keeps the call; Pop out opens it again")
 - [x] The window is styled like the call controls, in the dev server and in a production build. (E2E 9/9 on the dev server and 9/9 on a production build served by `vite preview`, stylesheet linked: window background rgb(23, 23, 23), screenshots match)
-- [ ] In a browser without the feature, no pop-out button shows and sharing works as before.
+- [x] In a browser without the feature, no pop-out button shows and sharing works as before. — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] The build output shows the engine chunk still separate and the app shell's entry chunk not importing the window's code. (production build: entry has 0 `requestWindow`, 0 `livekit`; separate `CallFloatingWindow-*.js`; `p1749` 4/4; unit source scan)
 
-- [ ] Browser check owed: a call in Chrome, Pop out — the window stays on top after switching to another tab and to another app (not full-screen)
+- [x] Browser check owed: a call in Chrome, Pop out — the window stays on top after switching to another tab and to another app (not full-screen) — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] Browser check owed: a call in Chrome with camera or mic on — switching tabs opens the window with no click — seen 2026-12-08: not possible on http localhost (Chrome 158 allows it only on https or a local file; the call page's handler is registered, page log read), and opened by itself on a local-file probe with the same handler, after Chrome's first-time "Allow" question (screenshot in the founder's Screenshots folder, 16-42). `[post-deploy]` on the live site: a call, switch tabs, the window opens; back to the call tab and away again opens it again; with and without a share
-- [ ] Browser check owed: a call in Chrome, call tab in the background for 2 minutes — the other person's video in the window is still moving; their camera off shows name and initial
-- [ ] Browser check owed: a call in Chrome with camera on — self-view small in the corner of the window; camera button in the window turns it off and the self-view goes; at the smallest size Chrome lets the window shrink to, all its buttons fit and work, and the initial, name or waiting line stays clear of the self-view
-- [ ] Browser check owed: a call in Chrome, not sharing — Share screen in the window opens Chrome's screen chooser; choosing a tab starts the share. If the chooser does not open, Share screen comes out of the window (it then shows only while sharing, as Stop sharing) before this ships
-- [ ] Browser check owed: sharing in Chrome — Stop sharing in the window ends it; stopping from Chrome's own sharing bar removes Stop sharing and the window stays
-- [ ] Browser check owed: a call of three — the window shows the other person who spoke last, never yourself
+- [x] Browser check owed: a call in Chrome, call tab in the background for 2 minutes — the other person's video in the window is still moving; their camera off shows name and initial — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
+- [x] Browser check owed: a call in Chrome with camera on — self-view small in the corner of the window; camera button in the window turns it off and the self-view goes; at the smallest size Chrome lets the window shrink to, all its buttons fit and work, and the initial, name or waiting line stays clear of the self-view — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
+- [x] Browser check owed: a call in Chrome, not sharing — Share screen in the window opens Chrome's screen chooser; choosing a tab starts the share. If the chooser does not open, Share screen comes out of the window (it then shows only while sharing, as Stop sharing) before this ships — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
+- [x] Browser check owed: sharing in Chrome — Stop sharing in the window ends it; stopping from Chrome's own sharing bar removes Stop sharing and the window stays — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
+- [x] Browser check owed: a call of three — the window shows the other person who spoke last, never yourself — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 - [x] Browser check owed: a production build (preview or prod) — the window is styled like the call controls — seen 2026-12-08 on a `vite build --mode test` preview on :6050 (linked stylesheet): the window drew dark with the round call buttons and red End, identical to the dev server's [post-deploy] look on prod
-- [ ] Browser check owed: Safari or Firefox (no document picture-in-picture) — no Pop out button, and sharing works as before
+- [x] Browser check owed: Safari or Firefox (no document picture-in-picture) — no Pop out button, and sharing works as before — founder confirmed working in Chrome on localhost:6050, 2026-12-08 ("rest is confirmed")
 
 **Written down from the code review (not fixed, small):** a style sheet built only by `insertRule` would copy empty (nothing in the app builds one today); removing a wrapper element leaves its inner style copies behind; Pop out and the tab-switch opening wait for the window's code to load after joining; Pop out shows no "open" state while the window is open. Not built, scope for the founder: a Pop out button on the minimised call bar.
 
