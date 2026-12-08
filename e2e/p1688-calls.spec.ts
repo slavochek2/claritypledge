@@ -1889,9 +1889,21 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       expect(sendsB[0].room, 'B joined the transcript A started').toBe(cap.room);
       await mutedSpan({ presser: a, recorder: a, bar: barA, mine: sendsA, theirs: sendsB, room: cap.room, label: 'S1 starter muted', shots: 'p1802-muted-bar-in-call' });
       await mutedSpan({ presser: b, recorder: b, bar: barB, mine: sendsB, theirs: sendsA, room: cap.room, label: 'S1 joiner muted' });
-      expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
       await leaveCall(a);
       await leaveCall(b);
+      // Stop, as the case's own step: both are in the transcript, so Stop asks first (P1783), and Stop in the question
+      // ends it for both. A mute restarts the recorder, so each page's recorder is its latest slice timer.
+      const lastA = (await timersMade(a)) - 1;
+      const lastB = (await timersMade(b)) - 1;
+      await barA.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
+      await a.getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
+      await expect(barA, 'S1: Stop ended A\'s transcript').toHaveCount(0, { timeout: END_WAIT_MS });
+      await expect(barB, 'S1: Stop in the question ended B\'s too').toHaveCount(0, { timeout: END_WAIT_MS });
+      expect(await timerCleared(a, lastA), 'S1: A\'s recorder stopped').toBe(true);
+      expect(await timerCleared(b, lastB), 'S1: B\'s recorder stopped').toBe(true);
+      expectEachSentOnce(sendsA, cap, 'S1 A through the Stop');
+      expectEachSentOnce(sendsB, cap, 'S1 B through the Stop');
+      expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
     });
 
     test('S1b. a transcript started before the call, in another tab: Mute in the call tab pauses it, Unmute resumes it, and leaving the call while muted resumes it', async ({ baseURL }) => {

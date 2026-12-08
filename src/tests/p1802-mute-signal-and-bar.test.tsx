@@ -90,6 +90,26 @@ describe('P1802: the mute signal', () => {
     expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY)).toBe(others);
   });
 
+  it('a tab with no muted call shown again from the back-forward cache leaves the shared entries alone', () => {
+    const others = JSON.stringify({ lapsed: Date.now() - 1_000, live: Date.now() + 60_000 });
+    subscribeCallMuted(() => {});
+    localStorage.setItem(CALL_MUTE_STORAGE_KEY, others);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY)).toBe(others);
+  });
+
+  it('a call muted while its page is hidden leaves the shared entries alone until the page is shown again', () => {
+    const others = JSON.stringify({ lapsed: Date.now() - 1_000, live: Date.now() + 60_000 });
+    subscribeCallMuted(() => {});
+    localStorage.setItem(CALL_MUTE_STORAGE_KEY, others);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    setCallMuted(Symbol('call'), true);
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY)).toBe(others);
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(Object.keys(JSON.parse(localStorage.getItem(CALL_MUTE_STORAGE_KEY) ?? '{}'))).toContain(callMuteTabIdForTests());
+  });
+
   it('unmuted after the page was left: the refresh is gone too (no timer outlives the mute)', () => {
     vi.useFakeTimers();
     const call = Symbol('call');

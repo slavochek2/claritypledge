@@ -30,6 +30,8 @@ let expiryTimer: ReturnType<typeof setTimeout> | null = null;
 let windowWired = false;
 /** Between `pagehide` and a `pageshow` from the back-forward cache: the tab says nothing to other tabs. */
 let pageHidden = false;
+/** This tab's entry is in the shared key (as last written by this tab). */
+let published = false;
 
 type Entries = Record<string, number>;
 
@@ -46,16 +48,23 @@ function readEntries(): Entries {
   }
 }
 
-/** Rewrites this tab's entry (present while muted), dropping lapsed entries of other tabs on the way. */
+/**
+ * Rewrites this tab's entry (present while muted), dropping lapsed entries of other tabs on the way. A tab with no entry
+ * to publish or withdraw leaves the shared key alone: every write is a read-modify-write that can drop another tab's
+ * fresh entry, so only a tab that must change its own takes that chance (review rounds 3 and 4).
+ */
 function writeMine(): void {
+  const want = mutedHere.size > 0 && !pageHidden;
+  if (!want && !published) return;
   try {
     const now = Date.now();
     const entries: Entries = Object.fromEntries(
       Object.entries(readEntries()).filter(([k, until]) => k !== tabId && until > now),
     );
-    if (mutedHere.size > 0 && !pageHidden) entries[tabId] = now + ENTRY_TTL_MS;
+    if (want) entries[tabId] = now + ENTRY_TTL_MS;
     if (Object.keys(entries).length > 0) localStorage.setItem(CALL_MUTE_STORAGE_KEY, JSON.stringify(entries));
     else localStorage.removeItem(CALL_MUTE_STORAGE_KEY);
+    published = want;
   } catch { /* private browsing: other tabs are not told; this tab still is */ }
 }
 
@@ -98,8 +107,6 @@ function syncRefresh(): void {
  */
 function onPageHide(): void {
   pageHidden = true;
-  // A tab with no muted call has no entry: it must not rewrite the shared key on every close (review round 3).
-  if (mutedHere.size === 0) return;
   syncRefresh();
   writeMine();
 }
@@ -162,6 +169,7 @@ export function resetCallMuteSignalForTests(): void {
   mutedHere.clear();
   listeners.clear();
   pageHidden = false;
+  published = false;
   if (refreshTimer) clearInterval(refreshTimer);
   if (expiryTimer) clearTimeout(expiryTimer);
   refreshTimer = null;
