@@ -2,7 +2,7 @@
  * @file profile-contact-row.tsx
  * @description P1556/P1751: the handle, and either "My code" (owner) or "Message" (any non-blocked human member).
  */
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Copy, QrCode } from "lucide-react";
@@ -15,6 +15,8 @@ import {
 } from "@/app/data/contact-code-service";
 import { startDm } from "@/app/data/chat-service";
 import { requestComposerFocus } from "@/app/pages/chat/chat-hooks";
+import { ensureChatListed } from "@/app/pages/chat/ensure-chat-listed";
+import { ChatContext } from "@/app/pages/chat/chat-state";
 import { chatErrorText, chatPath } from "@/app/pages/chat/chat-view-model";
 import { ContactCodeSheet } from "@/app/components/chat/contact-code-sheet";
 
@@ -38,6 +40,7 @@ export function ProfileContactRow({
 }) {
   const { session } = useAuth();
   const navigate = useNavigate();
+  const chat = useContext(ChatContext);
   const viewerId = session?.user?.id ?? null;
   const trimmedSlug = slug?.trim() ?? "";
   const [canMessage, setCanMessage] = useState(false);
@@ -84,6 +87,13 @@ export function ProfileContactRow({
         ? await startDmByHandle(trimmedSlug, profileId)
         : await startDm(profileId);
       if (!alive.current) return;
+      // P1803: put the new chat in the list first, or its page reads "not available" until the next poll.
+      const listed = await ensureChatListed(chat, id);
+      if (!alive.current) return;
+      if (listed === "failed") {
+        toast.error(COPY.messageFailed);
+        return;
+      }
       requestComposerFocus(id);
       navigate(chatPath(id));
     } catch (e) {

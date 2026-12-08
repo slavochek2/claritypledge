@@ -29,6 +29,7 @@ import { CanvasPlusMenu } from './CanvasPlusMenu';
 import { NewPointMenu } from './NewPointMenu';
 import { useClarifyAvailable } from './use-clarify-availability';
 import { takeComposerFocus, useBack, useChatNavigate, useLeaveChat } from './chat-hooks';
+import { useMissingChatRecheck } from './ensure-chat-listed';
 import { useChat } from './chat-state';
 import { chatErrorText, chatPath, hasWayBackElsewhere, isChannel, mirrorRole } from './chat-view-model';
 import { useConversationMessages } from './use-conversation';
@@ -148,15 +149,17 @@ function Unavailable() {
 export function ConversationPane({ conversationId, highlightId, paneVisible, threadOpen = false, embedded = false }: Props) {
   const chat = useChat();
   const summary = chat.chats.find((c) => c.conversationId === conversationId);
+  // P1803: a ready list that lacks this chat may just predate it: read the list once more before saying "not available".
+  const recheck = useMissingChatRecheck(conversationId, !summary && chat.status === 'ready', chat.refresh);
   if (!summary) {
-    if (chat.status === 'loading') {
+    if (chat.status === 'loading' || (chat.status === 'ready' && recheck === 'checking')) {
       return (
         <div className="flex min-h-0 flex-1 flex-col">
           <MessagesSkeleton />
         </div>
       );
     }
-    if (chat.status === 'error') return <InlineError what="this chat" onRetry={() => void chat.refresh()} />;
+    if (chat.status === 'error' || recheck === 'failed') return <InlineError what="this chat" onRetry={() => void chat.refresh()} />;
     return <Unavailable />;
   }
   return (

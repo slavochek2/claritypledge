@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [chat, dm, profile, race]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1803-reproduce.test.tsx
   root_cause: "ConversationPane renders Unavailable as soon as a summary is missing from a ready list and never re-reads it; the profile Message button navigates to a just-created DM without refreshing the list"
@@ -89,3 +89,11 @@ Agreed with the founder 2026-12-08: A and B together.
 - [ ] Starting a chat from the chat search and from the New Message dialog still works.
 - [ ] Regression test covering the not-yet-in-list case.
 - [ ] No console errors during the flow.
+- [ ] Browser check owed: /p/<handle> of a never-messaged member, signed in with the chat list already loaded: click Message — the chat opens with the composer, no "This chat isn't available" flash, and no console errors
+
+## Resolution
+
+- `src/app/pages/chat/ensure-chat-listed.ts` (new): `ensureChatListed` re-reads the list once when a just-returned chat id is missing ('listed' | 'missing' | 'failed'); `useMissingChatRecheck` re-reads once for a conversation missing from a ready list.
+- Fix A: `profile-contact-row.tsx` calls `ensureChatListed` before navigating (toast on a failed read). `ChatListSearch` and `NewMessageDialog` use the same helper and keep their previous rules for a still-missing chat.
+- Fix B: `ConversationPane` shows the message skeleton while that re-read runs, an inline error with Retry if it fails, and "not available" only when the chat is still missing afterwards.
+- Tests: `src/tests/p1803-reproduce.test.tsx` (pane + helper), two P1803 cases in `src/tests/p1751-chat-handle-search.test.tsx` (profile button re-reads before opening; failed read stays on the profile). Both profile cases fail against the previous `profile-contact-row.tsx`.

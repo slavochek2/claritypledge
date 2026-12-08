@@ -75,6 +75,7 @@ vi.mock('@/app/pages/chat/call/ChatListCallMark', () => ({ ChatListCallMark: () 
 import { ChatProvider } from '@/app/pages/chat/chat-provider';
 import { ChatList } from '@/app/pages/chat/ChatList';
 import { ProfileContactRow } from '@/app/components/profile/profile-contact-row';
+import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 
 const dmChat = (id: string, otherId: string, name: string, slug: string): ChatSummary => ({
   conversationId: id,
@@ -323,6 +324,54 @@ describe('P1751: New message dialog exact handle & error state', () => {
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(chatSvc.searchPeople).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('P1803: ProfileContactRow puts a new chat in the list before opening it', () => {
+  it('re-reads the chat list after starting the DM, then opens the chat', async () => {
+    codeSvc.canMessageByHandle.mockResolvedValue(true);
+    codeSvc.startDmByHandle.mockResolvedValue('dm-new');
+    const order: string[] = [];
+    const refresh = vi.fn(async () => {
+      order.push('refresh');
+      return [{ conversationId: 'dm-new' }];
+    });
+    const Track = () => {
+      const loc = useLocation();
+      if (loc.pathname.startsWith('/chats/')) order.push('open');
+      return <Loc />;
+    };
+    render(
+      <MemoryRouter initialEntries={['/p/karl-deutsch']}>
+        <ChatContext.Provider value={{ chats: [], refresh } as unknown as ChatContextValue}>
+          <Routes>
+            <Route path="/p/:slug" element={<ProfileContactRow profileId="u-karl" slug="karl-deutsch" isOwner={false} />} />
+            <Route path="/chats/c/:id" element={<Track />} />
+          </Routes>
+        </ChatContext.Provider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByTestId('profile-message'));
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/chats/c/dm-new'));
+    expect(order[0]).toBe('refresh');
+  });
+
+  it('stays on the profile with an error when the list cannot be read', async () => {
+    codeSvc.canMessageByHandle.mockResolvedValue(true);
+    codeSvc.startDmByHandle.mockResolvedValue('dm-new');
+    render(
+      <MemoryRouter initialEntries={['/p/karl-deutsch']}>
+        <ChatContext.Provider value={{ chats: [], refresh: async () => null } as unknown as ChatContextValue}>
+          <Routes>
+            <Route path="/p/:slug" element={<ProfileContactRow profileId="u-karl" slug="karl-deutsch" isOwner={false} />} />
+            <Route path="/chats/c/:id" element={<Loc />} />
+          </Routes>
+        </ChatContext.Provider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByTestId('profile-message'));
+    await waitFor(() => expect(toastFn.error).toHaveBeenCalledWith('Could not start this chat. Try again.'));
+    expect(screen.queryByTestId('loc')).not.toBeInTheDocument();
   });
 });
 

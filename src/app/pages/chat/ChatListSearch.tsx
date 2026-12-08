@@ -12,6 +12,7 @@ import { startDm, type ChatPerson, type ChatSummary } from '@/app/data/chat-serv
 import { startDmByHandle, type HandleMatch } from '@/app/data/contact-code-service';
 import { ChannelMark, FOCUS_RING, HOVER, MirrorMark, PersonMark } from './chat-kit';
 import { focusOpenComposer, requestComposerFocus, useChatNavigate } from './chat-hooks';
+import { ensureChatListed } from './ensure-chat-listed';
 import { searchHitHeading } from './chat-preview';
 import { useChat } from './chat-state';
 import { chatErrorText, chatPath, chatTitle, INVITE_PARTNER_PATH, listTime, searchChats } from './chat-view-model';
@@ -63,13 +64,11 @@ export function ChatListSearch({
     try {
       const id = await start();
       if (!alive.current) return;
-      if (!chats.some((c) => c.conversationId === id)) {
-        const fresh = await refresh();
-        if (!alive.current) return;
-        if (fresh === null) {
-          toast.error('Could not open this chat. Try again.');
-          return;
-        }
+      const listed = await ensureChatListed({ chats, refresh }, id);
+      if (!alive.current) return;
+      if (listed === 'failed') {
+        toast.error('Could not open this chat. Try again.');
+        return;
       }
       onClearSearch();
       if (go(chatPath(id)) !== 'none') requestComposerFocus(id);

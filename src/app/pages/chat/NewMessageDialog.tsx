@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { startDm, type ChatPerson } from '@/app/data/chat-service';
 import { FOCUS_RING } from './chat-kit';
 import { focusOpenComposer, requestComposerFocus, useChatNavigate } from './chat-hooks';
+import { ensureChatListed } from './ensure-chat-listed';
 import { useChat } from './chat-state';
 import { chatErrorText, chatPath } from './chat-view-model';
 import { useNewMessageSearch } from './use-new-message-search';
@@ -64,14 +65,12 @@ export function NewMessageDialog({
     try {
       const id = await resolveId();
       if (!alive.current) return;
-      if (!chats.some((c) => c.conversationId === id)) {
-        const fresh = await refresh();
-        if (!alive.current) return;
-        if (!fresh?.some((c) => c.conversationId === id)) {
-          toast.error('Could not open this chat. Try again.');
-          setStarting(null);
-          return;
-        }
+      const listed = await ensureChatListed({ chats, refresh }, id);
+      if (!alive.current) return;
+      if (listed !== 'listed') {
+        toast.error('Could not open this chat. Try again.');
+        setStarting(null);
+        return;
       }
       picked.current = true;
       if (go(chatPath(id)) !== 'none') requestComposerFocus(id);
