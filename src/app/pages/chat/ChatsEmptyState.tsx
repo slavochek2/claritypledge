@@ -14,7 +14,9 @@ import { NewspaperIcon, UserPlusIcon, VideoIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FEED_PATH } from '@/app/components/layout/app-shell/shell-nav';
 
-const ACTION = 'min-h-11 w-full';
+/** Spec Solution 4: the primary is the only full-width button; the secondaries size to their label. */
+const PRIMARY = 'min-h-11 w-full';
+const SECONDARY = 'min-h-11 px-5';
 
 export function ChatsEmptyState({
   onFindPeople,
@@ -33,7 +35,7 @@ export function ChatsEmptyState({
     <div data-testid="chats-empty" className="mx-auto flex w-full max-w-xs flex-col items-center gap-3 px-6 py-10 text-center">
       <p className="text-sm text-muted-foreground">Your chats will show here</p>
       {onNewMeeting && (
-        <Button type="button" data-variant="primary" className={ACTION} onClick={onNewMeeting}>
+        <Button type="button" data-variant="primary" className={PRIMARY} onClick={onNewMeeting}>
           <VideoIcon aria-hidden="true" />
           New meeting
         </Button>
@@ -43,13 +45,13 @@ export function ChatsEmptyState({
         type="button"
         variant={findIsPrimary ? 'default' : 'outline'}
         data-variant={findIsPrimary ? 'primary' : undefined}
-        className={ACTION}
+        className={findIsPrimary ? PRIMARY : SECONDARY}
         onClick={onFindPeople}
       >
         <UserPlusIcon aria-hidden="true" />
         Find people
       </Button>
-      <Button asChild variant="outline" className={ACTION}>
+      <Button asChild variant="outline" className={SECONDARY}>
         <Link to={FEED_PATH}>
           <NewspaperIcon aria-hidden="true" />
           See the feed

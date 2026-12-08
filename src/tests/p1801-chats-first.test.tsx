@@ -37,7 +37,7 @@ function renderAt(url: string) {
     <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/" element={<HomeRedirect />} />
-        <Route path="/chats" element={<HomeRoute><Where /></HomeRoute>} />
+        <Route path="/chats/*" element={<HomeRoute><Where /></HomeRoute>} />
         <Route path="/home/*" element={<HomeLegacyRedirect />} />
         <Route path="*" element={<Where />} />
       </Routes>
@@ -81,8 +81,11 @@ describe('P1801 landing on "/"', () => {
   });
 
   it('signed in, an invite (?referrer=) or ?login= link still goes through the landing', () => {
-    renderAt('/?referrer=abc');
+    const first = renderAt('/?referrer=abc');
     expect(where()).toBe('/builders?referrer=abc');
+    first.unmount();
+    renderAt('/?login=1');
+    expect(where()).toBe('/builders?login=1');
   });
 
   it('while the session restores it shows the loader and goes nowhere', () => {
@@ -107,9 +110,12 @@ describe('P1801 other links are unchanged', () => {
     expect(where()).toBe('/feed');
   });
 
-  it('signed in, /chats is Chats and /feed is the feed', () => {
-    renderAt('/chats');
+  it('signed in, /chats is Chats and /chats/c/:id stays on that chat', () => {
+    const first = renderAt('/chats');
     expect(where()).toBe('/chats');
+    first.unmount();
+    renderAt('/chats/c/abc?m=1');
+    expect(where()).toBe('/chats/c/abc?m=1');
   });
 
   it('/home links still go to /chats, keeping the rest of the path', () => {
@@ -156,6 +162,17 @@ describe('P1801 empty Chats actions', () => {
     assertOnePrimary(view.container);
     fireEvent.click(meeting);
     expect(onNewMeeting).toHaveBeenCalledTimes(1);
+  });
+
+  it('the primary is the only full-width action (Solution 4), with or without New meeting', () => {
+    for (const props of [{}, { onNewMeeting: vi.fn() }]) {
+      const { view } = renderEmpty(props);
+      const actions = [...screen.getAllByRole('button'), screen.getByRole('link', { name: 'See the feed' })];
+      const full = actions.filter((el) => el.className.split(/\s+/).includes('w-full'));
+      expect(full).toHaveLength(1);
+      expect(full[0]).toHaveAttribute('data-variant', 'primary');
+      view.unmount();
+    }
   });
 
   it('no action is a white or grey button: the secondaries are the blue-bordered outline', () => {

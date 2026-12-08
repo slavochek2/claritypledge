@@ -458,9 +458,17 @@ describe('chat list', () => {
   it('P1801: the other folders keep their own lines', async () => {
     renderChat('/chats', [mirror()]);
     await screen.findByTestId('chats-empty');
-    fireEvent.click(screen.getByRole('tab', { name: 'Unread' }));
-    expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
-    expect(screen.getByTestId('tab-empty')).toHaveTextContent('You are all caught up.');
+    for (const [tab, line] of [
+      ['Unread', 'You are all caught up.'],
+      ['Partners', 'No chats with Clarity Partners yet.'],
+      ['Channels', 'No channels yet.'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
+      expect(screen.getByTestId('tab-empty')).toHaveTextContent(line);
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
+    expect(screen.getByTestId('chats-empty')).toBeInTheDocument();
   });
 
   it('P1801: Find people opens New message, and closing it returns focus to Find people', async () => {
