@@ -150,6 +150,22 @@ describe('realCalibrationService', () => {
       expect(result.calibration?.speakerSessionCount).toBe(2);
     });
 
+    it('a visitor gets no Speaker numbers (NULL count): the Listener score still shows, Speaker count reads 0', async () => {
+      mockProfile({ ears_count: 5, verification_session_count: 6 });
+      mockRpc.mockResolvedValueOnce({
+        data: [rpcRow({ listener_count: 6, speaker_count: null, listener_partner_avg: 7, listener_self_avg: 8 })],
+        error: null,
+      });
+
+      const result = await realCalibrationService.getCalibration('user-1');
+
+      expect(result.status).toBe('sufficient');
+      expect(result.calibration?.listenerSessionCount).toBe(6);
+      expect(result.calibration?.calibrationGap).toBeCloseTo(1, 9);
+      expect(result.calibration?.speakerSessionCount).toBe(0);
+      expect(result.calibration?.speakerCalibrationAvg).toBeNull();
+    });
+
     it('maps speaker averages and computes the gap as self minus partner', async () => {
       mockProfile({ ears_count: 5, verification_session_count: 6 });
       mockRpc.mockResolvedValueOnce({

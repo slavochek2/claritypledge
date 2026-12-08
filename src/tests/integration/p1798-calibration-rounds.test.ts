@@ -35,7 +35,7 @@ async function signedIn(user: TestUser): Promise<SupabaseClient> {
 type Topic = { point?: string; story?: string } | null;
 type Calib = {
   listener_count: number;
-  speaker_count: number;
+  speaker_count: number | null;
   listener_partner_avg: number | null;
   listener_self_avg: number | null;
   speaker_given_avg: number | null;
@@ -184,8 +184,18 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
   /** The same row through the anonymous client, a signed-in stranger and the owner: all identical. */
   async function calibEveryone(profile: TestUser, owner: SupabaseClient): Promise<Calib> {
     const [a, x, o] = [await calibOf(anon, profile), await calibOf(cX, profile), await calibOf(owner, profile)];
-    expect(a, 'anon equals owner').toEqual(o);
-    expect(x, 'stranger equals owner').toEqual(o);
+    // The Listener side is the same for every visitor (D3); the Speaker numbers go to the owner only
+    // (founder, round 1 review): a visitor gets NULL for all three, whatever the owner has.
+    const listenerSide = (c: Calib) => ({
+      listener_count: c.listener_count, listener_partner_avg: c.listener_partner_avg, listener_self_avg: c.listener_self_avg,
+    });
+    const noSpeaker = { speaker_count: null, speaker_given_avg: null, speaker_partner_self_avg: null };
+    for (const [who, v] of [['anon', a], ['stranger', x]] as const) {
+      expect(listenerSide(v), `${who}: Listener side equals owner`).toEqual(listenerSide(o));
+      expect({ speaker_count: v.speaker_count, speaker_given_avg: v.speaker_given_avg, speaker_partner_self_avg: v.speaker_partner_self_avg },
+        `${who}: no Speaker numbers`).toEqual(noSpeaker);
+    }
+    expect(o.speaker_count, 'owner: Speaker count present').not.toBeNull();
     return o;
   }
 
@@ -433,7 +443,7 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
     expect(r99).toMatchObject({ status: 'ended', speaker_slider: 9 });
   });
 
-  it('b. Speaker side: 5 records give exact Speaker averages; 4 give NULL; a /live record with a NULL Listener rating is not counted', async () => {
+  it('b. Speaker side (owner only; visitors get NULL, checked in calibEveryone): 5 records give exact Speaker averages; 4 give NULL; a /live record with a NULL Listener rating is not counted', async () => {
     // SP5 records (given, partner's own): (7,8) (6,6) (9,7) (4,5) (8,9); the NULL-rated /live record is left out.
     const c5 = await calibEveryone(SP5, cSP5);
     expect(c5.speaker_count).toBe(5);

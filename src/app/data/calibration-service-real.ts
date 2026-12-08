@@ -171,7 +171,8 @@ export const realCalibrationService: CalibrationService = {
     const calibration: CalibrationStats = {
       earsCount: earCountOf(profile),
       listenerSessionCount: listenerCount,
-      speakerSessionCount: agg.speaker_count,
+      // NULL unless the caller owns the profile: the Speaker numbers go to the owner only (P1798).
+      speakerSessionCount: agg.speaker_count ?? 0,
       listenerCalibrationAvg,
       listenerSelfRatingAvg,
       speakerCalibrationAvg,
