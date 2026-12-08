@@ -38,6 +38,24 @@ const SHOTS = 'test-results/p1688-shots';
 /** End keeps the bar until the queued archive is saved, for up to 90 s (END_CAP_MS, src/lib/audio-upload-budget.ts): waits allow that and 5 s more. */
 const END_WAIT_MS = 95_000;
 
+/**
+ * P1802: a capture's slice numbers in sending order, against how many recorders its page started. Each recorder numbers its
+ * slices from 0 (slice-recorder.ts), so a restart (the resume after a mute, as after a Pause) begins a new run; the server
+ * only range-checks the number. A number sent twice within one recorder, or more runs than recorders, is a slice sent
+ * twice. Returns what is wrong, or nothing.
+ */
+function sliceRunProblems(seqs: number[], recorders: number): string[] {
+  const runs: number[][] = [];
+  for (const n of seqs) {
+    const run = runs[runs.length - 1];
+    if (n === 0 || !run) runs.push([n]);
+    else run.push(n);
+  }
+  const problems = runs.filter((run) => run.some((n, i) => i > 0 && n <= run[i - 1])).map((run) => `a number repeated or out of order in ${JSON.stringify(run)}`);
+  if (runs.length > recorders) problems.push(`${runs.length} runs from ${recorders} recorder(s)`);
+  return problems;
+}
+
 /** Strips anything that could be a pass or a URL from text that is about to be stored or printed. */
 function clean(text: string): string {
   return text
@@ -1891,18 +1909,23 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await mutedSpan({ presser: b, recorder: b, bar: barB, mine: sendsB, theirs: sendsA, room: cap.room, label: 'S1 joiner muted' });
       await leaveCall(a);
       await leaveCall(b);
-      // Stop, as the case's own step: both are in the transcript, so Stop asks first (P1783), and Stop in the question
-      // ends it for both. A mute restarts the recorder, so each page's recorder is its latest slice timer.
+      // Stop, as the case's own step. B is still in the transcript, so A's Stop asks first (P1783). On this page a Stop ends
+      // only the presser's own seat (end_transcribe_room_capture with p_stop; only a chat call reads it as a Stop for
+      // everyone), so B then stops theirs, alone by then and not asked. A mute restarts the recorder, so each page's
+      // recorder is its latest slice timer.
       const lastA = (await timersMade(a)) - 1;
       const lastB = (await timersMade(b)) - 1;
       await barA.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
       await a.getByTestId('stop-confirm-stop').click({ timeout: 15_000 });
       await expect(barA, 'S1: Stop ended A\'s transcript').toHaveCount(0, { timeout: END_WAIT_MS });
-      await expect(barB, 'S1: Stop in the question ended B\'s too').toHaveCount(0, { timeout: END_WAIT_MS });
+      await barB.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
+      await expect(barB, 'S1: Stop ended B\'s transcript').toHaveCount(0, { timeout: END_WAIT_MS });
       expect(await timerCleared(a, lastA), 'S1: A\'s recorder stopped').toBe(true);
       expect(await timerCleared(b, lastB), 'S1: B\'s recorder stopped').toBe(true);
-      expectEachSentOnce(sendsA, cap, 'S1 A through the Stop');
-      expectEachSentOnce(sendsB, cap, 'S1 B through the Stop');
+      // Each unmute restarted that person's recorder (numbered from 0 again): each slice is still sent once.
+      const seqsOf = (sends: SliceSend[]) => sends.filter((x) => x.room === cap.room).map((x) => x.seq);
+      expect(sliceRunProblems(seqsOf(sendsA), lastA + 1), `S1 A: each slice sent once (${JSON.stringify(seqsOf(sendsA))})`).toEqual([]);
+      expect(sliceRunProblems(seqsOf(sendsB), lastB + 1), `S1 B: each slice sent once (${JSON.stringify(seqsOf(sendsB))})`).toEqual([]);
       expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
     });
 
@@ -1923,6 +1946,13 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await expect.poll(() => sends.some((x) => x.room === cap.room && x.status === 200), { timeout: 40_000, message: 'the first tab is transcribing' }).toBe(true);
       await mutedSpan({ presser: callTab, recorder, bar, mine: sends, room: cap.room, label: 'S1b muted in the call tab', shots: 'p1802-muted-bar-other-tab' });
       await mutedSpan({ presser: callTab, recorder, bar, mine: sends, room: cap.room, label: 'S1b left the call while muted', end: 'leave' });
+      // Stop, as the case's own step (alone in the transcript, so not asked).
+      const last = (await timersMade(recorder)) - 1;
+      await bar.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
+      await expect(bar, 'S1b: Stop ended the transcript').toHaveCount(0, { timeout: END_WAIT_MS });
+      expect(await timerCleared(recorder, last), 'S1b: the recorder stopped').toBe(true);
+      const seqs = sends.filter((x) => x.room === cap.room).map((x) => x.seq);
+      expect(sliceRunProblems(seqs, last + 1), `S1b: each slice sent once (${JSON.stringify(seqs)})`).toEqual([]);
       expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
     });
 
