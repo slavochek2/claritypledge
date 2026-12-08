@@ -334,3 +334,17 @@ describe('P1796 the window code stays out of the app shell', () => {
     expect(src('app/components/calls/CallFloatingWindowHost.tsx')).toContain("lazy(() => import('./CallFloatingWindow'))");
   });
 });
+
+describe('P1796 mirrorStyles across the document', () => {
+  it('a style added later inside a wrapper in the body reaches the window; the body has no margin', async () => {
+    const from = document.implementation.createHTMLDocument('from');
+    const to = document.implementation.createHTMLDocument('to');
+    const stop = mirrorStyles(from, to);
+    expect(to.body.getAttribute('style')).toContain('margin:0');
+    const wrap = from.createElement('div');
+    wrap.innerHTML = '<style>.late{}</style>';
+    from.body.appendChild(wrap);
+    await waitFor(() => expect(to.head.querySelector('style')?.textContent).toBe('.late{}'));
+    stop();
+  });
+});

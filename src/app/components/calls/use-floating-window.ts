@@ -45,14 +45,17 @@ export function mirrorStyles(from: Document, to: Document): () => void {
     to.documentElement.className = from.documentElement.className;
     to.documentElement.setAttribute('style', from.documentElement.getAttribute('style') ?? '');
     to.body.className = `${from.body.className} call-floating-window`.trim();
-    to.body.setAttribute('style', from.body.getAttribute('style') ?? '');
+    // No browser margin or white page while a linked stylesheet is still loading in the window.
+    to.body.setAttribute('style', `margin:0;background:#171717;${from.body.getAttribute('style') ?? ''}`);
   };
   syncRoot();
   if (typeof MutationObserver === 'undefined') return () => {};
   const added = new MutationObserver((records) => {
     for (const r of records) {
       for (const n of r.addedNodes) {
-        if (n instanceof Element && n.matches(STYLE_SELECTOR)) copy(n);
+        if (!(n instanceof Element)) continue;
+        if (n.matches(STYLE_SELECTOR)) copy(n);
+        else for (const inner of n.querySelectorAll(STYLE_SELECTOR)) copy(inner);
       }
       for (const n of r.removedNodes) {
         copies.get(n)?.parentNode?.removeChild(copies.get(n) as Node);
@@ -60,7 +63,7 @@ export function mirrorStyles(from: Document, to: Document): () => void {
       }
       // A style whose text changed in place (the dev server's updates): replace its copy.
       const owner = r.type === 'characterData' ? r.target.parentNode : r.target;
-      if (r.type !== 'childList' || owner !== from.head) {
+      if (r.type !== 'childList' || (owner instanceof Element && owner.matches(STYLE_SELECTOR))) {
         const old = owner instanceof Element && owner.matches(STYLE_SELECTOR) ? copies.get(owner) : undefined;
         if (old instanceof Element && owner instanceof Element) {
           // Replaced where it stands, so the cascade order of the window's styles stays the page's.
@@ -71,7 +74,8 @@ export function mirrorStyles(from: Document, to: Document): () => void {
       }
     }
   });
-  added.observe(from.head, { childList: true, subtree: true, characterData: true });
+  // The whole document, as the first copy reads it: a style can be added to the body as well as the head.
+  added.observe(from.documentElement, { childList: true, subtree: true, characterData: true });
   const root = new MutationObserver(syncRoot);
   root.observe(from.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
   root.observe(from.body, { attributes: true, attributeFilter: ['class', 'style'] });

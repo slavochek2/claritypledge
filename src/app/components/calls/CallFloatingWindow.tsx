@@ -6,7 +6,7 @@
  * to join". It publishes nothing and only attaches tracks this page already receives; the engine counts video attached in a
  * document picture-in-picture window as visible, so the adaptive stream keeps it moving while the tab is hidden.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Mic, MicOff, MonitorX, PhoneOff } from 'lucide-react';
 import type { CallTile, UseCall } from '@/lib/calls/call-config';
@@ -73,9 +73,9 @@ export default function CallFloatingWindow(props: Props) {
   const win = useFloatingWindow();
   // Kept here, mounted for the whole call, so closing and reopening the window keeps who spoke last.
   const shown = useShownTile(props.call.tiles);
-  const [title] = useState(() => document.title);
+  // The page's title as the window opens.
   useEffect(() => {
-    if (win) win.document.title = title;
-  }, [win, title]);
+    if (win) win.document.title = document.title;
+  }, [win]);
   return win ? createPortal(<FloatingCallView {...props} shown={shown} />, win.document.body) : null;
 }
