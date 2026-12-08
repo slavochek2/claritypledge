@@ -57,6 +57,9 @@ function LiveLine({ name, onJoin, starting = false }: { name: string; onJoin: ((
   );
 }
 
+/** The top-left pills (Minimise, Pop out): one look, so the two cannot drift apart. */
+const TOP_PILL = 'pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3';
+
 function MinimiseButton({ onClick }: { onClick: () => void }) {
   return (
     <button
@@ -65,7 +68,7 @@ function MinimiseButton({ onClick }: { onClick: () => void }) {
       aria-label={CALL_SCREEN_COPY.minimise}
       title={CALL_SCREEN_COPY.minimise}
       onClick={onClick}
-      className="pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3"
+      className={TOP_PILL}
     >
       {/* P1725 UAT 3: no larger than the pill's Clarify (40px, text-xs; the 40px touch-target floor). */}
       <ChevronDown className="h-4 w-4" aria-hidden="true" />
@@ -85,7 +88,7 @@ function PopOutButton() {
       aria-label={CALL_SCREEN_COPY.popOut}
       title={CALL_SCREEN_COPY.popOut}
       onClick={openFloatingWindow}
-      className="pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3"
+      className={TOP_PILL}
     >
       <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
       <span className="hidden sm:inline">{CALL_SCREEN_COPY.popOut}</span>

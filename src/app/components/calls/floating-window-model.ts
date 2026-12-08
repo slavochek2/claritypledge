@@ -14,8 +14,6 @@ export interface SpeakerMemory {
 
 export const EMPTY_SPEAKER_MEMORY: SpeakerMemory = { lastSpoke: new Map(), firstSeen: new Map() };
 
-let seenCounter = 0;
-
 /** Folds the current tiles into the memory; returns the same object when nothing changed. */
 export function rememberSpeakers(memory: SpeakerMemory, tiles: readonly CallTile[], now: number): SpeakerMemory {
   let lastSpoke: Map<string, number> | null = null;
@@ -24,7 +22,7 @@ export function rememberSpeakers(memory: SpeakerMemory, tiles: readonly CallTile
     if (t.isLocal) continue;
     if (!memory.firstSeen.has(t.identity) && !firstSeen?.has(t.identity)) {
       firstSeen ??= new Map(memory.firstSeen);
-      firstSeen.set(t.identity, ++seenCounter);
+      firstSeen.set(t.identity, firstSeen.size + 1);
     }
     if (t.isSpeaking) {
       lastSpoke ??= new Map(memory.lastSpoke);

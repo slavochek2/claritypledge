@@ -28,25 +28,44 @@ const STYLE_SELECTOR = 'style, link[rel="stylesheet"]';
 
 /** Copies the page's styles and its root classes into the window, then keeps adding styles the page adds later. */
 export function mirrorStyles(from: Document, to: Document): () => void {
-  for (const node of from.querySelectorAll(STYLE_SELECTOR)) to.head.appendChild(node.cloneNode(true));
+  const copies = new Map<Node, Node>();
+  const copy = (node: Element) => {
+    const c = node.cloneNode(true);
+    copies.set(node, c);
+    to.head.appendChild(c);
+  };
+  for (const node of from.querySelectorAll(STYLE_SELECTOR)) copy(node);
   const syncRoot = () => {
     to.documentElement.className = from.documentElement.className;
     to.documentElement.setAttribute('style', from.documentElement.getAttribute('style') ?? '');
     to.body.className = `${from.body.className} call-floating-window`.trim();
+    to.body.setAttribute('style', from.body.getAttribute('style') ?? '');
   };
   syncRoot();
   if (typeof MutationObserver === 'undefined') return () => {};
   const added = new MutationObserver((records) => {
     for (const r of records) {
       for (const n of r.addedNodes) {
-        if (n instanceof Element && n.matches(STYLE_SELECTOR)) to.head.appendChild(n.cloneNode(true));
+        if (n instanceof Element && n.matches(STYLE_SELECTOR)) copy(n);
+      }
+      for (const n of r.removedNodes) {
+        copies.get(n)?.parentNode?.removeChild(copies.get(n) as Node);
+        copies.delete(n);
+      }
+      // A style whose text changed in place (the dev server's updates): replace its copy.
+      const owner = r.type === 'characterData' ? r.target.parentNode : r.target;
+      if (r.type !== 'childList' || owner !== from.head) {
+        if (owner instanceof Element && owner.matches(STYLE_SELECTOR) && copies.has(owner)) {
+          copies.get(owner)?.parentNode?.removeChild(copies.get(owner) as Node);
+          copy(owner);
+        }
       }
     }
   });
-  added.observe(from.head, { childList: true });
+  added.observe(from.head, { childList: true, subtree: true, characterData: true });
   const root = new MutationObserver(syncRoot);
   root.observe(from.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
-  root.observe(from.body, { attributes: true, attributeFilter: ['class'] });
+  root.observe(from.body, { attributes: true, attributeFilter: ['class', 'style'] });
   return () => {
     added.disconnect();
     root.disconnect();
@@ -68,7 +87,6 @@ export function useFloatingWindow(): Window | null {
   const winRef = useRef<Window | null>(null);
   const opening = useRef(false);
   const closingOurselves = useRef(false);
-  const userClosed = useRef(false);
   const alive = useRef(true);
 
   const open = useCallback(() => {
@@ -91,10 +109,8 @@ export function useFloatingWindow(): Window | null {
         stopMirror();
         winRef.current = null;
         setWin(null);
-        if (!closingOurselves.current && alive.current) {
-          userClosed.current = true;
-          setEnterHandler(null);
-        }
+        // Closed by the person: no opening by itself again until they press Pop out.
+        if (!closingOurselves.current && alive.current) setEnterHandler(null);
         closingOurselves.current = false;
       }, { once: true });
       winRef.current = w;
@@ -109,7 +125,6 @@ export function useFloatingWindow(): Window | null {
     alive.current = true;
     setEnterHandler(open);
     const unregister = registerFloatingOpener(() => {
-      userClosed.current = false;
       setEnterHandler(open);
       open();
     });

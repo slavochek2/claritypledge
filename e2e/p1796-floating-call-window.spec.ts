@@ -4,7 +4,8 @@
  * engine. Pop out opens it; alone it waits for others; with the other person in it shows them, video moving; Mute in it
  * mutes the call page too; a share shows Stop sharing in it and pressing it ends the share; closing it keeps the call and
  * Pop out reopens it; Leave from it closes it. Chromium's fake devices stand in for cameras, microphones and the screen.
- * The window opening by itself on a tab switch needs a real person switching tabs, so it is a browser check on the spec.
+ * The window opening by itself on a tab switch, and the video moving with the call tab hidden, need a real person switching
+ * tabs (Playwright brought a second tab to the front and the call tab still reported visible), so both are browser checks.
  *
  * Run: E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1796-floating-call-window.spec.ts
  */

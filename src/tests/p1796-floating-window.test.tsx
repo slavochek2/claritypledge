@@ -80,7 +80,7 @@ describe('P1796 pickShownTile', () => {
 function view(over: Partial<UseCall> = {}, props: { direct?: boolean; onEnd?: () => void } = {}) {
   const call = fakeCall({ status: 'in-call', sharing: false, sharePending: false, toggleShare: vi.fn(), ...over } as Partial<UseCall>);
   const onEnd = props.onEnd ?? vi.fn();
-  render(<FloatingCallView call={call} direct={props.direct ?? true} onEnd={onEnd} />);
+  render(<FloatingCallView call={call} direct={props.direct ?? true} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} />);
   return { call, onEnd };
 }
 
@@ -227,6 +227,21 @@ describe('P1796 floating window lifecycle', () => {
     expect(lastHandler()).toBeNull();
   });
 
+  it('who spoke last survives closing and reopening the window', async () => {
+    const call = (tiles: CallTile[]) => fakeCall({ status: 'in-call', tiles });
+    const quiet = [tile('a'), tile('b'), tile('c')];
+    const { rerender } = render(<CallFloatingWindow call={call(quiet)} direct={false} onEnd={vi.fn()} />);
+    rerender(<CallFloatingWindow call={call([tile('a'), tile('b', { isSpeaking: true }), tile('c')])} direct={false} onEnd={vi.fn()} />);
+    rerender(<CallFloatingWindow call={call(quiet)} direct={false} onEnd={vi.fn()} />);
+    await act(async () => { openFloatingWindow(); });
+    await waitFor(() => expect(win.document.body.textContent).toContain('b'));
+    act(() => win.fire('pagehide'));
+    const next = makeWin();
+    requestWindow.mockResolvedValue(next);
+    await act(async () => { openFloatingWindow(); });
+    await waitFor(() => expect(next.document.querySelector('[data-testid="floating-call-person"]')?.textContent).toContain('b'));
+  });
+
   it('a refused request throws nothing and renders nothing', async () => {
     requestWindow.mockRejectedValue(new Error('not allowed'));
     mount();
@@ -247,6 +262,39 @@ describe('P1796 mirrorStyles', () => {
     const stop = mirrorStyles(from, to);
     expect(to.head.querySelector('style')?.textContent).toBe('.x{color:red}');
     expect(to.documentElement.className).toBe('dark theme-x');
+    stop();
+  });
+});
+
+describe('P1796 name shows once', () => {
+  it('camera off: the name is under the initial only; camera on: only the corner label', () => {
+    const off = tile('u1', { name: 'ada' });
+    const { unmount } = render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [off] })} direct onEnd={vi.fn()} shown={off} />);
+    expect(screen.getAllByText('ada')).toHaveLength(1);
+    expect(screen.queryByTestId('floating-call-name')).toBeNull();
+    unmount();
+    const video = { attach: vi.fn(), detach: vi.fn() } as unknown as NonNullable<CallTile['video']>;
+    const on = tile('u1', { name: 'ada', video });
+    render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [on] })} direct onEnd={vi.fn()} shown={on} />);
+    expect(screen.getAllByText('ada')).toHaveLength(1);
+    expect(screen.getByTestId('floating-call-name').textContent).toBe('ada');
+    expect(video.attach).toHaveBeenCalled();
+  });
+});
+
+describe('P1796 mirrorStyles keeps in step', () => {
+  it('a style added, changed in place, or removed later is mirrored', async () => {
+    const from = document.implementation.createHTMLDocument('from');
+    const to = document.implementation.createHTMLDocument('to');
+    const stop = mirrorStyles(from, to);
+    const s = from.createElement('style');
+    s.textContent = '.a{}';
+    from.head.appendChild(s);
+    await waitFor(() => expect(to.head.querySelector('style')?.textContent).toBe('.a{}'));
+    s.textContent = '.b{}';
+    await waitFor(() => expect([...to.head.querySelectorAll('style')].map((n) => n.textContent)).toEqual(['.b{}']));
+    s.remove();
+    await waitFor(() => expect(to.head.querySelectorAll('style')).toHaveLength(0));
     stop();
   });
 });

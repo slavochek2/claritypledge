@@ -17,7 +17,8 @@ export function CallFloatingWindowHost() {
   const ctx = useRoomCall();
   const chats = useContext(ChatContext)?.chats;
   const status = ctx?.call.status;
-  const live = status === 'in-call' || status === 'reconnecting';
+  // Leaving keeps it, so End shows busy as on the call page; the window closes once the call is over.
+  const live = status === 'in-call' || status === 'reconnecting' || status === 'leaving';
   const conversationId = ctx?.conversationId ?? null;
   const direct = chats?.find((c) => c.conversationId === conversationId)?.kind === 'dm';
   const leave = ctx?.leave;

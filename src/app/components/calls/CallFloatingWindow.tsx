@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Mic, MicOff, MonitorX, PhoneOff } from 'lucide-react';
-import type { UseCall } from '@/lib/calls/call-config';
+import type { CallTile, UseCall } from '@/lib/calls/call-config';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { RoundButton } from './RoundButton';
@@ -33,7 +33,7 @@ function useShownTile(tiles: UseCall['tiles']) {
   return pickShownTile(tiles, memory.current);
 }
 
-function Person({ tile }: { tile: NonNullable<ReturnType<typeof pickShownTile>> }) {
+function Person({ tile }: { tile: CallTile }) {
   if (tile.video) return <TrackVideo track={tile.video} className="absolute inset-0" />;
   const initial = tile.name.trim().charAt(0).toUpperCase() || '?';
   return (
@@ -44,14 +44,13 @@ function Person({ tile }: { tile: NonNullable<ReturnType<typeof pickShownTile>> 
   );
 }
 
-export function FloatingCallView({ call, direct, onEnd }: Props) {
-  const shown = useShownTile(call.tiles);
+export function FloatingCallView({ call, direct, onEnd, shown }: Props & { shown: CallTile | null }) {
   const leaving = call.status === 'leaving';
   return (
     <div data-testid="floating-call-window" className="flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" data-testid="floating-call-stage">
         {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80">{CALL_SCREEN_COPY.waitingForOthers}</p>}
-        {shown && (
+        {shown?.video && (
           <span className="absolute bottom-1 left-1.5 max-w-[70%] truncate rounded bg-black/50 px-1.5 text-xs" data-testid="floating-call-name">{shown.name}</span>
         )}
       </div>
@@ -71,9 +70,11 @@ export function FloatingCallView({ call, direct, onEnd }: Props) {
 /** Default export for the host's lazy import: owns the window for as long as the call is live. */
 export default function CallFloatingWindow(props: Props) {
   const win = useFloatingWindow();
+  // Kept here, mounted for the whole call, so closing and reopening the window keeps who spoke last.
+  const shown = useShownTile(props.call.tiles);
   const [title] = useState(() => document.title);
   useEffect(() => {
     if (win) win.document.title = title;
   }, [win, title]);
-  return win ? createPortal(<FloatingCallView {...props} />, win.document.body) : null;
+  return win ? createPortal(<FloatingCallView {...props} shown={shown} />, win.document.body) : null;
 }
