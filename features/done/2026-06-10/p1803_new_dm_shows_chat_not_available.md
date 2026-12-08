@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 394
 severity: medium
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [chat, dm, profile, race]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: src/tests/p1803-reproduce.test.tsx
@@ -22,6 +21,7 @@ reproduce_artifact:
   surface_audit_anchor: "chatPath("
   surface_audit_hits: 20
   reproduced_at: 2026-12-08
+completed_at: 2026-12-08
 ---
 
 # P1803: A new DM opened from a profile shows "This chat isn't available" for ~5 seconds
