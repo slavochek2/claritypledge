@@ -19,6 +19,7 @@ const sliceState = vi.hoisted(() => ({
 const send = vi.hoisted(() => vi.fn());
 const upload = vi.hoisted(() => vi.fn());
 const lock = vi.hoisted(() => ({ acquired: true }));
+const live = vi.hoisted(() => ({ active: false }));
 
 vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
 vi.mock('@/lib/supabase', () => {
@@ -53,6 +54,7 @@ vi.mock('@/lib/audio/slice-recorder', () => ({
 vi.mock('@/app/contexts/room-capture-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/contexts/room-capture-core')>()),
   acquireCaptureLock: vi.fn().mockImplementation(async () => ({ acquired: lock.acquired, release: vi.fn() })),
+  hasActiveLiveSession: () => live.active,
 }));
 
 import { RoomCaptureProvider, useRoomCapture } from '@/app/contexts/room-capture-context';
@@ -114,6 +116,7 @@ beforeEach(() => {
   send.mockReset();
   upload.mockReset().mockResolvedValue(undefined);
   lock.acquired = true;
+  live.active = false;
   tracks.length = 0;
   auth.value = { user: { id: 'u1' }, sessionChecked: true };
   vi.stubGlobal('MediaStream', FakeStream);
@@ -157,6 +160,26 @@ describe('P1802: Mute in the call pauses this person\'s transcript', () => {
     await act(async () => { setCallMuted(CALL, true); });
     await act(async () => { ctx.resumeMine(); });
     expect(ctx.phase, 'mute holds whatever is tapped').toBe('paused');
+    expect(sliceState.started).toBe(1);
+  });
+
+  it('a /live record open elsewhere does not keep the mute\'s own pause after unmute (it never pauses a running capture)', async () => {
+    live.active = true;
+    await startRunning();
+    await act(async () => { setCallMuted(CALL, true); });
+    expect(ctx.phase).toBe('paused');
+    await act(async () => { setCallMuted(CALL, false); });
+    await waitFor(() => expect(ctx.phase, 'unmute resumes as it would with no /live record').toBe('capturing'));
+    expect(sliceState.started).toBe(2);
+  });
+
+  it('control: a pause made before the mute and held by a /live record is not lifted by the unmute', async () => {
+    live.active = true;
+    await startRunning();
+    await act(async () => { ctx.pauseMine(); });
+    await act(async () => { setCallMuted(CALL, true); });
+    await act(async () => { setCallMuted(CALL, false); });
+    expect(ctx.phase).toBe('paused');
     expect(sliceState.started).toBe(1);
   });
 

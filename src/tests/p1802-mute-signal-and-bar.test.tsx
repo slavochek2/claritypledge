@@ -48,16 +48,46 @@ describe('P1802: the mute signal', () => {
     off();
   });
 
-  it('other tabs see this tab\'s entry while muted; it is gone after unmute and after the tab closes', () => {
+  it('other tabs see this tab\'s entry while muted; it is gone after unmute and when the page is left', () => {
     const call = Symbol('call');
     setCallMuted(call, true);
     expect(Object.keys(stored())).toEqual([callMuteTabIdForTests()]);
     setCallMuted(call, false);
     expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY)).toBeNull();
     setCallMuted(call, true);
-    window.dispatchEvent(new Event('pagehide'));
-    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY), 'a closing tab holds no one paused').toBeNull();
-    expect(callMuted()).toBe(false);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY), 'a tab that is gone holds no one paused').toBeNull();
+  });
+
+  it('a page kept in the back-forward cache: its entry is withdrawn and no refresh runs while it is away; restored, it is still muted and says so again', () => {
+    vi.useFakeTimers();
+    const call = Symbol('call');
+    setCallMuted(call, true);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY)).toBeNull();
+    vi.advanceTimersByTime(REFRESH_MS * 3);
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY), 'no refresh rewrites the entry of a page that was left').toBeNull();
+    expect(callMuted(), 'the call in this page is still muted').toBe(true);
+    const heard = vi.fn();
+    const off = subscribeCallMuted(heard);
+    heard.mockClear();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(Object.keys(stored()), 'restored: other tabs are told again').toEqual([callMuteTabIdForTests()]);
+    expect(heard).toHaveBeenCalled();
+    vi.advanceTimersByTime(REFRESH_MS);
+    expect(stored()[callMuteTabIdForTests()], 'the refresh runs again').toBeGreaterThan(Date.now());
+    setCallMuted(call, false);
+    expect(localStorage.getItem(CALL_MUTE_STORAGE_KEY), 'unmute after a restore clears the entry').toBeNull();
+    off();
+  });
+
+  it('unmuted after the page was left: the refresh is gone too (no timer outlives the mute)', () => {
+    vi.useFakeTimers();
+    const call = Symbol('call');
+    setCallMuted(call, true);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    setCallMuted(call, false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('a muted tab keeps its entry alive, so a capture elsewhere never resumes while it is muted', () => {
@@ -140,6 +170,16 @@ describe('P1802: the person\'s bar while muted in the call', () => {
     mockUseRoomCapture.mockReturnValue(capture({ micLost: true }));
     render(<PauseResumeButton />);
     expect(screen.getByTestId('capture-reconnect')).toBeInTheDocument();
+  });
+
+  it('a lost microphone outranks the muted words, in both bars', () => {
+    mockUseRoomCapture.mockReturnValue(capture({ micLost: true }));
+    const { unmount } = render(<RoomCaptureBar short />);
+    expect(screen.getByTestId('room-capture-bar-status').textContent).toBe(SHORT.micLost);
+    unmount();
+    render(<RoomCaptureBar />);
+    expect(screen.getByText(STATUS.micLost)).toBeInTheDocument();
+    expect(screen.queryByText(STATUS.muted)).toBeNull();
   });
 
   it('control: an ordinary automatic pause (not muted) still renders nothing', () => {

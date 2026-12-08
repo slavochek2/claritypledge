@@ -27,6 +27,14 @@ export function usePauseResume(
     // A Resume answers the pause it was tapped on; a later automatic pause (/live, an
     // explain-back) must not inherit it (adversarial review, HIGH).
     if (userResumed && (pauseLocation || explainBackHolds > 0)) setUserResumed(false);
+    // P1802: a pause the mute made is the mute's alone. A /live record elsewhere only holds a capture that is already
+    // paused and never pauses a running one, so it must not keep this one paused once the person unmutes: the unmute
+    // counts as the Resume over it. A manual pause, /live in this tab or an explain-back still hold (review round 1, Opus).
+    if (!callMuted && phase === 'paused' && state.pauseReason === MUTE_PAUSE_REASON && liveSessionActive && !userResumed
+      && !manualPaused && !pauseLocation && explainBackHolds === 0) {
+      setUserResumed(true);
+      return;
+    }
     if (transition === 'pause') {
       dispatch({ type: 'PAUSE_REQUESTED', reason: callMuted ? MUTE_PAUSE_REASON : manualPaused ? 'manual' : pauseLocation ? 'location' : 'explain-back' });
       pauseMedia();

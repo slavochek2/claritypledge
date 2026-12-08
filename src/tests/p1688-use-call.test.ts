@@ -2019,6 +2019,20 @@ describe('P1688 call hook with the REAL microphone owner', () => {
     expect(callMuted()).toBe(false);
   });
 
+  it('P1802: a Mute pressed while the call connects, then the join fails: nothing stays held', async () => {
+    const rig = makeRig();
+    const pass = gate<{ ok: false; reason: 'failed' }>();
+    rig.requestPass.mockReturnValueOnce(pass.promise);
+    const hook = mount(rig);
+    let joining: Promise<void> | undefined;
+    act(() => { joining = hook.result.current.join('chat-1'); });
+    await act(async () => { await hook.result.current.toggleMute(); });
+    expect(callMuted()).toBe(true);
+    await act(async () => { pass.resolve({ ok: false, reason: 'failed' }); await joining; });
+    expect(hook.result.current.status).toBe('failed');
+    expect(callMuted(), 'a call that never started holds no transcript paused').toBe(false);
+  });
+
   it('P1802: a Mute pressed while the call connects is heard at once; an unmounted call never leaves the transcript held', async () => {
     const { rig } = realMicRig();
     const pass = gate<typeof PASS>();

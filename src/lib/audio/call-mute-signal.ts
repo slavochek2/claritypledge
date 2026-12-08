@@ -5,8 +5,9 @@
  * one in another tab that holds the capture lock (P1307 records in one tab per browser, which need not be the call's tab).
  *
  * In this tab the signal is a set of muted calls (a page may run more than one call hook). Across tabs it is one
- * localStorage entry per tab, `tab id -> expiry`, rewritten while muted. A tab that closes clears its entry on `pagehide`;
- * one that crashes leaves an entry that lapses after ENTRY_TTL_MS. A lapse can only RESUME a capture late, never let one
+ * localStorage entry per tab, `tab id -> expiry`, rewritten while muted. A tab that is closed or put in the back-forward
+ * cache withdraws its entry on `pagehide` (and a page restored from that cache publishes it again); one that crashes
+ * leaves an entry that lapses after ENTRY_TTL_MS. A lapse can only RESUME a capture late, never let one
  * record while someone is muted: the entry is refreshed well inside the TTL, also from a hidden tab, whose timers the
  * browser may slow to one a minute.
  *
@@ -27,6 +28,8 @@ const listeners = new Set<() => void>();
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 let expiryTimer: ReturnType<typeof setTimeout> | null = null;
 let windowWired = false;
+/** Between `pagehide` and a `pageshow` from the back-forward cache: the tab says nothing to other tabs. */
+let pageHidden = false;
 
 type Entries = Record<string, number>;
 
@@ -50,7 +53,7 @@ function writeMine(): void {
     const entries: Entries = Object.fromEntries(
       Object.entries(readEntries()).filter(([k, until]) => k !== tabId && until > now),
     );
-    if (mutedHere.size > 0) entries[tabId] = now + ENTRY_TTL_MS;
+    if (mutedHere.size > 0 && !pageHidden) entries[tabId] = now + ENTRY_TTL_MS;
     if (Object.keys(entries).length > 0) localStorage.setItem(CALL_MUTE_STORAGE_KEY, JSON.stringify(entries));
     else localStorage.removeItem(CALL_MUTE_STORAGE_KEY);
   } catch { /* private browsing: other tabs are not told; this tab still is */ }
@@ -79,10 +82,33 @@ function onStorage(e: StorageEvent): void {
   if (e.key === CALL_MUTE_STORAGE_KEY || e.key === null) notify();
 }
 
+/** The refresh runs exactly while this tab publishes an entry. */
+function syncRefresh(): void {
+  const publishing = mutedHere.size > 0 && !pageHidden;
+  if (publishing && !refreshTimer) refreshTimer = setInterval(writeMine, REFRESH_MS);
+  if (!publishing && refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+/**
+ * Leaving the page withdraws this tab's entry so nobody elsewhere stays paused for a tab that is gone. The calls in this
+ * tab keep their state: a page restored from the back-forward cache is still muted, and publishes it again.
+ */
 function onPageHide(): void {
-  if (mutedHere.size === 0) return;
-  mutedHere.clear();
+  pageHidden = true;
+  syncRefresh();
   writeMine();
+}
+
+function onPageShow(e: PageTransitionEvent): void {
+  if (!pageHidden) return;
+  pageHidden = false;
+  if (!e.persisted) return;
+  syncRefresh();
+  writeMine();
+  notify();
 }
 
 function wireWindow(): void {
@@ -90,6 +116,7 @@ function wireWindow(): void {
   windowWired = true;
   window.addEventListener('storage', onStorage);
   window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
 }
 
 /**
@@ -104,11 +131,7 @@ export function setCallMuted(call: symbol, muted: boolean): void {
   if (now === was) return;
   wireWindow();
   writeMine();
-  if (now && !refreshTimer) refreshTimer = setInterval(writeMine, REFRESH_MS);
-  if (!now && refreshTimer) {
-    clearInterval(refreshTimer);
-    refreshTimer = null;
-  }
+  syncRefresh();
   notify();
 }
 
@@ -136,6 +159,7 @@ export function subscribeCallMuted(listener: () => void): () => void {
 export function resetCallMuteSignalForTests(): void {
   mutedHere.clear();
   listeners.clear();
+  pageHidden = false;
   if (refreshTimer) clearInterval(refreshTimer);
   if (expiryTimer) clearTimeout(expiryTimer);
   refreshTimer = null;

@@ -44,6 +44,10 @@ export function useCallMutePause(
     if (now && (phase === 'capturing' || phase === 'stalled')) {
       dispatch({ type: 'PAUSE_REQUESTED', reason: MUTE_PAUSE_REASON });
       pauseMedia();
+    } else if (now && phase === 'paused') {
+      // The phase read here lags a render: an unmute may have started a resume whose recorder is still opening. Stopping
+      // again marks the capture paused, so that recorder is discarded when it arrives (review round 1, Opus).
+      pauseMedia();
     }
     setMuted(now);
   }), [stateRef, dispatch, pauseMedia]);

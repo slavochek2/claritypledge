@@ -513,10 +513,12 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     endPerson(page);
   }
 
-  const remoteTiles = (p: Page) => p.locator('[data-testid="call-tile"][data-local="false"]');
+  // A remote tile carries no data-local at all since P1725 (call-tile.tsx sets it only on your own tile), so it is matched
+  // as "not local", never as data-local="false".
+  const remoteTiles = (p: Page) => p.locator('[data-testid="call-tile"]:not([data-local="true"])');
   /** With two people in the call, the one tile on `p` that is not its own. */
   const tileOfAOn = (p: Page) => remoteTiles(p).first();
-  const remoteSpeaking = (p: Page) => p.locator('[data-testid="call-tile"][data-local="false"][data-speaking="true"]');
+  const remoteSpeaking = (p: Page) => p.locator('[data-testid="call-tile"]:not([data-local="true"])[data-speaking="true"]');
 
   /** True when a real inbound audio stream on this page has carried sound (the browser's own statistics). */
   const hasInboundAudioEnergy = (p: Page) => within(15_000, 'reading inbound audio statistics', p.evaluate(async () => {
@@ -654,7 +656,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     const [onB, onA] = await within(5_000, `${label}: reading the call state`, Promise.all([
       b.evaluate(() => {
         // Exactly one remote tile in a two-person call: a leftover second tile must not stand in for A's.
-        const remote = document.querySelectorAll('[data-testid="call-tile"][data-local="false"]');
+        const remote = document.querySelectorAll('[data-testid="call-tile"]:not([data-local="true"])');
         return {
           remoteTiles: remote.length,
           muted: remote.length === 1 ? remote[0].getAttribute('data-muted') : null,
@@ -1765,50 +1767,103 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
 
     /** P1802: the bar's words while muted in the call (STATUS.muted and SHORT.muted, capture-status.ts). */
     const MUTED_WORDS = 'Muted, not transcribed';
-    /** A slice cut this close after the press holds speech from before it (the spec ACCEPTs the slice that straddles it). */
-    const STRADDLE_MS = 500;
     /** How long each person stays muted: two whole slice periods and more. */
     const MUTED_SPAN_MS = 32_000;
 
+    /** Clicks `testId` on `p` and returns the click's moment on the page clock (a capture-phase listener, before the app). */
+    async function clickStamped(p: Page, testId: string, label: string): Promise<number> {
+      await within(5_000, `${label}: watching for the click`, p.evaluate((id) => {
+        const w = window as unknown as { __clickedAt?: number };
+        w.__clickedAt = undefined;
+        const done = new AbortController();
+        document.addEventListener('click', (e) => {
+          if (!(e.target as Element | null)?.closest?.(`[data-testid="${id}"]`)) return;
+          w.__clickedAt = Date.now();
+          done.abort();
+        }, { capture: true, signal: done.signal });
+      }, testId));
+      await p.getByTestId(testId).click();
+      const at = await within(5_000, `${label}: reading when the click landed`, p.evaluate(() => (window as unknown as { __clickedAt?: number }).__clickedAt ?? -1));
+      expect(at, `${label}: the click was seen on the page`).toBeGreaterThan(0);
+      return at;
+    }
+
+    interface MutedSpan {
+      /** The page holding the call, where Mute is pressed. */
+      presser: Page;
+      /** The page that records this person's transcript (the same page, or another tab of theirs). */
+      recorder: Page;
+      bar: Locator;
+      mine: SliceSend[];
+      /** The other person's slices, whose lines must keep arriving (none in a one-person case). */
+      theirs?: SliceSend[];
+      room: string;
+      label: string;
+      /** How the mute ends: Unmute (the default), or leaving the call while muted (a transcript that runs on resumes). */
+      end?: 'unmute' | 'leave';
+      /** Name for screenshots of the muted bar at desktop, 375 px and 320 px wide (visual QA), taken during the span. */
+      shots?: string;
+    }
+
+    /** The muted bar on `p` at each width, each resize confirmed by the page's own innerWidth before the picture. */
+    async function shootMutedBar(p: Page, bar: Locator, name: string) {
+      const size = p.viewportSize();
+      fs.mkdirSync(SHOTS, { recursive: true });
+      for (const width of [1280, 375, 320]) {
+        await p.setViewportSize({ width, height: 800 });
+        await expect.poll(() => p.evaluate(() => window.innerWidth), { timeout: 5_000, message: `the page is ${width} px wide` }).toBe(width);
+        await expect(bar).toContainText(MUTED_WORDS);
+        await p.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`) });
+      }
+      if (size) await p.setViewportSize(size);
+    }
+
     /**
-     * P1802: `muter` presses Mute in the call. From the press until unmute no slice of theirs is cut (their recorder's
-     * slice timer is cleared at the press and no new one starts) or sent (every send of theirs in the span is a slice cut
-     * before the press), and their bar says so; the other person's slices keep storing lines. After unmute their next
-     * slice leaves within one live slice period and a line of theirs is stored again.
+     * P1802: Mute is pressed in the call. From the press (its click on the page clock) no slice of this person's is cut or
+     * sent: the recorder's slice timer is cleared and no new one starts, and every send in the span is a slice cut before
+     * the press; their bar says so; the other person's slices keep storing lines. When the mute ends, their next slice
+     * leaves within one live slice period and a line of theirs is stored again.
      */
-    async function mutedSpan(muter: Page, muterBar: Locator, mine: SliceSend[], theirs: SliceSend[], room: string, label: string) {
-      const timerIndex = (await timersMade(muter)) - 1;
-      expect(await timerCleared(muter, timerIndex), `${label}: recording before the press`).toBe(false);
-      const pressAt = Date.now();
-      await muter.getByTestId('call-mute').click();
-      await expect(muterBar, `${label}: the bar says muted`).toContainText(MUTED_WORDS, { timeout: 5_000 });
-      const atPress = await within(5_000, `${label}: reading the slice timer at the press`, muter.evaluate((i) => {
+    async function mutedSpan(o: MutedSpan) {
+      const { presser, recorder, bar, mine, room, label } = o;
+      const timerIndex = (await timersMade(recorder)) - 1;
+      expect(await timerCleared(recorder, timerIndex), `${label}: recording before the press`).toBe(false);
+      const pressAt = await clickStamped(presser, 'call-mute', `${label}, Mute`);
+      await expect(bar, `${label}: the bar says muted`).toContainText(MUTED_WORDS, { timeout: 5_000 });
+      const atPress = await within(5_000, `${label}: reading the slice timer at the press`, recorder.evaluate((i) => {
         const t = (window as unknown as { __p1688: Probe }).__p1688.sliceTimers[i];
         return { clearedAt: t?.clearedAt ?? -1, ticks: t?.ticks ?? [] };
       }, timerIndex));
       expect(atPress.clearedAt >= pressAt && atPress.clearedAt <= pressAt + 2_000,
         `${label}: the recorder stopped at the press (cleared ${atPress.clearedAt < 0 ? 'never' : `${atPress.clearedAt - pressAt} ms after it`})`).toBe(true);
-      const cutBefore = atPress.ticks.filter((t) => t <= pressAt + STRADDLE_MS).length;
-      expect(atPress.ticks.length - cutBefore, `${label}: no slice cut after the press`).toBe(0);
-      await muter.waitForTimeout(MUTED_SPAN_MS);
-      expect(await timersMade(muter), `${label}: no recorder started while muted`).toBe(timerIndex + 1);
-      await expect(muterBar, `${label}: still muted at the end of the span`).toContainText(MUTED_WORDS);
-      const unmuteAt = Date.now();
-      // Every send of the muter's in the span carries a slice cut before the press (slice n is cut at tick n).
-      const leaked = mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < unmuteAt && x.seq >= cutBefore);
+      const cutBefore = atPress.ticks.filter((t) => t < pressAt).length;
+      // In the call's own tab the timer stops inside the press. Another tab hears it a moment later: a slice cut in that
+      // moment is held back by the send itself (checked below), so only the same tab must show no tick at all.
+      if (presser === recorder) expect(atPress.ticks.length - cutBefore, `${label}: no slice cut after the press`).toBe(0);
+      if (o.shots) await shootMutedBar(recorder, bar, o.shots);
+      await presser.waitForTimeout(Math.max(0, pressAt + MUTED_SPAN_MS - Date.now()));
+      expect(await timersMade(recorder), `${label}: no recorder started while muted`).toBe(timerIndex + 1);
+      await expect(bar, `${label}: still muted at the end of the span`).toContainText(MUTED_WORDS);
+      const endAt = Date.now();
+      // Every send of this person's in the span carries a slice cut before the press (slice n is cut at tick n).
+      const leaked = mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < endAt && x.seq >= cutBefore);
       expect(leaked.map((x) => x.seq), `${label}: slices sent while muted that were cut after the press`).toEqual([]);
-      // The other person's lines continue: a slice of theirs sent during the span stored a line.
-      await expect.poll(() => theirs.some((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < unmuteAt && x.status === 200 && (x.text ?? '').trim().length > 0),
-        { timeout: 60_000, intervals: [1_000], message: `${label}: the other person's lines kept arriving while this person was muted` }).toBe(true);
-      await muter.getByTestId('call-mute').click();
-      await expect(muterBar, `${label}: the bar no longer says muted`).not.toContainText(MUTED_WORDS, { timeout: 5_000 });
-      // The next slice leaves within one live slice period of unmuting (the tap's start-up and a send's own wait aside)...
-      await expect.poll(() => mine.some((x) => x.room === room && x.sentAt > unmuteAt),
-        { timeout: SLICE_INTERVAL_MS + 7_000, intervals: [500], message: `${label}: a slice left within a slice period of unmuting` }).toBe(true);
+      if (o.theirs) {
+        const theirs = o.theirs;
+        await expect.poll(() => theirs.some((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < endAt && x.status === 200 && (x.text ?? '').trim().length > 0),
+          { timeout: 60_000, intervals: [1_000], message: `${label}: the other person's lines kept arriving while this person was muted` }).toBe(true);
+      }
+      if (o.end === 'leave') await leaveCall(presser);
+      else await presser.getByTestId('call-mute').click();
+      const resumedAt = Date.now();
+      await expect(bar, `${label}: the bar no longer says muted`).not.toContainText(MUTED_WORDS, { timeout: 5_000 });
+      // The next slice leaves within one live slice period (the tap's start-up and a send's own wait aside)...
+      await expect.poll(() => mine.some((x) => x.room === room && x.sentAt > resumedAt),
+        { timeout: SLICE_INTERVAL_MS + 7_000, intervals: [500], message: `${label}: a slice left within a slice period of the mute ending` }).toBe(true);
       // ...and a line of this person's is stored again.
-      await expect.poll(() => mine.some((x) => x.room === room && x.sentAt > unmuteAt && x.status === 200 && (x.text ?? '').trim().length > 0),
-        { timeout: 60_000, intervals: [1_000], message: `${label}: a line was stored after unmuting` }).toBe(true);
-      console.log(`P1802 ${label}: ${cutBefore} slices cut before the press, none after it; ${mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < unmuteAt).length} of them still sent in the span`);
+      await expect.poll(() => mine.some((x) => x.room === room && x.sentAt > resumedAt && x.status === 200 && (x.text ?? '').trim().length > 0),
+        { timeout: 60_000, intervals: [1_000], message: `${label}: a line was stored after the mute ended` }).toBe(true);
+      console.log(`P1802 ${label}: ${cutBefore} slices cut before the press, none sent from after it; recorder cleared ${atPress.clearedAt - pressAt} ms after the press`);
     }
 
     // P1802 reverses this case's old rule ("with A muted in the call, A's transcript keeps arriving", P1688): muted in the
@@ -1827,11 +1882,31 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       const barB = await startTranscript(b);   // B joins it
       await expect.poll(() => sendsB.length, { timeout: 30_000, message: 'B sends a slice' }).toBeGreaterThan(0);
       expect(sendsB[0].room, 'B joined the transcript A started').toBe(cap.room);
-      await mutedSpan(a, barA, sendsA, sendsB, cap.room, 'S1 starter muted');
-      await mutedSpan(b, barB, sendsB, sendsA, cap.room, 'S1 joiner muted');
+      await mutedSpan({ presser: a, recorder: a, bar: barA, mine: sendsA, theirs: sendsB, room: cap.room, label: 'S1 starter muted', shots: 'p1802-muted-bar-in-call' });
+      await mutedSpan({ presser: b, recorder: b, bar: barB, mine: sendsB, theirs: sendsA, room: cap.room, label: 'S1 joiner muted' });
       expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
       await leaveCall(a);
       await leaveCall(b);
+    });
+
+    test('S1b. a transcript started before the call, in another tab: Mute in the call tab pauses it, Unmute resumes it, and leaving the call while muted resumes it', async ({ baseURL }) => {
+      test.setTimeout(600_000);
+      await endOpenRooms('before S1b');
+      const user = userNamed(0);
+      const recorder = await person(speaker(), user, undefined, { limits: true, baseURL });
+      const sends = watchSlices(recorder);
+      const { bar, cap } = await startCapture(recorder);   // the transcript runs before any call, in its own tab
+      // The same person, a second tab of the same browser: it holds the call; the capture stays in the first tab.
+      const callTab = await recorder.context().newPage();
+      callTab.setDefaultTimeout(15_000);
+      watch(callTab);
+      await within(60_000, `signing in ${user.name} in a second tab`, setTestSession(callTab, user.email));
+      await callTab.goto('/tree/calls');
+      await join(callTab);
+      await expect.poll(() => sends.some((x) => x.room === cap.room && x.status === 200), { timeout: 40_000, message: 'the first tab is transcribing' }).toBe(true);
+      await mutedSpan({ presser: callTab, recorder, bar, mine: sends, room: cap.room, label: 'S1b muted in the call tab', shots: 'p1802-muted-bar-other-tab' });
+      await mutedSpan({ presser: callTab, recorder, bar, mine: sends, room: cap.room, label: 'S1b left the call while muted', end: 'leave' });
+      expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
     });
 
     test('S2. capture first, then join and leave the call: the meter keeps moving and the transcript text keeps arriving', async ({ baseURL }) => {

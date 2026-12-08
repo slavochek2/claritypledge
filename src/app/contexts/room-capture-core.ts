@@ -47,6 +47,8 @@ export interface CaptureState {
   /** P1604 rule 8: the room's clock. */
   roomCreatedAt?: string | null;
   joinedAt?: string | null;
+  /** Why a running capture paused (the PAUSE_REQUESTED reason); cleared on resume. P1802 reads it to know a mute's own pause. */
+  pauseReason?: string | null;
 }
 
 export interface CaptureRoomInfo {
@@ -160,12 +162,12 @@ export function captureReducer(state: CaptureState, action: CaptureAction): Capt
 
     case 'PAUSE_REQUESTED':
       return state.phase === 'capturing' || state.phase === 'stalled'
-        ? { ...state, phase: 'paused', consecutiveFailures: 0 }
+        ? { ...state, phase: 'paused', consecutiveFailures: 0, pauseReason: action.reason }
         : state;
 
     case 'RESUME_REQUESTED':
       // Pausing never STARTS a capture that was not running.
-      return state.phase === 'paused' ? { ...state, phase: 'capturing' } : state;
+      return state.phase === 'paused' ? { ...state, phase: 'capturing', pauseReason: null } : state;
 
     case 'SLICE_SUCCEEDED':
       return state.phase === 'capturing' || state.phase === 'stalled'
