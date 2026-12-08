@@ -14,7 +14,12 @@ export async function ensureChatListed(
   conversationId: string,
 ): Promise<'listed' | 'missing' | 'failed'> {
   if (!chat || chat.chats.some((c) => c.conversationId === conversationId)) return 'listed';
-  const fresh = await chat.refresh();
+  let fresh: readonly { conversationId: string }[] | null;
+  try {
+    fresh = await chat.refresh();
+  } catch {
+    return 'failed';
+  }
   if (fresh === null) return 'failed';
   return fresh.some((c) => c.conversationId === conversationId) ? 'listed' : 'missing';
 }
@@ -28,7 +33,7 @@ export async function ensureChatListed(
 export function useMissingChatRecheck(
   conversationId: string,
   missing: boolean,
-  refresh: () => Promise<unknown | null>,
+  refresh: () => Promise<readonly { conversationId: string }[] | null>,
 ): { phase: 'checking' | 'failed' | 'missing'; retry: () => void } {
   const [result, setResult] = useState<{ id: string; attempt: number; phase: 'failed' | 'missing' } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -38,7 +43,12 @@ export function useMissingChatRecheck(
     if (!missing) return;
     let live = true;
     read.current().then(
-      (fresh) => live && setResult({ id: conversationId, attempt, phase: fresh === null ? 'failed' : 'missing' }),
+      (fresh) => {
+        if (!live) return;
+        if (fresh === null) setResult({ id: conversationId, attempt, phase: 'failed' });
+        // Found: the list state carries it to the pane; keep 'checking' until it does, never a "not available" flash.
+        else if (!fresh.some((c) => c.conversationId === conversationId)) setResult({ id: conversationId, attempt, phase: 'missing' });
+      },
       () => live && setResult({ id: conversationId, attempt, phase: 'failed' }),
     );
     return () => {

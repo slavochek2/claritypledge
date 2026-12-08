@@ -45,6 +45,15 @@ describe('P1803: a chat missing from a ready list', () => {
     await act(async () => resolve(null));
   });
 
+  it('keeps loading, never "not available", when the re-read found the chat but the list has not passed it down yet', async () => {
+    const refresh = vi.fn(async () => [{ conversationId: 'new-dm' }]);
+    renderPane(ctx(refresh as unknown as ChatContextValue['refresh']));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(screen.queryByTestId('chat-unavailable')).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading messages' })).toBeInTheDocument();
+  });
+
   it('says "not available" only after the re-read still lacks the chat', async () => {
     const refresh = vi.fn(async () => []);
     renderPane(ctx(refresh));
@@ -76,5 +85,6 @@ describe('P1803: ensureChatListed (the entry points\' shared step before opening
     expect(await ensureChatListed({ chats: [], refresh: async () => [] }, 'a')).toBe('missing');
     expect(await ensureChatListed({ chats: [], refresh: async () => null }, 'a')).toBe('failed');
     expect(await ensureChatListed(null, 'a')).toBe('listed');
+    expect(await ensureChatListed({ chats: [], refresh: async () => { throw new Error('x'); } }, 'a')).toBe('failed');
   });
 });
