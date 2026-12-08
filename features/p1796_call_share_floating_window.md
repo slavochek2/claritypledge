@@ -1,19 +1,21 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 391
 workstream: events
 created_date: '2026-12-08'
 tags: [calls, screen-sharing, picture-in-picture]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
 related:
   - p1780
+spec_review_hash: aa4a97552f6f0945dfd658216d4a24cd5f15ed0f02f26d5143e8f58962346728
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1796: A floating call window when you leave the call tab
@@ -30,31 +32,36 @@ The founder pointed at Google Meet's floating window as the example of the behav
 
 ## Appetite
 
-Blast radius: one flow (a person sharing, in a call). Reversibility: git revert, no schema or server change. Decision density: three founder calls, all made 2026-12-08 (see Solution).
+Blast radius: one surface (the call page, in any call; sharing is the main use). Reversibility: git revert, no schema or server change. Decision density: three founder calls, all made 2026-12-08 (see Solution).
 
 ## Solution
 
-Where the browser offers a document picture-in-picture window (feature-detected at run time with `'documentPictureInPicture' in window`, never by browser name; Chrome and Edge on a computer are known to; whether current Safari does is UNVERIFIED), a person in a call can have a small floating window that stays on top of other windows and shows:
+Where the browser offers a document picture-in-picture window (feature-detected at run time with `'documentPictureInPicture' in window`, never by browser name; Chrome on a computer is known to (Edge shares Chrome's engine, UNVERIFIED); whether current Safari does is UNVERIFIED), a person in a call can have a small floating window that stays on top of other windows and shows:
 
-- the other person's video, or their name and initial when their camera is off; in a call of three or more, the person who spoke most recently
+- the other person's video, or their name and initial when their camera is off; in a call of three or more, the other person who spoke most recently (agent decision under the founder's delegation, 2026-12-08: never yourself; before anyone has spoken, the person who joined earliest; if the shown person leaves, the next most recent speaker, else the earliest joined). This needs a new last-speaker record kept from the engine's speaking events; the call does not track it today
+- "Waiting for others to join" when nobody else is in the call
 - a mic toggle, hidden when the mic is lost, as on the call page
 - Stop sharing, only while this person is sharing
 - the same end button the call page shows: "End call" in a 1:1 call, "Leave" in a room
 
 **How it opens.** Opening this window needs a fresh click, and the screen chooser already uses the click that starts a share (reviewers' claim; UNVERIFIED until tried in a browser, which is the first build step). So it cannot simply open inside the share click. Two ways that do not depend on that click:
 
-- **A. Pop-out button:** a button on the call page opens the window. It always works, and it also reopens the window after the person closes it.
+- **A. Pop-out button:** a button on the call page opens the window. It does not depend on the tab switch, and it also reopens the window after the person closes it.
 - **B. Opens when you leave the tab:** Chrome can open it by itself when the person switches away from the call tab (its media-session "enter picture-in-picture" action), with A's button as the fallback and the way back.
 
 Founder decision, 2026-12-08: **B** (opens by itself on tab switch, plus the button).
 
+Verified 2026-12-08 in the founder's Chrome: a page with the camera on and a media-session "enter picture-in-picture" handler opened the floating window on tab switch with no click. Chrome may ask once per site whether to allow this, and may not offer it while no camera or mic is live; then the button is the way in.
+
+**Agent decisions under the founder's delegation, 2026-12-08:** if the person closes the window themselves, it does not open by itself again in that call until they press the pop-out button (no window that keeps coming back after a no). Pressing the button while the window is open brings it to the front instead of opening a second one. The window opens at about 320×240 and its controls stay usable down to Chrome's smallest size. The pop-out button sits outside the call's control row, which is budgeted for six controls at 320px.
+
 Scope, 2026-12-08: the window works in any call, shared or not, as Meet does; the founder asked for it to appear on any tab switch and delegated the remaining choices to the agent's recommendation. Who shows in a call of three or more (most recent speaker) was decided the same way.
 
-**How it stays in step.** The window is a second view of the same call. It renders from the call page's existing state, so when a share ends any way (our button, the browser's bar, the server) its Stop sharing button goes, and when the call ends or the person leaves it closes. Its buttons call the same actions as the call page and are disabled the same way while leaving or reconnecting. If the call page unloads or the call component goes away, the window closes too. Closing the window leaves the call and any share running; the pop-out button brings it back.
+**How it stays in step.** The window is a second view of the same call. It renders from the call page's existing state, so when a share ends any way (our button, the browser's bar, the server) its Stop sharing button goes, and when the call ends or the person leaves it closes. Its buttons call the same actions as the call page and show the same busy states (End while leaving, Stop sharing while a share change is pending). If the call page unloads or the call component goes away, the window closes too. Closing the window leaves the call and any share running; the pop-out button brings it back.
 
 ## Invariants
 
-- The call engine still loads only when a person starts a call (decisions.md 2026-12-01, the engine chunk ruling). Nothing the window needs may be imported by the always-loaded app shell; the window's code loads with the call code.
+- The call engine still loads only when a person starts a call (decisions.md 2026-11-30, the engine chunk ruling). Nothing the window needs may be imported by the always-loaded app shell; the window's code is behind a lazy import, loaded only once a call has started.
 - The window shows only tracks the sharer already receives and publishes nothing, so P1780's data count per minute is unchanged. Adaptive streaming is on (`call-config.ts`) and pauses video it believes is hidden, so the video in the window must be attached through the engine's own attach, so that it counts as visible while the call tab is in the background.
 - A failure to open the window never stops or prevents the share.
 
@@ -62,12 +69,12 @@ Scope, 2026-12-08: the window works in any call, shared or not, as Meet does; th
 
 | Risk | Label | Note |
 |---|---|---|
-| The window opens unstyled, or with light styles on a dark surface | MITIGATE | Copy the page's style and link elements and the root element's classes into the window; check in the dev server and in a production build |
+| The window opens unstyled, or with light styles on a dark surface | MITIGATE | Copy the page's style and link elements, the root and body classes and inline styles into the window, and copy styles added later while it is open; check in the dev server and in a production build |
 | Adaptive streaming pauses the other person's video while the call tab is hidden | MITIGATE | Attach through the engine (Invariants); an acceptance check covers it |
 | The browser refuses to open the window | MITIGATE | Sharing continues; the browser's own stop bar remains; no error shown |
 | A full-screen app on a Mac covers the window | ACCEPT | An operating-system limit; Meet has the same |
 | Browsers without the feature get no floating window | ACCEPT | They keep P1780 as is |
-| Phones | ACCEPT | Phones cannot share (P1780), so they never see the button |
+| Phones | ACCEPT | Phone browsers do not offer the feature, so the feature check alone hides the button |
 
 **Non-Goals**
 - Do NOT add chat, the people list, reactions, or the listening game to the window.
@@ -83,9 +90,11 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial.
 - [ ] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle.
 - [ ] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does.
-- [ ] Stop sharing shows in the window only while this person shares; pressing it ends the share for everyone. When the share ends any other way (browser bar, call page, server), Stop sharing disappears and the window stays.
+- [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears and the window stays.
 - [ ] Leaving or ending the call, from the window or the call page, closes the window.
-- [ ] In a call of three, the window shows the person who spoke last.
+- [ ] In a call of three, the window shows the other person who spoke last, never yourself.
+- [ ] Alone in a call, the window shows "Waiting for others to join".
+- [ ] After closing the window yourself, switching tabs does not reopen it until the pop-out button is pressed.
 - [ ] Closing the window leaves the call and any share running, and the pop-out button opens it again.
 - [ ] The window is styled like the call controls, in the dev server and in a production build.
 - [ ] In a browser without the feature, no pop-out button shows and sharing works as before.
@@ -96,4 +105,4 @@ Checked by a person in Chrome on a computer unless stated.
 - Happy path: a person in a call switches to another tab or starts sharing and switches to their document; the window appears and they still see the other person.
 - Refused: the window does not open; sharing continues with no message.
 - Empty: the sharer is alone in the call, so the window shows "Waiting for others to join" (founder, 2026-12-08).
-- Reconnecting: the window's buttons are disabled as the call page's are, until the call is back.
+- Reconnecting: the window's buttons behave as the call page's do while the call reconnects.
