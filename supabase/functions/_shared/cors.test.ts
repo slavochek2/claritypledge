@@ -1,6 +1,6 @@
 // Deno test: run with `deno test --config supabase/functions/deno.json supabase/functions/_shared/cors.test.ts`
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { resolveAllowedOrigin } from './cors.ts';
+import { buildCorsHeaders, resolveAllowedOrigin } from './cors.ts';
 
 function makeReq(origin: string): Request {
   return new Request('https://example.com', {
@@ -57,4 +57,33 @@ Deno.test('unknown origin returns prod default', () => {
 Deno.test('missing Origin header returns prod default', () => {
   const result = resolveAllowedOrigin(makeReq(''));
   assertEquals(result, 'https://claritypledge.com');
+});
+
+function withSupabaseUrl(url: string | undefined, run: () => void) {
+  const before = Deno.env.get('SUPABASE_URL');
+  if (url === undefined) Deno.env.delete('SUPABASE_URL'); else Deno.env.set('SUPABASE_URL', url);
+  try { run(); } finally {
+    if (before === undefined) Deno.env.delete('SUPABASE_URL'); else Deno.env.set('SUPABASE_URL', before);
+  }
+}
+
+Deno.test('P1738: the store app test host reflects back on the self-hosted TEST server; a look-alike does not', () => {
+  withSupabaseUrl('https://136-85-1-126.sslip.io', () => {
+    assertEquals(resolveAllowedOrigin(makeReq('https://app-test.claritypledge.com')), 'https://app-test.claritypledge.com');
+    assertEquals(resolveAllowedOrigin(makeReq('https://app-test.claritypledge.com.evil.example')), 'https://claritypledge.com');
+    assertEquals(resolveAllowedOrigin(makeReq('http://app-test.claritypledge.com')), 'https://claritypledge.com');
+    assertEquals(resolveAllowedOrigin(makeReq('https://x.app-test.claritypledge.com')), 'https://claritypledge.com');
+  });
+});
+
+Deno.test('P1738: prod, and a server whose address is unknown, refuse the store app test host (review round 1)', () => {
+  for (const url of ['https://besjtuodziykmjidubzw.supabase.co', undefined, '', 'not a url', 'httpfoo://136-85-1-126.sslip.io']) {
+    withSupabaseUrl(url, () => {
+      assertEquals(resolveAllowedOrigin(makeReq('https://app-test.claritypledge.com')), 'https://claritypledge.com');
+    });
+  }
+});
+
+Deno.test('no origin is ever granted credentials', () => {
+  assertEquals('Access-Control-Allow-Credentials' in buildCorsHeaders(makeReq('https://claritypledge.com')), false);
 });

@@ -2,6 +2,7 @@
 // See docs/technical/edge-functions.md for usage.
 
 import { isDevOrigin } from './dev-origins.ts';
+import { isProdProject } from './nonprod-image-guard.ts';
 
 // Dev origins are an exact set, defined by the allocator in scripts/lib/worktree-port.mjs (devOrigins())
 // and generated into ./dev-origins.ts, because edge functions cannot import scripts/. Regenerate with
@@ -14,6 +15,24 @@ import { isDevOrigin } from './dev-origins.ts';
 // a matching origin gains no cookie-authenticated access.
 const VERCEL_PREVIEW_RE = /^https:\/\/claritypledge(-[a-z0-9-]+)?\.vercel\.app$/;
 const PROD_ORIGIN = 'https://claritypledge.com';
+// P1738: the store app's test build opens the site from its own test host, a separate Vercel project pointed at TEST.
+// Accepted only where this function knows its project address and it is not prod (an absent address refuses it), so a
+// test build wrongly pointed at prod still fails at CORS instead of talking to prod (review round 1).
+const APP_TEST_ORIGIN = 'https://app-test.claritypledge.com';
+
+/** True when this function knows its project address and it is not prod. Outside Deno (the site imports this file)
+ *  there is no address, so false; an address that does not parse is false too. Deliberately not link-base.ts's check: importing it here would make every function
+ *  reach the mail-link rule and blind P1691's guard. */
+function isTestServer(): boolean {
+  try {
+    const url = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get('SUPABASE_URL');
+    if (!url || isProdProject(url)) return false;
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false; // no permission to read the address, or an address that does not parse: unknown, and unknown refuses
+  }
+}
 
 /** The request's Origin header as sent, or ''. For a function with its own exact allowlist (P1762 demo-login). */
 export function requestOrigin(req: Request): string {
@@ -23,6 +42,7 @@ export function requestOrigin(req: Request): string {
 export function resolveAllowedOrigin(req: Request): string {
   const origin = req.headers.get('Origin') ?? '';
   if (origin === PROD_ORIGIN) return origin;
+  if (origin === APP_TEST_ORIGIN && isTestServer()) return origin;
   if (isDevOrigin(origin)) return origin;
   if (VERCEL_PREVIEW_RE.test(origin)) return origin;
   return PROD_ORIGIN;
