@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 395
 severity: medium
@@ -19,6 +19,9 @@ reproduce_artifact:
   surfaces_in_scope: [point-read-getPoint, hashtag-helpers]
   surfaces_deferred: []
   reproduced_at: 2026-12-08
+date_resolved: 2026-12-08
+root_cause: "getPoint accepted a truthy row without statement; the embed passed undefined text into the hashtag helpers. Why that visitor got a partial row is unknown (same pattern as P1795)."
+resolution: "getPoint treats a row without a string statement as not found and reports its key names to Sentry; stripHashtags/extractHashtags accept missing text."
 ---
 
 # P1804: Point page crashes when the point has no text
@@ -71,7 +74,7 @@ No entry in `docs/decisions.md` rejects a guard here (grep `stripHashtags`, `mas
 
 ## Acceptance Criteria
 
-- [ ] `/point/ba8d7e91-cbca-4501-930f-cb456891c848` (or a local point with null text) renders without the error screen
-- [ ] A point row without `statement` reads as not found and reports only its key names to Sentry
-- [ ] A unit test: `stripHashtags(undefined)` and `extractHashtags(undefined)` return without throwing
-- [ ] No console errors on the point page
+- [x] `/point/ba8d7e91-cbca-4501-930f-cb456891c848` (or a local point with null text) renders without the error screen — a row without statement now reads as not found (unit test); the embed's not-found state renders "Point not found" locally (localhost:6110, w10) [post-deploy: open the prod embed of that point]
+- [x] A point row without `statement` reads as not found and reports only its key names to Sentry — `src/tests/p1804-reproduce.test.ts`, 4/4 pass
+- [x] A unit test: `stripHashtags(undefined)` and `extractHashtags(undefined)` return without throwing — same file
+- [x] No console errors on the point page — local embed: no script errors; only the database's normal 406 for a missing row (same on main)
