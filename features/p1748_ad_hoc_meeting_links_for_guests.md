@@ -73,6 +73,26 @@ Founder, 2026-12-08, after the analysis in conversation and the mockups at `/tre
    and never ran (decisions.md 2026-11-17, P1688: "offers no call on an iPhone until someone runs the iPhone
    cells").
 
+Founder, 2026-12-08, second round (the recommendations in the former Open Questions, accepted):
+
+6. **Everyone signed in can create a meeting.** The viral loop is the reason: an invitee starts their
+   own. People can already call each other from a chat, so this opens no new way to spend minutes.
+7. **A link lives until the host closes the meeting.** The host can make a new link, which stops the
+   old one. An email ticket is single use and valid 7 days.
+8. **One meeting is one chat.** Anyone let in sees that chat's history and transcript, as any chat
+   member does. "Get a link for later" makes a new meeting chat every time, so a second group never
+   sees the first group's conversation.
+9. **Copy:** keep the mockup words ("New meeting", "Start a meeting now", "Get a link for later",
+   "Your meeting's ready", "Invite by email"). The founder can change them at the browser check
+   before release.
+10. **A meeting holds up to 8 people, through one link.** The founder asked whether many people can
+    join one link: yes, the meeting is a room. Every person who opens the link asks to join and the
+    host lets each one in; email invitees go straight in. The ninth person sees that the meeting is
+    full (the call engine's limit of 8). Only the host lets people in.
+11. **Creating a meeting is not creating a channel.** A meeting chat is a small invite-only group that
+    stays in the list after the call, like a DM with more people. Channels (an organization's or an
+    event's shared space) are unchanged, and people still cannot create channels in this spec.
+
 ## Solution
 
 ### 1. Entry: the Chats header
@@ -138,17 +158,9 @@ item is written down with what the person sees, and the gate stays for that case
 
 ## Open Questions
 
-1. **Who may create meetings?** Every signed-in person (the viral loop: invitees start their own) or,
-   at first, only the founder and admins. Every call spends the shared monthly minutes.
-   [FOUNDER DECISION]
-2. **How long does a link live?** Recommendation: until the host closes the meeting chat; the host can
-   make a new link, which stops the old one. Email tickets: single use, valid 7 days. [FOUNDER DECISION]
-3. **What does a later joiner see?** Recommendation: a meeting chat is one meeting; anyone let in
-   sees that chat's history and transcript, as any chat member does. "Get a link for later" reused for
-   a second meeting would show the first one's transcript to the second group. [FOUNDER DECISION]
-4. **Copy:** button and menu labels, the card, the invite email, the waiting line, the chat's name in
-   the list. Mockup placeholders: "New meeting", "Start a meeting now", "Get a link for later",
-   "Your meeting's ready", "Invite by email". [FOUNDER DECISION]
+1. **Which Chats folder holds a meeting?** Recommendation: Inbox, beside direct messages, because its
+   members are people the host invited; Channels stays for an organization's or an event's shared
+   space. [FOUNDER DECISION]
 
 ## Risks / Non-Goals
 
@@ -179,6 +191,8 @@ item is written down with what the person sees, and the gate stays for that case
 - [ ] A signed-in person who is not a member and was not let in cannot get a call pass or read the meeting chat (server-side refusal, tested).
 - [ ] iPhone checklist run on a real iPhone, results recorded here; calls offered on iPhone and iPad for every item that passed.
 - [ ] Leaving shows Rejoin and Go to chat.
+- [ ] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call.
+- [ ] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript.
 
 ## Done-When
 
