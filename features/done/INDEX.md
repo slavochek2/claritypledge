@@ -92,6 +92,7 @@ Last updated: 2026-12-08
 - **P1624** (Nov 26) A transcript in chat looks like a transcript — add a people-only count; filtering `reply_count` removes the way into other threads.
 
 - **P1652** (Nov 26) Chat links, own-app cards, copy text, reactions — realtime DELETE ignores RLS and sends the primary key; use a surrogate id.
+- **P1803** (Dec 08) New DM showed "chat isn't available" for ~5s — a chat missing from a ready list is re-read once before "not available"; one `ensureChatListed` helper for every entry point.
 
 ## Clarity Docs
 
