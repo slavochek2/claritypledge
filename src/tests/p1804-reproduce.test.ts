@@ -28,6 +28,20 @@ describe('P1804: a point row without its statement', () => {
     const extra = (mockCapture.mock.calls[0]?.[1] as { extra: Record<string, unknown> } | undefined)?.extra;
     expect(extra).toEqual({ keys: ['id', 'tags'] });
   });
+
+  it('a row with its statement still reads as a point, and nothing is reported', async () => {
+    mockSingle.mockResolvedValue({ data: { id: 'p1', statement: 'A claim', tags: [] }, error: null });
+    const { realPointsService } = await import('@/app/data/points-service-real');
+    expect((await realPointsService.getPoint('p1'))?.statement).toBe('A claim');
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it('an ordinary not-found (no row) returns null without reporting', async () => {
+    mockSingle.mockResolvedValue({ data: null, error: { code: 'PGRST116' } });
+    const { realPointsService } = await import('@/app/data/points-service-real');
+    expect(await realPointsService.getPoint('p1')).toBeNull();
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
 });
 
 describe('P1804: hashtag helpers on missing text', () => {
