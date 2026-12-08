@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 392
 workstream: live
 created_date: '2026-12-08'
 tags: [calibration, listening-round, profile, calls]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -24,6 +23,7 @@ related:
   - p1150
 spec_review_hash: 6b56aca380780227d97f101281765941ae4345d02c88e7768e6c6fc8aaa91d0b
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-08
 ---
 
 # P1798: Listening calibration counts rounds from calls and meeting rooms, the same for every visitor
