@@ -102,10 +102,10 @@ function onPageHide(): void {
   writeMine();
 }
 
-function onPageShow(e: PageTransitionEvent): void {
+/** Any page shown again after a pagehide in this same page (the back-forward cache) publishes its calls' mute again. */
+function onPageShow(): void {
   if (!pageHidden) return;
   pageHidden = false;
-  if (!e.persisted) return;
   syncRefresh();
   writeMine();
   notify();

@@ -1879,7 +1879,12 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await join(a);
       await join(b);
       await expectHearsRemote(b);
-      const barB = await startTranscript(b);   // B joins it
+      // B joins it from inside the call: the page hides the chat field during a call and keeps Start transcript, for the
+      // call's own chat (startTranscript needs the field, so it is not used here).
+      stats.transcriptsStarted += 1;
+      await b.getByTestId('call-start-transcript').click();
+      const barB = b.getByTestId('room-capture-bar');
+      await expect(barB).toBeVisible({ timeout: 30_000 });
       await expect.poll(() => sendsB.length, { timeout: 30_000, message: 'B sends a slice' }).toBeGreaterThan(0);
       expect(sendsB[0].room, 'B joined the transcript A started').toBe(cap.room);
       await mutedSpan({ presser: a, recorder: a, bar: barA, mine: sendsA, theirs: sendsB, room: cap.room, label: 'S1 starter muted', shots: 'p1802-muted-bar-in-call' });

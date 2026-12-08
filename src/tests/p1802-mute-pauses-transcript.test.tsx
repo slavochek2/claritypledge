@@ -15,6 +15,8 @@ const sliceState = vi.hoisted(() => ({
   stopped: 0,
   onSlice: null as ((wav: Uint8Array, seq: number) => void) | null,
   onLevel: null as ((rms: number) => void) | null,
+  /** When set, the next recorder opens only once this resolves (a slow AudioWorklet start). */
+  hold: null as Promise<void> | null,
 }));
 const send = vi.hoisted(() => vi.fn());
 const upload = vi.hoisted(() => vi.fn());
@@ -45,6 +47,7 @@ vi.mock('@/lib/audio/slice-recorder', () => ({
   createSliceRecorder: vi.fn().mockImplementation(async (_s: unknown, opts: {
     onSlice: (w: Uint8Array, n: number) => void; onLevel?: (r: number) => void; onArchiveChunk?: (w: Uint8Array, tail: boolean) => void;
   }) => {
+    if (sliceState.hold) await sliceState.hold;
     sliceState.started += 1;
     sliceState.onSlice = opts.onSlice;
     sliceState.onLevel = opts.onLevel ?? null;
@@ -112,7 +115,7 @@ beforeEach(() => {
   localStorage.clear();
   resetCallMuteSignalForTests();
   resetMicOwnerForTests();
-  sliceState.started = 0; sliceState.stopped = 0; sliceState.onSlice = null; sliceState.onLevel = null;
+  sliceState.started = 0; sliceState.stopped = 0; sliceState.onSlice = null; sliceState.onLevel = null; sliceState.hold = null;
   send.mockReset();
   upload.mockReset().mockResolvedValue(undefined);
   lock.acquired = true;
@@ -153,6 +156,23 @@ describe('P1802: Mute in the call pauses this person\'s transcript', () => {
     expect(tracks.filter((t) => t.readyState === 'live'), 'pausing never closed or reopened the device').toHaveLength(1);
     sliceState.onSlice!(WAV, 0);
     expect(send, 'slices flow again after unmute').toHaveBeenCalledTimes(1);
+  });
+
+  it('muted again while the unmute\'s recorder is still opening: that recorder never records and the capture stays paused', async () => {
+    await startRunning();
+    await act(async () => { setCallMuted(CALL, true); });
+    let open!: () => void;
+    sliceState.hold = new Promise<void>((r) => { open = r; });
+    await act(async () => { setCallMuted(CALL, false); });   // the resume starts; its recorder is not open yet
+    expect(sliceState.started).toBe(1);
+    await act(async () => { setCallMuted(CALL, true); });
+    await act(async () => { open(); await Promise.resolve(); });
+    await act(async () => {});
+    expect(sliceState.stopped, 'the late recorder is stopped as soon as it opens').toBe(sliceState.started);
+    expect(ctx.phase).toBe('paused');
+    expect(ctx.pausedForMute).toBe(true);
+    sliceState.onSlice?.(WAV, 0);
+    expect(send, 'nothing is sent from it').not.toHaveBeenCalled();
   });
 
   it('a Resume reaching the capture while muted does not resume it', async () => {
