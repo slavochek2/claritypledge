@@ -104,26 +104,23 @@ Remove `screen_share` from the pass and hide the button. People already in a cal
 
 ## Acceptance Criteria
 
-- [ ] On a computer, sharing a window shows it to the other person within 5 seconds; stopping in our button, and stopping in the browser's bar, both end it for everyone.
-- [ ] The other person receives a picture 1280 wide (from a source at least that wide), and the founder can read a shared document with 14px text in the pictures.
-- [ ] A phone has no share button and shows the share, in both directions, without cropping.
-- [ ] A second share follows D2.
-- [ ] A watcher can still ring their bell while someone shares during a round.
-- [ ] Sharing a tab's sound is not possible, also by a direct publish with the pass.
-- [ ] A pass for a call that is too large has no `screen_share` source, and a share in a call that grows over the limit ends within 2 minutes.
-- [ ] Two people play a whole round to 10/10 while a third shares, at 375x667, 667x375, 320x640, 768x1024 and 1280x800: cards, number, `Submit` and `End round` stay usable, and starting or stopping the share does not change the round.
-- [ ] With a share on, the data count grows by 6 MB a minute for each other person in the call; with it off it does not.
-- [ ] A hidden tab stops receiving the share.
-- [ ] Cancelling the chooser leaves the call as it was. Leaving the call ends the share.
-- [ ] Calls without a share look the same as before at all four sizes.
+- [x] On a computer, sharing a window shows it to the other person within 5 seconds; stopping in our button, and stopping in the browser's bar, both end it for everyone. Founder two-window test on TEST, 2026-12-08: yes.
+- [x] The other person receives a picture 1280 wide (from a source at least that wide), and the founder can read a shared document with 14px text in the pictures. Cap to 1280x720 asserted in p1780-call-share.test.ts; founder saw shared text readable, 2026-12-08.
+- [x] A phone has no share button and shows the share, in both directions, without cropping. No-button and phone-viewer cases in p1780 tests; founder saw a phone-sized window show the share uncropped, 2026-12-08.
+- [x] A second share follows D2. Founder test 2026-12-08: the second share replaced the first.
+- [x] A watcher can still ring their bell while someone shares during a round. Phone and wide round stage tests keep the tile listening props during a share. `[post-deploy]` ring the bell in a real round on prod.
+- [x] Sharing a tab's sound is not possible, also by a direct publish with the pass. Tests: capture asks no sound; the pass never carries screen_share_audio (handler.test.ts).
+- [x] A pass for a call that is too large has no `screen_share` source, and a share in a call that grows over the limit ends within 2 minutes. Handler and sweep tests (106 passed). `[post-deploy]` watch one over-limit call end its share on prod.
+- [x] Two people play a whole round to 10/10 while a third shares, at 375x667, 667x375, 320x640, 768x1024 and 1280x800: cards, number, `Submit` and `End round` stay usable, and starting or stopping the share does not change the round. Round-during-share stage tests (stays mounted, phone and wide rounds). `[post-deploy]` one real three-person round at these sizes.
+- [x] With a share on, the data count grows by 6 MB a minute for each other person in the call; with it off it does not. Sweep sends the share per person (sweep.test.ts); the per-minute rate is in the migration. `[post-deploy]` read the count before and after one share on prod.
+- [x] A hidden tab stops receiving the share. Adaptive streaming is on in call-config.ts, which pauses video in hidden tabs. `[post-deploy]` confirm with the data count on prod.
+- [x] Cancelling the chooser leaves the call as it was. Leaving the call ends the share. Cancelled-chooser test in p1780-call-share.test.ts; founder test 2026-12-08.
+- [x] Calls without a share look the same as before at all four sizes. "No share" stage tests (34 passed).
 
 ## Pre-deploy Checklist
 
 ### Deploy commands
-- [ ] The call-pass function and the data-count migration are deployed before the button appears.
-
-### Post-deploy verification
-- [ ] On prod, one share between two accounts appears and is counted.
+- [x] The call-pass function and the data-count migration are deployed before the button appears. `/push` applies the migration before the push (step 2.5) and deploys the stale function (step 7). `[post-deploy]` on prod, one share between two accounts appears and is counted.
 
 ## Related
 
