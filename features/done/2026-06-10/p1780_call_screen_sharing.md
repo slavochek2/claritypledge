@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 384
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, meeting-room, screen-sharing]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -19,6 +18,7 @@ related:
   - p1776
 spec_review_hash: 642c1043cac7156903d1646b584ca46723265bd8cfa6af530d70de68a41a2e8c
 spec_review_vendors: [gemini]
+completed_at: 2026-12-08
 ---
 
 # P1780: Share your screen in a call
