@@ -297,6 +297,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** the other-stories toggle under each point (reads as nesting; the story page deliberately has none). A fake `/live` session to carry a round badge (it would pollute Session History and session counts).
 **Consequences:** When review shows that the premise behind a founder request is false (here: "as the story page shows them"), ask again before building it on a new basis. P456's reason for hiding linked stories was the same one the founder gave in UAT 3. Session History now has three kinds of entry with no shared form until P1797 decides one.
 **References:** [p1778](../features/done/2026-06-10/p1778_rounds_badges_history.md), [p1797](../features/p1797_session_history_one_shape.md)
+## 2026-12-08 [technical]: App Links fingerprints come from the installed app, not from Play Console (P1738)
+
+**Context:** The first Play internal-track build of `com.claritypledge.app` could not finish Google sign-in. The return link opened Chrome instead of the app, because claritypledge.com had no `assetlinks.json`. When the file was drafted, the SHA-256 copied from Play Console's App signing page (the "classical" key) did not match the certificate that Play-delivered app actually carries. The console page also shows a post-quantum key next to it.
+**Decision:** Take the fingerprint from the installed app (`adb shell pm get-app-links <pkg>`, "Signatures") and list it in `assetlinks.json` with the other two: the console classical key and the upload key. Confirm with `pm verify-app-links --re-verify` until it reads `verified`. The file and its `Content-Type: application/json` header rule shipped to prod ahead of the rest of P1738, by founder decision. It is a public statement with no effect on any page, and it was the only blocker to testing the Play build.
+**Alternatives rejected:** Trusting the console fingerprint alone (it left the domain unverified). Holding the file until P1738 ships (that would have blocked every check on the Play build).
+**Consequences:** Sign-in on the Play build was verified on a device. Calls in the Play build will not ring until P1738 ships, the ring sender is deployed to prod and prod has the Firebase key; the test build rings because TEST has all three. If Play's signing key ever changes, re-read the installed app's signature before editing the file.
+**References:** [p1738 spec](../features/p1738_android_app_with_ringing_calls.md)
 
 ## 2026-12-08 [technical]: Screen sharing is granted by the call pass and policed by the sweep, not by the client (P1780)
 
