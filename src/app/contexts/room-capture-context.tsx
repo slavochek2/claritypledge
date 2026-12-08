@@ -75,7 +75,7 @@ import { startTapWithRetry, stillResuming } from './room-capture-tap';
 import { useFollowMicSwitch } from './room-capture-switch';
 import { emptyHandles, releaseDeadStream, type MediaHandles } from './room-capture-handles';
 import { useSpeakingCue } from './room-capture-speaking';
-import { endUploadRun, pumpUploadQueue, queueUpload, resumeUploads, useUploadNotices } from './room-capture-uploads';
+import { endUploadRun, pumpUploadQueue, queueUpload, resumeUploads, uploadsDrained, useUploadNotices } from './room-capture-uploads';
 import { makeUploadIo } from './room-capture-upload-io';
 import { isImmersiveLetterRoute } from '@/app/layouts/immersive-letter-route';
 import {
@@ -377,16 +377,6 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     return Promise.resolve();
   }, [clearUploadNotices]);
 
-  /** Resolves when the archive upload queue is empty and nothing is in flight. */
-  const uploadsDrained = useCallback(() => new Promise<void>((resolve) => {
-    const check = () => {
-      const h = media.current;
-      if (h.uploadQueue.length === 0 && !h.uploading) resolve();
-      else setTimeout(check, 100);
-    };
-    check();
-  }), []);
-
   const trackEndedRef = useRef<(roomId: string) => void>(noop);
 
   const startMedia = useCallback(async (roomId: string) => {
@@ -545,7 +535,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
       console.error('[room-capture] end capture failed:', err);
     });
     const saved = Promise.race([
-      stopped.then(uploadsDrained),
+      stopped.then(() => uploadsDrained(media.current)),
       new Promise<void>((resolve) => setTimeout(resolve, grace)),
     ]);
     const run = Promise.all([told, saved]).then(() => undefined).finally(() => {
@@ -556,7 +546,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     });
     stopRef.current = run;
     return run;
-  }, [stopMedia, uploadsDrained, user]);
+  }, [stopMedia, user]);
 
   /** After the server recorded consent: take the lock, remember the capture, open the microphone. */
   const beginCapture = useCallback(async (

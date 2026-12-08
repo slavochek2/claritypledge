@@ -182,6 +182,17 @@ export function endUploadRun(h: UploadQueueHandles): void {
   h.stuck = false;
 }
 
+/** Resolves when the archive upload queue is empty and nothing is in flight (moved out of room-capture-context.tsx). */
+export function uploadsDrained(h: UploadQueueHandles): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (h.uploadQueue.length === 0 && !h.uploading) resolve();
+      else setTimeout(check, 100);
+    };
+    check();
+  });
+}
+
 /** A chunk dropped before it had its number: its own slot and any holes it carried go to the next waiting chunk of its room (review). */
 function passHoles(h: UploadQueueHandles, job: UploadJob, from = 0): void {
   const owed = (job.holesBefore ?? 0) + (job.chunkNumber === undefined ? 1 : 0);
