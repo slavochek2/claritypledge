@@ -98,10 +98,10 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial.
 - [x] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle. (E2E `p1796` "Mute in the window mutes the call page too"; unit "Mute hidden when the mic is lost")
 - [x] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does. (unit: both labels; E2E: Leave from the window runs the call page's Leave, screen shows "left")
-- [ ] With this person's camera on, the window shows their own camera small in a corner, mirrored, and the other person large; with their camera off, no self-view.
-- [ ] The camera button in the window turns the camera off and on, and the call page shows the same state.
+- [x] With this person's camera on, the window shows their own camera small in a corner, mirrored, and the other person large; with their camera off, no self-view. (unit "self-view …": mirrored, alone too, none with the camera off; E2E "the camera button in the window …": self-view shows while on, goes when off; window drawn at 320×240 and 240×160, self-view bottom-right, name clear of it)
+- [x] The camera button in the window turns the camera off and on, and the call page shows the same state. (E2E: window camera press turns the call page's button to "Turn camera off" and back; unit: labels and busy state)
 - [ ] Share screen in the window opens the browser's screen chooser and starts a share the other person sees; it shows only where the call page's Share screen shows.
-- [ ] The window has no ⋮ menu, and the call page's Pop out button still opens it.
+- [x] The window has no ⋮ menu, and the call page's Pop out button still opens it. (unit: exactly mute, camera, share, end; E2E: the window's buttons list, and Pop out opens and reopens it)
 - [ ] At the smallest size Chrome lets the window shrink to, all its buttons fit and work.
 - [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears, Share screen shows again, and the window stays.
 - [x] Leaving or ending the call, from the window or the call page, closes the window. (E2E "Leave from the window … closes the window"; the host unmounts the window for any end, unit "unmount closes the open window")
@@ -109,7 +109,7 @@ Checked by a person in Chrome on a computer unless stated.
 - [x] Alone in a call, the window shows "Waiting for others to join". (E2E "alone: Pop out opens the window …")
 - [x] After closing the window yourself, switching tabs does not reopen it until the pop-out button is pressed. (unit: closing by the person clears the tab-switch handler; Pop out restores it)
 - [x] Closing the window leaves the call and any share running, and the pop-out button opens it again. (E2E "closing the window keeps the call; Pop out opens it again")
-- [ ] The window is styled like the call controls, in the dev server and in a production build.
+- [x] The window is styled like the call controls, in the dev server and in a production build. (E2E 9/9 on the dev server and 9/9 on a production build served by `vite preview`, stylesheet linked: window background rgb(23, 23, 23), screenshots match)
 - [ ] In a browser without the feature, no pop-out button shows and sharing works as before.
 - [x] The build output shows the engine chunk still separate and the app shell's entry chunk not importing the window's code. (production build: entry has 0 `requestWindow`, 0 `livekit`; separate `CallFloatingWindow-*.js`; `p1749` 4/4; unit source scan)
 
@@ -120,10 +120,12 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] Browser check owed: a call in Chrome, not sharing — Share screen in the window opens Chrome's screen chooser; choosing a tab starts the share. If the chooser does not open, Share screen comes out of the window (it then shows only while sharing, as Stop sharing) before this ships
 - [ ] Browser check owed: sharing in Chrome — Stop sharing in the window ends it; stopping from Chrome's own sharing bar removes Stop sharing and the window stays
 - [ ] Browser check owed: a call of three — the window shows the other person who spoke last, never yourself
-- [ ] Browser check owed: a production build (preview or prod) — the window is styled like the call controls [post-deploy] look on prod
+- [x] Browser check owed: a production build (preview or prod) — the window is styled like the call controls — seen 2026-12-08 on a `vite build --mode test` preview on :6050 (linked stylesheet): the window drew dark with the round call buttons and red End, identical to the dev server's [post-deploy] look on prod
 - [ ] Browser check owed: Safari or Firefox (no document picture-in-picture) — no Pop out button, and sharing works as before
 
 **Written down from the code review (not fixed, small):** a style sheet built only by `insertRule` would copy empty (nothing in the app builds one today); removing a wrapper element leaves its inner style copies behind; Pop out and the tab-switch opening wait for the window's code to load after joining; Pop out shows no "open" state while the window is open. Not built, scope for the founder: a Pop out button on the minimised call bar.
+
+**Written down from the second review round (verdict FINISH, set aside, not fixed):** pressing Pop out while a window Chrome opened is still up leaves it read as Chrome's, so closing it with the call tab in front does not count as a no; the self-view clearance is a flat 18% of the window's width, too much in a wide short window (the initial can be clipped) and a few pixels short in a narrow tall one; missing hook tests for Pop out over an open tab-switch window, a new open cancelling the return wait, and the tab coming back within the half second (the helper itself is tested). Raised but not changed: Pop out and Minimise are 4px apart with their words hidden under 640px wide, the existing Minimise pattern.
 
 ## UX Notes
 
