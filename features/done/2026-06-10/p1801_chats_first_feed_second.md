@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 338
 workstream: clarity-chat
@@ -7,7 +7,6 @@ created_date: '2026-12-08'
 tags: [navigation, clarity-chat, p1748]
 disclosure: public
 depends_on: p1748
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
@@ -15,6 +14,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: 6805e965e5a4fce89ac27724586fc1ad8cc6c20446a29ce65ee2a9b91a1b4d8f
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-08
 ---
 
 # P1801: Signed in, Chats is the first tab and where you land; Home becomes Feed, second
@@ -129,6 +129,6 @@ feed).
 
 - decisions.md 2026-10-22 (P1545) "Feed home again": this spec reverses its Home decision for
   signed-in people; its Inbox rule stands.
-- [P1748](p1748_ad_hoc_meeting_links_for_guests.md): New meeting, used by the empty state.
-- [P1800](p1800_new_group_from_chats.md): New group.
+- [P1748](../../p1748_ad_hoc_meeting_links_for_guests.md): New meeting, used by the empty state.
+- [P1800](../../p1800_new_group_from_chats.md): New group.
 - P1392: signed-out "/" goes to the feed.
