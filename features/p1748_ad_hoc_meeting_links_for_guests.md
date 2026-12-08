@@ -89,9 +89,15 @@ Founder, 2026-12-08, second round (the recommendations in the former Open Questi
     join one link: yes, the meeting is a room. Every person who opens the link asks to join and the
     host lets each one in; email invitees go straight in. The ninth person sees that the meeting is
     full (the call engine's limit of 8). Only the host lets people in.
-11. **Creating a meeting is not creating a channel.** A meeting chat is a small invite-only group that
-    stays in the list after the call, like a DM with more people. Channels (an organization's or an
-    event's shared space) are unchanged, and people still cannot create channels in this spec.
+11. **There is no "meeting" object: a meeting is a group chat made by people, with a call in it.**
+    (Founder, 2026-12-08: "there is only chat with the meeting ... people join this ad hoc group and
+    it shows where everything else is shown.") "New meeting" creates a group chat and starts its
+    call; the link and the email invite add people to that chat's members. It sits in the chat list
+    with everything else (Inbox), not in Channels. Channels (an organization's or an event's shared
+    space) are unchanged, and people still cannot create channels.
+12. **"New group" (name it, add people, Create, as in WhatsApp and Telegram) is the same object
+    through a second door, and is its own spec after this one.** This spec builds the object so that
+    the second door adds only its screens: nothing in it may assume the chat was made by a meeting.
 
 ## Solution
 
@@ -103,9 +109,10 @@ blue-bordered style. It opens a small menu with two items:
 - **Get a link for later**: creates the meeting chat and shows its link; no call starts. The meeting
   is in the chat list, and its call starts from the chat as any call does.
 
-### 2. The meeting chat
+### 2. The meeting chat (a group chat made by people)
 
-A new conversation kind, `meeting`, whose membership is an explicit list (host + people who
+A new conversation kind for group chats made by people (not `meeting`: decision 11; not `group`,
+which is taken by organization channels), whose membership is an explicit list (host + people who
 redeemed an invite or were let in). Everything the room offers today works unchanged, because every
 participant is a signed-in member: call, transcription, Clarify, points, positions, rounds, Session
 History, and chatting afterwards. It appears in the chat list for every member. Call limits stay as
@@ -113,7 +120,9 @@ P1711/P1746 set them (8 people per room, the shared monthly minutes).
 
 Design note for `/dev`: a 1:1 meeting could reuse a `dm`, but a second invitee could not. One kind
 for 1..8 people is preferred over two paths; confirm against the membership functions before
-choosing.
+choosing. Build it generic (decision 12): an optional name, a creator, a member list; until it is
+named, the list shows it by its members' names, as unnamed groups do elsewhere. Renaming and adding
+people from the chat belong to the "New group" spec.
 
 ### 3. "Your meeting's ready" card (founder-requested 2026-12-04)
 
@@ -156,12 +165,6 @@ through the phone speaker (no speaker choice on iPhone, `call-devices.ts:88`). I
 the D13 gate in `call-provider.tsx`, `use-incoming-call.ts` and `EventMeetingRoom.tsx`; any failing
 item is written down with what the person sees, and the gate stays for that case only.
 
-## Open Questions
-
-1. **Which Chats folder holds a meeting?** Recommendation: Inbox, beside direct messages, because its
-   members are people the host invited; Channels stays for an organization's or an event's shared
-   space. [FOUNDER DECISION]
-
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
@@ -197,8 +200,9 @@ item is written down with what the person sees, and the gate stays for that case
 ## Done-When
 
 - [ ] Every Acceptance Criterion above is ticked with evidence.
-- [ ] Open Questions 1 to 4 answered by the founder and recorded under Resolved Decisions.
+- [x] Open Questions answered by the founder and recorded under Resolved Decisions (6 to 12).
 - [ ] Placeholder-guest follow-up filed as its own spec.
+- [ ] "New group" follow-up filed as its own spec (decision 12), depending on this one.
 
 ## Related
 
