@@ -52,6 +52,7 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
   let X: TestUser, SP5: TestUser, SP4: TestUser;
   let cS: SupabaseClient, cS2: SupabaseClient, cS3: SupabaseClient, cQ: SupabaseClient, cL: SupabaseClient, cR: SupabaseClient;
   let cM: SupabaseClient, cU: SupabaseClient, cW: SupabaseClient, cX: SupabaseClient, cSP5: SupabaseClient, cSP4: SupabaseClient;
+  let L4: TestUser, R4: TestUser, cL4: SupabaseClient, cR4: SupabaseClient;
   let org1: TestOrganization, org2: TestOrganization;
   let group1 = '', group2 = '';
   let dmSM = '';
@@ -210,6 +211,9 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
     const clients = await Promise.all(users.map(signedIn));
     [cS, cS2, cS3, cQ, cL, cR, cM, cU, cW, cX, cSP5, cSP4] = clients as [SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient, SupabaseClient];
 
+    [L4, R4] = await Promise.all([createTestUser({ name: `P1798 L4 ${tag}` }), createTestUser({ name: `P1798 R4 ${tag}` })]);
+    [cL4, cR4] = await Promise.all([signedIn(L4), signedIn(R4)]);
+
     const optin = async (c: SupabaseClient, conv: string) => {
       const r = await c.rpc('lg_set_chat_optin', { p_conversation_id: conv, p_opted_in: true });
       if (r.error) throw r.error;
@@ -261,6 +265,14 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
 
     // ---- ROUNDS only (R as Listener, speaker S): (slid to, check 1) = (9,8) (7,7) (10,9) (6,8) (8,9).
     for (const [sp, li] of [[9, 8], [7, 7], [10, 9], [6, 8], [8, 9]]) await counted(cS, dmSR, R, cR, sp, li);
+
+    // ---- LIVE4: exactly 4 /live Listener records. ROUNDS4: exactly 4 counted rounds as Listener.
+    for (const [sp, li] of [[8, 9], [6, 8], [7, 7], [9, 9]]) await live(S, L4, sp, li);
+    const dmSR4 = await dmOf(S, R4);
+    await mkCall(dmSR4, S, [S, R4]);
+    await optin(cS, dmSR4);
+    await optin(cR4, dmSR4);
+    for (const [sp, li] of [[9, 8], [7, 7], [10, 9], [6, 8]]) await counted(cS, dmSR4, R4, cR4, sp, li);
 
     // ---- UNDER (U): 2 /live + 2 rounds = 4 counted Listener records.
     await live(S, U, 6, 7);
@@ -335,6 +347,7 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
     await live(SP5, Q, 6, 6);
     await live(SP5, Q, 9, 7);
     await live(SP5, Q, 5, null); // no Listener rating: not counted
+    await live(SP5, Q, null, 8); // no Speaker rating: not counted
     await counted(cSP5, dmSP5Q, Q, cQ, 4, 5);
     await counted(cSP5, dmSP5Q, Q, cQ, 8, 9);
     await live(SP4, Q, 7, 8);
@@ -350,7 +363,7 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
   }, 600_000);
 
   afterAll(async () => {
-    const users = [S, S2, S3, Q, L, R, M, U, W, X, SP5, SP4].flatMap((u) => (u?.user?.id ? [u.user.id] : []));
+    const users = [S, S2, S3, Q, L, R, M, U, W, X, SP5, SP4, L4, R4].flatMap((u) => (u?.user?.id ? [u.user.id] : []));
     if (users.length) {
       await supabaseAdmin.from('story_verifications').delete().in('speaker_id', users);
       await supabaseAdmin.from('story_verifications').delete().in('listener_id', users);
@@ -388,6 +401,15 @@ describe('P1798 calibration counts rounds (TEST DB)', () => {
     expect(c.listener_count).toBe(4);
     expect(c.listener_partner_avg).toBeNull();
     expect(c.listener_self_avg).toBeNull();
+  });
+
+  it('a4b. UNDER, /live only (4 records) and rounds only (4 rounds): count 4, averages NULL, the same for everyone', async () => {
+    for (const [p, c] of [[L4, cL4], [R4, cR4]] as const) {
+      const r = await calibEveryone(p, c);
+      expect(r.listener_count).toBe(4);
+      expect(r.listener_partner_avg).toBeNull();
+      expect(r.listener_self_avg).toBeNull();
+    }
   });
 
   it('a5. none of the declined, cancelled, unrevealed, no-slide, pending, active, watcher, Speaker-role or letter cases moved M', () => {

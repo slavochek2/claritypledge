@@ -289,12 +289,13 @@ export function CalibrationBreakdownPage() {
                                 row.conversation_id ? (
                                   <Link
                                     to={roundHref({ conversationId: row.conversation_id, threadRootId: row.thread_root_id })}
+                                    title={row.topic_text}
                                     className="text-xs text-muted-foreground/70 hover:text-muted-foreground truncate max-w-[120px] block hover:underline"
                                   >
                                     {row.topic_text}
                                   </Link>
                                 ) : (
-                                  <span className="text-xs text-muted-foreground/70 truncate max-w-[120px] block">
+                                  <span title={row.topic_text} className="text-xs text-muted-foreground/70 truncate max-w-[120px] block">
                                     {row.topic_text}
                                   </span>
                                 )

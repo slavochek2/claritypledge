@@ -71,6 +71,8 @@ describe('P1798: breakdown round rows', () => {
     renderPage([row({})]);
     const link = screen.getByText('Our launch plan').closest('a');
     expect(link?.getAttribute('href')).toBe('/chats/c/conv-1/t/thread-1');
+    // The cell truncates; the full topic stays reachable on hover.
+    expect(link?.getAttribute('title')).toBe('Our launch plan');
   });
 
   it('round with a story topic (no thread) links to the chat', () => {
@@ -95,6 +97,7 @@ describe('P1798: breakdown round rows', () => {
     const { container } = renderPage([row({ conversation_id: null, thread_root_id: null })]);
     const el = screen.getByText('Our launch plan');
     expect(el.closest('a')).toBeNull();
+    expect(el.getAttribute('title')).toBe('Our launch plan');
     expect(hrefs(container).filter((h) => h?.startsWith('/chats/'))).toEqual([]);
   });
 
