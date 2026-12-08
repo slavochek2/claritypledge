@@ -221,6 +221,16 @@ test.describe('P1067 — a rating binds to the delivery it was made in', () => {
     });
     expect(rateErr, `rating under token A failed: ${rateErr?.message}`).toBeNull();
 
+    // P1798: the sender did not rate, so the stored row says "not rated" (NULL), never the old placeholder 0.
+    const { data: stored, error: storedErr } = await supabaseAdmin
+      .from('story_verifications')
+      .select('speaker_rating, listener_rating, accuracy_achieved')
+      .eq('story_id', storyL2)
+      .eq('source', 'letter');
+    expect(storedErr, `stored rating read failed: ${storedErr?.message}`).toBeNull();
+    expect(stored, 'one letter rating row for the story').toHaveLength(1);
+    expect(stored![0]).toEqual({ speaker_rating: null, listener_rating: 5, accuracy_achieved: null });
+
     // Same identity, the OTHER delivery's token, no rating made there.
     const { data, error } = await reader.rpc('reveal_prediction_by_token', {
       p_token: deliveryB.invitationToken,

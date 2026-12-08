@@ -155,6 +155,10 @@ test.describe('P1798 calibration visual', () => {
       await expect(topicLink).toBeVisible();
       expect(await topicLink.getAttribute('href')).toMatch(/^\/chats\/c\//);
       expect(((await topicLink.textContent()) ?? '').trim().length).toBeGreaterThan(20);
+      // The full topic stays readable on hover.
+      expect(((await topicLink.getAttribute('title')) ?? '').length).toBeGreaterThan(20);
+      // The footer averages the 5 rows' gaps: (9-9)+(9-5)+(7-7)+(8-6)+(9-8) = 7, 7 / 5 = 1.4, the profile's gap.
+      await expect(page.locator('tfoot')).toContainText('1.4');
       await page.screenshot({ path: `${SHOTS}/breakdown-${w}.png`, fullPage: true });
 
       // 2. Owner's profile
