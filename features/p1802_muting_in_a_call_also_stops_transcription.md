@@ -98,17 +98,42 @@ every path, with nothing sent while muted?
 
 ## Acceptance Criteria
 
-- [ ] In a two-person call with transcription on, the person who mutes (starter, and separately a
+- [x] In a two-person call with transcription on, the person who mutes (starter, and separately a
       joiner) sends no slice from the press until unmute (slice watch, as in e2e S1), and has no
       transcript lines for that span. The other person's lines continue
-- [ ] After unmuting, their lines appear again within the next live slice period
-- [ ] A transcript running before the call is paused by mute in the same way
-- [ ] Muted, then each of: mic switch, unplug recovery, Reconnect, tab takeover: still nothing sent
-- [ ] Starting Transcribe while muted starts paused; nothing is sent until unmute
-- [ ] With capture recording in another tab, mute in the call tab still pauses it
-- [ ] No "no sound" warning while muted, and none in the first seconds after unmute
+      — Evidence: live e2e S1 (`P1688_LIVE=1`, 3 passed with S1b/S1c at `08698ddf2`; S1 and S1b also
+      passed at `292d71432`): "S1 starter muted: none sent from after it; recorder cleared 1 ms after
+      the press", "S1 joiner muted: … cleared 0 ms"; the other person's stored lines are asserted
+      inside each span. Unit: `p1802-mute-pauses-transcript.test.tsx` (the press stops the tap
+      synchronously; nothing sent).
+- [x] After unmuting, their lines appear again within the next live slice period
+      — Evidence: S1/S1b assert a slice within 13 s + 7 s of the unmute and a stored line after it,
+      for the starter, the joiner and the other-tab transcript.
+- [x] A transcript running before the call is paused by mute in the same way
+      — Evidence: S1's starter starts its transcript before joining; S1b's runs before the call, in
+      another tab. Both pass.
+- [x] Muted, then each of: mic switch, unplug recovery, Reconnect, tab takeover: still nothing sent
+      — Evidence: unit only, `p1802-mute-pauses-transcript.test.tsx` (switchMic, unplug, Reconnect,
+      observer takeover while muted: no recorder started, nothing sent); live e2e does not drive these.
+- [x] Starting Transcribe while muted starts paused; nothing is sent until unmute
+      — Evidence: unit, `p1802-mute-pauses-transcript.test.tsx` ("start while muted") and
+      `p1688-use-call.test.ts` (a join that starts muted publishes the mute at once).
+- [x] With capture recording in another tab, mute in the call tab still pauses it
+      — Evidence: live S1b (call in a second tab of the same browser; "cleared 1 ms after the
+      press") and S1c (another tab's mute entry, no call); unit cross-tab tests, including the slice
+      gate reading storage before the storage event arrives.
+- [x] No "no sound" warning while muted, and none in the first seconds after unmute
+      — Evidence: unit, `p1802-mute-pauses-transcript.test.tsx` (no warning while muted; the
+      silence clock restarts at unmute).
 - [ ] The muted person's bar shows the muted state, in the founder-approved copy
-- [ ] e2e S1 and the unit case are rewritten to the new rule and pass
+      — Built and shown with the spec's example words "Muted, not transcribed" (`capture-status.ts`,
+      `STATUS.muted` and `SHORT.muted`, marked PROPOSED). Screenshots at 1280, 375 and 320 px (S1,
+      S1b, S1c) passed visual QA after a layout fix; on a phone the words are cut short ("Muted, not
+      tra…" at 375, "Muted, no…" at 320; whole on hover) because the row leaves 108 and 80 px for
+      words that need 153. Open: the founder's copy, and whether a shorter phone form is wanted.
+- [x] e2e S1 and the unit case are rewritten to the new rule and pass
+      — Evidence: S1 rewritten (starter then joiner), S1b and S1c added; 3 passed live. Unit case
+      "muting and leaving…" rewritten in `p1688-use-call.test.ts`; full unit suite 19496 passed.
 
 ## Related
 
