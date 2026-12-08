@@ -5,10 +5,12 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 
 const mockUseRoomCapture = vi.fn();
 vi.mock('@/app/contexts/room-capture-context', () => ({ useRoomCapture: () => mockUseRoomCapture() }));
 vi.mock('@/app/contexts/offline-status-context', () => ({ useConnectivity: () => ({ offline: false }) }));
+vi.mock('@/app/data/room-transcription-state', () => ({ getMyRoomStates: vi.fn(async () => new Map()) }));
 
 import {
   CALL_MUTE_STORAGE_KEY, ENTRY_TTL_MS, REFRESH_MS, callMuteTabIdForTests, callMuted, resetCallMuteSignalForTests, setCallMuted,
@@ -200,6 +202,36 @@ describe('P1802: the person\'s bar while muted in the call', () => {
     expect(screen.queryByTestId('room-capture-bar-dot')).toBeNull();
     expect(screen.queryByTestId('room-capture-bar-meter')).toBeNull();
     expect(screen.queryByTestId('capture-destination')).toBeNull();
+  });
+
+  it('muted in a chat\'s transcript: no "Transcribing into" link beside the muted words', () => {
+    mockUseRoomCapture.mockReturnValue(capture({ conversationId: 'c1' }));
+    render(<MemoryRouter><RoomCaptureBar short /></MemoryRouter>);
+    expect(screen.getByTestId('room-capture-bar-status').textContent).toBe(SHORT.muted);
+    expect(screen.queryByTestId('capture-chat-hint')).toBeNull();
+    expect(screen.getByTestId('room-capture-bar').textContent).not.toMatch(/Transcribing into/);
+  });
+
+  it('control: the same chat\'s bar paused by hand keeps its "Transcribing into" link', () => {
+    mockUseRoomCapture.mockReturnValue(capture({ conversationId: 'c1', pausedForMute: false, manualPaused: true }));
+    render(<MemoryRouter><RoomCaptureBar short /></MemoryRouter>);
+    expect(screen.getByTestId('capture-chat-hint')).toBeInTheDocument();
+  });
+
+  it('the full bar while muted has no "Transcribing into" either', () => {
+    mockUseRoomCapture.mockReturnValue(capture({ destination: { kind: 'channel', label: 'Transcribing into Team chat' } }));
+    render(<RoomCaptureBar />);
+    expect(screen.getByText(STATUS.muted)).toBeInTheDocument();
+    expect(screen.queryByTestId('capture-destination')).toBeNull();
+  });
+
+  it('Stopping outranks the muted words, their hover text and their layout', () => {
+    mockUseRoomCapture.mockReturnValue(capture({ stopping: true }));
+    render(<RoomCaptureBar short />);
+    const words = screen.getByTestId('room-capture-bar-status');
+    expect(words.textContent).toBe(SHORT.stopping);
+    expect(words.title).not.toBe(SHORT.muted);
+    expect(words.className).toMatch(/sr-only/);
   });
 
   it('control: the same bar paused by hand keeps its meter, its destination and the phone dot', () => {

@@ -1852,14 +1852,16 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
             layout: `words ${words?.clientWidth ?? 0}/${words?.scrollWidth ?? 0} px; row ${Math.round(row?.getBoundingClientRect().width ?? 0)} px: `
               + [...(row?.children ?? [])].map((c) => `${c.getAttribute('data-testid') ?? c.tagName.toLowerCase()} ${Math.round(c.getBoundingClientRect().width)}`).join(', '),
             outside,
-            destination: !!el.querySelector('[data-testid="capture-destination"]'),
+            // The server's destination and a chat's link both read "Transcribing into …" (review round 7: the chat's link).
+            transcribingInto: /Transcribing into/.test((el as HTMLElement).innerText),
           };
         }));
         expect(fit.outside, `${name} at ${width} px: every control inside the bar`).toEqual([]);
-        expect(fit.destination, `${name} at ${width} px: no "Transcribing into" while muted`).toBe(false);
+        expect(fit.transcribingInto, `${name} at ${width} px: no "Transcribing into" while muted`).toBe(false);
         console.log(`P1802 ${name} at ${width} px: ${fit.layout}`);
-        if (width < 1280) expect(fit.wordsWidth, `${name} at ${width} px: the muted words are drawn (${fit.layout})`).toBeGreaterThanOrEqual(60);
-        else expect(fit.whole, `${name} at ${width} px: the muted words are drawn whole (${fit.layout})`).toBe(true);
+        // Drawn at every width (a word for assistive tech only is 1 px wide), and whole where the row has room for it.
+        expect(fit.wordsWidth, `${name} at ${width} px: the muted words are drawn (${fit.layout})`).toBeGreaterThanOrEqual(60);
+        if (width === 1280) expect(fit.whole, `${name} at ${width} px: the muted words are drawn whole (${fit.layout})`).toBe(true);
         await p.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`) });
       }
       if (size) await p.setViewportSize(size);

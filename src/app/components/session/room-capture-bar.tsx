@@ -122,14 +122,17 @@ function useCallInChat(conversationId: string): boolean {
 
 /** The "into {chat}" link, or during this chat's call in view a spacer that keeps the controls where every other bar has
  *  them (review round 115, Gemini 6). Every bar renders inside the app's router, which the link itself needs. */
-function ChatLinkOrSpacer({ roomId, conversationId }: { roomId: string; conversationId: string }) {
-  return useCallInChat(conversationId) ? <span aria-hidden="true" className="flex-1" /> : <CaptureChatLink roomId={roomId} conversationId={conversationId} className="min-w-0 flex-1 basis-0" />;
+function ChatLinkOrSpacer({ roomId, conversationId, muted }: { roomId: string; conversationId: string; muted: boolean }) {
+  const inCall = useCallInChat(conversationId);
+  // P1802: muted, "Transcribing into {chat}" would contradict the words beside it (review round 7, visual QA at 1280 px).
+  return inCall || muted ? <span aria-hidden="true" className="flex-1" /> : <CaptureChatLink roomId={roomId} conversationId={conversationId} className="min-w-0 flex-1 basis-0" />;
 }
 
 /** The short bar's words and how they sit in its row: the status, or who started the transcript (P1711), or the muted words
- *  (P1802). `muted`: muted in the call with no Reconnect owed (a lost microphone outranks the muted words). */
-function useCompactStatus(roomId: string, muted: boolean) {
+ *  (P1802). `muted` is the status itself, so whatever outranks it there (Stopping, a lost microphone) outranks it here too. */
+function useCompactStatus(roomId: string) {
   const status = useCaptureStatus();
+  const muted = status.kind === 'muted';
   // P1711 (founder, 2026-11-27): one line says who is transcribing. Joined automatically in a call, the starter's name
   // replaces the word; during this chat's call the "into {chat}" link is dropped, since the call already names the chat.
   const starter = useStarter(roomId, status.kind);
@@ -156,7 +159,7 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
   const { phase, open, endMyCapture, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, eventId, destination, conversationId, pausedForMute } = useRoomCapture();
   const needsReconnect = micLost || tapDown;   // nothing is being recorded: the one way back is this tap
   const paused = phase === 'paused';
-  const { status, named, short, muted, statusFit, title } = useCompactStatus(roomId, pausedForMute && !needsReconnect);
+  const { status, named, short, muted, statusFit, title } = useCompactStatus(roomId);
   return (
     // The starter's name reaches assistive tech too, and a name cut short shows in full on hover (review round 114, Gemini 7, GLM 13).
     <div role="status" aria-label={`Room transcription: ${named ?? status.text}`} data-testid="room-capture-bar" data-form="short"
@@ -167,7 +170,7 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
           className="hidden max-[359px]:inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-blue-700 data-[warn=true]:bg-red-700" />}
         <span data-warn={status.warn} className={`text-sm font-medium text-blue-900 data-[warn=true]:text-red-800 ${statusFit}`} data-testid="room-capture-bar-status" title={title}>{short}</span>
         <CaptureDestination destination={eventId || conversationId || muted ? null : destination} className="min-w-0 flex-1 basis-0" />
-        {conversationId && !eventId && <ChatLinkOrSpacer roomId={roomId} conversationId={conversationId} />}
+        {conversationId && !eventId && <ChatLinkOrSpacer roomId={roomId} conversationId={conversationId} muted={muted} />}
         {eventId && !roundEvent && <EventArrivalHint />}
         {/* With the starter's name on a phone, " is transcribing" needs about 80 px and the row left it 57 at 375 px: the meter
             steps aside there and the controls sit closer (round 120 e2e), as they already do below 360 px. */}
@@ -302,7 +305,7 @@ export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false 
           {starter
             ? <span className="min-w-0" title={liveSessionLine(starter)} data-testid="room-capture-bar-status"><LiveSessionText name={starter} /></span>
             : <span data-warn={status.warn} className="data-[warn=true]:text-red-800 shrink-0">{status.text}</span>}
-          <CaptureDestination destination={eventId ? null : destination} />
+          <CaptureDestination destination={eventId || status.kind === 'muted' ? null : destination} />
         </span>
       }
       adornment={
