@@ -29,7 +29,7 @@ import { createTestUser, deleteTestUser, forgetTestSession, setTestSession, type
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership } from './helpers/test-organization';
 import { RUN } from './helpers/test-chat';
-import { ARCHIVE_CEILING, capArchiveTraffic, type EnergySample, judgeSilence, lastSampleAt, LEAK_CUTOFF, SCRIPT, startSampler, stopSampler, words, within, writeSpeechWav } from './helpers/p1688-proof';
+import { ARCHIVE_CEILING, capArchiveTraffic, LEAK_CUTOFF, SCRIPT, words, within, writeSpeechWav } from './helpers/p1688-proof';
 
 const LIVE = process.env.P1688_LIVE === '1';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
@@ -1763,92 +1763,75 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       return { bar, cap };
     }
 
-    test('S1. with A muted in the call, A\'s transcript keeps arriving', async ({ baseURL }) => {
-      test.setTimeout(750_000); // its steps at slow times, one phase (84 s and up to 110 s for its answers), End (95 s), drain (165 s)
+    /** P1802: the bar's words while muted in the call (STATUS.muted and SHORT.muted, capture-status.ts). */
+    const MUTED_WORDS = 'Muted, not transcribed';
+    /** A slice cut this close after the press holds speech from before it (the spec ACCEPTs the slice that straddles it). */
+    const STRADDLE_MS = 500;
+    /** How long each person stays muted: two whole slice periods and more. */
+    const MUTED_SPAN_MS = 32_000;
+
+    /**
+     * P1802: `muter` presses Mute in the call. From the press until unmute no slice of theirs is cut (their recorder's
+     * slice timer is cleared at the press and no new one starts) or sent (every send of theirs in the span is a slice cut
+     * before the press), and their bar says so; the other person's slices keep storing lines. After unmute their next
+     * slice leaves within one live slice period and a line of theirs is stored again.
+     */
+    async function mutedSpan(muter: Page, muterBar: Locator, mine: SliceSend[], theirs: SliceSend[], room: string, label: string) {
+      const timerIndex = (await timersMade(muter)) - 1;
+      expect(await timerCleared(muter, timerIndex), `${label}: recording before the press`).toBe(false);
+      const pressAt = Date.now();
+      await muter.getByTestId('call-mute').click();
+      await expect(muterBar, `${label}: the bar says muted`).toContainText(MUTED_WORDS, { timeout: 5_000 });
+      const atPress = await within(5_000, `${label}: reading the slice timer at the press`, muter.evaluate((i) => {
+        const t = (window as unknown as { __p1688: Probe }).__p1688.sliceTimers[i];
+        return { clearedAt: t?.clearedAt ?? -1, ticks: t?.ticks ?? [] };
+      }, timerIndex));
+      expect(atPress.clearedAt >= pressAt && atPress.clearedAt <= pressAt + 2_000,
+        `${label}: the recorder stopped at the press (cleared ${atPress.clearedAt < 0 ? 'never' : `${atPress.clearedAt - pressAt} ms after it`})`).toBe(true);
+      const cutBefore = atPress.ticks.filter((t) => t <= pressAt + STRADDLE_MS).length;
+      expect(atPress.ticks.length - cutBefore, `${label}: no slice cut after the press`).toBe(0);
+      await muter.waitForTimeout(MUTED_SPAN_MS);
+      expect(await timersMade(muter), `${label}: no recorder started while muted`).toBe(timerIndex + 1);
+      await expect(muterBar, `${label}: still muted at the end of the span`).toContainText(MUTED_WORDS);
+      const unmuteAt = Date.now();
+      // Every send of the muter's in the span carries a slice cut before the press (slice n is cut at tick n).
+      const leaked = mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < unmuteAt && x.seq >= cutBefore);
+      expect(leaked.map((x) => x.seq), `${label}: slices sent while muted that were cut after the press`).toEqual([]);
+      // The other person's lines continue: a slice of theirs sent during the span stored a line.
+      await expect.poll(() => theirs.some((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < unmuteAt && x.status === 200 && (x.text ?? '').trim().length > 0),
+        { timeout: 60_000, intervals: [1_000], message: `${label}: the other person's lines kept arriving while this person was muted` }).toBe(true);
+      await muter.getByTestId('call-mute').click();
+      await expect(muterBar, `${label}: the bar no longer says muted`).not.toContainText(MUTED_WORDS, { timeout: 5_000 });
+      // The next slice leaves within one live slice period of unmuting (the tap's start-up and a send's own wait aside)...
+      await expect.poll(() => mine.some((x) => x.room === room && x.sentAt > unmuteAt),
+        { timeout: SLICE_INTERVAL_MS + 7_000, intervals: [500], message: `${label}: a slice left within a slice period of unmuting` }).toBe(true);
+      // ...and a line of this person's is stored again.
+      await expect.poll(() => mine.some((x) => x.room === room && x.sentAt > unmuteAt && x.status === 200 && (x.text ?? '').trim().length > 0),
+        { timeout: 60_000, intervals: [1_000], message: `${label}: a line was stored after unmuting` }).toBe(true);
+      console.log(`P1802 ${label}: ${cutBefore} slices cut before the press, none after it; ${mine.filter((x) => x.room === room && x.sentAt >= pressAt && x.sentAt < unmuteAt).length} of them still sent in the span`);
+    }
+
+    // P1802 reverses this case's old rule ("with A muted in the call, A's transcript keeps arriving", P1688): muted in the
+    // call now means nothing of that person reaches the transcript. The call's own silence while muted is case 4's.
+    test('S1. muted in the call, nothing of that person reaches the transcript (starter, then joiner); the other\'s lines continue; unmuting brings them back', async ({ baseURL }) => {
+      test.setTimeout(900_000); // the steps at slow times, two muted spans (32 s and up to 60 s each for answers), two resumes (80 s each), teardown in afterEach
       await endOpenRooms('before S1');
       const a = await person(speaker(), userNamed(0), undefined, { limits: true, baseURL });
       const b = await person(speaker(), userNamed(1), undefined, { limits: true, baseURL });
-      const sends = watchSlices(a);
-      const { bar, cap } = await startCapture(a);
+      const sendsA = watchSlices(a);
+      const sendsB = watchSlices(b);
+      const { bar: barA, cap } = await startCapture(a);   // A starts the transcript
       await join(a);
       await join(b);
       await expectHearsRemote(b);
-      // 4 s windows: longer than the second of silence that closes each loop of the voice. Each read carries the time
-      // the browser gathered it, so every window is compared as energy per millisecond of its own measured length.
-      // 8 s of the spoken script (7.2 to 9.5 s by the stats clock), so its pauses and the loop's closing second of silence
-      // average out instead of setting the bar by where a short window happened to fall.
-      const loudRate = await energyRate(b, 8_000, 'S1 unmuted');
-      expect(loudRate, "B's inbound audio energy rate over 8 s while A is unmuted").toBeGreaterThan(0);
-      await a.getByTestId('call-mute').click();
-      await expect(tileOfAOn(b)).toHaveAttribute('data-muted', 'true', { timeout: 15_000 });
-      await expect(remoteSpeaking(b)).toHaveCount(0, { timeout: 15_000 });
-      const from = Date.now();
-      // B's page samples its inbound audio every 500 ms by the stats clock from now on (startSampler,
-      // e2e/helpers/p1688-proof.ts, the same code its control runs). The first 2 s after B shows A muted are the drain,
-      // in which audio already buffered at B plays out (as in case 4). The judged span runs from the first sample at or
-      // after the drain (at most 1.5 s later, the most two samples may be apart) to the first sample at or after the
-      // phase end, so nothing in it goes unmeasured and no drained audio is counted; the transcript phase is that same
-      // span. It is judged over 4 s windows from and to every sample: a leak shorter than 2.5 s lies whole in one
-      // wherever it falls, ends included, and a window is at most 5.5 s, so a leak of 275 ms or more at the unmuted rate
-      // reads at least 5%. Each must stay under 5% of the unmuted rate (judgeSilence). Every read inside the span must succeed and carry an
-      // energy counter; the sampler stops by itself at the first sample at or past the end, so nothing is read after it.
-      // The span starts at most 3.5 s after `from`, so ending 3.5 s + PHASE_MS after it keeps it at least PHASE_MS long,
-      // holding as many whole slices as S2's phases.
-      const end = from + 3_500 + PHASE_MS;
-      let samples: EnergySample[];
-      let failures: number[];
-      // The end state as read, or why it could not be read: a failed read must not skip judging the samples.
-      let endState: Awaited<ReturnType<typeof mutedStateNow>> | string;
-      try {
-        await within(15_000, 'starting the muted-phase sampler', b.evaluate(startSampler, end));
-        await b.waitForTimeout(Math.max(0, end - Date.now()));
-        // Stop only once a sample is at or past the phase end by the stats clock: the samples cover the whole phase.
-        try {
-          await expect.poll(() => within(5_000, 'reading the last muted-phase sample', b.evaluate(lastSampleAt)),
-            { timeout: 10_000, message: 'a muted-phase sample at or past the phase end' }).toBeGreaterThanOrEqual(end);
-        } catch (e) {
-          // Say why: the judge names a missing end and the reads that failed or found no inbound audio.
-          // Waits at most 1 s for a read in flight: a stats read that never returns must not hide what was collected.
-          const got = await within(5_000, 'reading the muted-phase sampler after a missing end', b.evaluate(stopSampler, 1_000)).catch(() => null);
-          const judged = got ? judgeSilence(got.samples, loudRate, from + 2_000, end, got.failures) : null;
-          const why = !judged ? 'the sampler could not be read'
-            : judged.problems.join('; ') || 'a sample reached the end only while the sampler was being stopped';
-          const stuck = got?.pending ? ', a stats read still pending after 1 s' : '';
-          throw new Error(`${(e as Error).message}\n${why} (${got?.samples.length ?? 0} samples, ${got?.failures.length ?? 0} failed or report-less reads in all${stuck})`);
-        }
-        const stopped = await within(15_000, 'stopping the muted-phase sampler and reading its samples', b.evaluate(stopSampler, 10_000));
-        // A read still in flight after 10 s would leave its result uncounted: fail by name rather than judge without it.
-        expect(stopped.pending, 'the last muted-phase stats read returned within 10 s of stopping').toBe(false);
-        ({ samples, failures } = stopped);
-        // The phase counts only if A was still muted and both still in the call when it ended.
-        // Read now, judged below together with the samples, so neither failure hides the other.
-        endState = await mutedStateNow(a, b, 'S1, end of the muted phase').catch((e: unknown) => `not read: ${(e as Error).message}`);
-      } finally {
-        // The sampler stops on every path, so a failed phase does not keep reading stats through teardown.
-        await within(5_000, 'stopping the muted-phase sampler', b.evaluate(stopSampler, 1_000)).catch(() => undefined);
-      }
-      // A read that failed inside the judged span fails it there; one in the drain is not judged.
-      const silence = judgeSilence(samples, loudRate, from + 2_000, end, failures);
-      const worst = silence.worst;
-      // One assertion for all three, so none of them hides another (an unread end state must not hide a measured leak).
-      expect({ endState, problems: silence.problems, leakUnderCutoff: worst < LEAK_CUTOFF },
-        `S1: A still muted and both in the call at the end (read once, right after the last stats read), the muted phase sampled throughout (${samples.length} samples), and B's inbound audio energy rate in every 4 s window under 5% of the unmuted rate (worst ${(worst * 100).toFixed(2)}% over ${silence.windows} windows)`)
-        .toEqual({ endState: MUTED_NOW, problems: [], leakUnderCutoff: true });
-      // The transcript phase is the span the audio was judged over.
-      const scoredFrom = silence.start;
-      const to = silence.end;
-      // Near-zero energy proves silence only if B's receiver was alive: unmuted again, fresh sound reaches B.
-      await a.getByTestId('call-mute').click();
-      await expect(tileOfAOn(b)).toHaveAttribute('data-muted', 'false', { timeout: 15_000 });
-      await hearingNow(b, 'B', 'S1 after unmuting', 4_000);
-      console.log(`P1688 S1 inbound energy at B: unmuted ${loudRate} per ms over 8 s, muted at most ${(worst * 100).toFixed(2)}% of the unmuted rate over ${silence.windows} windows, ${failures.length} failed reads outside the span`);
-      await leaveCall(a); // the phase's audio is recorded already; scoring it needs no call minutes
+      const barB = await startTranscript(b);   // B joins it
+      await expect.poll(() => sendsB.length, { timeout: 30_000, message: 'B sends a slice' }).toBeGreaterThan(0);
+      expect(sendsB[0].room, 'B joined the transcript A started').toBe(cap.room);
+      await mutedSpan(a, barA, sendsA, sendsB, cap.room, 'S1 starter muted');
+      await mutedSpan(b, barB, sendsB, sendsA, cap.room, 'S1 joiner muted');
+      expect(unreadable, 'slice uploads with a body this test cannot read').toEqual([]);
+      await leaveCall(a);
       await leaveCall(b);
-      await phase(sends, cap, scoredFrom, to, 'S1 muted in the call');
-      // The phase proved the timer ticked through it; still set here, so End's clear below is End's own.
-      expect(await timerCleared(a, cap.timersBefore), 'the recorder\'s slice timer is still set before End').toBe(false);
-      await endAndCheckCleared(a, bar, cap.timersBefore);
-      await expectCaptureDrained(sends, cap);
     });
 
     test('S2. capture first, then join and leave the call: the meter keeps moving and the transcript text keeps arriving', async ({ baseURL }) => {

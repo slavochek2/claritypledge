@@ -133,7 +133,7 @@ function ChatLinkOrSpacer({ roomId, conversationId }: { roomId: string; conversa
  * recorder scrolling the feed always sees that capture is running (P1307 D9).
  */
 function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; roundEvent?: boolean }) {
-  const { phase, open, endMyCapture, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, eventId, destination, conversationId } = useRoomCapture();
+  const { phase, open, endMyCapture, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, eventId, destination, conversationId, pausedForMute } = useRoomCapture();
   const needsReconnect = micLost || tapDown;   // nothing is being recorded: the one way back is this tap
   const status = useCaptureStatus();
   const paused = phase === 'paused';
@@ -164,7 +164,7 @@ function CompactCaptureBar({ roomId, roundEvent = false }: { roomId: string; rou
         {/* The controls never shrink: a squeezed row cut them under 40 px at 360 and 375 px with a name (round 124 visual QA);
             the name gives way instead. */}
         <div className={`ml-auto flex shrink-0 items-center gap-2 max-[359px]:gap-1 ${named ? 'max-sm:gap-1' : ''}`}>
-          <ReconnectOrPause needsReconnect={needsReconnect} observing={phase === 'observing'} paused={paused} stopping={stopping} onReconnect={() => void reconnectMic()} onToggle={paused ? resumeMine : pauseMine} />
+          <ReconnectOrPause needsReconnect={needsReconnect} noToggle={phase === 'observing' || pausedForMute} paused={paused} stopping={stopping} onReconnect={() => void reconnectMic()} onToggle={paused ? resumeMine : pauseMine} />
           <RecordingClarifyButton compact />
           <ShortStopButton stopping={stopping} onStop={() => endMyCapture(roomId, BY_HAND)} />
           <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={open} aria-label="Open the room" data-testid="room-capture-bar-open">
@@ -202,8 +202,9 @@ function LevelMeterFor({ phase, compact = false, hideBelowSm = false }: { phase:
   return compact ? <span data-testid="room-capture-bar-meter" className={`inline-flex max-[359px]:hidden ${hideBelowSm ? 'max-sm:hidden' : ''}`}>{meter}</span> : meter;
 }
 
-/** The one recorder control: Reconnect when nothing is being recorded, else Pause or Resume; none in an observing tab. */
-function ReconnectOrPause({ needsReconnect, observing, paused, stopping, onReconnect, onToggle }: { needsReconnect: boolean; observing: boolean; paused: boolean; stopping: boolean; onReconnect: () => void; onToggle: () => void }) {
+/** The one recorder control: Reconnect when nothing is being recorded, else Pause or Resume; none in an observing tab, and
+ *  none while muted in the call (P1802: unmuting is the way back, so a Resume there would do nothing). */
+function ReconnectOrPause({ needsReconnect, noToggle, paused, stopping, onReconnect, onToggle }: { needsReconnect: boolean; noToggle: boolean; paused: boolean; stopping: boolean; onReconnect: () => void; onToggle: () => void }) {
   if (needsReconnect) {
     return (
       <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={onReconnect} aria-label="Reconnect mic" data-testid="capture-reconnect">
@@ -211,7 +212,7 @@ function ReconnectOrPause({ needsReconnect, observing, paused, stopping, onRecon
       </button>
     );
   }
-  if (observing) return null;
+  if (noToggle) return null;
   return (
     <button type="button" className={ICON_BUTTON} disabled={stopping} onClick={onToggle} aria-label={paused ? 'Resume' : 'Pause'} aria-pressed={paused}>
       {paused ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
@@ -262,7 +263,7 @@ function OfflineCaptureBar({ roomId }: { roomId: string }) {
 }
 
 export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false }: { short?: boolean; /** The event whose room draws this bar: with `roundEvent`, a round event's one-line info. */ roomEventId?: string; /** A round event (the sales mastermind): the info says only where the table's words go. */ roundEvent?: boolean }) {
-  const { phase, roomId, open, endMyCapture, manualPaused, pausedByLiveRecord, eventId, destination } = useRoomCapture();
+  const { phase, roomId, open, endMyCapture, manualPaused, pausedByLiveRecord, pausedForMute, eventId, destination } = useRoomCapture();
   const { offline } = useConnectivity();
   const status = useCaptureStatus();
   // A round event's bars (compact or full) say the same one-line info.
@@ -271,8 +272,9 @@ export function RoomCaptureBar({ short = false, roomEventId, roundEvent = false 
   const starter = useStarter(roomId ?? '', status.kind);
 
   if (!VISIBLE_PHASES.has(phase) || !roomId) return null;
-  // Of the pauses, only the two the person can see and undo render (D3/D13 for the rest).
-  if (phase === 'paused' && !manualPaused && !pausedByLiveRecord) return null;
+  // Of the pauses, only those the person can see and undo render (D3/D13 for the rest): their own, a /live record, and
+  // P1802's mute in a call (undone by unmuting).
+  if (phase === 'paused' && !manualPaused && !pausedByLiveRecord && !pausedForMute) return null;
 
   if (short && !offline) return <CompactCaptureBar roomId={roomId} roundEvent={isRound} />;
 

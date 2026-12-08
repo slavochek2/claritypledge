@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { acquireMic } from '@/lib/audio/mic-owner';
+import { setCallMuted } from '@/lib/audio/call-mute-signal';
 import { openWithWish } from './call-devices';
 import { useCallDevices } from './use-call-devices';
 import { useCallShare } from './use-call-share';
@@ -94,10 +95,15 @@ export function useCall(options: UseCallOptions): UseCall {
    *  boundary above hides this tree (round 17, Opus L3), and a join then in flight is left in 'joining' (round 18, Opus L4):
    *  keep useCall callers outside any boundary that can re-suspend (none above ChatLayer today). */
   const alive = useRef(true);
+  /** P1802: this call's voice in the mute signal every room capture in the browser reads. */
+  const muteKey = useRef(Symbol('call')).current;
   useLayoutEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; };
-  }, []);
+    return () => {
+      alive.current = false;
+      setCallMuted(muteKey, false);
+    };
+  }, [muteKey]);
   const session = useRef<Session>(emptySession());
   const statusRef = useRef<CallStatus>('idle');
   // P1780: the screen share's state and its start/stop (use-call-share.ts).
@@ -121,6 +127,9 @@ export function useCall(options: UseCallOptions): UseCall {
     setTiles([]);
     resetShare();
     setMuted(false);
+    // P1802: at a join's start, and once an end has released the call (after a transcript that stops with the call has
+    // stopped, on the way out): a capture that runs on after the call resumes.
+    setCallMuted(muteKey, false);
     setCameraOn(false);
     setCameraPending(false);
     setCameraError(false);
@@ -128,7 +137,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setAudioBlocked(false);
     setDeviceError(null);
     setLost(false);
-  }, [resetShare, setLost]);
+  }, [resetShare, setLost, muteKey]);
 
   /** Marks the microphone lost when this clone's source ends (unplugged). Never reopens it. */
   const watchMic = useCallback((s: Session, clone: MediaStreamTrack) => {
@@ -190,6 +199,7 @@ export function useCall(options: UseCallOptions): UseCall {
     // the session from the start; the publish below reads it then.
     mine.muted = !!opts?.muted;
     if (mine.muted) setMuted(true);
+    setCallMuted(muteKey, mine.muted);   // P1802: a call that starts muted holds the transcript from its first moment
     setFailure(null);
     move('joining');
     const deps = depsRef.current;
@@ -249,7 +259,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, setShare, watchMic]);
+  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey]);
 
   const leave = useCallback(async () => {
     const s = session.current;
@@ -277,15 +287,18 @@ export function useCall(options: UseCallOptions): UseCall {
     // publish (the engine would switch a raw track back on when it wraps it, so nothing is muted through it here).
     if (statusRef.current === 'joining' && !s.ending) {
       s.muted = !s.muted;
+      setCallMuted(muteKey, s.muted);   // P1802: at the press
       if (clone) clone.enabled = !s.muted;
       setMuted(s.muted);
       return;
     }
     if (!clone || s.ending || (statusRef.current !== 'in-call' && statusRef.current !== 'reconnecting')) return;
     const myGen = gen.current;
+    // P1802: the transcript hears the press now, not once the engine has confirmed it (muteSteps flips s.muted to this).
+    setCallMuted(muteKey, !s.muted);
     // Review round 4 (quality ratchet): the steps live in call-mic.ts (muteSteps).
     await runtime().muteSteps(s, clone, () => gen.current === myGen && session.current === s && !s.ending, setMuted, setTiles);
-  }, []);
+  }, [muteKey]);
 
   const toggleCamera = useCallback(async () => {
     const s = session.current;

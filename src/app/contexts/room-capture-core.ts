@@ -249,6 +249,8 @@ export interface PauseInputs {
   manualPaused: boolean;
   /** The person tapped Resume: a leftover /live record no longer holds the pause. */
   userResumed?: boolean;
+  /** P1802: this person is muted in a call. Held until unmute; a tapped Resume does not override it. */
+  callMuted?: boolean;
 }
 
 /**
@@ -259,6 +261,7 @@ export interface PauseInputs {
  */
 export function decidePauseTransition(i: PauseInputs): 'pause' | 'resume' | null {
   const wantPaused =
+    !!i.callMuted ||
     i.manualPaused ||
     i.pauseLocation ||
     i.explainBackHolds > 0 ||

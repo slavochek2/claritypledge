@@ -73,7 +73,7 @@ export function OpenRoomButton({ onClick, testId }: { onClick: () => void; testI
 }
 
 export function PauseResumeButton() {
-  const { phase, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic } = useRoomCapture();
+  const { phase, pauseMine, resumeMine, micLost, tapDown, stopping, reconnectMic, pausedForMute } = useRoomCapture();
   if (phase === 'observing') return null; // another tab holds the mic; it pauses there
   if (micLost || tapDown) {
     // Nothing to pause. Capture comes back only on this tap — never on its own.
@@ -84,6 +84,8 @@ export function PauseResumeButton() {
       </button>
     );
   }
+  // P1802: muted in the call, unmuting is the way back; a Resume here would do nothing.
+  if (pausedForMute) return null;
   // Any pause offers Resume — including an automatic one: off /live the only automatic reason
   // left is a /live record, possibly stale, and without Resume the person was stuck paused
   // (adversarial review 2). A tapped Resume never overrides /live itself or an explain-back.

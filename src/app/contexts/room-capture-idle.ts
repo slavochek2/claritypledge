@@ -32,6 +32,7 @@ export const ROOM_CAPTURE_IDLE: RoomCaptureContextValue = {
   audioLost: false,
   audioStuck: false,
   pausedByLiveRecord: false,
+  pausedForMute: false,
   isCapturingForEvent: () => false,
   speakingMemberIds: new Set(),
   registerBarSlot: () => noop,

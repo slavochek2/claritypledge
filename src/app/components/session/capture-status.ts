@@ -19,6 +19,8 @@ export const STATUS = {
   stopping: 'Stopped — saving the last few seconds…',
   notRecording: 'Not recording — the recorder could not start. Tap Reconnect to try again',
   notReaching: "Your audio isn't reaching us",
+  /** P1802 [FOUNDER DECISION: copy — PROPOSED, the spec's example]: muted in the call, so not transcribed. */
+  muted: 'Muted, not transcribed',
 } as const;
 
 /** A failed upload of a few seconds is not a state a person can act on, so it is not shown (the context still tracks it).
@@ -29,16 +31,18 @@ export const STATUS = {
 export const SHORT = {
   running: 'Transcribing', observing: 'Recording in another tab', stopping: 'Stopping…', micLost: 'Mic lost',
   paused: 'Paused', autoPaused: 'Paused', micSwitched: 'Mic changed', silent: 'No sound', stalled: 'Live text stalled',
-  notRecording: 'Not recording', notReaching: 'Audio not reaching us',
+  notRecording: 'Not recording', notReaching: 'Audio not reaching us', muted: 'Muted, not transcribed',
 } as const;
 
 export type CaptureStatusKind = keyof typeof SHORT;
 
 export function useCaptureStatus(): { text: string; warn: boolean; kind: CaptureStatusKind } {
-  const { phase, manualPaused, inputSilent, micLost, micSwitched, stopping, tapDown, audioStuck } = useRoomCapture();
+  const { phase, manualPaused, inputSilent, micLost, micSwitched, stopping, tapDown, audioStuck, pausedForMute } = useRoomCapture();
   if (stopping) return { text: STATUS.stopping, warn: false, kind: 'stopping' };
   if (micLost) return { text: STATUS.micLost, warn: true, kind: 'micLost' };
   if (tapDown) return { text: STATUS.notRecording, warn: true, kind: 'notRecording' };
+  // P1802: muted in the call says so first, the tab that records included; after unmute a manual pause still says Paused.
+  if (pausedForMute) return { text: STATUS.muted, warn: false, kind: 'muted' };
   if (phase === 'paused' && manualPaused) return { text: STATUS.paused, warn: false, kind: 'paused' };
   // Paused by the app (an explain-back, a /live session) — never claim to be transcribing.
   if (phase === 'paused') return { text: STATUS.autoPaused, warn: false, kind: 'autoPaused' };

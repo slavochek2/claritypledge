@@ -18,6 +18,7 @@ import {
   type CallRoom,
 } from '@/lib/calls/use-call';
 import { resetMicOwnerForTests } from '@/lib/audio/mic-owner';
+import { callMuted } from '@/lib/audio/call-mute-signal';
 import {
   CALL_CAMERA_CONSTRAINTS,
   CALL_VIDEO_MAX_BITRATE,
@@ -1969,7 +1970,9 @@ describe('P1688 call hook with the REAL microphone owner', () => {
     return { rig, extra: { acquireMic: undefined as never } };
   }
 
-  it('muting and leaving the call never ends or silences the recorder\'s track', async () => {
+  // P1802 reverses this case's old rule ("muting never silences the recorder"): Mute now pauses the transcript. It does so
+  // through the mute signal at the PRESS, never by touching the recorder's own track (one microphone opening, P1688).
+  it('muting reaches the transcript at the press and leaving clears it once the call has let go; the recorder\'s track is never ended or switched off', async () => {
     const recorder = (await recorderStream()).getAudioTracks()[0] as unknown as FakeTrack;
     const { rig } = realMicRig();
     const hook = renderHook(() => useCall({ signedIn: true, requestPass: rig.requestPass, createRoom: rig.createRoom }));
@@ -1977,11 +1980,60 @@ describe('P1688 call hook with the REAL microphone owner', () => {
       await hook.result.current.join('chat-1');
     });
     expect(hook.result.current.status).toBe('in-call');
-    await act(async () => hook.result.current.toggleMute());
-    expect(recorder.enabled).toBe(true);
-    await act(async () => hook.result.current.leave());
+    expect(callMuted()).toBe(false);
+    const engine = gate<undefined>();
+    rig.fake.hold.mute = engine.promise; // the engine's mute stays pending
+    let pressed: Promise<void> | undefined;
+    act(() => { pressed = hook.result.current.toggleMute(); });
+    expect(hook.result.current.muted, 'the engine has not confirmed the mute yet').toBe(false);
+    expect(callMuted(), 'the transcript is told at the press, not after the engine').toBe(true);
+    await act(async () => { engine.resolve(undefined); await pressed; });
+    expect(recorder.enabled, 'the recorder\'s own track is not switched off').toBe(true);
+    const disc = gate<undefined>();
+    rig.fake.room.disconnect.mockImplementationOnce(() => disc.promise);
+    let left: Promise<void> | undefined;
+    act(() => { left = hook.result.current.leave(); });
+    expect(hook.result.current.status).toBe('leaving');
+    expect(callMuted(), 'still muted on the way out, so a transcript that stops with the call never resumes first').toBe(true);
+    await act(async () => { disc.resolve(undefined); await left; });
+    expect(hook.result.current.status).toBe('idle');
+    expect(callMuted(), 'the call let go: a transcript that runs on resumes').toBe(false);
     expect(recorder.readyState).toBe('live');
     expect(recorder.enabled).toBe(true);
+  });
+
+  it('P1802: unmute reaches the transcript at the press; a mute chosen before the call holds it from the join', async () => {
+    const rig = makeRig();
+    const hook = mount(rig);
+    await act(async () => {
+      await hook.result.current.join('chat-1', { muted: true });
+    });
+    expect(hook.result.current.muted).toBe(true);
+    expect(callMuted(), 'a call that starts muted holds the transcript').toBe(true);
+    let pressed: Promise<void> | undefined;
+    act(() => { pressed = hook.result.current.toggleMute(); });
+    expect(callMuted(), 'unmute is heard at the press').toBe(false);
+    await act(async () => { await pressed; });
+    expect(hook.result.current.muted).toBe(false);
+    hook.unmount();
+    expect(callMuted()).toBe(false);
+  });
+
+  it('P1802: a Mute pressed while the call connects is heard at once; an unmounted call never leaves the transcript held', async () => {
+    const { rig } = realMicRig();
+    const pass = gate<typeof PASS>();
+    rig.requestPass.mockReturnValueOnce(pass.promise);
+    const hook = renderHook(() => useCall({ signedIn: true, requestPass: rig.requestPass, createRoom: rig.createRoom }));
+    let joining: Promise<void> | undefined;
+    act(() => { joining = hook.result.current.join('chat-1'); });
+    expect(hook.result.current.status).toBe('joining');
+    await act(async () => { await hook.result.current.toggleMute(); });
+    expect(callMuted(), 'a Mute pressed while connecting holds the transcript').toBe(true);
+    hook.unmount();
+    expect(callMuted(), 'the call is gone: nothing holds the transcript').toBe(false);
+    pass.resolve(PASS);
+    await act(async () => { await joining?.catch(() => undefined); });
+    expect(callMuted(), 'a join that finishes after its call unmounted holds nothing').toBe(false);
   });
 
   it('a failed join leaves the recorder\'s track live and enabled', async () => {

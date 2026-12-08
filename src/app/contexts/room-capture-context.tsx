@@ -59,6 +59,8 @@ import { useInputSilence } from './room-capture-silence';
 import { watchTranscript } from '@/app/components/session/transcript-watch';
 import { openMicOnResume } from './room-capture-resume';
 import { usePauseResume } from './room-capture-pause';
+import { useExplainBackHolds } from './room-capture-holds';
+import { callMuted as mutedNow, holdIfMuted, useCallMutePause } from './room-capture-mute';
 import { useCaptureStorageSync, useRoomCaptureTimers } from './room-capture-timers';
 import {
   clearStoredCapture,
@@ -184,6 +186,8 @@ export interface RoomCaptureContextValue {
   /** P1388: paused only because a /live record exists (no /live page, no explain-back) — the
    *  one automatic pause the person may need to see and undo, since the record can be stale. */
   pausedByLiveRecord: boolean;
+  /** P1802: this person is muted in a call, so their capture (here or in the tab that records) is paused. */
+  pausedForMute: boolean;
   /** P1388: re-open the default mic after it was lost — only on the person's tap. */
   reconnectMic: () => Promise<void>;
   /** P1596: the microphone is open but the audio tap could not start (after retries): nothing is being recorded. */
@@ -218,7 +222,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(captureReducer, INITIAL_CAPTURE_STATE);
-  const [explainBackHolds, setExplainBackHolds] = useState(0);
+  const [explainBackHolds, holdPause] = useExplainBackHolds();
   const [liveSessionActive, setLiveSessionActive] = useState(hasActiveLiveSession);
   const [barSlotCount, setBarSlotCount] = useState(0);
   const [manualPaused, setManualPaused] = useState(false);
@@ -319,7 +323,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
       },
       // Nothing leaves while paused or after this capture ended, whatever the recorder emits.
       onSlice: (wav, sequence) => {
-        if (pausedRef.current || genRef.current !== gen) return;
+        if (pausedRef.current || genRef.current !== gen || mutedNow()) return;   // P1802: never a slice while muted in a call
         send(wav, sequence);
       },
       onError: (err) => console.error('[room-capture] slice recorder error:', err), onContextGap: markAudioLost,
@@ -399,6 +403,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     // Our own track.stop() does not fire 'ended', so this only ever means the device went away.
     // The stream is audio-only ({ audio: true }), so every track is the microphone.
     for (const track of stream.getTracks()) track.onended = () => trackEndedRef.current(roomId);
+    holdIfMuted(pausedRef, dispatch);   // P1802: a microphone opened while muted in a call opens paused, whatever its path
     // Opened during a pause (unplug recovery, or Pause tapped while the mic was starting):
     // hold the stream, record nothing. resumeMedia starts the tap.
     if (pausedRef.current) return;
@@ -670,7 +675,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     shouldPauseForLocation(location.pathname) ||
     isImmersiveLetterRoute(location.pathname, location.search, !!user);
 
-  usePauseResume(state, pauseLocation, explainBackHolds, liveSessionActive, manualPaused, userResumed, setUserResumed, pauseMedia, resumeMedia, dispatch);
+  const callMuted = useCallMutePause(stateRef, dispatch, pauseMedia);
+  usePauseResume(state, pauseLocation, explainBackHolds, liveSessionActive, manualPaused, userResumed, setUserResumed, pauseMedia, resumeMedia, dispatch, callMuted);
 
   // A manual pause belongs to one capture: when it ends, the next one starts unpaused.
   useEffect(() => {
@@ -699,17 +705,6 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useRoomCaptureTimers(state, hardStopRef, moveRef, () => setLiveSessionActive(hasActiveLiveSession()), user?.id);
-
-  const holdPause = useCallback((reason: string) => {
-    void reason;
-    setExplainBackHolds((n) => n + 1);
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      setExplainBackHolds((n) => Math.max(0, n - 1));
-    };
-  }, []);
 
   // ── Value ────────────────────────────────────────────────────────────────
 
@@ -746,7 +741,7 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
       // possibly stale, and otherwise invisible with no way out (adversarial review 2). The
       // other automatic pauses (/live, letters, explain-back) still show nothing, per D3/D13.
       (state.phase === 'capturing' || state.phase === 'stalled' || state.phase === 'observing' ||
-        (state.phase === 'paused' && (manualPaused || pausedByLiveRecord))) && !pauseLocation,
+        (state.phase === 'paused' && (manualPaused || pausedByLiveRecord || callMuted))) && !pauseLocation,
     startCapture,
     endMyCapture,
     open,
@@ -764,12 +759,13 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
     audioLost,
     audioStuck,
     pausedByLiveRecord,
+    pausedForMute: callMuted && (state.phase === 'paused' || state.phase === 'observing'),
     isCapturingForEvent: (eventId: string) => state.eventId === eventId && LIVE_PHASES.has(state.phase),
     speakingMemberIds: new Set(speaking.keys()),
     registerBarSlot,
     barSlotCount,
   }), [state, pauseLocation, startCapture, endMyCapture, open, holdPause, manualPaused, pauseMine, resumeMine,
-    subscribeLevel, inputSilent, micLost, micSwitched, stopping, reconnectMic, tapDown, audioLost, audioStuck, pausedByLiveRecord, speaking, registerBarSlot, barSlotCount, destination]);
+    subscribeLevel, inputSilent, micLost, micSwitched, stopping, reconnectMic, tapDown, audioLost, audioStuck, pausedByLiveRecord, speaking, registerBarSlot, barSlotCount, destination, callMuted]);
 
   return <RoomCaptureContext.Provider value={value}>{children}</RoomCaptureContext.Provider>;
 }
