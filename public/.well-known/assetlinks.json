@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.claritypledge.app",
+      "sha256_cert_fingerprints": [
+        "F4:35:C4:7A:C8:04:2B:C1:68:EE:05:E8:DC:F1:DE:75:EC:F8:80:55:08:C6:07:BE:44:75:CC:44:18:EE:E9:67",
+        "5A:96:33:76:AE:66:3D:16:4C:7C:5B:82:C1:C2:AA:F2:D3:D2:8A:5A:37:24:5A:05:33:6B:28:C7:FE:59:F2:FF",
+        "7F:0C:B9:C3:02:41:AF:CA:12:F0:0B:CB:D2:56:FD:42:45:A3:99:24:C3:33:E5:87:34:9A:5E:20:3F:8E:8E:C2"
+      ]
+    }
+  }
+]

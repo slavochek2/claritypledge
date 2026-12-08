@@ -272,6 +272,10 @@
   ],
   "headers": [
     {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [{ "key": "Content-Type", "value": "application/json" }]
+    },
+    {
       "source": "/hospitals",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
