@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 395
 severity: medium
@@ -10,7 +10,6 @@ exec_model: opus
 exec_effort: high
 tags: [points, hashtags, crash, sentry]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1804-reproduce.test.ts
@@ -22,6 +21,7 @@ reproduce_artifact:
 date_resolved: 2026-12-08
 root_cause: "getPoint accepted a truthy row without statement; the embed passed undefined text into the hashtag helpers. Why that visitor got a partial row is unknown (same pattern as P1795)."
 resolution: "getPoint treats a row without a string statement as not found and reports its key names to Sentry; stripHashtags/extractHashtags accept missing text."
+completed_at: 2026-12-08
 ---
 
 # P1804: Point page crashes when the point has no text
