@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 383
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, listening-game, clarity-canvas, points, privacy]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -19,6 +18,7 @@ related:
   - p1657
 spec_review_hash: f6155069a3bde27ec77dfbf4f390d2ae274bfba81a91278c64cae8aa0cabee2b
 spec_review_vendors: [gemini]
+completed_at: 2026-12-08
 ---
 
 # P1779: Pick a point from a Clarity Canvas for a listening round
