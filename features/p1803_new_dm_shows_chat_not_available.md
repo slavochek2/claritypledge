@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 394
 severity: medium
@@ -11,8 +11,17 @@ exec_model: opus
 exec_effort: high
 tags: [chat, dm, profile, race]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: src/tests/p1803-reproduce.test.tsx
+  root_cause: "ConversationPane renders Unavailable as soon as a summary is missing from a ready list and never re-reads it; the profile Message button navigates to a just-created DM without refreshing the list"
+  confidence: high
+  surfaces_in_scope: [profile-message-button, conversation-pane-deep-links, chat-list-search, new-message-dialog]
+  surfaces_deferred: []
+  surface_audit_anchor: "chatPath("
+  surface_audit_hits: 20
+  reproduced_at: 2026-12-08
 ---
 
 # P1803: A new DM opened from a profile shows "This chat isn't available" for ~5 seconds
@@ -25,7 +34,7 @@ Founder, verbatim: > "weirdly it says chat not avialb.e. and then after 5 sec in
 
 ## Root Cause
 
-UNVERIFIED (read from code, not reproduced yet):
+CONFIRMED by canary `src/tests/p1803-reproduce.test.tsx` (2026-12-08). With `status: 'ready'` and the id missing from `chats`, `ConversationPane` renders `chat-unavailable` on first paint and calls `refresh` 0 times. Both canary tests fail for that reason. Every in-app path into a chat (20 `chatPath(` call sites) ends in this pane, so fix B covers deep links from anywhere; fix A removes the flash at the profile button.
 
 1. `src/app/components/profile/profile-contact-row.tsx:79-88`: `message()` calls `startDmByHandle`/`startDm`, then `navigate(chatPath(id))` straight away. It does not refresh the chat list.
 2. `src/app/pages/chat/ConversationPane.tsx:148-160`: when the conversation id is not in `chat.chats` and `chat.status` is `ready`, it renders `<Unavailable />`. A list loaded before the DM existed is `ready` and stale, so a brand-new chat reads as "not available".
