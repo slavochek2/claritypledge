@@ -39,8 +39,23 @@ android {
             manifestPlaceholders = [trustedHost: "app-test.claritypledge.com"]
         }
     }
+    // P1738: the Google Play upload key. Both values come from the environment only when a release is built
+    // (android/proof/build-store-bundle.sh reads the password from the locked keychain); nothing is in the repo.
+    signingConfigs {
+        upload {
+            def store = System.getenv('PLAY_UPLOAD_STORE_FILE')
+            if (store) {
+                if (!System.getenv('PLAY_UPLOAD_KEY_PASSWORD')) throw new GradleException('PLAY_UPLOAD_STORE_FILE is set but PLAY_UPLOAD_KEY_PASSWORD is not')
+                storeFile file(store)
+                storePassword System.getenv('PLAY_UPLOAD_KEY_PASSWORD')
+                keyAlias 'upload'
+                keyPassword System.getenv('PLAY_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('PLAY_UPLOAD_STORE_FILE')) signingConfig signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
