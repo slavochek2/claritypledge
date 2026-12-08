@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-08 [technical]: A point row without its statement reads as not found, reported by key names only (P1804)
+
+**Context:** The point embed crashed for a logged-out visitor because a truthy point row arrived without `statement`, and the undefined text reached the hashtag helpers. Why the row was partial is unknown; P1795 met the same shape on event reads.
+**Decision:** `getPoint` treats a row without a string `statement` as not found and reports the row's key names (never values) to Sentry via `isUsablePointRow` in `src/app/data/point-row-guard.ts`. `stripHashtags`/`extractHashtags` accept missing text, so all their callers are safe too.
+**Alternatives rejected:** Guarding every point read path (both external reviewers rated it high): only `getPoint` has been seen to return a partial row, and the helper guard already covers every crash site; revisit if the Sentry message shows up from another path. A shared row-guard helper with P1795: different table and field, and it would touch shipped event reads for no behaviour change.
+**Consequences:** A recurrence now shows as a Sentry warning `P1804: point row without statement` carrying the key names, which is the evidence needed to find the upstream cause. The visitor sees "Point not found" rather than a crash.
+**References:** [p1804](../features/done/2026-06-10/p1804_point_page_crashes_when_point_text_missing.md) · `src/app/data/point-row-guard.ts` · `src/tests/p1804-reproduce.test.ts`
+
 ## 2026-12-08 [technical]: A chat missing from a loaded list is re-read once before it is called "not available" (P1803)
 
 **Context:** Clicking Message on a profile created the DM on the server, then opened `/chats/c/<id>` while the chat list (already `ready`) predated it. `ConversationPane` treated a missing summary on a ready list as final and showed "This chat isn't available" until the next poll, about 5 seconds. Search and the New Message dialog had each hand-rolled a refresh-before-navigate; the profile row and every other link into a chat (calls, notifications, connect page: 20 `chatPath(` callers) did not.
