@@ -1,0 +1,82 @@
+---
+status: week
+type: bug
+rank: 394
+severity: medium
+workstream: chat
+date_reported: 2026-12-08
+created_date: 2026-12-08
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+tags: [chat, dm, profile, race]
+disclosure: public
+delivery_stage: create-bug
+pipeline_ran: [create-bug]
+---
+
+# P1803: A new DM opened from a profile shows "This chat isn't available" for ~5 seconds
+
+## Summary
+
+Tapping **Message** on a profile of someone you have never messaged opens the chat page with "This chat isn't available. It may not exist, or you may no longer have access to it." About 5 seconds later the chat loads by itself and messaging works.
+
+Founder, verbatim: > "weirdly it says chat not avialb.e. and then after 5 sec ings i can message the eprosn.."
+
+## Root Cause
+
+UNVERIFIED (read from code, not reproduced yet):
+
+1. `src/app/components/profile/profile-contact-row.tsx:79-88`: `message()` calls `startDmByHandle`/`startDm`, then `navigate(chatPath(id))` straight away. It does not refresh the chat list.
+2. `src/app/pages/chat/ConversationPane.tsx:148-160`: when the conversation id is not in `chat.chats` and `chat.status` is `ready`, it renders `<Unavailable />`. A list loaded before the DM existed is `ready` and stale, so a brand-new chat reads as "not available".
+3. The list catches up on a later background refresh and the pane swaps to the conversation.
+
+The other two entry points avoid this by refreshing before they navigate: `ChatListSearch.tsx:66` and `NewMessageDialog.tsx:67`. Any deep link to a chat not yet in the cached list (event chat links, notifications) is exposed the same way as the profile button.
+
+Not a permission problem: in the founder's case the server created the DM and the message was delivered (an admin messaging a co-attendee of the same event).
+
+## Reproduction Steps
+
+1. Sign in on prod as user A, with the chat list already loaded (visit `/chats` once).
+2. Open `/p/<handle>` of a user B whom A has never messaged.
+3. Click **Message**.
+4. Observe: `/chats/c/<new-id>` shows "This chat isn't available" with a **Back to chats** button.
+5. Wait about 5 seconds: the conversation appears and you can send.
+
+**Reproduction rate:** expected 100% for a first DM from a profile (observed once on prod, 2026-12-08).
+
+## Expected Behavior
+
+Tapping **Message** opens the chat with that person at once: their name in the header, the cursor in the composer, and an empty-chat invitation to write, never an error. The chat appears in the inbox immediately. "Not available" appears only when access is really missing (blocked, deleted, removed).
+
+## Actual Behavior
+
+The error screen shows for several seconds, then the chat loads by itself.
+
+## Affected Files
+
+- `src/app/components/profile/profile-contact-row.tsx:79-88`: navigates before the list knows the chat.
+- `src/app/pages/chat/ConversationPane.tsx:148-160`: a missing summary on a `ready` list is treated as final.
+- `src/app/pages/chat/chat-provider.tsx`: the place to insert a newly created chat into `chats` (suspected).
+- `src/app/pages/chat/ChatListSearch.tsx:61-80`, `src/app/pages/chat/NewMessageDialog.tsx:62-84`: the current refresh-before-navigate workaround, to be replaced by A.
+
+## Severity
+
+**Medium.** Every first message from a profile shows a false access error, but it recovers by itself within seconds.
+
+## Fix Approach
+
+Agreed with the founder 2026-12-08: A and B together.
+
+- **A. Put the new chat in the list right away.** When the server creates or returns a DM, add it to the provider's `chats` (or wait for one refresh) before navigating. Use one shared helper for all three entry points: the profile row, ChatListSearch, and NewMessageDialog.
+- **B. Safety net in `ConversationPane`.** If the summary is missing and the list is `ready`, refresh once and show the skeleton meanwhile. Render `Unavailable` only if the chat is still missing after that refresh. This covers deep links from any source.
+
+## Acceptance Criteria
+
+- [ ] Clicking **Message** on the profile of someone never messaged before opens the chat without ever showing "This chat isn't available".
+- [ ] That chat appears in the Chats inbox as soon as it opens.
+- [ ] Opening `/chats/c/<id>` for a chat you belong to but that is missing from the loaded list shows a loading state, then the chat, never the error.
+- [ ] Opening `/chats/c/<id>` for a chat you cannot access still shows "This chat isn't available" once the refresh confirms it.
+- [ ] Starting a chat from the chat search and from the New Message dialog still works.
+- [ ] Regression test covering the not-yet-in-list case.
+- [ ] No console errors during the flow.
