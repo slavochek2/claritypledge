@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-08 [product]: Signed in, Chats is first and where you land; Home becomes Feed, second (P1801)
+
+**Context:** P1545 (2026-10-22, "Feed home again") put signed-in people on the feed because few people have chats and an empty Chats screen looked bare. With meetings (P1748) and groups (P1800), chats become the main thing people do. At UAT the founder noted most people have no contacts on the app yet, and that the feed offers them little new either, so both first screens are weak for a newcomer.
+**Decision:** Signed in, the tabs are Chats · Feed · Events · Artifacts, "/" lands on Chats for everyone (no rule by activity), and Home is renamed Feed with a newspaper icon. An empty Inbox shows "Your chats will show here" with Find people (primary) and See the feed. Signed out is unchanged. The logo, "Open app" and the post-login default still open the feed. Chats is no worse than the feed for a newcomer and points at the direction.
+**Alternatives rejected:** Landing by activity (feed for people with no chats): the founder found a landing that moves "weird". Holding until New meeting exists: only worth it if the feed were better for newcomers, and it is not.
+**Consequences:** The empty screen's strongest action, New meeting, which needs no contacts, is built in P1748, which passes it to the empty state as the one full-width primary. Nothing measures whether this is better yet: no event records a chat message sent. UNTESTED. Falsifier: after New meeting ships, signed-in visits that start a chat or meeting do not rise, or most visits tap Feed within seconds of landing. Open: should the post-login default also land on Chats (one landing everywhere)?
+**References:** [p1801](../features/done/2026-06-10/p1801_chats_first_feed_second.md)
+
 ## 2026-12-08 [technical]: A point row without its statement reads as not found, reported by key names only (P1804)
 
 **Context:** The point embed crashed for a logged-out visitor because a truthy point row arrived without `statement`, and the undefined text reached the hashtag helpers. Why the row was partial is unknown; P1795 met the same shape on event reads.
@@ -3482,6 +3490,8 @@ An objection is answered with the member's own tools: delete messages, or delete
 **References:** [p1544](../features/p1544_mirror_launch_on_prod.md) · [p1546](../features/p1546_threads_in_every_chat.md) · [p1547](../features/p1547_mirror_memory_token_budget.md)
 
 ## 2026-10-22 [product]: Feed home again; Artifacts replaces Letters; one Inbox rule by chat kind (P1545)
+
+**Reversed in part 2026-12-08, see "Signed in, Chats is first and where you land; Home becomes Feed, second (P1801)". Still in force: Artifacts replaces Letters; the Inbox rule by chat kind; signed-out lands on the feed.**
 
 **Reversed in part 2026-12-08, see "Signed in, Chats is the first tab and where you land; Home becomes Feed, second (P1801)" (takes effect when P1801 ships). Still in force: Artifacts with Yours and Shared with you, the card icons, the one Inbox rule by chat kind, the Events list, and the signed-out landing on the feed.**
 
