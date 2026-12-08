@@ -1,7 +1,8 @@
 /**
  * @file ChatList.tsx
- * @description P1512/P1751: the Home chat list — search with a "+" for a new message, the
- * All / Unread / Partners / Channels tabs, the rows, and the collapsed Archived section.
+ * @description P1512/P1751: the chat list — search with a "+" for a new message, the
+ * Inbox / Unread / Partners / Channels tabs, the rows, and the collapsed Archived section.
+ * P1801: with no chat besides the mirror, Inbox shows ChatsEmptyState (the signed-in landing has to be worth landing on).
  *
  * Search looks across your own chats by title, exact @handle (findProfileByHandle), connected
  * people + admin (searchPeople), and message text (searchMessages) via ChatListSearch.
@@ -21,6 +22,7 @@ import { ChannelMark, CountBadge, FOCUS_RING, HOVER, InlineError, ListSkeleton, 
 import { SECONDARY_PILL_COLOURS } from '@/app/components/canvas/canvas-pill-styles';
 import { useChatNavigate } from './chat-hooks';
 import { NewMessageDialog } from './NewMessageDialog';
+import { ChatsEmptyState } from './ChatsEmptyState';
 import { ContactCodeSheet } from '@/app/components/chat/contact-code-sheet';
 import { useChat } from './chat-state';
 import { CHAT_TABS, chatPath, chatTitle, listTime, mirrorRole, splitChats, unreadChatCount, type ChatTab } from './chat-view-model';
@@ -115,9 +117,11 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const [tab, setTab] = useState<ChatTab>('inbox');
   const [query, setQuery] = useState('');
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const [composing, setComposing] = useState(false);
+  // Which control opened New message, so closing it gives focus back to that one: the "+" or the empty state's Find people.
+  const [composing, setComposing] = useState<null | 'plus' | 'find'>(null);
   const [codeOpen, setCodeOpen] = useState(false);
   const newMessageButton = useRef<HTMLButtonElement>(null);
+  const findPeopleButton = useRef<HTMLButtonElement>(null);
 
   const { chats } = chat;
   const split = useMemo(() => splitChats(chats, tab), [chats, tab]);
@@ -134,7 +138,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
 
   return (
     <section aria-label="Chats" className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="chat-list">
-      <h1 className="sr-only">Home</h1>
+      <h1 className="sr-only">Chats</h1>
       <div className="shrink-0 bg-background">
         <div className="flex items-center gap-2 px-3 pb-2 pt-3">
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
@@ -173,7 +177,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
                   ref={newMessageButton}
                   type="button"
                   aria-label="New message"
-                  onClick={() => setComposing(true)}
+                  onClick={() => setComposing('plus')}
                   className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full border', SECONDARY_PILL_COLOURS, FOCUS_RING)}
                 >
                   <Plus className="h-5 w-5" aria-hidden="true" />
@@ -220,15 +224,15 @@ export function ChatList({ activeId }: { activeId: string | null }) {
                 <ChatRow key={c.conversationId} chat={c} active={c.conversationId === activeId} viewerId={chat.userId} onOpen={(x) => open(x)} onClarify={clarifyChat} />
               ))}
             </ul>
-            {split.active.length === 0 && (
-              <p className="px-6 py-10 text-center text-sm text-muted-foreground" data-testid="tab-empty">
-                {tab === 'unread' ? 'You are all caught up.' : tab === 'partners' ? 'No chats with Clarity Partners yet.' : tab === 'channels' ? 'No channels yet.' : 'No chats yet.'}
-              </p>
-            )}
-            {tab === 'inbox' && !hasOtherChat && (
-              <p className="px-6 py-4 text-center text-sm text-muted-foreground" data-testid="no-dm-hint">
-                Message someone from your groups or events, or search an exact @handle
-              </p>
+            {/* P1801: only once the list has loaded (this branch), so a returning person never sees it flash. */}
+            {tab === 'inbox' && !hasOtherChat ? (
+              <ChatsEmptyState onFindPeople={() => setComposing('find')} findPeopleRef={findPeopleButton} />
+            ) : (
+              split.active.length === 0 && (
+                <p className="px-6 py-10 text-center text-sm text-muted-foreground" data-testid="tab-empty">
+                  {tab === 'unread' ? 'You are all caught up.' : tab === 'partners' ? 'No chats with Clarity Partners yet.' : tab === 'channels' ? 'No channels yet.' : 'No chats yet.'}
+                </p>
+              )
             )}
             {split.archived.length > 0 && (
               <div className="mt-2 border-t">
@@ -254,7 +258,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
         )}
       </div>
       <ContactCodeSheet open={codeOpen} onOpenChange={setCodeOpen} />
-      {composing && <NewMessageDialog returnFocus={newMessageButton} onClose={() => setComposing(false)} />}
+      {composing && <NewMessageDialog returnFocus={composing === 'find' ? findPeopleButton : newMessageButton} onClose={() => setComposing(null)} />}
     </section>
   );
 }

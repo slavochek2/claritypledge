@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { isBottomNavHiddenRoute, CHAT_CONVERSATION_PREFIX } from '@/app/components/layout/bottom-nav-routes';
 import { chatPath, HOME, parseChatRoute } from '@/app/pages/chat/chat-view-model';
-import { HOME_PATH, CHATS_PATH, ARTIFACTS_PATH } from '@/app/components/layout/app-shell/shell-nav';
+import { FEED_PATH, CHATS_PATH, ARTIFACTS_PATH } from '@/app/components/layout/app-shell/shell-nav';
 
 describe('P1545 route moves', () => {
-  it('Home is the feed, Chats lives at /chats, Artifacts at /artifacts', () => {
-    expect(HOME_PATH).toBe('/feed');
+  it('the feed lives at /feed (P1801: the entry is Feed, no longer Home), Chats at /chats, Artifacts at /artifacts', () => {
+    expect(FEED_PATH).toBe('/feed');
     expect(CHATS_PATH).toBe('/chats');
     expect(ARTIFACTS_PATH).toBe('/artifacts');
     expect(HOME).toBe('/chats');

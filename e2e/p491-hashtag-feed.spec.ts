@@ -232,15 +232,16 @@ test.describe('P491: Authenticated User Flows', () => {
     if (author?.user?.id) await deleteTestUser(author.user.id);
   });
 
-  // P1545: Home is the feed again, so a signed-in "/" lands on /feed (P1512 had sent it to the chat list).
-  test('authenticated user visiting / is redirected to /feed (UAT-7)', async ({ page }) => {
+  // P1801: a signed-in "/" lands on Chats (P1545 had sent it to the feed); the feed stays one tap away at /feed.
+  test('authenticated user visiting / is redirected to /chats, and /feed is still the feed (UAT-7)', async ({ page }) => {
     await setTestSession(page, author.email);
     await page.goto('/');
-    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(/\/chats$/, { timeout: 20_000 });
+    await expect(page.getByTestId('chat-list')).toBeVisible();
 
-    await expect(page).toHaveURL(/\/feed/);
+    await page.goto('/feed');
     // P1512 decision 15: the feed's page title is the visible "Feed".
-    await expect(page.getByRole('heading', { name: /^feed$/i, level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^feed$/i, level: 1 })).toBeVisible({ timeout: 20_000 });
   });
 
   test('bottom nav links to the feed, not History, on mobile (UAT-9)', async ({ page }) => {
@@ -249,11 +250,11 @@ test.describe('P491: Authenticated User Flows', () => {
     await page.goto('/feed');
     await page.waitForLoadState('networkidle');
 
-    // P1545: the bar is Home (the feed), Chats, Events, Artifacts, You. What UAT-9 protects is the
+    // P1801: the bar is Chats, Feed, Events, Artifacts, You. What UAT-9 protects is the
     // DESTINATION — that the feed replaced History in the bottom nav — so the entry that points at
-    // /feed is "Home" and its target is what is asserted.
+    // /feed is "Feed" and its target is what is asserted.
     const bottomNav = page.locator('nav[aria-label="Mobile navigation"]');
-    await expect(bottomNav.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/feed');
+    await expect(bottomNav.getByRole('link', { name: 'Feed', exact: true })).toHaveAttribute('href', '/feed');
 
     // History should NOT be in bottom nav
     await expect(bottomNav.getByText('History')).not.toBeVisible();

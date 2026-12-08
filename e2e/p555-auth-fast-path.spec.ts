@@ -3,7 +3,7 @@
  * @description P555: Auth fast-path loading UX tests.
  *
  * Tests verify:
- * 1. Authenticated user redirects from / to /feed without ClarityPageLoader visible
+ * 1. Authenticated user redirects from / to /chats (P1801) without ClarityPageLoader visible
  * 2. Anonymous user sees landing page immediately (no prolonged loader)
  * 3. No external Google Fonts requests (fonts are self-hosted)
  */
@@ -16,7 +16,7 @@ import { getTestAuthContext } from './helpers/auth-context';
 // ─────────────────────────────────────────────────────────────────────────────
 
 test.describe('P555 — Authenticated user fast redirect', () => {
-  test('redirects to /feed without ClarityPageLoader being visible', async ({ browser }) => {
+  test('redirects to /chats (P1801) without ClarityPageLoader being visible', async ({ browser }) => {
     const { context, cleanup } = await getTestAuthContext('host', browser);
 
     try {
@@ -36,7 +36,7 @@ test.describe('P555 — Authenticated user fast redirect', () => {
       });
 
       await page.goto('/');
-      await page.waitForURL('**/feed', { timeout: 5000 });
+      await page.waitForURL('**/chats', { timeout: 5000 });
 
       _loaderSeen = await page.evaluate(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,9 +48,9 @@ test.describe('P555 — Authenticated user fast redirect', () => {
       // happen well before the loader becomes visible. The MutationObserver detects
       // DOM presence, but even if the element briefly exists in DOM, the CSS animation
       // keeps it invisible for 300ms — so the user never sees it.
-      // We check the redirect happened fast enough (URL changed to /feed).
+      // We check the redirect happened fast enough (URL changed to /chats, P1801).
       const url = page.url();
-      expect(url).toContain('/feed');
+      expect(url).toContain('/chats');
     } finally {
       await cleanup();
     }

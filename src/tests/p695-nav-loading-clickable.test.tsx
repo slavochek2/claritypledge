@@ -40,10 +40,10 @@ describe('P695: nav links clickable during profile loading', () => {
       });
     });
 
-    it('renders Home link (P1545: the feed) — not a skeleton', () => {
+    it('renders the Feed link (P1801: was Home) — not a skeleton', () => {
       render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
-      // Should find the Home link; before fix this is hidden behind a skeleton div
-      expect(screen.getByRole('link', { name: /home/i })).toBeInTheDocument();
+      // Should find the Feed link; before fix this is hidden behind a skeleton div
+      expect(screen.getByRole('link', { name: /^feed$/i })).toBeInTheDocument();
     });
 
     it('renders Artifacts link — not a skeleton', () => {
@@ -78,10 +78,10 @@ describe('P695: nav links clickable during profile loading', () => {
       });
     });
 
-    it('does NOT render Home/Docs/Groups links — full skeleton shown', () => {
+    it('does NOT render Feed/Docs/Groups links — full skeleton shown', () => {
       render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
       // Full skeleton phase: we don't know auth state yet, keep full skeleton
-      expect(screen.queryByRole('link', { name: /home/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /^feed$/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /docs/i })).not.toBeInTheDocument();
     });
   });

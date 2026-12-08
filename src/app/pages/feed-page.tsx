@@ -531,8 +531,8 @@ export function FeedPage() {
         {/* P1401: phones get the next events and groups at the very top; desktop has the rail. */}
         <HomeTopBlock />
         {/* P1392 (founder): no visible "Home" title — the stories start higher. The h1 stays for
-            screen readers and document outline. */}
-        <h1 className="sr-only">Home</h1>
+            screen readers and document outline. P1801: the page is Feed now, its nav entry too. */}
+        <h1 className="sr-only">Feed</h1>
         {/* P1406 (founder): search and Share a Story on one row; the field takes the rest. */}
         <div className="mb-4 flex items-center gap-2">
           <div className="relative min-w-0 flex-1">

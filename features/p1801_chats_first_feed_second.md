@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: in-progress
 type: story
 rank: 338
 workstream: clarity-chat
@@ -7,8 +7,8 @@ created_date: '2026-12-08'
 tags: [navigation, clarity-chat, p1748]
 disclosure: public
 depends_on: p1748
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -79,6 +79,10 @@ high; a code revert. Decision density: low; order, landing and name are decided,
    Nothing shows before the first load completes, so a returning person never sees it flash; a
    later background refresh does not hide or show it. Whether P1748's menu opens from here or the
    button repeats it is decided at build.
+   **Decided at build (P1801 /dev):** the empty state (`ChatsEmptyState.tsx`) takes an optional
+   `onNewMeeting`; P1748 passes the same handler its header button opens, so the button repeats the
+   menu rather than owning a second one. Until P1748 ships, no New meeting button renders (never a dead
+   one) and Find people is the one primary; AC 6's New meeting clause waits on that wiring.
 
 ## UI Contract
 
@@ -102,15 +106,15 @@ feed).
 
 ## Acceptance Criteria
 
-- [ ] Signed in on a phone, the bar reads Chats · Feed · Events · Artifacts with the newspaper icon on
+- [x] Signed in on a phone, the bar reads Chats · Feed · Events · Artifacts with the newspaper icon on
       Feed, and the Me sheet is unchanged.
-- [ ] Signed in on desktop, the sidebar reads Chats · Feed · Events · Artifacts · My Profile.
-- [ ] Signed in, opening "/" lands on Chats, for a person with chats and one with none; a query
+- [x] Signed in on desktop, the sidebar reads Chats · Feed · Events · Artifacts · My Profile.
+- [x] Signed in, opening "/" lands on Chats, for a person with chats and one with none; a query
       and hash on "/" survive the redirect.
-- [ ] Signed in, `/feed` shows the feed, `/chats/c/:id` opens that chat, `/home` goes to `/chats`, and a
+- [x] Signed in, `/feed` shows the feed, `/chats/c/:id` opens that chat, `/home` goes to `/chats`, and a
       `?referrer=` link still reaches the landing (tested in `p1545-nav-routes.test.ts` or its
       successor).
-- [ ] Signed out, "/" and `/chats` land on the feed, as before.
+- [x] Signed out, "/" and `/chats` land on the feed, as before.
 - [ ] A signed-in person with no chats sees, in Inbox, New meeting (opens P1748's menu), Find people
       (opens New message) and See the feed (opens `/feed`); a person with chats never sees it, even
       while the list loads.

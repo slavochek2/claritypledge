@@ -10,9 +10,9 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarDaysIcon,
-  HomeIcon,
   LandmarkIcon,
   MessageSquareIcon,
+  NewspaperIcon,
   ShapesIcon,
   UserIcon,
   UsersIcon,
@@ -29,14 +29,14 @@ import { useChatUnreadCount } from '@/app/pages/chat/chat-state';
 import { isCanvasPathname } from '@/lib/canvas-boxes';
 import { profilePath } from '@/lib/profile-path';
 
-/** Where the signed-in home lives: the feed (P1545). `/` forwards here once the session has restored. */
-export const HOME_PATH = '/feed';
-/** The chat list and every conversation under it (P1545: was /home). */
+/** The feed (P1545). P1801: its entry is Feed, second; a signed-in "/" now lands on Chats, not here. */
+export const FEED_PATH = '/feed';
+/** The chat list and every conversation under it (P1545: was /home). P1801: where a signed-in "/" lands. */
 export const CHATS_PATH = '/chats';
 /** Letters and canvases (P1545: replaces /letters). */
 export const ARTIFACTS_PATH = '/artifacts';
 
-export type ShellEntryId = 'home' | 'chats' | 'groups' | 'artifacts' | 'events' | 'partners' | 'profile';
+export type ShellEntryId = 'feed' | 'chats' | 'groups' | 'artifacts' | 'events' | 'partners' | 'profile';
 
 export interface ShellEntry {
   id: ShellEntryId;
@@ -62,8 +62,8 @@ const LETTER_ARTIFACT_PATH = /^\/letter\/[^/]+\/(overview|results)\/?$/;
 /** Active rule per entry. Pure, so it can be tested without rendering. */
 export function isShellEntryActive(id: ShellEntryId, pathname: string, slug: string | null): boolean {
   switch (id) {
-    case 'home':
-      return pathname === HOME_PATH;
+    case 'feed':
+      return pathname === FEED_PATH;
     case 'chats':
       // Chats owns the list and every conversation under it (/chats/c/...).
       return isUnder(pathname, CHATS_PATH);
@@ -114,9 +114,10 @@ export function useShellEntries(): ShellEntry[] {
     badgeNoun = 'unread',
   ): ShellEntry => ({ id, label, to, Icon, active: to !== null && isShellEntryActive(id, pathname, slug) && !(id === 'events' && onTodays), badge, badgeNoun });
 
+  // P1801: Chats first, then Feed (a newspaper, not RSS); each surface still picks its own ids and order below.
   const entries: ShellEntry[] = [
-    make('home', 'Home', HOME_PATH, HomeIcon),
     make('chats', 'Chats', CHATS_PATH, MessageSquareIcon, unreadChats, unreadChats === 1 ? 'unread chat' : 'unread chats'),
+    make('feed', 'Feed', FEED_PATH, NewspaperIcon),
     make('groups', 'Groups', EVENTS_NAV_TO, LandmarkIcon),
     // The open live invite is a row at the top of Shared with you, so it counts there too.
     make('artifacts', 'Artifacts', ARTIFACTS_PATH, ShapesIcon, unreadShared + (invite ? 1 : 0)),
@@ -143,15 +144,16 @@ export function useShellEntries(): ShellEntry[] {
 /**
  * The phone bottom bar's tabs, in order. "Me" is the bar's own last tab, not an entry.
  * P1543: Events replaces Groups on the phone bar (founder, 2026-10-22). Groups stays one tap away in the
- * Me sheet, which lists whatever the bar lacks. P1545: Home is the feed, Chats its own tab, Artifacts replaces Letters.
+ * Me sheet, which lists whatever the bar lacks. P1545: Chats its own tab, Artifacts replaces Letters.
+ * P1801 (founder, 2026-12-08): Chats is first and where "/" lands; Home became Feed, second.
  */
-export const PHONE_TAB_IDS: readonly ShellEntryId[] = ['home', 'chats', 'events', 'artifacts'];
+export const PHONE_TAB_IDS: readonly ShellEntryId[] = ['chats', 'feed', 'events', 'artifacts'];
 
 /**
  * The desktop sidebar's own entries, in order (3c X1): the phone bar's destinations plus My Profile. Partners and Groups are not here: they live
  * under the avatar, which is the active control on their pages. The shared entry list above stays complete; each surface picks its ids.
  */
-export const SIDEBAR_ENTRY_IDS: readonly ShellEntryId[] = ['home', 'chats', 'events', 'artifacts', 'profile'];
+export const SIDEBAR_ENTRY_IDS: readonly ShellEntryId[] = ['chats', 'feed', 'events', 'artifacts', 'profile'];
 
 /**
  * The destinations a surface's own nav already links to. The menus behind it (the phone Me sheet, the

@@ -125,7 +125,8 @@ test.describe('P1421 — nav does not shift when the profile resolves', () => {
     const bottom = page.locator('[data-nav="bottom"]');
     await expect(bottom).toBeVisible({ timeout: 4000 });
     expect(isReleased(), 'bottom nav must appear before the profile resolves').toBe(false);
-    const homeBefore = await bottom.getByRole('link', { name: 'Home' }).boundingBox();
+    // P1801: Chats is the first tab (was Home).
+    const homeBefore = await bottom.getByRole('link', { name: 'Chats' }).boundingBox();
     // The Me slot holds its place (P1421) while the profile loads: an inert placeholder, not a button.
     const meSlot = await bottom.locator('[data-nav-slot-placeholder="You"]').boundingBox();
     expect(meSlot, 'the Me slot is held while the profile loads').not.toBeNull();
@@ -133,7 +134,7 @@ test.describe('P1421 — nav does not shift when the profile resolves', () => {
     await expect(bottom.getByTestId('bottom-nav-me')).toBeVisible({
       timeout: PROFILE_DELAY_MS + 15000,
     });
-    const homeAfter = await bottom.getByRole('link', { name: 'Home' }).boundingBox();
+    const homeAfter = await bottom.getByRole('link', { name: 'Chats' }).boundingBox();
     expect(Math.abs(homeAfter!.x - homeBefore!.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(homeAfter!.width - homeBefore!.width)).toBeLessThanOrEqual(1);
     // The real Me tab lands in the slot the placeholder held.

@@ -17,10 +17,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MenuIcon, XIcon, CalendarIcon, LandmarkIcon, UserIcon, HomeIcon, MessageSquareIcon, ShapesIcon, CalendarCheckIcon, UsersIcon, ChevronDownIcon } from "lucide-react";
+import { MenuIcon, XIcon, CalendarIcon, LandmarkIcon, UserIcon, NewspaperIcon, MessageSquareIcon, ShapesIcon, CalendarCheckIcon, UsersIcon, ChevronDownIcon } from "lucide-react";
 import { ClarityLogo } from "@/components/ui/clarity-logo";
 import { useChatUnreadCount } from "@/app/pages/chat/chat-state";
-import { HOME_PATH } from "@/app/components/layout/app-shell/shell-nav";
+import { FEED_PATH } from "@/app/components/layout/app-shell/shell-nav";
 import { GravatarAvatar } from "@/components/ui/gravatar-avatar";
 // P1179/P1323: the Links trigger. Renders as a sibling of the avatar in EVERY right-hand group
 // so it holds the same position at every width. It returns null when the layout's `surface` is
@@ -247,7 +247,7 @@ export const NAV_CENTER_SLOT_ID = "nav-center-slot";
 function OpenAppCta({ className, onNavigate }: { className: string; onNavigate?: () => void }) {
   return (
     <Link
-      to={HOME_PATH}
+      to={FEED_PATH}
       data-testid="open-app"
       className={`inline-flex items-center justify-center whitespace-nowrap text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring shadow rounded-md bg-blue-500 hover:bg-blue-700 text-white font-semibold ${className}`}
       onClick={() => {
@@ -402,17 +402,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
   // is passed (Phase 3a). During profile loading (Phase 2) the slot is omitted.
   const StaticNavLinks = ({ partnersSlug, reservePartners = false }: { partnersSlug?: string | null; reservePartners?: boolean } = {}) => (
     <>
-      <Link
-        to="/feed"
-        className={`flex flex-col items-center justify-center px-4 py-2 min-w-[80px] rounded-md transition-colors ${
-          location.pathname === "/feed"
-            ? "text-primary"
-            : "text-muted-foreground hover:text-foreground hover:bg-accent"
-        }`}
-      >
-        <HomeIcon className="w-5 h-5" />
-        <span className="text-xs mt-1 font-medium">Home</span>
-      </Link>
+      {/* P1801: Chats first, then Feed, as on the shell's sidebar and phone bar. */}
       <Link
         to="/chats"
         className={`flex flex-col items-center justify-center px-4 py-2 min-w-[80px] rounded-md transition-colors ${
@@ -433,6 +423,17 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
           )}
         </span>
         <span className="text-xs mt-1 font-medium">Chats</span>
+      </Link>
+      <Link
+        to={FEED_PATH}
+        className={`flex flex-col items-center justify-center px-4 py-2 min-w-[80px] rounded-md transition-colors ${
+          location.pathname === FEED_PATH
+            ? "text-primary"
+            : "text-muted-foreground hover:text-foreground hover:bg-accent"
+        }`}
+      >
+        <NewspaperIcon className="w-5 h-5" />
+        <span className="text-xs mt-1 font-medium">Feed</span>
       </Link>
       <Link
         to="/artifacts"
@@ -550,8 +551,8 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
         <div className="relative flex items-center justify-between h-16 lg:h-20">
           {/* Logo */}
           <Link
-            // P1512: signed in, the logo goes where the sidebar's logo goes: Home.
-            to={showUserMenu ? HOME_PATH : "/"}
+            // P1512: signed in, the logo goes where the sidebar's logo goes: the feed (P1801: only a signed-in "/" moved to Chats).
+            to={showUserMenu ? FEED_PATH : "/"}
             state={{ fromLogo: true }}
             className="hover:opacity-80 transition-opacity shrink-0"
             // P1227: the wordmark is display:none below lg, so the mobile link had no name.

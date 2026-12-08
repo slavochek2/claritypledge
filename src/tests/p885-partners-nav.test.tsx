@@ -155,10 +155,10 @@ beforeEach(() => {
 // ============================================================================
 
 describe('P885 — BottomNav Partners item (P1512: behind the Me tab)', () => {
-  it('shows 5 tabs in order: Home, Chats, Events, Artifacts, Me (P1543: Events replaced Groups)', () => {
+  it('shows 5 tabs in order: Chats, Feed, Events, Artifacts, Me (P1543: Events replaced Groups; P1801: Chats first)', () => {
     mockLoggedIn();
     renderBottomNav();
-    expect(bottomNavLabels()).toEqual(['Home', 'Chats', 'Events', 'Artifacts', 'You']);
+    expect(bottomNavLabels()).toEqual(['Chats', 'Feed', 'Events', 'Artifacts', 'You']);
   });
 
   it('P1543: tapping the Events tab opens the events list and records events_list_nav_clicked', async () => {

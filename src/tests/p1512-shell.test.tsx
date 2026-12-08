@@ -90,13 +90,13 @@ beforeEach(() => {
 
 describe('P1512 shell — signed-in desktop sidebar', () => {
   // 3c X1 (premise changed): Partners and Groups moved under the avatar, so the sidebar is the phone bar's destinations plus My Profile.
-  it('lists exactly Home, Chats, Events, Artifacts, My Profile and no Search (Tools is an icon at the bottom)', () => {
+  it('lists exactly Chats, Feed, Events, Artifacts, My Profile and no Search (Tools is an icon at the bottom; P1801 order)', () => {
     const { container } = renderLayout('/feed');
     const bar = sidebar(container)!;
     expect(bar).not.toBeNull();
     const menu = within(bar).getByRole('list', { name: 'Menu' });
     const labels = Array.from(menu.querySelectorAll('li')).map(li => li.textContent?.trim());
-    expect(labels).toEqual(['Home', 'Chats', 'Events', 'Artifacts', 'My Profile']);
+    expect(labels).toEqual(['Chats', 'Feed', 'Events', 'Artifacts', 'My Profile']);
     expect(within(bar).queryByText(/search/i)).toBeNull();
   });
 
@@ -104,7 +104,7 @@ describe('P1512 shell — signed-in desktop sidebar', () => {
     const { container } = renderLayout('/feed');
     const bar = within(sidebar(container)!);
     const hrefOf = (name: RegExp) => bar.getByRole('link', { name }).getAttribute('href');
-    expect(hrefOf(/^home$/i)).toBe('/feed');
+    expect(hrefOf(/^feed$/i)).toBe('/feed');
     expect(hrefOf(/^chats$/i)).toBe('/chats');
     expect(hrefOf(/^artifacts$/i)).toBe('/artifacts');
     expect(hrefOf(/^events$/i)).toBe('/events/list');
@@ -301,7 +301,7 @@ describe('P1512 shell — collapse', () => {
 
     fireEvent.click(within(sidebar(container)!).getByRole('button', { name: 'Expand sidebar' }));
     expect(localStorage.getItem(SIDEBAR_KEY)).toBe('0');
-    expect(within(sidebar(container)!).getByRole('link', { name: /^home$/i })).toBeInTheDocument();
+    expect(within(sidebar(container)!).getByRole('link', { name: /^feed$/i })).toBeInTheDocument();
   });
 
   it('shifts the content column by the sidebar width', () => {
@@ -323,11 +323,14 @@ describe('P1512 shell — collapse', () => {
 });
 
 describe('P1512 shell — phone bottom bar', () => {
-  it('has Home, Chats, Events, Artifacts and You (P1545)', () => {
+  it('has Chats, Feed, Events, Artifacts and You (P1801), Feed with the newspaper icon', () => {
     const { container } = renderLayout('/feed');
     const bar = container.querySelector('[data-nav="bottom"]') as HTMLElement;
     const labels = Array.from(bar.querySelectorAll('a, button')).map(el => el.querySelector('span.text-xs')?.textContent);
-    expect(labels).toEqual(['Home', 'Chats', 'Events', 'Artifacts', 'You']);
+    expect(labels).toEqual(['Chats', 'Feed', 'Events', 'Artifacts', 'You']);
+    const feedTab = within(bar).getByRole('link', { name: /^feed$/i });
+    expect(feedTab.querySelector('svg.lucide-newspaper')).not.toBeNull();
+    expect(bar.querySelector('svg.lucide-house, svg.lucide-home')).toBeNull();
   });
 
   it('shows the Artifacts badge on the tab', () => {
@@ -548,10 +551,10 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
   });
 
   it('3c X1: the shared entry list stays complete; the sidebar has its own ids and the menu omissions come from those ids only', () => {
-    expect(SIDEBAR_ENTRY_IDS).toEqual(['home', 'chats', 'events', 'artifacts', 'profile']);
+    expect(SIDEBAR_ENTRY_IDS).toEqual(['chats', 'feed', 'events', 'artifacts', 'profile']);
     for (const id of PHONE_TAB_IDS) expect(SIDEBAR_ENTRY_IDS).toContain(id);
     const entry = (id: ShellEntryId, to: string) => ({ id, label: id, to, Icon: () => null, active: false, badge: 0, badgeNoun: '' }) as unknown as ShellEntry;
-    const all = [entry('home', '/feed'), entry('chats', '/chats'), entry('groups', '/groups'), entry('artifacts', '/artifacts'), entry('events', '/events/list'), entry('partners', '/p/ada/partners'), entry('profile', '/p/ada')];
+    const all = [entry('feed', '/feed'), entry('chats', '/chats'), entry('groups', '/groups'), entry('artifacts', '/artifacts'), entry('events', '/events/list'), entry('partners', '/p/ada/partners'), entry('profile', '/p/ada')];
     const omitted = shellMenuOmissions(all, SIDEBAR_ENTRY_IDS);
     expect(omitted).toEqual(expect.arrayContaining(['/feed', '/chats', '/artifacts', '/events/list', '/p/ada']));
     expect(omitted).not.toContain('/groups');
@@ -696,7 +699,7 @@ describe('P1512 — the public website, signed in', () => {
     expect(sidebar(container)).toBeNull();
   });
 
-  it('the sidebar logo still goes to Home', () => {
+  it('the sidebar logo still goes to the feed (P1801: only "/" changed)', () => {
     const { container } = renderLayout('/feed');
     expect(sidebar(container)?.querySelector('a[aria-label="ClarityPledge"]')?.getAttribute('href')).toBe('/feed');
   });
@@ -718,10 +721,10 @@ describe('P1512 shell — active rule', () => {
     expect(isShellEntryActive('profile', '/me', 'ada')).toBe(true);
   });
 
-  it('Home (the feed) is exact', () => {
-    expect(isShellEntryActive('home', '/feed', null)).toBe(true);
-    expect(isShellEntryActive('home', '/feed/x', null)).toBe(false);
-    expect(isShellEntryActive('home', '/chats', null)).toBe(false);
+  it('Feed is exact', () => {
+    expect(isShellEntryActive('feed', '/feed', null)).toBe(true);
+    expect(isShellEntryActive('feed', '/feed/x', null)).toBe(false);
+    expect(isShellEntryActive('feed', '/chats', null)).toBe(false);
   });
 
   it('Chats owns /chats and every conversation under it, never /home or a lookalike', () => {
@@ -739,9 +742,9 @@ describe('P1512 shell — active rule', () => {
     expect(isShellEntryActive('artifacts', '/letters', null)).toBe(false);
   });
 
-  it('the phone tabs are Home, Chats, Events, Artifacts and Feed is not among them', () => {
-    expect(PHONE_TAB_IDS).toEqual(['home', 'chats', 'events', 'artifacts']);
-    expect(PHONE_TAB_IDS).not.toContain('feed');
+  it('the phone tabs are Chats, Feed, Events, Artifacts (P1801) and Groups is not among them', () => {
+    expect(PHONE_TAB_IDS).toEqual(['chats', 'feed', 'events', 'artifacts']);
+    expect(PHONE_TAB_IDS).not.toContain('groups');
   });
 });
 
@@ -765,7 +768,7 @@ function renderRoutes(entry: string) {
 }
 
 describe('P1512/P1545 — "/", "/chats" and the old "/home" redirects', () => {
-  it('waits for the session to restore, then sends a signed-in person to /feed (Home)', async () => {
+  it('waits for the session to restore, then sends a signed-in person to /chats (P1801)', async () => {
     mockUseAuth.mockReturnValue(restoring);
     const view = renderRoutes('/');
     // Pending: nothing has navigated anywhere (a loader, not the feed).
@@ -780,7 +783,7 @@ describe('P1512/P1545 — "/", "/chats" and the old "/home" redirects', () => {
         </Routes>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/feed'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/chats'));
   });
 
   it('does not decide while a restored session\'s profile is still loading', () => {
@@ -824,7 +827,7 @@ describe('P1512/P1545 — "/", "/chats" and the old "/home" redirects', () => {
 });
 
 describe('P1512 review round 2 — logo and readiness', () => {
-  it('the sidebar logo goes to Home when signed in (the phone focus page has no logo nav any more), and the logo goes to "/" when signed out', () => {
+  it('the sidebar logo goes to the feed when signed in (the phone focus page has no logo nav any more), and the logo goes to "/" when signed out', () => {
     const inShell = renderLayout('/create');
     expect(inShell.container.querySelector('.lg\\:hidden > [data-nav="main"] a[aria-label="ClarityPledge"]')).toBeNull();
     expect(sidebar(inShell.container)?.querySelector('a[aria-label="ClarityPledge"]')?.getAttribute('href')).toBe('/feed');

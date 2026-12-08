@@ -8,7 +8,7 @@
 import type { ShellEntryId } from '@/app/components/layout/app-shell/shell-nav';
 
 const LOADERS: Record<ShellEntryId, () => Promise<unknown>> = {
-  home: () => import('@/app/pages/feed-page'),
+  feed: () => import('@/app/pages/feed-page'),
   chats: () => import('@/app/pages/chat/ChatHomePage'),
   groups: () => import('@/app/pages/org-directory-page'),
   artifacts: () => import('@/app/pages/letters-page'),

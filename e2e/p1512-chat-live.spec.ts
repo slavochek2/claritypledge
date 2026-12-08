@@ -196,9 +196,9 @@ test('smoke: Home is the chat list with the mirror and the group General channel
   await expect(pageA.getByTestId('chat-list')).toBeVisible();
   await expect(row(pageA, 'mirror')).toBeVisible();
   await expect(row(pageA, `${ORG_NAME} · General`)).toBeVisible();
-  // The one-line hint shows only when there is no chat besides the mirror (ChatList.tsx hasOtherChat; unit test
-  // p1512-chat-ui). A has the group General channel, so the hint is absent here.
-  await expect(pageA.getByTestId('no-dm-hint')).toHaveCount(0);
+  // P1801: the empty Chats actions show only when there is no chat besides the mirror (ChatList.tsx hasOtherChat; unit
+  // test p1512-chat-ui). A has the group General channel, so they are absent here.
+  await expect(pageA.getByTestId('chats-empty')).toHaveCount(0);
   await expect(pageA.getByTestId('no-chat-selected')).toBeVisible();
   const text = (await pageA.locator('body').innerText()).toLowerCase();
   expect(text).not.toMatch(/coming soon|placeholder|prototype/);
@@ -452,7 +452,7 @@ test('A attaches a point and a story; B sees both cards; a private attachment sh
   await expect(messageWith(pageB, 'a private one').getByText(`Private point ${RUN}`)).toHaveCount(0);
 });
 
-test('QA shots 1: a new person sees their mirror, the group General channel and the one-line hint', async ({ browser }) => {
+test('QA shots 1: a new person sees their mirror and the group General channel, so no empty Chats actions', async ({ browser }) => {
   test.skip(!SHOT_DIR, 'set P1512_SHOT_DIR to take screenshots');
   const { ctx, page } = await openAs(browser, c);
   try {
@@ -462,7 +462,8 @@ test('QA shots 1: a new person sees their mirror, the group General channel and 
       await listReady(page);
       await expect(row(page, `${ORG_NAME} · General`)).toBeVisible();
       await expect(row(page, 'mirror')).toBeVisible();
-      await expect(page.getByTestId('no-dm-hint')).toHaveText('Message someone from your groups or events');
+      // P1801: the group General channel is a chat besides the mirror, so the empty Chats actions stay away.
+      await expect(page.getByTestId('chats-empty')).toHaveCount(0);
       await noHScroll(page, `empty list ${w}`);
       await page.screenshot({ path: `${SHOT_DIR}/list-new-user-${w}.png` });
     }

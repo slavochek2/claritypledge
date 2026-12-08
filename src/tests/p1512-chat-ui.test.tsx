@@ -427,17 +427,50 @@ describe('chat list', () => {
     await waitFor(() => expect(within(rowFor('Ada Lovelace')).queryByLabelText('2 unread')).not.toBeInTheDocument());
   });
 
-  it('says "Message someone from your groups or events" only when there are no chats besides the mirror', async () => {
+  // P1801: with no chat besides the mirror, Inbox shows "Your chats will show here" and its actions in place of
+  // "No chats yet." and the old hint; anyone with a chat never sees it.
+  it('shows the empty Chats actions only when there are no chats besides the mirror', async () => {
     const first = renderChat('/chats', [mirror()]);
-    expect(await screen.findByTestId('no-dm-hint')).toHaveTextContent('Message someone from your groups or events');
+    expect(await screen.findByTestId('chats-empty')).toHaveTextContent('Your chats will show here');
+    expect(screen.queryByTestId('no-dm-hint')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tab-empty')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the feed' })).toHaveAttribute('href', '/feed');
     first.unmount();
     const second = renderChat('/chats', [mirror(), group('g1', 'Builders')]);
     await screen.findByText('Builders · General', { selector: '[data-testid="row-title"]' });
-    expect(screen.queryByTestId('no-dm-hint')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
     second.unmount();
     renderChat('/chats', chats);
     await screen.findByText('Ada Lovelace', { selector: '[data-testid="row-title"]' });
-    expect(screen.queryByTestId('no-dm-hint')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
+  });
+
+  it('P1801: never shows the empty Chats actions before the first load completes', async () => {
+    let resolve: (rows: ChatSummary[]) => void = () => {};
+    renderChat('/chats', () => new Promise<ChatSummary[]>((r) => { resolve = r; }));
+    expect(await screen.findByRole('status', { name: 'Loading chats' })).toBeInTheDocument();
+    expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
+    await act(async () => resolve(chats));
+    await screen.findByText('Ada Lovelace', { selector: '[data-testid="row-title"]' });
+    expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
+  });
+
+  it('P1801: the other folders keep their own lines', async () => {
+    renderChat('/chats', [mirror()]);
+    await screen.findByTestId('chats-empty');
+    fireEvent.click(screen.getByRole('tab', { name: 'Unread' }));
+    expect(screen.queryByTestId('chats-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tab-empty')).toHaveTextContent('You are all caught up.');
+  });
+
+  it('P1801: Find people opens New message, and closing it returns focus to Find people', async () => {
+    renderChat('/chats', [mirror()]);
+    const find = within(await screen.findByTestId('chats-empty')).getByRole('button', { name: 'Find people' });
+    fireEvent.click(find);
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New message' })).not.toBeInTheDocument());
+    await waitFor(() => expect(find).toHaveFocus());
   });
 
   describe('the "+" opens a New message picker', () => {

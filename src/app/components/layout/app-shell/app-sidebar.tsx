@@ -3,8 +3,8 @@
  * @description P1512: the signed-in desktop sidebar (lg and up). It replaces the top nav for a
  * signed-in person, so a page shows exactly one navigation.
  *
- * Expanded (248px): logo and collapse control; Today's event when there is one; Home, Chats,
- * Events, Artifacts, My Profile (SIDEBAR_ENTRY_IDS, 3c X1); at the bottom, the avatar menu with a small Tools
+ * Expanded (248px): logo and collapse control; Today's event when there is one; Chats, Feed,
+ * Events, Artifacts, My Profile (SIDEBAR_ENTRY_IDS, 3c X1, P1801); at the bottom, the avatar menu with a small Tools
  * icon button beside it. Partners and Groups are in that menu: the avatar carries the pending-invitation count and is
  * the active control on their pages.
  * Collapsed (64px): the logo, which turns into the expand icon on hover or keyboard focus
@@ -34,7 +34,7 @@ import { analytics } from '@/lib/mixpanel';
 import { cn } from '@/lib/utils';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
 import {
-  HOME_PATH,
+  FEED_PATH,
   SIDEBAR_ENTRY_IDS,
   useShellEntries,
   shellMenuOmissions,
@@ -395,7 +395,8 @@ export function AppSidebar({ collapsed, onToggle, belowStrip = false }: AppSideb
     <nav aria-label="Main" data-nav="sidebar" className={cn(shellClass, 'w-[248px]')}>
       <div className="mb-2 flex items-center justify-between gap-1">
         <Link
-          to={HOME_PATH}
+          // P1801: the logo still opens the feed; only a signed-in "/" moved to Chats.
+          to={FEED_PATH}
           aria-label="ClarityPledge"
           className="flex min-h-10 min-w-0 items-center rounded-lg px-1.5 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
