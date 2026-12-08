@@ -82,12 +82,12 @@ Agreed with the founder 2026-12-08: A and B together.
 
 ## Acceptance Criteria
 
-- [ ] Clicking **Message** on the profile of someone never messaged before opens the chat without ever showing "This chat isn't available".
-- [ ] That chat appears in the Chats inbox as soon as it opens.
-- [ ] Opening `/chats/c/<id>` for a chat you belong to but that is missing from the loaded list shows a loading state, then the chat, never the error.
-- [ ] Opening `/chats/c/<id>` for a chat you cannot access still shows "This chat isn't available" once the refresh confirms it.
-- [ ] Starting a chat from the chat search and from the New Message dialog still works.
-- [ ] Regression test covering the not-yet-in-list case.
+- [x] Clicking **Message** on the profile of someone never messaged before opens the chat without ever showing "This chat isn't available". (evidence: p1751 'P1803: ProfileContactRow…' — the list is re-read before the chat opens; fails on the old row)
+- [x] That chat appears in the Chats inbox as soon as it opens. (evidence: the re-read puts it in the provider's `chats`, the same list the inbox renders; same test asserts the re-read happens first)
+- [x] Opening `/chats/c/<id>` for a chat you belong to but that is missing from the loaded list shows a loading state, then the chat, never the error. (evidence: p1803-reproduce 'shows loading and re-reads…' and 'keeps loading… when the re-read found the chat')
+- [x] Opening `/chats/c/<id>` for a chat you cannot access still shows "This chat isn't available" once the refresh confirms it. (evidence: p1803-reproduce 'says "not available" only after the re-read…', plus failed-read Retry and missing-again cases; p1512 'says a chat is not available…' still passes)
+- [x] Starting a chat from the chat search and from the New Message dialog still works. (evidence: p1512 'starts a 1:1 from a people result' and p1751 search/dialog suites pass, 241/241)
+- [x] Regression test covering the not-yet-in-list case. (evidence: `src/tests/p1803-reproduce.test.tsx`, 6 tests)
 - [ ] No console errors during the flow.
 - [ ] Browser check owed: /p/<handle> of a never-messaged member, signed in with the chat list already loaded: click Message — the chat opens with the composer, no "This chat isn't available" flash, and no console errors
 
@@ -97,3 +97,4 @@ Agreed with the founder 2026-12-08: A and B together.
 - Fix A: `profile-contact-row.tsx` calls `ensureChatListed` before navigating (toast on a failed read). `ChatListSearch` and `NewMessageDialog` use the same helper and keep their previous rules for a still-missing chat.
 - Fix B: `ConversationPane` shows the message skeleton while that re-read runs, an inline error with Retry if it fails, and "not available" only when the chat is still missing afterwards.
 - Tests: `src/tests/p1803-reproduce.test.tsx` (pane + helper), two P1803 cases in `src/tests/p1751-chat-handle-search.test.tsx` (profile button re-reads before opening; failed read stays on the profile). Both profile cases fail against the previous `profile-contact-row.tsx`.
+- Known limit (not fixed here): if a newer list read starts while the pane's re-read is running, the provider discards the older read and returns null, so the pane shows the inline error with Retry instead of the chat. Rare (two list reads at once) and recoverable with one tap. Found in review round 4.
