@@ -41,8 +41,14 @@ Where the browser offers a document picture-in-picture window (feature-detected 
 - the other person's video, or their name and initial when their camera is off; in a call of three or more, the other person who spoke most recently (agent decision under the founder's delegation, 2026-12-08: never yourself; before anyone has spoken, the person who joined earliest; if the shown person leaves, the next most recent speaker, else the earliest joined). This needs a new last-speaker record kept from the engine's speaking events; the call does not track it today
 - "Waiting for others to join" when nobody else is in the call
 - a mic toggle, hidden when the mic is lost, as on the call page
-- Stop sharing, only while this person is sharing
+- your own camera as a small self-view in the corner while your camera is on, mirrored as on the call page; the other person stays large (founder, 2026-12-08, as Google Meet's window does). With your camera off there is no self-view, as on the call page
+- a camera on/off button, the call page's own (founder, 2026-12-08)
+- a share button that works both ways, as the call page's does: Share screen while this person is not sharing and the call lets them share, Stop sharing while they share (founder, 2026-12-08; replaces "Stop sharing only")
 - the same end button the call page shows: "End call" in a 1:1 call, "Leave" in a room
+
+No ⋮ (more) menu in the window (founder, 2026-12-08). The Pop out button on the call page stays, as the fallback when the window does not open by itself and the way back after closing it (founder, 2026-12-08).
+
+**Share from inside the window.** Share screen in the window opens the browser's screen chooser from a click in the window. Whether Chrome allows that from a document picture-in-picture window is checked in Chrome before building it (founder, 2026-12-08); if it does not, the window shows Share screen only where it works, and the call page's button stays the way to start.
 
 **How it opens.** Opening this window needs a fresh click, and the screen chooser already uses the click that starts a share (reviewers' claim; UNVERIFIED until tried in a browser, which is the first build step). So it cannot simply open inside the share click. Two ways that do not depend on that click:
 
@@ -62,7 +68,7 @@ Scope, 2026-12-08: the window works in any call, shared or not, as Meet does; th
 ## Invariants
 
 - The call engine still loads only when a person starts a call (decisions.md 2026-11-30, the engine chunk ruling). Nothing the window needs may be imported by the always-loaded app shell; the window's code is behind a lazy import, loaded only once a call has started.
-- The window shows only tracks the sharer already receives and publishes nothing, so P1780's data count per minute is unchanged. Adaptive streaming is on (`call-config.ts`) and pauses video it believes is hidden, so the video in the window must be attached through the engine's own attach, so that it counts as visible while the call tab is in the background.
+- The window adds no track of its own: it shows only tracks this page already receives or sends, and its camera and share buttons call the call page's own actions, so P1780's data count per minute is unchanged. Adaptive streaming is on (`call-config.ts`) and pauses video it believes is hidden, so the video in the window must be attached through the engine's own attach, so that it counts as visible while the call tab is in the background.
 - A failure to open the window never stops or prevents the share.
 
 ## Risks / Non-Goals
@@ -90,6 +96,10 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] The window shows the other person's live video, still moving after two minutes with the call tab in the background; with their camera off, their name and initial.
 - [x] The mic toggle in the window mutes and unmutes, and the call page shows the same state; with the mic lost, the window shows no mic toggle. (E2E `p1796` "Mute in the window mutes the call page too"; unit "Mute hidden when the mic is lost")
 - [x] The end button reads "End call" in a 1:1 call and "Leave" in a room, and does what the call page's button does. (unit: both labels; E2E: Leave from the window runs the call page's Leave, screen shows "left")
+- [ ] With this person's camera on, the window shows their own camera small in a corner, mirrored, and the other person large; with their camera off, no self-view.
+- [ ] The camera button in the window turns the camera off and on, and the call page shows the same state.
+- [ ] Share screen in the window opens the browser's screen chooser and starts a share the other person sees; it shows only where the call page's Share screen shows.
+- [ ] The window has no ⋮ menu, and the call page's Pop out button still opens it.
 - [ ] Stop sharing shows in the window only while this person shares; pressing it ends this person's own share, which everyone stops seeing. When the share ends any other way (browser bar, call page, server), Stop sharing disappears and the window stays.
 - [x] Leaving or ending the call, from the window or the call page, closes the window. (E2E "Leave from the window … closes the window"; the host unmounts the window for any end, unit "unmount closes the open window")
 - [ ] In a call of three, the window shows the other person who spoke last, never yourself.
@@ -103,6 +113,8 @@ Checked by a person in Chrome on a computer unless stated.
 - [ ] Browser check owed: a call in Chrome, Pop out — the window stays on top after switching to another tab and to another app (not full-screen)
 - [ ] Browser check owed: a call in Chrome with camera or mic on — switching tabs opens the window with no click, with and without a share
 - [ ] Browser check owed: a call in Chrome, call tab in the background for 2 minutes — the other person's video in the window is still moving; their camera off shows name and initial
+- [ ] Browser check owed: a call in Chrome with camera on — self-view small in the corner of the window; camera button in the window turns it off and the self-view goes
+- [ ] Browser check owed: a call in Chrome, not sharing — Share screen in the window opens Chrome's screen chooser; choosing a tab starts the share
 - [ ] Browser check owed: sharing in Chrome — Stop sharing in the window ends it; stopping from Chrome's own sharing bar removes Stop sharing and the window stays
 - [ ] Browser check owed: a call of three — the window shows the other person who spoke last, never yourself
 - [ ] Browser check owed: a production build (preview or prod) — the window is styled like the call controls [post-deploy] look on prod
