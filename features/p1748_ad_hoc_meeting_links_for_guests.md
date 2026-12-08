@@ -152,7 +152,10 @@ The host sees `1 waiting · Let in` in the call and in the meeting chat; **Let i
 members, **Decline** ends their wait. People already in the members list go straight in.
 **Let in** is refused when the person and any current member have a block between them, in either
 direction; the host sees only "{name} can't join", never who blocked whom (the same rule P1800 uses
-for adding). When the host leaves the meeting chat, letting people in passes to the member who
+for adding). Redeeming an email invite runs the same block check, and someone who left or was removed
+is sent to ask to join instead of going straight in. Every way in (Let in, an email invite) locks the
+chat before reading its members, so two at once cannot both pass the block check or the eighth
+place. When the host leaves the meeting chat, letting people in passes to the member who
 joined earliest; when the last member leaves, the chat closes and its link stops working.
 
 ### 6. Pre-join and leaving
