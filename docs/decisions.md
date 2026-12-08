@@ -66,6 +66,28 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** A change to who may share is a database and call-pass change, deployed with `/push` (migration first, then the function). The floating window follow-up (P1796) must keep the engine out of the app shell and attach its video through the engine so adaptive streaming keeps it playing. Post-deploy checks for data count, hidden tabs and over-limit calls are named on the closed spec.
 **References:** [P1780](../features/done/2026-06-10/p1780_call_screen_sharing.md) · [P1796](../features/p1796_call_share_floating_window.md)
 
+---
+
+## 2026-12-08 [technical]: A canvas point in a call is read and written through its canvas, shown as the standard card, and named by one source line
+
+**Context:** P1779 founder UAT. The round showed a canvas point through the ordinary point read, which does not admit someone the canvas was only shared with, so the listener saw the words and no position buttons. The Speaker's position prompt was a box of its own, and the point gave no hint which canvas, version or box it came from.
+**Decision:** (1) A canvas point anywhere in a round (the Speaker's prompt, the picked card, the round itself) is the standard `FeedPointCard` with the canvas's own bindings: positions go through `canvas_set_position`, the canvas's checked write. The server tells a player the canvas (owner, name, version, box, their own position, the point's visibility) only when `_canvas_can_read` holds for them. (2) The card reports the position that actually landed, or null when it is cleared; the draft derives "needs a position" from that, so clearing it asks again and the round cannot start without one. (3) One small line above the whole card names the canvas, version and box and links to that published version. (4) A step that is not yet possible is named in the place where it will happen, in the panel's white empty-state box, never as a disabled control or an instruction elsewhere on the screen.
+**Alternatives rejected:** a custom position box (founder: "why not reuse the normal card?"); a frame around the card naming the canvas (takes the panel's space); a blue hint box (blue means a control here); trusting the card's "saved" callback, which also fires after a failed write.
+**Consequences:** any new surface that shows a canvas point to a non-owner uses these bindings, never the ordinary point read. Falsifier: a non-owner player in a canvas round who cannot take a position, or a round started with no Speaker position.
+**References:** [P1779 spec](../features/p1779_canvas_points_in_rounds.md)
+
+---
+
+## 2026-12-08 [product]: A canvas point can start a listening round only if both players can open the canvas, and a link never counts
+
+**Context:** P1779 lets a Speaker pick a Clarity Canvas point as a round topic. The founder's browser test showed a public-link canvas (Canvas 9) and canvases shared only with the Speaker were missing from the picker, and asked whether that was a bug.
+**Decision:** A point is offered only when both players can open its canvas: one of them owns it, or an audience entry admits the other (in person, through a group, or through an event they host or attend). A canvas shared only by its public link does not count. A point with no position from the Speaker is still offered, and picking it asks for a position first (D3). A point also shared in the chat starts as a chat round, so closing the canvas later never takes back what the chat already showed.
+**Alternatives rejected:** Counting public-link canvases. That would put every public canvas on the platform into every picker, and nobody chose to share it with this listener. Picking from the canvas page and dragging a point back into the call. That takes the Speaker out of the live call and has no phone version.
+**Consequences:** Testers need a canvas shared with the listener by name, group or event to see it. Open follow-ups, not built: search that ignores spaces ("canvas9" finding "Canvas 9"), requiring an active call for the point list, a canvas then box drill-down if search proves hard, and an exception for public canvases owned by one of the two players if the founder wants one. **Falsifier:** Speakers in real calls repeatedly look for a point the picker does not offer and have to share the canvas first.
+**References:** [p1779 spec](../features/p1779_canvas_points_in_rounds.md)
+
+---
+
 ## 2026-12-05 [technical]: Google sign-in returns to the Android app through an intent link, not a same-site link
 
 **Context:** P1738. Google sign-in started in the store app runs in Chrome and returns to `/auth/app-return`. The page's "Back to the app" button linked to the same address, which the app claims through App Links. The founder's phone test: the button did nothing. Chrome does not hand a link to the app when it points at the site the page is already on, and it never hands over a page it was forwarded to.

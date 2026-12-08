@@ -6,6 +6,7 @@
  * chosen, a point or a story shows as its full card (P1772; a story from P1778 UAT 1), with Change and
  * Remove side by side under it. Change, then closing the list, keeps the choice; Remove brings back the list button, focused.
  */
+import type { PositionType } from '@/app/types';
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,11 @@ import type { EligibleRoundTopic } from '@/app/data/call-listening-game';
 import { LISTENING_GAME_UI } from './call-listening-copy';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
 import { ListeningRoundStoryCard } from './ListeningRoundStoryCard';
+import { CanvasTopicGroups } from './CanvasTopicGroups';
+import { filterCanvasTopics, type CanvasPicker } from './canvas-topic-filter';
+import { CanvasPositionAsk } from './CanvasPositionAsk';
+import { CanvasSourceLine } from './CanvasSourceLine';
+import { CanvasRoundPointCard } from './CanvasRoundPointCard';
 
 function KindBadge({ kind }: { kind: EligibleRoundTopic['kind'] }) {
   return (
@@ -44,23 +50,41 @@ function useSheetEscape(sheet: RefObject<HTMLDivElement | null>, onClose: () => 
 function PickerSheet({
   topics,
   loading,
+  canvas,
+  viewerId,
   onPick,
   onClose,
 }: {
   topics: readonly EligibleRoundTopic[];
   loading: boolean;
+  canvas?: CanvasPicker;
+  viewerId: string;
   onPick: (topic: EligibleRoundTopic) => void;
   onClose: () => void;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQueryState] = useState('');
+  const setQuery = (q: string) => {
+    setQueryState(q);
+    canvas?.onQueryChange(q);
+  };
   const sheet = useRef<HTMLDivElement>(null);
   useSheetEscape(sheet, onClose);
+  // The search starts empty each time it opens, so the server search does too.
+  const onQueryChange = canvas?.onQueryChange;
+  useEffect(() => () => onQueryChange?.(''), [onQueryChange]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return topics;
     const tag = q.replace(/^#/, '');
     return topics.filter((t) => t.label.toLowerCase().includes(q) || (t.tags ?? []).some((x) => x.toLowerCase() === tag));
   }, [topics, query]);
+  // P1779: a point already among the chat's topics is listed once, there.
+  const canvasShown = useMemo(
+    () => (canvas ? filterCanvasTopics(canvas, query, new Set(topics.filter((t) => t.kind === 'point').map((t) => t.id))) : []),
+    [canvas, query, topics],
+  );
+  const nothing = filtered.length === 0 && canvasShown.length === 0;
+  const stillLoading = loading || Boolean(canvas?.loading);
   return (
     <div
       data-testid="listening-topic-sheet"
@@ -92,10 +116,10 @@ function PickerSheet({
         </button>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-        {loading && filtered.length === 0 && (
+        {stillLoading && nothing && (
           <li className="p-3 text-sm text-muted-foreground" data-testid="listening-topic-loading">{LISTENING_GAME_UI.loadingTopics}</li>
         )}
-        {!loading && filtered.length === 0 && (
+        {!stillLoading && nothing && !canvas?.failed && (
           <li className="p-3 text-sm text-muted-foreground">{LISTENING_GAME_UI.noTopicsFound}</li>
         )}
         {filtered.map((t) => (
@@ -111,6 +135,17 @@ function PickerSheet({
             </button>
           </li>
         ))}
+        {canvas?.failed && (
+          <li role="status" data-testid="listening-canvas-failed" className="flex items-center justify-between gap-2 p-3 text-sm text-muted-foreground">
+            {LISTENING_GAME_UI.canvasPointsFailed}
+            {canvas.onRetry && (
+              <Button type="button" variant="outline" size="sm" data-testid="listening-canvas-retry" onClick={canvas.onRetry}>{LISTENING_GAME_UI.canvasPointsRetry}</Button>
+            )}
+          </li>
+        )}
+        {canvas && (
+          <CanvasTopicGroups topics={canvasShown} viewerId={viewerId} onPick={onPick} onLoadMore={!query.trim() && canvas.hasMore ? canvas.onLoadMore : undefined} />
+        )}
       </ul>
     </div>
   );
@@ -132,6 +167,8 @@ export function ListeningTopicPicker({
   partnerId,
   onSelect,
   onOpenChange,
+  canvas,
+  onPositionSet,
 }: {
   topics: readonly EligibleRoundTopic[];
   loading: boolean;
@@ -142,6 +179,11 @@ export function ListeningTopicPicker({
   onSelect: (topic: EligibleRoundTopic | null) => void;
   /** The panel gives the open search its room. */
   onOpenChange?: (open: boolean) => void;
+  /** P1779: the canvas points both players can open, once a listener is picked. */
+  canvas?: CanvasPicker;
+  /** P1779: a picked canvas point with no position of yours asks for one; this reports it saved. */
+  /** P1779: the Speaker's position on the picked canvas point changed (null: cleared). */
+  onPositionSet?: (pointId: string, position: PositionType | null) => void;
 }) {
   const [open, setOpenState] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
@@ -172,6 +214,8 @@ export function ListeningTopicPicker({
       <PickerSheet
         topics={topics}
         loading={loading}
+        canvas={canvas}
+        viewerId={viewerId}
         onClose={close}
         onPick={(t) => {
           onSelect(t);
@@ -183,25 +227,37 @@ export function ListeningTopicPicker({
   if (selected) {
     // Founder UAT (2026-12-04): every picked point, public or private, is its full card, and only a story stayed one line.
     // The founder reversed that on 2026-12-07 (P1778 UAT 1): a picked story is its full card too.
+    // P1779: a canvas point is read and written through its canvas (the standard card with canvas bindings), under one
+    // line naming its canvas, version and box; one still needing your position shows the ask in place of the card.
+    const asksPosition = Boolean(selected.canvas) && selected.hasPosition === false;
     return (
       <div data-testid="listening-topic-selected" className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 max-sm:flex-none [@media(max-height:700px)]:flex-none">
-        <button
-          type="button"
-          data-testid="listening-topic-selected-line"
-          aria-expanded={cardOpen}
-          aria-controls={cardId}
-          onClick={() => setCardOpen((o) => !o)}
-          className={`hidden min-h-10 w-full shrink-0 items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm ${COMPACT}`}
-        >
-          <KindBadge kind={selected.kind} />
-          <span className="min-w-0 flex-1 truncate">{selected.label}</span>
-          <ChevronDown className={`ml-1 h-4 w-4 shrink-0 text-muted-foreground ${cardOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-        </button>
-        <div id={cardId} data-testid="listening-topic-card-area" className={`${CARD_AREA} ${cardOpen ? 'max-sm:max-h-[40dvh] [@media(max-height:700px)]:max-h-[30dvh]' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}`}>
-          {selected.kind === 'point'
-            ? <ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} />
-            : <ListeningRoundStoryCard storyId={selected.id} viewerId={viewerId} fallbackText={selected.label} />}
-        </div>
+        {selected.canvas && <CanvasSourceLine source={{ ...selected.canvas, title: selected.canvas.title }} />}
+        {asksPosition ? (
+          <CanvasPositionAsk key={selected.id} topic={selected} viewerId={viewerId} onSaved={(position) => onPositionSet?.(selected.id, position)} />
+        ) : (
+          <>
+            <button
+              type="button"
+              data-testid="listening-topic-selected-line"
+              aria-expanded={cardOpen}
+              aria-controls={cardId}
+              onClick={() => setCardOpen((o) => !o)}
+              className={`hidden min-h-10 w-full shrink-0 items-center rounded-lg border bg-white px-3 text-left text-sm shadow-sm ${COMPACT}`}
+            >
+              <KindBadge kind={selected.kind} />
+              <span className="min-w-0 flex-1 truncate">{selected.label}</span>
+              <ChevronDown className={`ml-1 h-4 w-4 shrink-0 text-muted-foreground ${cardOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+            <div id={cardId} data-testid="listening-topic-card-area" className={`${CARD_AREA} ${cardOpen ? 'max-sm:max-h-[40dvh] [@media(max-height:700px)]:max-h-[30dvh]' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}`}>
+              {selected.canvas
+                ? <CanvasRoundPointCard key={selected.id} viewerId={viewerId} point={{ id: selected.id, text: selected.label, visibility: selected.visibility === 'public' ? 'public' : 'private', canvas: selected.canvas, position: selected.myPosition ?? null }} onChange={(position) => onPositionSet?.(selected.id, position)} />
+                : selected.kind === 'point'
+                ? <ListeningRoundPointCard pointId={selected.id} viewerId={viewerId} ownerId={partnerId} fallbackText={selected.label} />
+                : <ListeningRoundStoryCard storyId={selected.id} viewerId={viewerId} fallbackText={selected.label} />}
+            </div>
+          </>
+        )}
         {/* Below the card, side by side, as the buttons under a point draft (founder, P1772). */}
         <div className="flex shrink-0 items-center justify-end gap-2">
           <Button ref={trigger} type="button" variant="outline" data-testid="listening-topic-change" onClick={() => setOpen(true)} className="min-h-10">

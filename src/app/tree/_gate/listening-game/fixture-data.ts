@@ -166,6 +166,7 @@ export function buildFixtureGame(phase: string, openRound: ListeningRound | null
     draftPartnerId: phase === 'drafting' ? 'user-id-2' : null,
     draftPointId: null,
     draftStoryId: null,
+    draftCanvasId: null,
     declineFormOpen: false,
     ringingUserId: phase === 'ring-active' ? 'user-id-4' : null,
     busyAction: null,

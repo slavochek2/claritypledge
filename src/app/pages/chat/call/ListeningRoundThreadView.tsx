@@ -4,6 +4,7 @@
  * opened from chat). The header holds "Listening round", End round (P1767: its one place, whenever the viewer may end)
  * and X (back to chat). A request still waiting has the Speaker's Cancel under the waiting line.
  */
+import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -124,7 +125,7 @@ function useTopicPreview(
   pointId: string | null | undefined,
   storyId: string | null | undefined,
 ) {
-  const [preview, setPreview] = useState<{ kind: 'point' | 'story'; id: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<RoundTopicPreview | null>(null);
   useEffect(() => {
     if (!pointId && !storyId) { setPreview(null); return; }
     let alive = true;
@@ -258,7 +259,7 @@ function RoundBodyContent({
   handlers: ReturnType<typeof useThreadHandlers>;
   declineReason: string | null;
   onQueueSlider: (v: number) => void;
-  topicPreview: { kind: 'point' | 'story'; id: string; text: string } | null;
+  topicPreview: RoundTopicPreview | null;
   onCelebrating: (shown: boolean) => void;
   ownEnd: boolean;
   /** Inside the expanded call (the tiles, and so the strap, are on screen). */

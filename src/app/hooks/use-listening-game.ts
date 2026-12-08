@@ -28,13 +28,15 @@ export interface ListeningGameState {
   draftPartnerId: string | null;
   draftPointId: string | null;
   draftStoryId: string | null;
+  /** P1779: the canvas the picked point came from, or null. */
+  draftCanvasId: string | null;
   declineFormOpen: boolean;
   ringingUserId: string | null;
   busyAction: string | null;
   openDraft: (opts?: { pointId?: string | null; storyId?: string | null; partnerId?: string | null }) => void;
   cancelDraft: () => void;
   selectDraftPartner: (partnerId: string | null) => void;
-  selectDraftTopic: (pointId: string | null, storyId: string | null) => void;
+  selectDraftTopic: (pointId: string | null, storyId: string | null, canvasId?: string | null) => void;
   submitDraftStart: (speakerRating: number) => Promise<void>;
   startFromPoint: (pointId: string, participantIds?: readonly string[]) => void;
   accept: (roundId: string) => Promise<void>;
@@ -81,6 +83,7 @@ function useListeningDraft(selfOptedIn: boolean, hasOpenRound: boolean, onOpenDr
   const [draftPartnerId, setDraftPartnerId] = useState<string | null>(null);
   const [draftPointId, setDraftPointId] = useState<string | null>(null);
   const [draftStoryId, setDraftStoryId] = useState<string | null>(null);
+  const [draftCanvasId, setDraftCanvasId] = useState<string | null>(null);
   const onOpenRef = useRef(onOpenDraftPanel);
   onOpenRef.current = onOpenDraftPanel;
 
@@ -89,6 +92,7 @@ function useListeningDraft(selfOptedIn: boolean, hasOpenRound: boolean, onOpenDr
     setDraftPartnerId(null);
     setDraftPointId(null);
     setDraftStoryId(null);
+    setDraftCanvasId(null);
   }, []);
 
   useEffect(() => {
@@ -103,11 +107,12 @@ function useListeningDraft(selfOptedIn: boolean, hasOpenRound: boolean, onOpenDr
       if (opts?.partnerId !== undefined) setDraftPartnerId(opts.partnerId);
       if (opts?.pointId !== undefined) {
         setDraftPointId(opts.pointId);
+        setDraftCanvasId(null);
         if (opts.pointId) setDraftStoryId(null);
       }
       if (opts?.storyId !== undefined) {
         setDraftStoryId(opts.storyId);
-        if (opts.storyId) setDraftPointId(null);
+        if (opts.storyId) { setDraftPointId(null); setDraftCanvasId(null); }
       }
       // UAT 3: no panel while the Speaker chooses a listener on the stage; it opens once one is picked.
       if (opts?.partnerId) onOpenRef.current?.();
@@ -120,13 +125,14 @@ function useListeningDraft(selfOptedIn: boolean, hasOpenRound: boolean, onOpenDr
     if (partnerId) onOpenRef.current?.();
   }, []);
 
-  const selectDraftTopic = useCallback((pointId: string | null, storyId: string | null) => {
+  const selectDraftTopic = useCallback((pointId: string | null, storyId: string | null, canvasId: string | null = null) => {
     setDraftPointId(pointId);
     setDraftStoryId(pointId ? null : storyId);
+    setDraftCanvasId(pointId ? canvasId : null);
   }, []);
 
   return {
-    drafting, draftPartnerId, draftPointId, draftStoryId,
+    drafting, draftPartnerId, draftPointId, draftStoryId, draftCanvasId,
     clearDraft, openDraft, selectDraftPartner, selectDraftTopic,
   };
 }

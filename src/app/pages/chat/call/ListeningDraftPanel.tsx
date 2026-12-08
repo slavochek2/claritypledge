@@ -16,6 +16,7 @@ import { LISTENING_GAME_UI, questionClass, roundTopicKind } from '@/app/pages/ch
 import { ListeningPanelHeader } from './ListeningPanelHeader';
 import { ListeningTopicPicker } from './ListeningTopicPicker';
 import { useRoundTopics } from './round-topics';
+import { useCanvasDraftTopics } from './use-canvas-draft-topics';
 
 /** Above this many candidates some may sit on another grid page (mobile shows 4 tiles a page). */
 const LIST_PARTNERS_ABOVE = 3;
@@ -101,7 +102,8 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
     return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [tiles, userId, game.optedInIds, authorNames]);
   const selectedPartner = partners.find((p) => p.id === game.draftPartnerId) ?? null;
-  const selectedTopic = topics.find((t) => (t.kind === 'point' ? t.id === game.draftPointId : t.id === game.draftStoryId)) ?? null;
+  const canvas = useCanvasDraftTopics(conversationId, game);
+  const selectedTopic = canvas.selected ?? topics.find((t) => (t.kind === 'point' ? t.id === game.draftPointId : t.id === game.draftStoryId)) ?? null;
   // The search opens in place (founder, P1767); on a phone the number steps aside meanwhile, keeping its value.
   const [pickerOpen, setPickerOpen] = useState(false);
   // The search goes with its listener (left, opted out).
@@ -125,13 +127,25 @@ export function ListeningDraftPanel({ conversationId, userId, game, tiles, autho
             selected={selectedTopic}
             viewerId={userId}
             partnerId={selectedPartner.id}
-            onSelect={(t) => game.selectDraftTopic(t?.kind === 'point' ? t.id : null, t?.kind === 'story' ? t.id : null)}
+            onSelect={canvas.pick}
             onOpenChange={setPickerOpen}
+            canvas={canvas.picker}
+            onPositionSet={canvas.notePositionSet}
           />
         )}
       </div>
       {/* UAT 3: the panel's actions sit at the bottom (score, Submit), never at the top. */}
-      {selectedPartner && (
+      {/* P1779 founder UAT: while a picked canvas point still needs your position, the score is not offered at all (a greyed Submit said nothing about why). */}
+      {/* P1779 founder UAT: the hint sits where the number will appear, in the panel's empty-state style (as "no one
+          opted in"); the score replaces it in place once you hold a position. */}
+      {selectedPartner && canvas.needsPosition && (
+        <div className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
+          <p data-testid="listening-draft-number-waits" className="rounded-lg border bg-white p-3 text-sm font-medium text-foreground">
+            {LISTENING_GAME_UI.canvasNumberWaits}
+          </p>
+        </div>
+      )}
+      {selectedPartner && !canvas.needsPosition && (
         <div data-testid="listening-draft-rating" className={cn('shrink-0 border-t bg-slate-50/80 px-3 py-3 [@media(max-height:700px)]:py-1.5', pickerOpen && 'max-md:hidden [@media(max-height:700px)]:hidden')}>
           <ComprehensionRatingCard
             key={selectedPartner.id}

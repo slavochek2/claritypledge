@@ -102,6 +102,13 @@ export const LISTENING_GAME_UI = {
   searchTopics: 'Search points and stories', // [copy]
   noTopicsFound: 'Nothing matches', // [copy]
   loadingTopics: 'Loading points and stories…', // [copy]
+  // P1779: canvas points in the picker.
+  /** P1779 founder UAT: in the score's own place, until the Speaker takes a position on the picked canvas point. */
+  canvasNumberWaits: 'Set your position on the point above to proceed.', // [copy]
+  canvasPositionFailed: 'Could not save your position. Try again.', // [copy]
+  moreCanvasPoints: 'Show more canvas points', // [copy]
+  canvasPointsFailed: 'Could not load canvas points.', // [copy]
+  canvasPointsRetry: 'Try again', // [copy]
   waitingForPullUp: (listenerName: string) => `Waiting for ${who(listenerName)} to accept…`, // [copy]
   waitingAsListener: (speakerName: string) => `${who(speakerName)} asks you to listen. Accept on your own video.`, // [copy]
   waitingAsListenerOutsideCall: (speakerName: string) => `${who(speakerName)} asks you to listen. Open the call and accept on your own video.`, // [copy]

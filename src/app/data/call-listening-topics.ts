@@ -3,6 +3,7 @@
  * @description P1725 (2026-12-02 redesign): eligible topic picker queries (same predicate as
  * server `lg_start_round`), topic preview lookup, and pair-only decline reason read.
  */
+import { POSITION_VALUES, type PositionType } from '@/app/types';
 import { supabase } from '@/lib/supabase';
 import { currentVersionsOnly } from '@/app/data/point-versions';
 import type { EligibleRoundTopic } from './call-listening-types';
@@ -135,20 +136,45 @@ export async function getTopicPreview(
   return null;
 }
 
+/** P1779: the canvas a round's point is on, told only to a player who can open it (owner and name for the canvas's checked position write). */
+export interface RoundTopicCanvas {
+  ownerId: string; name: string; ownerName: string; position: PositionType | null;
+  /** For the source line: the canvas's shown title, the point's box tag, its newest published version, the owner's handle. */
+  title?: string | null; box?: string | null; visibility?: 'public' | 'private'; versionName?: string | null; versionSeq?: number | null; ownerSlug?: string | null;
+}
+export interface RoundTopicPreview { kind: 'point' | 'story'; id: string; text: string; canvas?: RoundTopicCanvas | null }
+
+function roundCanvas(raw: unknown): RoundTopicCanvas | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as { owner_id?: unknown; name?: unknown; owner_name?: unknown; position?: unknown; title?: unknown; box?: unknown; version_name?: unknown; version_seq?: unknown; owner_slug?: unknown; visibility?: unknown };
+  const str = (v: unknown) => (typeof v === 'string' ? v : null);
+  if (typeof c.owner_id !== 'string' || typeof c.name !== 'string') return null;
+  const position = typeof c.position === 'string' && Object.hasOwn(POSITION_VALUES, c.position) ? (c.position as PositionType) : null;
+  return {
+    ownerId: c.owner_id, name: c.name, ownerName: str(c.owner_name) ?? '', position,
+    title: str(c.title), box: str(c.box), versionName: str(c.version_name),
+    versionSeq: typeof c.version_seq === 'number' ? c.version_seq : null, ownerSlug: str(c.owner_slug),
+    visibility: c.visibility === 'public' ? 'public' : 'private',
+  };
+}
+
 export async function getRoundTopicPreview(
   roundId: string | null | undefined,
   pointId: string | null,
   storyId: string | null,
-): Promise<{ kind: 'point' | 'story'; id: string; text: string } | null> {
+): Promise<RoundTopicPreview | null> {
   if (!pointId && !storyId) return null;
   if (roundId) {
     const { data, error } = await untypedSupabase.rpc('lg_get_round_topic_preview', { p_round_id: roundId });
     if (!error && data && typeof data === 'object') {
-      const row = data as { kind?: unknown; id?: unknown; text?: unknown };
+      const row = data as { kind?: unknown; id?: unknown; text?: unknown; canvas?: unknown };
       if ((row.kind === 'point' || row.kind === 'story') && typeof row.id === 'string' && typeof row.text === 'string') {
-        return { kind: row.kind, id: row.id, text: row.text };
+        return { kind: row.kind, id: row.id, text: row.text, canvas: roundCanvas(row.canvas) };
       }
     }
+    // P1779: the server's answer is per viewer (a canvas point shows only to someone who can open the canvas, and
+    // nothing says which rounds those are). An answer of "nothing" stands; only a failed call falls back.
+    if (!error) return null;
   }
   return getTopicPreview(pointId, storyId);
 }

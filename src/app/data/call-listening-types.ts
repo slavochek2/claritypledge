@@ -3,6 +3,7 @@
  * @description P1725 (2026-12-02 redesign): pure types, row mappers, monotonic merge helpers,
  * coherent round+check snapshot helpers, and chat-line parsers for the Listening Game.
  */
+import type { PositionType } from '@/app/types';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 
 export type CardSide = 'speaker' | 'listener';
@@ -143,6 +144,28 @@ export interface EligibleRoundTopic {
   visibility?: 'public' | 'private';
   /** Its hashtags and system tags (st1..st9, understanding), so the picker's search finds a station by "st1". */
   tags?: string[];
+  /** P1779: set when the point comes from a Clarity Canvas both players can open. */
+  canvas?: CanvasTopicSource;
+  /** P1779: whether you hold a position on it (a round needs one); only set for canvas points. */
+  hasPosition?: boolean;
+  /** P1779 review: your own position on a canvas point, for the canvas card's lit button. */
+  myPosition?: PositionType | null;
+}
+
+export interface CanvasTopicSource {
+  id: string;
+  /** The canvas's address name, for the checked position write (canvas_set_position). */
+  name: string;
+  title: string;
+  ownerId: string;
+  ownerName: string;
+  /** The box tag (`canvas:<box>`). */
+  box: string;
+  /** The owner's profile handle, for the link to the canvas page. */
+  ownerSlug?: string;
+  /** The published version the point is listed from (its address name and its number, "v2"). */
+  versionName?: string;
+  versionSeq?: number;
 }
 
 export function mapListeningRoundRow(r: ListeningRoundRow): ListeningRound {

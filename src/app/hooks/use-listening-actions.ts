@@ -29,6 +29,7 @@ export interface DraftHandle {
   draftPartnerId: string | null;
   draftPointId: string | null;
   draftStoryId: string | null;
+  draftCanvasId?: string | null;
   clearDraft: () => void;
 }
 
@@ -83,6 +84,7 @@ export function useListeningActions(opts: {
           speakerRating,
           pointId: draft.draftPointId,
           storyId: draft.draftStoryId,
+          canvasId: draft.draftCanvasId ?? null,
         });
         prevRoundStatus.current.set(created.round.id, created.round.status);
         setRounds((prev) => upsertListeningRound(prev, created.round));

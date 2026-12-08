@@ -7,12 +7,15 @@ import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ListeningRound } from '@/app/data/call-listening-game';
+import type { RoundTopicPreview } from '@/app/data/call-listening-topics';
 import { ListeningRoundPointCard } from './ListeningRoundPointCard';
 import { ListeningRoundStoryCard } from './ListeningRoundStoryCard';
+import { CanvasRoundPointCard } from './CanvasRoundPointCard';
+import { CanvasSourceLine } from './CanvasSourceLine';
 import { roundPointOwnerId } from './listening-round-point-owner';
 import { keptTopicText } from './round-topics';
 
-type TopicPreview = { kind: 'point' | 'story'; id: string; text: string } | null;
+type TopicPreview = RoundTopicPreview | null;
 
 function KindLabel({ kind }: { kind: 'point' | 'story' }) {
   return <span className="mr-1.5 shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-700">{kind}</span>;
@@ -42,7 +45,18 @@ export function RoundTopic({ round, viewerId, topicPreview }: { round: Listening
         <ChevronDown className={cn('ml-1 h-4 w-4 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
       </button>
       <div id={bodyId} className={open ? 'max-sm:mt-2 [@media(max-height:700px)]:mt-2' : 'max-sm:hidden [@media(max-height:700px)]:hidden'}>
-        {round.pointId ? (
+        {round.pointId && topicPreview?.canvas ? (
+          // P1779 founder UAT: a canvas point is the standard card with working position buttons for either player,
+          // under one line naming its canvas, version and box (a tap opens the canvas).
+          <div className="flex flex-col gap-1">
+            <CanvasSourceLine source={topicPreview.canvas} />
+            <CanvasRoundPointCard
+              key={round.pointId}
+              point={{ id: round.pointId, text: topicPreview.text, visibility: topicPreview.canvas.visibility ?? 'private', canvas: topicPreview.canvas, position: topicPreview.canvas.position }}
+              viewerId={viewerId}
+            />
+          </div>
+        ) : round.pointId ? (
           <ListeningRoundPointCard pointId={round.pointId} viewerId={viewerId} ownerId={roundPointOwnerId(round, viewerId)} fallbackText={text} />
         ) : round.storyId ? (
           <ListeningRoundStoryCard storyId={round.storyId} viewerId={viewerId} fallbackText={text} />

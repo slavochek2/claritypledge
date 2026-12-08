@@ -15,6 +15,7 @@ import {
 } from './call-listening-types';
 
 export * from './call-listening-types';
+export { listCanvasRoundPoints } from './call-listening-canvas';
 export { getListeningDeclineReason, getRoundTopicPreview, getTopicPreview, listEligibleRoundTopics } from './call-listening-topics';
 
 interface ListeningQueryChain {
@@ -186,6 +187,8 @@ export async function startListeningRound(input: {
   speakerRating: number;
   pointId?: string | null;
   storyId?: string | null;
+  /** P1779: the canvas a picked point came from; the server checks both players can open it. */
+  canvasId?: string | null;
 }): Promise<{ round: ListeningRound; check: ListeningCheck }> {
   const { data, error } = await untypedSupabase.rpc('lg_start_round', {
     p_conversation_id: input.conversationId,
@@ -193,6 +196,7 @@ export async function startListeningRound(input: {
     p_speaker_rating: Math.round(input.speakerRating),
     p_point_id: input.pointId ?? null,
     p_story_id: input.storyId ?? null,
+    p_canvas_id: input.pointId ? input.canvasId ?? null : null,
   });
   if (error) throw new Error(error.message);
   const payload = data as { round: ListeningRoundRow; check: ListeningCheckRow };

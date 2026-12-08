@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 383
 workstream: events
 created_date: '2026-12-04'
 tags: [calls, listening-game, clarity-canvas, points, privacy]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -41,6 +41,7 @@ Blast radius: medium. It adds a new way to read private points, so access is the
 
 - **D1:** the picker shows the canvas name and the box name, and you can search by both.
 - **D2:** only canvases you can open: yours, or one shared with you.
+- **D3 (2026-12-06):** canvas points with no Speaker position are shown; picking one asks for your position, with the existing position buttons, before the round can start. Founder: "yes, show canvas points without a position, and ask for one".
 
 ## Invariants
 
@@ -59,7 +60,7 @@ Blast radius: medium. It adds a new way to read private points, so access is the
    - Changing the listener drops a picked canvas point that the new listener cannot open.
    - 50 at a time, newest canvas first. With more than one page, searching asks the server, so it finds points that are not loaded yet.
 2. **Picker.** Canvas points come after the chat's own topics, grouped under a heading with the canvas title and, if it is not yours, the owner's name. Each row shows the point and its box name, in the canvas's own order and wording. Search matches point, canvas title, owner's name and box. A point already listed among the chat's topics is listed once, there. One shared in the chat but not listed there is listed under its canvas.
-3. **Your position.** A round needs the Speaker's position on the point (`lg_start_round`). Canvas owners can publish points without one (P1657), so their own points may lack it. [FOUNDER DECISION: hide points you have no position on, or show them and ask for your position after picking. Recommended: show them and ask, with the position buttons that exist, because otherwise your own canvas can look empty.]
+3. **Your position.** A round needs the Speaker's position on the point (`lg_start_round`). Canvas owners can publish points without one (P1657), so their own points may lack it. Decided (D3): show them, and ask for your position after picking, with the position buttons that exist.
 4. **Round.** `lg_start_round` takes the canvas as well as the point, because one point can be on several canvases; `lg_accept_round` checks it again. Access is checked before the position: today the position is checked earlier, and its different answer would tell a stranger that a point exists. The round stores which canvas it came from, so later reads can check it. Round rows and chat lines carry only ids; the canvas id is not readable by watchers. For these rounds the app's fallback read of the point (`getRoundTopicPreview`) is not used. `lg_get_round_topic_preview` and the round's point card use that check for each viewer.
    - P1772's live positions follow the same rule: no position on a canvas point reaches someone who cannot open the canvas.
 5. **After the round.** The result stays in the round's chat line. The canvas is not changed and gets no mark.
@@ -81,6 +82,8 @@ One server condition turns canvas points off: they are no longer listed, and sta
 2. **Fits at 10x?** Same, openings times 10.
 3. **If not:** Supabase Pro, from $25 a month.
 
+**Verdicts (builder, 2026-12-06):** at an assumed 1,000 picker openings a month, 4,000 requests x 20 KB = 80 MB against 5 GB: **fits**. At 10x, 800 MB: **fits**. The listing asks `_canvas_can_read` twice per candidate canvas (owned by one of the two, or with an audience entry), never per point.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
@@ -98,23 +101,34 @@ One server condition turns canvas points off: they are no longer listed, and sta
 
 ## Acceptance Criteria
 
-- [ ] With a canvas shared with your partner, you pick one of its points by searching the canvas name, and by searching the box name, and play the round to 10/10. The same with their canvas shared with you.
-- [ ] A canvas only you can open is not listed. Starting a round with its point by a direct server call is refused, with the same answer as for a made-up id.
-- [ ] A canvas open by link but shared with nobody is not listed and is refused.
-- [ ] A person in the same call who cannot open the canvas sees no text of the point, in the panel, the chat line, the result, previews, search, notifications or live updates, and cannot read the canvas id. The point in this test is private. Checked with that person's own session against the server.
-- [ ] Draft and replaced points are not listed and are refused.
-- [ ] Access removed between picking and starting, and between asking and accepting: refused, with the panel still usable.
-- [ ] Changing the listener drops a point they cannot open.
-- [ ] With more than 50 canvas points, searching finds one that is not on the first page.
-- [ ] A made-up point, a point without your position on a canvas you cannot open, and a made-up canvas all get the same answer.
-- [ ] No row in the chat or the canvas changes by picking.
-- [ ] The picker works by keyboard and fits at 375x667, 320x640 and 1280x800.
-- [ ] Existing P1725, P1767 and P1772 tests pass.
+- [x] With a canvas shared with your partner, you pick one of its points by searching the canvas name, and by searching the box name, and play the round to 10/10. The same with their canvas shared with you.
+- [x] A canvas only you can open is not listed. Starting a round with its point by a direct server call is refused, with the same answer as for a made-up id.
+- [x] A canvas open by link but shared with nobody is not listed and is refused.
+- [x] A person in the same call who cannot open the canvas sees no text of the point, in the panel, the chat line, the result, previews, search, notifications or live updates, and cannot read the canvas id. The point in this test is private. Checked with that person's own session against the server.
+- [x] Draft and replaced points are not listed and are refused.
+- [x] Access removed between picking and starting, and between asking and accepting: refused, with the panel still usable.
+- [x] Changing the listener drops a point they cannot open.
+- [x] With more than 50 canvas points, searching finds one that is not on the first page.
+- [x] A made-up point, a point without your position on a canvas you cannot open, and a made-up canvas all get the same answer.
+- [x] No row in the chat or the canvas changes by picking.
+- [x] The picker works by keyboard and fits at 375x667, 320x640 and 1280x800. — Seen 2026-12-08 in a two-party call on :5506 against TEST: 1280x800 and keyboard (Tab focus with outline, Enter picks); 375x667 and 320x640 (width-only viewport): canvas line, card and the bottom hint fit with no sideways overflow, the hint wraps to two lines at 320, and the panel scrolls to reach the position buttons under the hint (as it does to the score box).
+- [x] Existing P1725, P1767 and P1772 tests pass.
 
 ## Done-When
 
-- [ ] The founder decision in Solution 3 is recorded.
-- [ ] Cost Budget verdicts are filled in.
+- [x] The founder decision in Solution 3 is recorded (D3).
+- [x] Cost Budget verdicts are filled in.
+- [x] Browser check (founder, 2026-12-08, desktop, two-party call on :5506 against TEST): canvas group heading, box line under each point, search by canvas name; a public-link-only canvas and canvases not shared with the listener correctly absent
+- [x] Browser check owed: position ask on a no-position point, Try again, keyboard, 375x667 / 320x640 — Seen 2026-12-08: the founder checked the ask, clearing asks again and the hint in the score's place on desktop ("works"); the agent saw the hint and card at 375x667 and 320x640 in the same live call. Try again after a failed save is covered by a unit test only (not staged in the browser).
+
+## Known limitations
+
+- **The canvas listing does not require an active call** (review round 8, MEDIUM): an opted-in chat member can list which of their own openable canvases another member can also open, outside a call. Follow-up: require the active call, as `lg_start_round` does.
+- **A chat point shared before the listener joined, whose canvas row is past the first loaded page,** is started as a chat point and refused; searching for it finds the canvas row (review round 5, MEDIUM).
+- **A promoted chat point with no position of the Speaker** gets the server's "set your position first", as chat points did before (review round 7, MEDIUM).
+- Show more and a failed server search have no visible in-flight or error state (LOW).
+
+- **The round's point card for a player who does not own the canvas** reads the point under the `points` table's own rules, which do not admit canvas readers, so it shows the point's words (from the server's per-viewer preview) without the position counts. Nothing leaks: a watcher's reads of `points` and `point_positions` return nothing (integration test 4). Making the card canvas-aware would need a canvas-checked point read; not in this spec's scope.
 
 ## Related
 
