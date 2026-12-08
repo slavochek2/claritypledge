@@ -45,12 +45,58 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- P1738 Part B: the ring. The receiver, the full-screen call screen, the decline and deadline actions. -->
+        <service
+            android:name=".CallPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".IncomingCallActivity"
+            android:exported="false"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <receiver
+            android:name=".CallActionReceiver"
+            android:exported="false" />
+
+        <!-- P1738 Solution 6: keeping a call alive with the screen locked, and hold during a phone call. -->
+        <service
+            android:name=".OngoingCallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone" />
+        <service
+            android:name=".CallConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
         <!-- P1738: Firebase asks Google for a token only when the page asks (signed in, in view, outside the failure wait). -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     </application>
 
-    <!-- Permissions: Part A needs the network, and the notification permission only so the page can
-         read whether notifications are on. Part B adds the ringing ones. -->
+    <!-- Permissions. Part A: the network, and notifications (asked when "receive calls" is turned on, never at install).
+         Part B: the full-screen call screen, the ongoing-call service (phone call and microphone types, own-calls
+         permission for the self-managed calling framework), the microphone and camera the page asks for in a call. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

@@ -144,6 +144,12 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1738 Part B: called only by the database trigger (anon key plus x-push-secret). Deployed WITH gateway JWT
+  // verification, so a credential-free POST is refused by the gateway; it has no OPTIONS branch (405, no CORS).
+  'call-push': {
+    options: { status: 405, expectCors: false },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   'check-login-email': {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },

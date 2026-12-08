@@ -27,12 +27,15 @@ android {
         store {
             dimension "host"
             buildConfigField "String", "TRUSTED_HOST", '"claritypledge.com"'
+            // P1738 Part B: the database API the lock-screen Decline posts to (public: it is in the site's bundle too).
+            buildConfigField "String", "API_ORIGIN", '"https://besjtuodziykmjidubzw.supabase.co"'
             manifestPlaceholders = [trustedHost: "claritypledge.com"]
         }
         apptest {
             dimension "host"
             applicationIdSuffix ".test"
             buildConfigField "String", "TRUSTED_HOST", '"app-test.claritypledge.com"'
+            buildConfigField "String", "API_ORIGIN", '"https://136-85-1-126.sslip.io"'
             manifestPlaceholders = [trustedHost: "app-test.claritypledge.com"]
         }
     }

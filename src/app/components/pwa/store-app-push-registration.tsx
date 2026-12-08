@@ -7,6 +7,7 @@
 import { useEffect } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { registerThisPhone } from '@/lib/push-registration';
+import { setAppAccount } from '@/lib/store-app-calls';
 
 export function StoreAppPushRegistration() {
   const { session, isLoading } = useAuth();
@@ -14,6 +15,8 @@ export function StoreAppPushRegistration() {
   useEffect(() => {
     // While the saved sign-in is still being restored there is no session yet; that is not a sign-out.
     if (isLoading) return;
+    // P1738 Part B: the app rings only for the account signed in here; the anon key lets its lock-screen Decline post.
+    void setAppAccount(userId, import.meta.env.VITE_SUPABASE_ANON_KEY);
     void registerThisPhone(userId);
     const onVisible = () => { if (!document.hidden) void registerThisPhone(userId); };
     document.addEventListener('visibilitychange', onVisible);

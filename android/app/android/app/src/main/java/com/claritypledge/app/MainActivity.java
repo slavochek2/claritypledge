@@ -31,6 +31,16 @@ import com.getcapacitor.CapConfig;
  */
 public class MainActivity extends BridgeActivity {
     private static final String HOST = BuildConfig.TRUSTED_HOST;
+    /** P1738 Part B: Accept on the call screen opens the call's chat, where the page runs P1711's Accept. */
+    static final String ACTION_ANSWER = "com.claritypledge.app.OPEN_ANSWER";
+    /** A missed-call notice, or the ongoing-call notification, opens the call's chat. */
+    static final String ACTION_OPEN_CHAT = "com.claritypledge.app.OPEN_CHAT";
+    static final String EXTRA_CONV = "conv";
+    static final String EXTRA_CALL = "call";
+    /** True while the app is on screen: a ring then shows as the page's own card, not a second native ring. */
+    private static volatile boolean onScreen;
+
+    static boolean isOnScreen() { return onScreen; }
     /** App Links claim only these paths (the manifest's list); the activity is exported, so check again here. */
     private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link", "/auth/app-return");
     private View unreachable;
@@ -71,6 +81,7 @@ public class MainActivity extends BridgeActivity {
         // link that opened it, and a sign-in link is single-use, so replaying it would fail.
         if (savedInstanceState == null) {
             loadAppLink(intent);
+            openCallChat(intent);
         } else {
             // Android recreated the app while Retry was showing: keep the page that failed, so Retry still
             // opens it (a sign-in link not yet used) instead of the home page.
@@ -110,6 +121,49 @@ public class MainActivity extends BridgeActivity {
         if (creating) return;
         // Not stored with setIntent: a refused link must not stay on the activity for later readers.
         loadAppLink(intent);
+        openCallChat(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        onScreen = true;
+    }
+
+    @Override
+    public void onPause() {
+        onScreen = false;
+        CallRing.ringDeferred(getApplicationContext());
+        super.onPause();
+    }
+
+    /**
+     * P1738 Part B: the chat a call is in, from this app's own call screen or notices (the activities are not exported,
+     * but this one is, so the ids are checked again). The address is built here: https://HOST/chats/c/<chat>, with
+     * #answer=<call> after Accept, which the page reads to run P1711's Accept for exactly that call.
+     */
+    private void openCallChat(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!ACTION_ANSWER.equals(action) && !ACTION_OPEN_CHAT.equals(action)) return;
+        String conv = intent.getStringExtra(EXTRA_CONV);
+        String call = intent.getStringExtra(EXTRA_CALL);
+        if (conv == null || !CallRing.UUID.matcher(conv).matches()) return;
+        String url = "https://" + HOST + "/chats/c/" + conv;
+        // During a call, the ongoing-call notification (or a notice) only brings the app back: reloading the page would
+        // drop the call (review round 2). Otherwise a notice opens its chat (review round 3).
+        if (ACTION_OPEN_CHAT.equals(action) && OngoingCallService.isRunning()) {
+            setIntent(new Intent(Intent.ACTION_MAIN));
+            return;
+        }
+        if (ACTION_ANSWER.equals(action)) {
+            if (call == null || !CallRing.UUID.matcher(call).matches()) return;
+            // Only the Accept our own call screen just recorded; anything else opens the chat without answering.
+            if (CallRing.takePendingAnswer(this, call)) url += "#answer=" + call;
+        }
+        if (unreachable != null) unreachable.setVisibility(View.GONE);
+        if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().loadUrl(url);
+        setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
     /**

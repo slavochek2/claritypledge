@@ -14,7 +14,7 @@
 import { supabase } from '@/lib/supabase';
 import { getStoreAppInfo } from '@/lib/store-app';
 
-type AppInfo = { version?: unknown; notificationsEnabled?: unknown; token?: unknown };
+type AppInfo = { version?: unknown; notificationsEnabled?: unknown; canRing?: unknown; token?: unknown };
 type StoreShell = { getInfo?: (opts: { token: boolean }) => Promise<AppInfo> };
 
 export type RegisterResult = 'registered' | 'unregistered' | 'already' | 'skipped' | 'failed';
@@ -120,6 +120,14 @@ function recordFailure(now: number): 'failed' {
   return 'failed';
 }
 
+/**
+ * Part B builds report canRing (receive calls on, notifications on, full-screen alert allowed): a phone that cannot
+ * ring is not registered, so a caller is never told it rang. Part A builds report only notifications.
+ */
+function wantsRegistration(info: AppInfo): boolean {
+  return typeof info.canRing === 'boolean' ? info.canRing : info.notificationsEnabled === true;
+}
+
 async function attempt(userId: string, now: number): Promise<RegisterResult> {
   // A failure is recorded at the time it happened, not when the attempt began (the lookup and call can be slow).
   const started = Date.now();
@@ -139,7 +147,7 @@ async function attempt(userId: string, now: number): Promise<RegisterResult> {
   // put away or the account changed meanwhile. The wait belongs to the phone, not to an account.
   if (!info) return recordFailure(failedNow());
   if (currentUser !== userId || pageHidden()) return 'skipped';
-  const wantRegistered = info.notificationsEnabled === true;
+  const wantRegistered = wantsRegistration(info);
   const memory = readMemory();
   if (sameAsSent(memory.sent, userId, info.token, wantRegistered, now)) return 'already';
   // With notifications off, the token to remove is the one last registered (Firebase may have rotated it).

@@ -1,0 +1,138 @@
+/**
+ * @file use-store-app-call.ts
+ * @description P1738 Part B, inside the store app only (every call below is a no-op elsewhere):
+ * - Accept on the app's call screen opens the chat with `#answer=<call>`: once that call shows here as ringing, the
+ *   page runs P1711's own Accept for exactly it (microphone first, then accept). A marker for any other call, or a call
+ *   no longer ringing, does nothing; the card or the end message says what happened.
+ * - A connected call starts the app's ongoing-call service (kept alive with the screen locked); it stops at the end.
+ * - A phone call answered meanwhile holds the Clarity call: the microphone and the sound go off, and come back after.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker } from '@/lib/store-app-calls';
+
+interface Args {
+  incomingCallId: string | null;
+  accept: () => void;
+  connected: boolean;
+  conversationId: string | null;
+  muted: boolean;
+  toggleMute: () => unknown;
+  /** Accept was pressed on the page's own card (Android's microphone question may now pause the app). */
+  answering?: boolean;
+  /** Leaves the call (Android ended it from outside the page). */
+  leave?: () => unknown;
+}
+
+/** How long a marker waits for its call to show as ringing (the page is still loading its calls). */
+const MARKER_WAIT_MS = 20_000;
+
+export function useStoreAppCall({ incomingCallId, accept, connected, conversationId, muted, toggleMute, leave, answering }: Args): void {
+  const [marker, setMarker] = useState<{ id: string; at: number } | null>(() => {
+    const id = takeAnswerMarker();
+    return id ? { id, at: Date.now() } : null;
+  });
+  // The app reuses the page for a later Accept: the address changes by its fragment only.
+  useEffect(() => {
+    const read = () => {
+      const id = takeAnswerMarker();
+      if (id) setMarker({ id, at: Date.now() });
+    };
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  useEffect(() => {
+    if (!marker) return;
+    if (incomingCallId === marker.id) {
+      setMarker(null);
+      accept();
+      return;
+    }
+    const t = setTimeout(() => setMarker(null), Math.max(0, marker.at + MARKER_WAIT_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [marker, incomingCallId, accept]);
+
+  // The page's ring ended here (answered, declined, or gone): a ring the app held back must not ring natively when the
+  // app is then put away (review round 2).
+  const hadRing = useRef(false);
+  useEffect(() => {
+    // Accept pressed on the page counts as handled at once: Android's microphone question pauses the app, and a
+    // held-back ring must not ring over it (review round 4).
+    if (incomingCallId && answering) {
+      hadRing.current = false;
+      void reportCallState('ringDone');
+    } else if (incomingCallId) hadRing.current = true;
+    else if (hadRing.current) {
+      hadRing.current = false;
+      void reportCallState('ringDone');
+    }
+  }, [incomingCallId, answering]);
+
+  // The ongoing-call service, for as long as the call is connected.
+  useEffect(() => {
+    if (!connected || !conversationId) return;
+    void reportCallState('connected', conversationId);
+    return () => { void reportCallState('ended', conversationId); };
+  }, [connected, conversationId]);
+
+  // Hold: mute what was not muted, and bring back only that.
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const toggleRef = useRef(toggleMute);
+  toggleRef.current = toggleMute;
+  useEffect(() => {
+    if (!connected) return;
+    let mutedByHold = false;
+    let held = false;
+    const setSound = (off: boolean) => {
+      document.querySelectorAll('audio').forEach((el) => { el.muted = off; });
+    };
+    // A voice that arrives during the hold (a reconnect adds new audio elements) stays silent too.
+    const watch = new MutationObserver(() => { if (held) setSound(true); });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const off = onCallHold((h) => {
+      held = h;
+      if (h) {
+        setSound(true);
+        if (!mutedRef.current) {
+          mutedByHold = true;
+          void toggleRef.current();
+        }
+      } else {
+        setSound(false);
+        if (mutedByHold && mutedRef.current) void toggleRef.current();
+        mutedByHold = false;
+      }
+    });
+    return () => {
+      off();
+      watch.disconnect();
+      setSound(false);
+    };
+  }, [connected]);
+
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  useEffect(() => {
+    if (!connected) return;
+    return onCallEndedBySystem(() => { void leaveRef.current?.(); });
+  }, [connected]);
+}
+
+/** The provider's one-line form: reads what it needs from the direct-call flow and the call engine. */
+export function useStoreAppCallFor(
+  direct: { incoming: { callId: string; noticeOnly?: boolean; answering?: boolean } | null; accept: () => void },
+  call: { status: string; muted: boolean; toggleMute: () => unknown },
+  conversationId: string | null,
+  leave?: () => unknown,
+): void {
+  useStoreAppCall({
+    incomingCallId: direct.incoming && !direct.incoming.noticeOnly ? direct.incoming.callId : null,
+    accept: direct.accept,
+    connected: call.status === 'in-call' || call.status === 'reconnecting',
+    conversationId,
+    muted: call.muted,
+    toggleMute: call.toggleMute,
+    leave,
+    answering: direct.incoming?.answering === true,
+  });
+}

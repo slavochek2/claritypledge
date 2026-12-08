@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { startTone } from '@/lib/calls/call-sounds';
+import { isStoreApp } from '@/lib/store-app';
 import { closeCallNotice, showCallNotice } from '@/lib/calls/call-notify';
 import { CALL_SIGNAL_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import type { Incoming, Outgoing } from './use-direct-call-flow';
@@ -26,10 +27,26 @@ export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | n
   const nameRef = useRef(name);
   nameRef.current = name;
 
-  // The ringtone, for as long as this call rings here.
+  // The ringtone, for as long as this call rings here. P1738 Part B: in the store app, only while the page is on screen;
+  // with the app put away the phone itself rings (its own ringtone and call screen), so the two never ring together.
   useEffect(() => {
     if (!ringId) return;
-    return startTone('ring');
+    if (!isStoreApp()) return startTone('ring');
+    let stop: (() => void) | null = null;
+    const sync = () => {
+      if (document.visibilityState === 'visible') {
+        if (!stop) stop = startTone('ring');
+      } else if (stop) {
+        stop();
+        stop = null;
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      if (stop) stop();
+    };
   }, [ringId]);
 
   // Vibration, while the tab is visible (the browser refuses it otherwise).
@@ -58,7 +75,8 @@ export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | n
 
   // The tab title and the notification, while the tab is hidden.
   useEffect(() => {
-    if (!ringId || !conversationId) return;
+    // P1738 Part B: the store app shows its own call screen, never a second, web notice.
+    if (!ringId || !conversationId || isStoreApp()) return;
     const original = document.title;
     let on = false;
     let timer: ReturnType<typeof setInterval> | null = null;

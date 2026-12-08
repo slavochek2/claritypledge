@@ -28,7 +28,7 @@ const register = ['register_push_token', { p_token: 'tok-1', p_shell: 'capacitor
 function setHidden(v: boolean) { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); }
 
 beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ error: null }); __resetPushRegistrationForTests(); setHidden(false); });
-afterEach(() => { delete (window as unknown as W).Capacitor; sessionStorage.clear(); localStorage.clear(); __resetStoreAppForTests(); setHidden(false); });
+afterEach(() => { delete (window as unknown as W).Capacitor; sessionStorage.clear(); localStorage.clear(); __resetStoreAppForTests(); setHidden(false); vi.useRealTimers(); });
 
 describe('registerThisPhone', () => {
   it('registers the token with the shell and version', async () => {
@@ -165,6 +165,9 @@ describe('registerThisPhone', () => {
 
   it('after failures, the wait starts at five minutes, doubles each time, and stops at six hours', async () => {
     app(ON);
+    // Frozen clock: a failure is stamped with the time the attempt took, which a loaded machine makes non-zero.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
     vi.spyOn(Math, 'random').mockReturnValue(0);
     rpc.mockResolvedValue({ error: { message: 'down' } });
     expect(await registerThisPhone('user-1', 0)).toBe('failed');

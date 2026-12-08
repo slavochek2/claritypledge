@@ -1,15 +1,22 @@
 package com.claritypledge.app;
 
+import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import android.webkit.WebView;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 /**
@@ -19,11 +26,132 @@ import com.google.firebase.messaging.FirebaseMessaging;
  * listener already drops calls from frames (MessageHandler, WebMessageListener with isMainFrame);
  * this check adds the origin test at call time, on the WebView's current address.
  */
-@CapacitorPlugin(name = "StoreShell")
+@CapacitorPlugin(
+    name = "StoreShell",
+    permissions = @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+)
 public class StoreShellPlugin extends Plugin {
+    /** The plugin of the page showing now, for events from the call service (hold, resume, ended by the system). */
+    private static volatile StoreShellPlugin live;
+
+    @Override
+    public void load() {
+        live = this;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (live == this) live = null;
+        super.handleOnDestroy();
+    }
+
     @PluginMethod
     public void getInfo(PluginCall call) {
         whenTrusted(call, () -> readInfo(call));
+    }
+
+    /**
+     * P1738 Part B: who is signed in on this page now (null when signed out), and the anon key the page uses. A ring is
+     * shown only for this account (Solution 5), and the key lets the lock-screen Decline post the ring token.
+     */
+    @PluginMethod
+    public void setAccount(PluginCall call) {
+        whenTrusted(call, () -> {
+            String user = call.getString("userId");
+            String anon = call.getString("anonKey");
+            if (user != null && !CallRing.UUID.matcher(user).matches()) { call.reject("userId"); return; }
+            if (anon != null && (anon.length() < 20 || anon.length() > 2048 || !anon.matches("[A-Za-z0-9._-]+"))) { call.reject("anonKey"); return; }
+            CallRing.setAccount(getContext(), user, anon);
+            call.resolve(callSettings());
+        });
+    }
+
+    /** "Receive calls" on this phone. Turning it on asks for notification permission (Android 13+), never at install. */
+    @PluginMethod
+    public void setReceiveCalls(PluginCall call) {
+        whenTrusted(call, () -> {
+            boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+            if (on && Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+                requestPermissionForAlias("notifications", call, "afterNotificationPermission");
+                return;
+            }
+            CallRing.setReceiveCalls(getContext(), on);
+            call.resolve(callSettings());
+        });
+    }
+
+    @PermissionCallback
+    private void afterNotificationPermission(PluginCall call) {
+        // On only if the person allowed it; a refusal leaves it off, and the page says calls cannot ring.
+        CallRing.setReceiveCalls(getContext(), getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(callSettings());
+    }
+
+    /** Opens Android's own setting for what stops calls ringing: notifications, or the full-screen alert. */
+    @PluginMethod
+    public void openCallSetting(PluginCall call) {
+        whenTrusted(call, () -> {
+            String which = call.getString("which", "");
+            Intent i;
+            if ("fullScreen".equals(which) && Build.VERSION.SDK_INT >= 34) {
+                i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getContext().getPackageName()));
+            } else if ("notifications".equals(which) || "fullScreen".equals(which)) {
+                i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            } else {
+                call.reject("which");
+                return;
+            }
+            try {
+                getActivity().startActivity(i);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("unavailable");
+            }
+        });
+    }
+
+    /** The page's call connected or ended: start or stop the ongoing-call service (Solution 6). */
+    @PluginMethod
+    public void callState(PluginCall call) {
+        whenTrusted(call, () -> {
+            String state = call.getString("state", "");
+            String conv = call.getString("conversationId");
+            if ("connected".equals(state)) {
+                CallRing.clearDeferred(); // answered on the page: nothing left to ring
+                if (conv == null || !CallRing.UUID.matcher(conv).matches()) { call.reject("conversationId"); return; }
+                OngoingCallService.start(getContext(), conv);
+            } else if ("ringDone".equals(state)) {
+                CallRing.clearDeferred(); // the page answered or declined its ring: nothing left to ring natively
+            } else if ("ended".equals(state)) {
+                OngoingCallService.stop(getContext(), conv != null && CallRing.UUID.matcher(conv).matches() ? conv : null);
+            } else {
+                call.reject("state");
+                return;
+            }
+            call.resolve();
+        });
+    }
+
+    static void emitCallHold(boolean held) {
+        StoreShellPlugin p = live;
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("held", held);
+        p.notifyListeners("callHold", o);
+    }
+
+    static void emitCallEndedBySystem() {
+        StoreShellPlugin p = live;
+        if (p != null) p.notifyListeners("callEndedBySystem", new JSObject());
+    }
+
+    private JSObject callSettings() {
+        JSObject o = new JSObject();
+        o.put("receiveCalls", CallRing.receiveCalls(getContext()));
+        o.put("notificationsEnabled", CallRing.notificationsEnabled(getContext()));
+        o.put("fullScreenAllowed", CallRing.fullScreenAllowed(getContext()));
+        o.put("canRing", CallRing.canRing(getContext()));
+        return o;
     }
 
     /** Runs the work only if the page showing now is the trusted origin; otherwise rejects "origin". */
@@ -63,6 +191,11 @@ public class StoreShellPlugin extends Plugin {
         result.put("version", versionName());
         // Android 13+ asks the person before an app may notify; with it off the ring is silent.
         result.put("notificationsEnabled", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        // P1738 Part B: whether this phone can ring (receive calls on, notifications on, full-screen alert allowed).
+        JSObject calls = callSettings();
+        result.put("receiveCalls", calls.getBool("receiveCalls"));
+        result.put("fullScreenAllowed", calls.getBool("fullScreenAllowed"));
+        result.put("canRing", calls.getBool("canRing"));
         // The push token only when asked ({ token: true }): the version must not wait on Firebase,
         // and the update check runs at every page load.
         if (!Boolean.TRUE.equals(call.getBoolean("token", false))) {

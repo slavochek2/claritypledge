@@ -7,4 +7,15 @@
     <string name="unreachable_title">Can\'t reach Clarity Pledge</string>
     <string name="unreachable_body">Check your connection and try again.</string>
     <string name="retry">Retry</string>
+    <!-- P1738 Part B. Call wording follows P1711's approved copy (call-screen-copy.ts); the notices are the spec's (Solution 5). -->
+    <string name="channel_calls">Incoming calls</string>
+    <string name="channel_missed">Missed calls</string>
+    <string name="channel_ongoing">Call in progress</string>
+    <string name="incoming_voice">is calling you…</string>
+    <string name="incoming_video">Video call…</string>
+    <string name="accept">Accept</string>
+    <string name="decline">Decline</string>
+    <string name="missed_from">Missed call from %1$s</string>
+    <string name="answered_elsewhere">Answered on another device</string>
+    <string name="ongoing_call">Clarity call in progress</string>
 </resources>
