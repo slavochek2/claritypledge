@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 338
 workstream: clarity-chat
@@ -115,14 +115,15 @@ feed).
       `?referrer=` link still reaches the landing (tested in `p1545-nav-routes.test.ts` or its
       successor).
 - [x] Signed out, "/" and `/chats` land on the feed, as before.
-- [ ] A signed-in person with no chats sees, in Inbox, New meeting (opens P1748's menu), Find people
-      (opens New message) and See the feed (opens `/feed`); a person with chats never sees it, even
-      while the list loads.
+- [x] A signed-in person with no chats sees, in Inbox, Find people (opens New message) and See the
+      feed (opens `/feed`); a person with chats never sees it, even while the list loads. **New
+      meeting moved to P1748** (founder, at UAT): it is built there and passes `onNewMeeting` to
+      `ChatsEmptyState`, which then makes it the one full-width primary.
 
 ## Done-When
 
-- [ ] UI Contract copy and icon confirmed by the founder.
-- [ ] Every Acceptance Criterion ticked, checked in the browser at 375px, 320px and desktop.
+- [x] UI Contract copy and icon confirmed by the founder (at UAT, as built).
+- [x] Every Acceptance Criterion ticked, checked in the browser at 375px, 320px and desktop.
 
 ## Related
 
