@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: high
 tags: [points, hashtags, crash, sentry]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1804-reproduce.test.ts
   root_cause: "getPoint accepts a truthy row without a string statement; the embed passes undefined text to stripHashtags, whose maskLinks calls .replace on it. Why the row lacked statement is unknown: the prod row has 752 chars and a live anonymous read returns all 11 fields"
