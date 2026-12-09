@@ -1,17 +1,19 @@
 ---
-status: backlog
+status: in-progress
 type: story
 rank: 339
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [chat, attachments, photos, video]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: 6c8026e8092df99ab0f70575e0df94a69e118dabf1de834b9a02bb1e8932d776
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1813: Photos and videos in chat
@@ -66,14 +68,15 @@ Adding a new kind later means adding one row to the menu, never a new button.
 Canvas **Upload** today also accepts PNG, JPEG and WebP and turns them into a canvas
 (`UPLOAD_ACCEPT`). With this spec, "Photo or video" is how a picture is shared; Upload, wherever it
 lives, is labelled for making a canvas from a document, so the two are never confused.
-[FOUNDER DECISION: whether **Create** and canvas **Upload** move into this menu or stay their own
-buttons; recommended: Upload moves in under "From your phone or computer", Create stays its own button
-because it makes something new rather than adding something that exists.]
+**Create and Upload** (recommended value taken by the build on 2026-12-09 with the founder out of the
+loop; the founder may change it): canvas **Upload** moves into this menu under "From your phone or
+computer", labelled for making a canvas from a document; **Create** stays its own button because it
+makes something new rather than adding something that exists.
 
 ### 1. Attach from the composer
 
 The attach menu gains **Photo or video**. A person picks one or more from their phone
-([FOUNDER DECISION: recommended up to 10 per message]), sees them in a preview row, can remove any,
+(up to 10 per message, the recommended value taken by the build), sees them in a preview row, can remove any,
 can add a caption, and sends. Each appears in the chat as a grid of thumbnails. Tapping one opens it
 full screen, swipeable, with videos playable.
 
@@ -82,48 +85,80 @@ full screen, swipeable, with videos playable.
 Voice notes are the precedent (P1576, `chat-voice`). They use a **private** bucket of their own with
 its own signing service account. Short-lived signed URLs (playback lives 120 seconds) handle upload
 and viewing. The **database** decides who may post and who may view, using the same membership,
-block and thread rules as sending a message. There is a terms gate, a scheduled sweep for abandoned
-uploads, and a bucket lifecycle rule. Media follows that pattern:
+block and thread rules as sending a message. (Voice's terms gate applies only to canvas threads, and
+its strays are bounded only by a 31-day whole-bucket lifecycle rule; media cannot copy that rule,
+because media is kept as long as its message.) Media follows the pattern with these differences
+(spec review 2026-12-09, Gemini + GLM, all verified against the code):
 
-- A new attachment kind (e.g. `media`) and a record per uploaded item: storage path, type, size,
-  dimensions or duration, thumbnail path, and uploader. The message stores the record, never a URL.
-- Three server steps, mirroring voice notes: check that the person may post here, then commit the
-  uploaded items to a message (verifying size and type by reading the stored object, not trusting the
-  client), then issue view URLs for a reader the database admits.
-- **Abandoned uploads:** items uploaded but never committed to a message are removed by a scheduled
-  sweep, plus a bucket lifecycle rule for the uncommitted prefix, as voice notes do.
+- **Paths never reach a client.** Storage paths live in a server-only table (`chat_media`: path,
+  thumbnail path, type, bytes, width, height, uploader), revoked from `anon` and `authenticated`.
+  Messages link to items through a join table (message, item, position), so one item can be referenced
+  by several messages (forwarding) and one message can hold up to 10. The message row itself carries
+  only path-free display data (item id, width, height), since clients read message rows directly and
+  Realtime pushes whole rows.
+- **An upload ledger.** Asking to upload writes a ledger row (uploader, conversation, keys, declared
+  bytes) **before** anything is signed. Uploads go under a `pending/` prefix. The ledger is what the
+  sweep and the daily limit read; an upload never committed is found there.
+- **Commit, all or nothing.** One commit names every item of the message. For each, the server reads
+  the stored pending object, refuses anything that is not a JPEG within the size cap, **removes every
+  metadata segment itself** (EXIF, XMP, IPTC, comments: any JPEG APPn other than JFIF, and COM),
+  writes the cleaned copy to the permanent prefix, and only then the database inserts the message, the
+  items and the links in one transaction. The privacy invariant is enforced by the server, not by an
+  honest client. Pending objects are then deleted.
+- **View URLs** are issued per message: the database checks the reader may read that message (same
+  rule as voice playback) and that the item is linked to it, then returns signed path-style GET URLs
+  (`https://storage.googleapis.com/<bucket>/<object>`, the one host prod CSP allows), 120 seconds.
+- **Abandoned uploads:** a scheduled sweep deletes ledger rows never committed after 1 hour, with their
+  objects; a bucket lifecycle rule deletes anything under `pending/` older than 1 day as the backstop.
 - Never public URLs, and never a public Supabase storage bucket (P1385). Prod CSP already allows
   `storage.googleapis.com` in `img-src`, `media-src` and `connect-src` (`vercel.json`).
+- No extra terms gate: sending a photo is sending a message, under the message rules.
 
 ### 3. What reaches storage
 
-- **Photos:** resized and re-encoded on the phone to JPEG or WebP (recommended longest side 2048 px),
-  with a thumbnail. Re-encoding strips location and device metadata. HEIC from iPhones must arrive in
-  storage as JPEG or WebP. How it gets there (browser decode where supported, the iPhone picker's own
-  conversion, or a server step) is the implementer's call; which of these works where is UNVERIFIED.
-  The commit step refuses anything else.
+- **Photos:** resized and re-encoded on the phone to JPEG (longest side 2048 px, at most 4 MB), with
+  a JPEG thumbnail (longest side 480 px, at most 300 KB). Re-encoding drops location and device
+  metadata on an honest client; the server strips again on commit regardless (Solution 2). HEIC must
+  arrive in storage as JPEG: the browser decodes it where it can (Safari does natively; iPhone's picker
+  also converts), and a browser that cannot decode a picked file refuses it on the phone with a plain
+  message rather than uploading it. No decoder library is added in this pass.
+  The commit step refuses anything that is not JPEG.
 - **Videos:** **photos first, videos as a second phase within this spec** (decided, founder
   2026-12-09). Phones record video with GPS and device data inside the file, and iPhones record
   HEVC, which many Android and desktop browsers do not play. A video may only ship when both of these
   hold: location metadata is removed before anyone else can fetch it, and the stored format plays on
   Android Chrome and iPhone Safari. Each likely needs a server-side processing step. Limits:
   recommended 60 seconds and 50 MB, checked on the phone where the duration can be read and always
-  checked again on commit.
+  checked again on commit. **Not built in the photo pass** (build note 2026-12-09): it needs a
+  transcoding worker outside the edge function (a 50 MB object cannot be buffered in an edge isolate),
+  that worker's compute is not in the Cost Budget, and a 50 MB video does not finish loading inside a
+  120-second URL on a slow link, so video needs either a longer view TTL or re-signing on range
+  requests. Until it is designed, the menu row reads **Photo** and the picker accepts images only.
 
 ### 4. Limits per person
 
-At most [FOUNDER DECISION: recommended 200 MB] of new media per person per day, checked on the server
-at the post check, with a plain message when it is reached.
+At most 200 MB of new media per person per rolling 24 hours (the recommended value, taken by the build
+on 2026-12-09 with the founder out of the loop; the founder may change it). Enforced **when an upload
+is asked for, before anything is signed**: the client declares each file's size, the ledger reserves
+it against the limit in one database call, and the signed upload accepts at most that many bytes, so an
+upload that is never committed still counts. Commit re-reads the real size. Reaching the limit returns
+"You've shared a lot of photos today. Try again tomorrow."
 
 ### 5. Deleting, forwarding, retention, erasure
 
-- **Forwarding** a media message references the same stored items; nothing is copied. An item is
-  deleted from storage only when no message references it any more.
+- **Forwarding** a media message references the same stored items; nothing is copied. The forward is
+  allowed only when the forwarder can read the source message (the existing forward rule), so it can
+  never link an item from a chat the forwarder cannot see. An item is deleted from storage only when
+  no message references it any more.
 - **Deleting** a message removes its references; items no message references are deleted.
 - **Retention:** media is kept as long as its message (decided, founder 2026-12-09), unlike voice
-  notes' 31 days.
-- **Erasure** of a person's data (the P1631 path): their uploads are deleted, and their media in
-  shared chats shows "Removed" (decided, founder 2026-12-09).
+  notes' 30 days.
+- **Erasure** of a person's data (the P1631 path): their uploads are deleted from storage **even when
+  another member's forwarded message still references them** (erasure wins over the reference count).
+  Their own messages show "Message deleted" as erasure already does; a forwarded copy posted by someone
+  else keeps its caption and shows "Removed" in place of each erased item (decided, founder
+  2026-12-09; the forwarded-copy case resolved by the build from that decision).
+- **Editing** a media message changes only its caption; the items are fixed once sent.
 
 ## Invariants
 
@@ -140,6 +175,8 @@ at the post check, with a plain message when it is reached.
 |---|---|---|
 | Egress grows with video, and signed URLs defeat browser caching across sessions | MITIGATE | Thumbnails in the grid, full size on tap; per-person daily limit; video phase gated |
 | A modified client uploads oversized or wrong-type files | MITIGATE | The commit step reads the stored object and refuses |
+| A modified client uploads a JPEG with GPS EXIF | MITIGATE | The server strips every metadata segment before the permanent copy exists |
+| A member mints upload URLs and never commits, to fill the bucket | MITIGATE | Ledger reservation counts toward the daily limit; sweep plus `pending/` lifecycle delete strays |
 | Someone posts an inappropriate image | ACCEPT | Message delete and block apply; moderation tooling is out of scope |
 | Thumbnails and full images double storage | ACCEPT | Thumbnails are small; counted in the budget |
 
@@ -151,8 +188,10 @@ at the post check, with a plain message when it is reached.
 
 ## Dependencies
 
-None for the build: it can run in parallel with P1810, P1811 and P1812. It does need new secrets
-registered per P834 (Pre-deploy Checklist).
+No other spec blocks the build: it can run in parallel with P1810, P1811 and P1812. It needs, per
+environment: new function secrets registered per P834, vault rows for the sweep's cron tick (URL,
+cron secret, anon key, as the voice migration's prerequisites block lists), and the cron schedule
+(Pre-deploy Checklist).
 
 ## UX Notes
 
@@ -168,20 +207,28 @@ registered per P834 (Pre-deploy Checklist).
 
 - [ ] The paperclip opens one menu with "From your phone or computer" and "From Clarity"; the
       existing Clarity items work as before.
-- [ ] A member can send several photos with a caption from a phone, and every member sees them as a
-      grid and full screen.
-- [ ] A stored photo carries no location or device metadata, verified on a fixture photo with GPS EXIF.
-- [ ] A HEIC fixture ends up in storage as JPEG or WebP and displays in Chrome.
-- [ ] A non-member, a blocked person or a person who left cannot load any of the chat's media, even
-      with a link they saw earlier, verified after the 120-second window with an injected clock.
-- [ ] The commit step refuses a file whose stored size or type breaks the limits, even when the client
-      claimed otherwise.
-- [ ] An upload never committed to a message is removed by the sweep.
+- [ ] A member can send 1 to 10 photos with a caption, and every member sees them as a grid and full
+      screen; an 11th is refused on the phone and a commit naming 11 items is refused by the server (400).
+- [ ] A stored photo carries no location or device metadata, verified on a fixture photo with GPS EXIF
+      uploaded **directly** to the pending prefix (as a modified client would): the committed object
+      contains no APP1 to APP15 segment and no COM segment.
+- [ ] A HEIC fixture picked in a browser that decodes HEIC ends up in storage as JPEG and displays in
+      Chrome; a browser that cannot decode it refuses it on the phone with a plain message.
+- [ ] A non-member, a blocked person or a person who left is refused a new view URL (403) for any of
+      the chat's media; URLs already issued are signed for 120 seconds (verified on the signed URL
+      with an injected clock), an accepted residual.
+- [ ] The commit step refuses an item whose stored size or type breaks the limits (not JPEG: 400; over
+      4 MB or the declared size: 413), even when the client claimed otherwise.
+- [ ] An upload never committed to a message is removed by the sweep (ledger row and objects), and
+      the bucket deletes anything under `pending/` older than 1 day.
 - [ ] Deleting a message removes items no other message references; a forwarded copy keeps working.
-- [ ] The per-person daily limit refuses further uploads with a plain message.
-- [ ] Erasure of a person handles their media as decided in Solution 5.
+- [ ] The per-person 200 MB daily limit refuses further upload requests (429) with "You've shared a
+      lot of photos today. Try again tomorrow."
+- [ ] Erasure of a person deletes their items from storage even when forwarded, and a forwarded copy
+      shows "Removed" for each erased item.
 - [ ] *Video phase:* a stored video carries no location metadata and plays in Android Chrome and iPhone
-      Safari; one over the limits is refused.
+      Safari; one over the limits is refused. (Needs its own design first: transcoding worker, its
+      compute cost, and a view-URL lifetime that survives a slow 50 MB load; see Solution 3.)
 
 ## Cost Budget
 
@@ -198,7 +245,7 @@ rests on the verified figures, not on these.
 | Operations | reads: (60 thumbnails x 75 + 750 full) = 5,250 Class B per hike | n/a | tens |
 | Service unit x price | 0.9 GB x $0.12 = $0.11 egress per photo-only hike; storage 0.06 GB x $0.020 = $0.001/month; reads 5,250 x $0.004/10,000 = $0.002 | n/a | ~$0.001 |
 
-Video phase, same hike, 10 videos x 30 MB viewed by 25: 7.5 GB x $0.12 = $0.90 more.
+Video phase, same hike, 10 videos x 30 MB viewed by 25: 7.5 GB x $0.12 = $0.90 more, **plus transcoding compute, not yet priced** (the video phase must price it before it is built).
 
 **Monthly conversion:** egress/month = hikes per month x (photo egress + video egress), plus
 storage = cumulative GB x $0.020.
@@ -216,7 +263,8 @@ storage = cumulative GB x $0.020.
       the key stored in the hosting secrets for test and prod (set by the founder) and registered per
       P834; a lifecycle rule for the uncommitted prefix.
 - [ ] Bucket CORS allows uploads from the site's origins only.
-- [ ] Sweep schedule enabled on prod; edge function deployed to prod.
+- [ ] Vault rows for the sweep tick (function URL, cron secret, anon key) set on prod; sweep schedule
+      enabled on prod; edge function deployed to prod.
 
 ## Related
 
