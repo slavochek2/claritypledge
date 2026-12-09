@@ -2,11 +2,13 @@
  * Three-plan pricing cards (P1794): Free, Subscription, Custom offer.
  * The subscription button is the page's only filled primary; the others are blue-bordered.
  */
-import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import * as Sentry from "@sentry/react";
 import { CheckIcon } from "lucide-react";
 import { useAuth } from "@/auth";
+import { Button } from "@/components/ui/button";
+import { analytics } from "@/lib/mixpanel";
 import { isStripeLink } from "@/lib/stripe-links";
 import {
   CUSTOM_PLAN,
@@ -20,9 +22,13 @@ import {
   type BillingPeriod,
 } from "./plans-config";
 
-const BTN = "inline-flex h-12 w-full items-center justify-center rounded-md px-6 text-sm font-semibold";
-const SECONDARY = `${BTN} border border-blue-600 text-blue-700 hover:bg-blue-50`;
-const PRIMARY = `${BTN} bg-blue-600 text-white hover:bg-blue-700`;
+// Size only: colour and focus ring come from the Button variant (P1568).
+const BTN = "h-12 w-full px-6 font-semibold";
+
+// Same event name as the old offer page, so the funnel stays one series.
+function trackPlanClick(tier: string, destination: string, period?: BillingPeriod) {
+  analytics.track("offers_cta_clicked", { tier, destination, placement: "plans", ...(period ? { period } : {}) });
+}
 
 const URLS: Record<BillingPeriod, string> = {
   monthly: SUBSCRIPTION_MONTHLY_URL,
@@ -71,20 +77,18 @@ function PlanCard({
 
 function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
   const option = (value: BillingPeriod, label: string) => (
-    <button
+    <Button
       type="button"
-      role="radio"
-      aria-checked={period === value}
+      variant="outline"
+      aria-pressed={period === value}
       onClick={() => onChange(value)}
-      className={`h-10 flex-1 rounded-md border px-4 text-sm font-medium text-blue-700 ${
-        period === value ? "border-blue-600 bg-blue-50" : "border-blue-200"
-      }`}
+      className={`h-10 flex-1 ${period === value ? "font-semibold ring-2 ring-blue-600" : "font-medium"}`}
     >
       {label}
-    </button>
+    </Button>
   );
   return (
-    <div role="radiogroup" aria-label="Billing period" className="mb-4 flex gap-2">
+    <div role="group" aria-label="Billing period" className="mb-4 flex gap-2">
       {option("monthly", "Monthly")}
       {option("yearly", "Yearly")}
     </div>
@@ -100,7 +104,7 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
       <span
         aria-disabled="true"
         data-testid="plan-subscription-cta"
-        className={`${BTN} cursor-not-allowed border border-border bg-muted text-muted-foreground`}
+        className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center rounded-md border border-border bg-muted px-6 text-sm font-semibold text-muted-foreground"
       >
         Checkout temporarily unavailable
       </span>
@@ -108,20 +112,45 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
   }
   if (user) {
     return (
-      <a href={checkoutHref(url, user.id)} rel="noopener noreferrer" data-testid="plan-subscription-cta" className={PRIMARY}>
-        {label}
-      </a>
+      <Button asChild className={BTN}>
+        <a
+          href={checkoutHref(url, user.id)}
+          rel="noopener noreferrer"
+          data-testid="plan-subscription-cta"
+          onClick={() => trackPlanClick("subscription", "stripe", period)}
+        >
+          {label}
+        </a>
+      </Button>
     );
   }
   return (
-    <Link to={signInHref(period)} data-testid="plan-subscription-cta" className={PRIMARY}>
-      {label}
-    </Link>
+    <Button asChild className={BTN}>
+      <Link
+        to={signInHref(period)}
+        data-testid="plan-subscription-cta"
+        onClick={() => trackPlanClick("subscription", "sign-in", period)}
+      >
+        {label}
+      </Link>
+    </Button>
   );
 }
 
-function SubscriptionCard({ initial }: { initial: BillingPeriod }) {
-  const [period, setPeriod] = useState<BillingPeriod>(initial);
+function SubscriptionCard() {
+  // The period lives in the URL, so refresh, back and a shared link keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const period = periodFromSearch(`?${searchParams.toString()}`);
+  const setPeriod = (next: BillingPeriod) =>
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === "yearly") params.set("period", "yearly");
+        else params.delete("period");
+        return params;
+      },
+      { replace: true },
+    );
   const price = SUBSCRIPTION_PLAN.prices[period];
   return (
     <PlanCard
@@ -153,9 +182,15 @@ function FreeCard() {
       items={FREE_PLAN.items}
       price={<span className="text-3xl font-bold text-foreground">{FREE_PLAN.price}</span>}
     >
-      <Link to={user ? "/chats" : "/signup"} data-testid="plan-free-cta" className={SECONDARY}>
-        Start free
-      </Link>
+      <Button asChild variant="outline" className={BTN}>
+        <Link
+          to={user ? "/chats" : "/signup"}
+          data-testid="plan-free-cta"
+          onClick={() => trackPlanClick("free", user ? "chats" : "signup")}
+        >
+          Start free
+        </Link>
+      </Button>
     </PlanCard>
   );
 }
@@ -168,17 +203,24 @@ function CustomCard() {
       items={CUSTOM_PLAN.items}
       price={<span className="text-sm text-muted-foreground">{CUSTOM_PLAN.priceLine}</span>}
     >
-      <Link to="/intro" data-testid="plan-custom-cta" className={SECONDARY}>
-        Talk to us
-      </Link>
+      <Button asChild variant="outline" className={BTN}>
+        <Link to="/intro" data-testid="plan-custom-cta" onClick={() => trackPlanClick("custom", "intro")}>
+          Talk to us
+        </Link>
+      </Button>
     </PlanCard>
   );
 }
+
+// One alert per page load, not per mount: a broken link is a deploy fault, not a visitor event.
+let brokenLinkAlerted = false;
 
 function useBrokenLinkAlert() {
   const monthlyBroken = !isStripeLink(SUBSCRIPTION_MONTHLY_URL);
   const yearlyBroken = !isStripeLink(SUBSCRIPTION_YEARLY_URL);
   useEffect(() => {
+    if (brokenLinkAlerted || (!monthlyBroken && !yearlyBroken)) return;
+    brokenLinkAlerted = true;
     const message = "P1794: Stripe subscription payment link unset/invalid on /pricing";
     if (monthlyBroken) Sentry.captureMessage(message, { level: "error", tags: { feature: "p1794-pricing", period: "monthly" } });
     if (yearlyBroken) Sentry.captureMessage(message, { level: "error", tags: { feature: "p1794-pricing", period: "yearly" } });
@@ -203,7 +245,7 @@ export function PlansSection() {
         )}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <FreeCard />
-          <SubscriptionCard initial={periodFromSearch(search)} />
+          <SubscriptionCard />
           <CustomCard />
         </div>
       </div>

@@ -54,7 +54,7 @@ describe('PlansSection (P1794)', () => {
     await renderPlans();
     expect(screen.getByText('$29')).toBeInTheDocument();
     expect(screen.getByText('a month')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: 'Yearly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
     expect(screen.getByText('$290')).toBeInTheDocument();
     expect(screen.getByTestId('plan-subscription-cta')).toHaveTextContent('Subscribe for $290 a year');
     expect(screen.getByTestId('plan-subscription-cta')).toHaveAttribute(
@@ -65,8 +65,8 @@ describe('PlansSection (P1794)', () => {
 
   it('selects Yearly from ?period=yearly', async () => {
     await renderPlans({ url: '/pricing?period=yearly' });
-    expect(screen.getByRole('radio', { name: 'Yearly' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: 'Monthly' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Monthly' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('signed in: links to Stripe with client_reference_id in the same tab', async () => {
@@ -116,5 +116,25 @@ describe('PlansSection (P1794)', () => {
     unmount();
     await renderPlans();
     expect(screen.queryByTestId('pricing-subscribed')).not.toBeInTheDocument();
+  });
+  it('rejects a scheme-confused link and fails loud', async () => {
+    await renderPlans({ monthly: 'javascript://buy.stripe.com/x' });
+    expect(screen.getByTestId('plan-subscription-cta')).toHaveAttribute('aria-disabled', 'true');
+    expect(captureMessage).toHaveBeenCalled();
+  });
+
+  it('signed in on yearly: links to the yearly Stripe link with client_reference_id', async () => {
+    mockUser = { id: 'user-id-1234' };
+    await renderPlans({ url: '/pricing?period=yearly' });
+    const href = screen.getByTestId('plan-subscription-cta').getAttribute('href') ?? '';
+    expect(href.startsWith(YEARLY)).toBe(true);
+    expect(new URL(href).searchParams.get('client_reference_id')).toBe('user-id-1234');
+  });
+
+  it('keeps the chosen period in the URL', async () => {
+    await renderPlans();
+    fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
+    expect(screen.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('plan-subscription-cta').getAttribute('href')).toContain(encodeURIComponent('/pricing?period=yearly'));
   });
 });

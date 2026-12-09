@@ -45,7 +45,7 @@ test.describe('signed-in return', () => {
     await setTestSession(page, user.email);
     await page.goto('/login?redirect=%2Fpricing%3Fperiod%3Dyearly');
     await expect(page).toHaveURL(/\/pricing\?period=yearly/);
-    await expect(page.getByRole('radio', { name: 'Yearly' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
