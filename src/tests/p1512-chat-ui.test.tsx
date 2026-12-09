@@ -1035,6 +1035,17 @@ describe('conversation', () => {
     expect(await screen.findByText('Message deleted', { selector: 'p' })).toBeInTheDocument();
   });
 
+  it('P1813: editing the caption of a photo message keeps its photos on screen', async () => {
+    const mine = msg('dm1', ME.id, 'my caption', { id: 'pic', media: [{ id: 'a', width: 8, height: 6 }] });
+    renderChat('/chats/c/dm1', [mirror(), dmChat], { dm1: [mine] });
+    await screen.findByText('my caption');
+    expect(screen.getAllByTestId('photo-grid')).toHaveLength(1);
+    await menuOn('my caption');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    expect(await screen.findByLabelText('Edit message')).toBeInTheDocument();
+    expect(screen.getAllByTestId('photo-grid')).toHaveLength(1);
+  });
+
   it('offers a thread in a channel, with the reply count, and opens the panel from the route (P1546: and in a 1:1)', async () => {
     const root = msg('g1', 'p-grace', 'start a thread here', { id: 'root' });
     const reply = msg('g1', ME.id, 'a reply in the thread', { id: 'rep', threadRootId: 'root' });

@@ -320,7 +320,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
               {server?.replyToId && !(agent && server.replyToId === prevMessageId) && <QuoteBlock replyToId={server.replyToId} actions={actions} authors={authors} />}
               {local?.replyToId && <QuoteBlock replyToId={local.replyToId} actions={actions} authors={authors} />}
               {draft !== null ? (
-                <EditBox draft={draft} saving={saving} error={editError} onChange={setDraft} onSave={() => void save()} onCancel={() => setDraft(null)} />
+                <><MessageContent server={server} note={null} /><EditBox draft={draft} saving={saving} error={editError} onChange={setDraft} onSave={() => void save()} onCancel={() => setDraft(null)} /></>
               ) : (
                 <MessageContent server={server} note={noteEl} />
               )}

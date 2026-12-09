@@ -112,6 +112,13 @@ test('a photo with GPS EXIF is stored without it, and a member can view it', asy
   const items = view.body.items as { id: string; thumbUrl: string; url: string }[];
   expect(items).toHaveLength(1);
   expect(items[0].url).toMatch(/^https:\/\/storage\.googleapis\.com\//); // path-style: the host prod CSP allows
+  // Signed for 120 seconds from now: GCS refuses the URL after X-Goog-Date + X-Goog-Expires.
+  for (const url of [items[0].url, items[0].thumbUrl]) {
+    const q = new URL(url).searchParams;
+    expect(q.get('X-Goog-Expires')).toBe('120');
+    const signed = Date.parse((q.get('X-Goog-Date') ?? '').replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, '$1-$2-$3T$4:$5:$6Z'));
+    expect(Math.abs(Date.now() - signed), 'signed just now').toBeLessThan(60_000);
+  }
   for (const url of [items[0].url, items[0].thumbUrl]) {
     const res = await fetch(url);
     expect(res.status).toBe(200);
@@ -197,6 +204,49 @@ test('erasing a person deletes their photos even where forwarded; the forward ke
     await purgeChatFor([e.user.id]);
     await deleteTestUser(e.user.id);
   }
+});
+
+test('a person who left the group is refused a new view URL for its photos', async () => {
+  const og = await createTestOrganization({ name: `P1813 Photos Group ${RUN}` });
+  const l = await createTestUser({ name: `Phototest L ${RUN}` });
+  let group = '';
+  try {
+    const joined = new Date(Date.now() - 3_600_000).toISOString();
+    await createTestMembership(og.id, a.user.id, { acceptedAt: joined });
+    await createTestMembership(og.id, l.user.id, { acceptedAt: joined });
+    const made = await supabaseAdmin.from('chat_conversations').insert({ kind: 'group', org_id: og.id }).select('id').single();
+    expect(made.error).toBeNull();
+    group = (made.data as { id: string }).id;
+    const sL = await signIn(l);
+    const src = await sendPhoto(sA, group);
+    const before = await media(sL, { mode: 'view', messageId: src.id });
+    expect(before.status, 'control: a member sees it').toBe(200);
+    expect(before.body.items).toHaveLength(1);
+
+    const left = await supabaseAdmin.from('membership').delete().eq('org_id', og.id).eq('user_id', l.user.id);
+    expect(left.error).toBeNull();
+    const after = await media(sL, { mode: 'view', messageId: src.id });
+    expect(after.status).toBe(403);
+  } finally {
+    if (group) await supabaseAdmin.from('chat_conversations').delete().eq('id', group);
+    await deleteTestUser(l.user.id);
+    await supabaseAdmin.from('membership').delete().eq('org_id', og.id);
+    await deleteTestOrganization(og.id);
+  }
+});
+
+test('deleting a message removes a photo no other message holds, and queues its objects for deletion', async () => {
+  const src = await sendPhoto(sA, dm);
+  const id = src.uploadId.toLowerCase();
+  const before = await supabaseAdmin.from('chat_media').select('id').eq('id', id);
+  expect(before.data, 'control: stored').toHaveLength(1);
+
+  await ok(sA.client.rpc('delete_chat_message', { p_message: src.id }), 'A deletes it');
+  const after = await supabaseAdmin.from('chat_media').select('id').eq('id', id);
+  expect(after.error).toBeNull();
+  expect(after.data).toEqual([]);
+  const purge = await supabaseAdmin.from('chat_media_purge').select('path').like('path', `%${id}%`);
+  expect((purge.data ?? []).map((r) => (r as { path: string }).path)).toEqual(expect.arrayContaining([`m/${id}.jpg`, `m/${id}_t.jpg`]));
 });
 
 /** One photo from `who` into `conv`, uploaded and committed; returns the message id and the upload id. */
