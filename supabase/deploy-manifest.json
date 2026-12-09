@@ -26,9 +26,10 @@
       "transcribe-clip": "ee4a91404d6964970ab93f2d3196a4dec11715470da08e8933d3667e0f372848",
       "transcribe-slice": "bdeaef17de8f9318b9515c3dacd1c751d79977094494b274e2ecf83fa69e35c2",
       "clarify-draft": "ddb99c448af3959a408c9c2404a48489181f8cb777b36552af93f1538640eed6",
-      "call-pass": "2b6b1db386b26599285dbe35b155f01eb62b05a0774cbf0d402ae6f88b564e0c"
+      "call-pass": "2b6b1db386b26599285dbe35b155f01eb62b05a0774cbf0d402ae6f88b564e0c",
+      "demo-login": "d953d384d5c60ecc3dc9f0fb1b9eee14632e01cbb11884745a25c0052aa96854"
     },
-    "functions_deployed_at": "2026-12-09T10:05:56Z",
+    "functions_deployed_at": "2026-12-09T10:08:45Z",
     "migrations": [
       "20250101",
       "20250117",
