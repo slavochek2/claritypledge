@@ -1,21 +1,24 @@
 /**
  * @file meeting-ready-store.ts
- * @description P1748 §3: which meetings show the "Your meeting's ready" card in their call. In memory only: closing it hides it, the link stays valid.
+ * @description P1748 §3, P1820 §4: "Your meeting's ready" shows to the host in every call of their meeting, however
+ * it started. This remembers only which meetings' cards were closed in the call under way; the call's end forgets it,
+ * so the next call shows the card again. In memory only.
  */
 import { useSyncExternalStore } from 'react';
 
-const ready = new Set<string>();
+const closed = new Set<string>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export function markMeetingReady(conversationId: string): void {
-  if (ready.has(conversationId)) return;
-  ready.add(conversationId);
+export function dismissMeetingReady(conversationId: string): void {
+  if (closed.has(conversationId)) return;
+  closed.add(conversationId);
   emit();
 }
 
-export function dismissMeetingReady(conversationId: string): void {
-  if (ready.delete(conversationId)) emit();
+/** The call ended: the next call in this meeting shows the card again. */
+export function resetMeetingReady(conversationId: string): void {
+  if (closed.delete(conversationId)) emit();
 }
 
 const subscribe = (l: () => void) => {
@@ -23,6 +26,7 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+/** True while the card has not been closed in this call. */
 export function useMeetingReady(conversationId: string | null): boolean {
-  return useSyncExternalStore(subscribe, () => (conversationId ? ready.has(conversationId) : false));
+  return useSyncExternalStore(subscribe, () => (conversationId ? !closed.has(conversationId) : false));
 }

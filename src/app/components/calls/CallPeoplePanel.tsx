@@ -4,7 +4,7 @@
  * A row with a profile address opens it in a new tab so the call goes on.
  */
 import { profilePath } from '@/lib/profile-path';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { MicOff, X } from 'lucide-react';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
@@ -52,7 +52,8 @@ function PersonRow({ person }: { person: CallPerson }) {
   );
 }
 
-export function CallPeoplePanel({ people, onClose, mobileDrawer }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean }) {
+/** `action`: P1820, a row above the search (a meeting host's Add people); it renders nothing when it does not apply. */
+export function CallPeoplePanel({ people, onClose, mobileDrawer, action }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode }) {
   const [query, setQuery] = useState('');
   const shown = filterPeople(people, query);
   const root = useRef<HTMLElement>(null);
@@ -83,6 +84,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer }: { people: Cal
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
+      {action}
       <div className="shrink-0 border-b p-3">
         <Input
           type="search"

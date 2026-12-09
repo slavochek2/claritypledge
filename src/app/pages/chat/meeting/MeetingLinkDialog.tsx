@@ -1,13 +1,13 @@
 /**
  * @file MeetingLinkDialog.tsx
- * @description P1748 §1/§8: the meeting link with Copy for every member; the host also gets Invite by email and Make a new link.
+ * @description P1748 §8, P1820 §5: the meeting link with Copy for every member; the host also gets Add people and Make a new link.
  */
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { makeNewMeetingLink } from '@/app/data/meeting-service';
-import { InviteByEmailDialog } from './InviteByEmailDialog';
+import { AddPeopleDialog } from './AddPeopleDialog';
 import { MeetingLinkRow } from './MeetingLinkRow';
 import { MEETING_COPY } from './meeting-copy';
 import { meetingInfoChanged, useMeetingInfo } from './use-meeting-info';
@@ -17,14 +17,14 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
   const known = code !== undefined && isHost !== undefined;
   const { info, failed } = useMeetingInfo(known ? null : conversationId);
   const [fresh, setFresh] = useState<string | null>(null);
-  const [inviting, setInviting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renewing, setRenewing] = useState(false);
   const busy = useRef(false);
   const host = known ? isHost : info?.isHost ?? false;
   const link = fresh ?? (known ? code : info?.code ?? null);
 
-  if (inviting) return <InviteByEmailDialog conversationId={conversationId} onClose={() => setInviting(false)} />;
+  if (adding) return <AddPeopleDialog conversationId={conversationId} onClose={() => setAdding(false)} />;
 
   const renew = async () => {
     if (busy.current) return;
@@ -59,7 +59,7 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {host && (
           <div className="flex flex-col gap-2">
-            <Button className="min-h-11 w-full" onClick={() => setInviting(true)}>{MEETING_COPY.inviteByEmail}</Button>
+            <Button className="min-h-11 w-full" onClick={() => setAdding(true)}>{MEETING_COPY.addPeople}</Button>
             <Button variant="outline" className="min-h-11 w-full" onClick={() => void renew()} disabled={renewing}>{MEETING_COPY.makeNewLink}</Button>
           </div>
         )}

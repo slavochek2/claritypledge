@@ -1,36 +1,50 @@
 /**
  * @file MeetingReadyCard.tsx
- * @description P1748 §3: "Your meeting's ready", inside the call of a meeting the viewer hosts. Closing hides it; the link stays valid.
- * Mounted in the call screen's notices slot, above the controls, so it never covers them or a round.
+ * @description P1748 §3, P1820 §4: "Your meeting's ready", as Google Meet shows it, to the host in every call of their
+ * meeting. A floating card at the bottom left above the controls on a computer, in the flow above them on a phone.
+ * Closing it hides it until the call ends; the link stays valid.
  */
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { ShieldCheck, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/auth';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER } from '../chat-kit';
-import { InviteByEmailDialog } from './InviteByEmailDialog';
+import { AddPeopleDialog } from './AddPeopleDialog';
 import { MeetingLinkRow } from './MeetingLinkRow';
-import { MEETING_COPY } from './meeting-copy';
+import { MEETING_COPY, joinedAsText } from './meeting-copy';
 import { dismissMeetingReady, useMeetingReady } from './meeting-ready-store';
 import { useMeetingInfo } from './use-meeting-info';
 
 export function MeetingReadyCard({ conversationId }: { conversationId: string }) {
   const shown = useMeetingReady(conversationId);
   const { info } = useMeetingInfo(shown ? conversationId : null);
-  const [inviting, setInviting] = useState(false);
+  const email = useAuth().session?.user.email ?? null;
+  const [adding, setAdding] = useState(false);
   if (!shown || !info?.isHost) return null;
   return (
-    <div className="mx-auto w-full max-w-md px-2 text-left" data-testid="meeting-ready-card">
-      <div className="relative rounded-xl bg-background p-3 pr-12 text-foreground shadow-lg">
-        <button type="button" aria-label="Close" onClick={() => dismissMeetingReady(conversationId)} className={cn('absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
-          <X className="h-4 w-4" aria-hidden="true" />
+    <div
+      className="mx-auto w-full max-w-md px-2 text-left sm:absolute sm:bottom-full sm:left-4 sm:z-30 sm:mx-0 sm:mb-3 sm:w-[360px] sm:px-0"
+      data-testid="meeting-ready-card"
+    >
+      <div className="relative rounded-xl bg-background p-5 text-foreground shadow-lg">
+        <button type="button" aria-label="Close" onClick={() => dismissMeetingReady(conversationId)} className={cn('absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
+          <X className="h-5 w-5" aria-hidden="true" />
         </button>
-        <p className="text-sm font-semibold">{MEETING_COPY.readyTitle}</p>
-        <Button className="mt-2 min-h-10 w-full" onClick={() => setInviting(true)}>{MEETING_COPY.inviteByEmail}</Button>
+        <p className="pr-10 text-lg">{MEETING_COPY.readyTitle}</p>
+        <Button type="button" onClick={() => setAdding(true)} className="mt-4 min-h-10 rounded-full px-5">
+          <UserPlus aria-hidden="true" />
+          {MEETING_COPY.addOthers}
+        </Button>
+        <p className="mt-3 text-sm text-muted-foreground">{MEETING_COPY.readyShare}</p>
         {info.code && <div className="mt-2"><MeetingLinkRow code={info.code} /></div>}
-        <p className="mt-2 text-xs text-muted-foreground">{MEETING_COPY.readyLine}</p>
+        <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+          <ShieldCheck className="mt-px h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
+          {MEETING_COPY.readyLine}
+        </p>
+        {email && <p className="mt-3 text-xs text-muted-foreground">{joinedAsText(email)}</p>}
       </div>
-      {inviting && <InviteByEmailDialog conversationId={conversationId} onClose={() => setInviting(false)} />}
+      {adding && <AddPeopleDialog conversationId={conversationId} onClose={() => setAdding(false)} />}
     </div>
   );
 }

@@ -25,7 +25,7 @@ import { CallPeoplePanel } from './CallPeoplePanel';
 import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
 import { CallControls, type ListeningBarActions } from './CallControls';
 import { CallNotices } from './CallNotices';
-import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { MeetingCallExtras, MeetingPeopleAction } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
 import { useNow, useWakeLock } from './call-ui-kit';
@@ -107,14 +107,27 @@ function useNoPageScroll() {
   }, []);
 }
 
+/** A route change minimises an open screen. One exception (P1820): the move that completes the opening itself. An
+ * instant meeting opens its chat and its call together, and the router commits the move as a transition after the
+ * screen has opened, so a move onto the call's own chat within OPENING_MOVE_MS of the screen opening keeps it open.
+ * Any later move, or any other one, minimises as before. */
+const OPENING_MOVE_MS = 1500;
 function useMinimiseOnNavigation(ctx: CallContextValue | null) {
   const { pathname } = useLocation();
-  const prev = useRef(pathname);
+  const open = Boolean(ctx?.screenOpen);
+  const prev = useRef({ pathname, open });
+  const openedAt = useRef<number | null>(null);
   useEffect(() => {
-    const changed = pathname !== prev.current;
-    prev.current = pathname;
-    if (changed && ctx?.screenOpen) ctx.setScreenOpen(false);
-  }, [pathname, ctx]);
+    const was = prev.current;
+    prev.current = { pathname, open };
+    if (!open) openedAt.current = null;
+    else if (!was.open) openedAt.current = Date.now();
+    if (pathname === was.pathname) return;
+    const opening = openedAt.current !== null && Date.now() - openedAt.current < OPENING_MOVE_MS;
+    const ownChat = opening && !!ctx?.lastConversationId && pathname === chatPath(ctx.lastConversationId);
+    openedAt.current = null;
+    if (open && !ownChat) ctx?.setScreenOpen(false);
+  }, [pathname, open, ctx]);
 }
 
 const SCREEN_TOP = {
@@ -273,10 +286,10 @@ function CallScreenMainColumn({
       {/* P1777 D2: on a phone the list is a full-height drawer over the call, which goes on behind it. */}
       {people.open && !isDesktop && (
         <div className="absolute inset-0 z-40 flex flex-col bg-neutral-900">
-          <CallPeoplePanel people={people.list} onClose={people.close} mobileDrawer />
+          <CallPeoplePanel people={people.list} onClose={people.close} mobileDrawer action={<MeetingPeopleAction conversationId={model.conversationId} chat={model.chat} />} />
         </div>
       )}
-      <div className="flex shrink-0 flex-col gap-1">
+      <div className="relative flex shrink-0 flex-col gap-1">
         <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} />
         {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} />}
         <CallControls
@@ -354,7 +367,7 @@ function ScreenSideOverlays({
           <Suspense fallback={null}><ChatTranscribeAction chat={model.chat} onAction={onTranscribeAction} /></Suspense>
         </CallPartBoundary>
       )}
-      {peopleSide && <CallPeoplePanel people={people.list} onClose={people.close} />}
+      {peopleSide && <CallPeoplePanel people={people.list} onClose={people.close} action={<MeetingPeopleAction conversationId={model.conversationId} chat={model.chat} />} />}
       {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} covered={peopleSide} /></div>}
       {isGameCall && <CallPrincipleOverlay isEventCall={isEventCall} model={model} game={game} userId={userId} />}
     </>

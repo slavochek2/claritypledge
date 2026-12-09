@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
 vi.mock('@/app/data/meeting-service', () => ({ ...h.svc, meetingUrl: (c: string) => `https://x.test/m/${c}`, sendMeetingInvite: vi.fn() }));
 vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: h.refresh }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// P1820: the ready card (now in every host call) reads the signed-in email; the app always has AuthProvider.
+vi.mock('@/auth', () => ({ useAuth: () => ({ session: null }) }));
 
 import { MeetingWaitingBar, HOST_RECHECK_MS } from '@/app/pages/chat/meeting/MeetingWaitingBar';
 import { MeetingChatWaiting } from '@/app/pages/chat/meeting/MeetingChatWaiting';

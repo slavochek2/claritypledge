@@ -85,6 +85,7 @@ function tree(chats: ChatSummary[] = [dm]) {
     <ChatContext.Provider value={chat}>
       <MemoryRouter initialEntries={['/feed']}>
         <Link to="/elsewhere" data-testid="nav">go</Link>
+        <Link to={chatPath('c1')} data-testid="own-chat">own</Link>
         <CallScreen />
       </MemoryRouter>
     </ChatContext.Provider>
@@ -216,6 +217,39 @@ describe('P1711 CallScreen', () => {
     expect(ctx.setScreenOpen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('nav'));
     expect(ctx.setScreenOpen).toHaveBeenCalledWith(false);
+  });
+  // P1820: an instant meeting opens its chat and its call in one move; the router commits the move after the screen
+  // opened, and the screen must stay open over that chat. Any other move, or a later one, still minimises it.
+  it("the first move after the screen opens, onto the call's own chat, keeps it open; the next move minimises it", () => {
+    const view = show(connected({ screenOpen: false, lastConversationId: 'c1' }));
+    const opened = connected({ lastConversationId: 'c1' });
+    h.ctx.value = opened;
+    view.rerender(tree());
+    fireEvent.click(screen.getByTestId('own-chat'));
+    expect(opened.setScreenOpen).not.toHaveBeenCalled();
+    expect(screen.getByTestId('call-screen')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('nav'));
+    expect(opened.setScreenOpen).toHaveBeenCalledWith(false);
+  });
+  // P1820 /finish round 1 (Gemini 5, Opus F7): the exemption covers only the move that completes the opening.
+  it("a move onto the call's own chat long after the screen opened minimises it", () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const view = show(connected({ screenOpen: false, lastConversationId: 'c1' }));
+    const opened = connected({ lastConversationId: 'c1' });
+    h.ctx.value = opened;
+    view.rerender(tree());
+    now.mockReturnValue(1_000_000 + 60_000);
+    fireEvent.click(screen.getByTestId('own-chat'));
+    expect(opened.setScreenOpen).toHaveBeenCalledWith(false);
+    now.mockRestore();
+  });
+  it("control: a first move somewhere other than the call's own chat still minimises", () => {
+    const view = show(connected({ screenOpen: false, lastConversationId: 'c1' }));
+    const opened = connected({ lastConversationId: 'c1' });
+    h.ctx.value = opened;
+    view.rerender(tree());
+    fireEvent.click(screen.getByTestId('nav'));
+    expect(opened.setScreenOpen).toHaveBeenCalledWith(false);
   });
   // Test changed (P1793): a one-on-one's red button is Leave, as in groups.
   it('connected direct call: the controls are Mute, Camera, Chat and Leave, and Leave leaves', () => {

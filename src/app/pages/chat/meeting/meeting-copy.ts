@@ -6,27 +6,43 @@ import type { InviteSendResult } from '@/app/data/meeting-service';
 
 export const MEETING_COPY = {
   newMeeting: 'New meeting',
-  startNow: 'Start a meeting now',
-  linkForLater: 'Get a link for later',
+  // P1820: Google Meet's words, at the founder's request ("copy").
+  startNow: 'Start an instant meeting',
+  linkForLater: 'Create a meeting for later',
+  laterTitle: "Here's your joining information",
+  laterLine: 'Send this to people that you want to meet with. Make sure that you save it so that you can use it later, too.',
   linkTitle: 'Meeting link',
-  inviteByEmail: 'Invite by email',
-  sendInvite: 'Send invite',
   makeNewLink: 'Make a new link',
   leaveMeeting: 'Leave meeting',
   leaveTitle: 'Leave this meeting?',
   leaveBody: "You'll lose this chat and its history. You can come back only if you're let in again.",
   readyTitle: "Your meeting's ready",
-  readyLine: 'People who open the link wait until you let them in.',
+  addOthers: 'Add others',
+  readyShare: 'Or share this meeting link with others that you want in the meeting',
+  readyLine: 'People who use this meeting link must get your permission before they can join.',
+  addPeople: 'Add people',
+  inviteTab: 'Invite',
+  addField: 'Enter name or email',
+  suggestions: 'Suggestions',
+  inMeeting: 'In meeting',
+  // [FOUNDER DECISION: label] Google's says "Send email" because it only emails; ours also adds people directly.
+  add: 'Add',
+  noOne: 'No one found. Type an email to invite someone new.',
   copy: 'Copy link',
   copied: 'Link copied',
   full: 'This meeting is full',
   createFailed: "Couldn't create the meeting. Please try again.",
   leaveFailed: "Couldn't leave the meeting. Please try again.",
   letInFailed: "Couldn't update the list. Please try again.",
-  emailLabel: 'Email address',
 } as const;
 
 export const invitedText = (email: string) => `Invite sent to ${email}`;
+export const joinedAsText = (email: string) => `Joined as ${email}`;
+export const inviteRowText = (email: string) => `Invite ${email}`;
+export const cantAddText = (name: string) => `${name} can't be added`;
+/** A request that never reached an answer (network, server error) is not a refusal: say so and offer the retry. */
+export const couldntAddText = (name: string) => `Couldn't add ${name}. Please try again.`;
+export const addedText = (name: string) => `${name} added`;
 export const cantJoinText = (name: string | null) => `${name ?? 'Someone'} can't join`;
 
 export const INVITE_MESSAGES: Record<Exclude<InviteSendResult, 'sent'>, string> = {
