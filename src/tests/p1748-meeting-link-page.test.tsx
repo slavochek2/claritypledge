@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
@@ -156,6 +156,49 @@ describe('MeetingLinkPage', () => {
       await vi.advanceTimersByTimeAsync(4100);
     });
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/chats/c/conv-9'));
+  });
+
+  // P1748 /finish round 14: no read that started before a press may undo it.
+  it('waiting: a poll that lands after Cancel does not bring the wait back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let late!: (v: unknown) => void;
+    svc.peekMeeting
+      .mockResolvedValueOnce(peek('waiting'))
+      .mockImplementationOnce(() => new Promise((r) => (late = r)))
+      .mockResolvedValue(peek('can_ask'));
+    svc.cancelAsk.mockResolvedValue(undefined);
+    renderAt();
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: 'Ask to join' });
+    await act(async () => late(peek('waiting')));
+    expect(screen.getByRole('button', { name: 'Ask to join' })).toBeTruthy();
+    expect(screen.queryByText('Please wait until Ada Lovelace lets you in')).toBeNull();
+  });
+
+  it('moving to another meeting link never shows the previous link\'s state', async () => {
+    const B = 'B'.repeat(22);
+    svc.peekMeeting.mockImplementation((c: string) => (c === CODE ? Promise.resolve(peek('full')) : new Promise(() => {})));
+    function GoB() {
+      const nav = useNavigate();
+      return <button type="button" onClick={() => nav(`/m/${B}`)}>go-b</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={[`/m/${CODE}`]}>
+        <GoB />
+        <Routes>
+          <Route path="/m/:code" element={<MeetingLinkPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('This meeting is full')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'go-b' }));
+    await waitFor(() => expect(svc.peekMeeting).toHaveBeenCalledWith(B));
+    expect(screen.queryByText('This meeting is full'), 'A state shown on B').toBeNull();
   });
 
   it.each([

@@ -82,9 +82,11 @@ function MeetingLinkScreen({ code }: { code: string }) {
   useEffect(() => {
     if (!valid || !signedIn) return;
     let live = true;
+    const at = action.current;
     setFailed(false);
+    setPeek(null); // another link's state never shows while this one is read (P1748 review round 14)
     peekMeeting(code)
-      .then((p) => live && apply(p))
+      .then((p) => live && at === action.current && apply(p))
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
@@ -97,8 +99,9 @@ function MeetingLinkScreen({ code }: { code: string }) {
     if (!waiting) return;
     const t = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
+      const at = action.current;
       peekMeeting(code)
-        .then(apply)
+        .then((p) => at === action.current && apply(p)) // a read that started before a press never undoes it
         .catch(() => undefined);
     }, POLL_MS);
     return () => clearInterval(t);
