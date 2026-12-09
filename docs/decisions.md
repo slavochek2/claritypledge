@@ -42829,3 +42829,10 @@ User journey: **Clarify → Share → Verify**
 - Run `/kdd` after finishing features with interesting trade-offs
 - Move feature docs to `features/archive/` manually after merge
 - This file grows indefinitely (append-only) - newest at top for easy reading
+
+## 2026-12-09 [product]: Report form shows Send disabled with a reason hint, instead of hiding it (P1763 follow-up)
+
+**Context:** P1763's Report form hid Send until a reason was chosen, to honour P955's "no dead disabled controls". The founder found the button appearing from nowhere confusing ("weird that the button disappears").
+**Decision:** (founder-confirmed) Send is always visible. With no reason chosen it is disabled, and a hint under the form ("Choose a reason to send the report.") explains why, linked by `aria-describedby`. All report surfaces (person, letter, story/point cards, chat messages) share `ReportDialog`, so one change covers them all.
+**Consequences:** P955's no-dead-disabled rule is narrowed: a disabled primary is allowed when a visible hint names the missing input. The rule still bans an unexplained disabled control used as decoration. `ReportDialog` has no P955 gate fixture, so the gate does not check this form. A browser check is still owed.
+**References:** `src/app/components/report/report-dialog.tsx`, `src/tests/p1763-report-ui.test.tsx`

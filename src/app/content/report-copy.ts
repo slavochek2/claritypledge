@@ -35,6 +35,8 @@ export type ReportReason = (typeof REPORT_REASONS)[number]['value'];
 
 /** DRAFT: founder to approve. */
 export const REPORT_REASON_LEGEND = 'Why are you reporting this?';
+/** Shown under the form while Send is disabled. */
+export const REPORT_REASON_HINT = 'Choose a reason to send the report.';
 /** DRAFT: founder to approve. */
 export const REPORT_NOTE_LABEL = 'Anything we should know? (optional)';
 /** The note limit (the spec: at most 1,000 characters). */

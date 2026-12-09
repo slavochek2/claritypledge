@@ -464,16 +464,40 @@ Deterministic: **snapshot pin** → privacy-coverage check → `main.lock` → s
 
 Cleanup runs **only after a successful promote** (`push-docs [6/6]`), so every aborted run **leaks one remote branch** — the script prints the delete command on the `n` path but *not* on a hook failure.
 
-**Recovery if the run aborts after the staging push (the flag-expired case) — use `--resume`:**
+**A red required check is NOT a `--resume` case (P1814).** When `push-docs` stops with `CI check
+failed: <check> concluded <anything but success>` (failure, cancelled, timed_out on GitHub's side),
+it has already cleared its run state on purpose (CI judged that snapshot), so `--resume` only refuses
+with "nothing to resume". The message names the failed check, lists the failing test names when it
+is the unit-test job (`test`, required since 2026-12-02), and prints a next step. **Report it to the
+founder first**, with those names: a red check is never retried until green, and a flake is fixed at
+its cause or filed. Re-run only when the founder agrees, and then re-run **plain** `push-docs`,
+**without `--resume`**:
+- **Same snapshot** (a flake, nothing committed): the plain run deletes the leftover
+  `staging/doc-<sha>` branch itself and re-pushes it for a fresh CI run.
+- **After a fix:** start `/push` again from the top, so the privacy stamp covers the fix. A
+  `push-docs` run alone can pin to the older stamp (the Step-0 retreat, whenever commits after the
+  stamp touch watched paths) and re-push the old red snapshot.
+- **The next run names a different staging branch, or nobody re-runs:** run the exact
+  `git push origin --delete <branch>` the message printed (it is a push, so it needs a live push
+  window). Do not hunt for that branch by hand.
+
+`ship-to-prod` prints the same guidance with its own command and P-number; it has no `--resume`.
+Measured 2026-12-02 to 12-09: 6 of 8 red-check stops reached for `--resume` first and lost a turn.
+
+**Recovery if the run was INTERRUPTED after the staging push (CI poll timed out, the push-on flag
+lapsed, the terminal was killed) — the run state is kept; use `--resume`:**
 
 ```bash
 ./scripts/git-ops.sh push-docs --resume     # after a fresh push-on
 ```
 
 `--resume` **deletes the leftover staging branch and re-pushes it**, so GitHub fires a fresh `push`
-event and a fresh full-range `audit-privacy` run. That is the actual deadlock: re-pushing the same
+event and a fresh full-range `audit-privacy` run. That was the actual deadlock: re-pushing the same
 SHA onto an existing ref is a no-op update, no event fires, no run is ever created, and a plain
-re-run therefore polls until `MAX_WAIT` and dies — which is what forced a second `push-on`.
+re-run therefore polled until `MAX_WAIT` and died — which is what forced a second `push-on`. Since
+2026-09-04 a plain run deletes a same-name leftover first too (`cmd_push_docs`, "leaked by an earlier
+abort"), so neither path deadlocks now; `--resume` still matters because it replays the aborted
+snapshot (next paragraph).
 
 **`--resume` REPLAYS the aborted run's snapshot from `$GIT_COMMON_DIR/.push-docs-resume`; it does
 not re-derive one (2026-09-04).** It must, because the Step-0 retreat depends on the privacy stamp
@@ -495,7 +519,7 @@ path, `--resume` included. (This exact relaxation was written, reviewed, and rem
 2026-09-01.)
 
 The staging branch is cleaned up by the successful `--resume` run itself. If you must delete one by
-hand, note the deadlock: `git push origin --delete` *is* a push, so a flag-expiry abort blocks
+hand (a leak where the script printed no delete command, such as a hook failure), note the deadlock: `git push origin --delete` *is* a push, so a flag-expiry abort blocks
 its own cleanup. Do not loop on it — report the branch name and fold it into the same single
 `push-on` ask.
 

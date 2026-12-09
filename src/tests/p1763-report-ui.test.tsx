@@ -46,12 +46,17 @@ beforeEach(() => {
 });
 
 describe('ReportDialog', () => {
-  it('sends nothing on open, and offers Send only once a reason is chosen', () => {
+  it('sends nothing on open, shows Send disabled with a hint until a reason is chosen', () => {
     render(<ReportDialog open onOpenChange={vi.fn()} kind="story" itemId="s1" />);
     expect(rpc).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Send report' })).toBeNull();
+    const sendBtn = screen.getByRole('button', { name: 'Send report' });
+    expect(sendBtn).toBeDisabled();
+    expect(sendBtn).toHaveAccessibleDescription('Choose a reason to send the report.');
+    fireEvent.click(sendBtn);
+    expect(rpc).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('Spam or scam'));
     expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled();
+    expect(screen.queryByText('Choose a reason to send the report.')).toBeNull();
   });
 
   it('caps the note at 1000 characters', () => {

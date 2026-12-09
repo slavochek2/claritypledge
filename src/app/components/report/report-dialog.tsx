@@ -4,8 +4,9 @@
  * reference number. A report about a person also offers the existing chat block (the caller passes the block
  * function it already has). All words live in content/report-copy.ts.
  *
- * Nothing is sent when it opens; one request goes out when Send is pressed. Send shows only once a reason is
- * chosen, so there is never a disabled button standing in for it.
+ * Nothing is sent when it opens; one request goes out when Send is pressed. Send is always visible: until a reason
+ * is chosen it is disabled and a hint says why (founder decision 2026-12-09 — a button that appears from nowhere
+ * reads as a glitch; a disabled one with its reason is clearer, overriding P955's no-dead-disabled for this form).
  */
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,7 +16,7 @@ import { submitReport, type ReportKind } from '@/app/data/reports';
 import {
   REPORT_BLOCKED, REPORT_BLOCK_BUTTON, REPORT_BLOCK_ERROR, REPORT_BLOCK_OFFER, REPORT_CANCEL, REPORT_CLOSE,
   REPORT_ERROR_DAILY_LIMIT, REPORT_ERROR_GENERIC, REPORT_ERROR_NOT_AVAILABLE, REPORT_INTRO, REPORT_NOTE_LABEL,
-  REPORT_NOTE_MAX, REPORT_REASONS, REPORT_REASON_LEGEND, REPORT_REFERENCE_LABEL, REPORT_SEND, REPORT_SENDING,
+  REPORT_NOTE_MAX, REPORT_REASONS, REPORT_REASON_HINT, REPORT_REASON_LEGEND, REPORT_REFERENCE_LABEL, REPORT_SEND, REPORT_SENDING,
   REPORT_SENT_BODY, REPORT_SENT_TITLE, REPORT_TITLE,
 } from '@/app/content/report-copy';
 
@@ -143,13 +144,18 @@ export function ReportDialog({ open, onOpenChange, onCloseAutoFocus, kind, itemI
               <p className="text-xs text-muted-foreground">{note.length}/{REPORT_NOTE_MAX}</p>
             </div>
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+            {!reason && <p id="report-reason-hint" className="text-sm text-muted-foreground">{REPORT_REASON_HINT}</p>}
             <DialogFooter className="gap-2 sm:gap-2">
               <Button type="button" variant="outline" className={SECONDARY} onClick={() => onOpenChange(false)}>{REPORT_CANCEL}</Button>
-              {reason && (
-                <Button type="button" className={PRIMARY} onClick={() => void send()} disabled={sending}>
-                  {sending ? REPORT_SENDING : REPORT_SEND}
-                </Button>
-              )}
+              <Button
+                type="button"
+                className={PRIMARY}
+                onClick={() => void send()}
+                disabled={!reason || sending}
+                aria-describedby={reason ? undefined : 'report-reason-hint'}
+              >
+                {sending ? REPORT_SENDING : REPORT_SEND}
+              </Button>
             </DialogFooter>
           </>
         )}
