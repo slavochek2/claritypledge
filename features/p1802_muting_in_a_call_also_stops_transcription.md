@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 393
 workstream: live
@@ -68,7 +68,7 @@ every path, with nothing sent while muted?
 - **The "no sound" warning (P1388)** does not fire while paused for mute, and its clock restarts on
   unmute, so it does not fire the moment someone unmutes.
 - **The bar says so.** While muted, the person's own bar reads
-  [FOUNDER DECISION: copy, e.g. "Muted, not transcribed"]. Others see nothing new.
+  "Muted" (founder decision: muted already means not transcribed). Others see nothing new.
 - **The tests that assert the old rule are rewritten to the new one:** e2e S1 in
   `e2e/p1688-calls.spec.ts` and the "muting and leaving…" case in `src/tests/p1688-use-call.test.ts`.
   Leaving the call keeps its existing behaviour.
@@ -125,12 +125,12 @@ every path, with nothing sent while muted?
 - [x] No "no sound" warning while muted, and none in the first seconds after unmute
       — Evidence: unit, `p1802-mute-pauses-transcript.test.tsx` (no warning while muted; the
       silence clock restarts at unmute).
-- [ ] The muted person's bar shows the muted state, in the founder-approved copy
-      — Built and shown with the spec's example words "Muted, not transcribed" (`capture-status.ts`,
-      `STATUS.muted` and `SHORT.muted`, marked PROPOSED). Screenshots at 1280, 375 and 320 px (S1,
-      S1b, S1c) passed visual QA after a layout fix; on a phone the words are cut short ("Muted, not
-      tra…" at 375, "Muted, no…" at 320; whole on hover) because the row leaves 108 and 80 px for
-      words that need 153. Open: the founder's copy, and whether a shorter phone form is wanted.
+- [x] The muted person's bar shows the muted state, in the founder-approved copy
+      — Founder (in session): just "Muted" ("muted assumes not transcribed; that is why we built this").
+      `STATUS.muted` and `SHORT.muted` are "Muted". Live S1c at `8bcc520e1`: the status element itself
+      reads "Muted", drawn whole (43 px) at 1280, 375 and 320 px with every control inside the bar and
+      no "Transcribing into" text; screenshots passed visual QA after the phone-layout fix (the second
+      QA run, on the earlier wording, found nothing serious).
 - [x] e2e S1 and the unit case are rewritten to the new rule and pass
       — Evidence: S1 rewritten (starter then joiner), S1b and S1c added; 3 passed live. Unit case
       "muting and leaving…" rewritten in `p1688-use-call.test.ts`; full unit suite 19496 passed.
