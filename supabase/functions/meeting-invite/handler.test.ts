@@ -550,3 +550,11 @@ Deno.test('redeem: setPendingTerms null goes to login and mintSignIn is not call
   assertEquals(body, { to: loginFor(CODE), outcome: 'error' });
   assertEquals(calls.mint.length, 0);
 });
+
+Deno.test('email: control characters in the host name never reach the subject or the text', async () => {
+  const { buildMeetingInvite } = await import('./email.ts');
+  const m = buildMeetingInvite('Ada\r\nBcc: someone@example.com\u0007', 'https://example.com/i');
+  if (Array.from(m.subject).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) throw new Error(`subject carries a control character: ${JSON.stringify(m.subject)}`);
+  if (!m.subject.startsWith('Ada Bcc: someone@example.com invited you')) throw new Error(`subject: ${JSON.stringify(m.subject)}`);
+  if (/Ada[\r\n]/.test(m.text)) throw new Error('text carries the raw line break');
+});

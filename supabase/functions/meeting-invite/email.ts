@@ -2,7 +2,9 @@
 import { emailButton, escapeHtml, htmlEmail } from '../_shared/email-helpers.ts';
 
 export function buildMeetingInvite(hostName: string, url: string): { subject: string; html: string; text: string } {
-  const host = hostName.trim().slice(0, 100) || 'Someone';
+  // A profile name is free text: control characters (line breaks included) never reach the subject or the text.
+  const visible = Array.from(hostName, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('');
+  const host = visible.replace(/ {2,}/g, ' ').trim().slice(0, 100) || 'Someone';
   const subject = `${host} invited you to a meeting`;
   const body = `
     <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#111827;">
