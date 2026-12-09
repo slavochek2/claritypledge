@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-09 [process]: Codex reviews are held to a weekly and a daily run budget counted from our own ledger (P1808)
+
+**Context:** The Codex plan's weekly limit filled every week since early November, in December within the first two days of the window, so Codex was gone for most of each week and first rounds fell back to Gemini alone. The founder asked to spread the quota so it runs out at most a day before the reset, without upgrading the plan (figures kept private: `.private/docs/reviews/codex-review-budget-calibration.md`).
+**Decision:** `~/.agents/bin/codex-budget` counts the `codex-run` headers `ask-model` writes to our own delegation log over a rolling 7 days and 24 hours, against `CODEX_REVIEW_BUDGET_WEEK` and `CODEX_REVIEW_BUDGET_DAY` in `~/.agents/model-defaults.env` (the day cap is the week cap over six, so a heavy day cannot spend the week). `review_receipt.py plan` applies the verdict last, after the roster and the P1766 promotion: `week-full` removes Codex from every round (`skipped (codex weekly budget)`); `day-full` removes it only on Tier 1-2, never from Codex's own HIGH re-check, and only when GLM is in the run or Codex was promoted after a round GLM reviewed (`skipped (codex daily budget)`). That last case is load-bearing: without it the day cap only moved Codex from a job's first round to its second. Anything wrong with the helper fails open to `ok`, named in `codex_budget`.
+**Alternatives rejected:** Reading Codex's own rate-limit files (the routing rule forbids it, and they describe the vendor's window, not our spend). A daily cap equal to the week over five (Opus measured it would leave Codex off two to three days a week). Holding work until the quota resets (work never waits on a reviewer). A weekly-only cap (one heavy day still drains it).
+**Consequences:** Codex is now rationed by our own count, not chosen by availability. Manual `codex-review` calls and the Gemini-failure fallback are not gated but still count. Tests that run `plan` pin `REVIEW_PLAN_CODEX_BUDGET`, and `codex-review.test.sh` writes to a scratch log via `ASK_MODEL_LOG_DIR`, so no test reads or pollutes the real ledger. Falsifier: if Codex still runs out more than one day before its reset over the next two weeks, or sits unused at reset, retune the two caps in `model-defaults.env`.
+**References:** [P1808](../features/p1808_codex_review_weekly_budget.md) · `scripts/review_receipt.py` · `scripts/test-p1753-review-plan.sh` · `scripts/test-p1766-stop-rule.sh`
+
+---
+
 ## 2026-12-09 [product]: Muting yourself in a call also pauses your transcript, and the bar just says "Muted" (P1802)
 
 **Context:** P1688 set the rule that muting the call must not silence the transcript: the call and the transcript each hold their own copy of the microphone, so a muted person kept being transcribed. P1711 left it open whether Mute should also pause a running transcript. Founder: muted and transcribed together "doesn't make sense, that's the reason why we developed this feature".
@@ -21,6 +31,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** Gating sends only on the storage event (in another tab it can arrive after a slice cut since the mute has already gone out).
 **Consequences:** Two tabs writing the key at the same instant can still lose one entry for up to one refresh (30 s); writing only on change narrows that window but does not close it. During a live e2e run, editing a module the page loads makes the dev server reload the page and reset the test's probes, which reads as a product failure: never edit `src` while a live run is going.
 **References:** `src/lib/audio/call-mute-signal.ts` · `src/app/contexts/room-capture-core.ts` · `e2e/p1688-calls.spec.ts` (S1, S1b, S1c) · [features/done/2026-06-10/p1802_muting_in_a_call_also_stops_transcription.md](../features/done/2026-06-10/p1802_muting_in_a_call_also_stops_transcription.md)
+
+---
 
 ## 2026-12-09 [product]: A recorded call's interface is kept as a DOM recording of the chat panel, not a screen video (P1807)
 
@@ -578,6 +590,8 @@ Append-only log of architectural and product decisions. Newest entries at top.
 ---
 
 ## 2026-12-02 [process]: Tiered builder-aware review planner, freshness-round diet, and hard round-5 snapshot stop (P1753)
+
+**Reversed in part 2026-12-09, see "Codex reviews are held to a weekly and a daily run budget counted from our own ledger (P1808)". Still in force: no reviewer's quota is read to choose the roster; the planner now also removes Codex by our own run count.**
 
 **Reversed in part 2026-12-03, see "Reviews stop on evidence: two clean rounds in a row, and the founder is asked only at round 10 (P1766)". Still in force: the planner, tiers, builder rules and the freshness diet. The round-5 stop and its founder question are gone.**
 
