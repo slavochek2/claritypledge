@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 severity: high
 rank: 403
@@ -8,12 +8,12 @@ created_date: '2026-12-09'
 date_reported: '2026-12-09'
 tags: [chat, crash, test-env]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, fix, ship]
 driver: anomaly
 date_resolved: '2026-12-10'
 root_cause: chatTitle() had no case for a chat kind added by an unshipped migration on test, so the list sort called localeCompare on undefined
 resolution: getMyChats drops chat kinds this build does not know (ChatKind now derives from KNOWN_CHAT_KINDS); the sort tolerates a missing title
+completed_at: 2026-12-09
 ---
 
 # P1824: The chat list crashes when a chat has a kind it does not know
