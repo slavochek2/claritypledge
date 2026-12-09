@@ -252,10 +252,10 @@ cron secret, anon key, as the voice migration's prerequisites block lists), and 
 - [x] The commit step refuses an item whose stored size or type breaks the limits (not JPEG: 400; over
       4 MB or the declared size: 413), even when the client claimed otherwise.
       *Evidence:* Deno: stored object not JPEG 400, larger than declared 413; integration limits test.
-- [ ] An upload never committed to a message is removed by the sweep (its objects at 1 hour; its
+- [x] An upload never committed to a message is removed by the sweep (its objects at 1 hour; its
       ledger row, which keeps counting toward the daily limit, at 48 hours), and the bucket deletes
       anything under `pending/` older than 1 day.
-      *Open:* the 1-hour sweep and 48-hour prune are verified in SQL on TEST (rolled back). The `pending/` 1-day lifecycle rule is a bucket setting, applied with the prod bucket (Pre-deploy Checklist).
+      *Evidence:* the 1-hour sweep and 48-hour prune are verified in SQL on TEST (rolled back); the `pending/` 1-day lifecycle rule is read back from the prod bucket (2026-12-09). `[post-deploy]` confirm one sweep tick on prod after `/push`.
 - [x] Deleting a message removes items no other message references; a forwarded copy keeps working.
       *Evidence:* integration: delete removes the unreferenced item and queues both objects; a forward keeps working after its original is deleted.
 - [x] The per-person 200 MB daily limit refuses further upload requests (429) with "You've shared a
