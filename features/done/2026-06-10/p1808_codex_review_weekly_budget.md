@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 395
 workstream: infrastructure
 created_date: '2026-12-09'
 tags: [review, codex, finish, budget]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: c1de6305399fc16faf53a58fa073fc9692884e6afaea2b725443163fb11a73d8
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-09
 ---
 
 # P1808: Spread Codex reviews across the week with a run budget, so Codex is not gone for days
