@@ -137,4 +137,8 @@ describe('PlansSection (P1794)', () => {
     expect(screen.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('plan-subscription-cta').getAttribute('href')).toContain(encodeURIComponent('/pricing?period=yearly'));
   });
+  it('rejects a Stripe link with no slug', async () => {
+    await renderPlans({ monthly: 'https://buy.stripe.com/' });
+    expect(screen.getByTestId('plan-subscription-cta')).toHaveAttribute('aria-disabled', 'true');
+  });
 });
