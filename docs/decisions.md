@@ -6,6 +6,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-09 [product]: A recorded call's interface is kept as a DOM recording of the chat panel, not a screen video (P1807)
+
+**Context:** P1799 records each person's camera and microphone at studio quality. The founder records calls to show how Clarity works, which needs the listening request, the accept, the cards, the slider and the points on screen, not only faces. Asked in what form to keep that, the founder said: "we need to record the data and I don't know in which format is best".
+**Decision:** While a P1799 recording runs, each recording desktop records the call's chat panel as a DOM recording (a snapshot plus every change, on P1799's server clock), uploaded through P1799's queue and replayed beside the combined video. Saved chat events (messages, listening rounds, points) become edit markers. Typed text is masked until sent, and nothing outside the panel is recorded, because everyone present can open the replay. Rendering the replay into a publishable MP4 is a later spec.
+**Alternatives rejected:** A screen or panel video (a third encoder on a laptop already encoding the call and a 1080p recording, a share prompt, gigabytes more, one fixed view). Meaning-level events only, redrawn later (every component needs a replay mode, and the replay would draw today's interface, not the one on screen). The whole app page (shows other chats and the account to everyone present). Sentry Replay (Sentry's quota, all text masked, not exportable).
+**Consequences:** P1807 is built right after P1799 Part 1. It needs P1799's combine job to record the server time of the combined video's first frame. Adding `rrweb` is an install awaiting the founder. Falsifier: measured size per person-hour far above the 5 MB assumed, or the CPU check showing the panel recorder lowers the call's frame rate.
+**References:** [p1807](../features/p1807_record_the_interface_alongside_call_recordings.md), [p1799](../features/p1799_per_person_studio_recording_of_calls.md)
+
+## 2026-12-09 [technical]: Recording rows are keyed by person, and visibility checks read the caller themselves (P1799)
+
+**Context:** P1799's first migration keyed a recording's device rows by a client-chosen device id alone, and gave the row-level-security helper a person argument that any signed-in caller could call. A security review of the commit flagged both before anything reached prod.
+**Decision:** Device rows, spans and object names are keyed by (recording, person, device). The visibility helper takes only the recording and reads `auth.uid()` itself; the two-argument version was dropped. Both fixed in a follow-up migration, applied to TEST, with migration tests that fail without it.
+**Alternatives rejected:** Server-issued device ids (an extra round trip on every join and reload, for the same guarantee the composite key gives). Hiding device ids from other people (they are needed to name tiles, and an id visible today must not be a key tomorrow).
+**Consequences:** General rule for new tables: an id a client chooses, or that others in the same space can read, is never on its own the key that decides whose row it is; and a SECURITY DEFINER helper that policies call takes no person argument when the caller is the person. Falsifier: a later recording table keyed by device id alone.
+**References:** `supabase/migrations/20261208164038_p1799_recording_device_key_and_visibility.sql`, [p1799](../features/p1799_per_person_studio_recording_of_calls.md)
+
 ## 2026-12-08 [product]: Signed in, Chats is first and where you land; Home becomes Feed, second (P1801)
 
 **Context:** P1545 (2026-10-22, "Feed home again") put signed-in people on the feed because few people have chats and an empty Chats screen looked bare. With meetings (P1748) and groups (P1800), chats become the main thing people do. At UAT the founder noted most people have no contacts on the app yet, and that the feed offers them little new either, so both first screens are weak for a newcomer.
