@@ -9,6 +9,7 @@ interface Opts {
   toEmail?: string;
   finishNull?: boolean;
   itemsRaise?: boolean;
+  passStart?: unknown[];
 }
 
 function setup(o: Opts = {}) {
@@ -16,7 +17,7 @@ function setup(o: Opts = {}) {
   const rpc: Rpc = (fn, args = {}) => {
     calls.push({ fn, args });
     switch (fn) {
-      case 'message_alerts_pass_start': return Promise.resolve({ data: [], error: null });
+      case 'message_alerts_pass_start': return Promise.resolve({ data: o.passStart ?? [], error: null });
       case 'message_alerts_due': return Promise.resolve({ data: [{ profile_id: 'p1', personal: false, oldest: 'x' }], error: null });
       case 'message_alert_claim':
         if (o.claimRaises) return Promise.resolve({ data: null, error: { message: 'cap unknown' } });
@@ -163,6 +164,15 @@ Deno.test('non-prod with an empty allowlist never asks for due work and claims n
   assertEquals(r.claimed, 0);
   assertEquals(s.sends(), 0);
   assertEquals(fns(s.calls).includes('message_alerts_pass_start'), true);
+});
+
+Deno.test('non-prod with an empty allowlist cancels an older claim offered again, never sends it', async () => {
+  const s = setup({ passStart: [{ email_id: 'e1' }] });
+  const r = await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }), false, []);
+  assertEquals(s.calls.filter((c) => c.fn === 'message_alert_cancel').length, 1);
+  assertEquals(fns(s.calls).includes('message_alert_begin_send'), false);
+  assertEquals(s.sends(), 0);
+  assertEquals(r.cancelled, 1);
 });
 
 Deno.test('non-prod with an allowlist still asks for due work with p_only_emails', async () => {

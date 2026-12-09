@@ -83,7 +83,8 @@ function stripInvisible(raw: string | null | undefined): string {
 
 /** NFKC, format characters removed, and the ideographic / halfwidth full stops mapped to '.', so defangLinks sees them. Shared by the name and text paths. */
 function normaliseText(s: string): string {
-  return s.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[。．｡]/g, '.');
+  // \p{DI} (default-ignorable) adds what \p{Cf} misses: variation selectors and the combining grapheme joiner
+  return s.normalize('NFKC').replace(/[\p{Cf}\p{DI}]/gu, '').replace(/[。．｡]/g, '.');
 }
 
 const CONFUSABLES: Record<string, string> = {

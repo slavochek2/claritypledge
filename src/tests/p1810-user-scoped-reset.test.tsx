@@ -29,6 +29,7 @@ describe('useUserScopedReset visit pings', () => {
   it('pings on sign-in, on becoming visible and on focus; not when hidden', () => {
     renderHook(() => useUserScopedReset('me'));
     expect(h.note).toHaveBeenCalledTimes(1);
+    expect(h.note).toHaveBeenLastCalledWith('me');
     document.dispatchEvent(new Event('visibilitychange'));
     expect(h.note).toHaveBeenCalledTimes(2);
     window.dispatchEvent(new Event('focus'));

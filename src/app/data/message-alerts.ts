@@ -26,23 +26,31 @@ function writeLastPing(key: string, at: number): void {
   }
 }
 
-let visitInFlight: Promise<void> | null = null;
+/** In-flight visit pings, one per person: a call for one person never joins another person's request. */
+const visitsInFlight = new Map<string, Promise<void>>();
 
-/** Tells the server this signed-in person opened Clarity. Never throws; a signed-out call is a no-op. Calls that overlap share one request (focus and visibilitychange fire back to back). */
-export function noteClarityVisit(): Promise<void> {
-  if (visitInFlight) return visitInFlight;
-  const p = sendClarityVisit().finally(() => {
-    if (visitInFlight === p) visitInFlight = null;
+/**
+ * Tells the server this signed-in person opened Clarity. Never throws; a signed-out call is a no-op. Calls for the same person
+ * that overlap share one request (focus and visibilitychange fire back to back). `forUserId` is the person the caller saw signed
+ * in; when the session has moved to someone else by the time it is read, nothing is sent.
+ */
+export function noteClarityVisit(forUserId?: string): Promise<void> {
+  const slot = forUserId ?? '';
+  const running = visitsInFlight.get(slot);
+  if (running) return running;
+  const p = sendClarityVisit(forUserId).finally(() => {
+    if (visitsInFlight.get(slot) === p) visitsInFlight.delete(slot);
   });
-  visitInFlight = p;
+  visitsInFlight.set(slot, p);
   return p;
 }
 
-async function sendClarityVisit(): Promise<void> {
+async function sendClarityVisit(forUserId?: string): Promise<void> {
   try {
     const { data } = await supabase.auth.getSession();
     const userId = data.session?.user?.id;
     if (!data.session || !userId) return;
+    if (forUserId && userId !== forUserId) return; // the person changed meanwhile: their own call will record it
     const key = `${VISIT_KEY}:${userId}`; // per person: a second person on this browser still pings
     const now = Date.now();
     const last = readLastPing(key);

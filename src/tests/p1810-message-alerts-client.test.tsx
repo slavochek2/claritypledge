@@ -65,6 +65,20 @@ describe('noteClarityVisit', () => {
     await Promise.all([noteClarityVisit(), noteClarityVisit()]);
     expect(h.rpc).toHaveBeenCalledTimes(1);
   });
+
+  it("a call for a new person never joins the previous person's request still in flight", async () => {
+    h.state.session = { user: { id: 'old' } };
+    const first = noteClarityVisit('old');
+    h.state.session = { user: { id: 'me' } };
+    const second = noteClarityVisit('me');
+    await Promise.all([first, second]);
+    expect(h.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing when the session already belongs to someone else', async () => {
+    await noteClarityVisit('old');
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
   it('throttles to one call per VISIT_PING_INTERVAL_MS', async () => {
     await noteClarityVisit();
     await noteClarityVisit();

@@ -25,10 +25,10 @@ export function useUserScopedReset(userId: string | null) {
     // P1810: a signed-in load, a tab coming back to the front and a focused window are visits (they reset the message-alert gap).
     // The chat layer wraps every route; the data layer throttles the calls (2 minutes in the browser, 5 on the server).
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void noteClarityVisit();
+      if (document.visibilityState === 'visible') void noteClarityVisit(userId);
     };
-    const onFocus = () => void noteClarityVisit();
-    void noteClarityVisit();
+    const onFocus = () => void noteClarityVisit(userId);
+    void noteClarityVisit(userId);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     return () => {

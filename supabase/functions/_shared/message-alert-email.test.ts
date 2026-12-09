@@ -126,6 +126,14 @@ Deno.test('dot look-alikes in message text and names are defanged', () => {
   assert(!t.text.includes('evil。com') && !t.text.includes('evil.com'));
 });
 
+Deno.test('variation selectors and the combining grapheme joiner cannot hide a web address', () => {
+  for (const body of ['go evil️.com', 'go evil͏.com', 'go evil.️com']) {
+    const r = build([item({ body })]);
+    assertStringIncludes(r.text, 'evil[.]com');
+  }
+  assertEquals(sanitiseDisplayName('evil️.com'), 'evil[.]com');
+});
+
 Deno.test('truncates at 140 code points without splitting emoji', () => {
   const body = '😀'.repeat(200);
   const r = build([item({ body })]);
