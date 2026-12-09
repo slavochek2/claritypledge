@@ -59,12 +59,16 @@ async function collectEmailIds(deps: RunDeps, allow: Set<string>, counts: RunCou
     log('pass_start failed', { error: (err as Error).message });
   }
   let due: Row[] = [];
-  try {
-    const onlyEmails = deps.isProd ? null : [...allow];
-    due = rows(await call(rpc, 'message_alerts_due', { p_now: nowIso, p_only_emails: onlyEmails }));
-  } catch (err) {
-    counts.errors++;
-    log('due failed', { error: (err as Error).message });
+  if (!deps.isProd && allow.size === 0) {
+    log('no test recipients: no new claims', {});
+  } else {
+    try {
+      const onlyEmails = deps.isProd ? null : [...allow];
+      due = rows(await call(rpc, 'message_alerts_due', { p_now: nowIso, p_only_emails: onlyEmails }));
+    } catch (err) {
+      counts.errors++;
+      log('due failed', { error: (err as Error).message });
+    }
   }
   counts.due = due.length;
   for (const d of due) {

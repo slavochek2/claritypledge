@@ -25,8 +25,9 @@ DECLARE
   j uuid := gen_random_uuid();  -- joined the event late
   s uuid := gen_random_uuid();  -- Sam: stops via the unsubscribe page
   q uuid := gen_random_uuid();  -- Quinn: release, due-list and hand-over checks
+  pia uuid := gen_random_uuid(); -- Pia: paused, still gets fast emails; owns a Mirror chat
   ev uuid := gen_random_uuid();
-  c_ev uuid; c_an uuid; c_ar uuid; c_ag uuid; c_ah uuid; c_ac uuid; c_as uuid; c_bx uuid; c_aq uuid;
+  c_ev uuid; c_an uuid; c_ar uuid; c_ag uuid; c_ah uuid; c_ac uuid; c_as uuid; c_bx uuid; c_aq uuid; c_ap uuid; c_mir uuid;
   m uuid; m2 uuid; m3 uuid; root_b uuid;
   e1 uuid; e2 uuid;
   v_n integer; v_txt text; v_ok boolean;
@@ -35,10 +36,10 @@ BEGIN
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at)
   SELECT u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
          'p1810t-' || left(u::text, 8) || '@example.invalid', now(), now(), now()
-    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s, q]) u;
+    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s, q, pia]) u;
   INSERT INTO public.profiles (id, name, email, slug)
   SELECT u, 'P1810 ' || left(u::text, 4), 'p1810t-' || left(u::text, 8) || '@example.invalid', 'p1810t-' || left(u::text, 8)
-    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s, q]) u;
+    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s, q, pia]) u;
 
   -- settings for the test: on, launch start well before the fixtures, roomy ceiling
   UPDATE public.message_alert_settings
@@ -344,9 +345,9 @@ BEGIN
   PERFORM public.message_alerts_set_enabled(true);
 
   -- ── 15. Send outcomes: refused retries then releases; unknown is never retried or released ──
-  -- (a cancelled email still counted toward Rita's cool-down: the rule errs toward less mail)
-  IF (SELECT last_normal_sent_at FROM public.message_alert_state WHERE profile_id = r) IS NULL THEN
-    RAISE EXCEPTION 'FAIL 15-: cancelled email did not count toward the cool-down';
+  -- (Rita's cancelled email never reached the provider: it gave back the cool-down it took)
+  IF (SELECT last_normal_sent_at FROM public.message_alert_state WHERE profile_id = r) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL 15-: a cancelled email kept its cool-down';
   END IF;
   UPDATE public.message_alert_state SET last_normal_sent_at = NULL WHERE profile_id = r;
   SELECT * INTO cl FROM public.message_alert_claim(r, T + interval '1 day 5 hours');
@@ -405,6 +406,10 @@ BEGIN
   IF (SELECT first_alert_at FROM public.message_alert_state WHERE profile_id = q) IS NOT NULL THEN
     RAISE EXCEPTION 'FAIL 17b: a cancelled first email used up the first-email line';
   END IF;
+  SELECT * INTO st FROM public.message_alert_state WHERE profile_id = q;
+  IF st.last_normal_sent_at IS NOT NULL OR st.ignored_streak <> 0 THEN
+    RAISE EXCEPTION 'FAIL 17i: a cancelled first email kept its cool-down or ladder step';
+  END IF;
   -- the email that would pause Quinn (4 ignored in a row) ends without reaching the provider
   UPDATE public.message_alert_state
      SET last_normal_sent_at = T - interval '15 days', ignored_streak = 3, last_visit_at = NULL,
@@ -422,9 +427,14 @@ BEGIN
   SELECT * INTO st FROM public.message_alert_state WHERE profile_id = q;
   IF st.paused_at IS NOT NULL THEN RAISE EXCEPTION 'FAIL 17g: paused by a notice that was never sent'; END IF;
   IF st.first_alert_at <> T - interval '60 days' THEN RAISE EXCEPTION 'FAIL 17h: first_alert_at changed'; END IF;
+  IF st.last_normal_sent_at <> T - interval '15 days' OR st.ignored_streak <> 3 THEN
+    RAISE EXCEPTION 'FAIL 17j: the unsent notice moved the ladder (% / %)', st.last_normal_sent_at, st.ignored_streak;
+  END IF;
 
   -- ── 18. The due list leaves out people the ladder holds back, and honours the allowlist ─────
-  -- Quinn's last normal email was claimed at T + 1h with no visit since: the next waits 14 days
+  -- Quinn's last normal email went at T + 1h, 3 ignored before it, no visit since: the next waits 14 days
+  UPDATE public.message_alert_state SET last_normal_sent_at = T + interval '1 hour', ignored_streak = 3, paused_at = NULL
+   WHERE profile_id = q;
   IF EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '2 hours') d WHERE d.profile_id = q) THEN
     RAISE EXCEPTION 'FAIL 18a: a person inside the cool-down is due';
   END IF;
@@ -477,6 +487,31 @@ BEGIN
   UPDATE public.message_alert_settings SET last_pass_at = T;
   IF NOT (SELECT hh.stale FROM public.message_alerts_health(T + interval '31 minutes') hh) THEN RAISE EXCEPTION 'FAIL 21a: not stale'; END IF;
   IF (SELECT hh.stale FROM public.message_alerts_health(T + interval '5 minutes') hh) THEN RAISE EXCEPTION 'FAIL 21b: stale too early'; END IF;
+
+  -- ── 23. A paused person still gets fast emails; a Mirror chat never alerts ──────────────────
+  INSERT INTO public.event_rsvps (event_id, profile_id, rsvped_at) VALUES (ev, pia, T - interval '5 days');
+  INSERT INTO public.chat_conversations (kind, dm_user_a, dm_user_b) VALUES ('dm', LEAST(a, pia), GREATEST(a, pia)) RETURNING id INTO c_ap;
+  INSERT INTO public.message_alert_state (profile_id, last_normal_sent_at, ignored_streak, paused_at, first_alert_at)
+  VALUES (pia, T - interval '2 days', 4, T - interval '2 days', T - interval '30 days');
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at)
+    VALUES (c_ap, a, 'meet at the gate?', T + interval '30 minutes');
+  IF NOT EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '36 minutes') d WHERE d.profile_id = pia) THEN
+    RAISE EXCEPTION 'FAIL 23a: a paused person with a fast item is not due';
+  END IF;
+  SELECT * INTO cl FROM public.message_alert_claim(pia, T + interval '36 minutes');
+  IF cl.cadence IS DISTINCT FROM 'fast' THEN RAISE EXCEPTION 'FAIL 23b: paused person got no fast email (%)', cl.cadence; END IF;
+  IF (SELECT paused_at FROM public.message_alert_state WHERE profile_id = pia) IS NULL THEN
+    RAISE EXCEPTION 'FAIL 23c: a fast email ended the pause';
+  END IF;
+  -- Mirror: Pia writes in her own Mirror; a reply there by someone else never alerts her
+  INSERT INTO public.chat_conversations (kind, owner_id) VALUES ('mirror', pia) RETURNING id INTO c_mir;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at)
+    VALUES (c_mir, pia, 'note to self', T - interval '3 hours') RETURNING id INTO m;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at, reply_to_id)
+    VALUES (c_mir, a, 'a reply in a mirror', T - interval '2 hours', m);
+  IF EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T + interval '1 day', pia) cc WHERE cc.conversation_id = c_mir) THEN
+    RAISE EXCEPTION 'FAIL 23d: a Mirror chat produced an alert candidate';
+  END IF;
 
   -- ── 22. The one-person rule is the full rule, filtered ──────────────────────────────────────
   IF NOT EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T + interval '2 hours', b)) THEN RAISE EXCEPTION 'FAIL 22-: setup'; END IF;

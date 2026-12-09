@@ -106,8 +106,14 @@ CREATE TABLE IF NOT EXISTS public.message_alert_emails (
   provider_id       text,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  sent_at           timestamptz
+  sent_at           timestamptz,
+  -- the person's ladder before this email was claimed, so a cancelled email can be undone exactly
+  prev_last_normal_sent_at timestamptz,
+  prev_ignored_streak      integer
 );
+-- TEST ran an earlier draft of this file: add the two columns there too (no-op on a fresh database)
+ALTER TABLE public.message_alert_emails ADD COLUMN IF NOT EXISTS prev_last_normal_sent_at timestamptz;
+ALTER TABLE public.message_alert_emails ADD COLUMN IF NOT EXISTS prev_ignored_streak integer;
 CREATE INDEX IF NOT EXISTS message_alert_emails_profile ON public.message_alert_emails (profile_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS message_alert_emails_created ON public.message_alert_emails (created_at);
 CREATE INDEX IF NOT EXISTS message_alert_emails_pending ON public.message_alert_emails (status, next_attempt_at)
@@ -546,8 +552,10 @@ BEGIN
     RETURN;
   END IF;
 
-  INSERT INTO public.message_alert_emails (profile_id, cadence, event_id, is_first, is_paused_notice, created_at)
-  VALUES (p_profile, p.cadence, p.event_id, st.first_alert_at IS NULL, p.is_paused_notice, p_now)
+  INSERT INTO public.message_alert_emails (profile_id, cadence, event_id, is_first, is_paused_notice, created_at,
+                                           prev_last_normal_sent_at, prev_ignored_streak)
+  VALUES (p_profile, p.cadence, p.event_id, st.first_alert_at IS NULL, p.is_paused_notice, p_now,
+          st.last_normal_sent_at, COALESCE(st.ignored_streak, 0))
   RETURNING id INTO v_email;
 
   -- _p1810_cand was filled by _message_alert_plan_for above, in this transaction
@@ -580,8 +588,11 @@ GRANT EXECUTE ON FUNCTION public.message_alert_claim(uuid, timestamptz) TO servi
 -- (failed): its items are released, so they can roll into a later email. Safe because neither
 -- state was ever delivered. 'unknown' is NEVER released (it may have been delivered).
 -- An email nobody received must not pause anyone or use up the first-email explanation, so the
--- claim's paused_at and first_alert_at are undone when they were this email's. The cool-down it
--- started stands (errs toward less mail, and a refused address cannot loop on the ceiling).
+-- claim's paused_at and first_alert_at are undone when they were this email's. A cancelled normal
+-- email (never handed to the provider) that is still the person's latest also gives back the ladder
+-- step and the cool-down it took, so it cannot push anyone toward the 3/7/14-day gaps (a visit since
+-- still counts: LEAST keeps a reset streak at 0). A failed one (refused every time) keeps them, so an
+-- address the provider keeps refusing waits a full gap before the next try.
 CREATE OR REPLACE FUNCTION public._message_alert_release(p_email uuid, p_status text, p_reason text)
 RETURNS void
 LANGUAGE plpgsql
@@ -612,6 +623,13 @@ BEGIN
                                                        AND o.status NOT IN ('cancelled', 'failed'))
                                THEN NULL ELSE st.first_alert_at END
    WHERE st.profile_id = em.profile_id;
+  IF p_status = 'cancelled' AND em.cadence = 'normal' THEN
+    UPDATE public.message_alert_state st
+       SET last_normal_sent_at = em.prev_last_normal_sent_at,
+           ignored_streak      = LEAST(st.ignored_streak, COALESCE(em.prev_ignored_streak, 0))
+     WHERE st.profile_id = em.profile_id
+       AND st.last_normal_sent_at = em.created_at;
+  END IF;
 END;
 $$;
 REVOKE ALL ON FUNCTION public._message_alert_release(uuid, text, text) FROM PUBLIC, anon, authenticated;

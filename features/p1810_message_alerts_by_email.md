@@ -212,8 +212,9 @@ recommended value and can be changed in one settings row.
   browser asks at most every 2 minutes per person). A visit resets the ladder and ends a pause.
 - **An email nobody received changes nothing it should not.** When an email is cancelled or refused
   every time, its messages roll into a later email, and it does not pause the person nor use up the
-  first-email line. The cool-down it started still stands (errs toward less mail, and an address the
-  provider keeps refusing cannot use up the daily ceiling).
+  first-email line. A cancelled one (never handed to the provider) also gives back the ladder step and
+  the cool-down it took, so it cannot move anyone toward the longer gaps. One the provider refused
+  every time keeps them, so an address it keeps refusing waits a full gap before the next try.
 - **Each pass plans only people who can be sent to.** The due list leaves out anyone the ladder holds
   back (paused, or inside the gap) unless a fast item waits, and the rule plans one person at a time.
 - **The ladder, exactly.** k = normal emails ignored in a row (no visit after the last one). The next
@@ -247,7 +248,8 @@ recommended value and can be changed in one settings row.
 - **Sender name.** Sanitised from scratch (the 2026-06-16 helper was removed with P1771): control
   characters, invisible format characters (zero-width, bidi, soft hyphen), quotes, angle brackets,
   commas and semicolons removed, NFKC-normalised, web addresses made unclickable, length capped. A
-  name that looks like "Clarity Pledge" (also through look-alike letters or separators) is shown as
+  name that contains "Clarity" (the product's short name; also through look-alike letters, separators
+  or full-width dots) is shown as
   "A member", never as the brand, so a stranger's text cannot appear as an official message. The note
   shape of Solution 3 is a hypothesis the placement check tests, not a measured result.
 - **First message from a stranger.** [FOUNDER DECISION: built as recommended] For a direct message
@@ -260,7 +262,12 @@ recommended value and can be changed in one settings row.
 - **Known limits, not fixed:** priority at the global ceiling holds within one pass (morning chatter
   can fill the rolling 24 hours before an afternoon direct message); emails in one pass are stamped
   with the pass's start time; the hike-morning bound is up to 10 minutes after the message (5-minute
-  fast grace plus the 5-minute pass), longer if a fast email went to that person in the previous hour.
+  fast grace plus the 5-minute pass), longer if a fast email went to that person in the previous hour;
+  a person whose fast budget or fast cool-down is used up stays on the due list during the window,
+  which costs one empty claim per pass; the claim holds the settings lock while it plans one person
+  (this is what makes the ceiling exact); a dot between two words in a name or message (a missing
+  space after a full stop, "J.Smith") shows as "[.]", because the link check cannot tell it from a
+  web address (errs toward no clickable links).
 - **Built on P1815, not beside it (revised during /dev, 2026-12-09).** P1815 was built in parallel
   and owns the stop table (`email_kind_stops`, preference `messages`), the per-chat mute table
   (`chat_alert_mutes`, written by the client under its row rules), the stop ticket, the unsubscribe
@@ -377,9 +384,10 @@ cool-down 1 hour.
       the gap and ends a pause.
 - [ ] A person whose normal alerts are paused still gets fast-window emails.
 - [ ] An email that never reached the person (cancelled, or refused every time) does not pause them
-      and does not use up the "why you get this" line.
-- [ ] A sender whose name looks like "Clarity Pledge" (look-alike letters, invisible characters,
-      separators) is shown as "A member"; a web address in any name or message is not clickable.
+      and does not use up the "why you get this" line; a cancelled one also leaves their gap as it was.
+- [ ] A sender whose name contains "Clarity" (look-alike letters, invisible characters, separators)
+      is shown as "A member"; a web address in any name or message is not clickable, including one
+      written with full-width or ideographic dots.
 
 ## Cost Budget
 

@@ -61,7 +61,11 @@ describe('noteClarityVisit', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('throttles to one call per 10 minutes', async () => {
+  it('two overlapping calls send exactly one RPC', async () => {
+    await Promise.all([noteClarityVisit(), noteClarityVisit()]);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+  });
+  it('throttles to one call per VISIT_PING_INTERVAL_MS', async () => {
     await noteClarityVisit();
     await noteClarityVisit();
     expect(h.rpc).toHaveBeenCalledTimes(1);
@@ -69,7 +73,7 @@ describe('noteClarityVisit', () => {
     await noteClarityVisit();
     expect(h.rpc).toHaveBeenCalledTimes(2);
   });
-  it('a second person on the same browser still pings within 10 minutes', async () => {
+  it('a second person on the same browser still pings within the ping interval', async () => {
     await noteClarityVisit();
     h.state.session = { user: { id: 'other' } };
     await noteClarityVisit();
@@ -179,6 +183,34 @@ describe('useChatAlertMutes setMuted', () => {
     expect(result.current.muted.has('c1')).toBe(false);
     expect(h.toast.error).not.toHaveBeenCalled();
     resetChatAlertMutes();
+  });
+});
+
+describe('toggles made while the first read is in flight', () => {
+  it('keep their in-memory value when the read lands', async () => {
+    const { ensureChatAlertMutesLoaded, resetChatAlertMutes, useChatAlertMutes } = await import('@/app/pages/chat/use-chat-alert-mutes');
+    const { act, renderHook } = await import('@testing-library/react');
+    let resolveLoad!: (v: { data: { conversation_id: string }[]; error: null }) => void;
+    const load = new Promise<{ data: { conversation_id: string }[]; error: null }>((r) => { resolveLoad = r; });
+    h.state.session = { user: { id: 'me' } };
+    h.from.mockImplementation(() => ({ select: () => load, insert: h.insert, delete: h.del }) as never);
+    try {
+      resetChatAlertMutes();
+      ensureChatAlertMutesLoaded(); // read pending
+      const { result } = renderHook(() => useChatAlertMutes());
+      await act(async () => { await result.current.setMuted('chat-x', true); });
+      await act(async () => { await result.current.setMuted('chat-y', false); });
+      await act(async () => {
+        resolveLoad({ data: [{ conversation_id: 'chat-y' }], error: null }); // the server still says Y is muted
+        await load;
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(result.current.muted.has('chat-x')).toBe(true);
+      expect(result.current.muted.has('chat-y')).toBe(false);
+    } finally {
+      resetChatAlertMutes();
+      h.from.mockImplementation(() => ({ insert: h.insert, delete: h.del }) as never);
+    }
   });
 });
 

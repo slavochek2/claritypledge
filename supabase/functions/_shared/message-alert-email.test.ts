@@ -103,6 +103,29 @@ Deno.test('brand check survives invisible characters and look-alikes', () => {
   assertEquals(sanitiseDisplayName('Ann‮Evil'), 'AnnEvil');
 });
 
+Deno.test('names posing as the product (not only the full brand) are brand-like', () => {
+  for (const n of ['Clarity Support', 'C1arity Admin', 'CLARITY']) assert(isBrandLikeName(n), n);
+  assert(!isBrandLikeName('Anna Clark'));
+  const r = build([item({ author_name: 'Clarity Support' })]);
+  assertStringIncludes(r.text, 'A member: ');
+  assert(!r.text.includes('Clarity Support'));
+});
+
+Deno.test('dot look-alikes in message text and names are defanged', () => {
+  for (const body of ['go https://evil．com/login', 'go https://evil。com/login', 'go evil。com', 'go evil｡com']) {
+    const r = build([item({ body })]);
+    assertStringIncludes(r.text, 'evil[.]com');
+    assertStringIncludes(r.html, 'evil[.]com');
+    for (const out of [r.text, r.html]) {
+      for (const bad of ['evil.com', 'evil．com', 'evil。com', 'evil｡com']) assert(!out.includes(bad), `${bad} in ${out}`);
+    }
+  }
+  assertEquals(sanitiseDisplayName('evil．com'), 'evil[.]com');
+  assertEquals(sanitiseDisplayName('evil。com'), 'evil[.]com');
+  const t = build([item({ conversation_title: 'join evil。com now', event_title: null })]);
+  assert(!t.text.includes('evil。com') && !t.text.includes('evil.com'));
+});
+
 Deno.test('truncates at 140 code points without splitting emoji', () => {
   const body = '😀'.repeat(200);
   const r = build([item({ body })]);

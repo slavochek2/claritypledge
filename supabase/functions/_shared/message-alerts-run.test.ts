@@ -46,12 +46,12 @@ function setup(o: Opts = {}) {
     }
   };
   let sends = 0;
-  const run = (send: () => Promise<AlertSendOutcome>, isProd = true) =>
+  const run = (send: () => Promise<AlertSendOutcome>, isProd = true, testRecipients: string[] = ['tester@example.com']) =>
     runMessageAlerts({
       rpc,
       send: () => { sends++; return send(); },
       isProd,
-      testRecipients: ['tester@example.com'],
+      testRecipients,
       now: new Date('2026-12-09T10:00:00Z'),
       linkBase: 'https://claritypledge.com',
       log: () => {},
@@ -155,7 +155,23 @@ Deno.test('due call carries the allowlist off prod and null on prod', async () =
   assertEquals(prod.calls.find((c) => c.fn === 'message_alerts_due')!.args.p_only_emails, null);
 });
 
-Deno.test('throw finishes unknown', async () => {
+Deno.test('non-prod with an empty allowlist never asks for due work and claims nothing', async () => {
+  const s = setup();
+  const r = await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }), false, []);
+  assertEquals(fns(s.calls).includes('message_alerts_due'), false);
+  assertEquals(fns(s.calls).includes('message_alert_claim'), false);
+  assertEquals(r.claimed, 0);
+  assertEquals(s.sends(), 0);
+  assertEquals(fns(s.calls).includes('message_alerts_pass_start'), true);
+});
+
+Deno.test('non-prod with an allowlist still asks for due work with p_only_emails', async () => {
+  const s = setup();
+  await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }), false, ['tester@example.com']);
+  assertEquals(s.calls.find((c) => c.fn === 'message_alerts_due')!.args.p_only_emails, ['tester@example.com']);
+});
+
+Deno.test('throw finishes unknown',async () => {
   const s = setup();
   const r = await s.run(() => Promise.reject(new Error('timeout')));
   assertEquals(r.unknown, 1);

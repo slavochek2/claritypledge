@@ -26,8 +26,19 @@ function writeLastPing(key: string, at: number): void {
   }
 }
 
-/** Tells the server this signed-in person opened Clarity. Never throws; a signed-out call is a no-op. */
-export async function noteClarityVisit(): Promise<void> {
+let visitInFlight: Promise<void> | null = null;
+
+/** Tells the server this signed-in person opened Clarity. Never throws; a signed-out call is a no-op. Calls that overlap share one request (focus and visibilitychange fire back to back). */
+export function noteClarityVisit(): Promise<void> {
+  if (visitInFlight) return visitInFlight;
+  const p = sendClarityVisit().finally(() => {
+    if (visitInFlight === p) visitInFlight = null;
+  });
+  visitInFlight = p;
+  return p;
+}
+
+async function sendClarityVisit(): Promise<void> {
   try {
     const { data } = await supabase.auth.getSession();
     const userId = data.session?.user?.id;

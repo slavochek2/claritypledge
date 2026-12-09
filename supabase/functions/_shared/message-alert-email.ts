@@ -78,7 +78,12 @@ export function sanitiseDisplayName(raw: string | null | undefined): string {
 
 /** NFKC-normalised, with control and Unicode format characters (zero-width, bidi, soft hyphen) removed. */
 function stripInvisible(raw: string | null | undefined): string {
-  return replaceControls(String(raw ?? '').normalize('NFKC'), '').replace(/\p{Cf}/gu, '');
+  return replaceControls(normaliseText(String(raw ?? '')), '');
+}
+
+/** NFKC, format characters removed, and the ideographic / halfwidth full stops mapped to '.', so defangLinks sees them. Shared by the name and text paths. */
+function normaliseText(s: string): string {
+  return s.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[。．｡]/g, '.');
 }
 
 const CONFUSABLES: Record<string, string> = {
@@ -94,7 +99,8 @@ function skeleton(raw: string | null | undefined): string {
     .replace(/[^a-z]/g, '');
 }
 
-const BRAND_SKELETON = skeleton('claritypledge');
+// 'clarity' is a prefix of 'claritypledge', so one check covers the product name and the full brand.
+const BRAND_SKELETON = skeleton('clarity');
 
 export function isBrandLikeName(raw: string | null | undefined): boolean {
   return skeleton(raw).includes(BRAND_SKELETON);
@@ -131,7 +137,7 @@ function oneLine(s: string): string {
 }
 
 function safeText(raw: string): string {
-  return truncateCodePoints(defangLinks(oneLine(raw)), PREVIEW_MAX);
+  return truncateCodePoints(defangLinks(oneLine(normaliseText(raw))), PREVIEW_MAX);
 }
 
 function senderLabel(item: AlertItem): string {
