@@ -58,17 +58,24 @@ export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: P
 
   const go = useCallback((delta: number) => setIndex((i) => Math.min(Math.max(i + delta, 0), Math.max(count - 1, 0))), [count]);
 
+  // The caller's onClose may be a new function each render: held in a ref, so a re-render of the chat behind the viewer
+  // neither re-binds the keys nor moves focus back to Close.
+  const closeViewer = useRef(onClose);
+  closeViewer.current = onClose;
   useEffect(() => {
     close.current?.focus();
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeViewer.current();
       else if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'Tab') trapTab(e, dialog.current);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [go, onClose]);
+  }, [go]);
 
   const current = items[index];
   if (!current) return null;

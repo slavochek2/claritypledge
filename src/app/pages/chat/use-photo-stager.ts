@@ -11,6 +11,9 @@ import {
 } from '@/app/data/chat-media-service';
 import { useChat } from './chat-state';
 
+/** Shown when photos are picked while a send is still under way. */
+export const WAIT_FOR_SEND_MESSAGE = 'Wait until these photos are sent, then add more.';
+
 export type StagedStatus = 'preparing' | 'ready' | 'uploading' | 'done' | 'failed';
 
 export interface StagedPhoto {
@@ -64,12 +67,16 @@ export function usePhotoStager(
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
-  const live = useRef(entries);
-  live.current = entries;
+  // The one copy every handler reads and writes (`commit`); React state follows it. A handler reading state between renders
+  // would see a list older than the last write and overwrite it.
+  const live = useRef<Entry[]>([]);
   const latest = useRef({ ...opts, conversationId });
   latest.current = { ...opts, conversationId };
-  // One send's identity and, once its uploads are all stored, their receipt: both survive a Retry and end with the photo set.
-  const attempt = useRef<{ clientId: string; receipt?: PhotoReceipt } | null>(null);
+  // One send's identity and, once its uploads are all stored, their receipt. Both belong to that exact photo set: a Retry of the
+  // same photos reuses them, and any other set (a photo added or removed since) is a new send.
+  const attempt = useRef<{ clientId: string; keys: string; receipt?: PhotoReceipt } | null>(null);
+  // A send in flight owns its photo set until it settles: photos picked meanwhile would change what a Retry sends.
+  const inFlight = useRef(false);
   const files = useRef(new Map<string, File>());
   // Photos are prepared one at a time: decoding several full-size camera photos at once can exhaust a phone's memory, which
   // would report valid photos as unreadable. Each step settles (never rejects), so one bad photo does not stop the queue.
@@ -80,28 +87,40 @@ export function usePhotoStager(
     release(live.current);
     files.current.clear();
     attempt.current = null;
+    live.current = [];
     setEntries([]);
     setNotice(null);
   }, [conversationId]);
 
-  const patch = useCallback((key: string, change: Partial<Entry>) => {
-    setEntries((list) => list.map((e) => (e.key === key ? { ...e, ...change } : e)));
+  const commit = useCallback((next: Entry[]) => {
+    live.current = next;
+    setEntries(next);
   }, []);
 
+  const patch = useCallback((key: string, change: Partial<Entry>) => {
+    commit(live.current.map((e) => (e.key === key ? { ...e, ...change } : e)));
+  }, [commit]);
+
+  const mark = useCallback((keys: Set<string>, status: StagedStatus) => {
+    commit(live.current.map((e) => (keys.has(e.key) ? { ...e, status } : e)));
+  }, [commit]);
+
   const add = useCallback((picked: File[]) => {
+    if (inFlight.current) {
+      setNotice(WAIT_FOR_SEND_MESSAGE);
+      return;
+    }
     const room = MAX_ITEMS_PER_MESSAGE - live.current.length;
     const take = picked.slice(0, Math.max(0, room));
     setNotice(picked.length > take.length ? TOO_MANY_MESSAGE : null);
     setRetryable(false);
-    attempt.current = null;
     if (take.length === 0) return;
     const fresh: Entry[] = take.map((file) => {
       const key = crypto.randomUUID();
       files.current.set(key, file);
       return { key, previewUrl: previewOf(file), status: 'preparing' };
     });
-    live.current = [...live.current, ...fresh];
-    setEntries(live.current);
+    commit([...live.current, ...fresh]);
     const prepareOne = (key: string): Promise<void> => {
       const file = files.current.get(key);
       if (!file) return Promise.resolve(); // removed, or the chat changed, before its turn
@@ -115,18 +134,16 @@ export function usePhotoStager(
       );
     };
     for (const entry of fresh) queue.current = queue.current.then(() => prepareOne(entry.key));
-  }, [patch]);
+  }, [commit, patch]);
 
   const remove = useCallback((key: string) => {
     const gone = live.current.find((e) => e.key === key);
     if (gone) release([gone]);
     files.current.delete(key);
-    attempt.current = null;
     setRetryable(false);
-    live.current = live.current.filter((e) => e.key !== key);
+    commit(live.current.filter((e) => e.key !== key));
     setNotice(live.current.find((e) => e.error)?.error ?? null);
-    setEntries(live.current);
-  }, []);
+  }, [commit]);
 
   const send = useCallback(async (caption: string | null): Promise<boolean> => {
     const list = live.current;
@@ -136,14 +153,15 @@ export function usePhotoStager(
       return false;
     }
     const { conversationId: cid, threadRootId, replyToId } = latest.current;
-    attempt.current ??= { clientId: crypto.randomUUID() };
+    const keys = list.map((e) => e.key).join(' ');
+    if (attempt.current?.keys !== keys) attempt.current = { clientId: crypto.randomUUID(), keys };
     const sendAttempt = attempt.current;
     setNotice(null);
     setRetryable(false);
     setSending(true);
-    // Only the photos in this send change. Photos picked while it runs stay staged for the next message.
+    inFlight.current = true;
     const sent = new Set(list.map((e) => e.key));
-    setEntries((l) => l.map((e) => (sent.has(e.key) ? { ...e, status: 'uploading' as const } : e)));
+    mark(sent, 'uploading');
     try {
       await sendPhotos(cid, list.map((e) => e.prepared as PreparedPhoto), {
         body: caption,
@@ -158,9 +176,9 @@ export function usePhotoStager(
       });
       release(live.current.filter((e) => sent.has(e.key)));
       for (const key of sent) files.current.delete(key);
-      attempt.current = null;
-      live.current = live.current.filter((e) => !sent.has(e.key));
-      setEntries(live.current);
+      if (attempt.current === sendAttempt) attempt.current = null;
+      commit(live.current.filter((e) => !sent.has(e.key)));
+      setNotice(null);
       latest.current.onSent?.();
       resync();
       return true;
@@ -170,12 +188,13 @@ export function usePhotoStager(
       sendAttempt.receipt = failure?.receipt;
       setNotice(failure?.message ?? 'Could not send your photos. Try again.');
       setRetryable(isRetryableFailure(failure));
-      setEntries((l) => l.map((x) => (sent.has(x.key) ? { ...x, status: 'failed' as const } : x)));
+      mark(sent, 'failed');
       return false;
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
-  }, [patch, resync]);
+  }, [commit, mark, patch, resync]);
 
   return {
     items: entries.map(({ key, previewUrl, status, error }) => ({ key, previewUrl, status, error })),

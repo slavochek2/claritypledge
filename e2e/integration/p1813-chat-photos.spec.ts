@@ -245,7 +245,7 @@ test('a reader blocked by (or blocking) the uploader gets no link to their photo
   }
 });
 
-test('a forward of a removed message gives no link to its photos, at any depth of forwarding', async () => {
+test('a forward of a removed message gives no link to its photos, at any depth of forwarding (22 hops)', async () => {
   const g = await createTestUser({ name: `Phototest G ${RUN}` });
   try {
     await createTestMembership(org.id, g.user.id);
@@ -254,7 +254,10 @@ test('a forward of a removed message gives no link to its photos, at any depth o
     const src = await sendPhoto(sG, dmGB);
     const fwd1 = await forward(sB, src.id, dm); // one hop
     const fwd2 = await forward(sA, fwd1.id, dm); // a forward of the forward: two hops from G's message
-    for (const id of [fwd1.id, fwd2.id]) {
+    // A long chain: removal walks it to the end (P1763), so the view check must too (it once stopped at 20 hops).
+    let deep = fwd2;
+    for (let hop = 3; hop <= 22; hop++) deep = await forward(hop % 2 ? sB : sA, deep.id, dm);
+    for (const id of [fwd1.id, fwd2.id, deep.id]) {
       const v = await media(sA, { mode: 'view', messageId: id });
       expect(v.body.items, `control ${id}`).toHaveLength(1);
     }
@@ -267,7 +270,7 @@ test('a forward of a removed message gives no link to its photos, at any depth o
     });
     expect(removal.error).toBeNull();
 
-    for (const id of [fwd1.id, fwd2.id]) {
+    for (const id of [fwd1.id, fwd2.id, deep.id]) {
       const v = await media(sA, { mode: 'view', messageId: id });
       expect(v.status).toBe(200);
       expect(v.body.items, `after removal ${id}`).toEqual([]);

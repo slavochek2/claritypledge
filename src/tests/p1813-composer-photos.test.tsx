@@ -20,6 +20,8 @@ vi.mock('@/app/data/chat-media-service', async (importActual) => ({
 import { Composer } from '@/app/pages/chat/Composer';
 import { usePhotoStager } from '@/app/pages/chat/use-photo-stager';
 import { MediaError, TOO_MANY_MESSAGE } from '@/app/data/chat-media-service';
+import { WAIT_FOR_SEND_MESSAGE } from '@/app/pages/chat/use-photo-stager';
+import type { MentionEntry } from '@/app/pages/chat/mention-picker';
 import { composerPhotoState, sendFromComposer } from '@/app/pages/chat/composer-photos';
 import type { PhotoStager } from '@/app/pages/chat/use-photo-stager';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
@@ -30,11 +32,11 @@ const onAttach = vi.fn();
 const onSend = vi.fn();
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-function Harness({ withPhotos = true }: { withPhotos?: boolean }) {
+function Harness({ withPhotos = true, privateTo = null }: { withPhotos?: boolean; privateTo?: MentionEntry | null }) {
   const photos = usePhotoStager('conv-1');
   return (
     <MemoryRouter>
-      <Composer draftKey="p1813" placeholder="Message" onSend={onSend} onAttach={onAttach} photos={withPhotos ? photos : undefined} />
+      <Composer draftKey="p1813" placeholder="Message" onSend={onSend} onAttach={onAttach} photos={withPhotos ? photos : undefined} privateTo={privateTo} />
     </MemoryRouter>
   );
 }
@@ -145,7 +147,7 @@ describe('P1813 staged photos', () => {
     expect(prepare).toHaveBeenCalledTimes(3);
   });
 
-  it('photos picked while a send runs stay staged when it completes', async () => {
+  it('photos picked while a send runs are refused with a notice; the send completes with its own photos', async () => {
     let done: (v: unknown) => void = () => undefined;
     send.mockImplementationOnce(() => new Promise((r) => { done = r; }));
     render(<Harness />);
@@ -155,9 +157,55 @@ describe('P1813 staged photos', () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     pick('b');
     await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(WAIT_FOR_SEND_MESSAGE);
+    expect(tiles()).toHaveLength(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
     done({ id: 'm1' });
-    await waitFor(() => expect(tiles()).toHaveLength(1));
-    expect(screen.getByAltText('Attachment 1')).toBeInTheDocument();
+    await waitFor(() => expect(tiles()).toHaveLength(0));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('after a failed send, a changed photo set is a new message: Send uses a new client id and no receipt', async () => {
+    send.mockRejectedValueOnce(new MediaError('failed', 503, 'Could not send your photos. Try again.', { conversationId: 'conv-1', uploadIds: ['u1'] }));
+    render(<Harness />);
+    pick('a');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('button', { name: 'Retry' });
+    pick('b');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1]![1]).toHaveLength(2);
+    expect(send.mock.calls[1]![2].clientId).not.toBe(send.mock.calls[0]![2].clientId);
+    expect(send.mock.calls[1]![2].resume).toBeUndefined();
+  });
+
+  it('a failed send of several photos offers one Retry, beside the notice', async () => {
+    send.mockRejectedValueOnce(new MediaError('failed', 503, 'Could not send your photos. Try again.'));
+    render(<Harness />);
+    pick('a', 'b', 'c');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+    expect(screen.getAllByText('Not sent')).toHaveLength(3);
+  });
+
+  it('a private ask leaves staged photos out: the words go privately, and the photos are back when it ends', async () => {
+    const mirror = { id: 'mirror', label: 'Your mirror', detail: 'Only you see this', mark: null } as unknown as MentionEntry;
+    const { rerender } = render(<Harness />);
+    pick('a');
+    await flush();
+    expect(tiles()).toHaveLength(1);
+    rerender(<Harness privateTo={mirror} />);
+    expect(tiles()).toHaveLength(0);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Just for me' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('Just for me', null));
+    expect(send).not.toHaveBeenCalled();
+    rerender(<Harness />);
+    expect(tiles()).toHaveLength(1);
   });
 
   it('a failed send keeps the photos and the caption and offers Retry, which sends again with the same client id', async () => {

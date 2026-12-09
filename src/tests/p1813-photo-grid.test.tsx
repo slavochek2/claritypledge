@@ -257,6 +257,19 @@ describe('P1813 PhotoViewer links, focus and scroll', () => {
     opener.remove();
   });
 
+  it('a re-render of the chat behind the viewer (a new onClose) leaves focus where it is, and Escape calls the latest onClose', () => {
+    const first = vi.fn();
+    const later = vi.fn();
+    const { rerender } = render(<PhotoViewer messageId="m1" items={pair} start={0} onClose={first} />);
+    const next = screen.getByRole('button', { name: 'Next photo' });
+    next.focus();
+    rerender(<PhotoViewer messageId="m1" items={pair} start={0} onClose={later} />);
+    expect(document.activeElement).toBe(next);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it('the backdrop is fully opaque', () => {
     viewer();
     expect(screen.getByTestId('photo-viewer').className).toContain('bg-black ');

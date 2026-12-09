@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils';
 import { FOCUS_RING } from './chat-kit';
 import type { PhotoStager, StagedPhoto } from './use-photo-stager';
 
-function Tile({ photo, index, onRemove, onRetry, retryable, locked }: {
-  photo: StagedPhoto; index: number; onRemove: () => void; onRetry: () => void; retryable: boolean; locked: boolean;
+function Tile({ photo, index, onRemove, locked }: {
+  photo: StagedPhoto; index: number; onRemove: () => void; locked: boolean;
 }) {
   const working = photo.status === 'preparing' || photo.status === 'uploading';
   return (
@@ -29,13 +29,7 @@ function Tile({ photo, index, onRemove, onRetry, retryable, locked }: {
       )}
       {photo.status === 'failed' && (
         <span className="absolute inset-x-0 bottom-0 flex flex-col items-center bg-background/90 px-0.5 text-[11px] leading-4">
-          {photo.error ? (
-            <span className="text-red-700">Can&apos;t read</span>
-          ) : retryable ? (
-            <Button type="button" onClick={onRetry} className="h-10 w-full rounded-none px-1 text-xs">
-              Retry
-            </Button>
-          ) : null}
+          <span className="text-red-700">{photo.error ? "Can't read" : 'Not sent'}</span>
         </span>
       )}
       {!locked && (
@@ -60,13 +54,21 @@ export function StagedPhotos({ photos, onRetry }: { photos?: PhotoStager; onRetr
   return (
     <div className="px-2 pt-1" data-testid="staged-photos">
       {photos.notice && (
-        <p role="alert" className="pb-1 text-xs leading-4 text-red-700">
-          {photos.notice}
-        </p>
+        <div className="flex items-center gap-3 pb-1">
+          <p role="alert" className="text-xs leading-4 text-red-700">
+            {photos.notice}
+          </p>
+          {/* One Retry for the whole set: a failed send is one message, so it is sent again as one. */}
+          {photos.retryable && (
+            <Button type="button" onClick={onRetry} className="h-10 shrink-0">
+              Retry
+            </Button>
+          )}
+        </div>
       )}
       <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Photos to send">
         {photos.items.map((p, i) => (
-          <Tile key={p.key} photo={p} index={i} locked={photos.busy} retryable={photos.retryable} onRetry={onRetry} onRemove={() => photos.remove(p.key)} />
+          <Tile key={p.key} photo={p} index={i} locked={photos.busy} onRemove={() => photos.remove(p.key)} />
         ))}
       </ul>
     </div>

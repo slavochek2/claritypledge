@@ -5,6 +5,11 @@
 import type { Shareable } from '@/app/data/chat-ui-helpers';
 import type { PhotoStager } from './use-photo-stager';
 
+/** A private ask (privateTo) is words for one person only: photos staged before it stay put and come back when it ends. */
+export function photosFor(photos: PhotoStager | undefined, privateTo: unknown): PhotoStager | undefined {
+  return privateTo ? undefined : photos;
+}
+
 /**
  * Whether sendable photos are staged (unreadable ones do not count), and the send slot's status text: a caller's own `waiting` wins; otherwise, while photos
  * upload or resize, the slot reads a status (never a disabled button).

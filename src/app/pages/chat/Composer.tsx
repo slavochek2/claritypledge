@@ -10,7 +10,7 @@ import { X } from 'lucide-react';
 import { AttachControl } from './AttachControl';
 import { StagedPhotos } from './StagedPhotos';
 import type { PhotoStager } from './use-photo-stager';
-import { carriesContent, composerPhotoState, sendFromComposer } from './composer-photos';
+import { carriesContent, composerPhotoState, photosFor, sendFromComposer } from './composer-photos';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
@@ -80,7 +80,7 @@ interface Props {
   onSendableChange?: (sendable: boolean) => void;
 }
 
-export function Composer({ draftKey, placeholder, onSend, onAttach, photos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, onSendableChange }: Props) {
+export function Composer({ draftKey, placeholder, onSend, onAttach, photos: stagedPhotos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, onSendableChange }: Props) {
   const [value, setValue] = useDraft(draftKey);
   const field = useRef<HTMLTextAreaElement>(null);
   const keyNow = useLatest(draftKey);
@@ -120,6 +120,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, photos, stag
     if (focusToken > 0 || (autoFocus && hasFinePointer())) field.current?.focus();
   }, [focusToken, autoFocus, draftKey]);
 
+  const photos = photosFor(stagedPhotos, privateTo);
   const { hasPhotos, waiting } = composerPhotoState(photos, waitingProp);
   const sendable = hasWords(value) || carriesContent(staged, quoteSendable, hasPhotos);
   useEffect(() => onSendableChange?.(sendable), [sendable, onSendableChange]);
