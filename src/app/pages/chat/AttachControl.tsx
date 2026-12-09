@@ -1,7 +1,7 @@
 /**
  * @file AttachControl.tsx
  * @description P1813: the composer's paperclip. With photos on offer it opens one small menu with two groups: "From your phone or
- * computer" (Photo) and "From Clarity" (the existing attach dialog for a point, story, canvas or letter). Without photos (a
+ * computer" (Photo) and "From Clarity Pledge" (the existing attach dialog for a point, story or canvas). Without photos (a
  * thread, a mirror) there is nothing to choose between, so the paperclip opens the attach dialog directly, as it always did.
  */
 import type { PhotoStager } from './use-photo-stager';
@@ -120,7 +120,7 @@ export function AttachControl({ onAttach, photos }: Props) {
               Photo
             </button>
           </Group>
-          <Group label="From Clarity">
+          <Group label="From Clarity Pledge">
             <button
               type="button"
               role="menuitem"
@@ -131,7 +131,7 @@ export function AttachControl({ onAttach, photos }: Props) {
               }}
             >
               <FileText className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              Point, story, canvas or letter
+              Point, story or canvas
             </button>
           </Group>
         </div>

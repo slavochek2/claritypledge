@@ -64,15 +64,15 @@ describe('P1813 attach menu', () => {
     fireEvent.click(paperclip());
     const menu = screen.getByRole('menu');
     expect(within(menu).getByText('From your phone or computer')).toBeInTheDocument();
-    expect(within(menu).getByText('From Clarity')).toBeInTheDocument();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Photo', 'Point, story, canvas or letter']);
+    expect(within(menu).getByText('From Clarity Pledge')).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Photo', 'Point, story or canvas']);
     expect(onAttach).not.toHaveBeenCalled();
   });
 
-  it('"Point, story, canvas or letter" opens the old attach flow and closes the menu', () => {
+  it('"Point, story or canvas" opens the old attach flow and closes the menu', () => {
     render(<Harness />);
     fireEvent.click(paperclip());
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Point, story, canvas or letter' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Point, story or canvas' }));
     expect(onAttach).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });

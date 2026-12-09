@@ -1287,7 +1287,7 @@ describe('conversation', () => {
     svc.sendMessage.mockResolvedValue(msg('dm1', ME.id, null, { id: 'sent-at', attachmentKind: 'point', attachmentId: 'pt-1' }));
     renderChat('/chats/c/dm1', [mirror(), dmChat], { dm1: [] });
     fireEvent.click(await screen.findByRole('button', { name: 'Attach' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Point, story, canvas or letter' })); // P1813: the paperclip opens the attach menu first
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Point, story or canvas' })); // P1813: the paperclip opens the attach menu first
     fireEvent.click(await screen.findByRole('button', { name: /Attach Clarity beats cleverness/ }));
     expect(await within(await screen.findByTestId('staged-attachment')).findByTestId('point-card')).toHaveTextContent('Clarity beats cleverness');
     // The card is inert, so the attachment is named outside it for screen readers, and in the Remove button.

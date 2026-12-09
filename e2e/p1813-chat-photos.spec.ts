@@ -111,7 +111,7 @@ test('the paperclip opens a menu with Photo and the Clarity item', async ({ page
   await composer(page).getByRole('button', { name: 'Attach' }).click();
   const menu = page.getByRole('menu', { name: 'Attach' });
   await expect(menu.getByRole('menuitem', { name: 'Photo' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Point, story, canvas or letter' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Point, story or canvas' })).toBeVisible();
 });
 
 test('two photos with a caption: sent, seen by both, viewer pages', async ({ page, browser }) => {
