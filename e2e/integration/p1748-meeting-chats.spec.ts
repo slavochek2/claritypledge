@@ -698,3 +698,110 @@ test('13. invite rows are deleted a day after they expire; a recent expiry stays
   expect(await left(old), 'expired over a day ago: deleted').toBe(0);
   expect(await left(recent), 'control: expired under a day ago stays').toBe(1);
 });
+
+test('14. an agent cannot ask or be invited in; a Let in racing an email redeem at 7 never passes 8', async () => {
+  const host = await mk('RaceHost');
+  const sHost = await signIn(host.u);
+  const m = await create(sHost);
+
+  // agent: sign it in (a test-only password), then every way in says no
+  const ag = await createTestAgentAccount();
+  try {
+    const { error: pwe } = await supabaseAdmin.auth.admin.updateUserById(ag.profileId, { password: TEST_PASSWORD, email_confirm: true });
+    if (pwe) throw new Error(`agent password: ${pwe.message}`);
+    const sAg = await signIn({ user: { id: ag.profileId }, email: ag.email, slug: ag.slug, name: ag.name } as unknown as TestUser);
+    expect((await ok<{ state: string }>(sAg.client.rpc('circle_peek', { p_code: m.code }), 'agent peek')).state).toBe('gone');
+    expect((await ok<{ state: string }>(sAg.client.rpc('circle_ask', { p_code: m.code }), 'agent ask')).state).toBe('gone');
+    expect(await requestStatus(m.id, ag.profileId)).toBeNull();
+    const skip = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m.id, p_email: ag.email, p_token_hash: hash() });
+    expect((skip.data as { outcome: string }).outcome, 'an invite to an agent is skipped').toBe('skip');
+    const hAg = hash();
+    const { error: ie } = await supabaseAdmin.from('chat_circle_invites').insert({
+      token_hash: hAg, conversation_id: m.id, email: ag.email.toLowerCase(), invited_by: host.id,
+      expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+    });
+    if (ie) throw new Error(`seed agent invite: ${ie.message}`);
+    expect(((await supabaseAdmin.rpc('circle_invite_peek', { p_token_hash: hAg })).data as { state: string }).state).toBe('restricted');
+    expect(((await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: hAg, p_uid: ag.profileId })).data as { outcome: string }).outcome).toBe('restricted');
+    expect(await memberRow(m.id, ag.profileId)).toBeNull();
+  } finally {
+    await supabaseAdmin.from('chat_circle_invites').delete().eq('email', ag.email.toLowerCase());
+    await deleteTestAgentAccount(ag.profileId);
+  }
+
+  // race: 7 members, one waiter, one fresh invitee; Let in and the redeem at once, twice
+  for (let round = 0; round < 2; round++) {
+    const r = await create(sHost);
+    for (let i = 0; i < 6; i++) await addMember(r.id, (await mk(`RFill${round}${i}`)).id);
+    expect(await activeCount(r.id)).toBe(7);
+    const waiter = await mk(`RWait${round}`); await addRequest(r.id, waiter.id);
+    const invitee = await mk(`RInv${round}`);
+    const h = hash();
+    const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: r.id, p_email: invitee.u.email, p_token_hash: h });
+    expect((prep.data as { outcome: string }).outcome).toBe('send');
+    const [letIn, redeemed] = await Promise.all([
+      sHost.client.rpc('circle_let_in', { p_conversation: r.id, p_profile: waiter.id }),
+      supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: invitee.id }),
+    ]);
+    expect(letIn.error, letIn.error?.message).toBeNull();
+    expect(redeemed.error, redeemed.error?.message).toBeNull();
+    const pair = [letIn.data as string, (redeemed.data as { outcome: string }).outcome].join('/');
+    expect(['ok/full', 'full/member'], `round ${round}: ${pair}`).toContain(pair);
+    expect(await activeCount(r.id), 'never more than 8').toBe(8);
+  }
+});
+
+test('15. a new link made while a new account signs in: the old link still takes that account\'s seat, and only that one', async () => {
+  const host = await mk('RelinkHost');
+  const sHost = await signIn(host.u);
+  const stranger = await mk('RelinkStranger');
+  const sStr = await signIn(stranger.u);
+  const made: string[] = [];
+  // an invite pressed by a brand-new account, its profile made later by the sign-in callback
+  const pressNew = async (conv: string, label: string) => {
+    const email = generateTestEmail();
+    const { data: au, error: ae } = await supabaseAdmin.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true });
+    if (ae || !au.user) throw new Error(`createUser: ${ae?.message}`);
+    made.push(au.user.id);
+    const h = hash();
+    const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: conv, p_email: email, p_token_hash: h });
+    expect((prep.data as { outcome: string }).outcome).toBe('send');
+    const r = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: au.user.id });
+    expect((r.data as { outcome: string }).outcome).toBe('pending');
+    const { data: tpl } = await supabaseAdmin.from('profiles').select('*').eq('id', host.id).single();
+    const slug = generateTestSlug(label);
+    const { error: pe } = await supabaseAdmin.from('profiles').insert({
+      ...(tpl as Record<string, unknown>), id: au.user.id, email, slug, name: `${label}${RUN} Tester`,
+    });
+    if (pe) throw new Error(`profile: ${pe.message}`);
+    return { id: au.user.id, s: await signIn({ user: au.user, email, slug, name: `${label}${RUN} Tester` } as TestUser) };
+  };
+  try {
+    const m = await create(sHost);
+    const newcomer = await pressNew(m.id, 'Relinked');
+    const fresh = await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: m.id }), 'new link');
+    expect(fresh).not.toBe(m.code);
+    // a stranger on the old link: gone, nothing revealed
+    expect((await ok<{ state: string }>(sStr.client.rpc('circle_peek', { p_code: m.code }), 'stranger old')).state).toBe('gone');
+    // the newcomer, sent to the old link by the press: seated
+    const got = await ok<{ state: string; conversation_id: string }>(newcomer.s.client.rpc('circle_peek', { p_code: m.code }), 'newcomer old');
+    expect(got.state, 'the old link still takes the kept seat').toBe('member');
+    expect(got.conversation_id).toBe(m.id);
+    expect(await memberRow(m.id, newcomer.id)).not.toBeNull();
+    // once seated, the old link is just an old link again
+    expect((await ok<{ state: string }>(newcomer.s.client.rpc('circle_peek', { p_code: m.code }), 'newcomer again')).state).toBe('gone');
+
+    // a meeting that filled meanwhile: the kept invite is used, the old link says it no longer works, nothing seated
+    const f = await create(sHost);
+    const late = await pressNew(f.id, 'RelinkLate');
+    for (let i = 0; i < 7; i++) await addMember(f.id, (await mk(`RelFill${i}`)).id);
+    expect(await activeCount(f.id)).toBe(8);
+    await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: f.id }), 'new link f');
+    expect((await ok<{ state: string }>(late.s.client.rpc('circle_peek', { p_code: f.code }), 'late old')).state).toBe('gone');
+    expect(await memberRow(f.id, late.id)).toBeNull();
+    expect(await activeCount(f.id), 'never more than 8').toBe(8);
+  } finally {
+    await supabaseAdmin.from('chat_circle_members').delete().in('profile_id', made);
+    await deleteTestUsers(made);
+  }
+});

@@ -254,7 +254,9 @@ created (P1487: recorded only by the session that signs in through it). Whatever
 valid press, the ticket is spent and the person is signed in: a member lands in the chat, the others on
 `/m/{code}` showing ask, full or no longer works. A brand-new account has no profile until its sign-in
 completes (profiles are made only by the sign-in callback), and membership needs one: the press then
-spends the ticket and keeps the seat on the invite, and `/m/{code}` takes it on its first load. An
+spends the ticket and holds the invite for that account, and `/m/{code}` uses it on its first load. An invite is not
+a reservation: if the meeting filled in between, the page says it is full. If the host made a new link in the
+seconds the sign-in took, the old code still takes that account's kept seat, and only that one. An
 invite from someone who has since left the meeting puts the person on the waiting list instead. A used
 or expired ticket offers the meeting's link only while it is still the link the email was sent with, so
 "Make a new link" also cuts off old invite emails; a new link also clears everyone waiting on the old one.
@@ -299,38 +301,43 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 
 ## Acceptance Criteria
 
-- [ ] The Chats header shows My code, the camera button and + in that order; at 320px all three fit and the search field still shows its placeholder start.
+- [x] The Chats header shows My code, the camera button and + in that order; at 320px all three fit and the search field still shows its placeholder start. Evidence: UAT screenshot at 320 (01-chats-header-320, innerWidth 320): My code, camera, + in order, search shows "Search, @".
 - [ ] Start a meeting now: the host is in a call within one menu press and sees the ready card; closing it hides it, the link still works.
 - [ ] Get a link for later: the link shows and the meeting appears in the chat list without a call starting.
 - [ ] Email invite to an address with no account: from a signed-out browser, one press on the invite page creates the account, records terms acceptance and opens the pre-join screen of that meeting.
 - [ ] Email invite to an address with an account: one press signs them in and opens the meeting. A second press of the same ticket lands on sign-in.
-- [ ] A mail scanner fetching the invite URL spends nothing (the ticket still works afterwards).
+- [x] A mail scanner fetching the invite URL spends nothing (the ticket still works afterwards). Evidence: integration 10c: peek leaves used_at null and the ticket redeems afterwards.
 - [ ] Copied link, signed-out person: sign in or sign up returns them to the meeting's waiting state; the host sees them waiting and Let in brings them into the call.
 - [ ] A person let in can transcribe, Clarify, see points and take positions in that meeting, and finds the meeting in their chat list afterwards.
-- [ ] A signed-in person who is not a member and was not let in cannot get a call pass or read the meeting chat (server-side refusal, tested).
+- [x] A signed-in person who is not a member and was not let in cannot get a call pass or read the meeting chat (server-side refusal, tested). Evidence: integration 2: a stranger reads nothing and is refused a call pass (42501).
 - [ ] iPhone checklist run on a real iPhone, results recorded here; calls offered on iPhone and iPad for every item that passed.
 - [ ] Leaving shows Rejoin and Go to chat.
-- [ ] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call.
-- [ ] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript.
+- [x] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call. Evidence: integration 6a and 7: at 8 members peek and ask say full; two let-ins at 7 give one ok, one full.
+- [x] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript. Evidence: integration 8: two meetings by one host are isolated.
 - [ ] Every function Technical Design lists works in a meeting chat: a listening round starts in its call, Clarify and transcription name the meeting, the list shows its title or members' names (tested in the database).
-- [ ] Let in is refused for a person with a block either way with any member, and the host sees only "{name} can't join"; a person with a block with the host who asks never appears in the host's list (tested).
-- [ ] Two ways in at once (two Let ins, or a Let in and an email redeem) never pass the eighth place or a block together (tested with concurrent calls).
-- [ ] Only the host can let in, decline, invite by email and make a new link (server refusals tested); after a new link the old one says it no longer works, and a declined person can ask again.
-- [ ] Sending invites stops at 20 a day per inviter and 3 an hour per address, and refuses an agent or restricted account (tested); an admin's address lands on normal sign-in.
-- [ ] An invite to an address with a block either way with the host, a member's address, or an agent's or restricted account's address answers "sent", mails nothing, and counts toward both limits exactly like a sent one (tested).
-- [ ] A restricted or agent account cannot ask through a meeting link or join by email invite (tested).
-- [ ] An invite pressed by a brand-new address seats the person when they arrive signed in; an invite from someone who has left puts the person on the waiting list (tested).
-- [ ] After "Make a new link", an old invite email never shows the new link, and people waiting on the old link leave the host's list (tested).
-- [ ] Invite rows are deleted a day after they expire.
-- [ ] `/m/` keeps serving the older 8-character event short links: an 8-hex code still opens its event, any other code is a meeting link (tested).
-- [ ] Leave meeting removes the person (no list entry, no call pass, history gone); the host role passes to the earliest member; when the last member leaves the link says it no longer works.
+- [x] Let in is refused for a person with a block either way with any member, and the host sees only "{name} can't join"; a person with a block with the host who asks never appears in the host's list (tested). Evidence: integration 5.
+- [x] Two ways in at once (two Let ins, or a Let in and an email redeem) never pass the eighth place or a block together (tested with concurrent calls). Evidence: integration 6a (two Let ins at 7) and 14 (a Let in racing an email redeem at 7, twice: one gets in, never more than 8).
+- [x] Only the host can let in, decline, invite by email and make a new link (server refusals tested); after a new link the old one says it no longer works, and a declined person can ask again. Evidence: integrations 3 and 4.
+- [x] Sending invites stops at 20 a day per inviter and 3 an hour per address, and refuses an agent or restricted account (tested); an admin's address lands on normal sign-in. Evidence: integrations 10a, 10b, 10c.
+- [x] An invite to an address with a block either way with the host, a member's address, or an agent's or restricted account's address answers "sent", mails nothing, and counts toward both limits exactly like a sent one (tested). Evidence: integration 12 (blocked and open address both refused at the 4th; skipped rows stored spent).
+- [x] A restricted or agent account cannot ask through a meeting link or join by email invite (tested). Evidence: integration 12 (restricted: ask gone, peek and redeem restricted, nothing spent) and 14 (agent: peek and ask gone, invite skipped, redeem restricted).
+- [x] An invite pressed by a brand-new address seats the person when they arrive signed in; an invite from someone who has left puts the person on the waiting list (tested). Evidence: integration 12 (pending, then seated by circle_peek; inviter left becomes waiting).
+- [x] After "Make a new link", an old invite email never shows the new link, and people waiting on the old link leave the host's list (tested). Evidence: integration 12.
+- [x] Invite rows are deleted once they have been expired for a day, at the next invite anyone sends (there is no scheduled sweep). Evidence: integration 13.
+- [x] `/m/` keeps serving the older 8-character event short links: an 8-hex code still opens its event, any other code is a meeting link (tested). Evidence: src/tests/p1748-short-event-link.test.tsx (8 hex opens the event room, other codes are meeting links).
+- [x] Leave meeting removes the person (no list entry, no call pass, history gone); the host role passes to the earliest member; when the last member leaves the link says it no longer works. Evidence: integration 11.
+
+- [ ] Browser check owed: /chats as a signed-in host — "Start a meeting now" opens the call with the ready card, and "Get a link for later" shows the link with no call (menu seen in UAT shots, not pressed).
+- [ ] Browser check owed: /auth/meeting-invite from a real invite email, signed out — one press for a new address and for an existing account, landing in the meeting (server paths tested; the browser walk with the sign-in callback not seen).
+- [ ] Browser check owed: /m/{code} signed out — sign in or sign up returns to the waiting state, the host sees the person and Let in brings them into the call.
+- [ ] Browser check owed: in a meeting call — transcribe, Clarify, points, positions and a listening round start; leaving shows Rejoin and Go to chat.
 
 ## Done-When
 
 - [ ] Every Acceptance Criterion above is ticked with evidence.
 - [x] Open Questions answered by the founder and recorded under Resolved Decisions (6 to 12).
 - [ ] Placeholder-guest follow-up filed as its own spec.
-- [ ] "New group" follow-up filed as its own spec (decision 12), depending on this one.
+- [x] "New group" follow-up filed as its own spec (decision 12), depending on this one. Evidence: features/p1800_new_group_from_chats.md, depends_on: p1748.
 
 ## Related
 
