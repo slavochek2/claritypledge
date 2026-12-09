@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { declineAsk, getWaiting, letIn, type WaitingPerson } from '@/app/data/meeting-service';
 import { FOCUS_RING, HOVER } from '../chat-kit';
 import { usePageVisible } from '../chat-hooks';
+import { useChat } from '../chat-state';
 import { MEETING_COPY, cantJoinText } from './meeting-copy';
 import { useMeetingInfo } from './use-meeting-info';
 
@@ -58,6 +59,7 @@ function Row({ person, busy, onLetIn, onDecline }: { person: WaitingPerson; busy
 }
 
 export function MeetingWaitingBar({ conversationId, className }: { conversationId: string; className?: string }) {
+  const chat = useChat();
   const { info, reload } = useMeetingInfo(conversationId);
   const host = info?.isHost === true;
   useHostRecheck(host, reload);
@@ -78,7 +80,10 @@ export function MeetingWaitingBar({ conversationId, className }: { conversationI
     setNotice(null);
     try {
       const result = await letIn(conversationId, person.profileId);
-      if (result === 'ok') drop(person.profileId);
+      if (result === 'ok') {
+        drop(person.profileId);
+        void chat.refresh(); // the meeting's derived title changes with its members
+      }
       else if (result === 'blocked') {
         setNotice(cantJoinText(person.name));
         drop(person.profileId);

@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), declineAsk: vi.fn(), leaveMeeting: vi.fn(), makeNewMeetingLink: vi.fn() },
+  refresh: vi.fn(),
 }));
 vi.mock('@/app/data/meeting-service', () => ({ ...h.svc, meetingUrl: (c: string) => `https://x.test/m/${c}`, sendMeetingInvite: vi.fn() }));
-vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: vi.fn() }) }));
+vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: h.refresh }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { MeetingWaitingBar, HOST_RECHECK_MS } from '@/app/pages/chat/meeting/MeetingWaitingBar';
@@ -109,6 +110,16 @@ describe('P1748 waiting bar', () => {
     expect(screen.queryByText('1 waiting · Let in')).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(HOST_RECHECK_MS + 100); });
     expect(await screen.findByText('1 waiting · Let in')).toBeTruthy();
+  });
+
+  // P1748 /finish round 10: letting someone in changes the meeting's derived title, so the chat list is re-read.
+  it('Let in that succeeds re-reads the chat list', async () => {
+    h.svc.getMeetingInfo.mockResolvedValue(info(true));
+    h.svc.letIn.mockResolvedValue('ok');
+    render(<MeetingWaitingBar conversationId="c1" />);
+    await userEvent.click(await screen.findByText('1 waiting · Let in'));
+    await userEvent.click(screen.getByRole('button', { name: 'Let in' }));
+    await waitFor(() => expect(h.refresh).toHaveBeenCalled());
   });
 
   it('full says the meeting is full', async () => {

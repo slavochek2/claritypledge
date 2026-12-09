@@ -451,15 +451,28 @@ Deno.test('redeem: createAccount race (null) finds the account again and proceed
   const { handler, calls } = setup({
     findAccount: () => Promise.resolve(finds++ === 0 ? null : ACCOUNT),
     createAccount: () => Promise.resolve(null),
-    resetUnconfirmed: () => Promise.resolve('confirmed'),
+    resetUnconfirmed: () => Promise.resolve('reset'),
   });
   const res = await handler(post(redeemBody()));
   assertEquals(finds, 2);
   assert(minted((await json(res)).to).pathname === '/auth/verify');
   assertEquals(calls.mint.length, 1);
   assertEquals(calls.rpc.find((r) => r.fn === 'circle_invite_redeem')!.args.p_uid, ACCOUNT.id);
-  // The racing press still activates the account this press brought in.
+  // The racing press still activates the unconfirmed account the other press brought in.
   assertEquals(calls.terms.length, 1);
+});
+
+Deno.test('redeem: createAccount race that finds an already-confirmed account treats it as existing (P1748 review round 10)', async () => {
+  let finds = 0;
+  const { handler, calls } = setup({
+    findAccount: () => Promise.resolve(finds++ === 0 ? null : ACCOUNT),
+    createAccount: () => Promise.resolve(null),
+    resetUnconfirmed: () => Promise.resolve('confirmed'),
+  });
+  const u = minted((await json(await handler(post(redeemBody())))).to);
+  assertEquals(u.pathname, '/auth/verify');
+  assertEquals(calls.terms.length, 0, 'a confirmed account is not a sign-up: no pending terms, same as the found path');
+  assertEquals(u.searchParams.get('source'), null);
 });
 
 Deno.test('redeem: race where the account vanishes again goes to login, nothing spent', async () => {

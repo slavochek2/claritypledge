@@ -188,8 +188,10 @@ export function createHandler(deps: InviteDeps): (req: Request) => Promise<Respo
     if (created) return { account: created, activated: true };
     // Two presses racing: the other one created it. Use it, as an unconfirmed account.
     const raced = await deps.findAccount(email);
-    if (!raced || !await deps.resetUnconfirmed(raced.id, name)) return null;
-    return { account: raced, activated: true };
+    if (!raced) return null;
+    const racedOutcome = await deps.resetUnconfirmed(raced.id, name);
+    // Same rule as the found path: only an unconfirmed account is a sign-up (P1748 review round 10).
+    return racedOutcome ? { account: raced, activated: racedOutcome === 'reset' } : null;
   }
 
   /** The /auth/verify link that signs the person in and lands them on the meeting. Null on any failure. */

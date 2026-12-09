@@ -989,3 +989,25 @@ test('19. a waiter restricted after asking no longer holds one of the 20 waiting
   if (re) throw new Error(`restrict: ${re.message}`);
   expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'ask after')).state, 'a hidden waiter frees a place').toBe('waiting');
 });
+
+test('20. an invite that falls back to asking says full when the meeting filled, and records no wait', async () => {
+  test.setTimeout(240_000);
+  const host = await mk('FullInvHost');
+  const m = await createAdmin(host.id);
+  const T = await mk('FullInvT');
+  await addMember(m, T.id);
+  const { error: le } = await supabaseAdmin.from('chat_circle_members').update({ left_at: new Date().toISOString() })
+    .eq('conversation_id', m).eq('profile_id', T.id);
+  if (le) throw new Error(`leave: ${le.message}`);
+  const h = hash();
+  const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m, p_email: T.u.email, p_token_hash: h });
+  expect(prep.error, prep.error?.message).toBeNull();
+  expect((prep.data as { outcome: string }).outcome).toBe('send');
+  const others = await Promise.all([0, 1, 2, 3, 4, 5, 6].map((i) => mk(`FullInv${i}`)));
+  for (const o of others) await addMember(m, o.id);
+  expect(await activeCount(m), 'control: the meeting is full').toBe(8);
+  const r = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: T.id });
+  expect(r.error, r.error?.message).toBeNull();
+  expect((r.data as { outcome: string }).outcome, 'a left member invited back into a full meeting').toBe('full');
+  expect(await requestStatus(m, T.id), 'no wait recorded at 8 members').toBeNull();
+});
