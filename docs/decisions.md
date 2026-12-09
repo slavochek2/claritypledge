@@ -104,6 +104,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** Every group chat, including future custom groups, gets full history for current members; open-join groups therefore show their history to anyone who joins (same class as public events). P1748 must rebase on this before shipping or it reintroduces the join bound in some reads (INBOX-488). P1810's live alert re-check bounds only by `_chat_access_since` (INBOX-489).
 **References:** [p1817 spec](../features/p1817_new_members_see_chat_history.md), `supabase/migrations/20261209101907_p1817_chat_full_history.sql`
 
+## 2026-12-09 [technical]: A one-time value read from the address must survive a second mount of the page (P1815)
+
+**Context:** The email stop page reads a one-time ticket from the address, then removes it from the address. On a full page load, which is how every link from an email opens, the app shell mounts the page twice (the remount class recorded under P1560 below). The second mount found no ticket, so every real link said "This link has expired". Eleven unit tests passed, because a test mounts once. Neither the reviewers nor the tests caught it; only opening the page in a browser did.
+**Decision:** Hold the ticket in module memory, tied to the browser history entry it arrived on (`history.state.idx`). A remount on the same entry gets it back; a different entry (Back, a new link) does not. A regression test renders, unmounts and renders again on the same entry.
+**Alternatives rejected:** sessionStorage (outlives the tab's intent and leaks the ticket to any later page); keeping the ticket in the address (it ends up in history and referrers); hunting down the remount first (its exact source was not pinned, and the next page with a one-time value would hit it again).
+**Consequences:** Any page that consumes a one-time value from the address and then strips it must be tested with a remount, not one render. Pinning the router's `idx` dependency is filed as INBOX-497.
+**References:** `src/app/pages/email-stop-page.tsx`, `src/tests/p1815-email-stop-page.test.tsx`, [p1815](../features/p1815_email_preferences_and_mail_health.md)
+
+## 2026-12-09 [product]: Settings lists only what a person can change, and each switch says what it covers (P1815)
+
+**Context:** At first test, the founder rejected the first Emails section on four points. It showed a line about mail that cannot be turned off. "Messages" and "Event reminders" did not say what they cover. An empty "No muted chats. Mute a chat from its menu." row explained nothing. "Manage newsletter" opened the blog's own portal logged out, with nothing to change.
+**Decision:** The section is "Email notifications". Each switch has a one-line description: "New messages: when someone writes to you in a chat", "Your events: reminders before events you are going to". The always-sent line lives only on the unsubscribe page and in the terms. Muted chats show only when there are some. A link to another system that lands logged out is not offered as a control.
+**Alternatives rejected:** "Your events" covering every event email. Changes and cancellations stay service mail, so someone who stops reminders still hears that an event moved (founder decision still open).
+**Consequences:** The newsletter needs either a real switch or no row. A real switch needs a full-admin blog key on the server, and test and prod share one blog. That decision is open with the founder.
+**References:** `src/app/components/settings/emails-section.tsx`, [p1815](../features/p1815_email_preferences_and_mail_health.md)
+
 ## 2026-12-09 [technical]: A red required check on push says what failed and what to do next; flakes are fixed at their cause (P1814)
 
 **Context:** In 7 days, 8 `/push` runs stopped on a red `test` check for tests the push did not touch. Each cost a 15-20 min CI re-run and a founder "ok", and 6 of the 8 first tried `push-docs --resume`, which refuses after a red check by design.
