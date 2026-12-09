@@ -194,6 +194,25 @@ limit returns "You've shared a lot of photos today. Try again tomorrow."
 - Do NOT add public sharing links for media.
 - Do NOT put media inside emails or pushes; they link to the chat.
 
+### Review findings written down, not fixed (photo phase, review rounds 3 to 6)
+
+Each was checked against the code; none loses data or exposes anything. MEDIUM first.
+
+- MEDIUM: Escape in the photo viewer is not default-prevented, so a thread panel open beside the chat closes
+  with it (`use-chat-home` closes the thread on any unprevented Escape). One line: `e.preventDefault()`.
+- MEDIUM: after a failed send, removing one photo clears the notice and Retry but leaves the other tiles marked
+  "Not sent" until the next Send.
+- LOW: upload mode ignores `threadRootId` (only a hand-modified client reaches it: threads take no photos yet).
+- LOW: the sweep drains at most 100 purge paths per 10-minute run.
+- LOW: a commit naming uploads already committed under another client id answers 403 "not a member".
+- LOW: the size refusal from the shared GCS downloader is recognised by its error text.
+- LOW: the attach menu stays open on Tab; ArrowUp from nothing goes to the first item.
+- LOW: stepping past the last photo with Next drops focus to the page.
+- LOW: a single very tall photo is cropped to a 280x360 box.
+- LOW: the erasure trigger deletes media once per erased message, not once per erasure.
+- LOW: APP14 (Adobe) is stripped; a JPEG whose height is set later by DNL is refused; forward positions keep
+  gaps after an erasure.
+
 ## Dependencies
 
 No other spec blocks the build: it can run in parallel with P1810, P1811 and P1812. It needs, per
@@ -213,28 +232,38 @@ cron secret, anon key, as the voice migration's prerequisites block lists), and 
 
 ## Acceptance Criteria
 
-- [ ] The paperclip opens one menu with "From your phone or computer" and "From Clarity"; the
+- [x] The paperclip opens one menu with "From your phone or computer" and "From Clarity"; the
       existing Clarity items work as before.
-- [ ] A member can send 1 to 10 photos with a caption, and every member sees them as a grid and full
+      *Evidence:* `p1813-composer-photos.test.tsx` (menu, both groups, the old flow) and the e2e menu test.
+- [x] A member can send 1 to 10 photos with a caption, and every member sees them as a grid and full
       screen; an 11th is refused on the phone and a commit naming 11 items is refused by the server (400).
-- [ ] A stored photo carries no location or device metadata, verified on a fixture photo with GPS EXIF
+      *Evidence:* e2e two-photo send seen by both with viewer paging; 11-file refusal (unit and e2e); Deno "more than 10 ids … 400".
+- [x] A stored photo carries no location or device metadata, verified on a fixture photo with GPS EXIF
       uploaded **directly** to the pending prefix (as a modified client would): the committed object
       contains no APP1 to APP15 segment and no COM segment.
+      *Evidence:* integration GPS fixture uploaded straight to the pending prefix, stored copy has no Exif/GPS/JFIF; Deno segment tests (APP0–APP15, COM).
 - [ ] A HEIC fixture picked in a browser that decodes HEIC ends up in storage as JPEG and displays in
       Chrome; a browser that cannot decode it refuses it on the phone with a plain message.
-- [ ] A non-member, a blocked person or a person who left is refused a new view URL (403) for any of
+      *Open:* the refusal half is verified (Chrome cannot decode HEIC: notice, no Send, e2e). The conversion half needs a browser that decodes HEIC (Safari or an iPhone): founder UAT.
+- [x] A non-member, a blocked person or a person who left is refused a new view URL (403) for any of
       the chat's media; URLs already issued are signed for 120 seconds (verified on the signed URL
       with an injected clock), an accepted residual.
-- [ ] The commit step refuses an item whose stored size or type breaks the limits (not JPEG: 400; over
+      *Evidence:* integration: outsider 403, blocked person refused, a person who left the group 403 (member control first). The 120 s lifetime is read off the real signed URL (`X-Goog-Expires=120`, `X-Goog-Date` = now) rather than with an injected clock.
+- [x] The commit step refuses an item whose stored size or type breaks the limits (not JPEG: 400; over
       4 MB or the declared size: 413), even when the client claimed otherwise.
+      *Evidence:* Deno: stored object not JPEG 400, larger than declared 413; integration limits test.
 - [ ] An upload never committed to a message is removed by the sweep (its objects at 1 hour; its
       ledger row, which keeps counting toward the daily limit, at 48 hours), and the bucket deletes
       anything under `pending/` older than 1 day.
-- [ ] Deleting a message removes items no other message references; a forwarded copy keeps working.
-- [ ] The per-person 200 MB daily limit refuses further upload requests (429) with "You've shared a
+      *Open:* the 1-hour sweep and 48-hour prune are verified in SQL on TEST (rolled back). The `pending/` 1-day lifecycle rule is a bucket setting, applied with the prod bucket (Pre-deploy Checklist).
+- [x] Deleting a message removes items no other message references; a forwarded copy keeps working.
+      *Evidence:* integration: delete removes the unreferenced item and queues both objects; a forward keeps working after its original is deleted.
+- [x] The per-person 200 MB daily limit refuses further upload requests (429) with "You've shared a
       lot of photos today. Try again tomorrow."
-- [ ] Erasure of a person deletes their items from storage even when forwarded, and a forwarded copy
+      *Evidence:* integration 429 with the exact message; a refused request reserves nothing.
+- [x] Erasure of a person deletes their items from storage even when forwarded, and a forwarded copy
       shows "Removed" for each erased item.
+      *Evidence:* integration erasure test (objects queued, the forward keeps its entry and gets no URL); grid "Removed" unit test.
 - [ ] *Video phase:* a stored video carries no location metadata and plays in Android Chrome and iPhone
       Safari; one over the limits is refused. (Needs its own design first: transcoding worker, its
       compute cost, and a view-URL lifetime that survives a slow 50 MB load; see Solution 3.)
