@@ -33,6 +33,7 @@ const ROOT = process.cwd();
 const ROUTE_FILES: Record<string, string> = {
   'src/App.tsx': '',
   'src/app/routes/code-routes.tsx': '',
+  'src/app/routes/sign-in-routes.tsx': '',
   'src/app/routes/template-routes.tsx': '',
   'src/app/prototypes/events/event-routes.tsx': '',
   'src/app/prototypes/events/index.tsx': '/events',

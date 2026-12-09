@@ -30,6 +30,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/coach': 'public',
   '/pricing': 'public',
   '/login': 'private',
+  '/demo-login': 'private',
   '/signup': 'private',
   '/sign-pledge': 'public',
   '/sign-pledge/confirm': 'private',
@@ -145,7 +146,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
 /** "X and below": `/x`, `/x/` and `/x/anything`, in any letter case, never `/xyz`. */
 export const PRIVATE_AND_BELOW = [
   'letter', 'letters', 'd', 'docs', 'artifacts', 'explain-back', 'transcribe', 'chat', 'clarity-chat', 'chats', 'home',
-  'connect', 'agreements', 'admin', 'auth', 'login', 'signup', 'settings', 'me', 'sessions', 'create', 'co-create',
+  'connect', 'agreements', 'admin', 'auth', 'login', 'demo-login', 'signup', 'settings', 'me', 'sessions', 'create', 'co-create',
   'compare', 'blog-subscribed',
 ] as const;
 

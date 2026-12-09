@@ -299,6 +299,7 @@
     { "source": "/([aA][dD][mM][iI][nN](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([aA][uU][tT][hH](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([lL][oO][gG][iI][nN](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/([dD][eE][mM][oO]-[lL][oO][gG][iI][nN](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([sS][iI][gG][nN][uU][pP](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([sS][eE][tT][tT][iI][nN][gG][sS](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([mM][eE](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },

@@ -6,6 +6,7 @@ import { isChunkErrorMessage } from "@/lib/chunk-error";
 import * as Sentry from "@sentry/react";
 import { HelmetProvider } from "react-helmet-async";
 import { ClarityLandingLayout } from "@/app/layouts/clarity-landing-layout";
+import { signInRoutes } from "@/app/routes/sign-in-routes";
 import { HomeLegacyRedirect, HomeRedirect, HomeRoute } from "@/app/routes/home-redirect";
 import { AuthCallbackPage, AuthVerifyPage, EventLinkPage, AuthProvider, useAuth } from "@/auth";
 import { AgentAccountsProvider } from "@/app/contexts/agent-accounts-context";
@@ -445,14 +446,8 @@ export default function ClarityPledgeApp() {
           }
         />
 
-        <Route
-          path="/login"
-          element={
-            <ClarityLandingLayout surface="public">
-              <LazyRoute><LoginPage /></LazyRoute>
-            </ClarityLandingLayout>
-          }
-        />
+        <Route path="/login" element={<ClarityLandingLayout surface="public"><LazyRoute><LoginPage /></LazyRoute></ClarityLandingLayout>} />
+        {signInRoutes(LazyRoute)}
 
         <Route
           path="/signup"

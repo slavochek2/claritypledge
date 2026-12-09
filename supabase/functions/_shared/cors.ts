@@ -15,6 +15,11 @@ import { isDevOrigin } from './dev-origins.ts';
 const VERCEL_PREVIEW_RE = /^https:\/\/claritypledge(-[a-z0-9-]+)?\.vercel\.app$/;
 const PROD_ORIGIN = 'https://claritypledge.com';
 
+/** The request's Origin header as sent, or ''. For a function with its own exact allowlist (P1762 demo-login). */
+export function requestOrigin(req: Request): string {
+  return req.headers.get('Origin') ?? '';
+}
+
 export function resolveAllowedOrigin(req: Request): string {
   const origin = req.headers.get('Origin') ?? '';
   if (origin === PROD_ORIGIN) return origin;

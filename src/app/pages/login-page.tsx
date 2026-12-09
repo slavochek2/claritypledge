@@ -17,10 +17,12 @@ import { profilePath } from "@/lib/profile-path";
 import { toast } from "sonner";
 import { takeSignInAgainNotice } from "@/lib/session-guard";
 import { takeSessionExpiredNotice } from "@/auth/stored-session";
+import { useHoldToOpen } from "./hold-to-open";
 
 export function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const holdHeading = useHoldToOpen(() => navigate('/demo-login'));
   const { user, sessionChecked, isLoading } = useAuth();
 
   // Already logged in → bounce out of /login
@@ -73,7 +75,8 @@ export function LoginPage() {
   return (
     <div className="container mx-auto px-4 py-8 md:py-12 max-w-lg">
       <div className="bg-card border border-border rounded-lg shadow-sm p-6 md:p-8">
-        <h1 className="text-2xl md:text-3xl font-bold text-center mb-2">Welcome Back</h1>
+        {/* P1762: pressing and holding the heading opens the reviewers' sign-in page. Nothing visible changes. */}
+        <h1 className="text-2xl md:text-3xl font-bold text-center mb-2 select-none" {...holdHeading}>Welcome Back</h1>
         <p className="text-muted-foreground text-center mb-8">
           Enter your email to access your pledge profile
         </p>
