@@ -15,6 +15,17 @@ import { MEETING_COPY, cantJoinText } from './meeting-copy';
 import { useMeetingInfo } from './use-meeting-info';
 
 export const WAITING_POLL_MS = 4000;
+/** How often a member who is not the host re-reads whether they are now (the host left while the meeting was open). */
+export const HOST_RECHECK_MS = 20000;
+
+function useHostRecheck(host: boolean, reload: () => void) {
+  const visible = usePageVisible();
+  useEffect(() => {
+    if (host || !visible) return;
+    const t = window.setInterval(reload, HOST_RECHECK_MS);
+    return () => window.clearInterval(t);
+  }, [host, visible, reload]);
+}
 
 function useWaiting(conversationId: string, on: boolean) {
   const visible = usePageVisible();
@@ -47,8 +58,9 @@ function Row({ person, busy, onLetIn, onDecline }: { person: WaitingPerson; busy
 }
 
 export function MeetingWaitingBar({ conversationId, className }: { conversationId: string; className?: string }) {
-  const { info } = useMeetingInfo(conversationId);
+  const { info, reload } = useMeetingInfo(conversationId);
   const host = info?.isHost === true;
+  useHostRecheck(host, reload);
   const { people, setPeople, refresh } = useWaiting(conversationId, host);
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);

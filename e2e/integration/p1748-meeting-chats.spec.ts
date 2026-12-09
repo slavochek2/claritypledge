@@ -970,3 +970,22 @@ test('18. a person restricted after asking is hidden from the waiting list and c
   expect(await ok<string>(sHost.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: R.id }), 'let in')).toBe('gone');
   expect(await memberRow(m.id, R.id), 'never added').toBeNull();
 });
+
+test('19. a waiter restricted after asking no longer holds one of the 20 waiting places', async () => {
+  test.setTimeout(240_000);
+  const host = await mk('CapHost');
+  const sHost = await signIn(host.u);
+  const m = await create(sHost);
+  const waiters: Person[] = [];
+  for (let i = 0; i < 20; i += 5) {
+    waiters.push(...(await Promise.all([0, 1, 2, 3, 4].map((j) => mk(`Cap${i + j}`)))));
+  }
+  for (const w of waiters) await addRequest(m.id, w.id);
+  const N = await mk('CapNew');
+  const sN = await signIn(N.u);
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'ask at 20')).state, 'control: 20 waiting is full').toBe('full');
+  restricted.push(waiters[0].id);
+  const { error: re } = await supabaseAdmin.from('account_restrictions').insert({ profile_id: waiters[0].id });
+  if (re) throw new Error(`restrict: ${re.message}`);
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'ask after')).state, 'a hidden waiter frees a place').toBe('waiting');
+});

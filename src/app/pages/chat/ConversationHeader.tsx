@@ -52,7 +52,7 @@ function MeetingTitle({ title }: { title?: string | null }) {
   return (
     <div className={TITLE_BOX}>
       <ChannelMark kind="circle" size="sm" className="hidden sm:flex" />
-      <h1 className={NAME}>{title ?? 'Meeting'}</h1>
+      <h1 className={NAME}>{title?.trim() || 'Meeting'}</h1>
     </div>
   );
 }

@@ -15,7 +15,7 @@ vi.mock('@/app/data/meeting-service', () => ({ ...h.svc, meetingUrl: (c: string)
 vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { MeetingWaitingBar } from '@/app/pages/chat/meeting/MeetingWaitingBar';
+import { MeetingWaitingBar, HOST_RECHECK_MS } from '@/app/pages/chat/meeting/MeetingWaitingBar';
 import { MeetingChatWaiting } from '@/app/pages/chat/meeting/MeetingChatWaiting';
 import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { ConversationHeader, type HeaderActions } from '@/app/pages/chat/ConversationHeader';
@@ -100,6 +100,17 @@ describe('P1748 waiting bar', () => {
     expect(screen.queryByText('1 waiting · Let in'), 'c1 waiting list shown in c2').toBeNull();
   });
 
+  // P1748 /finish round 9: the host leaves while a member has the meeting open; that member becomes host and must see waiters.
+  it('a member who becomes host while the meeting is open starts seeing the waiting list', async () => {
+    h.svc.getMeetingInfo.mockResolvedValueOnce(info(false)).mockResolvedValue(info(true));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<MeetingWaitingBar conversationId="c1" />);
+    await waitFor(() => expect(h.svc.getMeetingInfo).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('1 waiting · Let in')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(HOST_RECHECK_MS + 100); });
+    expect(await screen.findByText('1 waiting · Let in')).toBeTruthy();
+  });
+
   it('full says the meeting is full', async () => {
     h.svc.getMeetingInfo.mockResolvedValue(info(true));
     h.svc.letIn.mockResolvedValue('full');
@@ -123,6 +134,11 @@ describe('P1748 meeting chat menu', () => {
     expect(await screen.findByText('Meeting link')).toBeTruthy();
     expect(screen.getByText('Leave meeting')).toBeTruthy();
     expect(screen.queryByText('Block')).toBeNull();
+  });
+
+  it('a blank meeting title reads Meeting in the header', () => {
+    render(<MemoryRouter><ConversationHeader chat={{ ...summary('circle'), title: '   ' }} blocked={false} actions={actions} /></MemoryRouter>);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Meeting');
   });
 
   it('a group chat has neither', async () => {
