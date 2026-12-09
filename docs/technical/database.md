@@ -902,6 +902,23 @@ The push token of a phone running the store app, so a ring can reach it (Part B 
 - **Senders** read with the server role and must re-check that the row's session is still live, since an access token outlives a sign-out until it expires. Retention beyond these rules (send-time deletes and a 90-day sweep on `updated_at`) belongs to Part B; see the P1738 spec, Solution 3.
 - **Tests:** `e2e/integration/20261128070425_p1738_push_registrations.spec.ts` (test database: 10 cases by default, including a bystander account whose rows must survive and, inside the move case, a forged-claims check that unregister needs the account as well as the session; plus 1 opt-in case, `P1592_INTERLEAVING=1`, that holds the account lock over psql and checks a queued registration whose session ends while it waits is refused. The 10-phone cap under concurrent calls has no test).
 
+### Message alerts by email (P1810, migration `20261209101815`)
+
+Unread chat messages reach a person by email. Four tables, all RLS on with no policies and no client grants (written only by `SECURITY DEFINER` functions):
+
+- **`message_alert_settings`** (one row, `id = true`): `enabled` (the kill switch, default false), `alerts_since` (stamped the first time alerts are turned on; nothing older ever alerts), `grace_minutes` 30, `chatter_days_before` 7, `fast_hours_before` 3, `fast_grace_minutes` 5, `ladder_days` `{1,3,7,14}`, `fast_cooldown_minutes` 60, `fast_max_per_window` 3, `daily_ceiling` 60 (NULL makes every claim raise), `lookback_days` 30, `max_attempts` 3, `last_pass_at` (heartbeat).
+- **`message_alert_state`** (per person): `last_visit_at`, `last_normal_sent_at`, `ignored_streak`, `paused_at`, `first_alert_at`. Drives the 1/3/7/14-day gap and the paused email.
+- **`message_alert_emails`**: one row per alert email; `cadence normal|fast`, `status claimed|sending|sent|retry|failed|unknown|cancelled`, `attempts`, `is_first`, `is_paused_notice`, `provider_id`. `unknown` (the request may have reached the provider) is never retried and its items are never released.
+- **`message_alert_items`** (`PK (profile_id, message_id)`): which message went in which email. The key is what makes a message appear in at most one email per person; a `cancelled` or `failed` email deletes its items so they can go later.
+
+It reads P1815's `email_kind_stops` (preference `messages`) and `chat_alert_mutes` from plpgsql bodies only, so it applies before or after P1815's migration.
+
+- **The rule** (`_message_alert_candidates(channel, now)`): a DM to its other member, a reply or thread message to the author of the replied-to or root message, and event-chat messages to the host and registered people within `chatter_days_before`. Excluded: deleted, `system_kind`, transcription lines, authorless rows (Mirror answers), messages before the person joined (`_message_alert_joined_at`, separate from P1817's history rule) or before `alerts_since`, blocked pairs, archived or muted chats, read messages (`last_read_at`; `manual_unread` never alerts), a Stop for `messages`, and messages already in an email.
+- **Sender functions** (`service_role` only): `message_alerts_pass_start`, `message_alerts_due`, `message_alert_claim` (takes the settings row lock, checks the rolling-24h ceiling, plans one email), `message_alert_email_envelope`, `message_alert_begin_send` (re-checks switch, Stop, address and live items at hand-over), `message_alert_email_items_live` (re-checks access, block and deletion per item), `message_alert_cancel` (claimed, retry or sending; sending only when the send helper reported the Stop and sent nothing), `message_alert_finish(sent|rejected|unknown)`, `message_alerts_health`, `message_alerts_set_enabled`.
+- **Client function:** `note_clarity_visit()` (`authenticated`): records a visit at most every 5 minutes and resets the gap.
+- **Schedule:** `send_message_alerts_tick()`, `pg_cron` every 5 minutes; makes no request while `enabled` is false; URL from vault `send_message_alerts_url`.
+- **Tests:** `scripts/test-p1810-message-alerts.sql` (one rolled-back transaction, injected clock): `scripts/selfhosted/run-test-sql.sh < scripts/test-p1810-message-alerts.sql`.
+
 ## Row Level Security (RLS)
 
 ### Start every RLS audit with the live drift check (P1048)

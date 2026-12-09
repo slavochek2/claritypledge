@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from '@/lib/utils';
 import { isChatUnread, type ChatSummary } from '@/app/data/chat-service';
 import { ArchiveMenuItem } from './ArchiveMenuItem';
+import { ChatMuteAlertsItem } from './MuteAlertsMenuItem';
 import { ClarifyMenuIcon } from './MessageParts';
 import { useClarifyAvailable } from './use-clarify-availability';
 import { CLARIFY_LABEL } from './clarify-copy';
@@ -63,6 +64,7 @@ export function ChatRowMenu({ chat, active, title, open, onOpenChange, onClarify
             void setArchived(chat.conversationId, !chat.archived);
           }}
         />
+        <ChatMuteAlertsItem chat={chat} />
         {unread ? (
           <DropdownMenuItem className="min-h-10" onSelect={() => void markRead(chat.conversationId, chat.lastMessage?.id)}>
             <CheckCheck className="mr-2 h-4 w-4" aria-hidden="true" />

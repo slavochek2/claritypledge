@@ -84,6 +84,11 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 401, expectCors: false },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1810: cron-only like dispatch-event-emails (CRON_SECRET, gateway JWT verified).
+  'send-message-alerts': {
+    options: { status: 401, expectCors: false },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   // P1380: deployed --no-verify-jwt (called by the app's "Continue" page before sign-in; the
   // hashed, single-use ticket is the credential). A POST {} carries no ticket, so the deny reply
   // is the HANDLER's input check — a boot proof, like create-and-sign. Recorded from the handler

@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { ChannelMark, FOCUS_RING, HOVER, MirrorMark, MirrorTitle, PersonMark } from './chat-kit';
 import { mirrorLabel } from './chat-view-model';
 import { ArchiveMenuItem } from './ArchiveMenuItem';
+import { ChatMuteAlertsItem } from './MuteAlertsMenuItem';
 import { MyRoundsMenuSection } from './MyRoundsMenu';
 import { EventRoomLink } from './EventRoomLink';
 import { MirrorMenuItems } from './MirrorMenuItems';
@@ -226,6 +227,7 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
           <CircleMenuItems chat={chat} onOpen={setMeetingDialog} />
           {chat.kind === 'mirror' && <MirrorMenuItems chat={chat} actions={actions} />}
           <ArchiveMenuItem chat={chat} onSelect={actions.onArchive} />
+          <ChatMuteAlertsItem chat={chat} />
           <DropdownMenuItem className="min-h-10" onSelect={actions.onMarkUnread}>
             <CircleDot className="mr-2 h-4 w-4" aria-hidden="true" />
             Mark as unread

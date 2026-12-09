@@ -1,0 +1,64 @@
+/**
+ * P1810: message alerts by email, client side. Records "this person opened Clarity" (the visit that resets the alert ladder)
+ * and reads / writes the per-chat mute rows (chat_alert_mutes: one row = alerts muted for that chat in every channel).
+ */
+import { supabase } from '@/lib/supabase';
+
+const VISIT_KEY = 'cp:p1810:last-visit-ping';
+/** The server throttles to one write per 5 minutes; the browser asks at most once per 10. */
+export const VISIT_PING_INTERVAL_MS = 10 * 60 * 1000;
+
+function readLastPing(): number {
+  try {
+    const raw = localStorage.getItem(VISIT_KEY);
+    const n = raw ? Number(raw) : 0;
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastPing(at: number): void {
+  try {
+    localStorage.setItem(VISIT_KEY, String(at));
+  } catch {
+    // Storage unavailable: the server throttle still holds.
+  }
+}
+
+/** Tells the server this signed-in person opened Clarity. Never throws; a signed-out call is a no-op. */
+export async function noteClarityVisit(): Promise<void> {
+  try {
+    const now = Date.now();
+    const last = readLastPing();
+    if (last && now >= last && now - last < VISIT_PING_INTERVAL_MS) return;
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return;
+    writeLastPing(now);
+    const { error } = await supabase.rpc('note_clarity_visit');
+    if (error) console.warn('note_clarity_visit failed', error.message);
+  } catch (e) {
+    console.warn('note_clarity_visit failed', e);
+  }
+}
+
+/** The ids of the chats this person muted. Row-level security limits the read to their own rows. */
+export async function fetchMyAlertMutes(): Promise<Set<string>> {
+  const { data, error } = await supabase.from('chat_alert_mutes').select('conversation_id');
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((r: { conversation_id: string }) => r.conversation_id));
+}
+
+/** Mutes or unmutes alerts for one chat. Muting twice is fine (a duplicate-key conflict is ignored). */
+export async function setChatAlertsMuted(conversationId: string, muted: boolean): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const profileId = data.session?.user?.id;
+  if (!profileId) throw new Error('Not signed in');
+  if (muted) {
+    const { error } = await supabase.from('chat_alert_mutes').insert({ profile_id: profileId, conversation_id: conversationId });
+    if (error && error.code !== '23505') throw new Error(error.message);
+  } else {
+    const { error } = await supabase.from('chat_alert_mutes').delete().eq('profile_id', profileId).eq('conversation_id', conversationId);
+    if (error) throw new Error(error.message);
+  }
+}

@@ -51,7 +51,7 @@ describe('P1592 My rounds in the three-dot menu', () => {
     expect(items.map((i) => i.textContent)).toEqual(['Round 2 · Anna & Ben', 'Round 1 · Anna & Cleo']);
     expect(items[0]!).toHaveAttribute('title', 'Round 2 · Anna & Ben');
     const names = within(menu).getAllByRole('menuitem').map((i) => i.textContent);
-    expect(names.slice(-3)).toEqual(['Event page', 'Archive', 'Mark as unread']);
+    expect(names.slice(-4)).toEqual(['Event page', 'Archive', 'Mute alerts', 'Mark as unread']); // P1810: Mute alerts follows Archive
     expect(menu.querySelector('[role="separator"]')).not.toBeNull();
   });
 
@@ -77,7 +77,7 @@ describe('P1592 My rounds in the three-dot menu', () => {
     const menu = openMenu(eventChat);
     expect(within(menu).queryByTestId('my-rounds-heading')).not.toBeInTheDocument();
     expect(within(menu).queryByTestId('my-rounds-item')).not.toBeInTheDocument();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Event page', 'Archive', 'Mark as unread']);   // P1711 founder decision 2026-11-26: Transcribe left this menu for a header icon
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Event page', 'Archive', 'Mute alerts', 'Mark as unread']);   // P1711 founder decision 2026-11-26: Transcribe left this menu for a header icon
   });
 
   // P1711 founder decision 2026-11-26: Transcribe is a header icon beside Call and Video, outside the three-dot menu.

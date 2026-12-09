@@ -1,17 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 396
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [chat, notifications, email, hikes]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: ccfeb13529c63bf97eaad85fed7f11ca71683147386d622eb047908a87ace066
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1810: Message alerts by email — people learn that someone wrote to them
@@ -21,7 +23,8 @@ driver: heuristic
 **Situation:** Clarity Chat sends no notification of any kind. P1512 decision 8 ruled it for v1:
 *"No notifications or email about messages in v1; unread counts in the app only."* The mail the system
 sends from the email provider's EU region on `mg.claritypledge.com` is event mail (confirmation,
-reminder, starting soon, removal, update) from `events@mg.claritypledge.com`. The **Ghost newsletters
+reminder, starting soon, removal, update) from `events@mg.claritypledge.com`, and letter mail from
+`letters@mg.claritypledge.com`. The **Ghost newsletters
 send from the same subdomain** (decisions.md, P942 rejection). No event mail carries an unsubscribe.
 Signup mail is separate and goes through a different provider (P1258).
 
@@ -83,7 +86,8 @@ joined the chat (P1817 opens older history to new members, but never as an alert
 
 **Unread at send time decides.** Read state is one `last_read_at` per person per conversation; there
 is no per-thread read state. A message counts as read once that person's `last_read_at` for the
-conversation is past it, or the conversation is marked unread manually. This applies to thread
+conversation is at or past it. Marking a conversation unread by hand is a reminder the person set after
+reading, so it never makes a message alertable (spec review 2026-12-09). This applies to thread
 replies too, and is an accepted approximation (Risks).
 
 **What never earns an alert:** your own messages; anything read by send time; a chat you archived; a
@@ -180,14 +184,77 @@ inbox-placement check (Acceptance Criteria) includes Outlook, and its result fee
 
 One server-side setting stops every alert email at once, without a deploy.
 
+### 8. Build decisions from the spec review (2026-12-09)
+
+Gemini, GLM and Opus reviewed this spec before the build (Codex was held back by its run budget).
+Their verified findings are settled here. Items marked [FOUNDER DECISION] were built with the
+recommended value and can be changed in one settings row.
+
+- **Which messages can alert at all.** A message that is deleted, has no author (Mirror answers,
+  erased accounts), is a system row (calls, round roots, listening rounds), is a transcription line,
+  or is in a Mirror chat never alerts. Voice notes show as "Voice message", shared points and stories
+  as "Shared a point" / "Shared a story", forwards and clarifies show the copied text.
+- **Launch start.** Only messages written after the kill switch is first turned on can alert
+  (`alerts_since`). Turning it on does not email anyone their backlog.
+- **The grace clock starts at the oldest waiting item.** Once the oldest unlisted item is past the grace
+  delay, the email goes and lists everything unread and unlisted. A newer message never pushes an
+  older one back.
+- **Visits.** The app records a signed-in visit (`note_clarity_visit`, at most one write per 5 minutes).
+  A visit resets the ladder and ends a pause.
+- **The ladder, exactly.** k = normal emails ignored in a row (no visit after the last one). The next
+  normal email waits 1, 3, 7, then 14 days for k = 0, 1, 2, 3. At k = 4 it waits 14 days and is the
+  last one: it says alerts are paused. Fast emails (below) never move the ladder.
+- **Two named windows.** The **chatter window** (7 days before the start until the grace window ends)
+  decides when event chatter alerts at all. The **fast window** decides when the fast cadence applies:
+  [FOUNDER DECISION: built with 3 hours before the start until the grace window ends, with a 5-minute
+  grace delay inside it]. A 24-hour fast window would let ride messages the evening before use up the
+  3 fast emails, and a 30-minute grace would deliver a "10 minutes late" message after the start. The
+  24-hour event window remains P1812's to use.
+- **Fast cadence scope.** Personal items only (direct messages, replies, mentions). A reply qualifies in
+  the event's own chat; a direct message qualifies only between two participants of that event. Hosts
+  count as participants everywhere. Budget: 3 fast emails per event AND 3 per person per rolling 24
+  hours, 1 hour apart. Fast emails go even while the normal cadence is paused (registering is a
+  response), and the paused email says so.
+- **Worst day per person:** 1 normal + 3 fast = 4.
+- **Three send outcomes.** Accepted by the provider: done. Refused by the provider (a definite
+  not-sent): retried with backoff up to 3 attempts; after the last refusal its items are released and
+  roll into the next email. Unknown (timeout, network error, a pass that never reported back): never
+  retried and never listed again, so nobody gets a message twice.
+- **Not on TEST.** Outside production, an alert is handed to the provider only for addresses on an
+  allowlist (`MESSAGE_ALERTS_TEST_RECIPIENTS`); any other address is cancelled and logged. An unknown
+  environment counts as not production.
+- **Sender name.** Sanitised from scratch (the 2026-06-16 helper was removed with P1771): control
+  characters, quotes, angle brackets, commas and semicolons removed, length capped, and a name that
+  contains "Clarity Pledge" is replaced by "Clarity Pledge" so nobody can pose as the brand. The note
+  shape of Solution 3 is a hypothesis the placement check tests, not a measured result.
+- **First message from a stranger.** [FOUNDER DECISION: built as recommended] For a direct message
+  in a conversation where the recipient has never written, the email names the sender but not the
+  text ("Anna sent you a first message"), so a new 1:1 cannot carry someone's own words to a stranger.
+- **Replies.** The email says replies do not reach the sender and links to the chat.
+- **The heartbeat** is `message_alerts_health()`, read by P1815's `/day` mail-health check; until that
+  ships it is read by hand.
+- **Built on P1815, not beside it (revised during /dev, 2026-12-09).** P1815 was built in parallel
+  and owns the stop table (`email_kind_stops`, preference `messages`), the per-chat mute table
+  (`chat_alert_mutes`, written by the client under its row rules), the stop ticket, the unsubscribe
+  page, the Settings Emails switch and the `message_alert` kind in its email registry. This spec only
+  reads those tables and adds the "Mute alerts" chat-menu item. The alert sender hands each email to
+  P1815's send helper, which re-reads the Stop and adds the "Unsubscribe or choose emails" link. Until
+  P1815 is on the same branch the sender refuses to send (fail closed: no alert ever goes out without
+  that link). The migration applies in either order; **ship P1815 first, or with this.**
+
 ## Invariants
 
-- **An alert never reveals more than the app would.** The access rule that decides who can read a
-  conversation (`_chat_access_since` and its callers) decides who is alerted about it. A blocked
-  pair, a person who left (their registration row is deleted), or a non-member is never alerted and
-  never shown message text.
+- **An alert never reveals more than the app would.** Three checks, all required: the access rule
+  that decides who can read a conversation (`_chat_access_since`), the person's own join time
+  (`_message_alert_joined_at`, kept separate so P1817 can widen reading without widening alerts), and
+  blocks (`_chat_blocked_either`, which the access rule does not consult). A blocked pair, a person who
+  left (their registration row is deleted), or a non-member is never alerted and never shown message
+  text. For group and event chats this is stricter than reading: a blocked author's message is
+  readable there but never alerted.
 - **A Stop takes effect before the next send,** including a send already claimed but not yet handed
-  to the provider: the off state is re-read immediately before handing over.
+  to the provider: immediately before handing over, the kill switch, the person's choice, mute, block,
+  access, deletion and unread state are all re-read, and items that fail are dropped; nothing is sent
+  if none remain.
 - **A message appears in at most one alert email per person.** Every send is claimed per person and
   message before it goes, so a crashed or concurrent pass cannot send twice. This is the lesson of the
   duplicate-reminder incident (one attendee got the same 24h reminder 13 times; decisions.md
@@ -224,9 +291,10 @@ Times assume the recommended numbers: grace 30 minutes, a pass every 5 minutes (
 - **Already read:** Bob opens the app at 18:10. No email.
 - **Busy day:** five more messages reach Bob after his email. He gets nothing until the next day;
   then one email lists whichever are still unread, none of them repeated.
-- **Hike morning:** the hike starts at 08:00. At 06:40 Anna writes Bob directly. He gets an email
-  between 07:10 and 07:15, even if he had an email the evening before. The next fast-window email can
-  go no sooner than 08:10.
+- **Hike morning:** the hike starts at 08:00; the fast window opens at 05:00. At 06:40 Anna, also on
+  the hike, writes Bob directly. He gets an email between 06:45 and 06:50 (5-minute fast grace), even
+  if he had an email the evening before. The next fast-window email goes no sooner than an hour after
+  that one. At 07:50 Anna writes the host "I'm 10 minutes late"; the host has it by 08:00.
 - **Ignored:** Carol gets alert emails but never opens Clarity. The gap grows to 3 days, 7, 14, then
   one last email says alerts are paused. Her next visit puts her back on one a day.
 - **Stopped:** Bob opens the unsubscribe link, unchecks Event reminders, presses Stop the checked
@@ -256,11 +324,13 @@ Times assume the recommended numbers: grace 30 minutes, a pass every 5 minutes (
 - [ ] A blocked pair, a non-member, a person whose registration was removed, and the author never
       receive an alert for a message.
 - [ ] A message containing a link or HTML arrives as plain text in the email.
-- [ ] A live alert from the test environment to a Gmail and an Outlook address lands in Gmail
-      Primary and in the Outlook inbox, checked again 30 minutes later; results recorded on this spec
-      and P1258. `[post-deploy]` re-check from prod.
-- [ ] The kill switch stops all alert sends at the next pass.
-- [ ] *When P1521 ships:* an @mention alerts the mentioned person.
+- [ ] With the kill switch off, no email is handed to the provider, including one already claimed.
+- [ ] Turning alerts on for the first time emails nobody about messages written before that moment.
+- [ ] A direct message to a hike's host 10 minutes before the start reaches the host before the start.
+- [ ] On TEST, an alert to an address that is not on the test allowlist is not handed to the provider.
+- [ ] A sender whose display name contains a line break, quotes or "Clarity Pledge" cannot change the
+      email's headers or pose as the brand.
+- [ ] Deleted messages, system rows, transcription lines and Mirror answers never produce an alert.
 
 ## Cost Budget
 
@@ -302,6 +372,14 @@ bounds the delay; it does nothing when no alert is due.
       prod and registered per P834.
 - [ ] New edge function deployed to prod and its schedule enabled on prod.
 - [ ] Kill switch present and verified off on prod.
+- [ ] Live placement check (needs the `notify.` domain and real mailboxes): an alert to a Gmail and an
+      Outlook address lands in Gmail Primary and in the Outlook inbox, checked again 30 minutes later;
+      results recorded on this spec and P1258. Re-check from prod after deploy.
+- [ ] Daily ceiling (`message_alert_settings.daily_ceiling`, built at 60) confirmed against the plan.
+- [ ] Privacy page updated: message text is emailed, through which provider, kept how long.
+      [FOUNDER DECISION: wording]
+- [ ] Whether `notify.` gets an inbox (MX) or a no-reply answer for replies.
+- [ ] The email plan allows a second sending domain in the EU region.
 
 ## Related
 
@@ -309,7 +387,8 @@ bounds the delay; it does nothing when no alert is due.
 - **P1815** email preferences and mail health: owns the unsubscribe page, settings and the
   sending-class rule. **This spec ships after P1815, or with it.**
 - **P1817** new members see chat history: alerts stay limited to messages after joining.
-- **P1521** @mentions: plugs in as a trigger when it ships. Not a blocker.
+- **P1521** @mentions: plugs in as a trigger when it ships. Not a blocker. Its own criterion (an
+  @mention alerts the mentioned person) belongs to P1521.
 - **P1258** signup mail junked in Outlook: a different provider for signup, but its A/B through this
   provider found Outlook discarding mail (Solution 6).
 - **P942** rejection (decisions.md): `mg.claritypledge.com` also sends the Ghost newsletters.

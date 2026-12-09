@@ -42,6 +42,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     // P1225 (2026-10-14): 20261014130000 adds cleanup_mail_rate_limits, the fifth.
     // P1576: 20261027120000 adds cleanup_transcribe_clip_rate_limits; 20261027120100 adds chat_voice_retention and chat_voice_sweep.
     // P1536 (Design v6): 20261030080000 adds canvas_draft_material_expire, the hourly deletion of kept material.
+    // P1810: 20261209101815 adds send_message_alerts, the 5-minute message-alert pass (no request while alerts are off).
     // P1762: 20261204073304 adds p1762_demo_daily_wipe, the daily clean-up of the reviewer demo accounts; 20261204100704 adds p1762_demo_off_sweep, the every-minute sign-out while the demo switch is off.
     // P1813: 20261209102654 adds chat_media_sweep, the 10-minute photo sweep (stale uploads, purge queue).
     expect(Object.keys(jobs).sort()).toEqual([
@@ -59,6 +60,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
       'p1762_demo_off_sweep',
       'push_registrations_sweep',
       'reports_daily',
+      'send_message_alerts',
       'transcribe_room_sweep',
       'transcribe_round_clean',
     ]);
@@ -410,6 +412,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
       'p1762_demo_off_sweep',
       'push_registrations_sweep',
       'reports_daily',
+      'send_message_alerts',
       'transcribe_room_sweep',
       'transcribe_round_clean',
     ]);
@@ -517,6 +520,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
       dispatch_event_emails: '*/30 * * * *',
       push_registrations_sweep: '41 3 * * *',
       reports_daily: '23 3 * * *',
+      send_message_alerts: '*/5 * * * *',
       p1762_demo_daily_wipe: '17 3 * * *',
       p1762_demo_off_sweep: '* * * * *',
       transcribe_room_sweep: '*/2 * * * *',
