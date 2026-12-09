@@ -88,7 +88,9 @@ cannot pass.
 
 ### 2. Settings: a "Notifications" section
 
-The settings page gains a **Notifications** section (founder 2026-12-09: renamed from "Emails"):
+The settings page gains an **Email notifications** section (founder 2026-12-09: renamed from "Emails";
+each row says in one line what it covers: "New messages", "Your events", "Newsletter" with "Change on the
+blog"; the Muted chats list shows only when a chat is muted):
 
 - One switch per notification kind: "Messages", "Event reminders".
 - One line for the newsletter: subscribed or not, changed through Ghost's own member status.

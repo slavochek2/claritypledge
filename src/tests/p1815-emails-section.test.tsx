@@ -28,38 +28,41 @@ describe("P1815 EmailsSection", () => {
 
   it("renders both switches on, the newsletter link, the service line and the empty muted list", async () => {
     setup();
-    const messages = await screen.findByRole("switch", { name: "Messages" });
+    const messages = await screen.findByRole("switch", { name: "New messages" });
     expect(messages).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("switch", { name: "Event reminders" })).toHaveAttribute("aria-checked", "true");
-    const link = screen.getByRole("link", { name: "Manage newsletter" });
+    expect(screen.getByRole("switch", { name: "Your events" })).toHaveAttribute("aria-checked", "true");
+    const link = screen.getByRole("link", { name: "Change on the blog" });
     expect(link).toHaveAttribute("href", "https://blog.claritypledge.com/#/portal/account");
     expect(link).toHaveAttribute("target", "_blank");
     // Founder 2026-12-09: nothing a person cannot change is listed in Settings.
     expect(screen.queryByText(/are always sent/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
-    expect(await screen.findByText("No muted chats. Mute a chat from its menu.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Email notifications" })).toBeInTheDocument();
+    // Founder 2026-12-09: no muted chats means no Muted chats heading and no explainer line.
+    await waitFor(() => expect(mocked.getMutedChats).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Muted chats" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No muted chats/)).not.toBeInTheDocument();
   });
 
   it("shows a stopped kind as off", async () => {
     setup(["event_reminders"]);
-    expect(await screen.findByRole("switch", { name: "Event reminders" })).toHaveAttribute("aria-checked", "false");
+    expect(await screen.findByRole("switch", { name: "Your events" })).toHaveAttribute("aria-checked", "false");
   });
 
   it("toggling calls the service with the right args", async () => {
     setup();
-    fireEvent.click(await screen.findByRole("switch", { name: "Messages" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "New messages" }));
     expect(mocked.setEmailPreference).toHaveBeenCalledWith("messages", false);
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Messages" })).toHaveAttribute("aria-checked", "false"));
-    fireEvent.click(screen.getByRole("switch", { name: "Messages" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "New messages" })).toHaveAttribute("aria-checked", "false"));
+    fireEvent.click(screen.getByRole("switch", { name: "New messages" }));
     expect(mocked.setEmailPreference).toHaveBeenLastCalledWith("messages", true);
   });
 
   it("rolls back and shows an error when saving fails", async () => {
     setup();
     mocked.setEmailPreference.mockRejectedValue(new Error("x"));
-    fireEvent.click(await screen.findByRole("switch", { name: "Messages" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "New messages" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(screen.getByRole("switch", { name: "Messages" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "New messages" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("a failed load says so and Try again loads again", async () => {
@@ -77,15 +80,15 @@ describe("P1815 EmailsSection", () => {
     let failMessages: (e: Error) => void = () => {};
     mocked.setEmailPreference.mockImplementation((key) =>
       key === "messages" ? new Promise((_, reject) => { failMessages = reject; }) : Promise.resolve());
-    const messages = await screen.findByRole("switch", { name: "Messages" });
+    const messages = await screen.findByRole("switch", { name: "New messages" });
     fireEvent.click(messages);
     fireEvent.click(messages);
     expect(mocked.setEmailPreference).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("switch", { name: "Event reminders" }));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Event reminders" })).toHaveAttribute("aria-checked", "false"));
+    fireEvent.click(screen.getByRole("switch", { name: "Your events" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Your events" })).toHaveAttribute("aria-checked", "false"));
     failMessages(new Error("x"));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Messages" })).toHaveAttribute("aria-checked", "true"));
-    expect(screen.getByRole("switch", { name: "Event reminders" })).toHaveAttribute("aria-checked", "false");
+    await waitFor(() => expect(screen.getByRole("switch", { name: "New messages" })).toHaveAttribute("aria-checked", "true"));
+    expect(screen.getByRole("switch", { name: "Your events" })).toHaveAttribute("aria-checked", "false");
   });
 
   it("a failed unmute puts back only that chat, even while another unmute succeeds", async () => {
@@ -114,6 +117,6 @@ describe("P1815 EmailsSection", () => {
     expect(await screen.findByText("Doi Suthep hike")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
     expect(mocked.unmuteChat).toHaveBeenCalledWith("u1", "c1");
-    await waitFor(() => expect(screen.getByText("No muted chats. Mute a chat from its menu.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Muted chats" })).not.toBeInTheDocument());
   });
 });

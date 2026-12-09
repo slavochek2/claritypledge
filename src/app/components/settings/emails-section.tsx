@@ -19,15 +19,18 @@ import { chatTitle } from "@/app/pages/chat/chat-view-model";
 
 import { NEWSLETTER_MANAGE_URL } from "./emails-copy";
 
-const KINDS: { key: EmailPreference; label: string }[] = [
-  { key: "messages", label: "Messages" },
-  { key: "event_reminders", label: "Event reminders" },
+const KINDS: { key: EmailPreference; label: string; hint: string }[] = [
+  { key: "messages", label: "New messages", hint: "When someone writes to you in a chat." },
+  { key: "event_reminders", label: "Your events", hint: "Reminders before events you are going to." },
 ];
 
-function SwitchRow({ label, on, busy, onToggle }: { label: string; on: boolean; busy: boolean; onToggle: () => void }) {
+function SwitchRow({ label, hint, on, busy, onToggle }: { label: string; hint: string; on: boolean; busy: boolean; onToggle: () => void }) {
   return (
     <div className="flex min-h-10 items-center justify-between gap-4">
-      <span className="text-sm">{label}</span>
+      <span className="text-sm">
+        {label}
+        <span className="block text-muted-foreground">{hint}</span>
+      </span>
       <button
         type="button"
         role="switch"
@@ -136,7 +139,7 @@ export function EmailsSection({ userId }: { userId: string }) {
 
   return (
     <section id="emails" className="mt-12 pt-8 border-t border-border scroll-mt-20" aria-labelledby="emails-heading">
-      <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground">Notifications</h2>
+      <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground">Email notifications</h2>
       {loadFailed && (
         <div className="mb-2 flex min-h-10 items-center justify-between gap-4">
           <p role="status" className="text-sm text-destructive">Could not load your notification settings.</p>
@@ -145,44 +148,50 @@ export function EmailsSection({ userId }: { userId: string }) {
           </Button>
         </div>
       )}
-      <div className="space-y-1">
+      <div className="space-y-3">
         {stopped &&
-          KINDS.map(({ key, label }) => (
+          KINDS.map(({ key, label, hint }) => (
             <SwitchRow
               key={key}
               label={label}
+              hint={hint}
               on={!stopped.includes(key)}
               busy={pending.includes(key)}
               onToggle={() => toggle(key)}
             />
           ))}
         <div className="flex min-h-10 items-center justify-between gap-4">
-          <span className="text-sm">Newsletter</span>
+          <span className="text-sm">
+            Newsletter
+            <span className="block text-muted-foreground">Articles from the Clarity Pledge blog. Managed on the blog.</span>
+          </span>
           <a
             href={NEWSLETTER_MANAGE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-10 items-center text-sm text-blue-600 hover:underline"
           >
-            Manage newsletter
+            Change on the blog
           </a>
         </div>
       </div>
 
-      <h3 className="mt-6 text-sm font-medium mb-2 text-muted-foreground">Muted chats</h3>
-      {muted && muted.length === 0 && (
-        <p className="text-sm text-muted-foreground">No muted chats. Mute a chat from its menu.</p>
+      {/* Shown only when there is something to undo: an empty list explained nothing (founder 2026-12-09). */}
+      {muted && muted.length > 0 && (
+        <>
+          <h3 className="mt-6 text-sm font-medium mb-2 text-muted-foreground">Muted chats</h3>
+          <ul className="space-y-1">
+            {muted.map((m) => (
+              <li key={m.conversationId} className="flex min-h-10 items-center justify-between gap-4">
+                <span className="text-sm truncate">{m.title}</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => unmute(m.conversationId)}>
+                  Unmute
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-      <ul className="space-y-1">
-        {(muted ?? []).map((m) => (
-          <li key={m.conversationId} className="flex min-h-10 items-center justify-between gap-4">
-            <span className="text-sm truncate">{m.title}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => unmute(m.conversationId)}>
-              Unmute
-            </Button>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
