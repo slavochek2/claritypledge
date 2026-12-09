@@ -43,7 +43,8 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-[calc(100vw-2rem)] rounded-lg sm:max-w-sm">
+      {/* The grid's one column must be allowed to shrink, or the unbroken URL widens the dialog past a phone's edge. */}
+      <DialogContent className="w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] rounded-lg sm:max-w-sm">
         <DialogHeader className="text-left">
           <DialogTitle>{MEETING_COPY.linkTitle}</DialogTitle>
         </DialogHeader>

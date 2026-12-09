@@ -322,6 +322,7 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 - [ ] An invite pressed by a brand-new address seats the person when they arrive signed in; an invite from someone who has left puts the person on the waiting list (tested).
 - [ ] After "Make a new link", an old invite email never shows the new link, and people waiting on the old link leave the host's list (tested).
 - [ ] Invite rows are deleted a day after they expire.
+- [ ] `/m/` keeps serving the older 8-character event short links: an 8-hex code still opens its event, any other code is a meeting link (tested).
 - [ ] Leave meeting removes the person (no list entry, no call pass, history gone); the host role passes to the earliest member; when the last member leaves the link says it no longer works.
 
 ## Done-When
