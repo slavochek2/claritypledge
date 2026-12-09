@@ -1011,3 +1011,16 @@ test('20. an invite that falls back to asking says full when the meeting filled,
   expect((r.data as { outcome: string }).outcome, 'a left member invited back into a full meeting').toBe('full');
   expect(await requestStatus(m, T.id), 'no wait recorded at 8 members').toBeNull();
 });
+
+test('21. a member name with a leading space still gives a first name in the derived title', async () => {
+  const host = await mk('SpHost');
+  const m = await createAdmin(host.id);
+  const A = await mk('SpA');
+  const G = await mk('SpG');
+  await addMember(m, A.id);
+  await addMember(m, G.id);
+  const { error } = await supabaseAdmin.from('profiles').update({ name: `  ${A.first} Tester` }).eq('id', A.id);
+  if (error) throw new Error(`rename: ${error.message}`);
+  const t = await ok<string>(supabaseAdmin.rpc('_chat_circle_title', { p_conversation: m, p_viewer: host.id }), 'title');
+  expect(t).toBe(`${A.first}, ${G.first}`);
+});

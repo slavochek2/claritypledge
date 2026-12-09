@@ -1,9 +1,17 @@
 /**
  * @file use-meeting-info.ts
- * @description P1748: reads a meeting's info (link code, whether the viewer is the host) once per mount; null until known or when unreadable.
+ * @description P1748: reads a meeting's info (link code, whether the viewer is the host) on mount and again when told the
+ * meeting changed (a new link); null until known or when unreadable.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getMeetingInfo, type MeetingInfo } from '@/app/data/meeting-service';
+
+const changeListeners = new Set<(conversationId: string) => void>();
+
+/** Tell every open reader of this meeting to read it again (a new link was made). */
+export function meetingInfoChanged(conversationId: string): void {
+  changeListeners.forEach((l) => l(conversationId));
+}
 
 export function useMeetingInfo(conversationId: string | null) {
   const [info, setInfo] = useState<MeetingInfo | null>(null);
@@ -28,5 +36,13 @@ export function useMeetingInfo(conversationId: string | null) {
     setInfo(null);
     reload();
   }, [reload]);
+  useEffect(() => {
+    if (!conversationId) return;
+    const l = (id: string) => {
+      if (id === conversationId) reload();
+    };
+    changeListeners.add(l);
+    return () => void changeListeners.delete(l);
+  }, [conversationId, reload]);
   return { info, failed, reload };
 }

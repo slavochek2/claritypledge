@@ -10,7 +10,7 @@ import { makeNewMeetingLink } from '@/app/data/meeting-service';
 import { InviteByEmailDialog } from './InviteByEmailDialog';
 import { MeetingLinkRow } from './MeetingLinkRow';
 import { MEETING_COPY } from './meeting-copy';
-import { useMeetingInfo } from './use-meeting-info';
+import { meetingInfoChanged, useMeetingInfo } from './use-meeting-info';
 
 /** `code`/`isHost` may be passed when already known (just created); otherwise the dialog reads them. */
 export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { conversationId: string; code?: string; isHost?: boolean; onClose: () => void }) {
@@ -33,6 +33,7 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
     setError(null);
     try {
       setFresh(await makeNewMeetingLink(conversationId));
+      meetingInfoChanged(conversationId); // the ready card and other readers show the new link
     } catch {
       setError("Couldn't make a new link. Please try again.");
     } finally {

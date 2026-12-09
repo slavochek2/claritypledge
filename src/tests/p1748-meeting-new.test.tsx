@@ -15,12 +15,12 @@ const h = vi.hoisted(() => ({
     createMeeting: vi.fn(),
     getMeetingInfo: vi.fn(),
     sendMeetingInvite: vi.fn(),
+    makeNewMeetingLink: vi.fn(),
   },
 }));
 vi.mock('@/app/data/meeting-service', () => ({
   ...h.svc,
   meetingUrl: (c: string) => `https://x.test/m/${c}`,
-  makeNewMeetingLink: vi.fn(),
 }));
 vi.mock('@/app/contexts/call-context', () => ({ useRoomCall: () => ({ start: h.start }) }));
 vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: h.refresh }) }));
@@ -31,6 +31,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { NewMeetingButton } from '@/app/pages/chat/meeting/NewMeetingButton';
 import { MeetingReadyCard } from '@/app/pages/chat/meeting/MeetingReadyCard';
 import { InviteByEmailDialog } from '@/app/pages/chat/meeting/InviteByEmailDialog';
+import { MeetingLinkDialog } from '@/app/pages/chat/meeting/MeetingLinkDialog';
 import { dismissMeetingReady, markMeetingReady } from '@/app/pages/chat/meeting/meeting-ready-store';
 
 beforeEach(() => {
@@ -80,6 +81,19 @@ describe('P1748 New meeting button while creating', () => {
 });
 
 describe('P1748 ready card', () => {
+  // P1748 /finish round 11: a new link made elsewhere must not leave the open card copying the dead one.
+  it('after Make a new link, the open ready card shows the new link', async () => {
+    let current = 'CODE';
+    h.svc.getMeetingInfo.mockImplementation(async () => ({ code: current, isHost: true, members: 1, cap: 8 }));
+    h.svc.makeNewMeetingLink.mockImplementation(async () => (current = 'CODE2'));
+    markMeetingReady('c1');
+    render(<><MeetingReadyCard conversationId="c1" /><MeetingLinkDialog conversationId="c1" onClose={() => {}} /></>);
+    const card = await screen.findByTestId('meeting-ready-card');
+    await waitFor(() => expect(card).toHaveTextContent('https://x.test/m/CODE'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make a new link' }));
+    await waitFor(() => expect(card).toHaveTextContent('https://x.test/m/CODE2'));
+  });
+
   it('shows for the host and hides on Close', async () => {
     markMeetingReady('c1');
     render(<MeetingReadyCard conversationId="c1" />);
