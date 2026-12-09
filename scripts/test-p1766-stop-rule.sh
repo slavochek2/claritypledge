@@ -4,6 +4,8 @@
 set -eu
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 unset DSH_SESSION_ID DSH_PROFILE CODEX_THREAD_ID CODEX_SANDBOX REVIEW_RECEIPT_NOW
+unset REVIEW_PLAN_CODEX_BUDGET_BIN
+export REVIEW_PLAN_CODEX_BUDGET=ok   # P1808: never read the live run ledger
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 export RR="${RECEIPT_UNDER_TEST:-$SRC/scripts/review_receipt.py}" YIELD="$SRC/scripts/review_yield_report.py"
 exec python3 - <<'PY'
@@ -362,6 +364,14 @@ def plan():
     check("freshness adds Codex after a round without it", "codex" in json.loads(p.stdout)["run"], p.stdout + p.stderr)
     s = r.round([A]); p = r.run("plan", "--kind", "finish", "--round", "freshness", "--after", s, "--builder", "claude", "--json", "--", A)
     check("...and not after a round that had it", "codex" not in json.loads(p.stdout)["run"], p.stdout)
+    # P1808: the budget applies after the P1766 promotion.
+    r = Repo(); s = r.round([A], codex=False)
+    p = r.run("plan", "--kind", "finish", "--round", "freshness", "--after", s, "--builder", "claude", "--codex-budget", "week-full", "--json", "--", A)
+    d = json.loads(p.stdout)
+    check("week-full removes a promoted Codex", "codex" not in d["run"] and d["non_run_outcomes"].get("codex") == "skipped (codex weekly budget)", p.stdout + p.stderr)
+    p = r.run("plan", "--kind", "finish", "--round", "freshness", "--after", s, "--builder", "claude", "--codex-budget", "day-full", "--json", "--", A)
+    d = json.loads(p.stdout)
+    check("day-full keeps a promoted Codex when GLM is not running", "glm" not in d["run"] and "codex" in d["run"], p.stdout + p.stderr)
 
 def end_to_end():
     r = Repo(); s1 = r.round([A], [D(A)]); r.edit(A); x = r.resolve(s1, "fixed"); check("e2e: resolve", x.returncode == 0, x.stderr)

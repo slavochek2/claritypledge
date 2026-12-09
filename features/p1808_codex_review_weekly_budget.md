@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 395
 workstream: infrastructure
 created_date: '2026-12-09'
 tags: [review, codex, finish, budget]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -81,6 +81,13 @@ Blast radius: medium. It changes which reviewers the planner lists, for every `/
 - [ ] `plan --codex-budget day-full` drops Codex from a Tier 2 first round with GLM running and from a Tier 2 P1766 promotion with GLM running; keeps it on Tier 3, on every round where GLM is not in the run list, and on a freshness round where Codex is a high finder; leaves `not triggered` and `skipped (same-vendor builder)` untouched. `week-full` drops it from all of those. Gemini is in every run list across every verdict. A missing helper gives `ok` with a reason, and an override is named in the reason. Plan JSON carries `codex_budget` (new cases in `scripts/test-p1753-review-plan.sh`; it and `scripts/test-p1766-stop-rule.sh` still pass with the live ledger at `week-full`)
 - [ ] `codex-review.test.sh` writes no `codex-run` line to the real delegation log (no line from its stub models appears there after a run), and its own scratch-log count check passes
 - [ ] `.claude/commands/slava/build/finish/` Step 4b and `.claude/commands/slava/build/create-spec.md` Spec Review name the two new outcomes
+
+## Known limitations
+
+Written down at the helper's second review round (verdict FINISH, so recorded rather than fixed):
+- A stop header split across two read chunks delays the backward scan's stop by one chunk. Cost only, never a miscount.
+- A complete, genuine-looking old `ask-model` header pasted into a recent prompt would stop the scan early and undercount. None in the log so far: its header timestamps never run backwards.
+- `CODEX_BUDGET_CHUNK` (a test-only knob) is not validated, and the `CODEX_BUDGET_NOW` and `ASK_MODEL_DEFAULTS_FILE` overrides have no test of their own.
 
 ## Related
 

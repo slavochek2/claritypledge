@@ -2425,14 +2425,58 @@ def _compute_roster(kind, tier, round_kind, builder, glm_state, high_finders):
     return run_list, ordered_non_run
 
 
+# P1808: automated Codex reviews are held to a weekly and a daily run budget, counted from our own
+# run ledger by ~/.agents/bin/codex-budget (never from Codex's quota: decisions 2026-11-05, P1753).
+CODEX_BUDGET_VERDICTS = ("ok", "day-full", "week-full")
+CODEX_BUDGET_ENV = "REVIEW_PLAN_CODEX_BUDGET"        # test override; named in the reason when used
+CODEX_BUDGET_BIN_ENV = "REVIEW_PLAN_CODEX_BUDGET_BIN"  # test override for the helper's path
+CODEX_BUDGET_TIMEOUT = 10
+
+
+def _codex_budget(override, source):
+    """The budget verdict as a dict. Anything that goes wrong is `ok` with the reason: a broken
+    budget never removes a reviewer, it only stops saving quota."""
+    if override is not None:
+        return {"verdict": override, "reason": f"override ({source})"}
+    helper = os.environ.get(CODEX_BUDGET_BIN_ENV) or os.path.expanduser("~/.agents/bin/codex-budget")
+    try:
+        r = subprocess.run([helper, "--json"], capture_output=True, text=True, timeout=CODEX_BUDGET_TIMEOUT,
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"verdict": "ok", "reason": f"budget helper unavailable: {type(e).__name__} (fail open)"}
+    try:
+        out = json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        out = None
+    if not isinstance(out, dict) or out.get("verdict") not in CODEX_BUDGET_VERDICTS:
+        return {"verdict": "ok", "reason": f"budget helper gave no verdict (exit {r.returncode}) (fail open)"}
+    keep = ("verdict", "reason", "week_used", "day_used", "week_cap", "day_cap")
+    return {k: out.get(k) for k in keep if k in out}
+
+
+def _apply_codex_budget(run_list, non_run, verdict, tier, high_finders):
+    """Applied last, after _compute_roster and the P1766 promotion. Only a Codex that would run is
+    touched. day-full keeps Codex whenever removing it would leave Gemini alone (no GLM in the run),
+    on Tier 3, and when Codex re-checks a high finding of its own; week-full removes it everywhere."""
+    if "codex" not in run_list or verdict == "ok":
+        return run_list, non_run
+    if verdict == "day-full" and ("glm" not in run_list or tier >= 3 or "codex" in high_finders):
+        return run_list, non_run
+    outcome = "skipped (codex weekly budget)" if verdict == "week-full" else "skipped (codex daily budget)"
+    run_list = [s for s in run_list if s != "codex"]
+    non_run = dict(non_run, codex=outcome)
+    return run_list, {s: non_run[s] for s in SLOTS if s in non_run}
+
+
 def cmd_plan(argv):
     usage = ("usage: review_receipt.py plan --kind finish|spec [--round first|freshness] "
              "[--after SNAPSHOT] [--appetite-blast low|normal|high] [--reverses-ruling] "
              "[--privacy-seals] [--glm-state allowed|skipped-embargo|skipped-unknown|skipped-private] "
-             "[--high-finders CSV] [--builder ID] [--json] -- FILE...")
+             "[--high-finders CSV] [--builder ID] [--codex-budget ok|day-full|week-full] [--json] -- FILE...")
     head, files = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
     opts = {}
-    single = {"--kind", "--round", "--after", "--appetite-blast", "--glm-state", "--high-finders", "--builder"}
+    single = {"--kind", "--round", "--after", "--appetite-blast", "--glm-state", "--high-finders", "--builder",
+              "--codex-budget"}
     flags = {"--reverses-ruling", "--privacy-seals", "--json"}
     bare, i = [], 0
     while i < len(head):
@@ -2479,6 +2523,12 @@ def cmd_plan(argv):
     glm_override = opts.get("--glm-state")
     if glm_override is not None and glm_override not in GLM_STATES:
         _warn(usage + " (invalid --glm-state)")
+        return 2
+    budget_override, budget_source = opts.get("--codex-budget"), "--codex-budget"
+    if budget_override is None and os.environ.get(CODEX_BUDGET_ENV):
+        budget_override, budget_source = os.environ[CODEX_BUDGET_ENV].strip(), CODEX_BUDGET_ENV
+    if budget_override is not None and budget_override not in CODEX_BUDGET_VERDICTS:
+        _warn(usage + f" ({budget_source} must be ok, day-full or week-full)")
         return 2
     builder_override = opts.get("--builder")
     if builder_override is not None and not BUILDER_RE.match(builder_override):
@@ -2593,6 +2643,8 @@ def cmd_plan(argv):
         # P1766: two clean rounds should not be Gemini alone twice.
         run_list = [s for s in SLOTS if s in run_list or s == "codex"]
         non_run.pop("codex", None)
+    codex_budget = _codex_budget(budget_override, budget_source)
+    run_list, non_run = _apply_codex_budget(run_list, non_run, codex_budget["verdict"], tier, high_finders)
     result = {
         "kind": kind,
         "tier": "skip" if tier == 0 else tier,
@@ -2602,6 +2654,7 @@ def cmd_plan(argv):
         "run": run_list,
         "non_run_outcomes": non_run,
         "code_criteria_subagent": "skip",
+        "codex_budget": codex_budget,
     }
     if tier == 0:
         result["skip_reason"] = "Spec review skipped (low blast radius)"
@@ -2618,6 +2671,7 @@ def cmd_plan(argv):
         print("run: " + (", ".join(run_list) if run_list else "none"))
         print("non_run_outcomes: " + (", ".join(f"{k}={v}" for k, v in non_run.items()) or "none"))
         print(f"code_criteria_subagent: {result['code_criteria_subagent']}")
+        print(f"codex_budget: {codex_budget['verdict']} ({codex_budget['reason']})")
     return 0
 
 
