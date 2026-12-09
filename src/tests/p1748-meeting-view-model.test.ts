@@ -36,6 +36,8 @@ describe('P1748 meeting chat view model', () => {
     const last = (authorId: string) => ({ id: 'm', authorId, authorName: 'Grace Hopper', body: 'hi', kind: 'message' as const, isDeleted: false, createdAt: '2026-01-01T00:00:00Z' });
     expect(previewLine(circle(null, { lastMessage: last('p-g') }), 'me')).toEqual({ prefix: 'Grace: ', text: 'hi' });
     expect(previewLine(circle(null, { lastMessage: last('me') }), 'me')).toEqual({ prefix: 'You: ', text: 'hi' });
+    // P1748 /finish round 13: a stored name with a leading space still gives the first name.
+    expect(previewLine(circle(null, { lastMessage: { ...last('p-g'), authorName: '  Grace Hopper' } }), 'me')).toEqual({ prefix: 'Grace: ', text: 'hi' });
   });
 
   it('lives in the Inbox, not Channels, and always shows', () => {

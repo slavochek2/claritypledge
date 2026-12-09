@@ -4,7 +4,7 @@
  * come back here. Signed in: a member goes straight to the chat; anyone else can ask to join and waits until the
  * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { analytics } from '@/lib/mixpanel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -58,6 +58,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const [peek, setPeek] = useState<MeetingPeek | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const action = useRef(0); // bumped by every Ask and Cancel, so a late read never undoes a newer press
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -140,6 +141,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const host = peek.host?.name?.trim() || 'Someone';
 
   const ask = async () => {
+    action.current += 1;
     setBusy(true);
     setFailed(false);
     try {
@@ -152,14 +154,16 @@ function MeetingLinkScreen({ code }: { code: string }) {
   };
 
   const cancel = async () => {
+    const mine = (action.current += 1);
     setBusy(true);
     setFailed(false);
     try {
       await cancelAsk(code);
       setPeek((p) => (p ? { ...p, state: 'can_ask' } : p));
-      // The host may have let you in, declined, or made a new link since the last poll: follow what is true now.
+      // The host may have let you in, declined, or made a new link since the last poll: follow what is true now,
+      // unless the person has pressed something since (P1748 review round 13).
       peekMeeting(code)
-        .then((p) => p.state !== 'waiting' && apply(p))
+        .then((p) => mine === action.current && p.state !== 'waiting' && apply(p))
         .catch(() => undefined);
     } catch {
       setFailed(true);

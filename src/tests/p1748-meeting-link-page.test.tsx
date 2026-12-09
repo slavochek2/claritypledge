@@ -110,6 +110,25 @@ describe('MeetingLinkPage', () => {
     expect((await screen.findByTestId('where')).textContent).toBe('/chats/c/c9');
   });
 
+  // P1748 /finish round 13: the read that follows Cancel must not undo an Ask pressed while it was out.
+  it('waiting: a late read after Cancel does not undo a new Ask', async () => {
+    let lateRead!: (v: unknown) => void;
+    svc.peekMeeting
+      .mockResolvedValueOnce(peek('waiting'))
+      .mockImplementationOnce(() => new Promise((r) => (lateRead = r)))
+      .mockResolvedValue(peek('waiting'));
+    svc.cancelAsk.mockResolvedValue(undefined);
+    svc.askToJoin.mockResolvedValue(peek('waiting'));
+    renderAt();
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask to join' }));
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await act(async () => lateRead(peek('can_ask')));
+    expect(screen.getByText('Please wait until Ada Lovelace lets you in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask to join' })).toBeNull();
+  });
+
   it('waiting: a failed Cancel shows the error and stays waiting', async () => {
     svc.peekMeeting.mockResolvedValue(peek('waiting'));
     svc.cancelAsk.mockRejectedValue(new Error('x'));

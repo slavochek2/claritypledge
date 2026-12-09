@@ -270,7 +270,7 @@ export function previewLine(chat: ChatSummary, viewerId: string | null): { prefi
   const text = last.isDeleted ? 'Message deleted' : last.body || (last.kind === 'forward' ? 'Forwarded message' : 'Attachment');
   if (last.isDeleted) return { prefix: '', text };
   if (viewerId && last.authorId === viewerId) return { prefix: 'You: ', text };
-  if ((isChannel(chat) || chat.kind === 'circle') && last.authorName) return { prefix: `${last.authorName.split(' ')[0]}: `, text };
+  if ((isChannel(chat) || chat.kind === 'circle') && last.authorName?.trim()) return { prefix: `${last.authorName.trim().split(' ')[0]}: `, text };
   return { prefix: '', text };
 }
 
