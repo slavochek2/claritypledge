@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { createServiceRpc } from '../_shared/chat-edge.ts';
 import {
   createGcsSigner, deleteObject, downloadObjectCapped, jpegPutHeaders, signUrl, uploadObject, urlSignerFor,
 } from './gcs.ts';
@@ -31,23 +32,11 @@ const GCS_SERVICE_ACCOUNT_KEY = Deno.env.get('GCS_CHAT_MEDIA_SERVICE_ACCOUNT_KEY
 const CRON_SECRET = Deno.env.get('CHAT_MEDIA_CRON_SECRET') ?? '';
 const GCS_BUCKET = Deno.env.get('GCS_CHAT_MEDIA_BUCKET') ?? 'claritypledge-chat-media';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const service = createClient<any>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const { service, rpc } = createServiceRpc(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
 let signerPromise: ReturnType<typeof createGcsSigner> | null = null;
 const signer = () => (signerPromise ??= createGcsSigner(JSON.parse(GCS_SERVICE_ACCOUNT_KEY), GCS_BUCKET));
 const urlSigner = () => signer().then((s) => urlSignerFor(s));
-
-type RpcError = { code?: string; message?: string } | null;
-
-async function rpc<T>(name: string, args: Record<string, unknown>, tolerate: string[] = []): Promise<{ data: T | null; code: string | null }> {
-  const { data, error } = (await service.rpc(name, args)) as { data: T | null; error: RpcError };
-  if (error) {
-    if (error.code && tolerate.includes(error.code)) return { data: null, code: error.code };
-    throw new Error(`${name} failed: ${error.code ?? ''} ${error.message ?? ''}`.trim());
-  }
-  return { data, code: null };
-}
 
 const refusalOf = (code: string | null) =>
   code === '42501' ? ({ kind: 'forbidden' } as const)

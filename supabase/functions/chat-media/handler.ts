@@ -16,10 +16,10 @@
  * the DATABASE says the caller may (403/422/429) → only then storage. A non-member never causes a read, a sign,
  * a write or a delete. Metadata (EXIF/GPS/XMP/comments) is stripped HERE, on the server, never trusted to the client.
  */
-import { bearerUserId } from '../_shared/bearer.ts';
+import { openRequest, runSweepMode, runUserMode } from '../_shared/chat-edge.ts';
 import { ERR } from './errors.ts';
 import { commit } from './commit.ts';
-import { isIntIn, isUuid, optionalUuid, pendingKey, secretMatches } from './input.ts';
+import { isIntIn, isUuid, optionalUuid, pendingKey } from './input.ts';
 import {
   MAX_ITEMS_PER_MESSAGE, MAX_PHOTO_BYTES, MAX_THUMB_BYTES, refusal, SWEEP_BATCH, UPLOAD_TTL_SECONDS, VIEW_TTL_SECONDS,
   type HandlerDeps, type Json, type SweepSummary,
@@ -29,47 +29,19 @@ export { ERR };
 export * from './types.ts';
 
 export async function handleChatMedia(req: Request, deps: HandlerDeps): Promise<Response> {
-  const { corsHeaders } = deps;
-  const json: Json = (status, body) =>
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
-
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (!deps.envReady) return json(500, { error: ERR.internal });
-
-  let body: Record<string, unknown>;
-  try {
-    const parsed = await req.json();
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return json(400, { error: ERR.invalidBody });
-  }
+  const opened = await openRequest(req, deps, ERR);
+  if ('response' in opened) return opened.response;
+  const { json, body } = opened;
   const mode = body.mode;
 
   // sweep: the cron secret, never a user JWT
-  if (mode === 'sweep') {
-    if (!secretMatches(req.headers.get('x-cron-secret'), deps.cronSecret)) return json(401, { error: ERR.unauthorized });
-    try {
-      return json(200, { ok: true, ...(await sweep(deps)) });
-    } catch (err) {
-      console.error('chat-media sweep failed', err instanceof Error ? err.message : 'unknown');
-      return json(500, { error: ERR.internal });
-    }
-  }
+  if (mode === 'sweep') return await runSweepMode(req, json, 'chat-media', deps.cronSecret, ERR, () => sweep(deps));
 
-  const userId = await bearerUserId(req, deps.getUserId);
-  if (!userId) return json(401, { error: ERR.unauthorized });
-
-  try {
-    if (mode === 'upload') return await upload(body, userId, deps, json);
-    if (mode === 'commit') return await commit(body, userId, deps, json);
-    if (mode === 'view') return await view(body, userId, deps, json);
-  } catch (err) {
-    // Message only: never the request, a URL or image bytes.
-    console.error('chat-media failed', mode, err instanceof Error ? err.message : 'unknown');
-    return json(500, { error: ERR.internal });
-  }
-  return json(400, { error: ERR.invalidMode });
+  return await runUserMode(req, json, 'chat-media', mode, deps.getUserId, ERR, {
+    upload: (userId) => upload(body, userId, deps, json),
+    commit: (userId) => commit(body, userId, deps, json),
+    view: (userId) => view(body, userId, deps, json),
+  });
 }
 
 async function upload(body: Record<string, unknown>, userId: string, deps: HandlerDeps, json: Json) {

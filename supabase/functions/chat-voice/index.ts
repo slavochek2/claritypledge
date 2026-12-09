@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { createServiceRpc, type RpcError } from '../_shared/chat-edge.ts';
 import { callerHasCurrentTerms } from '../_shared/terms-gate.ts';
 import { transcribeWav } from '../_shared/gemini-transcribe.ts';
 import { createGcsSigner, deleteObject, downloadObject, downloadObjectCapped, putHeaders, readObjectHead, signUrl, urlSignerFor } from './gcs.ts';
@@ -36,24 +37,11 @@ const GCS_BUCKET = Deno.env.get('GCS_CHAT_VOICE_BUCKET') ?? 'claritypledge-chat-
 
 const UPLOAD_RANGE = `${MIN_UPLOAD_BYTES},${MAX_UPLOAD_BYTES}`;
 
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const service = createClient<any>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const { service, rpc } = createServiceRpc(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
 let signerPromise: ReturnType<typeof createGcsSigner> | null = null;
 const signer = () => (signerPromise ??= createGcsSigner(JSON.parse(GCS_SERVICE_ACCOUNT_KEY), GCS_BUCKET));
 const urlSigner = () => signer().then((s) => urlSignerFor(s));
-
-type RpcError = { code?: string; message?: string } | null;
-
-async function rpc<T>(name: string, args: Record<string, unknown>, tolerate: string[] = []): Promise<{ data: T | null; code: string | null }> {
-  const { data, error } = (await service.rpc(name, args)) as { data: T | null; error: RpcError };
-  if (error) {
-    if (error.code && tolerate.includes(error.code)) return { data: null, code: error.code };
-    throw new Error(`${name} failed: ${error.code ?? ''} ${error.message ?? ''}`.trim());
-  }
-  return { data, code: null };
-}
 
 const jobDeps: JobDeps = {
   claim: async (messageId) => (await rpc<string>('chat_voice_claim_transcription', { p_message: messageId })).data,

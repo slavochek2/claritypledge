@@ -22,7 +22,7 @@
  * Duration is read from the stored object's own WAV header and compared with the stored size; a
  * client-sent duration does not exist in this API. A failed commit never deletes anything: see `reject`.
  */
-import { bearerUserId } from '../_shared/bearer.ts';
+import { openRequest, runSweepMode, runUserMode } from '../_shared/chat-edge.ts';
 import { canvasRequestOf, commitCanvasNote, type CanvasCommitInput, type CanvasCommitResult } from './canvas.ts';
 import { ERR } from './errors.ts';
 import { BYTES_PER_SECOND, checkStoredClip, pcmOf, VOICE_MAX_MS, WAV_HEADER_BYTES, waveformBars } from './clip.ts';
@@ -112,63 +112,23 @@ const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.tes
 const optionalUuid = (v: unknown): string | null | undefined =>
   v === undefined || v === null ? null : isUuid(v) ? v : undefined;
 
-/** Length-independent comparison so the secret check does not leak a prefix through timing. */
-function secretMatches(given: string | null, expected: string): boolean {
-  if (!expected || given === null) return false;
-  const a = new TextEncoder().encode(given);
-  const b = new TextEncoder().encode(expected);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return diff === 0;
-}
-
 export async function handleChatVoice(req: Request, deps: HandlerDeps): Promise<Response> {
-  const { corsHeaders } = deps;
-  const json = (status: number, body: unknown) =>
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
-
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (!deps.envReady) return json(500, { error: ERR.internal });
-
-  let body: Record<string, unknown>;
-  try {
-    const parsed = await req.json();
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
-    body = parsed as Record<string, unknown>;
-  } catch {
-    // A sweep with no/garbled body is still not a user call; both paths below want an object.
-    return json(400, { error: ERR.invalidBody });
-  }
+  // A sweep with no/garbled body is still not a user call; both paths below want an object.
+  const opened = await openRequest(req, deps, ERR);
+  if ('response' in opened) return opened.response;
+  const { json, body } = opened;
 
   const mode = body.mode;
 
   // ── sweep: the cron secret, never a user JWT ─────────────────────────────
-  if (mode === 'sweep') {
-    if (!secretMatches(req.headers.get('x-cron-secret'), deps.cronSecret)) {
-      return json(401, { error: ERR.unauthorized });
-    }
-    try {
-      return json(200, { ok: true, ...(await deps.sweep()) });
-    } catch (err) {
-      console.error('chat-voice sweep failed', err instanceof Error ? err.message : 'unknown');
-      return json(500, { error: ERR.internal });
-    }
-  }
+  if (mode === 'sweep') return await runSweepMode(req, json, 'chat-voice', deps.cronSecret, ERR, () => deps.sweep());
 
   // ── every other mode is a signed-in user ─────────────────────────────────
-  const userId = await bearerUserId(req, deps.getUserId);
-  if (!userId) return json(401, { error: ERR.unauthorized });
-
-  try {
-    if (mode === 'upload') return await upload(body, userId, deps, json);
-    if (mode === 'commit') return await commit(body, userId, deps, json);
-    if (mode === 'playback') return await playback(body, userId, deps, json);
-  } catch (err) {
-    // Message only: never the request, never anything that could carry audio or a transcript.
-    console.error('chat-voice failed', mode, err instanceof Error ? err.message : 'unknown');
-    return json(500, { error: ERR.internal });
-  }
-  return json(400, { error: ERR.invalidMode });
+  return await runUserMode(req, json, 'chat-voice', mode, deps.getUserId, ERR, {
+    upload: (userId) => upload(body, userId, deps, json),
+    commit: (userId) => commit(body, userId, deps, json),
+    playback: (userId) => playback(body, userId, deps, json),
+  });
 }
 
 type Json = (status: number, body: unknown) => Response;
