@@ -48,6 +48,7 @@ KEYRING_REASON="promote-email: send test email" keyring_require MAILGUN_API_KEY 
 printf 'header = "Authorization: Basic %s"\n' "$(printf 'api:%s' "$MAILGUN_API_KEY" | base64)" | curl -s -K - \
   https://api.eu.mailgun.net/v3/mg.claritypledge.com/messages \
   -F from="Slava <slava@claritypledge.com>" \
+  -F o:tag=event_invitation \
   -F to="[personal-gmail]" \
   -F subject="[subject]" \
   -F text="[body with firstname=Slava]"
@@ -69,6 +70,7 @@ source "$(git rev-parse --show-toplevel)/scripts/keyring.sh"
 printf 'header = "Authorization: Basic %s"\n' "$(printf 'api:%s' "$MAILGUN_API_KEY" | base64)" | curl -s -K - \
   https://api.eu.mailgun.net/v3/mg.claritypledge.com/messages \
   -F from="Slava <slava@claritypledge.com>" \
+  -F o:tag=event_invitation \
   -F to="[email]" \
   -F subject="[subject]" \
   -F text="[body with firstname resolved]"
@@ -95,7 +97,7 @@ Update `campaign_path/audience.md` header: add `email_sent_at: YYYY-MM-DD`.
 
 - **Credentials**: `MAILGUN_API_KEY` from the keychain (locked half, P1318 — not in `.env.local`); `MAILGUN_DOMAIN=mg.claritypledge.com`, `MAILGUN_REGION=eu` from `.env.local`
 - **From**: always `Slava Ladischenski <slava@claritypledge.com>` (founder, 2026-10-01: full name, not bare "Slava"; sign-off stays "Slava")
-- **Format**: multipart — a plain-text part plus a minimal HTML part (same words, no images or styling) so the footer reads "Don't want these invites? **Unsubscribe**" with the word linked. Text part ends `--\nDon't want these invites? Unsubscribe: %unsubscribe_url%`; also send header `h:List-Unsubscribe=<%unsubscribe_url%>`. With curl use `--form-string` — in `-F`, a value starting with `<` is read as a file and the send aborts.
+- **Format**: multipart — a plain-text part plus a minimal HTML part (same words, no images or styling) so the footer reads "Don't want these invites? **Unsubscribe**" with the word linked. Text part ends `--\nDon't want these invites? Unsubscribe: %tag_unsubscribe_url%`; also send header `h:List-Unsubscribe=<%tag_unsubscribe_url%>`. **Tag-scoped, never `%unsubscribe_url%`** (P1815): the plain one puts the address on the domain-wide list, and the provider then silently drops every later email from `mg.` to that person, sign-in letters and event reminders included. The per-tag link needs `o:tag=event_invitation` on every send (registered in `supabase/functions/_shared/email-kinds.ts` as product mail sent by this skill). With curl use `--form-string` — in `-F`, a value starting with `<` is read as a file and the send aborts.
 - **Suppressions**: Mailgun auto-skips its unsubscribes/bounces/complaints lists; count them before a send and report.
 - **Daily cap**: the plan allows **100 sends/day** (tests included). Over the cap Mailgun refuses with "daily request limit (100) exceeded, try again after …" — record the refused rows and retry after that time; never loop.
 - **One test per send**, not several — repeated near-identical tests to the same inbox landed in spam (2026-09-15). Delivery can lag ~20 min after "accepted"; check events before re-testing.

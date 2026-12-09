@@ -746,6 +746,39 @@ if int(counts[1]) > 0:
 print("CHECK cp.email " + ("problem " + ", ".join(why) if why else "ok dispatch delivering, no failing job, nothing overdue" + (", 1 refused call in 6 hours" if non_2xx == 1 else "")))
 ' | tee -a "${DAY_CHECK_FILE:-/dev/null}"
 
+echo -e "\n=== MAIL HEALTH ==="
+# P1815. Delivery, complaints, suppressions and DNS per sending subdomain. The CHECK runs in
+# .github/workflows/mail-health.yml once a day (P1031: detection lives in a scheduled workflow; a
+# skill only reads what it produced), which also opens an ops alert issue on warn or fail. Here:
+# the latest run's lines, printed as they are, and one status. No run, or a run older than 36
+# hours, proves nothing about today's mail, so it is not-run, never ok.
+MH_DIR=$(mktemp -d)
+MH_RUN=$(gh run list --workflow mail-health.yml --limit 1 --json databaseId,createdAt 2>/dev/null)
+MH_ID=$(printf '%s' "$MH_RUN" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r[0]['databaseId'] if r else '')" 2>/dev/null)
+[ -n "$MH_ID" ] && gh run download "$MH_ID" -n mail-health -D "$MH_DIR" >/dev/null 2>&1
+[ -f "$MH_DIR/mail-health.txt" ] && cat "$MH_DIR/mail-health.txt"
+MH_RUN="$MH_RUN" MH_FILE="$MH_DIR/mail-health.txt" python3 -c '
+import json, os, datetime
+try:
+    run = (json.loads(os.environ.get("MH_RUN") or "[]") or [None])[0]
+except ValueError:
+    run = None
+if not run:
+    print("CHECK cp.mail not-run no mail-health workflow run found (the workflow ships with P1815)"); raise SystemExit
+age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00"))
+if age.total_seconds() > 36 * 3600:
+    print("CHECK cp.mail not-run the last mail-health run is %d hours old" % (age.total_seconds() // 3600)); raise SystemExit
+try:
+    lines = [l.strip() for l in open(os.environ["MH_FILE"]) if l.startswith("MAIL ")]
+except OSError:
+    lines = []
+if not lines:
+    print("CHECK cp.mail not-run the latest mail-health run left no result lines"); raise SystemExit
+bad = [l[5:] for l in lines if l.split()[2:3] and l.split()[2] in ("warn", "fail")]
+print("CHECK cp.mail " + ("problem " + "; ".join(bad) if bad else "ok every sending domain delivering, no complaints over the limit, DNS valid"))
+' | tee -a "${DAY_CHECK_FILE:-/dev/null}"
+rm -rf "$MH_DIR"
+
 echo -e "\n=== SUPABASE TEST DB + FREE-PLAN QUOTA ==="
 # P1524. Test database: one anon REST read, median of three samples, warn over 2s (exit 0 ok,
 # 1 finding, 2 could not run; the TESTDB: line carries the status and the plain detail).
