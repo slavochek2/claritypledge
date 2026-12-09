@@ -264,9 +264,7 @@ cron secret, anon key, as the voice migration's prerequisites block lists), and 
 - [x] Erasure of a person deletes their items from storage even when forwarded, and a forwarded copy
       shows "Removed" for each erased item.
       *Evidence:* integration erasure test (objects queued, the forward keeps its entry and gets no URL); grid "Removed" unit test.
-- [ ] *Video phase:* a stored video carries no location metadata and plays in Android Chrome and iPhone
-      Safari; one over the limits is refused. (Needs its own design first: transcoding worker, its
-      compute cost, and a view-URL lifetime that survives a slow 50 MB load; see Solution 3.)
+- *Video phase:* moved to P1821 (founder decision 2026-12-09); not a criterion of this spec.
 
 ## Cost Budget
 
