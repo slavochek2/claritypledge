@@ -213,7 +213,7 @@ export function isChatVisibleInList(chat: ChatSummary, now: Date = new Date()): 
 /** Newest activity first. Ties fall back to the title so the order is stable between refetches. */
 export function sortByActivity(chats: ChatSummary[]): ChatSummary[] {
   const at = (c: ChatSummary) => (c.lastMessage ? Date.parse(c.lastMessage.createdAt) : c.membersSince ? Date.parse(c.membersSince) : 0);
-  return [...chats].sort((a, b) => at(b) - at(a) || chatTitle(a).localeCompare(chatTitle(b)));
+  return [...chats].sort((a, b) => at(b) - at(a) || String(chatTitle(a) ?? '').localeCompare(String(chatTitle(b) ?? ''))); // P1824: an unknown kind has no title
 }
 
 /** An empty event channel joins the Inbox this long before the event starts. */

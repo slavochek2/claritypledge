@@ -35,6 +35,7 @@ import {
   type ChatSummary,
   type ChatSummaryRow,
 } from './chat-mappers';
+import { KNOWN_CHAT_KINDS } from './chat-snapshot';
 
 export * from './chat-mappers';
 export * from './chat-voice-service';
@@ -68,7 +69,8 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
  * missing General / event channels, so the first call after joining a group returns it. */
 export async function getMyChats(): Promise<ChatSummary[]> {
   const rows = await rpc<ChatSummaryRow[] | null>('get_my_chats');
-  return (rows ?? []).map(mapSummaryRow);
+  // P1824: a kind this build does not know cannot be rendered, and one such row crashed the list.
+  return (rows ?? []).filter((r) => (KNOWN_CHAT_KINDS as readonly string[]).includes(r.kind)).map(mapSummaryRow);
 }
 
 /** One conversation row, or null when it does not exist or the user may not read it. */

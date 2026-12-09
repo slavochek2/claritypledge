@@ -10,6 +10,9 @@ import { displaySystemBody } from './session-thread-title';
 
 export type ChatKind = 'dm' | 'group' | 'event' | 'mirror';
 
+/** The kinds this build can render. A migration may add a kind before its frontend ships (P1824). */
+export const KNOWN_CHAT_KINDS: readonly ChatKind[] = ['dm', 'group', 'event', 'mirror'];
+
 /** Shown for an author that no longer exists (account erased). */
 export const DELETED_USER_NAME = 'Deleted user';
 
