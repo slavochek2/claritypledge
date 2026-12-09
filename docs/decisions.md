@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-10 [technical]: The chat list drops chat kinds this build does not know (P1824)
+
+**Context:** P1748's migrations added a `circle` chat kind on TEST while its frontend was still on a branch. `chatTitle()` had no case for it, the inbox sort called `localeCompare` on `undefined`, and `/chats` crashed for everyone holding such a chat, on app-test and on localhost. TEST runs a branch's schema under main's code, so the schema and the frontend can be out of step in either order.
+**Decision:** `getMyChats` drops any row whose kind is not in `KNOWN_CHAT_KINDS`, and `ChatKind` is derived from that tuple so the two cannot drift. A kind's chats appear once the frontend that knows the kind ships. The sort also tolerates a missing title. Every `ChatSummary` comes from `mapSummaryRow`, whose only caller is `getMyChats`, so this one filter covers every list, search and title path.
+**Alternatives rejected:** A default case in `chatTitle()`, because `chat-view-model.ts` is over its size limit and may not grow, and the filter already makes that case unreachable. A placeholder row for unknown kinds, because nothing could be opened from it.
+**Consequences:** A feature that adds a chat kind must add it to `KNOWN_CHAT_KINDS` in the same change, or its chats stay hidden. P1748 adds `circle` there.
+**References:** [p1824 spec](../features/p1824_chat_list_crashes_on_unknown_chat_kind.md), `src/tests/p1824-unknown-chat-kind.test.ts`
+
 ## 2026-12-09 [technical]: Current members of a group or event chat read its whole history; unread still counts from join (P1817)
 
 **Context:** P1512 D3 limited a group or event member to messages sent after they joined. People joining late saw an empty chat with no context, and the founder asked that new members see the full history, as in common group chat apps.

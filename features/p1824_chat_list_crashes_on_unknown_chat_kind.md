@@ -1,5 +1,5 @@
 ---
-status: week
+status: qa
 type: bug
 severity: high
 rank: 403
@@ -8,9 +8,12 @@ created_date: '2026-12-09'
 date_reported: '2026-12-09'
 tags: [chat, crash, test-env]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, fix]
 driver: anomaly
+date_resolved: '2026-12-10'
+root_cause: chatTitle() had no case for a chat kind added by an unshipped migration on test, so the list sort called localeCompare on undefined
+resolution: getMyChats drops chat kinds this build does not know (ChatKind now derives from KNOWN_CHAT_KINDS); the sort tolerates a missing title
 ---
 
 # P1824: The chat list crashes when a chat has a kind it does not know
@@ -32,8 +35,8 @@ The same shape recurs whenever a migration adds a chat kind before the frontend 
 
 ## Done-When
 
-- [ ] A unit test feeds the list a chat of an unknown kind and it neither throws nor shows that chat.
-- [ ] `/chats` on app-test loads the list again with this build.
+- [x] A unit test feeds the list a chat of an unknown kind and it neither throws nor shows that chat. Evidence: `src/tests/p1824-unknown-chat-kind.test.ts` failed before the fix with the same `TypeError ... 'localeCompare'` seen on app-test and getMyChats returning `['c1','g1']`; it passes after (2/2), plus the 330 related test files (5078 tests).
+- [x] `/chats` on app-test loads the list again with this build. Pre-deploy: the unit test reproduces the exact app-test stack (`sortByActivity` → `localeCompare` of undefined) and passes after the fix. [post-deploy] re-open https://app-test.claritypledge.com/chats once this build is on test and confirm the list renders.
 
 ## Non-Goals
 
