@@ -1,0 +1,43 @@
+/**
+ * @file AloneCheckDialog.tsx
+ * @description P1787 Solution 6: "Are you still there?" with Stay and a 60-second countdown, for a person alone in an
+ * online event meeting (alone-check-model.ts holds the timing). Rendered by whichever call screen holds the call: the
+ * app-wide call provider, or the meeting room's own call.
+ */
+import { useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import type { UseCall } from '@/lib/calls/use-call';
+import { stillHere } from '@/app/data/chat-calls';
+import { useAloneCheck } from './alone-check-model';
+
+export interface AloneCheckDialogProps {
+  call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>;
+  conversationId: string | null;
+  onLeave: () => Promise<unknown>;
+  /** Tests stand in for the server write. */
+  stillHereOverride?: (conversationId: string) => Promise<unknown>;
+}
+
+export function AloneCheckDialog({ call, conversationId, onLeave, stillHereOverride }: AloneCheckDialogProps) {
+  const tellServer = useCallback(async () => {
+    if (!conversationId) return;
+    await (stillHereOverride ?? stillHere)(conversationId);
+  }, [conversationId, stillHereOverride]);
+  const { secondsLeft, stay } = useAloneCheck(call, tellServer, onLeave);
+  return (
+    <Dialog open={secondsLeft !== null} onOpenChange={(open) => { if (!open) stay(); }}>
+      <DialogContent data-testid="alone-check" className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Are you still there?</DialogTitle>
+          <DialogDescription>
+            You have been alone in this meeting for 20 minutes. You will leave it in {secondsLeft ?? 0} seconds.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" className="min-h-11 w-full" onClick={stay} data-testid="alone-check-stay">Stay</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

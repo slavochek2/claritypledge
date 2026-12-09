@@ -1,0 +1,130 @@
+/**
+ * P1787: calls and event meetings last long enough.
+ *  - the alone check of an event meeting (20 minutes alone, Stay, 60-second countdown; chat calls not covered)
+ *  - the server's limits (latest _chat_call_limits migration) agree with the browser's constants
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
+import { ALONE_ANSWER_MS, ALONE_ASK_MS } from '@/app/components/calls/alone-check-model';
+import { ROOM_CALL_MAX_MS, MEETING_BROWSER_LAG_MS } from '@/lib/calls/call-config';
+import {
+  MEETING_GRACE_AFTER_MS,
+  MEETING_MAX_DURATION_MS,
+  MEETING_OPEN_BEFORE_MS,
+} from '@/app/prototypes/events/components/meeting-room-model';
+import type { CallTile } from '@/lib/calls/use-call';
+
+vi.mock('@/app/data/chat-calls', () => ({ stillHere: vi.fn(async () => true) }));
+
+const me: CallTile = { identity: 'me', name: 'Me', isLocal: true, isSpeaking: false, micMuted: false, video: null };
+const other: CallTile = { identity: 'o', name: 'Other', isLocal: false, isSpeaking: false, micMuted: false, video: null };
+
+function setup(eventMeeting = true) {
+  const leave = vi.fn(async () => {});
+  const stillHere = vi.fn(async () => true);
+  const call = { status: 'in-call' as const, eventMeeting, tiles: [me] };
+  const view = render(<AloneCheckDialog call={call} conversationId="conv-1" onLeave={leave} stillHereOverride={stillHere} />);
+  const rerender = (tiles: CallTile[]) =>
+    view.rerender(<AloneCheckDialog call={{ ...call, tiles }} conversationId="conv-1" onLeave={leave} stillHereOverride={stillHere} />);
+  return { leave, stillHere, rerender };
+}
+
+const advance = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+describe('P1787: the alone check in an event meeting', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('asks after 20 minutes alone, counts down 60 seconds, then leaves', async () => {
+    const { leave } = setup();
+    await advance(ALONE_ASK_MS - 1000);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    await advance(1000);
+    expect(screen.getByText('Are you still there?')).toBeTruthy();
+    expect(screen.getByText(/leave it in 60 seconds/)).toBeTruthy();
+    await advance(30_000);
+    expect(screen.getByText(/leave it in 30 seconds/)).toBeTruthy();
+    expect(leave).not.toHaveBeenCalled();
+    await advance(ALONE_ANSWER_MS - 30_000);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it('Stay tells the server, keeps the call and asks again only after another 20 minutes', async () => {
+    const { leave, stillHere } = setup();
+    await advance(ALONE_ASK_MS);
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    expect(stillHere).toHaveBeenCalledWith('conv-1');
+    await advance(ALONE_ANSWER_MS * 2);
+    expect(leave).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    await advance(ALONE_ASK_MS - ALONE_ANSWER_MS * 2);
+    expect(screen.getByTestId('alone-check')).toBeTruthy();
+  });
+
+  it('someone joining resets the clock, and closes a question already shown', async () => {
+    const { leave, rerender } = setup();
+    await advance(ALONE_ASK_MS - 60_000);
+    rerender([me, other]);
+    await advance(120_000);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    rerender([me]);
+    await advance(ALONE_ASK_MS - 1000);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    await advance(1000);
+    expect(screen.getByTestId('alone-check')).toBeTruthy();
+    rerender([me, other]);
+    await advance(ALONE_ANSWER_MS);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('a chat call (not an event meeting) is never asked', async () => {
+    const { leave } = setup(false);
+    await advance(ALONE_ASK_MS * 3);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+  });
+});
+
+/** The latest migration that defines _chat_call_limits(), and its SELECT row. */
+function latestLimits(): string[] {
+  const dir = resolve(process.cwd(), 'supabase/migrations');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  const withFn = files.filter((f) => readFileSync(resolve(dir, f), 'utf8').includes('FUNCTION public._chat_call_limits()'));
+  expect(withFn.length).toBeGreaterThan(0);
+  const sql = readFileSync(resolve(dir, withFn[withFn.length - 1]), 'utf8');
+  const body = sql.slice(sql.indexOf('FUNCTION public._chat_call_limits()'));
+  const m = body.match(/AS \$\$\s*SELECT ([\s\S]*?);\s*\$\$/);
+  expect(m, 'the _chat_call_limits SELECT row').not.toBeNull();
+  return m![1].split(',').map((x) => x.trim());
+}
+const minutes = (v: string) => {
+  const m = v.match(/^interval '(\d+) minutes'$/);
+  expect(m, v).not.toBeNull();
+  return Number(m![1]) * 60_000;
+};
+
+describe('P1787: server and browser limits do not drift', () => {
+  // Column order of _chat_call_limits(): 6 = call_minutes, 11 = event_open_before, 12 = event_grace_after,
+  // 13 = event_max_duration.
+  it('the meeting window constants equal the latest migration', () => {
+    const row = latestLimits();
+    expect(row).toHaveLength(14);
+    expect(minutes(row[11])).toBe(MEETING_OPEN_BEFORE_MS);
+    expect(minutes(row[12])).toBe(MEETING_GRACE_AFTER_MS);
+    expect(minutes(row[13])).toBe(MEETING_MAX_DURATION_MS);
+  });
+
+  it('a chat call: the browser limit is 5 minutes behind (after) the server end', () => {
+    const row = latestLimits();
+    expect(Number(row[6]) * 60_000 + MEETING_BROWSER_LAG_MS).toBe(ROOM_CALL_MAX_MS);
+  });
+
+  it('the founder decisions: 180 minutes, open 45 minutes before', () => {
+    expect(ROOM_CALL_MAX_MS).toBe(185 * 60_000);
+    expect(MEETING_MAX_DURATION_MS).toBe(180 * 60_000);
+    expect(MEETING_OPEN_BEFORE_MS).toBe(45 * 60_000);
+  });
+});

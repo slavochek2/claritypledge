@@ -23,6 +23,7 @@ import {
   CALL_CAMERA_CONSTRAINTS,
   CALL_VIDEO_MAX_BITRATE,
   ROOM_CALL_MAX_MS,
+  callLimitDelayMs,
   isFinalEnd,
   tilesOf,
 } from '@/lib/calls/call-engine';
@@ -1909,6 +1910,42 @@ describe('P1688 call hook: limits', () => {
     expect(rig.mic.readyState).toBe('ended');
   });
 
+  it('P1787: an event meeting joined early is not cut before its latest end, then is (plus the 5-minute lag)', async () => {
+    vi.useFakeTimers();
+    const t0 = Date.now();
+    const rig = makeRig();
+    // Joined 45 minutes before the start; the meeting may run to start + 180 = t0 + 225 minutes.
+    const latestEndMs = t0 + 225 * 60_000;
+    rig.requestPass.mockResolvedValueOnce({ ok: true, pass: { ...PASS.pass, meetingLatestEnd: Math.floor(latestEndMs / 1000) } });
+    const hook = await joined(rig, { maxCallMs: 185 * 60_000, hiddenMaxMs: null });
+    expect(hook.result.current.eventMeeting).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(229 * 60_000);
+    });
+    expect(hook.result.current.status).toBe('in-call');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+    });
+    expect(hook.result.current.failure).toBe('time_limit');
+  });
+
+  it('P1787: a chat call (no meeting end on its pass) keeps its own limit and no alone check', async () => {
+    vi.useFakeTimers();
+    const rig = makeRig();
+    const hook = await joined(rig, { maxCallMs: 5000, hiddenMaxMs: null });
+    expect(hook.result.current.eventMeeting).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5001);
+    });
+    expect(hook.result.current.failure).toBe('time_limit');
+  });
+
+  it('P1787: callLimitDelayMs takes the later of the own limit and the meeting end plus lag', () => {
+    expect(callLimitDelayMs(1000, null, 0)).toBe(1000);
+    expect(callLimitDelayMs(185 * 60_000, 225 * 60_000, 0)).toBe(230 * 60_000);
+    expect(callLimitDelayMs(185 * 60_000, 60 * 60_000, 0)).toBe(185 * 60_000);
+  });
+
   it('takes the person out after the page has been hidden too long (shortened), and a return cancels it', async () => {
     vi.useFakeTimers();
     const rig = makeRig();
@@ -2094,8 +2131,8 @@ describe('P1711 room calls: the call library', () => {
     expect(CALL_CAMERA_CONSTRAINTS).toEqual({ width: { ideal: 640, max: 640 }, height: { ideal: 360, max: 360 } });
   });
 
-  it('D7: a room call stays connected 65 minutes on the browser side', () => {
-    expect(ROOM_CALL_MAX_MS).toBe(65 * 60 * 1000);
+  it('D7, P1787: a room call stays connected 185 minutes on the browser side, behind the server\'s 180', () => {
+    expect(ROOM_CALL_MAX_MS).toBe(185 * 60 * 1000);
   });
 
   it.each([

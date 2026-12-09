@@ -245,6 +245,13 @@ export type RespondResult =
   | { ok: true; status: RespondStatus; state: CallState }
   | { ok: false; reason: RingRefusal };
 
+/** P1787: Stay pressed in the alone check of an event meeting. False when there is no running call of mine there. */
+export async function stillHere(conversationId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('chat_call_still_here', { p_conversation: conversationId });
+  if (error) throw error;
+  return data === true;
+}
+
 /** D16: one response to a direct call. A request that lost a race still gets the winning state back. */
 export async function respondCall(callId: string, action: RespondAction): Promise<RespondResult> {
   try {

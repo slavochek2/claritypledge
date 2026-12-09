@@ -14,6 +14,7 @@ import {
   type CallTile,
   type RemoteAudio,
   type CallShare,
+  callLimitDelayMs,
 } from './call-engine';
 import { shareOf, stopShare } from './call-share';
 import type { Session } from './call-session';
@@ -128,11 +129,16 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
 
 /**
  * Starts the call's time limit, then the hidden-page limit unless it is off (null: a room call, P1711 D7).
- * Both are ended by the attempt's teardown.
+ * Both are ended by the attempt's teardown. P1787: `meetingLatestEnd` is the pass's event-meeting latest end (unix
+ * seconds; absent for any other call): the limit never fires before it (callLimitDelayMs). Returns whether the call is
+ * an event meeting, which turns on the alone check.
  */
-export function startCallLimits(mine: Session, endMine: JoinHooks['endMine'], limits: LimitsRef): void {
-  mine.timers.push(setTimeout(() => endMine('time_limit'), limits.current.maxCallMs));
-  if (limits.current.hiddenMaxMs === null) return;
+export function startCallLimits(mine: Session, endMine: JoinHooks['endMine'], limits: LimitsRef, meetingLatestEnd?: number): boolean {
+  mine.meetingLatestEndMs = typeof meetingLatestEnd === 'number' && Number.isFinite(meetingLatestEnd) ? meetingLatestEnd * 1000 : null;
+  // P1787: an event meeting's limit never fires before its latest possible end (call-config.ts callLimitDelayMs).
+  mine.timers.push(setTimeout(() => endMine('time_limit'), callLimitDelayMs(limits.current.maxCallMs, mine.meetingLatestEndMs, Date.now())));
+  const meeting = mine.meetingLatestEndMs !== null;
+  if (limits.current.hiddenMaxMs === null) return meeting;
   let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') {
@@ -148,4 +154,5 @@ export function startCallLimits(mine: Session, endMine: JoinHooks['endMine'], li
     if (hiddenTimer) clearTimeout(hiddenTimer);
   });
   onVisibility();
+  return meeting;
 }

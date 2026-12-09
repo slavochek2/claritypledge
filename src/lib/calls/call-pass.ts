@@ -30,6 +30,8 @@ export interface CallPass {
   endsAt?: number;
   /** P1780: the pass may publish a screen share (the call is small enough). */
   share?: boolean;
+  /** P1787: an event meeting's latest possible end (unix seconds); absent for every other call. */
+  meetingLatestEnd?: number;
 }
 
 /**

@@ -21,8 +21,23 @@ import type { CallPassResult, PassRefusal } from './call-pass';
 export const CALL_MAX_MS = 30 * 60 * 1000;
 /** Leave after this long with the page hidden (spec part 6). */
 export const HIDDEN_MAX_MS = 2 * 60 * 1000;
-/** P1711 D7: a room call's own browser limit, behind the server's 60-minute end. */
-export const ROOM_CALL_MAX_MS = 65 * 60 * 1000;
+/**
+ * P1711 D7, P1787: a room call's own browser limit, BEHIND the server's 180-minute end (call_minutes in
+ * _chat_call_limits): it fires 5 minutes after the server's end, as a backstop. The server stays the authority.
+ */
+export const ROOM_CALL_MAX_MS = 185 * 60 * 1000;
+/** P1787: how long after an event meeting's latest possible end the browser's own limit may fire. */
+export const MEETING_BROWSER_LAG_MS = 5 * 60 * 1000;
+
+/**
+ * P1787: how long the browser's time limit waits from now. An event meeting's pass names its latest possible end; the
+ * limit then never fires before that end plus the lag, however early the person joined (a meeting opens 45 minutes
+ * before its start and may run 180 minutes past it).
+ */
+export function callLimitDelayMs(maxCallMs: number, meetingLatestEndMs: number | null, nowMs: number): number {
+  if (meetingLatestEndMs === null) return maxCallMs;
+  return Math.max(maxCallMs, meetingLatestEndMs + MEETING_BROWSER_LAG_MS - nowMs);
+}
 
 /** P1711 D5: the camera is captured at most 640x360 and sent at most 500 kbit/s, one layer. */
 export const CALL_CAMERA_CONSTRAINTS: MediaTrackConstraints = {
@@ -200,6 +215,9 @@ export interface UseCall {
   canShare: boolean;
   /** P1780: starts (browser chooser) or stops this page's share. */
   toggleShare: () => Promise<void>;
+  /** P1787: the call joined is an online event meeting (its pass said so): the alone check applies. Set by every join
+   *  just before 'in-call' and not cleared at the end: read it only together with status 'in-call'. */
+  eventMeeting: boolean;
   /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
   leave: () => Promise<void>;
@@ -255,6 +273,8 @@ export interface Session {
   shareBusy: boolean;
   /** P1780: the pass allowed sharing. */
   shareAllowed: boolean;
+  /** P1787: the pass's event-meeting latest end (ms), or null for any other call. */
+  meetingLatestEndMs: number | null;
 }
 
 export function emptySession(): Session {
@@ -262,5 +282,6 @@ export function emptySession(): Session {
     room: null, micStream: null, clone: null, videoTracks: [], timers: [], detach: [], audio: new Map(),
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
     shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
+    meetingLatestEndMs: null,
   };
 }

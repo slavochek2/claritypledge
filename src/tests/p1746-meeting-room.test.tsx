@@ -207,19 +207,20 @@ afterEach(() => {
 });
 
 describe('P1746: schedule window and refusal copy helpers', () => {
-  it('computes open at start - 30m and close at min(end + 15m, start + 150m)', () => {
+  it('P1787: computes open at start - 45m and close at min(end + 15m, start + 180m)', () => {
     const shortEvt = makeEvent({ durationMinutes: 60 });
-    expect(computeMeetingWindow(shortEvt, BASE_START - 31 * 60_000).state).toBe('too_early');
-    expect(computeMeetingWindow(shortEvt, BASE_START - 30 * 60_000).state).toBe('open');
+    expect(computeMeetingWindow(shortEvt, BASE_START - 46 * 60_000).state).toBe('too_early');
+    expect(computeMeetingWindow(shortEvt, BASE_START - 45 * 60_000).state).toBe('open');
     expect(computeMeetingWindow(shortEvt, BASE_START + 74 * 60_000).state).toBe('open');
     expect(computeMeetingWindow(shortEvt, BASE_START + 75 * 60_000).state).toBe('ended');
 
     const longEvt = makeEvent({ durationMinutes: 180 });
-    expect(computeMeetingWindow(longEvt, BASE_START + 149 * 60_000).state).toBe('open');
-    expect(computeMeetingWindow(longEvt, BASE_START + 150 * 60_000).state).toBe('ended');
+    expect(computeMeetingWindow(longEvt, BASE_START + 179 * 60_000).state).toBe('open');
+    expect(computeMeetingWindow(longEvt, BASE_START + 180 * 60_000).state).toBe('ended');
 
     const noDurationEvt = makeEvent({ durationMinutes: 0 });
-    expect(computeMeetingWindow(noDurationEvt, BASE_START + 150 * 60_000).state).toBe('ended');
+    expect(computeMeetingWindow(noDurationEvt, BASE_START + 179 * 60_000).state).toBe('open');
+    expect(computeMeetingWindow(noDurationEvt, BASE_START + 180 * 60_000).state).toBe('ended');
   });
 
   it('formats full and capacity refusal messages', () => {
@@ -272,17 +273,17 @@ describe('P1746: EventMeetingRoom UX states (no decorative disabled Join button)
     expect(screen.queryByTestId('meeting-join')).toBeNull();
   });
 
-  it('renders too-early state (>30m before start) with start info and no Join button', () => {
+  it('renders too-early state (>45m before start) with start info and no Join button', () => {
     renderWithRouter(
       <EventMeetingRoom
         event={makeEvent()}
-        now={BASE_START - 45 * 60_000}
+        now={BASE_START - 50 * 60_000}
         conversationIdOverride="conv-1"
         isIosOverride={false}
       />,
     );
     expect(screen.getByTestId('meeting-too-early')).toBeTruthy();
-    expect(screen.getByText('Opens 30 minutes before start')).toBeTruthy();
+    expect(screen.getByText('Opens 45 minutes before start')).toBeTruthy();
     expect(screen.queryByTestId('meeting-join')).toBeNull();
   });
 
@@ -411,7 +412,7 @@ describe('P1746: Pre-join lobby, denied mic, refusal messages, and roster-write 
     renderWithRouter(
       <EventMeetingRoom
         event={makeEvent()}
-        now={BASE_START - 45 * 60_000}
+        now={BASE_START - 50 * 60_000}
         conversationIdOverride="conv-1"
         isIosOverride={false}
         callOverride={fakeCall}

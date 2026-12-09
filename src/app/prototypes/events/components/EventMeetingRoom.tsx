@@ -16,6 +16,7 @@ import { useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import type { ChatCall } from '@/app/data/chat-calls';
 import { CallStage } from '@/app/components/calls/CallStage';
+import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 import { formatTime } from '../utils';
 import { useEventRoomSelf } from './EventRoomAccess';
 import {
@@ -85,7 +86,7 @@ function renderMeetingGate(args: {
       <MeetingStatusCard
         testId="meeting-too-early"
         event={event}
-        message="Opens 30 minutes before start"
+        message="Opens 45 minutes before start"
         detail={`Opens at ${formatTime(new Date(win.openAtMs))}`}
         chatHref={chatHref}
         action={<Button type="button" variant="secondary" className="min-h-11" onClick={() => onSetPrep(true)} data-testid="meeting-prepare-first">Prepare first</Button>}
@@ -274,6 +275,7 @@ export function EventMeetingRoom({
           pinnedParticipantIds={pinnedParticipantIds}
           isDesktopOverride={isDesktopOverride}
         />
+        <AloneCheckDialog call={call} conversationId={conversationId} onLeave={call.leave} />
       </div>
     );
   }

@@ -83,7 +83,10 @@ Deno.serve((req: Request) =>
       const roomCap = typeof rawRoomCap === 'number' && Number.isSafeInteger(rawRoomCap) && rawRoomCap > 0
         ? rawRoomCap
         : undefined;
-      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000), roomCap };
+      // P1787: an event meeting's latest possible end; absent (null) for every other call.
+      const latest = Date.parse(String((data as { meeting_latest_end?: unknown } | null)?.meeting_latest_end ?? ''));
+      const meetingLatestEnd = Number.isFinite(latest) ? Math.floor(latest / 1000) : undefined;
+      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000), roomCap, meetingLatestEnd };
     },
 
     refundPass: async (passId, userId) => {

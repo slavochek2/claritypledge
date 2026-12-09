@@ -15,9 +15,9 @@ import { formatDateShort, formatTime } from '../utils';
 
 export const MOBILE_PAGE_SIZE = 4;
 export const DESKTOP_PAGE_SIZE = 9;
-export const MEETING_OPEN_BEFORE_MS = 30 * 60 * 1000;
+export const MEETING_OPEN_BEFORE_MS = 45 * 60 * 1000;
 export const MEETING_GRACE_AFTER_MS = 15 * 60 * 1000;
-export const MEETING_MAX_DURATION_MS = 150 * 60 * 1000;
+export const MEETING_MAX_DURATION_MS = 180 * 60 * 1000;
 export const DEFAULT_MEETING_CAP = 90;
 
 export type MeetingWindowState = 'cancelled' | 'too_early' | 'open' | 'ended';
@@ -61,7 +61,7 @@ const STATIC_REFUSALS: Partial<Record<MeetingFailure, string>> = {
   busy: 'The call service is at capacity',
   sweep_down: 'The call service is at capacity',
   meeting_cancelled: 'This event was cancelled.',
-  meeting_not_open: 'Opens 30 minutes before start',
+  meeting_not_open: 'Opens 45 minutes before start',
   call_over: 'This meeting has ended.',
   ended: 'This meeting has ended.',
   time_limit: 'This meeting has ended.',

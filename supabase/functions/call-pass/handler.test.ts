@@ -154,6 +154,16 @@ Deno.test('P1746: roomCap from issuePass is forwarded to ensureRoom', async () =
   assertEquals(seen, [{ room: callRoomName('test', CALL), roomCap: 90 }]);
 });
 
+Deno.test('P1787: an event meeting pass carries its latest end; any other pass does not', async () => {
+  const meeting = await handleCallPass(post({ conversationId: CONV }), deps({
+    issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT, meetingLatestEnd: ENDS_AT + 600 }),
+  }));
+  assertEquals(meeting.status, 200);
+  assertEquals((await meeting.json()).meetingLatestEnd, ENDS_AT + 600);
+  const chat = await handleCallPass(post({ conversationId: CONV }), deps());
+  assertEquals('meetingLatestEnd' in (await chat.json()), false);
+});
+
 Deno.test('ensureRoom throws -> 503 engine, no token (control: same call succeeds)', async () => {
   // Review round 5 (spec change): a failure after the pass was recorded answers 503 `engine`, which the client does not
   // retry, instead of 500: each retry would spend another of the person's 6 passes.

@@ -72,6 +72,17 @@ const defaultDeps: UseCallDeps = {
   wrapMicTrack: (track) => new (runtime().LocalAudioTrack)(track, undefined, true),
 };
 
+/** "Microphone lost": the state for the screen and a ref read by the steps that run outside a render. */
+function useMicLost() {
+  const [micLost, setMicLost] = useState(false);
+  const micLostRef = useRef(false);
+  const setLost = useCallback((lost: boolean) => {
+    micLostRef.current = lost;
+    setMicLost(lost);
+  }, []);
+  return { micLost, micLostRef, setLost };
+}
+
 export function useCall(options: UseCallOptions): UseCall {
   const { signedIn, maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, forceRelay = false } = options;
   const depsRef = useRef<UseCallDeps>({ ...defaultDeps });
@@ -83,10 +94,11 @@ export function useCall(options: UseCallOptions): UseCall {
   const [cameraPending, setCameraPending] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [cameraSendFailed, setCameraSendFailed] = useState(false);
-  const [micLost, setMicLost] = useState(false);
+  const { micLost, micLostRef, setLost } = useMicLost();
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
   const [tiles, setTiles] = useState<CallTile[]>([]);
+  const [eventMeeting, setEventMeeting] = useState(false);
 
   const gen = useRef(0);
   /** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
@@ -109,18 +121,12 @@ export function useCall(options: UseCallOptions): UseCall {
   // P1780: the screen share's state and its start/stop (use-call-share.ts).
   const shareState = useCallShare(session, gen, statusRef);
   const { setShare, resetShare, onJoined } = shareState;
-  const micLostRef = useRef(false);
   const limits = useRef({ maxCallMs, hiddenMaxMs, forceRelay });
   limits.current = { maxCallMs, hiddenMaxMs, forceRelay };
 
   const move = useCallback((next: CallStatus) => {
     statusRef.current = next;
     setStatus(next);
-  }, []);
-
-  const setLost = useCallback((lost: boolean) => {
-    micLostRef.current = lost;
-    setMicLost(lost);
   }, []);
 
   const resetFlags = useCallback(() => {
@@ -247,7 +253,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (!(await rt.publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await rt.releaseLate(mine);
       setMuted(mine.muted);
 
-      rt.startCallLimits(mine, endMine, limits);
+      setEventMeeting(rt.startCallLimits(mine, endMine, limits, result.pass.meetingLatestEnd));
 
       setTiles(rt.tilesOf(room, mine.muted));
       onJoined(room, mine);
@@ -379,7 +385,7 @@ export function useCall(options: UseCallOptions): UseCall {
     } finally {
       s.micBusy = false;
     }
-  }, [setLost, watchMic]);
+  }, [micLostRef, setLost, watchMic]);
 
   // P1777 D1: device choice (use-call-devices.ts).
   const { switchMic, switchCamera, setSpeaker, deviceInUse, startAudio } = useCallDevices(session, gen, statusRef, depsRef, watchMic, setLost, setMuted, setTiles, setDeviceError, setCameraPending, setAudioBlocked);
@@ -404,7 +410,7 @@ export function useCall(options: UseCallOptions): UseCall {
   }, [resetFlags]);
 
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles,
+    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting,
     ...shareState.view,
     join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
   };

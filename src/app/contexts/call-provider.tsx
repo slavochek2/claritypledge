@@ -1,7 +1,7 @@
 /**
  * @file call-provider.tsx
  * @description P1711 D8: the tab's one room call, above the route table like room capture, so moving to another
- * chat or page keeps it running. Owns one `useCall` with the room-call limits (D7: 65 minutes, no hidden-page leave),
+ * chat or page keeps it running. Owns one `useCall` with the room-call limits (D7: 185 minutes behind the server's 180, P1787; no hidden-page leave),
  * the "a call holds the microphone" flag (D2), the chat's call rows (D1) and the call bar's transcribing line (D10).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -23,6 +23,7 @@ import { useServerEndReason } from './use-server-end-reason';
 import { ringLive } from './direct-call-shared';
 import { useRingSignals } from './use-ring-signals';
 import { useAfterLeave } from './use-after-leave';
+import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 
 /** How often the call bar's transcribing line re-reads while visible (D10: the chat's own poll stops off screen). */
 const LIVE_POLL_MS = 15_000;
@@ -339,5 +340,5 @@ export function CallProvider({ children }: { children: ReactNode }) {
     () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen }),
     [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen],
   );
-  return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
+  return <CallContext.Provider value={value}>{children}<AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} /></CallContext.Provider>;
 }

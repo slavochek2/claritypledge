@@ -46,7 +46,8 @@ export type PassRefusal =
   | 'meeting_not_open';
 
 export type IssuedPass =
-  | { kind: 'ok'; passId: number; callId: string; endsAt: number; roomCap?: number }
+  /** `meetingLatestEnd` (P1787, unix seconds): an event meeting's latest possible end; absent for any other call. */
+  | { kind: 'ok'; passId: number; callId: string; endsAt: number; roomCap?: number; meetingLatestEnd?: number }
   | { kind: 'refused'; reason: PassRefusal };
 
 export interface HandlerDeps {
@@ -251,7 +252,10 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
     );
     return reply(503, { error: 'engine' });
   }
-  return reply(200, { token, url: config.url, callId: pass.callId, endsAt: pass.endsAt, share });
+  return reply(200, {
+    token, url: config.url, callId: pass.callId, endsAt: pass.endsAt, share,
+    ...(pass.meetingLatestEnd !== undefined ? { meetingLatestEnd: pass.meetingLatestEnd } : {}),
+  });
 }
 
 export async function handleCallPass(req: Request, deps: HandlerDeps): Promise<Response> {
