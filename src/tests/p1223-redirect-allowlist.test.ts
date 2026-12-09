@@ -67,6 +67,10 @@ describe('P1223 — isSafeRedirectPath admits the documented happy paths', () =>
     expect(isSafeRedirectPath(root)).toBe(true);
   });
 
+  it('accepts the pricing sign-in return with its period query (P1794)', () => {
+    expect(isSafeRedirectPath('/pricing?period=yearly')).toBe(true);
+  });
+
   it('accepts descendants of every root, including the ones that used to carry a trailing slash', () => {
     expect(isSafeRedirectPath('/point/abc-123')).toBe(true);
     expect(isSafeRedirectPath('/p/alice')).toBe(true);

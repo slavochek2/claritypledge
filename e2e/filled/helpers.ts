@@ -16,7 +16,7 @@ export const FILLED_PAGES = [
   { path: '/coach', title: 'Clarity Pledge for Coaches | Clarity Pledge' },
   { path: '/manifesto', title: 'The Clarity Pledge Manifesto | Clarity Pledge' },
   { path: '/about', title: 'About | Clarity Pledge' },
-  { path: '/pricing', title: 'Clarity Champions Program — Clarity Pledge | Clarity Pledge' },
+  { path: '/pricing', title: 'Pricing | Clarity Pledge' },
   { path: '/cm', title: 'Chiang Mai Events | Clarity Pledge' },
 ] as const;
 
@@ -164,5 +164,5 @@ export function socialTagsOf(html: string): Record<string, string[]> {
 export const ROUTE_CHUNK: Record<string, string> = {
   '/builders': 'build-right-thing-landing', '/communities': 'communities-page', '/hiring': 'program-page',
   '/founder': 'old-landing-2', '/coach': 'coach-partnership-page', '/manifesto': 'full-article-page',
-  '/about': 'about-page', '/pricing': 'offers-page', '/cm': 'chiang-mai-page',
+  '/about': 'about-page', '/pricing': 'pricing-page', '/cm': 'chiang-mai-page',
 };

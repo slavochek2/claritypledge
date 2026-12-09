@@ -17,7 +17,7 @@ import { OldLanding2Page } from '@/app/pages/old-landing-2';
 import { CoachPartnershipPage } from '@/app/pages/coach-partnership-page';
 import { FullArticlePage } from '@/app/pages/full-article-page';
 import { AboutPage } from '@/app/pages/about-page';
-import { OffersPage } from '@/app/pages/offers-page';
+import { PricingPage } from '@/app/pages/pricing-page';
 import { ChiangMaiPage } from '@/app/pages/chiang-mai-page';
 
 export interface Rendered {
@@ -33,7 +33,7 @@ const PAGES: Record<string, () => ReactNode> = {
   '/coach': () => <CoachPartnershipPage />,
   '/manifesto': () => <FullArticlePage />,
   '/about': () => <AboutPage />,
-  '/pricing': () => <OffersPage />,
+  '/pricing': () => <PricingPage />,
   '/cm': () => <ChiangMaiPage />,
 };
 

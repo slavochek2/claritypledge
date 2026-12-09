@@ -50,6 +50,7 @@ const GateFixturePositionMovement = lazy(() => import("@/app/tree/_gate/position
 const GateFixtureClarifyThread = lazy(() => import("@/app/tree/_gate/clarify-thread/GateFixture").then(m => ({ default: m.GateFixture })));
 const GateFixtureListeningGame = lazy(() => import('@/app/tree/_gate/listening-game/GateFixture').then(m => ({ default: m.GateFixture })));
 
+const OffersPage = lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
 const CallProofPage = lazy(() => import("@/app/tree/calls/CallProofPage").then(m => ({ default: m.CallProofPage })));
 
 type LazyRouteComponent = ComponentType<{ children: ReactNode }>;
@@ -113,6 +114,7 @@ function landingRoutes(LazyRoute: LazyRouteComponent) {
       {import.meta.env.DEV && <Route path="/tree/landing-wild" element={<LazyRoute><LandingWild /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/landing-first" element={<LazyRoute><LandingFirst /></LazyRoute>} />}
       {import.meta.env.DEV && <Route path="/tree/old-landing" element={<ClarityLandingLayout surface="public"><LazyRoute><ClarityPledgeLanding /></LazyRoute></ClarityLandingLayout>} />}
+      {import.meta.env.DEV && <Route path="/tree/pricing-champions-program" element={<ClarityLandingLayout surface="public"><LazyRoute><OffersPage /></LazyRoute></ClarityLandingLayout>} />}
       {import.meta.env.DEV && <Route path="/tree/404-drift" element={<ClarityLandingLayout surface="public"><LazyRoute><NotFoundDrift /></LazyRoute></ClarityLandingLayout>} />}
       {import.meta.env.DEV && <Route path="/tree/404-glitch" element={<ClarityLandingLayout surface="public"><LazyRoute><NotFoundGlitch /></LazyRoute></ClarityLandingLayout>} />}
       {import.meta.env.DEV && <Route path="/tree/404-compass" element={<ClarityLandingLayout surface="public"><LazyRoute><NotFoundCompass /></LazyRoute></ClarityLandingLayout>} />}

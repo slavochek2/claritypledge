@@ -16,7 +16,7 @@
  * Reconciled against producers (`grep -rn "redirect=" src`): /events (rsvp, room gate),
  * /docs, /me (calibration), /letters, /sessions, /live (join-via-link, returnTo), /letter
  * (confirm, results, overview, reading), /agreements (accept?token=), /org + /groups (join),
- * /create (story create returnUrl), /transcribe (room join), plus the intent redirects from
+ * /create (story create returnUrl), /transcribe (room join), /pricing (P1794 subscribe sign-in return), plus the intent redirects from
  * auth-gate-utils (/point, /p, /chat). Entry/auth pages (/login, /signup, /auth,
  * /sign-pledge) are deliberately NOT roots — redirecting back into them loops.
  *
@@ -39,7 +39,7 @@
  *     so where a new member lands after sign-in is unchanged.
  */
 
-export const ALLOWED_REDIRECT_PREFIXES = ['/events', '/settings', '/me', '/p', '/about', '/pledgers', '/manifesto', '/live', '/agreements', '/create', '/point', '/chat', '/letter', '/letters', '/artifacts', '/org', '/groups', '/sessions', '/docs', '/transcribe', '/story', '/connect', '/topics', '/compare'];
+export const ALLOWED_REDIRECT_PREFIXES = ['/events', '/settings', '/me', '/p', '/about', '/pledgers', '/manifesto', '/live', '/agreements', '/create', '/point', '/chat', '/letter', '/letters', '/artifacts', '/org', '/groups', '/sessions', '/docs', '/transcribe', '/story', '/connect', '/topics', '/compare', '/pricing'];
 
 /** Accepted only by isSafeReturnPath (see the header). */
 export const RETURN_ONLY_PREFIXES = ['/feed', '/stake'];

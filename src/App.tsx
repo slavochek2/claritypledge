@@ -111,7 +111,7 @@ const TopicsPage = lazy(() => import("@/app/pages/topics-page").then(m => ({ def
 const CoachPartnershipPage = lazy(() => import("@/app/pages/coach-partnership-page").then(m => ({ default: m.CoachPartnershipPage })));
 const ProgramPage = lazy(() => import("@/app/pages/program-page").then(m => ({ default: m.ProgramPage })));
 const BuildRightThingLanding = lazy(() => import("@/app/pages/build-right-thing-landing").then(m => ({ default: m.BuildRightThingLanding })));
-const OffersPage = lazy(() => import("@/app/pages/offers-page").then(m => ({ default: m.OffersPage })));
+const PricingPage = lazy(() => import("@/app/pages/pricing-page").then(m => ({ default: m.PricingPage })));
 
 /**
  * P1193: /org* → /groups*, permanently. The Clarity Organization → Clarity Group
@@ -432,16 +432,12 @@ export default function ClarityPledgeApp() {
         ))}
         {/* /hospital, /change-leads, /program, /offers → canonical routes */}
         {LANDING_REDIRECTS.map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
-        {/* Offer page — canonical URL is /pricing (P1087, UAT round 5). It was /program,
-            with /pricing redirecting here; the direction is now reversed. "Pricing" is the
-            word people scan a nav for, and it matches both the new nav item and the page's
-            own opening label. /program and /offers redirect in, so every previously shared
-            link — and the many in-app and doc references to /program — still resolve. */}
+        {/* Three-plan pricing (P1794); /program and /offers redirect in. Old offer page: /tree/pricing-champions-program. */}
         <Route
           path="/pricing"
           element={
             <ClarityLandingLayout surface="public">
-              <LazyRoute><OffersPage /></LazyRoute>
+              <LazyRoute><PricingPage /></LazyRoute>
             </ClarityLandingLayout>
           }
         />

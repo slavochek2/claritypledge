@@ -31,6 +31,7 @@ import { Link } from "react-router-dom";
 import * as Sentry from "@sentry/react";
 import { CheckIcon, ShieldCheckIcon, ArrowRightIcon, LinkedinIcon, UserIcon } from "lucide-react";
 import { analytics } from "@/lib/mixpanel";
+import { isStripeLink } from "@/lib/stripe-links";
 
 /**
  * Stripe subscription Payment Link (P1087/P954). Public URL — a Stripe payment link
@@ -68,18 +69,6 @@ const STRIPE_MEMBERSHIP_URL =
  */
 const STRIPE_PARTNERSHIP_URL =
   import.meta.env.VITE_STRIPE_PARTNERSHIP_URL ?? "https://buy.stripe.com/4gM14na9z3Snc7N29S1Jm0a";
-const isStripeLink = (u: string) => {
-  try {
-    const parsed = new URL(u);
-    // Host-pinned AND protocol-pinned — host alone lets a non-special scheme
-    // (`javascript://buy.stripe.com/...`, `data://buy.stripe.com`) parse an authority
-    // and pass the host check (code review finding, P1087). `.claude/rules/src.md`
-    // requires both checks together.
-    return parsed.host === "buy.stripe.com" && parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-};
 const MEMBERSHIP_IS_SET = isStripeLink(STRIPE_MEMBERSHIP_URL);
 const PARTNERSHIP_IS_SET = isStripeLink(STRIPE_PARTNERSHIP_URL);
 
