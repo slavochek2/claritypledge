@@ -94,6 +94,7 @@ export function useAloneCheck(
     if (staying.current) return; // one Stay at a time (a click and an Escape together)
     const attempt = { timeUp: false };
     staying.current = attempt;
+    setStayFailed(false);
     const failed = () => {
       if (staying.current !== attempt) return; // cancelled: someone joined, a new stretch began, or unmounted
       staying.current = null;

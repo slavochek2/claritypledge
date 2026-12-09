@@ -141,6 +141,20 @@ describe('P1787: the alone check in an event meeting', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
+  it('leaving the meeting screen while a late Stay is on its way: a failure afterwards does not call leave', async () => {
+    let fail: (e: Error) => void = () => {};
+    const leave = vi.fn(async () => {});
+    const stillHere = vi.fn(async (): Promise<boolean> => true);
+    const view = render(<AloneCheckDialog call={{ status: 'in-call', eventMeeting: true, tiles: [me] }} conversationId="conv-1" onLeave={leave} stillHereOverride={stillHere} />);
+    await advance(ALONE_ASK_MS);
+    stillHere.mockImplementationOnce(() => new Promise<boolean>((_r, j) => { fail = j; }));
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    await advance(ALONE_ANSWER_MS);
+    view.unmount();
+    await act(async () => fail(new Error('offline')));
+    expect(leave).not.toHaveBeenCalled();
+  });
+
   it('counts down to "1 second", singular', async () => {
     setup();
     await advance(ALONE_ASK_MS);
