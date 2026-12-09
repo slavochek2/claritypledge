@@ -36,8 +36,11 @@ export const CALL_SCREEN_COPY = {
   busy: 'Busy', // [copy]
   noAnswer: 'No answer', // [copy]
   callAgain: 'Call again', // [copy]
-  /** P1805 S4: a too_many refusal with a time, while it runs ({m:ss}, rounded up). [FOUNDER DECISION: copy] */
-  tooManyWait: (left: string) => `Too many calls in a few minutes. You can call again in ${left}.`, // [copy]
+  /** P1805 S4: a too_many refusal with a time, while it runs: the announced part, then the countdown ({m:ss}, rounded
+   *  up) shown after it. Read together: "Too many calls in a few minutes. You can call again in 2:06."
+   *  [FOUNDER DECISION: copy] */
+  tooManyLead: 'Too many calls in a few minutes.', // [copy]
+  tooManyWait: (left: string) => `You can call again in ${left}.`, // [copy]
   /** P1805 S4: the same refusal once its time is up, next to Call again. [FOUNDER DECISION: copy] */
   tooManyReady: 'You can call again now.', // [copy]
   close: 'Close', // [copy]
@@ -91,13 +94,13 @@ export const GROUP_BAR_COPY = {
   join: 'Join', // [copy]
 } as const;
 
-/** mm:ss (or h:mm:ss past an hour) for the timer. */
 /** P1805 S4: the wait left before calling again, m:ss, rounded UP to the second so it never reads 0:00 early. */
 export function formatWaitLeft(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/** mm:ss (or h:mm:ss past an hour) for the timer. */
 export function formatCallTimer(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);

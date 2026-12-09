@@ -137,28 +137,32 @@ Copy, drafted for the founder's approval at UAT (P1711: the agent drafts, the fo
 
 - [x] In one direct chat: 4 unanswered rings (any mix of cancel, missed, declined), an answered call, then 5 more
       unanswered rings: every ring is let through. Verified on TEST: `e2e/integration/p1805-call-rate-limits.spec.ts`
-      test 1, rings by a signed-in person through the real RPC.
+      test 1, rings by a signed-in person through the real RPC, ended in turn as cancelled, declined and missed (each
+      row's end reason checked).
 - [x] 5 unanswered rings of the same person in one chat with no answered call between: the 6th is refused
       `too_many`; a call-back from the other person that is missed or declined does not let the 6th through; after a
-      call in that chat is answered, the next ring is let through. Verified on TEST: the same file, tests 1 to 3.
+      call in that chat is answered, the next ring is let through. Verified on TEST: the same file, tests 1 to 3 (test 2
+      makes one missed and one declined call-back).
 - [x] Leaving and rejoining the same running group call 7 times in 5 minutes is let through every time (today the 7th
       pass is refused). Verified on TEST through the deployed `call-pass`: `p1711-room-calls.spec.ts` test 6, 12 passes
       on one call let through.
 - [x] The 13th pass in 5 minutes is refused `too_many`, and a 7th different call started or joined in 5 minutes is
-      refused `too_many`. Verified on TEST: P1711 test 6 (the 13th pass) and P1805 test 4 (the 7th call, by ring and by
-      pass, with the control that one fewer is let through).
+      refused `too_many`. Verified on TEST: P1711 test 6 (the 13th pass), P1805 test 4 (a 7th call refused by ring and
+      by pass, a call dated by its latest pass), test 5 (the backstop refusing a ring) and test 6 (calls a person
+      started count against their next ring, never against joining a call they answered: review round 1).
 - [x] A `too_many` ring refusal carries a whole number of seconds, at least 1; ringing again right after that many
-      seconds is let through. Verified on TEST: P1805 test 2 moves the chat's rows back by exactly the named seconds
-      and the ring goes through; 30 s short, it is still refused (the control).
+      seconds is let through. Verified on TEST for each rule: P1805 tests 2, 4 and 5 move the rows back by exactly the
+      named seconds and the ring goes through; in test 2, 30 s short, it is still refused (the control).
 - [x] A refused ring shows the countdown; at zero the screen shows Call again, and pressing it rings. Checked in a
       browser at 375px, 320px and desktop: `e2e/p1805-call-too-many.spec.ts` in Chromium against TEST, screenshots at
       1280, 375 and 320 in both states, no sideways scroll, buttons inside the window and at least 40px tall.
 - [x] A refusal without a time shows today's message with Close (no countdown, no button). Verified by unit tests
       (`src/tests/p1805-call-too-many.test.tsx`, the model and the controls).
-- [x] The existing P1711 call tests (unit, `call-pass` function tests, the integration suite's rate test updated to
-      the new rule) pass on TEST. Unit suite 19540 passed; `call-pass` Deno tests 106 passed; P1711 integration 17 of 18
-      passed. Test 8b fails on main too and is not this change: P1780 added an `unshare` field to the sweep's decision
-      and 8b still expects the older shape.
+- [ ] The existing P1711 call tests (unit, `call-pass` function tests, the integration suite's rate test updated to
+      the new rule) pass on TEST. Unit suite passed; `call-pass` Deno tests 106 passed; P1711 integration 17 of 18
+      passed, test 6 rewritten to the new rule. **Open:** test 8b fails, and not because of this change: P1780 added an
+      `unshare` field to the sweep's decision (the sweep function on TEST returns it) and 8b, unchanged on `main`,
+      still expects the older shape. This box waits for 8b's own fix, or for the founder to accept it as known.
 - [ ] Founder approves the new copy at UAT.
 
 ## Cost Budget

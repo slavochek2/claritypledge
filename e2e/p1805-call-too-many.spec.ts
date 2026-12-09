@@ -128,7 +128,11 @@ test('a refused ring counts down, then offers Call again next to Close, and Call
   await page.getByTestId('chat-call-control').click();
   await expect(screen(page)).toHaveAttribute('data-mode', 'refused', { timeout: 30_000 });
   // Waiting: the countdown in m:ss, Close only.
-  await expect(message(page)).toHaveText(/^Too many calls in a few minutes\. You can call again in 0:[0-4]\d\.$/);
+  // About 0:40 by construction; any m:ss is accepted, so a few seconds of clock difference with the server cannot fail it.
+  await expect(message(page)).toHaveText(/^Too many calls in a few minutes\. You can call again in \d+:\d{2}\.$/);
+  // Only the reason is announced; the countdown is a timer (not read out each second).
+  await expect(page.getByRole('alert').filter({ hasText: 'Too many calls' })).toHaveText('Too many calls in a few minutes.');
+  await expect(page.getByTestId('call-screen-timer')).toHaveAttribute('role', 'timer');
   const first = await message(page).textContent();
   await expect(page.getByTestId('call-again')).toHaveCount(0);
   await expect(page.getByTestId('call-close')).toBeVisible();

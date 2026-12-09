@@ -46,6 +46,8 @@ export interface ScreenModel {
   message: string | null;
   /** `refused` only (P1805 S4): the refusal's wait is over, so Call again is offered next to Close. */
   canCallAgain?: boolean;
+  /** `refused` only (P1805 S4): the countdown after the message, shown as a timer (not announced each second). */
+  messageTimer?: string;
 }
 
 /** D18 (review round 1, Codex 14): a direct call's timer counts from the first moment this tab saw the other person in
@@ -83,11 +85,14 @@ function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>,
 
 /** P1805 S4: a too_many refusal that named a time counts down to it, then says so and allows Call again. Any other
  *  refusal, or one without a time (an older server), keeps its fixed message and Close only. */
-function refusedText(out: NonNullable<CallContextValue['direct']['outgoing']>, now: number): { message: string; canCallAgain: boolean } {
+function refusedText(
+  out: NonNullable<CallContextValue['direct']['outgoing']>,
+  now: number,
+): { message: string; canCallAgain: boolean; messageTimer?: string } {
   if (out.refusal !== 'too_many' || out.retryAt === undefined) return { message: refusalMessage(out.refusal), canCallAgain: false };
   const left = out.retryAt - now;
   return left > 0
-    ? { message: CALL_SCREEN_COPY.tooManyWait(formatWaitLeft(left)), canCallAgain: false }
+    ? { message: CALL_SCREEN_COPY.tooManyLead, messageTimer: CALL_SCREEN_COPY.tooManyWait(formatWaitLeft(left)), canCallAgain: false }
     : { message: CALL_SCREEN_COPY.tooManyReady, canCallAgain: true };
 }
 

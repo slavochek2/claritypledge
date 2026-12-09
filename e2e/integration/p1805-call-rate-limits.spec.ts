@@ -51,11 +51,18 @@ async function respond(s: SignedIn, id: string, action: 'cancel' | 'accept' | 'd
   if (error) throw new Error(`respond ${action}: ${error.message}`);
 }
 
-/** Rings and cancels: one unanswered ring by that person. */
-async function unanswered(s: SignedIn): Promise<string> {
-  const r = await ring(s);
+const ENDINGS = ['cancelled', 'declined', 'missed'] as const;
+type Ending = (typeof ENDINGS)[number];
+
+/** One unanswered ring by `caller` to `callee`, ended the way asked: the caller cancels, the person called declines, or
+ *  the person called hangs up while it rings (missed, D17). The row's end reason is checked, so the mix is real. */
+async function unanswered(caller: SignedIn, callee: SignedIn, ending: Ending = 'cancelled'): Promise<string> {
+  const r = await ring(caller);
   if (!r.ok) throw new Error(`ring refused: ${r.code} wait=${r.wait}`);
-  await respond(s, r.id, 'cancel');
+  if (ending === 'cancelled') await respond(caller, r.id, 'cancel');
+  else await respond(callee, r.id, ending === 'declined' ? 'decline' : 'hang_up');
+  const { data } = await supabaseAdmin.from('chat_calls').select('end_reason, answered_at').eq('id', r.id).single();
+  expect(data, `ring ended ${ending}`).toMatchObject({ end_reason: ending, answered_at: null });
   return r.id;
 }
 
@@ -64,7 +71,7 @@ async function place(id: string, ago: number, answered = false) {
   const start = Date.now() - ago;
   const at = (ms: number) => new Date(start + ms).toISOString();
   const { error } = await supabaseAdmin.from('chat_calls').update({
-    started_at: at(0), ring_until: at(45_000), ended_at: at(answered ? 60_000 : 20_000),
+    started_at: at(0), ends_at: at(3_600_000), ring_until: at(45_000), ended_at: at(answered ? 60_000 : 20_000),
     ...(answered ? { answered_at: at(5_000), rang_at: at(1_000) } : {}),
   }).eq('id', id);
   if (error) throw new Error(`place: ${error.message}`);
@@ -144,14 +151,15 @@ test.afterAll(async () => {
 test('1. four unanswered rings, an answered call, then five more are all let through; the sixth is refused with a wait (AC1, AC2, AC5)', async () => {
   // Each ring is moved 10-12 minutes back once it ends: inside the 15-minute ring window, outside the 5-minute rate
   // window, so only the unanswered-ring rule can refuse here.
-  for (let i = 0; i < 4; i++) await place(await unanswered(sa), 12 * 60_000 - i * 10_000);
+  for (let i = 0; i < 4; i++) await place(await unanswered(sa, sb, ENDINGS[i % 3]), 12 * 60_000 - i * 10_000);
   const r = await ring(sa);
   if (!r.ok) throw new Error(`the answered call's ring was refused: ${r.code}`);
   await respond(sb, r.id, 'accept');
   await respond(sa, r.id, 'hang_up');
   await place(r.id, 11 * 60_000, true);
   // Under the old rule (3 per 15 minutes, no reset) the first of these was already refused.
-  for (let i = 0; i < 5; i++) await place(await unanswered(sa), 10 * 60_000 - i * 10_000);
+  // Cancelled, declined and missed rings all count (the spec's "any mix").
+  for (let i = 0; i < 5; i++) await place(await unanswered(sa, sb, ENDINGS[i % 3]), 10 * 60_000 - i * 10_000);
   firstWait = expectTooMany(await ring(sa));
   // The oldest of the five since the answer started 10 minutes ago and leaves the window 5 minutes from now: 300 s and
   // the server's added second, with a few seconds of test time either side.
@@ -159,10 +167,10 @@ test('1. four unanswered rings, an answered call, then five more are all let thr
   expect(firstWait).toBeLessThanOrEqual(305);
 });
 
-test('2. a declined call-back does not let the ring through; waiting the time it names does (AC2, AC5)', async () => {
-  const back = await ring(sb);
-  if (!back.ok) throw new Error(`the call-back was refused: ${back.code}`);
-  await respond(sa, back.id, 'decline');
+test('2. a missed or declined call-back does not let the ring through; waiting the time it names does (AC2, AC5)', async () => {
+  await unanswered(sb, sa, 'missed');
+  expectTooMany(await ring(sa));
+  await unanswered(sb, sa, 'declined');
   expectTooMany(await ring(sa));
   // Control first: 30 seconds short of the named wait, the ring is still refused, and names what is left.
   await shift([dm], firstWait - 30);
@@ -186,40 +194,99 @@ test('3. an answered call-back resets the count (AC2)', async () => {
   if (ok.ok) await respond(sa, ok.id, 'cancel');
 });
 
-test('4. six different calls in 5 minutes refuse a seventh, for a ring and for a pass; one fewer lets it through (AC4, AC5)', async () => {
-  // Everything earlier moves out of every window, so only the calls made here count.
-  await shift([dm, group], 20 * 60);
-  const seeded: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const startedAt = new Date(Date.now() - 30 * 60_000).toISOString();
-    const { data, error } = await supabaseAdmin.from('chat_calls').insert({
-      conversation_id: group, started_by: A.user.id, started_at: startedAt, ends_at: new Date().toISOString(),
-      ended_at: new Date(Date.now() - 60_000).toISOString(), end_reason: 'empty',
-    }).select('id').single();
-    if (error || !data) throw new Error(`seed call: ${error?.message}`);
-    seeded.push((data as { id: string }).id);
-    const pass = await supabaseAdmin.from('chat_call_passes')
-      .insert({ call_id: (data as { id: string }).id, user_id: B.user.id, issued_at: new Date(Date.now() - (60 + i * 10) * 1000).toISOString() });
-    if (pass.error) throw new Error(`seed pass: ${pass.error.message}`);
+/** Moves this person's passes `s` seconds into the past (the call rows are left alone). */
+async function shiftPasses(userId: string, s: number) {
+  const { data, error } = await supabaseAdmin.from('chat_call_passes').select('id, issued_at').eq('user_id', userId);
+  if (error) throw new Error(`shift passes read: ${error.message}`);
+  for (const row of (data ?? []) as Array<{ id: string; issued_at: string }>) {
+    const { error: e } = await supabaseAdmin.from('chat_call_passes')
+      .update({ issued_at: new Date(Date.parse(row.issued_at) - s * 1000).toISOString() }).eq('id', row.id);
+    if (e) throw new Error(`shift passes: ${e.message}`);
   }
-  const wait = expectTooMany(await ring(sb));
-  // The oldest of the six passes was issued 110 s ago and leaves the 5-minute window in 190 s, plus the added second.
-  expect(wait).toBeGreaterThanOrEqual(180);
-  expect(wait).toBeLessThanOrEqual(195);
-  // The deployed pass function refuses a new group call the same way (its reason, not the wait).
-  const { data: session } = await sb.client.auth.getSession();
+}
+
+/** An ended call in the group chat, started by `by` `agoS` seconds ago. */
+async function endedGroupCall(by: string, agoS: number): Promise<string> {
+  const at = (ms: number) => new Date(Date.now() - agoS * 1000 + ms).toISOString();
+  const { data, error } = await supabaseAdmin.from('chat_calls').insert({
+    conversation_id: group, started_by: by, started_at: at(0), ends_at: at(3_600_000), ended_at: at(10_000), end_reason: 'empty',
+  }).select('id').single();
+  if (error || !data) throw new Error(`seed call: ${error?.message}`);
+  return (data as { id: string }).id;
+}
+
+async function seedPass(callId: string, userId: string, agoS: number) {
+  const { error } = await supabaseAdmin.from('chat_call_passes')
+    .insert({ call_id: callId, user_id: userId, issued_at: new Date(Date.now() - agoS * 1000).toISOString() });
+  if (error) throw new Error(`seed pass: ${error.message}`);
+}
+
+/** Moves everything earlier out of every window, so only what a test makes here counts. */
+async function clearWindows() {
+  await shift([dm, group], 20 * 60);
+  for (const u of [A, B]) await shiftPasses(u.user.id, 20 * 60);
+}
+
+async function passFor(s: SignedIn, conversationId: string) {
+  const { data: session } = await s.client.auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/call-pass`, {
     method: 'POST',
     headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.session?.access_token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ conversationId: group }),
+    body: JSON.stringify({ conversationId }),
   });
-  expect(res.status).toBe(403);
-  expect((await res.json() as { reason?: string }).reason).toBe('too_many');
-  // Control: one of the six moved out of the window, and the ring is let through.
-  const aged = await supabaseAdmin.from('chat_call_passes').update({ issued_at: new Date(Date.now() - 10 * 60_000).toISOString() })
-    .eq('call_id', seeded[0]).eq('user_id', B.user.id);
-  if (aged.error) throw new Error(`age pass: ${aged.error.message}`);
+  return { status: res.status, reason: res.status === 200 ? null : ((await res.json()) as { reason?: string }).reason };
+}
+
+test('4. six different calls in 5 minutes refuse a seventh, for a ring and for a pass; waiting the named time lets it through (AC4, AC5)', async () => {
+  await clearWindows();
+  // Six calls B has a pass for. The first has an older pass too: a call is dated by its LATEST pass, so the oldest
+  // call is the one at 110 s, and the wait is 190 s (300 - 110), plus the added second.
+  const calls: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const id = await endedGroupCall(A.user.id, 30 * 60);
+    calls.push(id);
+    await seedPass(id, B.user.id, i === 0 ? 20 : 60 + (i - 1) * 10 + (i === 5 ? 10 : 0));
+  }
+  await seedPass(calls[0]!, B.user.id, 280);
+  const wait = expectTooMany(await ring(sb));
+  expect(wait).toBeGreaterThanOrEqual(180);
+  expect(wait).toBeLessThanOrEqual(195);
+  // The deployed pass function refuses a new group call the same way (its reason, not the wait).
+  expect(await passFor(sb, group)).toEqual({ status: 403, reason: 'too_many' });
+  // Control: exactly the named time later, the ring is let through.
+  await shiftPasses(B.user.id, wait);
   const ok = await ring(sb);
-  expect(ok.ok, 'five different calls in 5 minutes let the sixth through').toBe(true);
+  expect(ok.ok, 'after the named wait the seventh call is let through').toBe(true);
   if (ok.ok) await respond(sb, ok.id, 'cancel');
+});
+
+test('5. the 12-pass backstop refuses a ring with a wait, and waiting it lets the ring through (AC4, AC5)', async () => {
+  await clearWindows();
+  // Twelve passes on ONE call: one different call, so only the backstop can refuse. Oldest at 140 s: wait 160 s + 1.
+  const id = await endedGroupCall(A.user.id, 30 * 60);
+  for (let i = 0; i < 12; i++) await seedPass(id, B.user.id, 30 + i * 10);
+  const wait = expectTooMany(await ring(sb));
+  expect(wait).toBeGreaterThanOrEqual(150);
+  expect(wait).toBeLessThanOrEqual(165);
+  await shiftPasses(B.user.id, wait);
+  const ok = await ring(sb);
+  expect(ok.ok, 'after the named wait the ring is let through').toBe(true);
+  if (ok.ok) await respond(sb, ok.id, 'cancel');
+});
+
+test('6. calls a person started count against their next ring, never against joining a call they answered (review F1)', async () => {
+  await clearWindows();
+  // A started six calls in the last 2 minutes and holds no pass for any of them (rings nobody answered).
+  for (let i = 0; i < 6; i++) await endedGroupCall(A.user.id, 60 + i * 10);
+  expectTooMany(await ring(sa));
+  // B calls A back and A answers: A's pass for that call is let through. Before the fix the six started calls refused it,
+  // after the Accept, a dead end for the person called.
+  const back = await ring(sb);
+  if (!back.ok) throw new Error(`the call-back was refused: ${back.code}`);
+  await respond(sa, back.id, 'accept');
+  try {
+    expect(await passFor(sa, dm)).toEqual({ status: 200, reason: null });
+  } finally {
+    await respond(sb, back.id, 'hang_up');
+  }
 });
