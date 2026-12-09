@@ -100,6 +100,16 @@ describe('MeetingLinkPage', () => {
     expect(svc.cancelAsk).toHaveBeenCalledWith(CODE);
   });
 
+  // P1748 /finish round 12: the host acted between two polls; Cancel must follow the server, not strand the page.
+  it('waiting: Cancel after the host already let you in goes to the chat', async () => {
+    svc.peekMeeting.mockResolvedValueOnce(peek('waiting')).mockResolvedValue(peek('member', { conversationId: 'c9' }));
+    svc.cancelAsk.mockResolvedValue(undefined);
+    renderAt();
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect((await screen.findByTestId('where')).textContent).toBe('/chats/c/c9');
+  });
+
   it('waiting: a failed Cancel shows the error and stays waiting', async () => {
     svc.peekMeeting.mockResolvedValue(peek('waiting'));
     svc.cancelAsk.mockRejectedValue(new Error('x'));

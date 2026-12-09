@@ -157,6 +157,10 @@ function MeetingLinkScreen({ code }: { code: string }) {
     try {
       await cancelAsk(code);
       setPeek((p) => (p ? { ...p, state: 'can_ask' } : p));
+      // The host may have let you in, declined, or made a new link since the last poll: follow what is true now.
+      peekMeeting(code)
+        .then((p) => p.state !== 'waiting' && apply(p))
+        .catch(() => undefined);
     } catch {
       setFailed(true);
     } finally {
