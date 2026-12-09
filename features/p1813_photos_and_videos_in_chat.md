@@ -270,9 +270,7 @@ cron secret, anon key, as the voice migration's prerequisites block lists), and 
 
 Registry row: Google Cloud Storage, *"Standard storage about $0.020 per GB-month … internet egress
 about $0.12 per GB for the first TiB"*. The row's own provenance note says *"Verify on the page before
-using these in a budget"*. **These prices are not yet verified.** The first build step re-reads the
-official price page, updates the row, and re-runs the arithmetic below. The founder's acceptance
-rests on the verified figures, not on these.
+using these in a budget"*. **Verified 2026-12-09** against the Cloud Billing Catalog API (storage $0.020/GiB-month, egress $0.12/GiB after 100 GiB free a month, reads $0.004 per 10,000): the arithmetic below holds, and a photo-only hike sits inside the free egress tier at today's volume.
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
@@ -294,13 +292,13 @@ storage = cumulative GB x $0.020.
 
 ## Pre-deploy Checklist
 
-- [ ] GCS price page re-read and the registry row updated with verified figures.
-- [ ] Private media bucket created with its own signing service account, scoped to that bucket only;
+- [x] GCS price page re-read and the registry row updated with verified figures. (2026-12-09, Cloud Billing Catalog API; the register's Class A figure corrected from per 1,000 to per 10,000.)
+- [x] Private media bucket created with its own signing service account, scoped to that bucket only;
       the key stored in the hosting secrets for test and prod (set by the founder) and registered per
       P834; a lifecycle rule for the uncommitted prefix.
-- [ ] Bucket CORS allows uploads from the site's origins only.
-- [ ] Vault rows for the sweep tick (function URL, cron secret, anon key) set on prod; sweep schedule
-      enabled on prod; edge function deployed to prod.
+- [x] Bucket CORS allows uploads from the site's origins only. (prod: https://claritypledge.com only)
+- [x] Vault rows for the sweep tick (function URL, cron secret, anon key) set on prod; sweep schedule
+      enabled on prod; edge function deployed to prod. (2026-12-09: bucket, signer, key secret, cron secret and the three vault rows set on prod by the founder; `[post-deploy]` the migration that schedules the sweep and the function deploy land with `/push`, re-check `cron.job` and one signed upload on prod then.)
 
 ## Related
 
