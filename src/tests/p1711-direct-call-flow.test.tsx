@@ -242,6 +242,23 @@ describe('P1711 the caller', () => {
     expect(h.ringCall).not.toHaveBeenCalled();
     expect(s.flow().outgoing).toMatchObject({ phase: 'refused', refusal: 'mic_refused' });
   });
+
+  it('P1805 S4: too many tries with a time: refused, with the deadline on this tab\'s clock', async () => {
+    h.ringCall.mockResolvedValue({ ok: false, reason: 'too_many', retryAfterS: 61 });
+    const s = setup();
+    act(() => s.flow().ring('c1', true));
+    await flush();
+    expect(s.flow().outgoing).toMatchObject({ phase: 'refused', refusal: 'too_many', video: true, retryAt: Date.now() + 61_000 });
+  });
+
+  it('P1805 S4 control: too many tries without a time: refused, and no deadline', async () => {
+    h.ringCall.mockResolvedValue({ ok: false, reason: 'too_many' });
+    const s = setup();
+    act(() => s.flow().ring('c1', false));
+    await flush();
+    expect(s.flow().outgoing).toMatchObject({ phase: 'refused', refusal: 'too_many' });
+    expect(s.flow().outgoing?.retryAt).toBeUndefined();
+  });
 });
 
 describe('P1711 the person called', () => {

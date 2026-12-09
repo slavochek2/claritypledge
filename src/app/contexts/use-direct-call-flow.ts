@@ -25,6 +25,7 @@ import {
   stopStream,
   takeOwed,
   useOutgoingState,
+  refusedRing,
   withdraw,
   withdrawStaleRing,
   type DirectFlow,
@@ -318,7 +319,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
       if (outSeq.current !== mine) return withdrawStaleRing(res, ending, merge, directRef, rejoined, outRef, leftToRing);
       if (!res.ok) {
         releaseHeld();
-        setOutgoing({ conversationId, video, callId: null, phase: 'refused', refusal: res.reason });
+        setOutgoing(refusedRing(conversationId, video, res));
         return;
       }
       merge(res.state);

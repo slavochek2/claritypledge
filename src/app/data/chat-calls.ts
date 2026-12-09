@@ -216,7 +216,26 @@ export function mapCallState(j: StateJson, receivedAt: number = Date.now()): Cal
 
 export type RingResult =
   | { ok: true; status: RingStatus; state: CallState; answeredHere?: boolean }
-  | { ok: false; reason: RingRefusal };
+  /** P1805 S3: `retryAfterS` only on `too_many`, when the server said how long until a ring is let through again. */
+  | { ok: false; reason: RingRefusal; retryAfterS?: number };
+
+/** P1805 S3: the longest wait the server can name (the 15-minute unanswered-ring window, plus its one second), rounded
+ *  up to an hour so a later widening of the windows still reads. Anything longer is treated as no time given. */
+const MAX_RETRY_S = 3600;
+
+/** P1805 S3: the CC007 detail is a whole number of seconds, at least 1. Anything else (an older server sends none) is
+ *  undefined, and the screen falls back to today's message with Close. */
+export function retrySecondsFrom(detail: unknown): number | undefined {
+  if (typeof detail !== 'string' || !/^[1-9]\d{0,6}$/.test(detail)) return undefined;
+  const s = Number(detail);
+  return s <= MAX_RETRY_S ? s : undefined;
+}
+
+function ringRefused(error: { code?: string; details?: unknown }): RingResult {
+  const reason = ringRefusalFrom(error.code);
+  const retryAfterS = reason === 'too_many' ? retrySecondsFrom(error.details) : undefined;
+  return retryAfterS === undefined ? { ok: false, reason } : { ok: false, reason, retryAfterS };
+}
 
 /** Review round 5j (Opus N3, Codex 2): an "answered" ring reply was answered BY that request (both pressed Call, D17)
  *  exactly when its `answered_at` equals its `server_now`: the server stamps both from the one transaction's now().
@@ -230,7 +249,7 @@ function answeredByRequest(j: StateJson): boolean {
 export async function ringCall(conversationId: string, video: boolean): Promise<RingResult> {
   try {
     const { data, error } = await supabase.rpc('chat_call_ring', { p_conversation: conversationId, p_video: video });
-    if (error) return { ok: false, reason: ringRefusalFrom(error.code) };
+    if (error) return ringRefused(error);
     const j = (data ?? {}) as StateJson;
     const state = mapCallState(j);
     const status = str(j.status) as RingStatus | null;

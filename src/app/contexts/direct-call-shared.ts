@@ -21,6 +21,9 @@ export interface Outgoing {
   phase: OutgoingPhase;
   /** Why it was refused (phase `refused`): the ring's refusal, or the microphone. */
   refusal: RingRefusal | 'mic_refused' | null;
+  /** P1805 S4: a `too_many` refusal's deadline on this tab's clock (ms), when the server named one; the screen counts
+   *  down to it and then offers Call again. Absent: the refusal is final, Close only. */
+  retryAt?: number;
   /** Phase `starting` only: the microphone is taken and the ring's request has gone to the server (review round 5k). */
   sent?: boolean;
 }
@@ -36,6 +39,13 @@ export interface Incoming {
   answering: boolean;
   /** The microphone was refused on Accept: the card shows help and keeps ringing to the deadline. */
   micBlocked: boolean;
+}
+
+/** The outgoing state of a refused ring. P1805 S4: a `too_many` refusal's wait counts from when the reply arrived, on
+ *  this tab's clock, so no server clock is involved. */
+export function refusedRing(conversationId: string, video: boolean, res: Extract<RingResult, { ok: false }>): Outgoing {
+  const retryAt = res.retryAfterS === undefined ? undefined : Date.now() + res.retryAfterS * 1000;
+  return { conversationId, video, callId: null, phase: 'refused', refusal: res.reason, retryAt };
 }
 
 /** Why an incoming card closed without connecting, shown briefly (D21's refused accept). */

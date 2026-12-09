@@ -357,28 +357,38 @@ test('5. the month line refuses a pass with month_used, and lifting it lets the 
   calls.add(callId);
 });
 
-test('6. more than 6 passes in 5 minutes is refused with too_many', async () => {
-  // P1711 r4 (GLM 3, round 3) changed the setup: B's pass from test 3 could age past the 5-minute window during
-  // tests 4-5, which made the count depend on how long they took. B's earlier passes are aged out first, so exactly
-  // the passes issued here are in the window: 6 are let through and the 7th is refused.
+test('6. rejoining one call is not a new call: 12 passes in 5 minutes are let through, the 13th is refused with too_many', async () => {
+  // P1805 S2 changed this test: the rate counts DIFFERENT calls (6 in 5 minutes), so rejoining the same call no longer
+  // spends it; a backstop of 12 passes in 5 minutes still counts every pass. The old test asserted the 7th pass on one
+  // call was refused, which is the rule the founder hit on rejoins. The 7th-different-call refusal is P1805's test 4.
+  // P1711 r4 (GLM 3, round 3): B's earlier passes are aged out first, so exactly the passes issued here are in the window.
   const { error: ageErr } = await supabaseAdmin.from('chat_call_passes')
     .update({ issued_at: new Date(Date.now() - 10 * 60_000).toISOString() }).eq('user_id', B.user.id);
   if (ageErr) throw new Error(`age passes: ${ageErr.message}`);
   const started = Date.now();
   let ok = 0;
   let last = { status: 0, json: {} as Record<string, unknown> };
-  for (let i = 0; i < 7; i++) {
-    last = await callPass(await jwtOf(sb), { conversationId: conv });
-    if (last.status !== 200) break;
-    ok++;
+  const ids = new Set<unknown>();
+  // The sweep is held so it cannot end the call between passes and make a rejoin a new call.
+  await holdSweep(true);
+  try {
+    for (let i = 0; i < 13; i++) {
+      last = await callPass(await jwtOf(sb), { conversationId: conv });
+      if (last.status !== 200) break;
+      ids.add(last.json.callId);
+      ok++;
+    }
+  } finally {
+    await holdSweep(false);
   }
-  expect(ok).toBe(6);
+  expect(ok).toBe(12);
+  expect(ids.size, 'every pass was for the one running call').toBe(1);
   expectReason(last, 'too_many');
-  // What the rate rule counts: B's passes issued in this test (a minute of margin for clock difference).
+  // What the backstop counts: B's passes issued in this test (a minute of margin for clock difference).
   const since = new Date(started - 60_000).toISOString();
   const { count } = await supabaseAdmin.from('chat_call_passes').select('id', { count: 'exact', head: true })
     .eq('user_id', B.user.id).gte('issued_at', since);
-  expect(count).toBe(6);
+  expect(count).toBe(12);
 });
 
 test('7. the scheduled sweep runs by itself, succeeds, and ends a call nobody joined', async () => {

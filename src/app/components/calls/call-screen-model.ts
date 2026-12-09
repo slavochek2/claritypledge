@@ -3,7 +3,8 @@
  * @description P1711 D22, D24: what the call screen shows, computed from the call context so the components only render.
  * - `ringing`: the caller waits (Calling…, Ringing…), Cancel;
  * - `outcome`: declined, busy, no answer: Call again and Close;
- * - `refused`: the ring (or the microphone) was refused: the message and Close;
+ * - `refused`: the ring (or the microphone) was refused: the message and Close; a too_many refusal with a time counts
+ *   down to it, then offers Call again too (P1805 S4);
  * - `connecting`: answered, the engine joining or nobody else's tile yet;
  * - `direct` / `group`: in the call;
  * - `ended`: an abnormal end's message with OK (D24's end messages);
@@ -15,7 +16,7 @@
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { callBusy } from '@/app/contexts/call-context';
 import type { ChatSummary } from '@/app/data/chat-service';
-import { CALL_SCREEN_COPY, formatCallTimer } from '@/app/pages/chat/call/call-screen-copy';
+import { CALL_SCREEN_COPY, formatCallTimer, formatWaitLeft } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy';
 import { chatName, refusalMessage } from './call-ui-kit';
 
@@ -43,6 +44,8 @@ export interface ScreenModel {
   status: string;
   /** The message of `refused` and `ended`. */
   message: string | null;
+  /** `refused` only (P1805 S4): the refusal's wait is over, so Call again is offered next to Close. */
+  canCallAgain?: boolean;
 }
 
 /** D18 (review round 1, Codex 14): a direct call's timer counts from the first moment this tab saw the other person in
@@ -68,14 +71,24 @@ const OUTCOME_TEXT = {
 } as const;
 
 /** The caller's side of a direct call before it connects: ringing, an outcome, or a refusal. */
-function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>, chats: readonly ChatSummary[]): ScreenModel {
+function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>, chats: readonly ChatSummary[], now: number): ScreenModel {
   const chat = chats.find((c) => c.conversationId === out.conversationId);
   const base = { conversationId: out.conversationId, chat, name: chatName(chat), direct: true, message: null };
-  if (out.phase === 'refused') return { ...base, mode: 'refused', status: '', message: refusalMessage(out.refusal) };
+  if (out.phase === 'refused') return { ...base, mode: 'refused', status: '', ...refusedText(out, now) };
   if (out.phase === 'declined' || out.phase === 'busy' || out.phase === 'no_answer') {
     return { ...base, mode: 'outcome', status: OUTCOME_TEXT[out.phase] };
   }
   return { ...base, mode: 'ringing', status: out.phase === 'ringing' ? CALL_SCREEN_COPY.ringing : CALL_SCREEN_COPY.calling };
+}
+
+/** P1805 S4: a too_many refusal that named a time counts down to it, then says so and allows Call again. Any other
+ *  refusal, or one without a time (an older server), keeps its fixed message and Close only. */
+function refusedText(out: NonNullable<CallContextValue['direct']['outgoing']>, now: number): { message: string; canCallAgain: boolean } {
+  if (out.refusal !== 'too_many' || out.retryAt === undefined) return { message: refusalMessage(out.refusal), canCallAgain: false };
+  const left = out.retryAt - now;
+  return left > 0
+    ? { message: CALL_SCREEN_COPY.tooManyWait(formatWaitLeft(left)), canCallAgain: false }
+    : { message: CALL_SCREEN_COPY.tooManyReady, canCallAgain: true };
 }
 
 function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[]): ScreenModel {
@@ -89,7 +102,7 @@ function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly 
 export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[], now: number): ScreenModel | null {
   const out = ctx.direct.outgoing;
   // Review round 4 (quality ratchet): the outgoing branch is its own helper.
-  if (out) return outgoingModel(out, chats);
+  if (out) return outgoingModel(out, chats, now);
   const { call } = ctx;
   // P1777 D3: after Leave, until the person acts. A Rejoin that failed lands on the end message below instead.
   if (ctx.left && !callBusy(call.status)) return leftModel(ctx.left, chats);

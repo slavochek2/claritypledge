@@ -89,7 +89,8 @@ function OutcomeControls({ model, ctx }: Pick<Props, 'model' | 'ctx'>) {
   const { direct } = ctx;
   return (
     <div className={ROW}>
-      {model.mode === 'outcome' && (
+      {/* P1805 S4: a too_many refusal offers Call again once its wait is over (the model says when). */}
+      {(model.mode === 'outcome' || model.canCallAgain) && (
         <Button type="button" data-testid="call-again" className="min-h-11 min-w-28" onClick={() => ctx.ring(model.conversationId, direct.outgoing?.video ?? false)}>
           {CALL_SCREEN_COPY.callAgain}
         </Button>
