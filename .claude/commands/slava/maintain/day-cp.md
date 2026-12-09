@@ -829,7 +829,7 @@ STEP
 **This append is mandatory, not optional — it runs inline in the Wave 2b bash script above, using the funnel counts it already computed.** If `CSV_APPEND_SKIPPED` or `⚠ FUNNEL CSV STALE` appears in output, flag it (a query failed, or a prior run silently didn't append) rather than continuing past it. Filter out `test-agent@claritypledge.com` from all results.
 
 **Since P1399 the wave reports its own checks** (`cp.signups`, `cp.sessions`, `cp.transcribe`,
-`cp.email`) and the rules below decide the findings rather than printed lines:
+`cp.email`, `cp.mail`) and the rules below decide the findings rather than printed lines:
 
 | fault | `--check` | `--fault-key` |
 |---|---|---|
@@ -837,6 +837,7 @@ STEP
 | orphaned live sessions | cp.sessions | `sessions:orphaned` |
 | stale / lost transcription jobs | cp.transcribe | `transcribe:stale-jobs`, `transcribe:lost-jobs` |
 | silent dispatch, a failing cron job, overdue or stuck emails | cp.email | `email:dispatch-silent`, `email:cron-failing:<jobname>`, `email:overdue-unsent`, `email:stuck-pending` |
+| a sending domain at `warn` or `fail` in the latest mail-health run (P1815) | cp.mail | `mail:fail:<domain>`, `mail:warn:<domain>`, e.g. `mail:fail:mg.claritypledge.com` (one finding per domain line; the reason text in the body) |
 | a funnel CSV row skipped or stale | cp.w2 | `funnel:csv-skipped`, `funnel:csv-stale` |
 | a read-only query failed (`message` instead of rows) | cp.w2 | `supabase:readonly-query-failed` |
 | the test database is slow (over 2s) or does not answer 200 | cp.testdb | `testdb:slow`, `testdb:unreachable` |
