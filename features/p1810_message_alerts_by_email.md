@@ -267,7 +267,10 @@ recommended value and can be changed in one settings row.
   which costs one empty claim per pass; the claim holds the settings lock while it plans one person
   (this is what makes the ceiling exact); a dot between two words in a name or message (a missing
   space after a full stop, "J.Smith") shows as "[.]", because the link check cannot tell it from a
-  web address (errs toward no clickable links).
+  web address (errs toward no clickable links); invisible characters are removed before that check,
+  which also drops the emoji colour selector, the joiner in combined emoji and flag tag characters, so
+  some emoji show in their plain form in the email; a visit ping that lands after a sign-out still
+  starts that person's 2-minute browser throttle.
 - **Built on P1815, not beside it (revised during /dev, 2026-12-09).** P1815 was built in parallel
   and owns the stop table (`email_kind_stops`, preference `messages`), the per-chat mute table
   (`chat_alert_mutes`, written by the client under its row rules), the stop ticket, the unsubscribe
@@ -339,55 +342,86 @@ cool-down 1 hour.
 
 ## Acceptance Criteria
 
-- [ ] A direct message the recipient does not read within the grace delay produces exactly one email
+- [x] A direct message the recipient does not read within the grace delay produces exactly one email
       to them, within grace plus one pass interval, naming the sender and linking to that chat.
-- [ ] A message read before the grace delay ends, on any device, produces no email.
-- [ ] Outside the fast window, no person gets more than one alert email in 24 hours; later messages
+      *Evidence: SQL test §1 (claim after the grace delay, one email, its item); Deno 'single chat links to the chat' and 'one named sender'; pass every 5 minutes (cron in the migration). End-to-end send not run: P1815's send helper is not on this branch.*
+- [x] A message read before the grace delay ends, on any device, produces no email.
+      *Evidence: SQL test §2.*
+- [x] Outside the fast window, no person gets more than one alert email in 24 hours; later messages
       wait and appear once in the next email, only if still unread.
-- [ ] A message listed in one alert email never appears in another for the same person.
-- [ ] Inside the fast window, a direct message reaches the recipient even after an email the evening
+      *Evidence: SQL test §3.*
+- [x] A message listed in one alert email never appears in another for the same person.
+      *Evidence: SQL test §4.*
+- [x] Inside the fast window, a direct message reaches the recipient even after an email the evening
       before, with at most 3 fast-window emails; channel chatter does not use the fast window.
-- [ ] A reply (`reply_to_id`) or thread message (`thread_root_id`) to a person's own message alerts
+      *Evidence: SQL test §5 (5a-5h) and §6.*
+- [x] A reply (`reply_to_id`) or thread message (`thread_root_id`) to a person's own message alerts
       that person once, not twice through both rules.
-- [ ] Every alert email links to P1815's unsubscribe page; stopping Messages there means no alert
+      *Evidence: SQL test §6.*
+- [x] Every alert email links to P1815's unsubscribe page; stopping Messages there means no alert
       email reaches that person afterwards, including one already claimed.
-- [ ] A muted chat produces no alert email; other chats still do.
-- [ ] A person who does not open Clarity after an alert gets the next one after 3, then 7, then 14
+      *Evidence: SQL test §13 (Stop wins over a claimed email); the link and List-Unsubscribe come from P1815's sendEmail (its test p1815-email-stops.test.ts), and the sender never sends without that helper (Deno message-alert-send.test.ts).*
+- [x] A muted chat produces no alert email; other chats still do.
+      *Evidence: SQL test §7 and §19.*
+- [x] A person who does not open Clarity after an alert gets the next one after 3, then 7, then 14
       days, then a last "paused" email and no more; a visit resets them to one a day (tested with an
       injected clock).
-- [ ] No alert is sent about a message written before the recipient joined the chat.
-- [ ] A cap or ceiling check that errors sends nothing (tested by forcing the check to fail).
-- [ ] Held-back items are sent later, not lost; at the global ceiling, direct messages go before chatter.
-- [ ] A blocked pair, a non-member, a person whose registration was removed, and the author never
+      *Evidence: SQL test §11 (11a-11l).*
+- [x] No alert is sent about a message written before the recipient joined the chat.
+      *Evidence: SQL test §9.*
+- [x] A cap or ceiling check that errors sends nothing (tested by forcing the check to fail).
+      *Evidence: SQL test §12.*
+- [x] Held-back items are sent later, not lost; at the global ceiling, direct messages go before chatter.
+      *Evidence: SQL test §12.*
+- [x] A blocked pair, a non-member, a person whose registration was removed, and the author never
       receive an alert for a message.
-- [ ] A message containing a link or HTML arrives as plain text in the email.
-- [ ] With the kill switch off, no email is handed to the provider, including one already claimed.
-- [ ] Turning alerts on, the first time or after they were off, emails nobody about messages written
+      *Evidence: SQL test §8.*
+- [x] A message containing a link or HTML arrives as plain text in the email.
+      *Evidence: Deno message-alert-email.test.ts (link and HTML cases).*
+- [x] With the kill switch off, no email is handed to the provider, including one already claimed.
+      *Evidence: SQL test §14.*
+- [x] Turning alerts on, the first time or after they were off, emails nobody about messages written
       before that moment.
-- [ ] A direct message to a hike's host 10 minutes before the start reaches the host before the start,
+      *Evidence: SQL test §10 (10f-10h).*
+- [x] A direct message to a hike's host 10 minutes before the start reaches the host before the start,
       when no fast email went to the host in the hour before (known limit: within 10 minutes of the
       message, so a message sent in the last minutes may land just after the start).
-- [ ] On TEST, an alert to an address that is not on the test allowlist is not handed to the provider.
-- [ ] A sender whose display name contains a line break, quotes or "Clarity Pledge" cannot change the
+      *Evidence: SQL test §5 (5b).*
+- [x] On TEST, an alert to an address that is not on the test allowlist is not handed to the provider.
+      *Evidence: SQL test §18 (18d, 18e); Deno message-alerts-run.test.ts (allowlist, empty allowlist).*
+- [x] A sender whose display name contains a line break, quotes or "Clarity Pledge" cannot change the
       email's headers or pose as the brand.
-- [ ] Deleted messages, system rows, transcription lines and Mirror answers never produce an alert.
-- [ ] A message in a Mirror chat never produces an alert.
-- [ ] The "..." menu of a chat, in the chat list and in the open conversation's header, offers
+      *Evidence: Deno message-alert-email.test.ts (header and brand cases).*
+- [x] Deleted messages, system rows, transcription lines and Mirror answers never produce an alert.
+      *Evidence: SQL test §10.*
+- [x] A message in a Mirror chat never produces an alert.
+      *Evidence: SQL test §23 (23d).*
+- [x] The "..." menu of a chat, in the chat list and in the open conversation's header, offers
       "Mute alerts", and "Unmute alerts" once muted; the choice survives a reload.
-- [ ] Marking a conversation unread by hand never produces an alert.
-- [ ] A first direct message from someone the recipient has never written to names the sender but
+      *Evidence: e2e/p1810-mute-alerts.spec.ts, 3 passed on 2026-12-09; vitest p1810-message-alerts-client.test.tsx; visual QA at 1280, 768 and 390 passed.*
+- [x] Marking a conversation unread by hand never produces an alert.
+      *Evidence: SQL test §2.*
+- [x] A first direct message from someone the recipient has never written to names the sender but
       does not show the text.
-- [ ] A send that is definitely not sent is retried up to 3 times, then its messages roll into a later
+      *Evidence: SQL test §1; Deno 'first-contact DM hides the text'.*
+- [x] A send that is definitely not sent is retried up to 3 times, then its messages roll into a later
       email; a send whose outcome is unknown (including any provider error answer) is never retried
       or listed again.
-- [ ] A signed-in visit (page load, a tab coming back to the front, the window gaining focus) resets
+      *Evidence: SQL test §15; Deno message-alert-send.test.ts.*
+- [x] A signed-in visit (page load, a tab coming back to the front, the window gaining focus) resets
       the gap and ends a pause.
-- [ ] A person whose normal alerts are paused still gets fast-window emails.
-- [ ] An email that never reached the person (cancelled, or refused every time) does not pause them
+      *Evidence: SQL test §11 (11j, the real RPC); vitest p1810-user-scoped-reset.test.tsx (load, visibility, focus); e2e records a visit.*
+- [x] A person whose normal alerts are paused still gets fast-window emails.
+      *Evidence: SQL test §23 (23a-23c).*
+- [x] An email that never reached the person (cancelled, or refused every time) does not pause them
       and does not use up the "why you get this" line; a cancelled one also leaves their gap as it was.
-- [ ] A sender whose name contains "Clarity" (look-alike letters, invisible characters, separators)
+      *Evidence: SQL test §15-, §17 (17a-17j).*
+- [x] A sender whose name contains "Clarity" (look-alike letters, invisible characters, separators)
       is shown as "A member"; a web address in any name or message is not clickable, including one
       written with full-width or ideographic dots.
+      *Evidence: Deno message-alert-email.test.ts (brand, look-alike and dot cases).*
+- [ ] Browser check owed: the chat "..." menu with "Mute alerts" at 320px wide (checked at 1280, 768
+      and 390 only).
 
 ## Cost Budget
 
