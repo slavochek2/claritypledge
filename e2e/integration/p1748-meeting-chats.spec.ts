@@ -805,3 +805,67 @@ test('15. a new link made while a new account signs in: the old link still takes
     await deleteTestUsers(made);
   }
 });
+
+test('16. under an old link a kept invite that cannot seat leaves nothing behind; a closed meeting never shadows an open one', async () => {
+  const host = await mk('Relink2Host');
+  const sHost = await signIn(host.u);
+  const inviter = await mk('Relink2Inviter');
+  const sInv = await signIn(inviter.u);
+  const made: string[] = [];
+  const newAccount = async () => {
+    const email = generateTestEmail();
+    const { data: au, error: ae } = await supabaseAdmin.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true });
+    if (ae || !au.user) throw new Error(`createUser: ${ae?.message}`);
+    made.push(au.user.id);
+    return { user: au.user, email };
+  };
+  const press = async (who: { user: { id: string }; email: string }, conv: string, by: string) => {
+    const h = hash();
+    const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: by, p_conversation: conv, p_email: who.email, p_token_hash: h });
+    expect(prep.error, `prepare: ${prep.error?.message}`).toBeNull();
+    expect((prep.data as { outcome: string }).outcome).toBe('send');
+    const r = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: who.user.id });
+    expect(r.error, `redeem: ${r.error?.message}`).toBeNull();
+    expect((r.data as { outcome: string }).outcome).toBe('pending');
+  };
+  const profileAndSignIn = async (who: { user: { id: string }; email: string }, label: string) => {
+    const { data: tpl } = await supabaseAdmin.from('profiles').select('*').eq('id', host.id).single();
+    const slug = generateTestSlug(label);
+    const { error: pe } = await supabaseAdmin.from('profiles').insert({
+      ...(tpl as Record<string, unknown>), id: who.user.id, email: who.email, slug, name: `${label}${RUN} Tester`,
+    });
+    if (pe) throw new Error(`profile: ${pe.message}`);
+    return signIn({ user: who.user, email: who.email, slug, name: `${label}${RUN} Tester` } as unknown as TestUser);
+  };
+  try {
+    // the inviter leaves and the host makes a new link while the newcomer signs in: told 'gone', and no hidden request
+    const m = await create(sInv);
+    await joinByLink(m, sInv, sHost);
+    const a = await newAccount();
+    await press(a, m.id, inviter.id);
+    await ok(sInv.client.rpc('circle_leave', { p_conversation: m.id }), 'inviter (the host) leaves');
+    await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: m.id }), 'the next host makes a new link');
+    const sA = await profileAndSignIn(a, 'Relink2A');
+    expect((await ok<{ state: string }>(sA.client.rpc('circle_peek', { p_code: m.code }), 'old code')).state).toBe('gone');
+    expect(await requestStatus(m.id, a.user.id), 'no request the person was never told about').toBeNull();
+    expect(await memberRow(m.id, a.user.id)).toBeNull();
+
+    // two kept invites: an older one to an open meeting, a newer one to a meeting since closed
+    const open = await create(sHost);
+    const hostB = await mk('Relink2HostB');
+    const sB = await signIn(hostB.u);
+    const closed = await create(sB);
+    const b = await newAccount();
+    await press(b, open.id, host.id);
+    await press(b, closed.id, hostB.id);
+    await ok(sB.client.rpc('circle_leave', { p_conversation: closed.id }), 'last leaves: closed');
+    await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: open.id }), 'new link open');
+    const sBn = await profileAndSignIn(b, 'Relink2B');
+    const got = await ok<{ state: string; conversation_id: string }>(sBn.client.rpc('circle_peek', { p_code: open.code }), 'old code open');
+    expect(got.state, 'the open meeting\'s kept seat is taken, not shadowed by the closed one').toBe('member');
+    expect(got.conversation_id).toBe(open.id);
+  } finally {
+    await supabaseAdmin.from('chat_circle_members').delete().in('profile_id', made);
+    await deleteTestUsers(made);
+  }
+});

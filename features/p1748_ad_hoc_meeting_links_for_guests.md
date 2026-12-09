@@ -336,7 +336,7 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 
 - [ ] Every Acceptance Criterion above is ticked with evidence.
 - [x] Open Questions answered by the founder and recorded under Resolved Decisions (6 to 12).
-- [ ] Placeholder-guest follow-up filed as its own spec.
+- [x] Placeholder-guest follow-up filed as its own spec. Evidence: features/p1809_meeting_placeholder_guests.md on main (6fc887cfc); it also notes nothing measures door drop-off yet.
 - [x] "New group" follow-up filed as its own spec (decision 12), depending on this one. Evidence: features/p1800_new_group_from_chats.md, depends_on: p1748.
 
 ## Related
