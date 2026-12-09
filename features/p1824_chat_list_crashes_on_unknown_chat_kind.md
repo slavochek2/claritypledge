@@ -8,8 +8,8 @@ created_date: '2026-12-09'
 date_reported: '2026-12-09'
 tags: [chat, crash, test-env]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, fix, ship]
 driver: anomaly
 date_resolved: '2026-12-10'
 root_cause: chatTitle() had no case for a chat kind added by an unshipped migration on test, so the list sort called localeCompare on undefined
