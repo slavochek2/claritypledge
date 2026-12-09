@@ -1,0 +1,254 @@
+---
+status: week
+type: story
+rank: 399
+workstream: clarity-chat
+created_date: '2026-12-09'
+tags: [email, notifications, unsubscribe, deliverability]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: heuristic
+---
+
+# P1815: Email preferences in one place, and a daily check on mail health
+
+## Problem
+
+**Situation:** The site sends several kinds of email from different places in code: sign-in links
+(through two providers, P1258), event confirmation, reminder, starting soon, update and removal
+mail, letter and partner agreement mail (`send-event-emails`, `send-letter-emails`,
+`send-agreement-emails` and the shared helpers they call), and Ghost newsletters. The terms
+(`tos.md` § Communications, decisions.md 2026-03-19 "ToS v1.2") split them into **service emails**
+(mandatory, no unsubscribe; event reminders are listed there) and **product communications**
+(optional, opt-out link in every email, sent by Ghost). The settings page holds only the public
+profile. Nothing records a person's email choices. P1810 adds a third kind, message alerts, which is
+neither of the two.
+
+**Complication:** Every new kind of mail so far has decided its own unsubscribe and sender. The
+founder wants one approach that new kinds fit into:
+
+> Founder, verbatim (2026-12-09): *"I guess you might need also a spec that kind of makes unsubscribe
+> more structured. So probably in settings where people can be more granular and unsubscribe from
+> some things and not from others and put the unsubscribe button in all of them and when they click
+> on not subscribe they maybe per default we ask if they like to unsubscribe from everything but then
+> they can uncheck and keep something on if they want for example messages or not … we need a more
+> structured approach that also is sustainable in the sense that when we get new kinds of emails that
+> we have an approach for example that we create subdomains or other domains and it kind of can
+> reflect. And also monitoring, put it in slash day where we can monitor the health of all that and
+> fix issues."*
+
+> *"Also in terms of unsubscribe, can they unsubscribe on notifications from specific channel or
+> chat? Or always only on all?"*
+
+Nobody watches whether mail arrives. Two failures were found only by accident: P1258 (signup mail
+junked, then Outlook silently discarding mail) and the newsletter delivery limit (decisions.md, P942).
+
+**Question:** Where does every kind of email get registered, how does a person choose which ones they
+get, and how does the founder see each day that mail is being delivered?
+
+## Appetite
+
+- **Blast radius:** high. It touches every outgoing email and the terms.
+- **Reversibility:** medium. Preferences are new data. A terms change is announced to users and is
+  not taken back lightly.
+- **Decision density:** a few founder calls, listed below.
+
+## Solution
+
+### 1. One list of every kind of email
+
+One registry in code names every kind of email the product sends. Each entry carries:
+
+| Field | Meaning |
+|---|---|
+| kind | e.g. `event_reminder`, `message_alert` |
+| tier | **service** (always sent), **notification** (on by default, can be stopped), **product** (Ghost; its own opt-out) |
+| sending address class | which subdomain sends it (Solution 4) |
+| owner | the spec that introduced it |
+
+Every send goes through the registry: a send whose kind is not registered fails. A test finds every
+send site in `supabase/functions` at run time (no hand-kept list, epistemic gate 7e) and asserts each
+passes a registered kind. It asserts at least one known send site was found, so a broken finder
+cannot pass.
+
+**Initial tiers:**
+
+- **Service:** sign-in, confirmation of a registration, update to an event you registered for,
+  removal, letters and partner agreements.
+- **Notification:** message alerts (P1810), and the event reminder and "starting soon" emails,
+  [FOUNDER DECISION: recommended — move reminders from service to notification]. They can be stopped,
+  but people who stop them may miss the hike. The terms list reminders as service today.
+- **Product:** newsletters (Ghost).
+
+### 2. Settings: an "Emails" section
+
+The settings page gains an **Emails** section:
+
+- One switch per notification kind: "Messages", "Event reminders".
+- One line for the newsletter: subscribed or not, changed through Ghost's own member status.
+  How it is read and written (Ghost's API or a link to Ghost's page) is the implementer's call,
+  UNVERIFIED until checked.
+- One plain line for service mail: "Sign-in links, registration confirmations and changes to your
+  events are always sent."
+- **Per chat:** "Mute alerts" in each chat's menu turns off email and phone alerts for that chat only
+  (P1810 owns the rule; this spec owns where the list of muted chats is shown in settings).
+
+### 3. The unsubscribe page
+
+Every notification email carries one link, **"Unsubscribe or choose emails"**, to one page:
+
+- It lists every notification kind, **all checked** for stopping, as the founder described. When the
+  email was a message alert, the chats it named appear too, unchecked, as "Only mute this chat".
+- One button, **Stop the checked emails**. Opening the page changes nothing, so link scanners
+  (Outlook Safe Links fetches links and runs their scripts, P1258) cannot unsubscribe anyone.
+- The link carries a signed token for that person. It can only **stop** emails, signs no one in,
+  and expires after [recommended 90 days]. Turning anything back on needs sign-in, from settings.
+- The newsletter line on this page links to Ghost's own unsubscribe.
+
+Service emails carry no unsubscribe link. They carry a footer link to the settings Emails section.
+
+### 4. Which subdomain sends which class
+
+One rule for every current and future kind: **mail is grouped by how likely people are to mark it
+as spam, and each group sends from its own subdomain of claritypledge.com.** One group's complaints
+then cannot sink another group's delivery. Never a separate root domain, per decisions.md
+2026-03-19: no reputation, and it looks like deception.
+
+| Class | Subdomain | Kinds |
+|---|---|---|
+| Service | `mg.claritypledge.com` (today's) | sign-in, confirmations, changes, letters |
+| Notification | `notify.claritypledge.com` (P1810 option B) | message alerts, reminders if moved |
+| Newsletter | [FOUNDER DECISION: recommended its own, e.g. `news.claritypledge.com`] | Ghost newsletters |
+
+Today the Ghost newsletters share `mg.` with event mail (decisions.md, P942). A newsletter marked as
+spam lowers delivery of hike reminders. Moving it is a Ghost mail setting plus DNS, done once.
+
+**A new kind of email** joins an existing class. A new class (a new subdomain) needs a founder
+decision and its own warm-up.
+
+### 5. The terms follow
+
+`tos.md` § Communications gains the notification tier: message alerts (and reminders, if moved), on
+by default and stoppable at any time from any such email or settings. This bumps the terms version,
+so existing users see the update dialog. [FOUNDER DECISION: terms wording.]
+
+### 6. A daily mail-health check in `/day`
+
+`/day`'s ClarityPledge half (`day-cp`) gains a mail-health check, one line per sending subdomain, for
+the last 24 hours and 7 days:
+
+- **Delivery:** sent, delivered, failed (permanent and temporary), from the email provider's
+  delivery statistics.
+- **Complaints:** spam complaints and the complaint rate. Gmail's sender guidelines ask senders to stay
+  below 0.1% and never reach 0.3% (UNVERIFIED here, re-read at build). Warn at 0.1%, fail at 0.3%.
+- **Suppressions:** new bounces and unsubscribes added to the provider's suppression lists.
+- **DNS:** SPF, DKIM and DMARC records resolve for each subdomain.
+- **Our own sends:** failed or held-back message alerts (P1810's records) and the alert sender's last
+  run.
+- **Signup mail:** the second provider's delivery for sign-in links, if it offers statistics
+  (UNVERIFIED).
+
+Each line reads `ok`, `warn` or `fail` with the reason, in the day report, so a problem is seen the
+next morning instead of weeks later.
+
+## Invariants
+
+- **A person who stopped a kind never receives that kind again** until they turn it back on while
+  signed in. Every send re-reads the preference immediately before handing mail to the provider.
+- **Service emails can never be stopped** by any page or token, so nobody can lock themselves out
+  of sign-in links.
+- **No email is sent under an unregistered kind.**
+- **Opening any link in an email never changes a preference.** Only a press on our page does.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A person stops reminders and misses an event | ACCEPT | Their choice; the confirmation email and the event page still say when it is |
+| "Everything checked" stops more than someone wanted | MITIGATE | The page names each kind; turning one back on is one switch in settings |
+| The `/day` check needs the provider's statistics key, which may be in the locked keychain (a dialog every morning) | MITIGATE | Use a key that can only read statistics if the provider offers one (UNVERIFIED); otherwise the founder decides between the dialog and a plaintext read-only key |
+| Moving newsletters to a new subdomain drops their delivery during warm-up | MITIGATE | Low volume at first; the `/day` check watches the new subdomain |
+
+**Non-Goals**
+- Do NOT change what event emails say or when they are sent.
+- Do NOT build a newsletter system; Ghost stays the newsletter system.
+- Do NOT add open or click tracking to service or notification mail.
+- Do NOT add SMS, WhatsApp or other channels.
+
+## Dependencies
+
+- None to start building.
+- **P1810 ships after this, or with it:** its Stop link is this page, and its on/off is a row in this
+  spec's preferences.
+
+## UX Notes
+
+- **From a message alert:** Bob opens "Unsubscribe or choose emails". He sees "Messages ☑, Event
+  reminders ☑, Only mute 'Doi Suthep hike' ☐". He unchecks Event reminders and presses Stop the checked
+  emails. He sees "Done. Message emails are off. Turn them back on in Settings."
+- **Settings:** Bob turns Messages back on with one switch, signed in.
+- **Morning check:** the day report shows "mail notify.claritypledge.com warn: complaint rate 0.15%
+  (3 of 2,000) in 7 days".
+
+## Acceptance Criteria
+
+- [ ] Every email the product sends is registered with a kind, tier and sending class; a test finds
+      every send site itself and fails on an unregistered one (verified by adding an unregistered
+      send in a scratch branch and watching it fail).
+- [ ] Settings shows an Emails section with a switch per notification kind, the newsletter status,
+      the line about service mail and the list of muted chats.
+- [ ] Every notification email links to the unsubscribe page; opening it changes nothing; pressing
+      Stop with everything checked stops every notification kind and no newsletter or service mail.
+- [ ] Unchecking a kind on the page keeps that kind coming.
+- [ ] A stop token cannot turn anything on, cannot sign anyone in, and is refused after it expires.
+- [ ] No service email can be stopped by any request to the page.
+- [ ] A kind stopped while a send is in flight is not delivered (the preference is re-read before
+      handing over).
+- [ ] The terms show the notification tier; existing users see the update dialog once.
+- [ ] `/day` prints one mail-health line per subdomain with delivery, complaints, suppressions and
+      DNS, and a forced bad value (a test complaint rate over 0.3%) prints `fail`.
+      `[post-deploy]` re-check against prod statistics.
+
+## Cost Budget
+
+Registry row (`docs/technical/metered-services.md`): the email provider, *"Free: 100 emails per day
+… Basic: from $15/month, 10,000 emails/month included, then from $1.80 per 1,000"*. This spec sends
+no new mail. It reads statistics once a day.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Statistics API reads | n/a | n/a (once per `/day`: 3 subdomains x ~4 endpoints = 12 calls a day) | 0 (fixtures) |
+| Emails | 0 new | 0 | 0 |
+| New subdomains | n/a | n/a | n/a |
+
+**Monthly conversion:** 12 calls x 30 = 360 statistics reads a month. Whether the plan meters API
+reads is UNVERIFIED; the registry row prices sends only.
+
+1. **Fits the plan limit today?** Sends: unchanged. Statistics reads: unverified whether metered.
+2. **Fits at 10x?** The read count does not grow with users.
+3. **Upgrade:** none from this spec. Domains on the plan: whether the plan allows 3 sending domains is
+   UNVERIFIED and is checked before the Pre-deploy Checklist.
+
+## Pre-deploy Checklist
+
+- [ ] Founder decisions answered: reminders' tier, the newsletter subdomain, terms wording.
+- [ ] The email plan allows the sending domains needed; DNS records for each new subdomain added and
+      verified with the provider (set by the founder).
+- [ ] If newsletters move: Ghost's mail settings point to the new subdomain (set by the founder).
+- [ ] The statistics key is chosen and stored where `/day` reads it (credentials rule: locked or
+      routine half named in `.private/`), and registered per P834.
+- [ ] Terms version bumped on prod.
+
+## Related
+
+- **P1810** message alerts by email: the first notification kind; ships after or with this.
+- **P1812** phone alerts: per-chat mute applies to phone alerts too.
+- **P1258** signup mail: the second provider and the Outlook finding.
+- **P942** (decisions.md): newsletters share `mg.claritypledge.com`.
+- decisions.md 2026-03-19 "ToS v1.2 — Communications section" (the two tiers this extends) and
+  2026-03-19 newsletter strategy (no separate root domain).
+- decisions.md 2026-06-16 "Feedback email sends as a plain personal note" (email shape).
