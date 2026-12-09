@@ -257,8 +257,15 @@ information only.
 |---|---|---|
 | Gemini (review model) | **every run** (Round 1 and freshness) | write a prompt file (`criteria/code.md` + diffs), then run `~/.agents/bin/delegate-gemini --model "$(sed -n 's/^REVIEW_GEMINI_MODEL=//p' ~/.agents/model-defaults.env)" --file <prompt file>` |
 | GLM (extra reviewer, advisory) | Round 1 on all tiers when disclosure is `allowed`; freshness only if in `--high-finders` and `allowed` | same prompt file as Gemini: `~/.agents/bin/ask-model openrouter --timeout 600 --prompt-file <prompt file>` (`OPENROUTER_MODEL` in `~/.agents/model-defaults.env`) |
-| Codex | Round 1 on Tier 2/3 (non-Codex builder), or promoted on Tier 1/2/3 when GLM is `skipped-embargo`/`skipped-unknown`; freshness only if in `--high-finders`; or Gemini-failure evidence fallback | `~/.agents/bin/codex-review --prompt-file <prompt file>` (same prompt; Codex also reads the repo) |
+| Codex | Round 1 on Tier 2/3 (non-Codex builder), or promoted on Tier 1/2/3 when GLM is `skipped-embargo`/`skipped-unknown`; freshness only if in `--high-finders`; or Gemini-failure evidence fallback. Then the run budget may remove it (below) | `~/.agents/bin/codex-review --prompt-file <prompt file>` (same prompt; Codex also reads the repo) |
 | Opus adversary | Round 1 on Tier 3 (sensitive paths: migrations, functions, auth/session/RLS, hooks, settings, gates, receipt/stamp scripts); **never auto-re-runs on freshness** | Claude Code: `Agent(model="opus")` writing its report to a file. Non-Claude harnesses: `claude -p --model opus` if available and authenticated, else record `opus=missing (unavailable)` or `opus=failed (...)` without blocking |
+**Codex run budget (P1808).** `plan` applies it last, after the roster and the P1766 promotion, and
+reports it in its top-level `codex_budget` object (`verdict`, `reason`, and the run counts when it read
+the ledger). `day-full` removes Codex only on Tier 1 or 2, only when GLM also runs, and never when
+`codex` is in `--high-finders` (Codex re-checking its own HIGH); outcome `skipped (codex daily budget)`.
+`week-full` removes it on every round; outcome `skipped (codex weekly budget)`. Pass the outcome to
+`tally` as `plan` gives it, like any other `skipped (...)`. The Gemini-failure fallback is not budgeted.
+
 The model ids live only in `~/.agents/model-defaults.env` (`REVIEW_GEMINI_MODEL`, watched by
 `model-watch`; `OPENROUTER_MODEL` for GLM). Never write one into this file.
 
@@ -376,7 +383,7 @@ independent review of this content ran, not that the code is clean.
   Step 4b prints it: a `/finish code` subagent does not know the outcomes.
 - **Freshness (P1753 freshness-round diet):** a fix applied after the snapshot is unreviewed code, and `write` will refuse it.
   - Re-plan with `review_receipt.py plan --kind finish --round freshness --after <previous snapshot> --high-finders <comma-list of external HIGH finders> -- <changed files>` (pass `non_run_outcomes` from `plan` straight into `tally`), re-snapshot (on exit `3`, the HOLD row above), re-review, and tally with `--after` the previous reviewed snapshot.
-  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). `plan` also adds Codex on Tier 2 and 3 when the previous round had none, so two clean rounds are not one reviewer twice. Otherwise fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
+  - Only external finders of fixed **HIGH** defects re-run alongside Gemini Carbon (`opus` and `criteria` never auto-re-run; GLM disclosure rules still apply). `plan` also adds Codex on Tier 2 and 3 when the previous round had none, so two clean rounds are not one reviewer twice, unless the run budget then removes it (Codex run budget, above). Otherwise fixes of MEDIUM/LOW-only findings re-verify with Gemini Carbon alone (satisfying the P1630 receipt floor; if Gemini fails, `codex-review` runs once as the evidence-floor fallback).
   - When to stop is the verdict table above (P1766). Record an exotic shape this repo never produces as a "Known
     limitation" in the spec, with its `why`; do not fix it.
 
