@@ -24,8 +24,9 @@ DECLARE
   l uuid := gen_random_uuid();  -- left the event
   j uuid := gen_random_uuid();  -- joined the event late
   s uuid := gen_random_uuid();  -- Sam: stops via the unsubscribe page
+  q uuid := gen_random_uuid();  -- Quinn: release, due-list and hand-over checks
   ev uuid := gen_random_uuid();
-  c_ev uuid; c_an uuid; c_ar uuid; c_ag uuid; c_ah uuid; c_ac uuid; c_as uuid; c_bx uuid;
+  c_ev uuid; c_an uuid; c_ar uuid; c_ag uuid; c_ah uuid; c_ac uuid; c_as uuid; c_bx uuid; c_aq uuid;
   m uuid; m2 uuid; m3 uuid; root_b uuid;
   e1 uuid; e2 uuid;
   v_n integer; v_txt text; v_ok boolean;
@@ -34,10 +35,10 @@ BEGIN
   INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at)
   SELECT u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
          'p1810t-' || left(u::text, 8) || '@example.invalid', now(), now(), now()
-    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s]) u;
+    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s, q]) u;
   INSERT INTO public.profiles (id, name, email, slug)
   SELECT u, 'P1810 ' || left(u::text, 4), 'p1810t-' || left(u::text, 8) || '@example.invalid', 'p1810t-' || left(u::text, 8)
-    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s]) u;
+    FROM unnest(ARRAY[a, b, c, h, x, n, r, g, l, j, s, q]) u;
 
   -- settings for the test: on, launch start well before the fixtures, roomy ceiling
   UPDATE public.message_alert_settings
@@ -62,6 +63,7 @@ BEGIN
   INSERT INTO public.chat_conversations (kind, dm_user_a, dm_user_b) VALUES ('dm', LEAST(a, c), GREATEST(a, c)) RETURNING id INTO c_ac;
   INSERT INTO public.chat_conversations (kind, dm_user_a, dm_user_b) VALUES ('dm', LEAST(a, s), GREATEST(a, s)) RETURNING id INTO c_as;
   INSERT INTO public.chat_conversations (kind, dm_user_a, dm_user_b) VALUES ('dm', LEAST(b, x), GREATEST(b, x)) RETURNING id INTO c_bx;
+  INSERT INTO public.chat_conversations (kind, dm_user_a, dm_user_b) VALUES ('dm', LEAST(a, q), GREATEST(a, q)) RETURNING id INTO c_aq;
 
   -- ── 1. Grace delay, then exactly one email, naming the message ─────────────────────────────
   INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at)
@@ -130,6 +132,10 @@ BEGIN
   IF cl.cadence IS DISTINCT FROM 'normal' THEN RAISE EXCEPTION 'FAIL 5a: evening email %', cl.cadence; END IF;
   INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at)
     VALUES (c_ah, a, 'I am 10 minutes late', T + interval '1 hour 50 minutes');
+  -- the due list keeps a person whose normal cool-down is running when a fast-eligible item waits
+  IF NOT EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '1 hour 56 minutes') d WHERE d.profile_id = h) THEN
+    RAISE EXCEPTION 'FAIL 5h: fast-eligible host left out of the due list';
+  END IF;
   SELECT * INTO cl FROM public.message_alert_claim(h, T + interval '1 hour 56 minutes');
   IF cl.cadence IS DISTINCT FROM 'fast' THEN RAISE EXCEPTION 'FAIL 5b: host did not get the fast email before the start (%)', cl.cadence; END IF;
   -- one hour apart
@@ -222,15 +228,22 @@ BEGIN
   UPDATE public.message_alert_settings SET lookback_days = 90;
   IF EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T) WHERE message_id = m) THEN RAISE EXCEPTION 'FAIL 10e: before launch start'; END IF;
   UPDATE public.message_alert_settings SET lookback_days = 30;
-  -- launch: turning alerts on the first time stamps alerts_since; turning on again keeps it
+  -- launch: turning alerts on stamps alerts_since; so does every later turn from off to on (nothing
+  -- written while alerts were off is ever emailed); turning on while already on keeps the stamp
   UPDATE public.message_alert_settings SET enabled = false, alerts_since = NULL;
   PERFORM public.message_alerts_set_enabled(true);
   IF (SELECT alerts_since FROM public.message_alert_settings) IS NULL THEN RAISE EXCEPTION 'FAIL 10f: alerts_since not stamped'; END IF;
-  t0 := (SELECT alerts_since FROM public.message_alert_settings);
   PERFORM public.message_alerts_set_enabled(false);
-  PERFORM public.message_alerts_set_enabled(true);
-  IF (SELECT alerts_since FROM public.message_alert_settings) <> t0 THEN RAISE EXCEPTION 'FAIL 10g: alerts_since moved'; END IF;
   UPDATE public.message_alert_settings SET alerts_since = T - interval '60 days';
+  PERFORM public.message_alerts_set_enabled(true);
+  IF (SELECT alerts_since FROM public.message_alert_settings) IS DISTINCT FROM now() THEN
+    RAISE EXCEPTION 'FAIL 10g: re-enabling kept the old start, so the off period would be emailed';
+  END IF;
+  UPDATE public.message_alert_settings SET alerts_since = T - interval '60 days';
+  PERFORM public.message_alerts_set_enabled(true);
+  IF (SELECT alerts_since FROM public.message_alert_settings) <> T - interval '60 days' THEN
+    RAISE EXCEPTION 'FAIL 10h: turning on while on moved the start';
+  END IF;
 
   -- ── 11. The ladder: 3, 7, 14 days, then a last "paused" email and no more; a visit resets ──
   t0 := T;
@@ -383,6 +396,97 @@ BEGIN
   BEGIN PERFORM public.note_clarity_visit(); EXCEPTION WHEN insufficient_privilege THEN v_ok := true; END;
   RESET ROLE;
   IF NOT v_ok THEN RAISE EXCEPTION 'FAIL 16d: anon reached note_clarity_visit'; END IF;
+
+  -- ── 17. An email nobody received never pauses anyone or uses up the first-email line ────────
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at) VALUES (c_aq, a, 'hello Quinn', T - interval '40 minutes');
+  SELECT * INTO cl FROM public.message_alert_claim(q, T);
+  IF cl.email_id IS NULL OR NOT (SELECT is_first FROM public.message_alert_emails WHERE id = cl.email_id) THEN RAISE EXCEPTION 'FAIL 17-: setup'; END IF;
+  IF NOT public.message_alert_cancel(cl.email_id, 'test') THEN RAISE EXCEPTION 'FAIL 17a: cancel of a claimed email refused'; END IF;
+  IF (SELECT first_alert_at FROM public.message_alert_state WHERE profile_id = q) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL 17b: a cancelled first email used up the first-email line';
+  END IF;
+  -- the email that would pause Quinn (4 ignored in a row) ends without reaching the provider
+  UPDATE public.message_alert_state
+     SET last_normal_sent_at = T - interval '15 days', ignored_streak = 3, last_visit_at = NULL,
+         first_alert_at = T - interval '60 days', paused_at = NULL
+   WHERE profile_id = q;
+  SELECT * INTO cl FROM public.message_alert_claim(q, T + interval '1 hour');
+  IF cl.email_id IS NULL OR NOT (SELECT is_paused_notice FROM public.message_alert_emails WHERE id = cl.email_id) THEN
+    RAISE EXCEPTION 'FAIL 17c: setup of the paused notice';
+  END IF;
+  IF NOT public.message_alert_begin_send(cl.email_id, T + interval '1 hour') THEN RAISE EXCEPTION 'FAIL 17d: begin_send'; END IF;
+  IF public.message_alert_finish(cl.email_id, 'not_sent', NULL, 'test', T + interval '1 hour') IS DISTINCT FROM 'cancelled' THEN
+    RAISE EXCEPTION 'FAIL 17e: not_sent did not cancel';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.message_alert_items WHERE email_id = cl.email_id) THEN RAISE EXCEPTION 'FAIL 17f: not_sent kept its items'; END IF;
+  SELECT * INTO st FROM public.message_alert_state WHERE profile_id = q;
+  IF st.paused_at IS NOT NULL THEN RAISE EXCEPTION 'FAIL 17g: paused by a notice that was never sent'; END IF;
+  IF st.first_alert_at <> T - interval '60 days' THEN RAISE EXCEPTION 'FAIL 17h: first_alert_at changed'; END IF;
+
+  -- ── 18. The due list leaves out people the ladder holds back, and honours the allowlist ─────
+  -- Quinn's last normal email was claimed at T + 1h with no visit since: the next waits 14 days
+  IF EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '2 hours') d WHERE d.profile_id = q) THEN
+    RAISE EXCEPTION 'FAIL 18a: a person inside the cool-down is due';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '15 days 2 hours') d WHERE d.profile_id = q) THEN
+    RAISE EXCEPTION 'FAIL 18b: not due after the cool-down';
+  END IF;
+  UPDATE public.message_alert_state SET paused_at = T WHERE profile_id = q;
+  IF EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '15 days 2 hours') d WHERE d.profile_id = q) THEN
+    RAISE EXCEPTION 'FAIL 18c: a paused person is due';
+  END IF;
+  UPDATE public.message_alert_state SET paused_at = NULL WHERE profile_id = q;
+  IF EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '15 days 2 hours', ARRAY['nobody@example.invalid']) d WHERE d.profile_id = q) THEN
+    RAISE EXCEPTION 'FAIL 18d: the allowlist let another address through';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.message_alerts_due(T + interval '15 days 2 hours',
+                   ARRAY['p1810t-' || left(q::text, 8) || '@example.invalid']) d WHERE d.profile_id = q) THEN
+    RAISE EXCEPTION 'FAIL 18e: the allowlist dropped a listed address';
+  END IF;
+
+  -- ── 19. Muting or reading after the claim stops the hand-over ──────────────────────────────
+  UPDATE public.message_alert_state SET last_normal_sent_at = NULL, ignored_streak = 0 WHERE profile_id = q;
+  SELECT * INTO cl FROM public.message_alert_claim(q, T + interval '2 hours');
+  IF cl.email_id IS NULL THEN RAISE EXCEPTION 'FAIL 19-: setup'; END IF;
+  INSERT INTO public.chat_alert_mutes (profile_id, conversation_id) VALUES (q, c_aq);
+  IF public.message_alert_begin_send(cl.email_id, T + interval '2 hours') THEN RAISE EXCEPTION 'FAIL 19a: muted after claim, still handed over'; END IF;
+  IF (SELECT status FROM public.message_alert_emails WHERE id = cl.email_id) <> 'cancelled' THEN RAISE EXCEPTION 'FAIL 19b: not cancelled'; END IF;
+  DELETE FROM public.chat_alert_mutes WHERE profile_id = q;
+  UPDATE public.message_alert_state SET last_normal_sent_at = NULL WHERE profile_id = q;
+  SELECT * INTO cl FROM public.message_alert_claim(q, T + interval '3 hours');
+  IF cl.email_id IS NULL THEN RAISE EXCEPTION 'FAIL 19c: setup'; END IF;
+  INSERT INTO public.chat_member_state (conversation_id, profile_id, last_read_at) VALUES (c_aq, q, T + interval '3 hours');
+  IF public.message_alert_begin_send(cl.email_id, T + interval '3 hours') THEN RAISE EXCEPTION 'FAIL 19d: read after claim, still handed over'; END IF;
+
+  -- ── 20. A late 'sent' settles an unknown email; cancel never touches an attempt in flight ────
+  SELECT id INTO e2 FROM public.message_alert_emails WHERE profile_id = r AND status = 'unknown' LIMIT 1;
+  IF public.message_alert_finish(e2, 'sent', 'prov-late', NULL, T + interval '1 day 8 hours') IS DISTINCT FROM 'sent' THEN
+    RAISE EXCEPTION 'FAIL 20a: a late sent was dropped';
+  END IF;
+  IF public.message_alert_finish(e2, 'rejected', NULL, '400', T + interval '1 day 8 hours') IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL 20b: finish recorded an outcome on a sent email';
+  END IF;
+  INSERT INTO public.chat_messages (conversation_id, author_id, body, created_at) VALUES (c_aq, a, 'in flight', T + interval '3 hours 30 minutes');
+  UPDATE public.message_alert_state SET last_normal_sent_at = NULL WHERE profile_id = q;
+  SELECT * INTO cl FROM public.message_alert_claim(q, T + interval '4 hours 30 minutes');
+  IF cl.email_id IS NULL OR NOT public.message_alert_begin_send(cl.email_id, T + interval '4 hours 30 minutes') THEN RAISE EXCEPTION 'FAIL 20-: setup'; END IF;
+  IF public.message_alert_cancel(cl.email_id, 'test') THEN RAISE EXCEPTION 'FAIL 20c: cancel released an email in sending'; END IF;
+  IF (SELECT status FROM public.message_alert_emails WHERE id = cl.email_id) <> 'sending' THEN RAISE EXCEPTION 'FAIL 20d: status moved'; END IF;
+
+  -- ── 21. Health: stale once no pass ran for 30 minutes while alerts are on ──────────────────
+  UPDATE public.message_alert_settings SET last_pass_at = T;
+  IF NOT (SELECT hh.stale FROM public.message_alerts_health(T + interval '31 minutes') hh) THEN RAISE EXCEPTION 'FAIL 21a: not stale'; END IF;
+  IF (SELECT hh.stale FROM public.message_alerts_health(T + interval '5 minutes') hh) THEN RAISE EXCEPTION 'FAIL 21b: stale too early'; END IF;
+
+  -- ── 22. The one-person rule is the full rule, filtered ──────────────────────────────────────
+  IF NOT EXISTS (SELECT 1 FROM public._message_alert_candidates('email', T + interval '2 hours', b)) THEN RAISE EXCEPTION 'FAIL 22-: setup'; END IF;
+  IF EXISTS ((SELECT message_id FROM public._message_alert_candidates('email', T + interval '2 hours', b)
+              EXCEPT SELECT message_id FROM public._message_alert_candidates('email', T + interval '2 hours') WHERE profile_id = b)
+             UNION ALL
+             (SELECT message_id FROM public._message_alert_candidates('email', T + interval '2 hours') WHERE profile_id = b
+              EXCEPT SELECT message_id FROM public._message_alert_candidates('email', T + interval '2 hours', b))) THEN
+    RAISE EXCEPTION 'FAIL 22: the one-person rule differs from the full rule';
+  END IF;
 END;
 $t$;
 

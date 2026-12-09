@@ -17,6 +17,10 @@ function emit(next: ReadonlySet<string>) {
 
 // Bumped on every reset, so a read that started for the previous person cannot land after it.
 let generation = 0;
+// Latest toggle number per chat: a slow failing request must not undo a later toggle of the same chat.
+const toggleSeq = new Map<string, number>();
+// Chats toggled while the first read was in flight.
+const changedDuringLoad = new Set<string>();
 
 /** Starts the one read of this person's mutes. ChatProvider calls it on sign-in, so the menu label is right when it first opens. */
 export function ensureChatAlertMutesLoaded() {
@@ -26,8 +30,14 @@ export function ensureChatAlertMutesLoaded() {
   fetchMyAlertMutes().then(
     (ids) => {
       if (gen !== generation) return;
-      // Keep any optimistic change made while the read was in flight.
-      emit(new Set([...ids, ...muted]));
+      // A chat toggled while the read was in flight keeps its in-memory value; the rest follows the server.
+      const merged = new Set(ids);
+      for (const c of changedDuringLoad) {
+        if (muted.has(c)) merged.add(c);
+        else merged.delete(c);
+      }
+      changedDuringLoad.clear();
+      emit(merged);
       loadState = 'done';
     },
     () => {
@@ -40,6 +50,8 @@ export function ensureChatAlertMutesLoaded() {
 export function resetChatAlertMutes() {
   generation += 1;
   loadState = 'idle';
+  toggleSeq.clear();
+  changedDuringLoad.clear();
   emit(new Set());
 }
 
@@ -53,14 +65,19 @@ export function useChatAlertMutes() {
   );
   useEffect(ensureChatAlertMutesLoaded, []);
   const setMuted = useCallback(async (conversationId: string, next: boolean) => {
-    const before = muted;
-    const optimistic = new Set(before);
+    const optimistic = new Set(muted);
     if (next) optimistic.add(conversationId);
     else optimistic.delete(conversationId);
+    const gen = generation;
+    const seq = (toggleSeq.get(conversationId) ?? 0) + 1;
+    toggleSeq.set(conversationId, seq);
+    if (loadState === 'loading') changedDuringLoad.add(conversationId);
     emit(optimistic);
     try {
       await setChatAlertsMuted(conversationId, next);
     } catch {
+      if (gen !== generation) return; // signed out or another person: nothing of this call's to undo
+      if (toggleSeq.get(conversationId) !== seq) return; // a later toggle owns this chat now
       const reverted = new Set(muted);
       if (next) reverted.delete(conversationId);
       else reverted.add(conversationId);

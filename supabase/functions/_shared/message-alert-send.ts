@@ -22,6 +22,15 @@ export interface AlertSendInput {
   chatIds: string[];
 }
 
+/** Maps the P1815 helper's answer. Only a definite "not sent" is 'rejected' (retried); a null may follow a 5xx the provider accepted. */
+export function mapSendResult(r: unknown, sentinels: { stopped: unknown; stopUnknown: unknown }): AlertSendOutcome {
+  if (r === sentinels.stopped) return { outcome: 'stopped' };
+  if (r === sentinels.stopUnknown) return { outcome: 'rejected', error: 'stop state unknown' };
+  if (r === null || r === undefined) return { outcome: 'unknown', error: 'provider did not confirm the send' };
+  if (typeof r === 'string') return { outcome: 'sent', providerId: r };
+  return { outcome: 'rejected', error: 'unexpected send result' };
+}
+
 export async function sendMessageAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
   if (!('EMAIL_STOPPED' in helpers)) {
     return { outcome: 'rejected', error: 'P1815 send helper not present' };
@@ -39,11 +48,7 @@ export async function sendMessageAlert(input: AlertSendInput): Promise<AlertSend
       fromLocalPart: 'messages',
       stopCheck: { supabase: input.supabase, profileId: input.profileId, chatIds: input.chatIds },
     });
-    if (r === h.EMAIL_STOPPED) return { outcome: 'stopped' };
-    if (r === h.EMAIL_STOP_UNKNOWN) return { outcome: 'rejected', error: 'stop state unknown' };
-    if (r === null || r === undefined) return { outcome: 'rejected', error: 'provider refused' };
-    if (typeof r === 'string') return { outcome: 'sent', providerId: r };
-    return { outcome: 'rejected', error: 'unexpected send result' };
+    return mapSendResult(r, { stopped: h.EMAIL_STOPPED, stopUnknown: h.EMAIL_STOP_UNKNOWN });
   } catch (err) {
     // The request may have reached the provider: never retried.
     return { outcome: 'unknown', error: err instanceof Error ? err.message : 'send threw' };

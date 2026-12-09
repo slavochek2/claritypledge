@@ -5,12 +5,12 @@
 import { supabase } from '@/lib/supabase';
 
 const VISIT_KEY = 'cp:p1810:last-visit-ping';
-/** The server throttles to one write per 5 minutes; the browser asks at most once per 10. */
-export const VISIT_PING_INTERVAL_MS = 10 * 60 * 1000;
+/** The server throttles to one write per 5 minutes; the browser asks at most once per 2, so a click from an alert email soon after a page load is not swallowed. */
+export const VISIT_PING_INTERVAL_MS = 2 * 60 * 1000;
 
-function readLastPing(): number {
+function readLastPing(key: string): number {
   try {
-    const raw = localStorage.getItem(VISIT_KEY);
+    const raw = localStorage.getItem(key);
     const n = raw ? Number(raw) : 0;
     return Number.isFinite(n) ? n : 0;
   } catch {
@@ -18,9 +18,9 @@ function readLastPing(): number {
   }
 }
 
-function writeLastPing(at: number): void {
+function writeLastPing(key: string, at: number): void {
   try {
-    localStorage.setItem(VISIT_KEY, String(at));
+    localStorage.setItem(key, String(at));
   } catch {
     // Storage unavailable: the server throttle still holds.
   }
@@ -29,14 +29,19 @@ function writeLastPing(at: number): void {
 /** Tells the server this signed-in person opened Clarity. Never throws; a signed-out call is a no-op. */
 export async function noteClarityVisit(): Promise<void> {
   try {
-    const now = Date.now();
-    const last = readLastPing();
-    if (last && now >= last && now - last < VISIT_PING_INTERVAL_MS) return;
     const { data } = await supabase.auth.getSession();
-    if (!data.session) return;
-    writeLastPing(now);
+    const userId = data.session?.user?.id;
+    if (!data.session || !userId) return;
+    const key = `${VISIT_KEY}:${userId}`; // per person: a second person on this browser still pings
+    const now = Date.now();
+    const last = readLastPing(key);
+    if (last && now >= last && now - last < VISIT_PING_INTERVAL_MS) return;
     const { error } = await supabase.rpc('note_clarity_visit');
-    if (error) console.warn('note_clarity_visit failed', error.message);
+    if (error) {
+      console.warn('note_clarity_visit failed', error.message);
+      return; // a failed ping must not start the throttle
+    }
+    writeLastPing(key, now);
   } catch (e) {
     console.warn('note_clarity_visit failed', e);
   }

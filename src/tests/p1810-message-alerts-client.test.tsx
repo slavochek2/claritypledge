@@ -14,8 +14,10 @@ const h = vi.hoisted(() => {
   const rpc = vi.fn(async () => ({ error: state.rpcError }));
   const from = vi.fn(() => ({ insert, delete: del }));
   const getSession = vi.fn(async () => ({ data: { session: state.session } }));
-  return { state, insert, eq1, eq2, del, rpc, from, getSession };
+  const toast = { error: vi.fn() };
+  return { state, insert, eq1, eq2, del, rpc, from, getSession, toast };
 });
+vi.mock('sonner', () => ({ toast: h.toast }));
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: h.rpc, from: h.from, auth: { getSession: h.getSession } } }));
 
 import { MuteAlertsMenuItem } from '@/app/pages/chat/MuteAlertsMenuItem';
@@ -67,6 +69,23 @@ describe('noteClarityVisit', () => {
     await noteClarityVisit();
     expect(h.rpc).toHaveBeenCalledTimes(2);
   });
+  it('a second person on the same browser still pings within 10 minutes', async () => {
+    await noteClarityVisit();
+    h.state.session = { user: { id: 'other' } };
+    await noteClarityVisit();
+    expect(h.rpc).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('cp:p1810:last-visit-ping:me')).not.toBeNull();
+    expect(localStorage.getItem('cp:p1810:last-visit-ping:other')).not.toBeNull();
+  });
+  it('a failed RPC does not start the throttle', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    h.state.rpcError = { message: 'boom' };
+    await noteClarityVisit();
+    h.state.rpcError = null;
+    await noteClarityVisit();
+    expect(h.rpc).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
   it('does nothing when signed out', async () => {
     h.state.session = null;
     await noteClarityVisit();
@@ -103,6 +122,63 @@ describe('setChatAlertsMuted', () => {
     expect(h.del).toHaveBeenCalled();
     expect(h.eq1).toHaveBeenCalledWith('profile_id', 'me');
     expect(h.eq2).toHaveBeenCalledWith('conversation_id', 'c1');
+  });
+});
+
+describe('useChatAlertMutes setMuted', () => {
+  const tableMock = () => ({ insert: h.insert, delete: h.del, select: async () => ({ data: [], error: null }) }) as never;
+  async function mountLoaded() {
+    const { act, renderHook } = await import('@testing-library/react');
+    const { resetChatAlertMutes, useChatAlertMutes } = await import('@/app/pages/chat/use-chat-alert-mutes');
+    resetChatAlertMutes();
+    const hook = renderHook(() => useChatAlertMutes());
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    return { ...hook, act, resetChatAlertMutes };
+  }
+  beforeEach(() => {
+    h.from.mockImplementation(tableMock);
+    h.insert.mockClear();
+    h.state.session = { user: { id: 'me' } };
+    h.toast.error.mockClear();
+  });
+  afterEach(() => h.from.mockImplementation(() => ({ insert: h.insert, delete: h.del }) as never));
+
+  it('reverts and toasts when the write fails', async () => {
+    const { result, act, resetChatAlertMutes } = await mountLoaded();
+    h.insert.mockResolvedValueOnce({ error: { code: 'x', message: 'nope' } });
+    await act(async () => { await result.current.setMuted('c1', true); });
+    expect(result.current.muted.has('c1')).toBe(false);
+    expect(h.toast.error).toHaveBeenCalledWith('Could not mute alerts.');
+    resetChatAlertMutes();
+  });
+
+  it('a failure that lands after sign-out neither reverts nor toasts', async () => {
+    const { result, act, resetChatAlertMutes } = await mountLoaded();
+    let failMute!: (v: { error: unknown }) => void;
+    h.insert.mockImplementationOnce(() => new Promise((r) => { failMute = r; }));
+    let slow!: Promise<void>;
+    await act(async () => { slow = result.current.setMuted('c1', true); await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { resetChatAlertMutes(); }); // sign-out; the next person mutes the same chat
+    await act(async () => { await result.current.setMuted('c1', true); });
+    expect(result.current.muted.has('c1')).toBe(true);
+    await act(async () => { failMute({ error: { code: 'x', message: 'late failure' } }); await slow; });
+    expect(result.current.muted.has('c1')).toBe(true);
+    expect(h.toast.error).not.toHaveBeenCalled();
+    resetChatAlertMutes();
+  });
+
+  it('a slow failing mute does not undo a later unmute of the same chat', async () => {
+    const { result, act, resetChatAlertMutes } = await mountLoaded();
+    let failMute!: (v: { error: unknown }) => void;
+    h.insert.mockImplementationOnce(() => new Promise((r) => { failMute = r; }));
+    let slow!: Promise<void>;
+    await act(async () => { slow = result.current.setMuted('c1', true); await new Promise((r) => setTimeout(r, 0)); });
+    expect(result.current.muted.has('c1')).toBe(true);
+    await act(async () => { await result.current.setMuted('c1', false); });
+    await act(async () => { failMute({ error: { code: 'x', message: 'late failure' } }); await slow; });
+    expect(result.current.muted.has('c1')).toBe(false);
+    expect(h.toast.error).not.toHaveBeenCalled();
+    resetChatAlertMutes();
   });
 });
 

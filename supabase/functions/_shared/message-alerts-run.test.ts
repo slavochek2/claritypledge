@@ -7,6 +7,8 @@ interface Opts {
   beginSend?: boolean;
   items?: unknown[];
   toEmail?: string;
+  finishNull?: boolean;
+  itemsRaise?: boolean;
 }
 
 function setup(o: Opts = {}) {
@@ -26,6 +28,7 @@ function setup(o: Opts = {}) {
         });
       case 'message_alert_begin_send': return Promise.resolve({ data: o.beginSend ?? true, error: null });
       case 'message_alert_email_items_live':
+        if (o.itemsRaise) return Promise.resolve({ data: null, error: { message: 'boom' } });
         return Promise.resolve({
           data: o.items ?? [{
             message_id: 'm1', conversation_id: 'c1', conversation_kind: 'group', conversation_title: 'G', event_title: null,
@@ -34,6 +37,11 @@ function setup(o: Opts = {}) {
           }],
           error: null,
         });
+      case 'message_alert_finish': {
+        if (o.finishNull) return Promise.resolve({ data: null, error: null });
+        const answers: Record<string, string> = { sent: 'sent', rejected: 'retry', unknown: 'unknown', not_sent: 'cancelled' };
+        return Promise.resolve({ data: answers[String(args.p_outcome)] ?? null, error: null });
+      }
       default: return Promise.resolve({ data: null, error: null });
     }
   };
@@ -105,14 +113,46 @@ Deno.test('no live items cancels without sending', async () => {
   const r = await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }));
   assertEquals(s.sends(), 0);
   assertEquals(r.cancelled, 1);
-  assertEquals(s.calls.find((c) => c.fn === 'message_alert_cancel')!.args.p_reason, 'nothing left to show');
+  const fin = s.calls.find((c) => c.fn === 'message_alert_finish')!;
+  assertEquals(fin.args.p_outcome, 'not_sent');
+  assertEquals(fin.args.p_error, 'nothing left to show');
+  assertEquals(fns(s.calls).includes('message_alert_cancel'), false);
 });
 
-Deno.test('stopped cancels', async () => {
+Deno.test('stopped finishes not_sent', async () => {
   const s = setup();
   const r = await s.run(() => Promise.resolve({ outcome: 'stopped' }));
   assertEquals(r.cancelled, 1);
-  assertEquals(s.calls.find((c) => c.fn === 'message_alert_cancel')!.args.p_reason, 'person stopped message emails');
+  const fin = s.calls.find((c) => c.fn === 'message_alert_finish')!;
+  assertEquals(fin.args.p_outcome, 'not_sent');
+  assertEquals(fin.args.p_error, 'person stopped message emails');
+  assertEquals(fns(s.calls).includes('message_alert_cancel'), false);
+});
+
+Deno.test('a finish that returns null is an error, not a sent', async () => {
+  const s = setup({ finishNull: true });
+  const r = await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'mg1' }));
+  assertEquals(r.sent, 0);
+  assertEquals(r.errors, 1);
+});
+
+Deno.test('items_live failing after begin_send releases the email as not_sent', async () => {
+  const s = setup({ itemsRaise: true });
+  const r = await s.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }));
+  assertEquals(s.sends(), 0);
+  assertEquals(r.errors, 1);
+  const fin = s.calls.find((c) => c.fn === 'message_alert_finish')!;
+  assertEquals(fin.args.p_outcome, 'not_sent');
+  assertEquals(fin.args.p_error, 'failed before hand-over');
+});
+
+Deno.test('due call carries the allowlist off prod and null on prod', async () => {
+  const dev = setup();
+  await dev.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }), false);
+  assertEquals(dev.calls.find((c) => c.fn === 'message_alerts_due')!.args.p_only_emails, ['tester@example.com']);
+  const prod = setup();
+  await prod.run(() => Promise.resolve({ outcome: 'sent', providerId: 'x' }), true);
+  assertEquals(prod.calls.find((c) => c.fn === 'message_alerts_due')!.args.p_only_emails, null);
 });
 
 Deno.test('throw finishes unknown', async () => {

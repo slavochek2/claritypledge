@@ -4,6 +4,8 @@ import {
   type AlertItem,
   buildMessageAlertEmail,
   defangLinks,
+  isBrandLikeName,
+  previewFor,
   sanitiseDisplayName,
 } from './message-alert-email.ts';
 
@@ -46,6 +48,59 @@ Deno.test('defangs links', () => {
   assert(!r.html.includes('http://evil'));
   assert(!r.html.includes('evil.com'));
   assert(!r.text.includes('evil.com'));
+});
+
+Deno.test('defangs IDN, punycode, IPv4, mailto and scheme-relative links', () => {
+  assertEquals(defangLinks('phish.рф/login'), 'phish[.]рф/login');
+  assertEquals(defangLinks('phish.xn--p1ai/login'), 'phish[.]xn--p1ai/login');
+  assertEquals(defangLinks('https://1.2.3.4/x'), '1[.]2[.]3[.]4/x');
+  assertEquals(defangLinks('1.2.3.4/x'), '1[.]2[.]3[.]4/x');
+  assertEquals(defangLinks('mailto:someone@example.invalid'), 'someone@example[.]invalid');
+  assertEquals(defangLinks('see //evil.com/x'), 'see evil[.]com/x');
+  assertEquals(defangLinks('//evil.com'), 'evil[.]com');
+});
+
+Deno.test('defang leaves decimals and abbreviations alone', () => {
+  assertEquals(defangLinks('walk 3.5 km'), 'walk 3.5 km');
+  assertEquals(defangLinks('e.g. this'), 'e.g. this');
+});
+
+Deno.test('preview of a message with no text is not empty', () => {
+  assertEquals(previewFor(item({ body: null, forward_body: null })), 'Sent a message');
+  assertEquals(previewFor(item({ body: '  ', forward_body: ' ' })), 'Sent a message');
+});
+
+Deno.test('brand-like author is shown as A member, never as Clarity Pledge', () => {
+  const r = build([item({ author_name: 'Clarity Pledge Support', body: 'send money' })]);
+  assertStringIncludes(r.text, 'A member: send money');
+  assertStringIncludes(r.html, 'A member: send money');
+  for (const out of [r.text, r.html]) {
+    assert(!out.includes('Clarity Pledge:'));
+    assert(!out.includes('Clarity Pledge sent you'));
+  }
+  assert(!r.subject.includes('Support'));
+  assertEquals(r.fromName, 'Clarity Pledge');
+  const dm = build([item({ conversation_kind: 'dm', author_name: 'ClarityPledge', dm_other_name: 'ClarityPledge', recipient_wrote_here: false })]);
+  assertStringIncludes(dm.text, 'A member sent you a first message.');
+  assertStringIncludes(dm.text, 'Direct message from A member');
+  assert(!dm.text.includes('Clarity Pledge sent you'));
+});
+
+Deno.test('links in display names are defanged everywhere', () => {
+  const r = build([item({ author_name: 'paypal-verify.com team' })]);
+  for (const out of [r.subject, r.text, r.html, r.fromName]) assert(!out.includes('paypal-verify.com'));
+  assertStringIncludes(r.subject, 'paypal-verify[.]com');
+  assertStringIncludes(r.fromName, 'paypal-verify[.]com');
+  assertStringIncludes(r.text, 'paypal-verify[.]com');
+});
+
+Deno.test('brand check survives invisible characters and look-alikes', () => {
+  for (const n of [
+    'Clarity​Pledge', 'Clarity­Pledge', 'Clarity-Pledge', 'Clarity.Pledge', 'CIarity Pledge',
+    'Сlarity Pledge', 'C l a r i t y  P l e d g e', 'Clarіty Pledge', 'Cl4rity Pledge'.replace('4', 'a'),
+  ]) assert(isBrandLikeName(n), JSON.stringify(n));
+  assert(!isBrandLikeName('Clara Pledgeson'));
+  assertEquals(sanitiseDisplayName('Ann‮Evil'), 'AnnEvil');
 });
 
 Deno.test('truncates at 140 code points without splitting emoji', () => {

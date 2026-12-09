@@ -49,7 +49,7 @@ async function call(rpc: Rpc, fn: string, args: Record<string, unknown>): Promis
 }
 
 /** Emails to (re)try: due retries and stale claims from pass_start, then one new claim per due person. */
-async function collectEmailIds(deps: RunDeps, counts: RunCounts, nowIso: string): Promise<string[]> {
+async function collectEmailIds(deps: RunDeps, allow: Set<string>, counts: RunCounts, nowIso: string): Promise<string[]> {
   const { rpc, log } = deps;
   const ids: string[] = [];
   try {
@@ -60,7 +60,8 @@ async function collectEmailIds(deps: RunDeps, counts: RunCounts, nowIso: string)
   }
   let due: Row[] = [];
   try {
-    due = rows(await call(rpc, 'message_alerts_due', { p_now: nowIso }));
+    const onlyEmails = deps.isProd ? null : [...allow];
+    due = rows(await call(rpc, 'message_alerts_due', { p_now: nowIso, p_only_emails: onlyEmails }));
   } catch (err) {
     counts.errors++;
     log('due failed', { error: (err as Error).message });
@@ -84,24 +85,44 @@ async function collectEmailIds(deps: RunDeps, counts: RunCounts, nowIso: string)
 }
 
 /** Writes the provider's answer back. 'unknown' (the request may have arrived) is never retried. */
-async function recordOutcome(rpc: Rpc, id: string, result: AlertSendOutcome, counts: RunCounts, nowIso: string) {
+type FinishOutcome = 'sent' | 'rejected' | 'unknown' | 'not_sent';
+
+/** What message_alert_finish must answer for each outcome; anything else (incl. null) means it was not recorded. */
+const FINISH_ANSWERS: Record<FinishOutcome, { answers: string[]; count: keyof RunCounts }> = {
+  sent: { answers: ['sent'], count: 'sent' },
+  rejected: { answers: ['retry', 'failed'], count: 'rejected' },
+  unknown: { answers: ['unknown'], count: 'unknown' },
+  not_sent: { answers: ['cancelled'], count: 'cancelled' },
+};
+
+/** Calls message_alert_finish and counts the outcome only when the server confirms it. */
+async function finishEmail(
+  deps: RunDeps, id: string, outcome: FinishOutcome, extra: { providerId?: string | null; error?: string | null },
+  counts: RunCounts, nowIso: string,
+) {
+  const answer = await call(deps.rpc, 'message_alert_finish', {
+    p_email: id, p_outcome: outcome, p_provider_id: extra.providerId ?? null, p_error: extra.error ?? null, p_now: nowIso,
+  });
+  const spec = FINISH_ANSWERS[outcome];
+  if (typeof answer === 'string' && spec.answers.includes(answer)) {
+    counts[spec.count]++;
+    return;
+  }
+  counts.errors++;
+  deps.log('finish not recorded', { email_id: id, outcome });
+}
+
+/** Writes the provider's answer back. 'unknown' (the request may have arrived) is never retried. */
+async function recordOutcome(deps: RunDeps, id: string, result: AlertSendOutcome, counts: RunCounts, nowIso: string) {
   switch (result.outcome) {
     case 'sent':
-      await call(rpc, 'message_alert_finish', { p_email: id, p_outcome: 'sent', p_provider_id: result.providerId, p_error: null, p_now: nowIso });
-      counts.sent++;
-      break;
+      return finishEmail(deps, id, 'sent', { providerId: result.providerId }, counts, nowIso);
     case 'stopped':
-      await call(rpc, 'message_alert_cancel', { p_email: id, p_reason: 'person stopped message emails' });
-      counts.cancelled++;
-      break;
+      return finishEmail(deps, id, 'not_sent', { error: 'person stopped message emails' }, counts, nowIso);
     case 'rejected':
-      await call(rpc, 'message_alert_finish', { p_email: id, p_outcome: 'rejected', p_provider_id: null, p_error: result.error, p_now: nowIso });
-      counts.rejected++;
-      break;
+      return finishEmail(deps, id, 'rejected', { error: result.error }, counts, nowIso);
     case 'unknown':
-      await call(rpc, 'message_alert_finish', { p_email: id, p_outcome: 'unknown', p_provider_id: null, p_error: result.error, p_now: nowIso });
-      counts.unknown++;
-      break;
+      return finishEmail(deps, id, 'unknown', { error: result.error }, counts, nowIso);
   }
 }
 
@@ -117,13 +138,21 @@ async function processEmail(id: string, deps: RunDeps, allow: Set<string>, count
     return;
   }
   if ((await call(rpc, 'message_alert_begin_send', { p_email: id, p_now: nowIso })) !== true) return;
-  const items = rows(await call(rpc, 'message_alert_email_items_live', { p_email: id })) as unknown as AlertItem[];
-  if (items.length === 0) {
-    await call(rpc, 'message_alert_cancel', { p_email: id, p_reason: 'nothing left to show' });
-    counts.cancelled++;
+  let built: ReturnType<typeof buildMessageAlertEmail> | null;
+  try {
+    const items = rows(await call(rpc, 'message_alert_email_items_live', { p_email: id })) as unknown as AlertItem[];
+    built = items.length === 0 ? null : buildMessageAlertEmail({ envelope: env, items, linkBase });
+  } catch {
+    // Nothing was handed to the provider: release the email instead of leaving it 'sending'.
+    counts.errors++;
+    log('failed before hand-over', { email_id: id });
+    await finishEmail(deps, id, 'not_sent', { error: 'failed before hand-over' }, counts, nowIso);
     return;
   }
-  const built = buildMessageAlertEmail({ envelope: env, items, linkBase });
+  if (!built) {
+    await finishEmail(deps, id, 'not_sent', { error: 'nothing left to show' }, counts, nowIso);
+    return;
+  }
   let result: AlertSendOutcome;
   try {
     result = await send({
@@ -133,14 +162,14 @@ async function processEmail(id: string, deps: RunDeps, allow: Set<string>, count
   } catch (err) {
     result = { outcome: 'unknown', error: (err as Error).message };
   }
-  await recordOutcome(rpc, id, result, counts, nowIso);
+  await recordOutcome(deps, id, result, counts, nowIso);
 }
 
 export async function runMessageAlerts(deps: RunDeps): Promise<RunCounts> {
   const nowIso = deps.now.toISOString();
   const counts: RunCounts = { due: 0, claimed: 0, sent: 0, cancelled: 0, rejected: 0, unknown: 0, errors: 0 };
   const allow = new Set(deps.testRecipients.map((s) => s.trim().toLowerCase()).filter(Boolean));
-  for (const id of await collectEmailIds(deps, counts, nowIso)) {
+  for (const id of await collectEmailIds(deps, allow, counts, nowIso)) {
     try {
       await processEmail(id, deps, allow, counts, nowIso);
     } catch (err) {

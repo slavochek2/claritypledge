@@ -1,9 +1,14 @@
 -- P1810 — message alerts by email.
 --
 -- client-safe: new tables and functions only, every one closed to anon and authenticated except
---   note_clarity_visit (new); no existing table, column, policy, grant or function changes, so
---   deployed clients are unaffected. The schedule makes no request while the kill switch is off.
--- new function (every function in this file is new; none redefines an earlier migration's)
+--   note_clarity_visit (new); no existing column, policy, grant or function changes, so deployed
+--   clients are unaffected. The one change to an existing table is a new index on
+--   chat_messages(created_at): no behaviour change; built inside the migration's transaction, so
+--   chat writes wait for the build (chat_messages is small enough today for that to be brief).
+--   The schedule makes no request while the kill switch is off.
+-- new function: every function in this file is new; none redefines an earlier migration's. The
+--   DROP FUNCTION IF EXISTS lines remove only this file's own earlier signatures (shared TEST ran
+--   an earlier draft of it); on a fresh database they do nothing.
 --
 -- ONE rule decides who is alerted about which chat message, and when (_message_alert_candidates).
 -- The channel ('email' here, 'push' in P1812) is a parameter of the rule, not a copy of it.
@@ -108,7 +113,8 @@ CREATE INDEX IF NOT EXISTS message_alert_emails_created ON public.message_alert_
 CREATE INDEX IF NOT EXISTS message_alert_emails_pending ON public.message_alert_emails (status, next_attempt_at)
   WHERE status IN ('claimed', 'sending', 'retry');
 
--- The claim: one row per (person, message) per channel. The PRIMARY KEY is the at-most-once rule.
+-- The claim: one row per (person, message). The PRIMARY KEY is the at-most-once rule. Email is the
+-- only channel today; phone alerts (P1812) add a channel column to this key when they are built.
 CREATE TABLE IF NOT EXISTS public.message_alert_items (
   profile_id      uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   message_id      uuid NOT NULL REFERENCES public.chat_messages(id) ON DELETE CASCADE,
@@ -192,7 +198,11 @@ REVOKE ALL ON FUNCTION public._message_alert_event_participant(uuid, uuid) FROM 
 --   fast_event : for a personal item, the event whose event window is open now and makes it
 --                fast-eligible: the item is in that event's chat, or it is a direct message
 --                between two participants of that event. NULL otherwise.
-CREATE OR REPLACE FUNCTION public._message_alert_candidates(p_channel text, p_now timestamptz)
+-- p_profile: one recipient only (the claim plans one person), or NULL for everyone (the due list).
+-- The filter applies before the per-row access, block and read checks, which dominate the cost.
+DROP FUNCTION IF EXISTS public._message_alert_candidates(text, timestamptz);
+CREATE OR REPLACE FUNCTION public._message_alert_candidates(
+  p_channel text, p_now timestamptz, p_profile uuid DEFAULT NULL)
 RETURNS TABLE (
   profile_id      uuid,
   message_id      uuid,
@@ -270,6 +280,7 @@ BEGIN
     SELECT DISTINCT ON (pr.id, pr.rcpt) pr.*
       FROM pairs pr
      WHERE pr.rcpt IS NOT NULL AND pr.rcpt <> pr.author_id
+       AND (p_profile IS NULL OR pr.rcpt = p_profile)
      ORDER BY pr.id, pr.rcpt, pr.prio
   )
   SELECT b.rcpt, b.id, b.cid, b.mat, b.trig, (b.trig <> 'chatter'),
@@ -309,7 +320,31 @@ BEGIN
                       WHERE it.profile_id = b.rcpt AND it.message_id = b.id);
 END;
 $$;
-REVOKE ALL ON FUNCTION public._message_alert_candidates(text, timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._message_alert_candidates(text, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
+
+-- The normal cadence for one person, read by the plan AND by the due list so both use one ladder:
+-- k = normal emails ignored in a row (0 once a visit follows the last one), and next_at = when the
+-- next normal email may go (-infinity before the first; NULL while paused).
+CREATE OR REPLACE FUNCTION public._message_alert_ladder(
+  p_last_visit timestamptz, p_last_normal timestamptz, p_streak integer, p_paused timestamptz,
+  p_ladder integer[])
+RETURNS TABLE (k integer, next_at timestamptz)
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT v.k,
+         CASE WHEN p_paused IS NOT NULL THEN NULL
+              WHEN p_last_normal IS NULL THEN '-infinity'::timestamptz
+              ELSE p_last_normal
+                   + make_interval(days => p_ladder[LEAST(v.k, array_length(p_ladder, 1) - 1) + 1])
+         END
+    FROM (SELECT CASE WHEN p_last_normal IS NULL
+                        OR (p_last_visit IS NOT NULL AND p_last_visit > p_last_normal) THEN 0
+                      ELSE COALESCE(p_streak, 0) + 1 END AS k) v;
+$$;
+REVOKE ALL ON FUNCTION public._message_alert_ladder(timestamptz, timestamptz, integer, timestamptz, integer[])
+  FROM PUBLIC, anon, authenticated;
 
 -- The plan for ONE person at p_now: which email (if any) is due and what it lists.
 -- Cadence:
@@ -325,6 +360,9 @@ REVOKE ALL ON FUNCTION public._message_alert_candidates(text, timestamptz) FROM 
 --     and never moves either.
 --   A normal email wins when both are possible (it lists everything).
 -- VOLATILE because it fills a transaction-scoped temp table (_p1810_cand) that the claim reuses.
+-- COUPLING: message_alert_claim reads _p1810_cand right after calling this, in the same
+-- transaction (the temp schema is always searched, even with search_path = ''). Never call this
+-- in one transaction and read the table in another.
 CREATE OR REPLACE FUNCTION public._message_alert_plan_for(p_profile uuid, p_now timestamptz)
 RETURNS TABLE (
   cadence          text,
@@ -346,7 +384,7 @@ DECLARE
   v_fgrace interval;
   v_k     integer;
   v_len   integer;
-  v_gap   interval;
+  v_next  timestamptz;
   v_event uuid;
 BEGIN
   SELECT * INTO s FROM public.message_alert_settings WHERE id;
@@ -363,21 +401,15 @@ BEGIN
   TRUNCATE _p1810_cand;
   INSERT INTO _p1810_cand
   SELECT c.message_id, c.conversation_id, c.created_at, c.trigger, c.personal, c.fast_event
-    FROM public._message_alert_candidates('email', p_now) c
-   WHERE c.profile_id = p_profile;
+    FROM public._message_alert_candidates('email', p_now, p_profile) c;
 
   -- normal
-  IF st.paused_at IS NULL
-     AND EXISTS (SELECT 1 FROM _p1810_cand WHERE created_at <= p_now - v_grace) THEN
+  IF EXISTS (SELECT 1 FROM _p1810_cand WHERE created_at <= p_now - v_grace) THEN
     v_len := array_length(s.ladder_days, 1);
-    IF st.last_normal_sent_at IS NULL
-       OR (st.last_visit_at IS NOT NULL AND st.last_visit_at > st.last_normal_sent_at) THEN
-      v_k := 0;
-    ELSE
-      v_k := st.ignored_streak + 1;
-    END IF;
-    v_gap := make_interval(days => s.ladder_days[LEAST(v_k, v_len - 1) + 1]);
-    IF st.last_normal_sent_at IS NULL OR p_now >= st.last_normal_sent_at + v_gap THEN
+    SELECT l.k, l.next_at INTO v_k, v_next
+      FROM public._message_alert_ladder(st.last_visit_at, st.last_normal_sent_at, st.ignored_streak,
+                                        st.paused_at, s.ladder_days) l;
+    IF v_next IS NOT NULL AND p_now >= v_next THEN
       RETURN QUERY
         SELECT 'normal'::text, NULL::uuid,
                array_agg(c.message_id ORDER BY c.created_at, c.message_id),
@@ -424,7 +456,12 @@ REVOKE ALL ON FUNCTION public._message_alert_plan_for(uuid, timestamptz) FROM PU
 
 -- Who is due now, personal first (at the ceiling, direct messages and replies go before chatter),
 -- then by the oldest waiting item. Returns nothing while the kill switch is off.
-CREATE OR REPLACE FUNCTION public.message_alerts_due(p_now timestamptz DEFAULT now())
+-- Leaves out anyone whose normal email cannot go yet (paused, or inside the ladder's cool-down)
+-- unless a fast-eligible item is waiting, so a pass never re-plans people who cannot be sent to.
+-- p_only_emails: outside production, only these addresses (lower case); NULL = everyone.
+DROP FUNCTION IF EXISTS public.message_alerts_due(timestamptz);
+CREATE OR REPLACE FUNCTION public.message_alerts_due(
+  p_now timestamptz DEFAULT now(), p_only_emails text[] DEFAULT NULL)
 RETURNS TABLE (profile_id uuid, personal boolean, oldest timestamptz)
 LANGUAGE plpgsql
 STABLE
@@ -442,15 +479,21 @@ BEGIN
   RETURN QUERY
   SELECT c.profile_id, bool_or(c.personal), min(c.created_at)
     FROM public._message_alert_candidates('email', p_now) c
-   GROUP BY c.profile_id
-  HAVING min(c.created_at) <= p_now - make_interval(mins => s.grace_minutes)
+    JOIN public.profiles pf ON pf.id = c.profile_id
+    LEFT JOIN public.message_alert_state st ON st.profile_id = c.profile_id
+    LEFT JOIN LATERAL public._message_alert_ladder(st.last_visit_at, st.last_normal_sent_at,
+                                                   st.ignored_streak, st.paused_at, s.ladder_days) l ON true
+   WHERE p_only_emails IS NULL OR lower(pf.email) = ANY (p_only_emails)
+   GROUP BY c.profile_id, l.next_at
+  HAVING (min(c.created_at) <= p_now - make_interval(mins => s.grace_minutes)
+          AND l.next_at IS NOT NULL AND p_now >= l.next_at)
       OR min(c.created_at) FILTER (WHERE c.personal AND c.fast_event IS NOT NULL)
            <= p_now - make_interval(mins => s.fast_grace_minutes)
    ORDER BY bool_or(c.personal) DESC, min(c.created_at), c.profile_id;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.message_alerts_due(timestamptz) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.message_alerts_due(timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION public.message_alerts_due(timestamptz, text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.message_alerts_due(timestamptz, text[]) TO service_role;
 
 -- Claim the due email for one person: recompute the plan under the person's lock, check the
 -- ceiling under the settings lock, then write the email row and one item per message.
@@ -536,6 +579,9 @@ GRANT EXECUTE ON FUNCTION public.message_alert_claim(uuid, timestamptz) TO servi
 -- End an email that was never handed to the provider (cancelled) or was refused every time
 -- (failed): its items are released, so they can roll into a later email. Safe because neither
 -- state was ever delivered. 'unknown' is NEVER released (it may have been delivered).
+-- An email nobody received must not pause anyone or use up the first-email explanation, so the
+-- claim's paused_at and first_alert_at are undone when they were this email's. The cool-down it
+-- started stands (errs toward less mail, and a refused address cannot loop on the ceiling).
 CREATE OR REPLACE FUNCTION public._message_alert_release(p_email uuid, p_status text, p_reason text)
 RETURNS void
 LANGUAGE plpgsql
@@ -543,21 +589,36 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  em public.message_alert_emails;
 BEGIN
   IF p_status NOT IN ('cancelled', 'failed') THEN
     RAISE EXCEPTION 'message alerts: release only for cancelled or failed' USING ERRCODE = '22023';
   END IF;
   UPDATE public.message_alert_emails
      SET status = p_status, last_error = left(p_reason, 500), next_attempt_at = NULL
-   WHERE id = p_email;
+   WHERE id = p_email
+  RETURNING * INTO em;
   DELETE FROM public.message_alert_items WHERE email_id = p_email;
+  IF em.id IS NULL THEN
+    RETURN;
+  END IF;
+  UPDATE public.message_alert_state st
+     SET paused_at = CASE WHEN em.is_paused_notice AND st.paused_at = em.created_at
+                          THEN NULL ELSE st.paused_at END,
+         first_alert_at = CASE WHEN em.is_first AND st.first_alert_at = em.created_at
+                                    AND NOT EXISTS (SELECT 1 FROM public.message_alert_emails o
+                                                     WHERE o.profile_id = em.profile_id AND o.id <> em.id
+                                                       AND o.status NOT IN ('cancelled', 'failed'))
+                               THEN NULL ELSE st.first_alert_at END
+   WHERE st.profile_id = em.profile_id;
 END;
 $$;
 REVOKE ALL ON FUNCTION public._message_alert_release(uuid, text, text) FROM PUBLIC, anon, authenticated;
 
--- Cancel an email that was NOT handed to the provider, for a reason only the sender knows: the
--- non-production recipient allowlist (before the attempt), or P1815's send helper reporting the
--- person's Stop (EMAIL_STOPPED: it re-read the stop and sent nothing, so 'sending' is safe here).
+-- Cancel an email before its attempt starts (claimed or waiting to retry), for a reason only the
+-- sender knows: the non-production recipient allowlist. An email already in 'sending' ends through
+-- message_alert_finish(..., 'not_sent') instead (P1815's helper reported the Stop and sent nothing).
 CREATE OR REPLACE FUNCTION public.message_alert_cancel(p_email uuid, p_reason text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -566,7 +627,9 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  PERFORM 1 FROM public.message_alert_emails WHERE id = p_email AND status IN ('claimed', 'retry', 'sending') FOR UPDATE;
+  -- Never 'sending': an attempt in flight ends only through message_alert_finish, so its items
+  -- cannot be released and re-listed while the provider may still be delivering it.
+  PERFORM 1 FROM public.message_alert_emails WHERE id = p_email AND status IN ('claimed', 'retry') FOR UPDATE;
   IF NOT FOUND THEN
     RETURN false;
   END IF;
@@ -665,6 +728,8 @@ BEGIN
                       WHERE mu.profile_id = it.profile_id AND mu.conversation_id = c.id)
      AND public._chat_access_since(c.id, it.profile_id) IS NOT NULL
      AND m.created_at >= public._chat_access_since(c.id, it.profile_id)
+     AND public._message_alert_joined_at(c.id, it.profile_id) IS NOT NULL
+     AND m.created_at >= public._message_alert_joined_at(c.id, it.profile_id)
      AND NOT public._chat_blocked_either(it.profile_id, m.author_id)
    ORDER BY m.created_at, m.id;
 END;
@@ -704,6 +769,11 @@ GRANT EXECUTE ON FUNCTION public.message_alert_email_envelope(uuid) TO service_r
 --   'rejected' : the provider REFUSED it (a definite not-sent): retried with backoff up to
 --                max_attempts, then 'failed'.
 --   'unknown'  : we cannot know (timeout, network error after the request left). Never retried.
+--   'not_sent' : the provider was never called (P1815's helper reported the Stop, or nothing was
+--                left to show): cancelled, and its items are released.
+-- Only for an email in 'sending', except that a late 'sent' also settles one that a later pass
+-- already marked 'unknown' (it never reported back in time). Returns NULL when nothing was
+-- recorded, so the sender can tell a recorded outcome from one that was dropped.
 CREATE OR REPLACE FUNCTION public.message_alert_finish(
   p_email uuid, p_outcome text, p_provider_id text DEFAULT NULL, p_error text DEFAULT NULL,
   p_now timestamptz DEFAULT now())
@@ -718,13 +788,23 @@ DECLARE
   em public.message_alert_emails;
   v_status text;
 BEGIN
-  IF p_outcome NOT IN ('sent', 'rejected', 'unknown') THEN
+  IF p_outcome NOT IN ('sent', 'rejected', 'unknown', 'not_sent') THEN
     RAISE EXCEPTION 'message alerts: unknown outcome %', p_outcome USING ERRCODE = '22023';
   END IF;
   SELECT * INTO s FROM public.message_alert_settings WHERE id;
   SELECT * INTO em FROM public.message_alert_emails WHERE id = p_email FOR UPDATE;
+  IF FOUND AND em.status = 'unknown' AND p_outcome = 'sent' THEN
+    UPDATE public.message_alert_emails
+       SET status = 'sent', provider_id = COALESCE(p_provider_id, provider_id), sent_at = p_now
+     WHERE id = p_email;
+    RETURN 'sent';
+  END IF;
   IF NOT FOUND OR em.status <> 'sending' THEN
     RETURN NULL;
+  END IF;
+  IF p_outcome = 'not_sent' THEN
+    PERFORM public._message_alert_release(p_email, 'cancelled', COALESCE(p_error, 'not sent'));
+    RETURN 'cancelled';
   END IF;
   v_status := CASE
     WHEN p_outcome = 'sent' THEN 'sent'
@@ -805,8 +885,9 @@ $$;
 REVOKE ALL ON FUNCTION public.message_alerts_health(timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.message_alerts_health(timestamptz) TO service_role;
 
--- The switch. Turning it on the first time stamps alerts_since, so no backlog is ever emailed.
--- Service role only (a human runs it on purpose).
+-- The switch. Every turn from off to on stamps alerts_since = now(), so nothing written while it
+-- was off (before launch, or during an incident) is ever emailed. Turning it on while it is
+-- already on keeps the stamp. Service role only (a human runs it on purpose).
 CREATE OR REPLACE FUNCTION public.message_alerts_set_enabled(p_enabled boolean)
 RETURNS TABLE (enabled boolean, alerts_since timestamptz)
 LANGUAGE sql
@@ -816,7 +897,9 @@ SET search_path = ''
 AS $$
   UPDATE public.message_alert_settings s
      SET enabled = p_enabled,
-         alerts_since = CASE WHEN p_enabled THEN COALESCE(s.alerts_since, now()) ELSE s.alerts_since END,
+         alerts_since = CASE WHEN p_enabled AND NOT s.enabled THEN now()
+                             WHEN p_enabled THEN COALESCE(s.alerts_since, now())
+                             ELSE s.alerts_since END,
          updated_at = now()
    WHERE s.id
   RETURNING s.enabled, s.alerts_since;
@@ -903,3 +986,36 @@ BEGIN
   END IF;
 END;
 $sched$;
+
+-- ============================================================================
+-- 6. Deploy-time check: no client role can reach anything here except note_clarity_visit
+-- ============================================================================
+DO $grants$
+DECLARE
+  f record;
+  t text;
+BEGIN
+  FOR f IN
+    SELECT p.oid::regprocedure AS sig, p.proname
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND (p.proname ~ '^_?message_alert' OR p.proname IN ('send_message_alerts_tick', 'note_clarity_visit'))
+  LOOP
+    IF has_function_privilege('anon', f.sig, 'EXECUTE') THEN
+      RAISE EXCEPTION 'P1810 grant check: anon can execute %', f.sig;
+    END IF;
+    IF f.proname <> 'note_clarity_visit' AND has_function_privilege('authenticated', f.sig, 'EXECUTE') THEN
+      RAISE EXCEPTION 'P1810 grant check: authenticated can execute %', f.sig;
+    END IF;
+  END LOOP;
+  IF NOT has_function_privilege('authenticated', 'public.note_clarity_visit()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P1810 grant check: authenticated cannot execute note_clarity_visit()';
+  END IF;
+  FOREACH t IN ARRAY ARRAY['message_alert_settings', 'message_alert_state', 'message_alert_emails', 'message_alert_items'] LOOP
+    IF has_table_privilege('anon', 'public.' || t, 'SELECT,INSERT,UPDATE,DELETE')
+       OR has_table_privilege('authenticated', 'public.' || t, 'SELECT,INSERT,UPDATE,DELETE') THEN
+      RAISE EXCEPTION 'P1810 grant check: a client role has a privilege on %', t;
+    END IF;
+  END LOOP;
+END;
+$grants$;

@@ -34,6 +34,16 @@ serve(async (req: Request) => {
     });
   }
 
+  const isProd = isProdProject(Deno.env.get('SUPABASE_URL'));
+  // The spec rejects sending alerts from the shared mail domain: no dedicated domain, no pass.
+  if (isProd && !Deno.env.get('MAILGUN_DOMAIN_NOTIFY')) {
+    console.log('send-message-alerts: message alerts: MAILGUN_DOMAIN_NOTIFY unset, pass skipped');
+    return new Response(JSON.stringify({ error: 'Alert mail domain not configured' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const testRecipients = (Deno.env.get('MESSAGE_ALERTS_TEST_RECIPIENTS') ?? '')
     .split(',')
@@ -44,7 +54,7 @@ serve(async (req: Request) => {
     const counts = await runMessageAlerts({
       rpc: ((fn: string, args?: Record<string, unknown>) => supabase.rpc(fn, args ?? {})) as unknown as Rpc,
       send: (i) => sendMessageAlert({ supabase, ...i }),
-      isProd: isProdProject(Deno.env.get('SUPABASE_URL')),
+      isProd,
       testRecipients,
       now: new Date(),
       linkBase: linkBaseFor(req),

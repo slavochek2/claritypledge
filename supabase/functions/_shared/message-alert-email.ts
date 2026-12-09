@@ -46,7 +46,6 @@ export interface BuiltAlertEmail {
 
 const PREVIEW_MAX = 140;
 const NAME_MAX = 40;
-const BRAND_RE = /clarity\s*pledge/i;
 
 /** Control characters (incl CR, LF, tab, DEL, C1) and the Unicode line separators. */
 function isControl(ch: string): boolean {
@@ -67,23 +66,58 @@ const NAME_BAD_RE = /["<>,;\\`]/g;
  * Empty -> 'Someone'.
  */
 export function sanitiseDisplayName(raw: string | null | undefined): string {
-  const cleaned = replaceControls(String(raw ?? ''), '')
-    .replace(NAME_BAD_RE, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const cleaned = defangLinks(
+    stripInvisible(raw)
+      .replace(NAME_BAD_RE, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
   const capped = Array.from(cleaned).slice(0, NAME_MAX).join('').trim();
   return capped || 'Someone';
 }
 
+/** NFKC-normalised, with control and Unicode format characters (zero-width, bidi, soft hyphen) removed. */
+function stripInvisible(raw: string | null | undefined): string {
+  return replaceControls(String(raw ?? '').normalize('NFKC'), '').replace(/\p{Cf}/gu, '');
+}
+
+const CONFUSABLES: Record<string, string> = {
+  'а': 'a', 'с': 'c', 'е': 'e', 'о': 'o', 'р': 'p', 'у': 'y', 'і': 'i', 'ӏ': 'l',
+  'ο': 'o', 'α': 'a', 'ρ': 'p', 'ε': 'e', 'ι': 'i', '0': 'o', '1': 'l', 'ı': 'i', '|': 'l',
+};
+
+/** Lower-case letters only, common look-alikes folded, i and l treated as one letter. */
+function skeleton(raw: string | null | undefined): string {
+  return Array.from(stripInvisible(raw).toLowerCase(), (ch) => CONFUSABLES[ch] ?? ch)
+    .join('')
+    .replace(/i/g, 'l')
+    .replace(/[^a-z]/g, '');
+}
+
+const BRAND_SKELETON = skeleton('claritypledge');
+
 export function isBrandLikeName(raw: string | null | undefined): boolean {
-  return BRAND_RE.test(replaceControls(String(raw ?? ''), ''));
+  return skeleton(raw).includes(BRAND_SKELETON);
+}
+
+/** A name safe to show: brand-like names become 'A member' so a stranger cannot speak as us. */
+function shownName(raw: string | null | undefined): string {
+  return isBrandLikeName(raw) ? 'A member' : sanitiseDisplayName(raw);
 }
 
 /** Remove link schemes and make hostnames inert: "https://evil.com/x" -> "evil[.]com/x". */
+const SCHEME_RE = /\b(?:(?:https?|ftp):\/\/|mailto:(?:\/\/)?)/giu;
+const IPV4_RE = /(?<![\p{L}\p{N}.])\d{1,3}(?:\.\d{1,3}){3}(?![\p{L}\p{N}-]|\.\d)/gu;
+// Dotted hostname whose last label is 2+ letters (any script) or punycode (xn--...).
+const HOST_RE = /(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[\p{L}\p{N}-]+|\p{L}{2,})(?![\p{L}\p{N}-])/giu;
+const dotsOut = (s: string) => s.replace(/\./g, '[.]');
+
 export function defangLinks(text: string): string {
   return text
-    .replace(/\b(?:https?|ftp):\/\//gi, '')
-    .replace(/\b((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})\b/gi, (host) => host.replace(/\./g, '[.]'));
+    .replace(SCHEME_RE, '')
+    .replace(/(^|\s)\/\//gu, '$1')
+    .replace(IPV4_RE, dotsOut)
+    .replace(HOST_RE, dotsOut);
 }
 
 export function truncateCodePoints(text: string, max: number): string {
@@ -101,8 +135,7 @@ function safeText(raw: string): string {
 }
 
 function senderLabel(item: AlertItem): string {
-  if (isBrandLikeName(item.author_name)) return 'Clarity Pledge';
-  return sanitiseDisplayName(item.author_name);
+  return shownName(item.author_name);
 }
 
 export function previewFor(item: AlertItem): string {
@@ -111,12 +144,12 @@ export function previewFor(item: AlertItem): string {
   if (!body && item.attachment_kind === 'point') return 'Shared a point';
   if (!body && item.attachment_kind === 'story') return 'Shared a story';
   const text = body || (item.forward_body ?? '').trim();
-  return safeText(text);
+  return safeText(text) || 'Sent a message';
 }
 
 function chatLabel(item: AlertItem): string {
   if (item.conversation_kind === 'event') return safeText(item.event_title ?? '') || 'your event';
-  if (item.conversation_kind === 'dm') return `Direct message from ${sanitiseDisplayName(item.dm_other_name ?? item.author_name)}`;
+  if (item.conversation_kind === 'dm') return `Direct message from ${shownName(item.dm_other_name ?? item.author_name)}`;
   return safeText(item.conversation_title ?? '') || 'your group';
 }
 
