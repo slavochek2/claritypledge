@@ -1,7 +1,7 @@
 /**
  * @file emails-section.tsx
- * @description P1815: the "Emails" section of Settings. A switch per notification kind, the newsletter
- * link, the line about mail that is always sent, and the chats this person muted.
+ * @description P1815: the "Notifications" section of Settings. A switch per notification kind, the
+ * newsletter link, and the chats this person muted. Mail a person cannot stop is not listed here.
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -17,7 +17,7 @@ import {
 import { getMyChats } from "@/app/data/chat-service";
 import { chatTitle } from "@/app/pages/chat/chat-view-model";
 
-import { ALWAYS_SENT_LINE, NEWSLETTER_MANAGE_URL } from "./emails-copy";
+import { NEWSLETTER_MANAGE_URL } from "./emails-copy";
 
 const KINDS: { key: EmailPreference; label: string }[] = [
   { key: "messages", label: "Messages" },
@@ -136,10 +136,10 @@ export function EmailsSection({ userId }: { userId: string }) {
 
   return (
     <section id="emails" className="mt-12 pt-8 border-t border-border scroll-mt-20" aria-labelledby="emails-heading">
-      <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground">Emails</h2>
+      <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground">Notifications</h2>
       {loadFailed && (
         <div className="mb-2 flex min-h-10 items-center justify-between gap-4">
-          <p role="status" className="text-sm text-destructive">Could not load your email settings.</p>
+          <p role="status" className="text-sm text-destructive">Could not load your notification settings.</p>
           <Button type="button" variant="outline" size="sm" onClick={retry}>
             Try again
           </Button>
@@ -168,7 +168,6 @@ export function EmailsSection({ userId }: { userId: string }) {
           </a>
         </div>
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">{ALWAYS_SENT_LINE}</p>
 
       <h3 className="mt-6 text-sm font-medium mb-2 text-muted-foreground">Muted chats</h3>
       {muted && muted.length === 0 && (

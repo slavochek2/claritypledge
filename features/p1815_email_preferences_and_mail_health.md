@@ -86,16 +86,16 @@ cannot pass.
   but people who stop them may miss the hike. The terms list reminders as service today.
 - **Product:** newsletters (Ghost).
 
-### 2. Settings: an "Emails" section
+### 2. Settings: a "Notifications" section
 
-The settings page gains an **Emails** section:
+The settings page gains a **Notifications** section (founder 2026-12-09: renamed from "Emails"):
 
 - One switch per notification kind: "Messages", "Event reminders".
 - One line for the newsletter: subscribed or not, changed through Ghost's own member status.
   How it is read and written (Ghost's API or a link to Ghost's page) is the implementer's call,
   UNVERIFIED until checked.
-- One plain line for service mail: "Sign-in links, registration confirmations and changes to your
-  events are always sent."
+- No line for service mail (founder 2026-12-09: Settings lists only what a person can change). The
+  always-sent line stays on the unsubscribe page and in the terms.
 - **Per chat:** "Mute alerts" in each chat's menu turns off email and phone alerts for that chat only
   (P1810 owns the rule; this spec owns where the list of muted chats is shown in settings).
 

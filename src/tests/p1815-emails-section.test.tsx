@@ -34,7 +34,9 @@ describe("P1815 EmailsSection", () => {
     const link = screen.getByRole("link", { name: "Manage newsletter" });
     expect(link).toHaveAttribute("href", "https://blog.claritypledge.com/#/portal/account");
     expect(link).toHaveAttribute("target", "_blank");
-    expect(screen.getByText("Sign-in links, registration confirmations and changes to your events are always sent.")).toBeInTheDocument();
+    // Founder 2026-12-09: nothing a person cannot change is listed in Settings.
+    expect(screen.queryByText(/are always sent/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
     expect(await screen.findByText("No muted chats. Mute a chat from its menu.")).toBeInTheDocument();
   });
 
@@ -64,9 +66,9 @@ describe("P1815 EmailsSection", () => {
     setup();
     mocked.getStoppedEmailKinds.mockRejectedValueOnce(new Error("offline"));
     render(<MemoryRouter><EmailsSection userId="u2" /></MemoryRouter>);
-    expect(await screen.findByText("Could not load your email settings.")).toBeInTheDocument();
+    expect(await screen.findByText("Could not load your notification settings.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByText("Could not load your email settings.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Could not load your notification settings.")).not.toBeInTheDocument());
     expect(mocked.getStoppedEmailKinds).toHaveBeenLastCalledWith("u2");
   });
 
