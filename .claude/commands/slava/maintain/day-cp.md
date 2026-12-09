@@ -774,8 +774,16 @@ except OSError:
     lines = []
 if not lines:
     print("CHECK cp.mail not-run the latest mail-health run left no result lines"); raise SystemExit
-bad = [l[5:] for l in lines if l.split()[2:3] and l.split()[2] in ("warn", "fail")]
-print("CHECK cp.mail " + ("problem " + "; ".join(bad) if bad else "ok every sending domain delivering, no complaints over the limit, DNS valid"))
+# A line the script could not produce a verdict for (no key: "MAIL - warn ...", or a domain whose statistics
+# could not be read) means the check did not run for it, never a domain problem: mail-health exits 2 for those.
+unread = [l[5:] for l in lines if l.split()[1:2] == ["-"] or "could not read statistics" in l]
+bad = [l[5:] for l in lines if l[5:] not in unread and l.split()[2:3] and l.split()[2] in ("warn", "fail")]
+if bad:
+    print("CHECK cp.mail problem " + "; ".join(bad + unread))
+elif unread:
+    print("CHECK cp.mail not-run " + "; ".join(unread))
+else:
+    print("CHECK cp.mail ok every sending domain delivering, no complaints over the limit, DNS valid")
 ' | tee -a "${DAY_CHECK_FILE:-/dev/null}"
 rm -rf "$MH_DIR"
 
