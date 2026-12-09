@@ -1785,7 +1785,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
     }
 
     /** P1802: the bar's words while muted in the call (STATUS.muted and SHORT.muted, capture-status.ts). */
-    const MUTED_WORDS = 'Muted, not transcribed';
+    const MUTED_WORDS = 'Muted';
     /** How long each person stays muted: two whole slice periods and more. */
     const MUTED_SPAN_MS = 32_000;
 
@@ -1826,9 +1826,8 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
 
     /**
      * The muted bar on `p` at each width, each resize confirmed by the page's own innerWidth before the picture. At each
-     * width the words are drawn, not only present (a word hidden for assistive tech is in the text too): whole at 1280 px,
-     * and at least 60 px of them on a phone, where the proposed words (153 px) are cut short beside the controls (108 px
-     * free at 375); every control lies inside the bar; nothing says "Transcribing into". Each width logs its layout.
+     * width the words are drawn whole (a word kept for assistive tech only is in the text too, but 1 px wide); every
+     * control lies inside the bar; nothing says "Transcribing into". Each width logs its layout.
      */
     async function shootMutedBar(p: Page, bar: Locator, name: string) {
       const size = p.viewportSize();
@@ -1859,9 +1858,9 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
         expect(fit.outside, `${name} at ${width} px: every control inside the bar`).toEqual([]);
         expect(fit.transcribingInto, `${name} at ${width} px: no "Transcribing into" while muted`).toBe(false);
         console.log(`P1802 ${name} at ${width} px: ${fit.layout}`);
-        // Drawn at every width (a word for assistive tech only is 1 px wide), and whole where the row has room for it.
-        expect(fit.wordsWidth, `${name} at ${width} px: the muted words are drawn (${fit.layout})`).toBeGreaterThanOrEqual(60);
-        if (width === 1280) expect(fit.whole, `${name} at ${width} px: the muted words are drawn whole (${fit.layout})`).toBe(true);
+        // Drawn (a word for assistive tech only is 1 px wide) and whole, at every width.
+        expect(fit.wordsWidth, `${name} at ${width} px: the muted words are drawn (${fit.layout})`).toBeGreaterThanOrEqual(30);
+        expect(fit.whole, `${name} at ${width} px: the muted words are drawn whole (${fit.layout})`).toBe(true);
         await p.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`) });
       }
       if (size) await p.setViewportSize(size);

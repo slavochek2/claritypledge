@@ -19,8 +19,8 @@ export const STATUS = {
   stopping: 'Stopped — saving the last few seconds…',
   notRecording: 'Not recording — the recorder could not start. Tap Reconnect to try again',
   notReaching: "Your audio isn't reaching us",
-  /** P1802 [FOUNDER DECISION: copy — PROPOSED, the spec's example]: muted in the call, so not transcribed. */
-  muted: 'Muted, not transcribed',
+  /** P1802 (founder): muted in the call. Just "Muted": muted already means not transcribed, which is what P1802 makes true. */
+  muted: 'Muted',
 } as const;
 
 /** A failed upload of a few seconds is not a state a person can act on, so it is not shown (the context still tracks it).
@@ -31,7 +31,7 @@ export const STATUS = {
 export const SHORT = {
   running: 'Transcribing', observing: 'Recording in another tab', stopping: 'Stopping…', micLost: 'Mic lost',
   paused: 'Paused', autoPaused: 'Paused', micSwitched: 'Mic changed', silent: 'No sound', stalled: 'Live text stalled',
-  notRecording: 'Not recording', notReaching: 'Audio not reaching us', muted: 'Muted, not transcribed',
+  notRecording: 'Not recording', notReaching: 'Audio not reaching us', muted: 'Muted',
 } as const;
 
 export type CaptureStatusKind = keyof typeof SHORT;
