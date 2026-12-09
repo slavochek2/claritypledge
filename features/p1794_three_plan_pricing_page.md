@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 390
 workstream: growth
@@ -61,15 +61,15 @@ spec_review_vendors: [gemini, openrouter]
 
 ## Acceptance Criteria
 
-- [ ] A visitor on `/pricing` sees three plans named Free, Subscription and Custom offer, in that order, each with what it includes, and exactly one filled primary button in the page content (the Subscription's).
-- [ ] The Subscription card shows $29 a month and $290 a year with a monthly/yearly choice and group calls of up to 8 people; Free shows one-on-one calls up to 60 minutes and 2 hours of transcription a month; Custom offer shows no price.
-- [ ] The Free button sends a logged-out visitor to sign-up and a signed-in visitor to `/chats`.
-- [ ] The Custom offer button ("Talk to us") opens `/intro`.
-- [ ] The Subscription button opens a Stripe checkout for one seat at the chosen period's price; for a signed-in visitor the checkout carries their opaque profile id as the reference; a logged-out visitor is asked to sign in first and, once signed in, lands back on `/pricing` with the chosen period still selected (tested with yearly, the non-default). With a link missing or invalid, the button shows the visible failure state and the page sends its Sentry alert (unit test on the alert call; Sentry itself only runs in production).
-- [ ] `/pricing?subscribed=1` shows the thank-you line.
-- [ ] `/program` and `/offers` still land on `/pricing` (`e2e/p1764-search-settings.spec.ts`), and the prerendered `/pricing` HTML (`/filled/pricing.html`) carries the new plans and title, not the old offer.
-- [ ] At 375 px, 320 px, 1024 px and 1440 px wide there is no horizontal scroll and no clipped text, and the plans read in the order Free, Subscription, Custom offer.
-- [ ] Inside the Android store app, no card purchase button shows on `/pricing`; in Chrome on the same phone it does. Needs P1738's store-app check: whichever of P1738 and this spec ships second wires the new button into it; if P1738 has not shipped when this spec closes, tick with the clause `[post-P1738]` and the check moves to P1738's Done-When.
+- [x] A visitor on `/pricing` sees three plans named Free, Subscription and Custom offer, in that order, each with what it includes, and exactly one filled primary button in the page content (the Subscription's). Evidence: `src/tests/p1794-pricing-plans.test.tsx` (order, one filled primary), `e2e/p1794-pricing.spec.ts`.
+- [x] The Subscription card shows $29 a month and $290 a year with a monthly/yearly choice and group calls of up to 8 people; Free shows one-on-one calls up to 60 minutes and 2 hours of transcription a month; Custom offer shows no price. Evidence: unit test ($290 a year on Yearly); rendered page text on localhost:6600 (2026-12-10) shows $29, up to 8, 60 minutes, 2 hours, no Custom price.
+- [x] The Free button sends a logged-out visitor to sign-up and a signed-in visitor to `/chats`. Evidence: unit tests (signup / `/chats`).
+- [x] The Custom offer button ("Talk to us") opens `/intro`. Evidence: unit test (routes `/intro`).
+- [x] The Subscription button opens a Stripe checkout for one seat at the chosen period's price; for a signed-in visitor the checkout carries their opaque profile id as the reference; a logged-out visitor is asked to sign in first and, once signed in, lands back on `/pricing` with the chosen period still selected (tested with yearly, the non-default). With a link missing or invalid, the button shows the visible failure state and the page sends its Sentry alert (unit test on the alert call; Sentry itself only runs in production). Evidence: unit tests (monthly and yearly hrefs with `client_reference_id`, fail-loud state and Sentry call for blank, scheme-confused and slugless links), e2e yearly sign-in round trip. `[post-deploy]` founder opens the live links once pasted (Pre-deploy Checklist); no Stripe test-mode links existed during the build.
+- [x] `/pricing?subscribed=1` shows the thank-you line. Evidence: unit test.
+- [x] `/program` and `/offers` still land on `/pricing` (`e2e/p1764-search-settings.spec.ts`), and the prerendered `/pricing` HTML (`/filled/pricing.html`) carries the new plans and title, not the old offer. Evidence: `e2e/p1764-search-settings.spec.ts` + pricing e2e, 54 passed 2026-12-10; prerender e2e `/pricing` checks passed (signed-in js-on failures are TEST CORS, filed in the task inbox).
+- [x] At 375 px, 320 px, 1024 px and 1440 px wide there is no horizontal scroll and no clipped text, and the plans read in the order Free, Subscription, Custom offer. Evidence: `e2e/p1794-pricing.spec.ts` WIDTHS [320, 375, 1024, 1440]; screenshots at 1280/768/390 passed a separate visual QA (one finding, the pale toggle, fixed).
+- [x] Inside the Android store app, no card purchase button shows on `/pricing`; in Chrome on the same phone it does. Needs P1738's store-app check: whichever of P1738 and this spec ships second wires the new button into it; if P1738 has not shipped when this spec closes, tick with the clause `[post-P1738]` and the check moves to P1738's Done-When. `[post-P1738]` P1738 has not shipped; the check moves to P1738's Done-When.
 
 ## Risks / Non-Goals
 
@@ -124,10 +124,19 @@ Test runs: unit and e2e tests render the page with no Stripe call; checkout is v
 
 ## Done-When
 
-- [ ] The current page renders at `/tree/pricing-champions-program` on localhost and returns the not-found page at that path in production.
-- [ ] The enforcement spec (plan record and Stripe webhook, limits, upgrade prompts, promotion codes) is filed with a status and rank and linked here.
-- [ ] A monthly cost-per-user report is filed as a follow-up (a Sonnet subagent collecting Gemini and LiveKit usage), so measured costs replace the Cost Budget estimates before limits are enforced.
-- [ ] The tests and wiring named in Risks are moved or rewritten as described there, and the unit suite and the pricing e2e specs pass.
+- [x] The current page renders at `/tree/pricing-champions-program` on localhost and returns the not-found page at that path in production. Evidence: e2e on localhost; route is `import.meta.env.DEV`-gated on the same line. `[post-deploy]` confirm not-found on prod.
+- [x] The enforcement spec (plan record and Stripe webhook, limits, upgrade prompts, promotion codes) is filed with a status and rank and linked here. Filed: P1822 (backlog, rank 341).
+- [x] A monthly cost-per-user report is filed as a follow-up (a Sonnet subagent collecting Gemini and LiveKit usage), so measured costs replace the Cost Budget estimates before limits are enforced. Filed: P1823 (backlog, rank 342).
+- [x] The tests and wiring named in Risks are moved or rewritten as described there, and the unit suite and the pricing e2e specs pass. Evidence: pre-commit unit suite green on b9405c187; pricing e2e 54 passed.
+
+## Known Limitations (from the /finish review, set aside)
+
+- For a moment after page load, a signed-in visitor sees the sign-in link; a click then costs one sign-in round trip. No payment is misrouted.
+- After `?subscribed=1` the Subscribe button stays the primary action, with no path into the product. `[FOUNDER DECISION at UAT]`
+- A signed-out buyer presses Subscribe again after signing in (deliberate, Solution 4).
+- The routing e2e accepts the unavailable state until live links are pasted; the Pre-deploy Checklist covers the paste.
+- The yearly price shows no monthly equivalent; the transcription bullet is long. `[FOUNDER DECISION at UAT: card copy]`
+- Click analytics and the once-per-load alert have no direct test.
 
 ## Related
 
@@ -135,6 +144,6 @@ Test runs: unit and e2e tests render the page with no Stripe call; checkout is v
 - P1183 (membership levels and gated events, backlog): the earlier design for a paid level that leaving cannot erase; the plan-record spec starts from it.
 - P1738 (Android app; D7 no card purchases in the app; builds the store-app check), P1750 (calls open to every signed-in person), P1787 (call lengths and caps), P1742 (cheaper transcription), P1746 (online event meetings).
 - decisions.md 2026-08-19 [product] (one offer, not three; no job titles), 2026-06-23 [product] (no benefits list), 2026-06-19 [technical] (P954). This spec reverses the 2026-08-19 "one offer, not three" ruling at the founder's request (2026-12-04): the three plans are now three products, not one product shown three ways.
-- **Follow-up, not filed yet: limit enforcement and upgrade prompts.** Founder design 2026-12-09: a third person joining a free call gets 5 minutes, then the host sees an upgrade prompt ("this person will be kicked out in five minutes because you didn't pay. If you want to pay, you can pay now and upgrade"); the same for recording, transcription minutes and Mirror credits running out; gift codes for event attendees via Stripe promotion codes. Needs the plan record (webhook, paid status per person).
-- **Follow-up: monthly cost-per-user report** (Done-When).
+- **Follow-up P1822: limit enforcement and upgrade prompts.** Founder design 2026-12-09: a third person joining a free call gets 5 minutes, then the host sees an upgrade prompt ("this person will be kicked out in five minutes because you didn't pay. If you want to pay, you can pay now and upgrade"); the same for recording, transcription minutes and Mirror credits running out; gift codes for event attendees via Stripe promotion codes. Needs the plan record (webhook, paid status per person).
+- **Follow-up P1823: monthly cost-per-user report** (Done-When).
 - Private: `.private/docs/business/pricing-decisions.md` 2026-12-04 (custom-offer anchor, reasoning).
