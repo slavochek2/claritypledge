@@ -1835,7 +1835,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       for (const width of [1280, 375, 320]) {
         await p.setViewportSize({ width, height: 800 });
         await expect.poll(() => p.evaluate(() => window.innerWidth), { timeout: 5_000, message: `the page is ${width} px wide` }).toBe(width);
-        await expect(bar).toContainText(MUTED_WORDS);
+        await expect(bar.getByTestId('room-capture-bar-status'), `${name} at ${width} px: the status says muted`).toHaveText(MUTED_WORDS);
         const fit = await within(5_000, `measuring the muted bar at ${width} px`, bar.evaluate((el) => {
           const box = el.getBoundingClientRect();
           const words = el.querySelector('[data-testid="room-capture-bar-status"]') as HTMLElement | null;
@@ -1846,7 +1846,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
           const row = el.querySelector('[data-testid="room-capture-bar-row"]');
           return {
             wordsWidth: wordsBox ? Math.round(wordsBox.width) : 0,
-            wordsText: words?.textContent ?? null,
+            wordsText: words?.innerText ?? null,   // what is rendered: hidden children do not count
             whole: !!words && words.scrollWidth <= words.clientWidth,
             // Why the words do not fit, when they do not: what they need, and what each item of the row takes.
             layout: `words ${words?.clientWidth ?? 0}/${words?.scrollWidth ?? 0} px; row ${Math.round(row?.getBoundingClientRect().width ?? 0)} px: `
@@ -1983,8 +1983,9 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
       await shootMutedBar(recorder, bar, 'p1802-muted-bar-short');
       await within(5_000, 'unmuting from the other tab', other.evaluate((key) => localStorage.removeItem(key), CALL_MUTE_STORAGE_KEY));
       await expect(bar, 'S1c: the bar no longer says muted').not.toContainText(MUTED_WORDS, { timeout: 5_000 });
-      const last = (await timersMade(recorder)) - 1;
-      expect(last, 'S1c: the unmute started one new recorder').toBe(timerIndex + 1);
+      // The bar changes when the resume is asked for; its recorder opens a moment later (the audio worklet starts).
+      await expect.poll(() => timersMade(recorder), { timeout: 15_000, message: 'S1c: the unmute started one new recorder' }).toBe(timerIndex + 2);
+      const last = timerIndex + 1;
       await bar.getByTestId('room-capture-bar-end').click({ timeout: 15_000 });
       await expect(bar, 'S1c: Stop ended the transcript').toHaveCount(0, { timeout: END_WAIT_MS });
       expect(await timerCleared(recorder, last), 'S1c: the recorder stopped at Stop').toBe(true);
