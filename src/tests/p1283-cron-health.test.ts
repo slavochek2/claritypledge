@@ -57,6 +57,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
       'dispatch_event_emails',
       'p1762_demo_daily_wipe',
       'p1762_demo_off_sweep',
+      'push_registrations_sweep',
       'reports_daily',
       'transcribe_room_sweep',
       'transcribe_round_clean',
@@ -78,6 +79,8 @@ describe('P1283 — expected jobs derived from migrations', () => {
     expect(jobs.chat_media_sweep).toBe('*/10 * * * *');
     // P1763: 20261203143638 adds reports_daily, the daily clean-up of reports.
     expect(jobs.reports_daily).toBe('23 3 * * *');
+    // P1738: 20261208022100 adds push_registrations_sweep, the nightly removal of dead phone registrations.
+    expect(jobs.push_registrations_sweep).toBe('41 3 * * *');
   });
 
   // P1283's repair migration is the one file in the tree that both unschedules and
@@ -405,6 +408,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
       'dispatch_event_emails',
       'p1762_demo_daily_wipe',
       'p1762_demo_off_sweep',
+      'push_registrations_sweep',
       'reports_daily',
       'transcribe_room_sweep',
       'transcribe_round_clean',
@@ -511,6 +515,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
       cleanup_stale_live_invites: '0 * * * *',
       cleanup_transcribe_clip_rate_limits: '*/15 * * * *',
       dispatch_event_emails: '*/30 * * * *',
+      push_registrations_sweep: '41 3 * * *',
       reports_daily: '23 3 * * *',
       p1762_demo_daily_wipe: '17 3 * * *',
       p1762_demo_off_sweep: '* * * * *',

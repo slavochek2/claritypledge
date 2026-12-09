@@ -67,6 +67,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/about': 'public',
   '/intro': 'unchanged',
   '/auth/callback': 'private',
+  '/auth/app-return': 'private',
   '/auth/event-link': 'private',
   // P1748: a meeting link, or the older 8-hex short event link (one route). Unchanged: it can show the host's name.
   '/m/:code': 'unchanged',
