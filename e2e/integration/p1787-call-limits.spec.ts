@@ -181,6 +181,13 @@ test('3. alone in a meeting: kept at 19 minutes and after a Stay, ended at 21 mi
     expect(await must('stay (A)', sa.client.rpc('chat_call_still_here', { p_conversation: conv }))).toBe(true);
     expect((await sweep()).end, '30 minutes alone, Stay just pressed: kept').toBeNull();
 
+    // A pass holder who has left (no live connection, pass older than 3 minutes) cannot keep the meeting alive.
+    await must('age pass', supabaseAdmin.from('chat_call_passes').update({ issued_at: iso(Date.now() - 10 * MIN) }).eq('call_id', call));
+    await must('A gone', supabaseAdmin.from('chat_call_seen').update({ gone_at: iso(Date.now()) }).eq('call_id', call));
+    expect(await must('stay (A, left)', sa.client.rpc('chat_call_still_here', { p_conversation: conv }))).toBe(false);
+    await must('A back', supabaseAdmin.from('chat_call_seen').update({ gone_at: null }).eq('call_id', call));
+    expect(await must('stay (A, connected)', sa.client.rpc('chat_call_still_here', { p_conversation: conv }))).toBe(true);
+
     await watch(30, 22);
     expect((await sweep()).end, 'alone 30, Stay 22 minutes ago: ended').toBe('alone');
   } finally {

@@ -21,18 +21,20 @@ export interface AloneCheckDialogProps {
 
 export function AloneCheckDialog({ call, conversationId, onLeave, stillHereOverride }: AloneCheckDialogProps) {
   const tellServer = useCallback(async () => {
-    if (!conversationId) return;
-    await (stillHereOverride ?? stillHere)(conversationId);
+    if (!conversationId) return false;
+    return (stillHereOverride ?? stillHere)(conversationId);
   }, [conversationId, stillHereOverride]);
-  const { secondsLeft, stay } = useAloneCheck(call, tellServer, onLeave);
+  const { secondsLeft, stayFailed, stay } = useAloneCheck(call, tellServer, onLeave);
+  const seconds = secondsLeft ?? 0;
   return (
     <Dialog open={secondsLeft !== null} onOpenChange={(open) => { if (!open) stay(); }}>
       <DialogContent data-testid="alone-check" className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Are you still there?</DialogTitle>
           <DialogDescription>
-            You have been alone in this meeting for 20 minutes. You will leave it in {secondsLeft ?? 0} seconds.
+            You have been alone in this meeting for 20 minutes. You will leave it in {seconds} {seconds === 1 ? 'second' : 'seconds'}.
           </DialogDescription>
+          {stayFailed && <p role="alert" className="text-sm text-destructive">Could not reach the server. Press Stay again.</p>}
         </DialogHeader>
         <DialogFooter>
           <Button type="button" className="min-h-11 w-full" onClick={stay} data-testid="alone-check-stay">Stay</Button>

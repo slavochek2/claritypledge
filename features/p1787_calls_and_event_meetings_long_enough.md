@@ -111,6 +111,12 @@ Test runs: the e2e and unit tests use the existing stubbed call engine; a live c
 - [x] An event meeting can be joined from 45 minutes before its start. Evidence: integration test 1 (start in 47 min refused CC015, in 43 min admitted); lobby copy "Opens 45 minutes before start" pinned in p1746-meeting-room.test.tsx.
 - [ ] Browser check owed: an online event meeting at /events/:slug/room, signed in, alone in the meeting for 20 minutes — the "Are you still there?" dialog shows its countdown and Stay keeps the call (rendered only in jsdom so far).
 
+## Known limitations (from the /finish review, 2026-12-10)
+
+- **Moving an event's start later during a running meeting** can make the browser leave before the server's new end: the browser's floor is read once at join (start + 180 + 5). Changing the length is covered, because the server never runs past start + 180. Rare; rejoining picks up the new end.
+- **The same account in one meeting on two devices** is one person to the server and company to each browser, so neither browser asks and the server ends the meeting at 21 minutes. Not reproduced (needs two real devices).
+- **Stay is accepted only from someone in the meeting now**: a live connection the sweep has seen, or a pass issued in the last 3 minutes.
+
 ## Related
 
 - P1746 (online event meeting rooms), decisions.md 2026-12-02: the 65-min follow-up.

@@ -410,7 +410,8 @@ BEGIN
   UPDATE public.chat_calls x SET people = v_people WHERE x.id = p_call AND x.people IS DISTINCT FROM v_people;
   UPDATE public.chat_call_watch w
      SET empty_since = CASE WHEN v_people = 0 THEN COALESCE(w.empty_since, now()) END,
-         alone_since = CASE WHEN v_people = 1 THEN COALESCE(w.alone_since, now()) END
+         alone_since = CASE WHEN v_people = 1 THEN COALESCE(w.alone_since, now()) END,
+         alone_ack_at = CASE WHEN v_people = 1 THEN w.alone_ack_at END  -- a Stay counts for one alone stretch only
    WHERE w.call_id = p_call
   RETURNING w.alone_since, w.empty_since, w.alone_ack_at INTO v_alone, v_empty, v_ack;
 
@@ -500,7 +501,12 @@ BEGIN
   SELECT c.id INTO v_call
     FROM public.chat_calls c
    WHERE c.conversation_id = p_conversation AND c.ended_at IS NULL
-     AND EXISTS (SELECT 1 FROM public.chat_call_passes pa WHERE pa.call_id = c.id AND pa.user_id = v_uid);
+     AND EXISTS (SELECT 1 FROM public.chat_call_passes pa WHERE pa.call_id = c.id AND pa.user_id = v_uid)
+     -- Only someone in the meeting now: connected per the sweep, or a pass issued in the last 3 minutes
+     -- (a fresh join the sweep has not seen yet). A person who left cannot keep a forgotten meeting alive.
+     AND (EXISTS (SELECT 1 FROM public.chat_call_seen s WHERE s.call_id = c.id AND s.user_id = v_uid AND s.gone_at IS NULL)
+          OR EXISTS (SELECT 1 FROM public.chat_call_passes pa WHERE pa.call_id = c.id AND pa.user_id = v_uid
+                      AND pa.issued_at > now() - interval '3 minutes'));
   IF v_call IS NULL THEN
     RETURN false;
   END IF;

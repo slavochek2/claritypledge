@@ -22,9 +22,8 @@ vi.mock('@/app/data/chat-calls', () => ({ stillHere: vi.fn(async () => true) }))
 const me: CallTile = { identity: 'me', name: 'Me', isLocal: true, isSpeaking: false, micMuted: false, video: null };
 const other: CallTile = { identity: 'o', name: 'Other', isLocal: false, isSpeaking: false, micMuted: false, video: null };
 
-function setup(eventMeeting = true) {
+function setup(eventMeeting = true, stillHere = vi.fn(async (): Promise<boolean> => true)) {
   const leave = vi.fn(async () => {});
-  const stillHere = vi.fn(async () => true);
   const call = { status: 'in-call' as const, eventMeeting, tiles: [me] };
   const view = render(<AloneCheckDialog call={call} conversationId="conv-1" onLeave={leave} stillHereOverride={stillHere} />);
   const rerender = (tiles: CallTile[]) =>
@@ -57,6 +56,7 @@ describe('P1787: the alone check in an event meeting', () => {
     await advance(ALONE_ASK_MS);
     fireEvent.click(screen.getByTestId('alone-check-stay'));
     expect(stillHere).toHaveBeenCalledWith('conv-1');
+    await advance(0); // Stay closes once the server has it (P1787 review: a failed Stay must not close silently)
     await advance(ALONE_ANSWER_MS * 2);
     expect(leave).not.toHaveBeenCalled();
     expect(screen.queryByTestId('alone-check')).toBeNull();
@@ -78,6 +78,39 @@ describe('P1787: the alone check in an event meeting', () => {
     rerender([me, other]);
     await advance(ALONE_ANSWER_MS);
     expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('tells the server when the alone stretch starts, so its 21 minutes never start before the 20 here', async () => {
+    const { stillHere } = setup();
+    await advance(0);
+    expect(stillHere).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Stay the server did not record keeps the question open and says so; a second Stay that lands closes it', async () => {
+    const stillHere = vi.fn(async (): Promise<boolean> => true);
+    const { leave } = setup(true, stillHere);
+    await advance(ALONE_ASK_MS);
+    stillHere.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    await advance(0);
+    expect(screen.getByTestId('alone-check')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/Press Stay again/);
+    stillHere.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    await advance(0);
+    expect(screen.getByTestId('alone-check')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    await advance(0);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    await advance(ALONE_ANSWER_MS);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('counts down to "1 second", singular', async () => {
+    setup();
+    await advance(ALONE_ASK_MS);
+    await advance(ALONE_ANSWER_MS - 1000);
+    expect(screen.getByText(/leave it in 1 second\./)).toBeTruthy();
   });
 
   it('a chat call (not an event meeting) is never asked', async () => {

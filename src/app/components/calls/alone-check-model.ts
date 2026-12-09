@@ -24,12 +24,16 @@ export function isAlone(call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>
 export interface AloneCheck {
   /** Seconds left to answer while the question is shown; null while it is not. */
   secondsLeft: number | null;
+  /** The last Stay did not reach the server; the question stays open. */
+  stayFailed: boolean;
   stay: () => void;
 }
 
 /**
- * Times the question. `stillHere` tells the server (its result is not awaited: a failed write only means the server's
- * own end may come sooner, and the person is still asked again in 20 minutes). `leave` runs once when time is up.
+ * Times the question. `stillHere` tells the server; it resolves `false` or throws when the server did not record it.
+ * It is also sent, best effort, when an alone stretch starts, so the server's 21 minutes never start before this
+ * browser's 20 (a reload or rejoin restarts the browser's clock). Stay closes the question only once the server has it.
+ * `leave` runs once when time is up.
  */
 export function useAloneCheck(
   call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>,
@@ -41,6 +45,7 @@ export function useAloneCheck(
   const [now, setNow] = useState(() => Date.now());
   /** Bumped by Stay: restarts the 20 minutes while the person stays alone. */
   const [round, setRound] = useState(0);
+  const [stayFailed, setStayFailed] = useState(false);
   const leaveRef = useRef(leave);
   const stillHereRef = useRef(stillHere);
   useEffect(() => {
@@ -51,7 +56,9 @@ export function useAloneCheck(
   // The 20 minutes, from when the person was first seen alone (or from the last Stay).
   useEffect(() => {
     setAskedAt(null);
+    setStayFailed(false);
     if (!alone) return;
+    void stillHereRef.current().catch(() => {});
     const id = setTimeout(() => {
       const t = Date.now();
       setNow(t);
@@ -75,11 +82,16 @@ export function useAloneCheck(
   }, [askedAt]);
 
   const stay = useCallback(() => {
-    void stillHereRef.current().catch(() => {});
-    setAskedAt(null);
-    setRound((r) => r + 1);
+    void stillHereRef.current().then(
+      (ok) => {
+        if (ok === false) return setStayFailed(true);
+        setAskedAt(null);
+        setRound((r) => r + 1);
+      },
+      () => setStayFailed(true),
+    );
   }, []);
 
   const secondsLeft = askedAt === null ? null : Math.max(0, Math.ceil((askedAt + ALONE_ANSWER_MS - now) / 1000));
-  return { secondsLeft, stay };
+  return { secondsLeft, stayFailed, stay };
 }
