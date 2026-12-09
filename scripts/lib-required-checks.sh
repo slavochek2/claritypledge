@@ -417,37 +417,52 @@ unit_job_blocks_staging_delete() {
 # ---- P1814: say what to do next when a required check is RED ----------------------------------
 # The workflow file whose `test` job is the unit-test check (name: CI in .github/workflows/test.yml).
 UNIT_WORKFLOW_NAME="${UNIT_WORKFLOW_NAME:-CI}"
-# Every gh call in the guidance is bounded; macOS has no GNU timeout, so perl's alarm does it.
-RED_CHECK_GH_BOUND="${RED_CHECK_GH_BOUND:-30}"
+# Every gh call in the guidance is bounded, in seconds.
+RED_CHECK_GH_BOUND="${RED_CHECK_GH_BOUND:-20}"
 
 # red_check_gh <args...>  : run gh with a hard time bound. Prints gh's stdout. Never aborts a caller.
+# The bound forks and sends SIGTERM (then SIGKILL) to gh on expiry. A plain `alarm; exec` is NOT a bound:
+# it delivers SIGALRM, which gh, a Go binary, ignores — measured still running 12s into a 2s bound against
+# a proxy that never answers (P1814 review). Exit 124 on timeout, gh's own exit code otherwise.
 red_check_gh() {
-  perl -e 'alarm shift @ARGV; exec @ARGV or exit 127' "$RED_CHECK_GH_BOUND" gh "$@" 2>/dev/null || return 1
+  perl -e 'my $t = shift @ARGV; my $pid = fork; defined $pid or exit 1;
+    if (!$pid) { exec @ARGV or exit 127 }
+    $SIG{ALRM} = sub { kill "TERM", $pid; sleep 1; kill "KILL", $pid; waitpid($pid, 0); exit 124 };
+    alarm $t; waitpid($pid, 0); exit($? & 127 ? 1 : $? >> 8)' "$RED_CHECK_GH_BOUND" gh "$@" 2>/dev/null || return 1
 }
 
-# red_check_failing_tests <sha> : print up to 10 failing vitest tests (file › describe › name), one per line,
-# each cut to 200 characters. Vitest's ' > ' separators become ' › ' and any '<' or '|' a space, because
-# script output must carry no redirect tokens (.claude/rules/shell-safety.md). Empty on any failure.
+# The conclusions that mean the unit job ran and went red (not skipped, neutral or still running).
+RED_CHECK_RED_CONCLUSIONS='["failure","timed_out","cancelled","startup_failure"]'
+
+# red_check_failing_tests <sha> <staging_branch> : print up to 10 failing vitest tests (file › describe › name),
+# one per line, each cut to 200 characters. Reads only the NEWEST unit run on THIS push's staging branch at this
+# SHA, and only when that run is red: another ref's run on the same SHA (main's, after an earlier promote) or an
+# older attempt is never reported. GitHub's --log-failed text carries colour codes as the literal two characters
+# '^[' (not ESC bytes), so both forms are stripped — on real logs only that makes a FAIL line matchable. Vitest's
+# ' > ' separators become ' › '; any of < | ; & $ ` becomes a space, because script output must carry no shell
+# tokens (.claude/rules/shell-safety.md). Empty on any failure.
 red_check_failing_tests() {
-  local sha="$1" run_id="" log=""
-  run_id="$(red_check_gh run list --commit "$sha" --workflow "$UNIT_WORKFLOW_NAME" \
-    --json databaseId,conclusion --jq 'map(select(.conclusion=="failure"))|.[0].databaseId // empty')" || return 0
+  local sha="$1" branch="$2" run_id="" log=""
+  run_id="$(red_check_gh run list --commit "$sha" --branch "$branch" --workflow "$UNIT_WORKFLOW_NAME" \
+    --json databaseId,conclusion \
+    --jq ".[0] | select(.conclusion as \$c | any(${RED_CHECK_RED_CONCLUSIONS}[]; . == \$c)) | .databaseId")" || return 0
   [[ "$run_id" =~ ^[0-9]+$ ]] || return 0
   log="$(red_check_gh run view "$run_id" --log-failed)" || return 0
-  printf '%s\n' "$log" | perl -CSD -ne 's/\e\[[0-9;]*[A-Za-z]//g; if (/\bFAIL\s+(src\/.*\S)/) { my $t = $1; $t =~ s/\s*>\s*/ \x{203a} /g; $t =~ s/[<|]/ /g; print substr($t, 0, 200), "\n" }' \
+  printf '%s\n' "$log" | perl -CSD -ne 's/(?:\e|\^\[)\[[0-9;]*[A-Za-z]//g;
+    if (/\bFAIL\s+(\S+\.(?:test|spec)\.[A-Za-z]+(?:\s.*\S)?)/) {
+      my $t = $1; $t =~ s/\s*>\s*/ \x{203a} /g; $t =~ s/[<|;&\$`]/ /g; print substr($t, 0, 200), "\n" }' \
     | awk '!seen[$0]++' | head -n 10
   return 0
 }
 
 # print_red_check_guidance <command-name> <sha> <staging_branch> <resume-flag-hint yes|no>
-# Prints to stderr. Reads RC_FAILED_CONTEXT / RC_FAILED_CONCLUSION. Always returns 0 so the caller's
-# own cleanup and `die` run unchanged.
+# Prints to stderr. Reads RC_FAILED_CONTEXT / RC_FAILED_CONCLUSION; the caller has already printed which
+# check failed. Always returns 0 so the caller's own `die` runs unchanged.
 print_red_check_guidance() {
   local cmd="$1" sha="$2" branch="$3" has_resume="${4:-no}"
   local tests="" t=""
-  echo "  Failed check: ${RC_FAILED_CONTEXT:-unknown} (${RC_FAILED_CONCLUSION:-unknown})." >&2
   if [[ "${RC_FAILED_CONTEXT:-}" == "$UNIT_CHECK_CONTEXT" ]]; then
-    tests="$(red_check_failing_tests "$sha" 2>/dev/null)" || tests=""
+    tests="$(red_check_failing_tests "$sha" "$branch" 2>/dev/null)" || tests=""
     if [[ -n "$tests" ]]; then
       echo "  Failing tests:" >&2
       while IFS= read -r t; do
@@ -456,21 +471,22 @@ print_red_check_guidance() {
 $tests
 EOF
     else
-      echo "  Could not read the failing test names. To see them, run:" >&2
-      echo "    gh run list --commit ${sha} --workflow ${UNIT_WORKFLOW_NAME}" >&2
+      echo "  No failing test names were read from the run (it may have failed at typecheck or lint). To look:" >&2
+      echo "    gh run list --commit ${sha} --branch ${branch} --workflow ${UNIT_WORKFLOW_NAME}" >&2
       echo "    gh run view RUN_ID --log-failed   (RUN_ID is the id from the first command)" >&2
     fi
   fi
   echo "  Next step: fix or file the cause, then re-run ./scripts/git-ops.sh ${cmd}" >&2
   if [[ "$has_resume" == "yes" ]]; then
-    # push-docs: the branch is named from the snapshot SHA, so a new commit means a new branch name and
-    # the old one would be left on origin.
-    echo "  Run it without --resume. A re-run on the same SHA removes the leftover staging branch ${branch} itself." >&2
-    echo "  If anything was committed since, delete it first (this is a push, so it needs an active push window):" >&2
-    echo "    git push origin --delete ${branch}" >&2
+    # push-docs: the branch is named from the snapshot the run picks, so a later run can name a different one.
+    echo "  Run it without --resume. A re-run that pushes to ${branch} again replaces it itself." >&2
+    echo "  If the next run names a different staging branch, or you will not re-run, delete this one" >&2
+    echo "  (a push, so it needs an active push window):" >&2
   else
     # ship-to-prod: the branch is named from the P-number, so a re-run deletes it (same SHA) or moves it.
     echo "  A re-run deletes or moves the staging branch ${branch} itself." >&2
+    echo "  If you will not re-run, delete it (a push, so it needs an active push window):" >&2
   fi
+  echo "    git push origin --delete ${branch}" >&2
   return 0
 }
