@@ -188,15 +188,23 @@ host as the same "can't be added".
 
 ## Acceptance Criteria
 
-- [ ] New meeting opens a centred dialog over a dimmed screen with the two rows and their icons, on a phone and a computer.
-- [ ] Create a meeting for later shows only the joining information and the copyable link; no call starts and the screen behind stays put.
-- [ ] Start an instant meeting shows the call screen without the chat appearing first.
-- [ ] The host sees Your meeting's ready, with the contract's words, whenever their call in a meeting starts, including a call started later from the chat; closing it hides it until the next call.
-- [ ] Add others on the ready card, Add people in the call's People panel, and Add people in the chat's Meeting link dialog all open Add people for the host; a member who is not the host sees none of the three, and still sees the link and Copy.
-- [ ] Choosing a suggested person and pressing Add makes them a member: the meeting appears in their chats and they can join its call.
-- [ ] People already in the meeting show In meeting and cannot be chosen.
-- [ ] The server refuses adding for a non-host, a blocked pair, someone who left, a full meeting, the admin, an agent, a restricted account, someone the host could not message, and a host past 20 new people today; each refusal reaches the host as "{name} can't be added" while the others chosen go through.
-- [ ] A typed email shows Invite {email}; choosing it and pressing Add calls the P1748 invite and shows its result or failure message. `[post-deploy]` The email arriving is verified once the invite function is on TEST or prod.
+- [x] New meeting opens a centred dialog over a dimmed screen with the two rows and their icons, on a phone and a computer. Browser, 2026-12-09: desktop, 375px and 320px (320 wraps the first row's label to two lines); unit `p1748-meeting-new` (dialog, not a menu).
+- [x] Create a meeting for later shows only the joining information and the copyable link; no call starts and the screen behind stays put. Browser at desktop and 320px; unit asserts no call, no navigation, no Add people or Make a new link.
+- [x] Start an instant meeting shows the call screen without the chat appearing first. Browser at desktop and 375px after the fix (the screen used to minimise on the route change, P1711 D24); unit order create → open chat → start, and `p1711-call-screen` pins the opening-move exemption (1.5 s, the call's own chat only) with a control and a late-move case.
+- [x] The host sees Your meeting's ready, with the contract's words, whenever their call in a meeting starts, including a call started later from the chat; closing it hides it until the next call. Browser (desktop bottom-left, 375 above the controls); unit: shown without any marking, closed stays closed across a minimise, back after the call ends.
+- [x] Add others on the ready card, Add people in the call's People panel, and Add people in the chat's Meeting link dialog all open Add people for the host; a member who is not the host sees none of the three, and still sees the link and Copy. Browser: ready card and People panel; unit: all three for the host, none for a member, the link still shown.
+- [x] Choosing a suggested person and pressing Add makes them a member: the meeting appears in their chats and they can join its call. Browser: a TEST person added, row `way='added'` with `added_by` on TEST; integration `p1820-meeting-add-person` case 1. Reading the chat and the call pass for members are P1748's tested member rules; not looked at from the added person's own screen.
+- [x] People already in the meeting show In meeting and cannot be chosen. Browser after adding; unit.
+- [ ] The server refuses adding for a non-host, a blocked pair, someone who left, a full meeting, the admin, an agent, a restricted account, someone the host could not message, and a host past 20 new people today; each refusal reaches the host as "{name} can't be added" while the others chosen go through. Verified against TEST (integration, 7 passed): non-host, block with a member, left, restricted host, stranger, admin; unit: every refusal's text and partial success. Owed: database cases for full, the daily limit and an agent target.
+- [x] A typed email shows Invite {email}; choosing it and pressing Add calls the P1748 invite and shows its result or failure message. Browser: the row shows; unit: sent, failed, Enter chooses it. `[post-deploy]` The email arriving is verified once the invite function is on TEST or prod.
+
+## Known Limitations
+
+- The 1:1 paths (`start_dm` and six others across P1512, P1545, P1556, P1650, P1751) count only direct chats, so a host can add 20 people and still start 20 direct chats in a day: 40 new contacts, not 20. Adding counts both. Closing it means redefining those shared functions; left for a decision (found in /finish round 1).
+- A person added by the host who later leaves and comes back by link keeps `added_by`; harmless, the daily count reads `way = 'added'`.
+- Add people ignores a typed email that was not chosen when Add is pressed with someone else chosen (/finish round 3, written down).
+
+Browser check owed: Add people at 375px and 320px (the browser tab was blocked by another extension's frame mid-check; it was seen at desktop).
 
 ## Related
 
