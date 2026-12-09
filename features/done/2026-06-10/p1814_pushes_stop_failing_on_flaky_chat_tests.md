@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 398
 workstream: infrastructure
 created_date: '2026-12-09'
 tags: [ci, flaky-tests, push, git-ops]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 2db495f0738092d9871866814e15af199aef781570978ce0013fa0fdd0a19fa7
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-09
 ---
 
 # P1814: Pushes stop failing on flaky chat tests
@@ -218,7 +218,7 @@ Plain `git revert` of the fix commits. No data, schema or deploy changes.
 
 ## Related
 
-- [p1786](done/2026-06-10/p1786_publish_reveal_jump_test_flakes_in_ci.md): the same push-blocking
+- [p1786](p1786_publish_reveal_jump_test_flakes_in_ci.md): the same push-blocking
   pattern for the p1631 test, fixed at the cause in `MessageList`
-- [p1789](p1789_chat_jump_to_hidden_message_does_nothing.md): open, touches `MessageList` jumps
+- [p1789](../../p1789_chat_jump_to_hidden_message_does_nothing.md): open, touches `MessageList` jumps
 - Promoted from the task inbox, 2026-12-09 (three notes on the p1512 flakes and one on p1631)
