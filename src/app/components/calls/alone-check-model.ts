@@ -48,6 +48,8 @@ export function useAloneCheck(
   const [stayFailed, setStayFailed] = useState(false);
   const leaveRef = useRef(leave);
   const stillHereRef = useRef(stillHere);
+  /** A Stay is on its way to the server; `timeUp` marks that the 60 seconds ran out meanwhile. */
+  const staying = useRef<{ timeUp: boolean } | null>(null);
   useEffect(() => {
     leaveRef.current = leave;
     stillHereRef.current = stillHere;
@@ -72,6 +74,10 @@ export function useAloneCheck(
     if (askedAt === null) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const done = setTimeout(() => {
+      if (staying.current) {
+        staying.current.timeUp = true; // the Stay in flight decides
+        return;
+      }
       setAskedAt(null);
       void leaveRef.current();
     }, ALONE_ANSWER_MS);
@@ -82,14 +88,21 @@ export function useAloneCheck(
   }, [askedAt]);
 
   const stay = useCallback(() => {
-    void stillHereRef.current().then(
-      (ok) => {
-        if (ok === false) return setStayFailed(true);
-        setAskedAt(null);
-        setRound((r) => r + 1);
-      },
-      () => setStayFailed(true),
-    );
+    if (staying.current) return; // one Stay at a time (a click and an Escape together)
+    const attempt = { timeUp: false };
+    staying.current = attempt;
+    const failed = () => {
+      staying.current = null;
+      if (!attempt.timeUp) return setStayFailed(true);
+      setAskedAt(null);
+      void leaveRef.current();
+    };
+    void stillHereRef.current().then((ok) => {
+      if (ok === false) return failed();
+      staying.current = null;
+      setAskedAt(null);
+      setRound((r) => r + 1);
+    }, failed);
   }, []);
 
   const secondsLeft = askedAt === null ? null : Math.max(0, Math.ceil((askedAt + ALONE_ANSWER_MS - now) / 1000));

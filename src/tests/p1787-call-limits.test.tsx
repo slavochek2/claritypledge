@@ -106,6 +106,26 @@ describe('P1787: the alone check in an event meeting', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
+  it('a Stay still on its way when the 60 seconds run out keeps the person in if it lands, and leaves if it fails', async () => {
+    let answer: (ok: boolean) => void = () => {};
+    const stillHere = vi.fn(async (): Promise<boolean> => true);
+    const { leave } = setup(true, stillHere);
+    await advance(ALONE_ASK_MS);
+    stillHere.mockImplementationOnce(() => new Promise<boolean>((r) => { answer = r; }));
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    await advance(ALONE_ANSWER_MS);
+    expect(leave).not.toHaveBeenCalled();
+    await act(async () => answer(true));
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+    await advance(ALONE_ASK_MS);
+    stillHere.mockImplementationOnce(() => new Promise<boolean>((r) => { answer = r; }));
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    await advance(ALONE_ANSWER_MS);
+    await act(async () => answer(false));
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
   it('counts down to "1 second", singular', async () => {
     setup();
     await advance(ALONE_ASK_MS);
@@ -127,16 +147,16 @@ function latestLimits(): string[] {
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   const withFn = files.filter((f) => readFileSync(resolve(dir, f), 'utf8').includes('FUNCTION public._chat_call_limits()'));
   expect(withFn.length).toBeGreaterThan(0);
-  const sql = readFileSync(resolve(dir, withFn[withFn.length - 1]), 'utf8');
+  const sql = readFileSync(resolve(dir, withFn[withFn.length - 1] ?? ''), 'utf8');
   const body = sql.slice(sql.indexOf('FUNCTION public._chat_call_limits()'));
   const m = body.match(/AS \$\$\s*SELECT ([\s\S]*?);\s*\$\$/);
   expect(m, 'the _chat_call_limits SELECT row').not.toBeNull();
-  return m![1].split(',').map((x) => x.trim());
+  return (m?.[1] ?? '').split(',').map((x) => x.trim());
 }
-const minutes = (v: string) => {
-  const m = v.match(/^interval '(\d+) minutes'$/);
+const minutes = (v: string | undefined) => {
+  const m = (v ?? '').match(/^interval '(\d+) minutes'$/);
   expect(m, v).not.toBeNull();
-  return Number(m![1]) * 60_000;
+  return Number(m?.[1]) * 60_000;
 };
 
 describe('P1787: server and browser limits do not drift', () => {
