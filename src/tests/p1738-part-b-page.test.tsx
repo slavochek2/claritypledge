@@ -22,7 +22,7 @@ vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>
 import { __resetStoreAppForTests } from '@/lib/store-app';
 import {
   onCallHold, openCallSetting, readCallSettings, reportCallState, setAppAccount, setReceiveCalls,
-  storeAppCanRingCalls, takeAnswerMarker,
+  storeAppCanRingCalls, takeAnswerMarker, __resetHandoverForTests,
 } from '@/lib/store-app-calls';
 import { useStoreAppCall } from '@/app/contexts/use-store-app-call';
 import { useRingSignals } from '@/app/contexts/use-ring-signals';
@@ -82,6 +82,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  __resetHandoverForTests();
   vi.useRealTimers();
   delete (window as unknown as W).Capacitor;
   localStorage.clear();
@@ -396,6 +397,38 @@ describe('useRingSignals in the store app', () => {
     expect(h.startTone).toHaveBeenCalledTimes(2);
     unmount();
     expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('after Accept on the phone, the page does not ring that call again (no second ringtone)', () => {
+    installApp();
+    h.startTone.mockReturnValue(vi.fn());
+    setHash(`#answer=${CALL_X}`);
+    expect(takeAnswerMarker()).toBe(CALL_X);
+    setVisibility('visible');
+    renderHook(() => useRingSignals(incoming, null));
+    expect(h.startTone).not.toHaveBeenCalledWith('ring');
+  });
+
+  it('a different call still rings after the phone accepted another one', () => {
+    installApp();
+    h.startTone.mockReturnValue(vi.fn());
+    setHash(`#answer=${CALL_X}`);
+    takeAnswerMarker();
+    setVisibility('visible');
+    renderHook(() => useRingSignals({ callId: '22222222-2222-4222-8222-222222222222', callerName: 'Bo', conversationId: CONV } as never, null));
+    expect(h.startTone).toHaveBeenCalledWith('ring');
+  });
+
+  it('the hand-over lapses: the same call rings again once it expires', () => {
+    vi.useFakeTimers();
+    installApp();
+    h.startTone.mockReturnValue(vi.fn());
+    setHash(`#answer=${CALL_X}`);
+    takeAnswerMarker();
+    vi.advanceTimersByTime(21_000);
+    setVisibility('visible');
+    renderHook(() => useRingSignals(incoming, null));
+    expect(h.startTone).toHaveBeenCalledWith('ring');
   });
 
   it('never shows the web notice, even with the page hidden', () => {

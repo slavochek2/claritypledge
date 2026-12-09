@@ -5,7 +5,8 @@
  * connects; Decline sends `decline`. Split from use-direct-call-flow.ts (review round 4, quality ratchet); the effects run
  * in the same order as before.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { primeCallSound } from '@/lib/calls/call-sounds';
 import { whenVisible } from '@/lib/visible-poll';
@@ -350,6 +351,8 @@ export function useIncomingCall(a: Args) {
     if (inId) hide(inId);
   }, [inId, hide]);
 
+  // P1738: accepted on the phone's own call screen and being answered here: shown as answering, never as a new ring.
+  const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
   const incoming: Incoming | null = ringingIn
     ? {
         callId: ringingIn.call.id,
@@ -358,7 +361,7 @@ export function useIncomingCall(a: Args) {
         callerName: ringingIn.callerName,
         callerAvatarUrl: ringingIn.callerAvatarUrl,
         noticeOnly: ios,
-        answering: answering?.callId === ringingIn.call.id && !answering.micBlocked,
+        answering: (answering?.callId === ringingIn.call.id && !answering.micBlocked) || handedOver === ringingIn.call.id,
         micBlocked: answering?.callId === ringingIn.call.id && answering.micBlocked,
       }
     : null;

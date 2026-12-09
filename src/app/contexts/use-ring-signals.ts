@@ -7,9 +7,10 @@
  * - The caller: the ringback from "Ringing…" until ringing ends.
  * Everything stops at once when ringing ends for any reason, including sign-out (the provider unmounts this).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { startTone } from '@/lib/calls/call-sounds';
 import { isStoreApp } from '@/lib/store-app';
+import { handedOverCall, subscribeHandover } from '@/lib/store-app-calls';
 import { closeCallNotice, showCallNotice } from '@/lib/calls/call-notify';
 import { CALL_SIGNAL_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import type { Incoming, Outgoing } from './use-direct-call-flow';
@@ -19,7 +20,9 @@ const VIBRATE_EVERY_MS = 2600;
 const TITLE_EVERY_MS = 1000;
 
 export function useRingSignals(incoming: Incoming | null, outgoing: Outgoing | null): void {
-  const ringId = incoming && !incoming.noticeOnly ? incoming.callId : null;
+  // A call already accepted on the phone's call screen does not ring again on the page while it is being answered.
+  const handedOver = useSyncExternalStore(subscribeHandover, handedOverCall, () => null);
+  const ringId = incoming && !incoming.noticeOnly && incoming.callId !== handedOver ? incoming.callId : null;
   const name = incoming?.callerName ?? null;
   const conversationId = incoming?.conversationId ?? null;
   // Review round 2 (Codex 11): the caller's name often arrives after ringing starts. It is read through a ref, so its

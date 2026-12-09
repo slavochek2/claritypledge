@@ -117,6 +117,35 @@ export async function confirmAnswerWithApp(callId: string): Promise<boolean> {
   }
 }
 
+// The call just accepted on the phone's own call screen, while the page loads and confirms it: the page must not ring it a
+// second time (its ringtone and incoming card) in that gap. It lapses after HANDOVER_MS, so a hand-over the page never
+// completes leaves the call ringing as before.
+const HANDOVER_MS = 20_000;
+let handover: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
+const handoverListeners = new Set<() => void>();
+function setHandover(id: string | null): void {
+  if (handover) clearTimeout(handover.timer);
+  handover = id ? { id, timer: setTimeout(() => setHandover(null), HANDOVER_MS) } : null;
+  // Notified on a microtask: the marker is read during a render, and listeners re-render other components.
+  queueMicrotask(() => handoverListeners.forEach((l) => l()));
+}
+/** The call the phone handed over by Accept and the page is still answering, or null. */
+export function handedOverCall(): string | null {
+  return handover?.id ?? null;
+}
+export function subscribeHandover(l: () => void): () => void {
+  handoverListeners.add(l);
+  return () => handoverListeners.delete(l);
+}
+/** The page finished with the hand-over (answered, or the app refused it): the call is ordinary again. */
+export function endHandover(callId: string): void {
+  if (handover?.id === callId) setHandover(null);
+}
+export function __resetHandoverForTests(): void {
+  if (handover) clearTimeout(handover.timer);
+  handover = null;
+}
+
 /** Reads and removes `#answer=<call id>` from the address, so a reload does not answer again. Only inside the app
  *  that can ring: in a browser, a link carrying the marker answers nothing (review round 1, Opus). */
 export function takeAnswerMarker(): string | null {
@@ -125,5 +154,6 @@ export function takeAnswerMarker(): string | null {
   const id = m?.[1];
   if (!id || !UUID.test(id)) return null;
   history.replaceState(history.state, '', window.location.pathname + window.location.search);
+  setHandover(id);
   return id;
 }

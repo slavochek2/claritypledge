@@ -8,7 +8,7 @@
  * - A phone call answered meanwhile holds the Clarity call: the microphone and the sound go off, and come back after.
  */
 import { useEffect, useRef, useState } from 'react';
-import { onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker, confirmAnswerWithApp } from '@/lib/store-app-calls';
+import { onCallEndedBySystem, onCallHold, reportCallState, takeAnswerMarker, confirmAnswerWithApp, endHandover } from '@/lib/store-app-calls';
 
 interface Args {
   incomingCallId: string | null;
@@ -51,10 +51,13 @@ export function useStoreAppCall({ incomingCallId, accept, connected, conversatio
       setMarker(null);
       // Answers only an Accept the app itself handed over, and only while that call still rings (security review).
       const id = marker.id;
-      void confirmAnswerWithApp(id).then((ok) => { if (ok && ringingRef.current === id) acceptRef.current(); });
+      void confirmAnswerWithApp(id).then((ok) => {
+        if (ok && ringingRef.current === id) acceptRef.current();
+        endHandover(id); // answering is under way (Accept's own state now), or refused: either way not a hand-over
+      });
       return;
     }
-    const t = setTimeout(() => setMarker(null), Math.max(0, marker.at + MARKER_WAIT_MS - Date.now()));
+    const t = setTimeout(() => { setMarker(null); endHandover(marker.id); }, Math.max(0, marker.at + MARKER_WAIT_MS - Date.now()));
     return () => clearTimeout(t);
   }, [marker, incomingCallId]);
 
