@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 401
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [chat, history, access]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: a69f7841cc70d7626228fa159d5c70376ab7f7a37ffbb6bb4b10a148c541e3eb
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-09
 ---
 
 # P1817: New members of a group or event chat see its whole history
