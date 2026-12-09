@@ -141,4 +141,8 @@ describe('PlansSection (P1794)', () => {
     await renderPlans({ monthly: 'https://buy.stripe.com/' });
     expect(screen.getByTestId('plan-subscription-cta')).toHaveAttribute('aria-disabled', 'true');
   });
+  it('accepts a pasted link with a hyphen or trailing slash', async () => {
+    await renderPlans({ monthly: 'https://buy.stripe.com/test-monthly_1/' });
+    expect(screen.getByTestId('plan-subscription-cta')).not.toHaveAttribute('aria-disabled');
+  });
 });

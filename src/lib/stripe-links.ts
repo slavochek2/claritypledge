@@ -7,7 +7,7 @@
 export function isStripeLink(u: string): boolean {
   try {
     const parsed = new URL(u);
-    return parsed.host === "buy.stripe.com" && parsed.protocol === "https:" && /^\/[A-Za-z0-9_]+$/.test(parsed.pathname);
+    return parsed.host === "buy.stripe.com" && parsed.protocol === "https:" && parsed.pathname.replace(/\/+$/, "").length > 1;
   } catch {
     return false;
   }
