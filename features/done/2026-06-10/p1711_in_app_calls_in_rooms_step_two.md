@@ -1252,7 +1252,7 @@ waiting while this person's room drops for one render is lost (Opus 6, no trigge
 name after the starter leaves the call (Opus 7, LOW); the read shows who recorded or stopped earlier in the room to a
 member whose access began later (Opus 8, GLM 7, LOW, within the chat's access); a new stop restarts the grace (Gemini 2,
 deliberate); a joiner's devices record whenever someone in the call records, as asked (Codex 4: the bar names who).
-Open for the founder: should Mute also pause a transcript that is already running (Opus 2)? Today the call's mute stops
+Open for the founder: should Mute also pause a transcript that is already running (Opus 2)? *(Answered 2026-12-09 by P1802: yes.)* Today the call's mute stops
 only the automatic join; the transcript records its own copy of the microphone (P1688) and keeps recording after Mute.
 E2E run 9 (round-118 code): 13 of 13 passed on self-hosted TEST. Visual QA of that run (a separate reviewer given only
 the screenshots and the checklist) found the joiner's bar at 375 px read "is transcribing" with no name: beside the five

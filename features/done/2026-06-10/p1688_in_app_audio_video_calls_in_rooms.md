@@ -113,6 +113,7 @@ leave. The page also carries the room's capture bar, so a call and a transcript 
 8. **The call panel:** tiles (picture, or avatar and name when the camera is off), a mark on the
    current speaker, and the three controls. Muting the call must not silence the transcript, and
    pausing the transcript must not mute the call.
+   *(Reversed in part 2026-12-09 by P1802: muting the call now pauses the transcript. Still in force: pausing the transcript does not mute the call.)*
 
 **How phones reach the page.** Android over USB, the method already used for capture work
 (decisions.md 2026-09-03): the phone loads the page from the development machine while its own

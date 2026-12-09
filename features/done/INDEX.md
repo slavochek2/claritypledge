@@ -1,11 +1,12 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 
 ---
 
 ## Live Session / Real-time
+- **P1802** (Dec 09) Muting in a call also pauses your transcript — each recorder numbers slices from 0; a duplicate-send check must split per recorder
 - **P1777** (Dec 04) Choose mic, camera and speaker; people list; Rejoin after leaving — a panel under an overlay is hidden, not unmounted, and must not mark read
 - **P1750** (Dec 03) Calls open to everyone — read the vendor's live settings before release; a recording switch was on
 - **P1770** (Dec 03) Call notification card after a call — hide during a ring, never unmount, or a pending refusal loses its note
