@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 402
 workstream: infrastructure
 created_date: '2026-12-09'
 tags: [codex, review, quota, process]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 6e25afd05d421844414ea1da9b9213ce58a27c7632b1eb7504034164b1a38f03
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-09
 ---
 
 # P1818: Codex budget reads Codex's own recorded usage, not only our run count
