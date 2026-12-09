@@ -6966,9 +6966,7 @@ cmd_ship_to_prod() {
   if (( rc_status == 2 )); then
     echo "" >&2
     echo "  ❌ ship-to-prod: '${RC_FAILED_CONTEXT}' concluded: ${RC_FAILED_CONCLUSION} (not success)." >&2
-    echo "  Staging branch ${staging_branch} left for inspection (deliberate -- it is the" >&2
-    echo "  handle for the manual promote). 'git-ops.sh gc' now reports it until it is" >&2
-    echo "  reclaimed, and /weekly prints that report." >&2
+    print_red_check_guidance "ship-to-prod ${pn}" "$local_sha" "$staging_branch" "no" || true
     die "CI check failed: ${RC_FAILED_CONTEXT} concluded ${RC_FAILED_CONCLUSION}"
   fi
 
@@ -7094,8 +7092,9 @@ remote_branch_sha() {
 
 # Reclaim a staging ref and then die (P1260).
 #
-# For the abort paths that leave NOTHING to inspect. The four "left for inspection" sites are
-# deliberately not routed through this — their ref is the handle for a manual promote.
+# For the abort paths that leave NOTHING to inspect. The paths that keep their staging ref — the two CI
+# timeouts ("left for inspection") and the two red checks (P1814: they print the delete command instead
+# of running it) — are deliberately not routed through this.
 #
 # The no-TTY aborts are the reason this exists. Both promote functions push the staging ref and
 # only afterwards discover they cannot prompt, so before P1260 an agent-driven run leaked a ref on
@@ -7615,15 +7614,14 @@ cmd_push_docs() {
   if (( rc_status == 2 )); then
     echo "" >&2
     echo "  ❌ push-docs: '${RC_FAILED_CONTEXT}' concluded: ${RC_FAILED_CONCLUSION} (not success)." >&2
-    echo "  Staging branch ${staging_branch} left for inspection (deliberate -- it is the" >&2
-    echo "  handle for the manual promote). 'git-ops.sh gc' now reports it until it is" >&2
-    echo "  reclaimed, and /weekly prints that report." >&2
     # Clear the run state on a RED check specifically. --resume exists to retry a run
     # that was interrupted (CI timeout, lapsed push-on, killed terminal) — not to
     # re-push a snapshot CI has already judged, which would burn another full poll to
     # be told the same thing. Those interrupted paths deliberately KEEP the state;
-    # this one must not.
+    # this one must not. Cleared BEFORE the guidance (P1814): the guidance makes
+    # bounded network calls, and a Ctrl-C during them must not leave the state behind.
     rm -f "$resume_state"
+    print_red_check_guidance "push-docs" "$local_sha" "$staging_branch" "yes" || true
     die "CI check failed: ${RC_FAILED_CONTEXT} concluded ${RC_FAILED_CONCLUSION}"
   fi
 
