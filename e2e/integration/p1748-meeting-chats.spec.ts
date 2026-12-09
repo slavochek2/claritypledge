@@ -869,3 +869,85 @@ test('16. under an old link a kept invite that cannot seat leaves nothing behind
     await deleteTestUsers(made);
   }
 });
+
+test('17. an old code finds only the meeting it was handed out for; a refusal made since is never erased', async () => {
+  const host = await mk('Relink3Host');
+  const sHost = await signIn(host.u);
+  const made: string[] = [];
+  const newAccount = async () => {
+    const email = generateTestEmail();
+    const { data: au, error: ae } = await supabaseAdmin.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true });
+    if (ae || !au.user) throw new Error(`createUser: ${ae?.message}`);
+    made.push(au.user.id);
+    return { user: au.user, email };
+  };
+  const press = async (who: { user: { id: string }; email: string }, conv: string, by: string, expected: string) => {
+    const h = hash();
+    const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: by, p_conversation: conv, p_email: who.email, p_token_hash: h });
+    expect(prep.error, `prepare: ${prep.error?.message}`).toBeNull();
+    expect((prep.data as { outcome: string }).outcome).toBe('send');
+    const r = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: who.user.id });
+    expect(r.error, `redeem: ${r.error?.message}`).toBeNull();
+    expect((r.data as { outcome: string }).outcome).toBe(expected);
+  };
+  const profileAndSignIn = async (who: { user: { id: string }; email: string }, label: string) => {
+    const { data: tpl } = await supabaseAdmin.from('profiles').select('*').eq('id', host.id).single();
+    const slug = generateTestSlug(label);
+    const { error: pe } = await supabaseAdmin.from('profiles').insert({
+      ...(tpl as Record<string, unknown>), id: who.user.id, email: who.email, slug, name: `${label}${RUN} Tester`,
+    });
+    if (pe) throw new Error(`profile: ${pe.message}`);
+    return signIn({ user: who.user, email: who.email, slug, name: `${label}${RUN} Tester` } as unknown as TestUser);
+  };
+  try {
+    // two kept invites: a typo'd code seats nothing and burns neither; each meeting's own code takes its own seat
+    const a = await create(sHost);
+    const hostB = await mk('Relink3HostB'); const sB = await signIn(hostB.u);
+    const b = await create(sB);
+    const u = await newAccount();
+    await press(u, a.id, host.id, 'pending');
+    await press(u, b.id, hostB.id, 'pending');
+    const sU = await profileAndSignIn(u, 'Relink3U');
+    expect((await ok<{ state: string }>(sU.client.rpc('circle_peek', { p_code: 'zzzz-typo' }), 'typo')).state).toBe('gone');
+    expect(await memberRow(a.id, u.user.id)).toBeNull();
+    expect(await memberRow(b.id, u.user.id)).toBeNull();
+    const { count: kept } = await supabaseAdmin.from('chat_circle_invites').select('token_hash', { count: 'exact', head: true })
+      .eq('pending_uid', u.user.id);
+    expect(kept, 'both kept invites survive a typo').toBe(2);
+    await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: a.id }), 'new link a');
+    const gotA = await ok<{ state: string; conversation_id: string }>(sU.client.rpc('circle_peek', { p_code: a.code }), 'old code a');
+    expect(gotA.state).toBe('member');
+    expect(gotA.conversation_id, 'the old code of A seats in A, never in B').toBe(a.id);
+    expect(await memberRow(b.id, u.user.id), 'B untouched').toBeNull();
+
+    // a kept invite (first press), then a second invite after sign-in that puts the person on the waiting list,
+    // the host declines, makes a new link: the old code of the first press must not erase the decline
+    const L = await mk('Relink3Leaver'); const sL = await signIn(L.u);
+    const m = await create(sL);
+    await joinByLink(m, sL, sHost);
+    const v = await newAccount();
+    const h1 = hash(); const h2 = hash();
+    for (const h of [h1, h2]) {
+      const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: L.id, p_conversation: m.id, p_email: v.email, p_token_hash: h });
+      expect((prep.data as { outcome: string }).outcome).toBe('send');
+    }
+    const r1 = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h1, p_uid: v.user.id });
+    expect((r1.data as { outcome: string }).outcome, 'first press, no profile yet').toBe('pending');
+    const sV = await profileAndSignIn(v, 'Relink3V');
+    await ok(sL.client.rpc('circle_leave', { p_conversation: m.id }), 'inviter leaves: the other member is host');
+    await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: m.id }), 'new link m');
+    const r2 = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h2, p_uid: v.user.id });
+    expect((r2.data as { outcome: string }).outcome, 'second press: inviter gone, so wait').toBe('ask');
+    await ok(sHost.client.rpc('circle_decline', { p_conversation: m.id, p_profile: v.user.id }), 'host declines');
+    expect(await requestStatus(m.id, v.user.id)).toBe('declined');
+    // control: the first press's claim is still kept when the old code is opened
+    const { count: keptV } = await supabaseAdmin.from('chat_circle_invites').select('token_hash', { count: 'exact', head: true })
+      .eq('pending_uid', v.user.id);
+    expect(keptV).toBe(1);
+    expect((await ok<{ state: string }>(sV.client.rpc('circle_peek', { p_code: m.code }), 'old code m')).state).toBe('gone');
+    expect(await requestStatus(m.id, v.user.id), 'the refusal stands').toBe('declined');
+  } finally {
+    await supabaseAdmin.from('chat_circle_members').delete().in('profile_id', made);
+    await deleteTestUsers(made);
+  }
+});
