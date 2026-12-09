@@ -52,6 +52,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **References:** [P1818](../features/p1818_codex_budget_reads_codex_own_usage.md) · `~/.agents/bin/codex-budget` · `scripts/review_receipt.py` · `scripts/test-p1753-review-plan.sh`
 
 ---
+## 2026-12-09 [technical]: Chat photos live in a private bucket behind short-lived signed links; the message row stores ids only (P1813)
+
+**Context:** Photos in chat (P1813, photo phase; video deferred to its own spec) needed storage, access control and deletion that follow the chat's own membership and removal rules, including forwards and people who leave a group.
+**Decision:** (1) `chat_messages.media` holds only `[{id,w,h}]`; paths live in server-only tables (`chat_media`, `chat_message_media`, an upload ledger and a purge queue), so no client ever reads a storage path. (2) Objects sit in a private GCS bucket; the `chat-media` edge function hands out V4 signed URLs that expire after 120 s, and only after checking that the viewer may see a message holding the photo now, walking the whole forward chain with no depth cap (a capped walk let a deep forward outlive a removal). (3) The browser re-encodes every photo to JPEG before upload, which drops EXIF location; HEIC is refused where the browser cannot decode it. (4) Deleting a message drops any photo no other message holds and queues its objects for purge; a cron sweep removes uploads never sent after 48 h. (5) A private ask to a mirror never carries staged photos.
+**Alternatives rejected:** a public Supabase storage bucket (ruled out by P1385); copying voice notes' (P1576) whole-bucket 31-day lifecycle rule, which bounds strays too loosely for photos; public object URLs (a forwarded or removed photo would stay reachable); storing paths on the message row (every client read would expose them).
+**Consequences:** Prod needs before deploy: the bucket and a signing service account, CORS, a 1-day lifecycle rule on `pending/`, secrets, three vault rows and the cron job. Video needs its own spec (transcoding, cost, longer links). Review findings written down and not fixed are listed in the spec. UNTESTED in prod; falsifier: a viewer who left a group or whose message was removed loads a photo after 120 s.
+**References:** [p1813 spec](../features/p1813_photos_and_videos_in_chat.md)
+
+---
 
 ## 2026-12-09 [process]: Codex reviews are held to a weekly and a daily run budget counted from our own ledger (P1808)
 
