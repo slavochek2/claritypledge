@@ -2864,15 +2864,6 @@ A whole-file Gemini 4 Argon read of src/app/pages/chat/mirror-provider.tsx on 20
 
 ---
 
-## Flaky under load: P1554 jump-down button test in p1512-chat-ui
-
-**ID:** INBOX-232
-**Date:** 2026-10-26
-**Status:** proposed
-**due:** week
-
-`src/tests/p1512-chat-ui.test.tsx` "P1554: a window resized while scrolled up re-decides the jump-down button" times out at `findByTestId('jump-down')` (~line 1271) about 2 in 80 runs under the P1573 stress method (22 CPU burners + 8 concurrent runs). It passes alone. This is unlike P1570/P1573: the failure is inside an async wait, so it is not a synchronous-query race and not the test timeout. Unconfirmed hypothesis: `MessageList.tsx`'s ResizeObserver effect depends on `[status, measure]`, so the stubbed observer's callback list may be empty when the test fires the resize. Next: confirm by logging the stub's registered callbacks at fire time under stress, then fix the wait on the observer registration, not on a timeout. Found by P1573.
-
 ## Pre-commit privacy spend scan passes silently in a worktree that is behind main
 
 **ID:** INBOX-234
