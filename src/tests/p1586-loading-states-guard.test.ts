@@ -145,6 +145,10 @@ const ALLOWLIST: Record<string, { counts: Partial<Record<Kind, number>>; why: st
     counts: { 'loose-spinner': 2 },
     why: 'P1576: the play button spins in place while the audio loads (a control showing its own work), and "Transcribing…" labels its own small spinner.',
   },
+  'src/app/pages/chat/StagedPhotos.tsx': {
+    counts: { 'loose-spinner': 1 },
+    why: 'P1813: the small spinner over one staged photo tile while that photo is prepared or uploaded (role="status", labelled). Per item, inside the item it is about; the composer and page stay usable.',
+  },
   'src/app/pages/chat/VoiceControls.tsx': {
     counts: { 'animate-pulse': 1 },
     why: 'P1576: the red recording dot blinks while the mic records. A live-recording signal, not a wait.',

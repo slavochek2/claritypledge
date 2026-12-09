@@ -133,6 +133,12 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1813: photos in chat. Deployed WITH gateway JWT verification (the cron sweep sends the anon key plus
+  // x-cron-secret), so a credential-free POST is refused by the gateway before the handler runs.
+  'chat-media': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   // P1688: call passes. Deployed WITH gateway JWT verification; OPTIONS answers before any env check.
   'call-pass': {
     options: { status: 200, expectCors: true },

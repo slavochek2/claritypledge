@@ -80,7 +80,8 @@ VAULT_SECRET = {'canvas_draft_internal_secret', 'dispatch_event_emails_cron_secr
 # Not isolated in stage 1 (spec deny-list): transcription worker and voice notes. Deleted in a lane.
 # P1790: chat_call_* (P1711 room calls) joins them: its function env (CALL_CRON_SECRET, LIVEKIT_*) is already
 # FN_ENV_NOT_IN_LANES, so a lane has no call function to point the vault at. Lanes since P1711 refused to provision.
-VAULT_DENY_PREFIXES = ('chat_voice_', 'chat_call_', 'enqueue_room_transcription_', 'transcription_webhook_')
+# P1813: chat_media_* (photo sweep) likewise: the chat-media function's storage credentials are not in FN_ENV_ALLOW.
+VAULT_DENY_PREFIXES = ('chat_voice_', 'chat_call_', 'chat_media_', 'enqueue_room_transcription_', 'transcription_webhook_')
 
 # Function env is DENY BY DEFAULT: a lane gets only the names listed here. An unlisted name may be a
 # credential for a resource the lane would share with the main lane (the storage bucket behind

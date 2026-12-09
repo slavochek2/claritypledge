@@ -108,8 +108,11 @@ because media is kept as long as its message.) Media follows the pattern with th
 - **View URLs** are issued per message: the database checks the reader may read that message (same
   rule as voice playback) and that the item is linked to it, then returns signed path-style GET URLs
   (`https://storage.googleapis.com/<bucket>/<object>`, the one host prod CSP allows), 120 seconds.
-- **Abandoned uploads:** a scheduled sweep deletes ledger rows never committed after 1 hour, with their
-  objects; a bucket lifecycle rule deletes anything under `pending/` older than 1 day as the backstop.
+- **Abandoned uploads:** a scheduled sweep deletes the objects of uploads never committed after 1 hour
+  and marks their ledger rows swept; a bucket lifecycle rule deletes anything under `pending/` older
+  than 1 day as the backstop. Ledger rows, swept or committed, are deleted after 48 hours: a swept row
+  must keep counting toward the daily limit for its 24 hours (build review 2026-12-09: deleting it at
+  1 hour made the limit effectively hourly).
 - Never public URLs, and never a public Supabase storage bucket (P1385). Prod CSP already allows
   `storage.googleapis.com` in `img-src`, `media-src` and `connect-src` (`vercel.json`).
 - No extra terms gate: sending a photo is sending a message, under the message rules.
@@ -140,16 +143,21 @@ because media is kept as long as its message.) Media follows the pattern with th
 At most 200 MB of new media per person per rolling 24 hours (the recommended value, taken by the build
 on 2026-12-09 with the founder out of the loop; the founder may change it). Enforced **when an upload
 is asked for, before anything is signed**: the client declares each file's size, the ledger reserves
-it against the limit in one database call, and the signed upload accepts at most that many bytes, so an
-upload that is never committed still counts. Commit re-reads the real size. Reaching the limit returns
-"You've shared a lot of photos today. Try again tomorrow."
+the whole set against the limit in one database call, all or none, and the signed upload accepts at most
+that many bytes, so an upload that is never committed still counts. Commit re-reads the real size. The
+same call also caps uploads at 500 per person per 24 hours, so a stream of tiny reservations cannot
+flood the deletion queue that account erasure also uses (build review 2026-12-09). Reaching either
+limit returns "You've shared a lot of photos today. Try again tomorrow."
 
 ### 5. Deleting, forwarding, retention, erasure
 
 - **Forwarding** a media message references the same stored items; nothing is copied. The forward is
   allowed only when the forwarder can read the source message (the existing forward rule), so it can
   never link an item from a chat the forwarder cannot see. An item is deleted from storage only when
-  no message references it any more.
+  no message references it any more. A forward does not reopen what the source closed (build review
+  2026-12-09): a reader blocked by or blocking the photo's uploader gets no URL for it through someone
+  else's forward, and a forward of a message removed after a report (P1763, at any depth of forwarding)
+  gets no URL for any of its photos. Both show as "Removed".
 - **Deleting** a message removes its references; items no message references are deleted.
 - **Retention:** media is kept as long as its message (decided, founder 2026-12-09), unlike voice
   notes' 30 days.
@@ -219,8 +227,9 @@ cron secret, anon key, as the voice migration's prerequisites block lists), and 
       with an injected clock), an accepted residual.
 - [ ] The commit step refuses an item whose stored size or type breaks the limits (not JPEG: 400; over
       4 MB or the declared size: 413), even when the client claimed otherwise.
-- [ ] An upload never committed to a message is removed by the sweep (ledger row and objects), and
-      the bucket deletes anything under `pending/` older than 1 day.
+- [ ] An upload never committed to a message is removed by the sweep (its objects at 1 hour; its
+      ledger row, which keeps counting toward the daily limit, at 48 hours), and the bucket deletes
+      anything under `pending/` older than 1 day.
 - [ ] Deleting a message removes items no other message references; a forwarded copy keeps working.
 - [ ] The per-person 200 MB daily limit refuses further upload requests (429) with "You've shared a
       lot of photos today. Try again tomorrow."

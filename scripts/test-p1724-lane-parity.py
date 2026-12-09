@@ -685,6 +685,8 @@ check(all(('http://%s:8000/functions/v1/x' % h).startswith(tuple(u + '/functions
 
 check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('chat_call_url', 'chat_call_cron_secret', 'chat_call_anon_key')),
       'P1790: the P1711 call vault entries are deleted in a lane, like the voice-note ones (their function env is not in lanes)')
+check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('chat_media_url', 'chat_media_cron_secret', 'chat_media_anon_key')),
+      'P1813: the photo-sweep vault entries are deleted in a lane (the chat-media function env is not in lanes)')
 
 _co = L.cron_names_outside
 check(not _co("select net.http_post(url:='http://api-gw:8000/functions/v1/x')") and not _co("select 1")

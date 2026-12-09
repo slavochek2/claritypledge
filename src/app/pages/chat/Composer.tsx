@@ -6,7 +6,11 @@
  * so there is never a dead control. The draft survives switching to another chat.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Paperclip, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { AttachControl } from './AttachControl';
+import { StagedPhotos } from './StagedPhotos';
+import type { PhotoStager } from './use-photo-stager';
+import { carriesContent, composerPhotoState, sendFromComposer } from './composer-photos';
 import type { Shareable } from '@/app/data/chat-ui-helpers';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, HOVER, ROUND } from './chat-kit';
@@ -42,6 +46,8 @@ interface Props {
   /** May return a promise: resolving false (or rejecting) means nothing was sent, and the draft comes back. */
   onSend: (body: string | null, attachment: Shareable | null) => unknown;
   onAttach?: () => void;
+  /** P1813: the photos staged in this composer. Present where photos can be sent: the paperclip then opens a menu with a Photo row. */
+  photos?: PhotoStager;
   staged?: Shareable | null;
   onUnstage?: () => void;
   /** The reply quote bar, shown inside the field's frame. */
@@ -74,7 +80,7 @@ interface Props {
   onSendableChange?: (sendable: boolean) => void;
 }
 
-export function Composer({ draftKey, placeholder, onSend, onAttach, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, onSendableChange }: Props) {
+export function Composer({ draftKey, placeholder, onSend, onAttach, photos, staged = null, onUnstage, quote, quoteSendable = false, sendDisabled = false, waiting: waitingProp, focusToken = 0, autoFocus = false, mentions, privateTo = null, onPrivateChange, onVoiceNote, leading, onSendableChange }: Props) {
   const [value, setValue] = useDraft(draftKey);
   const field = useRef<HTMLTextAreaElement>(null);
   const keyNow = useLatest(draftKey);
@@ -114,12 +120,13 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, staged = nul
     if (focusToken > 0 || (autoFocus && hasFinePointer())) field.current?.focus();
   }, [focusToken, autoFocus, draftKey]);
 
-  const sendable = hasWords(value) || !!staged || quoteSendable;
+  const { hasPhotos, waiting } = composerPhotoState(photos, waitingProp);
+  const sendable = hasWords(value) || carriesContent(staged, quoteSendable, hasPhotos);
   useEffect(() => onSendableChange?.(sendable), [sendable, onSendableChange]);
   useEffect(() => () => onSendableChange?.(false), [onSendableChange]);
   const send = () => {
-    // Pills alone are not a message: words (or an attachment or a quote) decide, as the Send button does.
-    if ((!hasWords(value) && !staged && !quoteSendable) || sendDisabled || waiting) return;
+    // Pills alone are not a message: words (or an attachment, a quote or photos) decide, the same test as the Send button.
+    if (!sendable || sendDisabled || waiting) return;
     const body = value.trim();
     const before = value;
     const sentFrom = draftKey;
@@ -131,7 +138,7 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, staged = nul
       else setValue(valueNow.current ? `${text}\n${valueNow.current}` : text); // what was typed since is kept after it (a pill added since moves to the front on the next read)
     };
     setValue('');
-    const result = onSend(body || null, staged);
+    const result = sendFromComposer(photos, onSend, body || null, staged);
     // A refusal that comes back at once (nothing was sent) gives the draft back before anything else.
     if (result === false) {
       setValue(before);
@@ -176,12 +183,9 @@ export function Composer({ draftKey, placeholder, onSend, onAttach, staged = nul
             </button>
           </div>
         )}
+        <StagedPhotos photos={photos} onRetry={send} />
         <div className="flex items-end gap-0.5">
-          {slots.attach && (
-            <button type="button" aria-label="Attach" title="Attach" onClick={onAttach} className={cn(ROUND, 'text-muted-foreground', HOVER, FOCUS_RING)}>
-              <Paperclip className="h-5 w-5" aria-hidden="true" />
-            </button>
-          )}
+          {slots.attach && <AttachControl onAttach={onAttach} photos={photos} />}
           <Leading slots={slots}>{leading}</Leading>
           {/* The hint is drawn by hand, not as a placeholder: a placeholder wraps (and grows the composer) at a narrow
               width, this one is a single line that ends in an ellipsis. */}

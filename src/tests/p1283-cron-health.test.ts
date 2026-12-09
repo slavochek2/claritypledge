@@ -43,9 +43,11 @@ describe('P1283 — expected jobs derived from migrations', () => {
     // P1576: 20261027120000 adds cleanup_transcribe_clip_rate_limits; 20261027120100 adds chat_voice_retention and chat_voice_sweep.
     // P1536 (Design v6): 20261030080000 adds canvas_draft_material_expire, the hourly deletion of kept material.
     // P1762: 20261204073304 adds p1762_demo_daily_wipe, the daily clean-up of the reviewer demo accounts; 20261204100704 adds p1762_demo_off_sweep, the every-minute sign-out while the demo switch is off.
+    // P1813: 20261209102654 adds chat_media_sweep, the 10-minute photo sweep (stale uploads, purge queue).
     expect(Object.keys(jobs).sort()).toEqual([
       'canvas_draft_material_expire',
       'chat_call_sweep',
+      'chat_media_sweep',
       'chat_voice_retention',
       'chat_voice_sweep',
       'cleanup_expired_ready_submissions',
@@ -73,6 +75,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     expect(jobs.canvas_draft_material_expire).toBe('5 * * * *');
     // P1711: 20261124031404 adds chat_call_sweep, the call sweep (a no-op tick while no call runs).
     expect(jobs.chat_call_sweep).toBe('* * * * *');
+    expect(jobs.chat_media_sweep).toBe('*/10 * * * *');
     // P1763: 20261203143638 adds reports_daily, the daily clean-up of reports.
     expect(jobs.reports_daily).toBe('23 3 * * *');
   });
@@ -392,6 +395,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
     expect(Object.keys(jobs).sort()).toEqual([
       'canvas_draft_material_expire',
       'chat_call_sweep',
+      'chat_media_sweep',
       'chat_voice_retention',
       'chat_voice_sweep',
       'cleanup_expired_ready_submissions',
@@ -499,6 +503,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
     expect(parseMigrationsForCronJobs(MIGRATIONS_DIR)).toEqual({
       canvas_draft_material_expire: '5 * * * *',
       chat_call_sweep: '* * * * *',
+      chat_media_sweep: '*/10 * * * *',
       chat_voice_retention: '17 3 * * *',
       chat_voice_sweep: '*/5 * * * *',
       cleanup_expired_ready_submissions: '*/5 * * * *',

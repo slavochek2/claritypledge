@@ -36,6 +36,7 @@ import { useConversationMessages } from './use-conversation';
 import { useMessageActions } from './use-message-actions';
 import { ClarifyCountsScope } from './ClarifyCountsScope';
 import { useVoiceSender } from './use-voice-sender';
+import { useConversationPhotos } from './use-photo-stager';
 import { usePointListeningSummariesLoader } from '@/app/hooks/use-point-listening-summaries';
 import { PointListeningSummariesContext, useListeningGameContext } from './call/ListeningGameContext';
 
@@ -281,6 +282,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
 
   // P1576: voice notes go to this conversation, as a reply when one is pending. The mirror takes them too: it answers once the transcript exists.
   const sendVoice = useVoiceSender(conversationId, true, undefined, replyTo?.id, () => setReplyTo(null));
+  const photos = useConversationPhotos(conversationId, summary.kind, replyTo, () => setReplyTo(null)); // P1813
   const back = useBack();
   const cameFromElsewhere = hasWayBackElsewhere(useLocation().state);
   const headerActions = useHeaderActions(summary, back, actions.onMarkUnread, d);
@@ -312,6 +314,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
           focusToken={focusToken}
           autoFocus
           onAttach={privateTo ? undefined : () => d.setAttaching(true)}
+          photos={photos}
           // 3c X3: the owner's mirror chat's main composer only, hidden where the paperclip is hidden
           leading={composerPlus(summary, privateTo, clarifyOn)}
           staged={staged}

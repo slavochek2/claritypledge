@@ -24,6 +24,7 @@ import { RepliesLink } from './RepliesLink';
 import { TranscriptRootContent } from './TranscriptRootContent';
 import { MessageHeader, PrivateLine, SendFailedNote } from './MessageRowLines';
 import { VoiceBubble } from './VoiceBubble';
+import { MessageContent } from './MessageContent';
 import { FOCUS_RING, PersonMark, PopMenu, MirrorMark } from './chat-kit';
 import { DESKTOP_HOVER_QUERY, useDismiss, useMediaQuery } from './chat-hooks';
 import { useChat } from './chat-state';
@@ -321,7 +322,7 @@ export function MessageRow({ msg, mine, viewerId, author, authors, compact, prev
               {draft !== null ? (
                 <EditBox draft={draft} saving={saving} error={editError} onChange={setDraft} onSave={() => void save()} onCancel={() => setDraft(null)} />
               ) : (
-                server?.kind !== 'clarify' && noteEl
+                <MessageContent server={server} note={noteEl} />
               )}
               {voiceNote && <VoiceBubble msg={voiceNote} />}
               {server && (server.kind === 'forward' || server.kind === 'clarify') && <ForwardedBody msg={server} viewerId={viewerId} />}

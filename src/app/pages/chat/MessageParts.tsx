@@ -17,6 +17,7 @@ import { MessageAttachment } from './MessageAttachment';
 import { CanvasMessageBody } from './CanvasMessageBody';
 import { ChatWords } from './ChatLinks';
 import { Quote } from './Quote';
+import { PhotoGrid } from './PhotoGrid';
 import { CLARIFY_LABEL, NEW_POINT_LABEL, chatScopeLine } from './clarify-copy';
 import { recordingRootLine } from '@/app/components/session/capture-copy';
 import { FOCUS_RING, MirrorMark } from './chat-kit';
@@ -270,6 +271,7 @@ export function ForwardedBody({ msg, viewerId }: { msg: ChatMessage; viewerId: s
       splitJump
       body={<SnapshotWords snap={snap} clarify={clarify} clarifiedAuthor={clarifiedAuthor} />}
     >
+      {msg.media && msg.media.length > 0 && <PhotoGrid messageId={msg.id} items={msg.media} />}
       <MessageAttachment msg={msg} server={null} viewerId={viewerId} compact />
       {snap.thread.length > 0 && <ForwardedThread thread={snap.thread} />}
     </Quote>

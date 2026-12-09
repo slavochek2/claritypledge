@@ -6,7 +6,8 @@
  */
 
 import { displaySystemBody, parseSessionRoot, type SessionRoot } from './session-thread-title';
-import { DELETED_USER_NAME, mapForwardSnapshot, type ChatKind, type ChatSystemKind, type ForwardSnapshot } from './chat-snapshot';
+import { mediaListText } from './chat-media-limits';
+import { DELETED_USER_NAME,mapForwardSnapshot, type ChatKind, type ChatSystemKind, type ForwardSnapshot } from './chat-snapshot';
 
 export { DELETED_USER_NAME, mapForwardSnapshot };
 export type { ChatKind, ChatSystemKind, ForwardSnapshot, ForwardThreadEntry } from './chat-snapshot';
@@ -56,6 +57,15 @@ export interface ChatMessage {
   sessionRoot?: SessionRoot | null;
   /** P1536 S4: the canvas boxes an owner tagged this message with ("Add to chat"); null on every other message. */
   boxRefs?: string[] | null;
+  /** P1813: the photos of a media message (id and size only; the images come from the `view` mode); null / absent otherwise. */
+  media?: ChatMediaItem[] | null;
+}
+
+/** P1813: one photo of a message. The id is the media id the server signs a URL for. */
+export interface ChatMediaItem {
+  id: string;
+  width: number;
+  height: number;
 }
 
 export type ChatTranscriptStatus = 'pending' | 'done' | 'failed';
@@ -193,6 +203,8 @@ export interface ChatMessageRow {
   is_transcription?: boolean | null;
   system_kind?: ChatSystemKind | null;
   box_refs?: string[] | null;
+  /** P1813: null or [{id, w, h}] (1 to 10); anything else is read as no media. */
+  media?: unknown;
 }
 
 export interface ChatSummaryRow {
@@ -267,6 +279,17 @@ function mapAudio(row: ChatMessageRow): ChatAudio | null {
   };
 }
 
+/** A malformed `media` value (not an array, or any item without id / w / h) reads as no media rather than a half-drawn grid. */
+function mapMedia(raw: unknown): ChatMediaItem[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const items: ChatMediaItem[] = [];
+  for (const r of raw as Array<{ id?: unknown; w?: unknown; h?: unknown } | null>) {
+    if (!r || typeof r.id !== 'string' || typeof r.w !== 'number' || typeof r.h !== 'number') return null;
+    items.push({ id: r.id, width: r.w, height: r.h });
+  }
+  return items;
+}
+
 export function mapMessageRow(row: ChatMessageRow): ChatMessage {
   return {
     id: row.id,
@@ -292,6 +315,7 @@ export function mapMessageRow(row: ChatMessageRow): ChatMessage {
     systemKind: row.system_kind ?? null,
     sessionRoot: row.system_kind === 'outside_rounds' ? parseSessionRoot(row.body) : null,
     boxRefs: row.box_refs?.length ? row.box_refs : null,
+    media: row.deleted_at === null ? mapMedia(row.media) : null,
   };
 }
 
@@ -392,9 +416,12 @@ export function isChatUnread(chat: Pick<ChatSummary, 'unreadCount' | 'manualUnre
 }
 
 /** The text the chat list shows for a message: its body, "Message deleted", or "Voice message" for a voice note. */
-export function listBody(m: Pick<ChatMessage, 'isDeleted' | 'body' | 'audio'>): string | null {
+export function listBody(m: Pick<ChatMessage, 'isDeleted' | 'body' | 'audio' | 'media'>): string | null {
   if (m.isDeleted) return DELETED_MESSAGE_TEXT;
-  return m.audio ? 'Voice message' : m.body;
+  if (m.audio) return 'Voice message';
+  // P1813: a photo message with no caption reads "Photo" / "N photos"; a caption wins.
+  if (m.media?.length && !m.body) return mediaListText(m.media.length);
+  return m.body;
 }
 
 /** One line for a chat-list row. */
