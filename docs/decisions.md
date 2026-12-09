@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-09 [technical]: Current members of a group or event chat read its whole history; unread still counts from join (P1817)
+
+**Context:** P1512 D3 limited a group or event member to messages sent after they joined. People joining late saw an empty chat with no context, and the founder asked that new members see the full history, as in common group chat apps.
+**Decision:** Reading and counting are split. `_chat_joined_at` (the old `_chat_access_since` body) keeps the join time and drives unread counts, the inbox preview and alert candidates. `_chat_access_since` now returns -infinity for any current member, and `chat_my_access()` and `search_my_messages` follow it, so every read path, row-level security and search show the whole history. Non-members and people who left still read nothing.
+**Alternatives rejected:** Changing `_chat_access_since` alone, which would have made a new member's unread badge equal the whole history. A per-group "history visible" setting, deferred until custom groups exist.
+**Consequences:** Every group chat, including future custom groups, gets full history for current members; open-join groups therefore show their history to anyone who joins (same class as public events). P1748 must rebase on this before shipping or it reintroduces the join bound in some reads (INBOX-488). P1810's live alert re-check bounds only by `_chat_access_since` (INBOX-489).
+**References:** [p1817 spec](../features/p1817_new_members_see_chat_history.md), `supabase/migrations/20261209101907_p1817_chat_full_history.sql`
+
 ## 2026-12-09 [technical]: A red required check on push says what failed and what to do next; flakes are fixed at their cause (P1814)
 
 **Context:** In 7 days, 8 `/push` runs stopped on a red `test` check for tests the push did not touch. Each cost a 15-20 min CI re-run and a founder "ok", and 6 of the 8 first tried `push-docs --resume`, which refuses after a red check by design.
