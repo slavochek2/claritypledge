@@ -1846,6 +1846,7 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
           const row = el.querySelector('[data-testid="room-capture-bar-row"]');
           return {
             wordsWidth: wordsBox ? Math.round(wordsBox.width) : 0,
+            wordsText: words?.textContent ?? null,
             whole: !!words && words.scrollWidth <= words.clientWidth,
             // Why the words do not fit, when they do not: what they need, and what each item of the row takes.
             layout: `words ${words?.clientWidth ?? 0}/${words?.scrollWidth ?? 0} px; row ${Math.round(row?.getBoundingClientRect().width ?? 0)} px: `
@@ -1858,7 +1859,9 @@ test.describe('P1688 call page (live engine, TEST project)', () => {
         expect(fit.outside, `${name} at ${width} px: every control inside the bar`).toEqual([]);
         expect(fit.transcribingInto, `${name} at ${width} px: no "Transcribing into" while muted`).toBe(false);
         console.log(`P1802 ${name} at ${width} px: ${fit.layout}`);
-        // Drawn (a word for assistive tech only is 1 px wide) and whole, at every width.
+        // The status itself says it (not some other text in the bar), drawn (a word for assistive tech only is 1 px wide) and
+        // whole, at every width.
+        expect(fit.wordsText, `${name} at ${width} px: the status's own words`).toBe(MUTED_WORDS);
         expect(fit.wordsWidth, `${name} at ${width} px: the muted words are drawn (${fit.layout})`).toBeGreaterThanOrEqual(30);
         expect(fit.whole, `${name} at ${width} px: the muted words are drawn whole (${fit.layout})`).toBe(true);
         await p.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`) });
