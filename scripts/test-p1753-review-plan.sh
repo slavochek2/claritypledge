@@ -648,26 +648,42 @@ check "freshness, Codex high finder, week-full -> removed" "gemini,glm|skipped (
 run_plan --kind spec --appetite-blast normal --builder claude --glm-state skipped-embargo --codex-budget day-full --json -- features/p100_normal.md
 check "spec T1 embargo, day-full -> Codex kept" "gemini,codex" "$(jget '",".join(d["run"])')"
 # Invariant: Gemini runs on every round, whatever the verdict.
-NOGEM=0
+NOGEM=0; NOGEM_AT=""; DAYDROPS=0
 for v in ok day-full week-full; do for f in $T1 $T2 $T3; do for g in allowed skipped-embargo skipped-unknown skipped-private; do
-  for rk in first freshness; do
-    run_plan --kind finish --round "$rk" --builder claude --glm-state "$g" --high-finders codex --codex-budget "$v" --json -- "$f"
-    [[ "$RC" == 0 && "$(jget '"gemini" in d["run"]')" == True ]] || NOGEM=$((NOGEM + 1))
-  done; done; done; done
-check "Gemini in every run list across 72 verdict/tier/GLM/round cells" "0" "$NOGEM"
+  for rk in first freshness; do for hf in "" codex; do
+    run_plan --kind finish --round "$rk" --builder claude --glm-state "$g" --high-finders "$hf" --codex-budget "$v" --json -- "$f"
+    if [[ "$RC" == 0 && "$(jget '"gemini" in d["run"]')" == True ]]; then :; else NOGEM=$((NOGEM + 1)); NOGEM_AT="$NOGEM_AT $v/$f/$g/$rk/$hf"; fi
+    [[ "$v" == day-full && "$(jget 'd["non_run_outcomes"].get("codex", "")')" == "skipped (codex daily budget)" ]] && DAYDROPS=$((DAYDROPS + 1))
+  done; done; done; done; done
+check "Gemini in every run list across 144 verdict/tier/GLM/round/high-finder cells${NOGEM_AT}" "0" "$NOGEM"
+check "the sweep exercises day-full removals" "True" "$([[ $DAYDROPS -gt 0 ]] && echo True || echo False)"
+run_plan --kind finish --builder claude --glm-state allowed --high-finders codex --codex-budget day-full --json -- $T2
+check "high finders do not exempt a first round from day-full" "gemini,glm|skipped (codex daily budget)" "$(jget '",".join(d["run"])')|$(jget 'd["non_run_outcomes"]["codex"]')"
 run_plan --kind finish --builder claude --glm-state allowed --json -- $T2
 check "override from the environment is named" "ok|override (REVIEW_PLAN_CODEX_BUDGET)" "$(jget 'd["codex_budget"]["verdict"]')|$(jget 'd["codex_budget"]["reason"]')"
 run_plan --kind finish --builder claude --glm-state allowed --codex-budget day-full --json -- $T2
 check "--codex-budget wins over the environment" "override (--codex-budget)" "$(jget 'd["codex_budget"]["reason"]')"
 run_plan --kind finish --builder claude --glm-state allowed --codex-budget full --json -- $T2
 check "invalid --codex-budget -> exit 2" "2" "$RC"
-RC=0; REVIEW_PLAN_CODEX_BUDGET=nope python3 "$RR" plan --kind finish --builder claude --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
-check "invalid REVIEW_PLAN_CODEX_BUDGET -> exit 2" "2" "$RC"
+printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"week-full\", \"reason\": \"fixture\"}'" > "$TMP/wf-helper"; chmod +x "$TMP/wf-helper"
+RC=0; REVIEW_PLAN_CODEX_BUDGET=nope REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/wf-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "invalid REVIEW_PLAN_CODEX_BUDGET is ignored, named, and the helper decides" "0|week-full|True|1" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget '"ignored invalid REVIEW_PLAN_CODEX_BUDGET" in d["codex_budget"]["reason"]')|$(grep -c 'ignoring REVIEW_PLAN_CODEX_BUDGET' "$ERR")"
+RC=0; REVIEW_PLAN_CODEX_BUDGET="  " REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/wf-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "blank REVIEW_PLAN_CODEX_BUDGET counts as unset" "0|week-full|fixture [helper from REVIEW_PLAN_CODEX_BUDGET_BIN]" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget 'd["codex_budget"]["reason"]')"
+printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"day-full\"}'" > "$TMP/noreason-helper"; chmod +x "$TMP/noreason-helper"
+RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/noreason-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "helper verdict without a reason: text plan still prints" "0|1" "$RC|$(grep -c '^codex_budget: day-full (helper gave no reason \[helper from REVIEW_PLAN_CODEX_BUDGET_BIN\])$' "$OUT")"
+printf '#!/bin/sh\nprintf "\\377\\376{}"\n' > "$TMP/bytes-helper"; chmod +x "$TMP/bytes-helper"
+RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/bytes-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "non-UTF-8 helper output fails open" "0|ok|True" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget '"codex" in d["run"]')"
 RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/no-such-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
 check "missing helper -> ok, reason named, Codex runs" "0|ok|True|True" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget '"unavailable" in d["codex_budget"]["reason"]')|$(jget '"codex" in d["run"]')"
 printf '#!/bin/sh\necho not-json\n' > "$TMP/bad-helper"; chmod +x "$TMP/bad-helper"
 RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/bad-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
 check "unreadable helper output -> ok with reason" "0|ok|True" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget '"no verdict" in d["codex_budget"]["reason"]')"
+printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"day-full\", \"reason\": \"r\", \"week_used\": \"many\", \"day_used\": true, \"week_cap\": 7}'" > "$TMP/types-helper"; chmod +x "$TMP/types-helper"
+RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN=" $TMP/types-helper " python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "only integer counts reach the plan; a padded helper path still runs" "0|day-full|week_cap,reason" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget '",".join(k for k in d["codex_budget"] if k != "verdict")')"
 printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"week-full\", \"reason\": \"fixture\", \"week_used\": 9, \"day_used\": 1, \"week_cap\": 5, \"day_cap\": 2}'" > "$TMP/full-helper"; chmod +x "$TMP/full-helper"
 RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/full-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
 check "helper verdict and counts reach the plan" "0|week-full|9|gemini,glm" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget 'd["codex_budget"]["week_used"]')|$(jget '",".join(d["run"])')"

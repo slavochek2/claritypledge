@@ -2433,34 +2433,43 @@ CODEX_BUDGET_BIN_ENV = "REVIEW_PLAN_CODEX_BUDGET_BIN"  # test override for the h
 CODEX_BUDGET_TIMEOUT = 10
 
 
-def _codex_budget(override, source):
-    """The budget verdict as a dict. Anything that goes wrong is `ok` with the reason: a broken
-    budget never removes a reviewer, it only stops saving quota."""
+def _codex_budget(override, source, note=""):
+    """The budget verdict as a dict whose `reason` is always a string. Anything that goes wrong is
+    `ok` with the reason: a broken budget never removes a reviewer, it only stops saving quota."""
     if override is not None:
         return {"verdict": override, "reason": f"override ({source})"}
-    helper = os.environ.get(CODEX_BUDGET_BIN_ENV) or os.path.expanduser("~/.agents/bin/codex-budget")
+    custom = os.environ.get(CODEX_BUDGET_BIN_ENV, "").strip()
+    helper = custom or os.path.expanduser("~/.agents/bin/codex-budget")
+    tail = (f" [helper from {CODEX_BUDGET_BIN_ENV}]" if custom else "") + note
     try:
-        r = subprocess.run([helper, "--json"], capture_output=True, text=True, timeout=CODEX_BUDGET_TIMEOUT,
+        r = subprocess.run([helper, "--json"], capture_output=True, timeout=CODEX_BUDGET_TIMEOUT,
                            stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as e:
-        return {"verdict": "ok", "reason": f"budget helper unavailable: {type(e).__name__} (fail open)"}
+        return {"verdict": "ok", "reason": f"budget helper unavailable: {type(e).__name__} (fail open){tail}"}
     try:
-        out = json.loads(r.stdout) if r.returncode == 0 else None
+        out = json.loads(r.stdout.decode("utf-8", errors="replace")) if r.returncode == 0 else None
     except ValueError:
         out = None
     if not isinstance(out, dict) or out.get("verdict") not in CODEX_BUDGET_VERDICTS:
-        return {"verdict": "ok", "reason": f"budget helper gave no verdict (exit {r.returncode}) (fail open)"}
-    keep = ("verdict", "reason", "week_used", "day_used", "week_cap", "day_cap")
-    return {k: out.get(k) for k in keep if k in out}
+        return {"verdict": "ok", "reason": f"budget helper gave no verdict (exit {r.returncode}) (fail open){tail}"}
+    res = {"verdict": out["verdict"]}
+    res.update({k: out[k] for k in ("week_used", "day_used", "week_cap", "day_cap")
+                if isinstance(out.get(k), int) and not isinstance(out.get(k), bool)})
+    res["reason"] = (out.get("reason") if isinstance(out.get("reason"), str) and out.get("reason")
+                     else "helper gave no reason") + tail
+    return res
 
 
-def _apply_codex_budget(run_list, non_run, verdict, tier, high_finders):
+def _apply_codex_budget(run_list, non_run, verdict, tier, high_finders, round_kind, promoted_after_glm):
     """Applied last, after _compute_roster and the P1766 promotion. Only a Codex that would run is
-    touched. day-full keeps Codex whenever removing it would leave Gemini alone (no GLM in the run),
-    on Tier 3, and when Codex re-checks a high finding of its own; week-full removes it everywhere."""
+    touched. week-full removes it everywhere. day-full keeps it on Tier 3, on a freshness round where
+    Codex re-checks a HIGH of its own, and whenever the job would otherwise have only Gemini: it removes
+    Codex when GLM is in this run, or when Codex was promoted (P1766) after a round GLM reviewed —
+    without that second case the promotion would only move the run to the job's next round."""
     if "codex" not in run_list or verdict == "ok":
         return run_list, non_run
-    if verdict == "day-full" and ("glm" not in run_list or tier >= 3 or "codex" in high_finders):
+    if verdict == "day-full" and (tier >= 3 or (round_kind == "freshness" and "codex" in high_finders)
+                                  or not ("glm" in run_list or promoted_after_glm)):
         return run_list, non_run
     outcome = "skipped (codex weekly budget)" if verdict == "week-full" else "skipped (codex daily budget)"
     run_list = [s for s in run_list if s != "codex"]
@@ -2524,12 +2533,17 @@ def cmd_plan(argv):
     if glm_override is not None and glm_override not in GLM_STATES:
         _warn(usage + " (invalid --glm-state)")
         return 2
-    budget_override, budget_source = opts.get("--codex-budget"), "--codex-budget"
-    if budget_override is None and os.environ.get(CODEX_BUDGET_ENV):
-        budget_override, budget_source = os.environ[CODEX_BUDGET_ENV].strip(), CODEX_BUDGET_ENV
+    budget_override, budget_source, budget_note = opts.get("--codex-budget"), "--codex-budget", ""
     if budget_override is not None and budget_override not in CODEX_BUDGET_VERDICTS:
-        _warn(usage + f" ({budget_source} must be ok, day-full or week-full)")
+        _warn(usage + " (--codex-budget must be ok, day-full or week-full)")
         return 2
+    env_budget = os.environ.get(CODEX_BUDGET_ENV, "").strip()
+    if budget_override is None and env_budget:
+        if env_budget in CODEX_BUDGET_VERDICTS:
+            budget_override, budget_source = env_budget, CODEX_BUDGET_ENV
+        else:  # a stray value must not stop /finish at the planner: ignore it, and say so
+            budget_note = f" [ignored invalid {CODEX_BUDGET_ENV}]"
+            _warn(f"review_receipt: ignoring {CODEX_BUDGET_ENV}={env_budget!r} (not ok, day-full or week-full)")
     builder_override = opts.get("--builder")
     if builder_override is not None and not BUILDER_RE.match(builder_override):
         _warn(usage + " (invalid --builder)")
@@ -2643,8 +2657,12 @@ def cmd_plan(argv):
         # P1766: two clean rounds should not be Gemini alone twice.
         run_list = [s for s in SLOTS if s in run_list or s == "codex"]
         non_run.pop("codex", None)
-    codex_budget = _codex_budget(budget_override, budget_source)
-    run_list, non_run = _apply_codex_budget(run_list, non_run, codex_budget["verdict"], tier, high_finders)
+        promoted_after_glm = (prior.get("reviewers") or {}).get("glm") == "ok"
+    else:
+        promoted_after_glm = False
+    codex_budget = _codex_budget(budget_override, budget_source, budget_note)
+    run_list, non_run = _apply_codex_budget(run_list, non_run, codex_budget["verdict"], tier, high_finders,
+                                            round_kind, promoted_after_glm)
     result = {
         "kind": kind,
         "tier": "skip" if tier == 0 else tier,

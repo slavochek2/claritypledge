@@ -48,11 +48,11 @@ class Repo:
         self.n += 1; p = os.path.join(self.out, "%s%d.out" % (vendor, self.n))
         open(p, "w").write("ASK-MODEL: vendor=%s requested=m served=m verified=served effort=low exit=0\n%d\n" % (vendor, self.n))
         return p
-    def tally(self, snap, defects=(), gemini=True, codex=True, kind="finish", now=None):
-        ev = [self.ev(v) for v, on in (("gemini", gemini), ("codex", codex)) if on]
+    def tally(self, snap, defects=(), gemini=True, codex=True, kind="finish", now=None, glm=False):
+        ev = [self.ev(v) for v, on in (("gemini", gemini), ("openrouter", glm), ("codex", codex)) if on]
         self.lastev = ev
         a = ["tally", "--snapshot", snap, "--kind", kind, "--prompt-file", self.prompt,
-             "--reviewer", "gemini=" + ("ok" if gemini else "missing (quota)"), "--reviewer", "glm=skipped (test)",
+             "--reviewer", "gemini=" + ("ok" if gemini else "missing (quota)"), "--reviewer", "glm=" + ("ok" if glm else "skipped (test)"),
              "--reviewer", "codex=" + ("ok" if codex else "missing (quota)"),
              "--reviewer", "opus=" + ("ok" if not (gemini or codex) else "not triggered")]
         if ev: a += ["--evidence", *ev]
@@ -371,7 +371,13 @@ def plan():
     check("week-full removes a promoted Codex", "codex" not in d["run"] and d["non_run_outcomes"].get("codex") == "skipped (codex weekly budget)", p.stdout + p.stderr)
     p = r.run("plan", "--kind", "finish", "--round", "freshness", "--after", s, "--builder", "claude", "--codex-budget", "day-full", "--json", "--", A)
     d = json.loads(p.stdout)
-    check("day-full keeps a promoted Codex when GLM is not running", "glm" not in d["run"] and "codex" in d["run"], p.stdout + p.stderr)
+    check("day-full keeps a promoted Codex after a Gemini-only round", "glm" not in d["run"] and "codex" in d["run"], p.stdout + p.stderr)
+    r = Repo(); s = r.round([A], codex=False, glm=True)
+    p = r.run("plan", "--kind", "finish", "--round", "freshness", "--after", s, "--builder", "claude", "--codex-budget", "day-full", "--json", "--", A)
+    d = json.loads(p.stdout)
+    check("day-full drops a promoted Codex after a round GLM reviewed", d["run"] == ["gemini"] and d["non_run_outcomes"].get("codex") == "skipped (codex daily budget)", p.stdout + p.stderr)
+    p = r.run("plan", "--kind", "finish", "--round", "freshness", "--after", s, "--builder", "claude", "--codex-budget", "ok", "--json", "--", A)
+    check("...and the promotion itself still fires on ok", "codex" in json.loads(p.stdout)["run"], p.stdout + p.stderr)
 
 def end_to_end():
     r = Repo(); s1 = r.round([A], [D(A)]); r.edit(A); x = r.resolve(s1, "fixed"); check("e2e: resolve", x.returncode == 0, x.stderr)
