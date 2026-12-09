@@ -59,6 +59,7 @@ export function useAloneCheck(
   useEffect(() => {
     setAskedAt(null);
     setStayFailed(false);
+    staying.current = null; // a new stretch (or company) cancels a Stay still on its way
     if (!alone) return;
     void stillHereRef.current().catch(() => {});
     const id = setTimeout(() => {
@@ -87,11 +88,14 @@ export function useAloneCheck(
     };
   }, [askedAt]);
 
+  useEffect(() => () => { staying.current = null; }, []);
+
   const stay = useCallback(() => {
     if (staying.current) return; // one Stay at a time (a click and an Escape together)
     const attempt = { timeUp: false };
     staying.current = attempt;
     const failed = () => {
+      if (staying.current !== attempt) return; // cancelled: someone joined, a new stretch began, or unmounted
       staying.current = null;
       if (!attempt.timeUp) return setStayFailed(true);
       setAskedAt(null);
@@ -99,6 +103,7 @@ export function useAloneCheck(
     };
     void stillHereRef.current().then((ok) => {
       if (ok === false) return failed();
+      if (staying.current !== attempt) return;
       staying.current = null;
       setAskedAt(null);
       setRound((r) => r + 1);

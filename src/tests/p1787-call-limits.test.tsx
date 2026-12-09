@@ -126,6 +126,21 @@ describe('P1787: the alone check in an event meeting', () => {
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
+  it('someone joining while a late Stay is on its way cancels it: a failure then does not remove the person', async () => {
+    let fail: (e: Error) => void = () => {};
+    const stillHere = vi.fn(async (): Promise<boolean> => true);
+    const { leave, rerender } = setup(true, stillHere);
+    await advance(ALONE_ASK_MS);
+    stillHere.mockImplementationOnce(() => new Promise<boolean>((_r, j) => { fail = j; }));
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    fireEvent.click(screen.getByTestId('alone-check-stay'));
+    expect(stillHere).toHaveBeenCalledTimes(2); // the start of the stretch, then one Stay for two clicks
+    await advance(ALONE_ANSWER_MS);
+    rerender([me, other]);
+    await act(async () => fail(new Error('offline')));
+    expect(leave).not.toHaveBeenCalled();
+  });
+
   it('counts down to "1 second", singular', async () => {
     setup();
     await advance(ALONE_ASK_MS);
