@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: task
 rank: 398
 workstream: infrastructure
@@ -138,27 +138,69 @@ same reproduction after it. (b) Neither the single-file stress method nor a full
 limited workers reproduces it. The measurement is recorded, no code changes for that test, and
 its note is re-filed to the task inbox with the measurement, so it is not lost.
 
-- [ ] P1554 jump-down test: outcome (a) or (b) recorded.
-- [ ] Edit/Delete test: outcome (a) or (b) recorded.
-- [ ] A control for each test fixed under (a) still fails when the behaviour it checks is broken (e.g. the
+**Reproduction used for every stress line below (P1570 method):** 22 `yes` CPU burners (killed by a
+trap; `pgrep -x yes` was 0 after each run) plus 8 parallel `npx vitest run
+src/tests/p1512-chat-ui.test.tsx` per round (12 parallel in the diagnosis rounds), on a machine already
+at load ~11 on 11 cores. Logs were kept in the build session's scratchpad.
+
+- [x] P1554 jump-down test: outcome (a) or (b) recorded.
+      **Outcome (a).** Before: 1 failure in 80 file runs, and 1 more in 144 instrumented runs (2 of
+      224, ~1%), each `Unable to find an element by: [data-testid="jump-down"]`. **Cause, from the
+      ordering trace of the failing run:** the test fired the resize while the only registered
+      callback belonged to another, empty list on the page; this list registered its observer in a
+      passive effect one step later. The scroller exists only in the `ready` state
+      (`MessageList.tsx:294-301`), so the race is test-only and `MessageList` is unchanged. **Fix:**
+      the stub records observed elements and the test waits until the scroller is observed
+      (`src/tests/p1512-chat-ui.test.tsx:1366-1373`); no timeout changed. After: 80 of 80.
+- [x] Edit/Delete test: outcome (a) or (b) recorded.
+      **Outcome (b).** 0 failures in 304 stressed file runs and 0 in one full-suite run under the
+      burners (`npx vitest run --maxWorkers=2`, 2850 s: 1375 files, 19576 tests, 0 failed). No code
+      changed; re-filed to the task inbox with these counts (Edit/Delete note, due month).
+- [x] A control for each test fixed under (a) still fails when the behaviour it checks is broken (e.g. the
       jump-down button never rendered), shown by its failing output.
-- [ ] The p1631 CONTROL test's stressed result is recorded. If it still fails, its fix meets the
+      Changing `{(away || newCount > 0) && (` to `{false && (away || newCount > 0) && (` in
+      `MessageList.tsx`: `FAIL … P1554: a window resized while scrolled up … Unable to find an element
+      by: [data-testid="jump-down"]`, `Tests 1 failed | 215 skipped`; reverted exactly, then the
+      whole file 216 passed.
+- [x] The p1631 CONTROL test's stressed result is recorded. If it still fails, its fix meets the
       same bar.
-- [ ] A red required check in `push-docs` and in `ship-to-prod` prints the failed check, the next
+      40 of 40 stressed file runs pass, and 12 of 12 quiet runs (it failed 2 of 6 quiet runs
+      before P1786's 2026-12-04 fix). No fix needed; its inbox note is closed.
+- [x] A red required check in `push-docs` and in `ship-to-prod` prints the failed check, the next
       step naming its own command (and "without `--resume`" for `push-docs` only), and the
       staging-branch delete command, plus the failing test names (or the command
       that shows them) when the check is the unit-test job. Proven by a shell canary that stubs
       the CI poll and `gh` (no live push): unit-test red, other-check red, and test-name lookup
       failing. It is shown failing before the change.
-- [ ] In the same canary, both red paths keep their exit code, `push-docs` still clears its run
+      `scripts/test-p1814-red-check-guidance.sh`: 71 passed, 0 failed. Against the scripts before
+      the helper: exit 1, 6 failed; against the first review round's version: exit 1, 20 failed
+      (among them the two real-world defects below). On 5 real failed staging CI logs the lookup
+      prints the exact failing test each time. Review found and fixed two defects no fake caught:
+      `gh` (Go) ignores the SIGALRM a bare `alarm; exec` sends, so the time bound now forks and
+      sends SIGTERM (stopped at 3 s against a proxy that never answers; the old one ran on past
+      12 s); and `gh run view --log-failed` prints colour codes as the literal text `^[`, which
+      the first version never stripped, so it matched 0 names on real logs.
+- [x] In the same canary, both red paths keep their exit code, `push-docs` still clears its run
       state, including when the test-name lookup fails, and a CI timeout still keeps its run
       state and its existing message.
-- [ ] `/push`'s recovery section names `--resume` only for an interrupted run, and has a separate
+      Canary (g) extracts both red-check blocks from `git-ops.sh` and executes them with `die` and
+      `git` stubs: each exits 1 via `die "CI check failed…"`, push-docs removes its run state
+      (now before the network lookup, so a Ctrl-C there cannot leave it), and neither runs any
+      `git` command. The timeout branches are untouched (`git diff main -- scripts/git-ops.sh` shows
+      no change in them; canary counts their text in both commands).
+- [x] `/push`'s recovery section names `--resume` only for an interrupted run, and has a separate
       red-check line: fix or file the cause, then re-run without `--resume`.
-- [ ] The full unit suite and the existing `git-ops` shell suites that cover push-docs
+      On `main` (skill files land there): `.claude/commands/slava/build/push.md`, commit
+      `ef1a3e9fa` (blob `c4f9eb3c6`); reviewed in two rounds (Gemini, GLM).
+- [x] The full unit suite and the existing `git-ops` shell suites that cover push-docs
       (`scripts/test-push-snapshot-pinning.sh`, `scripts/test-p1290-required-checks-poll.sh`) pass, and the
       p1631 inbox note is closed if step 2
       confirmed the fix.
+      Shell suites: pinning 34/34, p1290 59/59, P1814 canary 71/71. Full unit suite on the final
+      tree, on a saturated machine (3031 s): 19574 passed, 2 failed, both in
+      `src/tests/p1607-e2e-server-wide-detector.test.ts` (15 s and 113 s tests), which this branch
+      does not touch; that file alone then passed 36/36. Load-sensitive, same family as the
+      existing p1607 note, not caused here. p1631 note closed on `main` (`cbafa73d1`).
 
 ## Alternatives Considered
 
