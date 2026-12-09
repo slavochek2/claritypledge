@@ -30,6 +30,8 @@ export const MEETING_COPY = {
   kindsHelp: `Choose up to ${MAX_MEETING_KINDS}.`,
   kindsFull: `You chose ${MAX_MEETING_KINDS}. Untick one to choose another.`,
   privacy: 'The host sees your answers. Other people at the event do not.',
+  /** P1819 review: when the field is hidden, the profile's own LinkedIn goes to the host with the answers; say so. */
+  privacyWithProfileLinkedin: 'The host sees your answers and the LinkedIn link on your profile. Other people at the event do not.',
   missing: {
     linkedin: 'Enter your LinkedIn profile link, like linkedin.com/in/your-name.',
     frequency: 'Choose how often you host meetings.',
@@ -169,7 +171,7 @@ export function MeetingRegistrationQuestions({
             {buttonLabel}
           </Button>
           {!signedIn && <p className="-mt-2 text-center text-sm text-muted-foreground" data-testid="sign-in-line">{SIGN_IN_LINE}</p>}
-          <p className="text-center text-sm text-muted-foreground" data-testid="meeting-privacy-line">{MEETING_COPY.privacy}</p>
+          <p className="text-center text-sm text-muted-foreground" data-testid="meeting-privacy-line">{asksLinkedin ? MEETING_COPY.privacy : MEETING_COPY.privacyWithProfileLinkedin}</p>
         </div>
       </DialogContent>
     </Dialog>

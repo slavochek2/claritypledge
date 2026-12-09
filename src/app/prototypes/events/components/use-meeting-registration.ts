@@ -5,7 +5,7 @@
  * sign-up; signed in, the server registers them with the answers in one call. A refusal of one answer reopens the form with
  * that question marked. Whether LinkedIn is asked is read when the form opens (a boolean, never the URL).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { myProfileHasLinkedin, registerWithMeetingAnswers } from '@/app/data/meeting-registration';
 import { saveMeetingDraft } from '@/app/data/meeting-draft';
@@ -29,12 +29,26 @@ export function useMeetingRegistration(opts: {
   const [prefill, setPrefill] = useState<MeetingAnswers | null>(null);
   const [serverInvalid, setServerInvalid] = useState<MeetingQuestionKey | null>(null);
 
+  const opening = useRef(false);
+  // P1819 review: the page is reused across events, so another event's form state never carries over.
+  const eventId = opts.event?.id;
+  const currentEvent = useRef(eventId);
+  useEffect(() => {
+    currentEvent.current = eventId;
+    setAsking(false); setPrefill(null); setServerInvalid(null); setAsksLinkedin(true);
+  }, [eventId]);
   const ask = async (saved?: MeetingAnswers | null) => {
-    if (saved) setPrefill(saved);
-    setServerInvalid(null);
-    if (opts.userId) setAsksLinkedin(!(await myProfileHasLinkedin()));
-    else setAsksLinkedin(true);
-    setAsking(true);
+    if (opening.current) return; // P1819 review: a double tap reads the profile once
+    opening.current = true;
+    try {
+      if (saved) setPrefill(saved);
+      setServerInvalid(null);
+      const forEvent = currentEvent.current;
+      if (opts.userId) setAsksLinkedin(!(await myProfileHasLinkedin()));
+      else setAsksLinkedin(true);
+      if (currentEvent.current !== forEvent) return; // the person moved to another event meanwhile
+      setAsking(true);
+    } finally { opening.current = false; }
   };
 
   /** True when the answers went somewhere (a place, sign-up) or the page now says why not; false when a retry is needed. */
@@ -42,7 +56,8 @@ export function useMeetingRegistration(opts: {
     const event = opts.event;
     if (!event) return false;
     if (!opts.userId) {
-      saveMeetingDraft(event.slug, answers);
+      // P1819 review: a browser that refuses storage (private mode, full) loses the answers on sign-up; say so first.
+      if (!saveMeetingDraft(event.slug, answers)) toast.error("This browser couldn't keep your answers. You'll answer again after signing in.");
       setAsking(false);
       opts.onSignIn();
       return true;

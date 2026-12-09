@@ -12,16 +12,19 @@ export function placesLeft(limit: number | null | undefined, attendees: Readonly
   return Math.max(0, limit - taken);
 }
 
-export function PlainPlacesLeftLine({ limit, attendees, hostId }: {
+export function PlainPlacesLeftLine({ limit, attendees, hostId, suffix, className = 'mt-2 text-center text-sm text-muted-foreground' }: {
   limit: number | null;
   attendees: ReadonlyArray<{ profileId: string }> | undefined;
   hostId: string | undefined;
+  /** Text joined after the count on the same line (the phone bar keeps to one line). */
+  suffix?: string;
+  className?: string;
 }) {
   const left = placesLeft(limit, attendees, hostId);
   if (left === null || left <= 0 || !limit) return null;
   return (
-    <p className="mt-2 text-center text-sm text-muted-foreground" data-testid="plain-places-left">
-      {left} of {limit} {left === 1 ? 'place' : 'places'} left
+    <p className={className} data-testid="plain-places-left">
+      {left} of {limit} {left === 1 ? 'place' : 'places'} left{suffix ? ` · ${suffix}` : ''}
     </p>
   );
 }

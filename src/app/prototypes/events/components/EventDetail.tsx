@@ -69,7 +69,7 @@ import { useMeetingRegistration } from './use-meeting-registration'; // P1819
 import { meetingHostLine, useMeetingAnswersForHost } from './use-meeting-answers-for-host'; // P1819
 import { EventDemoFilm } from './EventDemoFilm'; // P1819
 import { MeetingKindsBlock } from './MeetingKindsBlock'; // P1819
-import { PlainPlacesLeftLine } from './PlainPlacesLeftLine'; // P1819
+import { PlainPlacesLeftLine, placesLeft } from './PlainPlacesLeftLine'; // P1819
 import { safeLinkHref } from '../location-utils';
 import { refusalMessage, useRegistrationStep } from './use-registration-step';
 import { useRegistrationReturn } from './use-registration-return';
@@ -525,7 +525,7 @@ export function EventDetail() {
   });
   const meetingAnswers = useMeetingAnswersForHost(event?.id, !!isHost && asksMeeting, event?.attendees?.map(a => a.profileId).sort().join(','));
   // Just signed up and sent back here: saved answers register them, or the form opens (use-registration-return.ts).
-  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !profilePending, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting });
+  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !!user, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting });
 
   if (loading) return <ClarityPageLoader />;
 
@@ -598,6 +598,10 @@ export function EventDetail() {
   const handleRsvp = async (trigger: RsvpTrigger) => {
     if (!event || isPast || (isFull && !isRsvpd && !asksMastermind)) return;
     if (profilePending) return; // P1819: signed in, profile not read yet: never the signed-out path
+    if (isLoggedIn && !user) { // P1819 review: the profile read failed; sign-up would only bounce them back here
+      toast.error("Couldn't load your profile. Please reload the page and try again.");
+      return;
+    }
     analytics.track('event_rsvp_initiated', { event_id: event.id, event_type: eventTypeOf(event), trigger });
 
     if (!isLoggedIn || !user) {
@@ -781,14 +785,30 @@ export function EventDetail() {
     />
   );
   // P1819: under the button, any limited event that is not a mastermind says how many places are left (the mastermind keeps its own line).
-  const renderRsvpAction = (trigger: RsvpTrigger) => (
-    <>
-      {renderRsvpButton(trigger)}
-      {!asksMastermind && !removed && !removalPending && !isPast && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} />}
-      {/* P1819: an online event says, once, when the link comes. */}
-      {isOnlineEvent && !removed && !removalPending && !isPast && !isFull && <p className="mt-1 text-center text-sm text-muted-foreground" data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
-    </>
-  );
+  const renderRsvpAction = (trigger: RsvpTrigger) => {
+    const open = !removed && !removalPending && !isPast && !isFull;
+    const showPlaces = open && !asksMastermind && placesLeft(event.maxAttendees, event.attendees, event.hostId) !== null;
+    const showLink = open && isOnlineEvent;
+    // P1819: the phone bar is fixed over the page, so its lines are one small line; the card has room for two.
+    if (trigger === 'sticky_bar') {
+      const linkOnly = showLink && !showPlaces;
+      return (
+        <>
+          {renderRsvpButton(trigger)}
+          {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} suffix={showLink ? ONLINE_LINK_AFTER_REGISTER : undefined} className="mt-1 text-center text-xs text-muted-foreground" />}
+          {linkOnly && <p className="mt-1 text-center text-xs text-muted-foreground" data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
+        </>
+      );
+    }
+    return (
+      <>
+        {renderRsvpButton(trigger)}
+        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} />}
+        {/* P1819: an online event says, once, when the link comes. */}
+        {showLink && <p className="mt-1 text-center text-sm text-muted-foreground" data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
+      </>
+    );
+  };
 
   // P844: RSVP'd confirmation card — used in both mobile inline and desktop right-column placements
   const renderRsvpGreenCard = () => (
@@ -1235,7 +1255,7 @@ export function EventDetail() {
               ))}
 
               {/* P1819: the demo film, our own media only (a key on the event, never a URL). */}
-              <EventDemoFilm film={event.demoFilm} />
+              <EventDemoFilm key={event.id} film={event.demoFilm} />
 
               {/* Description - Markdown rendered (safe renderer strips raw HTML; P1352 allows images only from our own storage) */}
               {hikeSeriesSlug ? (
@@ -1514,7 +1534,7 @@ export function EventDetail() {
           }`}
           data-testid="rsvp-sticky-bar"
         >
-          {renderRsvpButton('sticky_bar')}
+          {renderRsvpAction('sticky_bar')}
         </div>
       )}
 
@@ -1535,10 +1555,11 @@ export function EventDetail() {
       )}
       {asksMeeting && (
         <MeetingRegistrationQuestions
+          key={event.id}
           open={meeting.asking}
           busy={meeting.busy}
           asksLinkedin={meeting.asksLinkedin}
-          signedIn={isLoggedIn}
+          signedIn={isLoggedIn && !!user}
           initial={meeting.prefill}
           serverInvalid={meeting.serverInvalid}
           onCancel={meeting.cancel}

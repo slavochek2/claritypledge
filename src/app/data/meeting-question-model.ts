@@ -69,7 +69,8 @@ export function normalizeLinkedinUrl(text: string): string | null {
   try { u = new URL(t); } catch { return null; }
   const host = u.hostname.toLowerCase();
   if (!/^([a-z]{2,3}\.)?linkedin\.com$/.test(host)) return null;
-  const m = /^\/in\/([A-Za-z0-9%_-]{2,100})\/?$/.exec(u.pathname);
+  // A link shared from the LinkedIn app can end in a language segment (/in/jane-doe/en); the profile is the handle.
+  const m = /^\/in\/([A-Za-z0-9%_-]{2,100})(?:\/[A-Za-z]{2})?\/?$/.exec(u.pathname);
   if (!m) return null;
   const out = `https://${host}/in/${m[1]}`;
   return out.length <= 200 ? out : null;

@@ -36,7 +36,7 @@ function DimensionChip({ name, hint, example }: { name: string; hint: string; ex
           aria-expanded={open}
           onPointerDown={(e) => { lastPointer.current = e.pointerType; }}
           onPointerEnter={(e) => { lastPointer.current = e.pointerType; if (e.pointerType === 'mouse') hoverOpen(); }}
-          onPointerLeave={(e) => { if (e.pointerType === 'mouse') hoverClose(); }}
+          onPointerLeave={(e) => { lastPointer.current = ''; if (e.pointerType === 'mouse') hoverClose(); }}
           onClick={(e) => {
             // Radix would toggle on click too; this component owns the toggle, so cancel Radix's.
             e.preventDefault();
@@ -45,7 +45,7 @@ function DimensionChip({ name, hint, example }: { name: string; hint: string; ex
             clear();
             setOpen((o) => !o);
           }}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
+          onKeyDown={(e) => { lastPointer.current = ''; if (e.key === 'Escape') setOpen(false); }}
           className="inline-flex min-h-10 items-center rounded-full border-2 border-blue-600 bg-background px-4 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
         >
           {name}
