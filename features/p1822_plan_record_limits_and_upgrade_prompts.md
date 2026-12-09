@@ -1,0 +1,100 @@
+---
+status: backlog
+type: story
+rank: 341
+workstream: growth
+created_date: '2026-12-09'
+tags: [pricing, stripe, limits, upgrade]
+disclosure: public
+delivery_stage: create-spec
+pipeline_ran: [create-spec]
+drafted_by: opus
+exec_model: opus
+exec_effort: high
+driver: heuristic
+---
+
+# P1822: Know who pays, and turn the pricing page's limits into upgrade prompts
+
+## Problem
+
+**Situation:** P1794 puts a three-plan page on `/pricing`: Free (one-on-one calls up to 60 minutes, 2 hours of transcription and 50 Mirror agent replies a month), Subscription at $29 a month or $290 a year (group calls up to 8 people, online event meetings up to 20, recording, 20 hours of transcription a month counted per microphone, 300 Mirror replies), and a Custom offer. Signed-in buyers' checkouts carry their profile id as Stripe's `client_reference_id`.
+
+**Complication:** Nothing reads that id. There is no Stripe webhook and no paid status on any account, so a subscriber gets exactly what a free account gets, and the page's limits apply to nobody. The founder accepted this for launch and set the next step.
+
+> Founder, 2026-12-05, verbatim: *"right now we treat every user as if they are paid until some start hitting limits then we throttle them to free version with notifications .. until then we don't need to throttle them nobody uses it"*
+
+> Founder, 2026-12-09, verbatim (design for the prompts): a third person joining a free call gets 5 minutes, then the host sees *"this person will be kicked out in five minutes because you didn't pay. If you want to pay, you can pay now and upgrade"*; the same for recording, transcription minutes and Mirror credits running out; gift codes for event attendees via Stripe promotion codes.
+
+**Question:** What record says a person pays, how does Stripe keep it current, and how does each stated limit turn into a prompt the host can act on instead of a silent refusal?
+
+## Appetite
+
+- **Blast radius:** high. Every call, transcription and Mirror reply path gains a plan check; a wrong check throttles a paying customer.
+- **Reversibility:** medium. The plan record and webhook are additive; enforcement can be switched off; money taken is undone only by refund.
+- **Decision density:** several founder decisions, marked below.
+
+## Solution
+
+0. **Decide first, before any migration:** `[FOUNDER DECISION: is the $29 Subscription a per-person account plan, or the paid membership level of P1183 inside a community (decisions.md 2026-08-19 [product])? And, if a per-person record: on membership or beside it (P1183 Solution 1 leaves this open)?]` Everything below assumes a per-person record and is re-read once this is answered.
+1. **A plan record per person.** It holds the Stripe customer and subscription ids, the plan, the period, the status, when it ends and the last Stripe event applied. Readable by its owner; written only by the webhook and the reconcile job (item 3).
+2. **Buyer identity the visitor cannot edit.** A Payment Link's `client_reference_id` comes from the address bar, so anyone can buy onto another person's account. Replace the signed-in Subscribe button's link with a Stripe Checkout Session created server-side for the signed-in person (an edge function that sets `client_reference_id` itself). Payment Links stay only as the logged-out fallback, which signs in first anyway. `[FOUNDER DECISION: accept the edge function, or keep Payment Links and have the founder confirm each new subscriber by hand?]`
+3. **A Stripe webhook** (new edge function, signing secret) that verifies the signature, then for every event re-reads the subscription from Stripe's API and writes that state, so out-of-order or repeated events cannot roll a record back. Events handled: checkout completed, subscription created, updated (including monthly to yearly), deleted, invoice payment failed, charge refunded, dispute opened. A checkout whose reference is not a real profile, or a profile that already holds an active plan under a different Stripe customer, is recorded unmatched and reported to the founder (the daily `/day` report), never applied. A **daily reconcile** compares every record with Stripe's subscription list and repairs drift.
+4. **Usage counters** for what the cards limit, per person per calendar month (UTC), reset on the 1st: transcription minutes counted per microphone (one connected microphone for one minute = one minute, whoever's call it is, charged to the host), Mirror replies, and recording use. Calls already have their per-call and monthly counters (`_chat_call_limits()`); this spec reads them, it does not change them.
+5. **Enforcement behind one switch, off by default** (founder rule 2026-12-05): a single server-side setting the founder flips. `[FOUNDER DECISION: a manual switch only, or also an automatic one at a usage threshold such as a share of the shared monthly call minutes?]`
+6. **Upgrade prompts instead of refusals**, one per limit on P1794's cards: Free: a third person in a call (one-on-one only), a call past 60 minutes, recording, 2 hours of transcription, 50 Mirror replies. Subscription: a 9th person in a group call (8 now, see item 8), a 21st in an event meeting, 20 hours of transcription, 300 Mirror replies. Each prompt links to `/pricing` with the period kept. `[FOUNDER DECISION: final prompt wording; the 2026-12-09 quote is the draft]`
+7. **The third-person grace, enforced by the server:** the host is the person who started the call; a third person in a Free host's call may stay 5 minutes, the host sees the prompt as the person joins (the founder's wording counts down "kicked out in five minutes"), and the server ends that person's connection when the 5 minutes run out. Leaving and rejoining does not restart the 5 minutes within the same call. A paid host upgrading during the grace removes the limit at once.
+8. **Group size 8, then 12.** Founder decision 2026-12-09: *"8 now, 12 later"*. When the founder chooses 12, the call limit and the pricing card change in the same release.
+9. **Who is never prompted:** a guest in a paying host's call (P1794), and a community organizer hosting a community's event (P1794: "community organizers host events free"). `[FOUNDER DECISION: who counts as an organizer: an organization admin from P1183/P1060?]`
+10. **Promotion codes** for event attendees: Stripe promotion codes enabled on checkout; no code system of our own.
+
+## Risks / Non-Goals
+
+| Risk | Label | Note |
+|---|---|---|
+| A paying customer is throttled because an event was missed | MITIGATE | Every event re-reads Stripe's state; daily reconcile; enforcement off until the founder turns it on |
+| A buyer pays onto another person's account | MITIGATE | Server-created Checkout Session for signed-in buyers (item 2); unmatched or conflicting checkouts are reported, never applied (item 3) |
+| The per-person plan conflicts with the 2026-08-19 ruling that the paid rung is a level inside a community | MITIGATE | Founder decision 0, before any migration |
+| The free LiveKit plan's hard monthly cap ends calls for everyone regardless of plan | ACCEPT | P1787 keeps the free plan until minutes run out in practice; P1823's report informs the switch |
+
+**Non-Goals**
+- Do NOT change prices, plan names or page copy; P1794 owns them.
+- Do NOT change the call limits themselves (P1787), except the group size together with the card (item 8).
+- Do NOT build Android Play billing (P1738).
+- Do NOT build our own code system; Stripe promotion codes only.
+
+## Invariants
+
+- No limit is enforced while the enforcement switch is off (founder rule 2026-12-05).
+- The webhook verifies Stripe's signature before writing anything; an unverified request writes nothing.
+- A record changes only to the state Stripe reports now, never to the state an old event carried.
+- A guest in a paying host's call is never charged or prompted (P1794).
+
+## Done-When
+
+- [ ] Founder decisions 0, 2, 5, 6 and 9 are recorded in this spec.
+- [ ] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST.
+- [ ] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST.
+- [ ] Replaying an older subscription event after a newer one leaves the record at the newer state (test).
+- [ ] Cancelling, a failed payment and a refund in Stripe test mode each end or flag the record as Stripe reports, verified on TEST.
+- [ ] With the switch off, a free account can do everything a paid one can (regression test).
+- [ ] With the switch on, each limit in item 6 shows its upgrade prompt instead of a refusal, and the third person is disconnected after 5 minutes by the server, rejoining included (e2e).
+
+## Pre-deploy Checklist
+
+- [ ] TEST: a Stripe test-mode webhook endpoint pointing at TEST's function, its test signing secret set on TEST, and test-mode Payment Links or prices for the e2e checks (founder creates them in Stripe).
+- [ ] Prod: the webhook and Checkout Session edge functions deployed, the live signing secret and the Stripe API key they need set on prod (founder creates the endpoint and the key).
+- [ ] Prod: promotion codes enabled on the live Subscription checkout (founder, in Stripe).
+- [ ] Post-deploy: one live checkout of the cheapest price by the founder creates a plan record, then is refunded; Sentry checked for webhook errors in the first hour.
+
+## Cost Budget
+
+- Webhook and Checkout Session functions: a few invocations per subscriber per month, inside the edge-function plan's included invocations ($0 at today's volume, estimate).
+- The re-read of Stripe's subscription on each event and the daily reconcile are Stripe API calls, which Stripe does not charge for.
+- Usage counters add one database write per transcription minute batch and per Mirror reply: rows, not metered calls.
+- Test runs use Stripe test mode (no charge).
+
+## Related
+
+- P1794 (the pricing page and its limits), P1823 (monthly cost report), P1183 (membership levels and gated events), P1060 (events linked to organizations), P1787 (call lengths and caps), P1750 (calls open to every signed-in person), P1738 (Android, no card purchases in the app).
+- decisions.md 2026-08-19 [product] (the paid rung is a membership level inside a community).
