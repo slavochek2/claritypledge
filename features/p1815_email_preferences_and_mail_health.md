@@ -1,17 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 399
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [email, notifications, unsubscribe, deliverability]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: 6ef629b30c30223b73481b7767e1e2a77acdf66edb7e401df03add116ef3bff3
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1815: Email preferences in one place, and a daily check on mail health
@@ -45,7 +47,7 @@ founder wants one approach that new kinds fit into:
 > chat? Or always only on all?"*
 
 Nobody watches whether mail arrives. Two failures were found only by accident: P1258 (signup mail
-junked, then Outlook silently discarding mail) and the newsletter delivery limit (decisions.md, P942).
+junked, then Outlook silently discarding mail) and the newsletter delivery limit (decisions.md 2026-03-27 "Mailgun account fully enabled").
 
 **Question:** Where does every kind of email get registered, how does a person choose which ones they
 get, and how does the founder see each day that mail is being delivered?
@@ -155,6 +157,85 @@ the last 24 hours and 7 days:
 Each line reads `ok`, `warn` or `fail` with the reason, in the day report, so a problem is seen the
 next morning instead of weeks later.
 
+## Resolved Decisions
+
+From the spec review at `/dev` entry (2026-12-09). Each was checked against the code before it was
+folded in; where the spec's text above and this list differ, this list wins.
+
+1. **A stop also withdraws mail already queued.** Reminders and "starting soon" emails are handed to
+   the provider up to 72 hours before delivery (`DISPATCH_WINDOW_MS`, `o:deliverytime` in
+   `event-dispatch.ts` and `starting-soon.ts`). Re-reading the preference before handover cannot stop
+   those. So a stop (page or settings) also cancels that person's already-queued emails of the
+   stopped kinds, with the existing `cancelScheduledEmail`. The dispatcher re-reads the preference
+   before it claims, again just before the send, and once more after the provider accepted a
+   scheduled email; if the kind was stopped meanwhile, it cancels the email it just queued. Either
+   the stop sees the stored id or the dispatcher sees the stop, so no queued email survives a stop.
+   A skipped or withdrawn email leaves the marker `STOPPED` in its `mailgun_message_ids` key, never
+   an empty key: an empty key is what `/day`'s "reminder overdue and unsent" alarm counts, and the
+   cron would re-select it every tick. `STOPPED` is not a cancellable id. Turning the kind back on
+   clears the markers of events that have not started, so their reminders go out again.
+2. **One sender in code.** Five functions (`send-letter-emails`, `send-agreement-emails`,
+   `create-and-sign`, `create-and-open-letter`, `request-letter-response-signin`) post to the
+   provider with their own helper. They move onto the shared `sendEmail`, which requires a
+   registered kind, keeps each function's own From address, and tags each message with its kind.
+   The registry test asserts that only the shared sender posts to the provider, and that every call
+   to it names a registered kind.
+3. **Mail we do not send ourselves is registered but not gated.** Sign-in links (sent by the auth
+   service and the second provider, P1258) and newsletters (Ghost) appear in the registry with
+   their sender named, so the list is complete; the "no unregistered kind" rule covers what our code
+   sends.
+4. **Preferences are keyed by account.** Every notification email today goes to an account holder
+   (`dispatchReminder` and `dispatchStartingSoon` skip a registration with no account email). The
+   service footer link goes on event emails, whose recipients all have accounts. Letter, agreement
+   and sign-in emails, which can reach people with no account, keep their current footer.
+5. **The stop link is an opaque ticket, not a signed token.** Same pattern as event email links
+   (P1380): 32 random bytes in the email, only their hash stored, so no signing secret is needed.
+   The ticket names the person and, for a message alert, the chats it named; nothing else is in the
+   URL. It can only stop, works once, and expires after 90 days. A used or expired ticket shows
+   "This link has expired. Choose your emails in Settings" with a sign-in link. A forwarded email
+   lets its reader stop the owner's notification emails (ACCEPT: it can only stop, and the owner
+   turns them back on in Settings with one switch).
+6. **Message alerts are not built yet (P1810).** This spec registers the kind, stores the
+   "Messages" switch and creates the muted-chats table; P1810 reads both when it sends. The settings
+   list of muted chats shows any rows (with Unmute); the chat menu's "Mute alerts" is P1810's. The
+   `/day` line about P1810's own sends reads "n/a until P1810".
+7. **Newsletter line links to Ghost.** Ghost's member status needs a Ghost admin key the edge
+   functions do not have. The Emails section shows "Newsletter" with a link to Ghost's own
+   subscription page, not a subscribed/unsubscribed status.
+8. **Terms v2.1, a notice version.** `CURRENT_TERMS_VERSION`, `SERVER_CURRENT_TERMS_VERSION` and the
+   `consume_pending_terms_acceptance` migration move together (P1487 parity test), `'v2.1'` joins
+   `ACCEPTED_TERMS_VERSIONS` (or every letter reads as stale), and `'v2.0'` is added to
+   `MIRROR_CONSENT_VERSIONS` as a literal so v2.0 acceptances keep the mirror consent. Returning users
+   see the dismissible notice banner, not the blocking popup.
+9. **Sending class, before the subdomains exist.** The registry names each kind's class. Until the
+   founder adds the `notify.` subdomain, the notification class sends from today's domain (one env
+   var per class, falling back to today's). Cancelling a queued email reads the domain from the
+   message's own id, so a later move between subdomains cannot strand a queued email.
+10. **The check runs on a schedule; `/day` reports it.** `.claude/rules/skills.md` and decisions.md
+    2026-08-09 (P1031) put automated detection in a scheduled GitHub workflow, never inside a skill,
+    so a problem is found on time even on a day nobody runs `/day`. A daily workflow runs the
+    mail-health script, keeps its lines as the run's output, and opens an ops alert issue on `warn`
+    or `fail` (the issue path `/day` already reports). `/day` prints the latest run's line per
+    subdomain, which is what the founder asked for. The workflow reads a separate read-only
+    statistics key from the repo's Actions secrets, never the sending key (which sits in the locked
+    keychain half). Complaint rate is judged only with at least 100 delivered in the window; below
+    that, any complaint is a `warn`. The provider sees complaints only from mailbox providers that
+    report them (Gmail reports only through its own Postmaster Tools), so a clean line is not proof
+    Gmail users are happy.
+11. **Event invitations are registered, and their unsubscribe is narrowed.** The invitation
+    campaigns sent by `/promote-email` use the provider's domain-wide unsubscribe link, which puts
+    the address on a list that silently drops every later email from that domain, sign-in letters
+    and reminders included. They are registered as product mail (`event_invitation`, sent by a
+    skill, not by our functions), and the skill switches to the provider's per-tag unsubscribe link,
+    so leaving the invitations leaves only the invitations. The `/day` line reports new domain-wide
+    unsubscribes and complaints, because those also block service mail.
+12. **`List-Unsubscribe` points at the page.** Notification emails carry a `List-Unsubscribe` header
+    naming the unsubscribe page, with no one-click POST header, so a mail app's "Unsubscribe" button
+    opens the page and the invariant "only a press on our page changes a preference" holds.
+13. **Footer lines are the one change to event email text.** The Non-Goal "do not change what event
+    emails say" excludes the footer links this spec adds (Solution 3); nothing else in the emails
+    changes.
+
 ## Invariants
 
 - **A person who stopped a kind never receives that kind again** until they turn it back on while
@@ -172,6 +253,9 @@ next morning instead of weeks later.
 | "Everything checked" stops more than someone wanted | MITIGATE | The page names each kind; turning one back on is one switch in settings |
 | The `/day` check needs the provider's statistics key, which may be in the locked keychain (a dialog every morning) | MITIGATE | Use a key that can only read statistics if the provider offers one (UNVERIFIED); otherwise the founder decides between the dialog and a plaintext read-only key |
 | Moving newsletters to a new subdomain drops their delivery during warm-up | MITIGATE | Low volume at first; the `/day` check watches the new subdomain |
+| Moving reminders to `notify.` puts hike reminders through a warm-up too | MITIGATE | The move is a founder step after the DNS is ready; until then they send from today's domain (Resolved Decision 9) |
+| "Starting soon" carries working links ("I'm here", "Not yet", the online room), so stopping event reminders also removes those for that person | ACCEPT | The event page carries the same actions; founder to confirm |
+| Subdomains share the provider's IPs and the account's daily cap, so the split isolates domain reputation only | ACCEPT | Stated so nobody expects more from it |
 
 **Non-Goals**
 - Do NOT change what event emails say or when they are sent.
@@ -196,11 +280,13 @@ next morning instead of weeks later.
 
 ## Acceptance Criteria
 
-- [ ] Every email the product sends is registered with a kind, tier and sending class; a test finds
+- [ ] Every email the product sends is registered with a kind, tier and sending class (mail sent
+      outside our functions, by the auth service, Ghost or a skill, is listed with its sender); a test finds
       every send site itself and fails on an unregistered one (verified by adding an unregistered
       send in a scratch branch and watching it fail).
-- [ ] Settings shows an Emails section with a switch per notification kind, the newsletter status,
-      the line about service mail and the list of muted chats.
+- [ ] Settings shows an Emails section with a switch per notification kind, the newsletter line
+      (a link to Ghost's own subscription page, Resolved Decision 7), the line about service mail and
+      the list of muted chats.
 - [ ] Every notification email links to the unsubscribe page; opening it changes nothing; pressing
       Stop with everything checked stops every notification kind and no newsletter or service mail.
 - [ ] Unchecking a kind on the page keeps that kind coming.
@@ -209,8 +295,9 @@ next morning instead of weeks later.
 - [ ] A kind stopped while a send is in flight is not delivered (the preference is re-read before
       handing over).
 - [ ] The terms show the notification tier; existing users see the update dialog once.
-- [ ] `/day` prints one mail-health line per subdomain with delivery, complaints, suppressions and
-      DNS, and a forced bad value (a test complaint rate over 0.3%) prints `fail`.
+- [ ] A daily scheduled check produces one mail-health line per subdomain with delivery,
+      complaints, suppressions and DNS, opens an ops alert issue on `warn` or `fail`, and `/day` prints
+      the latest run's lines; a forced bad value (a test complaint rate over 0.3%) prints `fail`.
       `[post-deploy]` re-check against prod statistics.
 
 ## Cost Budget
@@ -239,8 +326,8 @@ reads is UNVERIFIED; the registry row prices sends only.
 - [ ] The email plan allows the sending domains needed; DNS records for each new subdomain added and
       verified with the provider (set by the founder).
 - [ ] If newsletters move: Ghost's mail settings point to the new subdomain (set by the founder).
-- [ ] The statistics key is chosen and stored where `/day` reads it (credentials rule: locked or
-      routine half named in `.private/`), and registered per P834.
+- [ ] A read-only statistics key is created at the provider and added to the repo's Actions secrets
+      as `MAILGUN_STATS_KEY` (never the sending key), and registered per P834.
 - [ ] Terms version bumped on prod.
 
 ## Related
