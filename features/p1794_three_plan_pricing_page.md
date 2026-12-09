@@ -1,17 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 390
 workstream: growth
 created_date: '2026-12-04'
 tags: [pricing, stripe, plans, landing]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
+spec_review_hash: a945bd5b83e65f1278520d5dfa5a5accc2a7c25499a25b2522048ae822534c55
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1794: A three-plan pricing page (Free, Subscription, Custom offer); the current page moves under /tree
@@ -35,14 +37,14 @@ driver: heuristic
 
 - **Blast radius:** medium. One public page with a checkout; a broken buy button is a silent revenue outage (P951/P1087), and charging for a promise the product cannot keep is worse.
 - **Reversibility:** high for the page (the old page is moved, not deleted); low for money taken, since a refund is the only undo.
-- **Decision density:** low after 2026-12-09. The shape, prices and limits are decided (Solution); the remaining marks are wording and one transcription number, and `/dev` asks for them at the UAT gate rather than waiting.
+- **Decision density:** low after 2026-12-09. The shape, prices and limits are decided (Solution); the remaining marks are wording, and `/dev` asks for them at the UAT gate rather than waiting.
 
 ## Solution
 
 1. **Move the current page under `/tree`, cold-stored, not deleted.** The current `OffersPage` keeps rendering, unchanged, at `/tree/pricing-champions-program`, a DEV-only route registered with the other `import.meta.env.DEV` routes in `src/app/tree/tree-routes.tsx` (which already mounts landing pages inside `ClarityLandingLayout`). It is unreachable in production; its lazy chunk still deploys as dead code, as for every `/tree` route. P987's Non-Goal ("do NOT delete OffersPage") holds. Founder, 2026-12-09: keep it because a cheap group-coaching offer may come back later ("instead of just dumping it fully, you still can keep it").
 2. **`/pricing` renders a new page with three plans**, side by side on desktop and stacked on mobile, in the order Free, Subscription, Custom offer. `scripts/prerender/entry.tsx` maps `/pricing` to the new page, so the prerendered HTML shows the new plans, not the old offer.
-   - **Free (decided 2026-12-09):** one-on-one calls only, up to 60 minutes per call; group calls and recording are paid; transcription capped per month; 50 Mirror agent replies a month. `[FOUNDER DECISION: the free transcription allowance. Proposed 2 hours a month (300 mic-minutes x $0.005 = $1.50 is 5 hours; 2 hours = $0.60); the founder floated 5 hours.]`
-   - **Subscription (decided 2026-12-09): $29 a month, or $290 a year (two months free).** Host group calls and online event meetings (up to 20 people), recording, 20 hours of transcription a month counted per microphone, 300 Mirror agent replies a month. Concrete limits, never "unlimited". Founder: "lets start with $29 a month (we can always go lower right? hard to go higher..)". Currency and VAT display follow the current page (USD shown, VAT excluded with VAT-ID reverse charge at checkout) unless the founder says otherwise at UAT.
+   - **Free (decided 2026-12-09):** one-on-one calls only, up to 60 minutes per call; group calls and recording are paid; 2 hours of transcription a month (founder decision 2026-12-09, over the 5 hours also floated); 50 Mirror agent replies a month.
+   - **Subscription (decided 2026-12-09): $29 a month, or $290 a year (two months free).** Host group calls of up to 8 people and online event meetings of up to 20 people, recording, 20 hours of transcription a month counted per microphone (the card says so: a one-hour call with four microphones uses four hours), 300 Mirror agent replies a month. Concrete limits, never "unlimited". Founder: "lets start with $29 a month (we can always go lower right? hard to go higher..)". Prices are shown in USD (founder brief 2026-12-09: "$29 a month or $290 a year"; the old page sold in EUR). VAT display follows the current page: VAT excluded, VAT-ID reverse charge at checkout, unless the founder says otherwise at UAT.
    - **Custom offer (decided):** the B2B offer for a company: integration, training, coaching, certification and governance; no published price; button "Talk to us" opens `/intro`. The internal anchor is private (`.private/docs/business/pricing-decisions.md`) and never published.
    - **Guests and organizers (decided):** a guest in a paying host's call pays nothing ("the guests are free if the host is the paying one"); community organizers host events free.
    - The Android app is out of scope for this page; its subscriptions use Play billing in a separate spec. The page does not mention the app until it ships.
@@ -50,20 +52,20 @@ driver: heuristic
 3. **One filled primary button in the page content**, the Subscription's (P955). Free and Custom offer carry secondary buttons. The signed-in nav's session button stays on `/pricing` (P1087), and the logged-out marketing button stays hidden there (`PRICING_PATHS`).
 4. **Subscription checkout is live from the start (Founder Decision 1 = (a), 2026-12-09).** Founder: "for business it's super easy to set up payments. We did it, so why wouldn't we?" Two Stripe Payment Links, monthly and yearly, held in source with the env-var override for test mode (P954). `/dev` builds and tests against Stripe test-mode links; the live links replace them in source before deploy (Pre-deploy Checklist), so `/dev` is not blocked on them. A monthly/yearly toggle on the Subscription card chooses the link; monthly is the default. The new page carries both halves of today's guard: the fail-loud button when a link is missing or not an https `buy.stripe.com` link, and its own Sentry alert on mount (today that alert lives in `OffersSection`'s effect, not in `PaidCta`).
    - **Seats:** quantity fixed at 1, bought by the person who will host; teams buy through the Custom offer.
-   - **Matching a buyer to an account:** a signed-in visitor's link carries Stripe's `client_reference_id` set to their opaque profile id; a logged-out visitor is sent to sign in first and returns to `/pricing` with the chosen period kept in the return URL (`?period=yearly`), then presses the button again. No email or name in the URL.
+   - **Matching a buyer to an account:** a signed-in visitor's link carries Stripe's `client_reference_id` set to their opaque profile id; a logged-out visitor is sent to sign in first and returns to `/pricing` with the chosen period kept in the return URL (`?period=yearly`), then presses the button again. `/pricing` joins `ALLOWED_REDIRECT_PREFIXES` in `src/auth/redirect-allowlist.ts` (the list the sign-in landing page reads; `RETURN_ONLY_PREFIXES` would not be honoured there) so the return works, with the allowlist's unit test covering it; the allowlist's existing path checks still apply. No email or name in the URL.
    - **Return page and refunds:** checkout returns to `/pricing?subscribed=1`, which shows one line of thanks; cancellation any time via the Stripe customer portal link in the receipt. No refund promise beyond Stripe's default unless the founder adds one at UAT.
 5. **The Free button:** a logged-out visitor goes to sign-up; a signed-in visitor goes to `/chats`.
 6. **Founder rule 2026-12-05: no limits are enforced until usage needs them.** Founder, verbatim: "right now we treat every user as if they are paid until some start hitting limits then we throttle them to free version with notifications .. until then we don't need to throttle them nobody uses it". This spec builds no enforcement.
-7. **What a buyer gets on day one.** Until the enforcement spec (Related) ships, a subscriber gets the same access as everyone, which is everything; the page's limits describe what applies once usage grows. The card promises nothing the product cannot do today: groups up to 20 fit the call limits; 90-person events are not promised.
+7. **What a buyer gets on day one.** Until the enforcement spec (Related) ships, a subscriber gets the same access as everyone, which is everything; the page's limits describe what applies once usage grows. The card promises nothing the product cannot do today: group calls of up to 8 fit the call limits (`people_per_call` = 8 for every account, the founder's included; founder decision 2026-12-09: "8 now, 12 later", the card and the call limit change together); event meetings of up to 20 fit `event_people_per_call` = 90 and use 1,200 of the 4,500 shared minutes per hour; 90-person events are not promised. The Free card's 60-minute call length is a stated plan limit, not enforced until the enforcement spec (Solution 6).
 8. **Margin target (founder asked, 2026-12-09):** variable cost per paying user at most about 30% of price, about $8.70 at $29. Cost Budget shows the heaviest allowed subscriber.
 
 ## Acceptance Criteria
 
 - [ ] A visitor on `/pricing` sees three plans named Free, Subscription and Custom offer, in that order, each with what it includes, and exactly one filled primary button in the page content (the Subscription's).
-- [ ] The Subscription card shows $29 a month and $290 a year with a monthly/yearly choice; Free shows one-on-one calls up to 60 minutes and its monthly allowances; Custom offer shows no price.
+- [ ] The Subscription card shows $29 a month and $290 a year with a monthly/yearly choice and group calls of up to 8 people; Free shows one-on-one calls up to 60 minutes and 2 hours of transcription a month; Custom offer shows no price.
 - [ ] The Free button sends a logged-out visitor to sign-up and a signed-in visitor to `/chats`.
 - [ ] The Custom offer button ("Talk to us") opens `/intro`.
-- [ ] The Subscription button opens a Stripe checkout for one seat at the chosen period's price; for a signed-in visitor the checkout carries their opaque profile id as the reference; a logged-out visitor is asked to sign in first. With a link missing or invalid, the button shows the visible failure state and the page sends its Sentry alert (unit test on the alert call; Sentry itself only runs in production).
+- [ ] The Subscription button opens a Stripe checkout for one seat at the chosen period's price; for a signed-in visitor the checkout carries their opaque profile id as the reference; a logged-out visitor is asked to sign in first and, once signed in, lands back on `/pricing` with the chosen period still selected (tested with yearly, the non-default). With a link missing or invalid, the button shows the visible failure state and the page sends its Sentry alert (unit test on the alert call; Sentry itself only runs in production).
 - [ ] `/pricing?subscribed=1` shows the thank-you line.
 - [ ] `/program` and `/offers` still land on `/pricing` (`e2e/p1764-search-settings.spec.ts`), and the prerendered `/pricing` HTML (`/filled/pricing.html`) carries the new plans and title, not the old offer.
 - [ ] At 375 px, 320 px, 1024 px and 1440 px wide there is no horizontal scroll and no clipped text, and the plans read in the order Free, Subscription, Custom offer.
@@ -77,7 +79,7 @@ driver: heuristic
 | A subscriber pays and gets nothing a free account lacks today | ACCEPT | Founder decision 1 = (a), 2026-12-09; the upgrade prompts in the enforcement spec make the difference visible |
 | A heavy subscriber transcribes group calls and costs more than the margin | MITIGATE | Transcription counted per microphone, 20 hours a month (Cost Budget); the monthly cost report replaces estimates |
 | The old Payment Links keep accepting purchases after the page moves | MITIGATE | Founder deactivates them in Stripe as part of shipping (Pre-deploy Checklist) |
-| Stripe sends a payment with no link to an account | MITIGATE | `client_reference_id` for signed-in buyers; logged-out buyers sign in first |
+| Stripe sends a payment with no link to an account | ACCEPT | `client_reference_id` for signed-in buyers is recorded on the Stripe payment but read by nothing until the enforcement spec's webhook, and a visitor can edit it; until then the founder matches payments by hand |
 | The old page's tests and wiring assert the old content: `src/tests/p1087-offers-section.test.tsx`, `e2e/p951-pricing-routing.spec.ts`, `e2e/p1351-header-contexts.spec.ts` (pricing header cases), `e2e/filled/helpers.ts` (the `/pricing` title and page map), `scripts/prerender/entry.tsx` | ACCEPT | Component tests move with the old page to `/tree`; tests of the public route are rewritten for the new page deliberately, with the proof `.claude/rules/tests.md` asks for |
 | Prices or limits change after outreach quotes them | ACCEPT | A page edit; easier to lower than raise (founder) |
 
@@ -104,7 +106,7 @@ The page makes no metered calls; the plans set what people may spend. Per-unit c
 - Transcription: $0.005 per microphone-minute (`docs/technical/metered-services.md`, Gemini transcribe row; matched by a test call on 2026-10-27).
 - Mirror reply: figure in .private/ (`.private/docs/usage/p1615-2026-11-04.md`, measured on a small sample; a fraction of a cent per reply).
 - Clarify draft: never measured, UNVERIFIED; a few cents assumed (the code caps the per-draft reservation).
-- Calls: LiveKit Ship $0.0005 per participant-minute after 150,000 included in the $50/month base.
+- Calls: the project is on LiveKit's free Build plan (5,000 participant-minutes a month, a hard cap; P1787 keeps it there until minutes run out in practice). The rows below price calls at the Ship plan ($0.0005 per participant-minute after 150,000 included in the $50/month base), the plan a growing number of subscribers would need.
 
 | User | Allowance used in full | Cost |
 |---|---|---|
