@@ -413,3 +413,64 @@ await_unit_check_report() {
 unit_job_blocks_staging_delete() {
   [[ "${UNIT_JOB_STILL_RUNNING:-0}" == "1" ]]
 }
+
+# ---- P1814: say what to do next when a required check is RED ----------------------------------
+# The workflow file whose `test` job is the unit-test check (name: CI in .github/workflows/test.yml).
+UNIT_WORKFLOW_NAME="${UNIT_WORKFLOW_NAME:-CI}"
+# Every gh call in the guidance is bounded; macOS has no GNU timeout, so perl's alarm does it.
+RED_CHECK_GH_BOUND="${RED_CHECK_GH_BOUND:-30}"
+
+# red_check_gh <args...>  : run gh with a hard time bound. Prints gh's stdout. Never aborts a caller.
+red_check_gh() {
+  perl -e 'alarm shift @ARGV; exec @ARGV or exit 127' "$RED_CHECK_GH_BOUND" gh "$@" 2>/dev/null || return 1
+}
+
+# red_check_failing_tests <sha> : print up to 10 failing vitest tests (file › describe › name), one per line,
+# each cut to 200 characters. Vitest's ' > ' separators become ' › ' and any '<' or '|' a space, because
+# script output must carry no redirect tokens (.claude/rules/shell-safety.md). Empty on any failure.
+red_check_failing_tests() {
+  local sha="$1" run_id="" log=""
+  run_id="$(red_check_gh run list --commit "$sha" --workflow "$UNIT_WORKFLOW_NAME" \
+    --json databaseId,conclusion --jq 'map(select(.conclusion=="failure"))|.[0].databaseId // empty')" || return 0
+  [[ "$run_id" =~ ^[0-9]+$ ]] || return 0
+  log="$(red_check_gh run view "$run_id" --log-failed)" || return 0
+  printf '%s\n' "$log" | perl -CSD -ne 's/\e\[[0-9;]*[A-Za-z]//g; if (/\bFAIL\s+(src\/.*\S)/) { my $t = $1; $t =~ s/\s*>\s*/ \x{203a} /g; $t =~ s/[<|]/ /g; print substr($t, 0, 200), "\n" }' \
+    | awk '!seen[$0]++' | head -n 10
+  return 0
+}
+
+# print_red_check_guidance <command-name> <sha> <staging_branch> <resume-flag-hint yes|no>
+# Prints to stderr. Reads RC_FAILED_CONTEXT / RC_FAILED_CONCLUSION. Always returns 0 so the caller's
+# own cleanup and `die` run unchanged.
+print_red_check_guidance() {
+  local cmd="$1" sha="$2" branch="$3" has_resume="${4:-no}"
+  local tests="" t=""
+  echo "  Failed check: ${RC_FAILED_CONTEXT:-unknown} (${RC_FAILED_CONCLUSION:-unknown})." >&2
+  if [[ "${RC_FAILED_CONTEXT:-}" == "$UNIT_CHECK_CONTEXT" ]]; then
+    tests="$(red_check_failing_tests "$sha" 2>/dev/null)" || tests=""
+    if [[ -n "$tests" ]]; then
+      echo "  Failing tests:" >&2
+      while IFS= read -r t; do
+        [[ -n "$t" ]] && echo "    ${t}" >&2
+      done <<EOF
+$tests
+EOF
+    else
+      echo "  Could not read the failing test names. To see them, run:" >&2
+      echo "    gh run list --commit ${sha} --workflow ${UNIT_WORKFLOW_NAME}" >&2
+      echo "    gh run view RUN_ID --log-failed   (RUN_ID is the id from the first command)" >&2
+    fi
+  fi
+  echo "  Next step: fix or file the cause, then re-run ./scripts/git-ops.sh ${cmd}" >&2
+  if [[ "$has_resume" == "yes" ]]; then
+    # push-docs: the branch is named from the snapshot SHA, so a new commit means a new branch name and
+    # the old one would be left on origin.
+    echo "  Run it without --resume. A re-run on the same SHA removes the leftover staging branch ${branch} itself." >&2
+    echo "  If anything was committed since, delete it first (this is a push, so it needs an active push window):" >&2
+    echo "    git push origin --delete ${branch}" >&2
+  else
+    # ship-to-prod: the branch is named from the P-number, so a re-run deletes it (same SHA) or moves it.
+    echo "  A re-run deletes or moves the staging branch ${branch} itself." >&2
+  fi
+  return 0
+}
