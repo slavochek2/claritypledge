@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { MessageMediaUrl } from '@/app/data/chat-media-service';
 import { FOCUS_RING } from './chat-kit';
@@ -47,7 +48,7 @@ function trapTab(e: KeyboardEvent, dialog: HTMLElement | null) {
 }
 
 export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: Props) {
-  const { items, failedId, imageFailed, retry } = useViewerLinks(messageId, initial);
+  const { items, isFailed, imageFailed, retry } = useViewerLinks(messageId, initial);
   const [index, setIndex] = useState(Math.min(Math.max(start, 0), Math.max(initial.length - 1, 0)));
   const touchX = useRef<number | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -71,7 +72,7 @@ export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: P
 
   const current = items[index];
   if (!current) return null;
-  const failed = failedId === current.id;
+  const failed = isFailed(current.id);
   return createPortal(
     <div
       ref={dialog}
@@ -93,9 +94,9 @@ export function PhotoViewer({ messageId, items: initial, start = 0, onClose }: P
       {failed ? (
         <div className="flex flex-col items-center gap-3 text-white">
           <p>Couldn&apos;t load this photo.</p>
-          <button type="button" onClick={() => retry(current.id)} className={cn('h-10 rounded-md bg-blue-600 px-4 text-sm font-medium text-white', FOCUS_RING)}>
+          <Button type="button" onClick={() => retry(current.id)} className="h-10">
             Retry
-          </button>
+          </Button>
         </div>
       ) : (
         <img key={current.url} src={current.url} alt={`${index + 1} of ${count}`} className="max-h-full max-w-full object-contain" onError={() => imageFailed(current)} />

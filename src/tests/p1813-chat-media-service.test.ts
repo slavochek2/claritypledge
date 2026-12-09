@@ -6,8 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
+// The service subscribes to auth changes when it is imported, so the listener slot must exist before the mock runs.
+const auth = vi.hoisted(() => ({ listener: null as null | ((event: string, session: { user: { id: string } } | null) => void) }));
 vi.mock('@/lib/supabase', () => ({
-  supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) }, rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() },
+  supabase: {
+    functions: { invoke: (...a: unknown[]) => invoke(...a) }, rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn(),
+    auth: { onAuthStateChange: (cb: (event: string, session: { user: { id: string } } | null) => void) => { auth.listener = cb; return { data: { subscription: { unsubscribe: () => undefined } } }; } },
+  },
 }));
 const clearCache = vi.fn();
 vi.mock('@/lib/list-return-cache', () => ({ clearListReturnCache: () => clearCache() }));
@@ -149,6 +154,33 @@ describe('P1813 getMessageMediaUrls', () => {
     forgetMessageMediaUrls('msg-forget');
     await getMessageMediaUrls('msg-forget');
     expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('links are never reused by another person: a change of signed-in person drops the cache and an answer asked before it', async () => {
+    const as = (id: string | null) => auth.listener?.(id ? 'SIGNED_IN' : 'SIGNED_OUT', id ? { user: { id } } : null);
+    as('person-a');
+    invoke.mockResolvedValue(view('a'));
+    await getMessageMediaUrls('msg-owner');
+    await getMessageMediaUrls('msg-owner');
+    expect(invoke).toHaveBeenCalledTimes(1); // control: the same person reuses the answer
+    as('person-a'); // a repeated event for the same person (token refresh) keeps it
+    await getMessageMediaUrls('msg-owner');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    as(null);
+    as('person-b');
+    await getMessageMediaUrls('msg-owner');
+    expect(invoke).toHaveBeenCalledTimes(2); // person B asks the server, never gets A's links
+
+    // An answer still in flight when the person changes is not stored for the next one.
+    let answer: (v: unknown) => void = () => undefined;
+    invoke.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    const pending = getMessageMediaUrls('msg-late');
+    as('person-c');
+    answer(view('late'));
+    await pending;
+    invoke.mockResolvedValue(view('c'));
+    await getMessageMediaUrls('msg-late');
+    expect(invoke).toHaveBeenCalledTimes(4);
   });
 
   it('a 410 or an empty answer is no items, and is not cached', async () => {

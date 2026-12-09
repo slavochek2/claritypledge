@@ -133,7 +133,7 @@ describe('P1813 PhotoGrid recovery', () => {
     render(<PhotoGrid messageId="m1" items={[item('a')]} />);
     await flush();
     expect(document.querySelectorAll('img')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: "Couldn't load photos. Retry" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await flush();
     expect(getUrls).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll('img')).toHaveLength(1);
@@ -154,7 +154,7 @@ describe('P1813 PhotoGrid recovery', () => {
     fireEvent.error(document.querySelector('img') as HTMLImageElement);
     await flush();
     expect(getUrls).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('button', { name: "Couldn't load photos. Retry" })).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load photos.")).toBeInTheDocument();
   });
 
   it('expired links failing together on several tiles refetch once and recover, never showing the failed state', async () => {
@@ -165,10 +165,10 @@ describe('P1813 PhotoGrid recovery', () => {
     expect(stale).toHaveLength(3);
     for (const img of stale) fireEvent.error(img);
     // Before the refetch answers: the other tiles' errors are about the same lapsed set, not a reason to give up.
-    expect(screen.queryByRole('button', { name: "Couldn't load photos. Retry" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load photos.")).not.toBeInTheDocument();
     await flush();
     expect(getUrls).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole('button', { name: "Couldn't load photos. Retry" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load photos.")).not.toBeInTheDocument();
     expect([...document.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['a', 'b', 'c'].map((id) => fresh(id).thumbUrl));
   });
 });
@@ -213,6 +213,21 @@ describe('P1813 PhotoViewer links, focus and scroll', () => {
     await flush();
     expect(screen.getByText("Couldn't load this photo.")).toBeInTheDocument();
     expect(getUrls).toHaveBeenCalledTimes(1);
+  });
+
+  it('a photo that fails while a refetch is on its way waits for that answer, and each photo keeps its own failed mark', async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    getUrls.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    viewer();
+    fireEvent.error(img()); // photo a: its link lapsed, a refetch starts
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }));
+    fireEvent.error(img()); // photo b fails while that refetch is still on its way
+    answer({ items: [] }); // neither has a fresh link
+    await flush();
+    expect(getUrls).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Couldn't load this photo.")).toBeInTheDocument(); // b, not left on a dead image
+    fireEvent.click(screen.getByRole('button', { name: 'Previous photo' }));
+    expect(screen.getByText("Couldn't load this photo.")).toBeInTheDocument(); // a keeps its own mark
   });
 
   it('a rejected refetch shows the failed state', async () => {

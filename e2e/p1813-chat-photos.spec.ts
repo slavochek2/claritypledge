@@ -159,8 +159,9 @@ test('HEIC: unsupported-format notice, nothing staged or sent', async ({ page })
   const before = await page.getByTestId('photo-grid').count();
   await stage(page, [HEIC]);
   await expect(page.getByTestId('staged-photo').getByText("Can't read")).toBeVisible();
-  await composer(page).getByRole('button', { name: 'Send', exact: true }).click();
+  // The notice shows at once, and a tray holding only an unreadable photo offers no Send.
   await expect(page.getByTestId('staged-photos').getByRole('alert')).toHaveText(UNSUPPORTED);
+  await expect(composer(page).getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
   await expect(tiles(page)).toHaveCount(1);
   expect(await page.getByTestId('photo-grid').count()).toBe(before);
 });
@@ -214,7 +215,6 @@ test('QA screenshots at 1280, 768, 390 and 320', async ({ page }) => {
     await atWidth(page, w, h);
     await stage(page, [HEIC]);
     await expect(page.getByTestId('staged-photo').getByText("Can't read")).toBeVisible();
-    await composer(page).getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByTestId('staged-photos').getByRole('alert')).toHaveText(UNSUPPORTED);
     await shot(page, 'heic-notice', w);
   }

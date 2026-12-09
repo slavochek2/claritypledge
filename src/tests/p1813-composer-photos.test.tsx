@@ -129,6 +129,37 @@ describe('P1813 staged photos', () => {
     expect(resync).toHaveBeenCalled();
   });
 
+  it('prepares picked photos one at a time, and a failed one does not stop the rest', async () => {
+    const waits: ((v: unknown) => void)[] = [];
+    const fails: ((e: unknown) => void)[] = [];
+    prepare.mockImplementation(() => new Promise((res, rej) => { waits.push(res); fails.push(rej); }));
+    render(<Harness />);
+    pick('a', 'b', 'c');
+    await flush();
+    expect(prepare).toHaveBeenCalledTimes(1); // not three decodes at once
+    fails[0]!(new Error('bad'));
+    await flush();
+    expect(prepare).toHaveBeenCalledTimes(2);
+    waits[1]!(prepared);
+    await flush();
+    expect(prepare).toHaveBeenCalledTimes(3);
+  });
+
+  it('photos picked while a send runs stay staged when it completes', async () => {
+    let done: (v: unknown) => void = () => undefined;
+    send.mockImplementationOnce(() => new Promise((r) => { done = r; }));
+    render(<Harness />);
+    pick('a');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    pick('b');
+    await flush();
+    done({ id: 'm1' });
+    await waitFor(() => expect(tiles()).toHaveLength(1));
+    expect(screen.getByAltText('Attachment 1')).toBeInTheDocument();
+  });
+
   it('a failed send keeps the photos and the caption and offers Retry, which sends again with the same client id', async () => {
     send.mockRejectedValueOnce(new MediaError('failed', 503, 'Could not send your photos. Try again.', { conversationId: 'conv-1', uploadIds: ['u1'] }));
     render(<Harness />);

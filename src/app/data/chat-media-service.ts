@@ -148,12 +148,27 @@ const inFlight = new Map<string, Promise<{ items: MessageMediaUrl[] }>>();
 /** A cached pair is dropped this long before the server's own expiry. */
 const EXPIRY_MARGIN_MS = 15_000;
 
+// The server decides per reader (membership, blocks, removals), so links are only ever reused by the person they were
+// signed for. When the signed-in person changes (sign-out, another account on this tab), every cached link is dropped
+// and an answer still in flight for the previous person is not stored (the generation it was asked under has passed).
+let cacheOwner: string | null | undefined;
+let generation = 0;
+supabase.auth?.onAuthStateChange?.((_event, session) => {
+  const uid = session?.user?.id ?? null;
+  if (uid === cacheOwner) return;
+  cacheOwner = uid;
+  generation += 1;
+  urlCache.clear();
+  inFlight.clear();
+});
+
 /** Forgets a message's cached URLs (the viewer calls this when an image failed to load because its URL expired). */
 export function forgetMessageMediaUrls(messageId: string): void {
   urlCache.delete(messageId);
 }
 
 async function fetchUrls(messageId: string): Promise<{ items: MessageMediaUrl[] }> {
+  const asked = generation;
   const { data, error } = await supabase.functions.invoke('chat-media', { body: { mode: 'view', messageId } });
   if (error) {
     const res = (error as { context?: unknown }).context;
@@ -164,7 +179,7 @@ async function fetchUrls(messageId: string): Promise<{ items: MessageMediaUrl[] 
   const items = Array.isArray(body?.items) ? body.items : [];
   if (items.length > 0) {
     const ttl = (typeof body?.expiresInSeconds === 'number' ? body.expiresInSeconds : 0) * 1000 - EXPIRY_MARGIN_MS;
-    if (ttl > 0) urlCache.set(messageId, { items, expiresAt: Date.now() + ttl });
+    if (ttl > 0 && asked === generation) urlCache.set(messageId, { items, expiresAt: Date.now() + ttl });
   }
   return { items };
 }
@@ -175,7 +190,9 @@ export function getMessageMediaUrls(messageId: string): Promise<{ items: Message
   if (hit && hit.expiresAt > Date.now()) return Promise.resolve({ items: hit.items });
   const pending = inFlight.get(messageId);
   if (pending) return pending;
-  const request = fetchUrls(messageId).finally(() => inFlight.delete(messageId));
+  const request = fetchUrls(messageId).finally(() => {
+    if (inFlight.get(messageId) === request) inFlight.delete(messageId);
+  });
   inFlight.set(messageId, request);
   return request;
 }

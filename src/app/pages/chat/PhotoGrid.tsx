@@ -5,6 +5,7 @@
  * is a neutral box of the photo's own shape. A photo the server no longer holds reads "Removed". A tap opens the full-screen viewer.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ChatMediaItem } from '@/app/data/chat-mappers';
 import { forgetMessageMediaUrls, getMessageMediaUrls, REMOVED_ITEM_TEXT, type MessageMediaUrl } from '@/app/data/chat-media-service';
@@ -107,9 +108,12 @@ export function PhotoGrid({ messageId, items }: { messageId: string; items: Chat
       {viewing !== null && <PhotoViewer messageId={messageId} items={present} start={viewing} onClose={() => setViewing(null)} />}
     </div>
     {links.state === 'failed' && (
-      <button type="button" onClick={reload} className={cn('mt-1 min-h-10 text-left text-sm font-medium text-blue-600', FOCUS_RING)}>
-        Couldn&apos;t load photos. Retry
-      </button>
+      <div className="mt-1 flex items-center gap-3">
+        <p className="text-sm text-muted-foreground">Couldn&apos;t load photos.</p>
+        <Button type="button" onClick={reload} className="h-10">
+          Retry
+        </Button>
+      </div>
     )}
     </div>
   );

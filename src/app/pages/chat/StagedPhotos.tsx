@@ -5,6 +5,7 @@
  * A line above the tiles says why when something is refused or failed.
  */
 import { ImageOff, Loader2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from './chat-kit';
 import type { PhotoStager, StagedPhoto } from './use-photo-stager';
@@ -31,9 +32,9 @@ function Tile({ photo, index, onRemove, onRetry, retryable, locked }: {
           {photo.error ? (
             <span className="text-red-700">Can&apos;t read</span>
           ) : retryable ? (
-            <button type="button" onClick={onRetry} className={cn('min-h-10 w-full font-medium text-blue-600', FOCUS_RING)}>
+            <Button type="button" onClick={onRetry} className="h-10 w-full rounded-none px-1 text-xs">
               Retry
-            </button>
+            </Button>
           ) : null}
         </span>
       )}
