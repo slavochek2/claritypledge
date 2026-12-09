@@ -330,6 +330,12 @@ folded in; where the spec's text above and this list differ, this list wins.
 - [ ] Browser check owed: /emails/stop with a valid ticket (needs `email-stop` deployed where the page
       can reach it): both kinds checked, chats unchecked, "Stop the checked emails" shows the done message;
       and /settings#emails switches turning a kind off and back on (needs `email-preferences`).
+      Seen 2026-12-09 on the dev server against self-hosted TEST, where neither function is deployed (both
+      answer "could not find an appropriate entrypoint"): a bad ticket on a full page load shows the retry
+      state, the ticket leaves the address and other parameters stay; /settings#emails scrolls to Emails
+      with both switches on, the newsletter link and the muted-chats empty line. That check found a bug the
+      unit tests could not: on a full load the shell mounts the page twice and the second mount had lost the
+      ticket, so every real link showed "expired". Fixed (ticket kept per history entry) with a regression test.
 
 ## Known limitations
 

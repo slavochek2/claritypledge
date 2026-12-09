@@ -143,10 +143,31 @@ function StopForm({ description, token, onDone, onExpired }: {
   );
 }
 
+/**
+ * The ticket, kept for the history entry that brought it. On a full page load the app shell mounts this page again
+ * after it has taken the ticket out of the address, so a copy in component state alone was lost and every link from
+ * an email showed "expired". Kept in memory only: a reload or another history entry does not get it.
+ */
+let heldTicket: { ticket: string; entry: number } | null = null;
+
+function historyEntry(): number | null {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx;
+  return typeof idx === "number" ? idx : null;
+}
+
+function takeTicket(fromAddress: string | null): string | null {
+  const entry = historyEntry();
+  if (fromAddress) {
+    heldTicket = entry === null ? null : { ticket: fromAddress, entry };
+    return fromAddress;
+  }
+  return heldTicket && heldTicket.entry === entry ? heldTicket.ticket : null;
+}
+
 export function EmailStopPage() {
   const [params, setParams] = useSearchParams();
   // Read once: the address loses the ticket right after (below), and the page keeps working from this copy.
-  const [token] = useState(() => params.get("ticket"));
+  const [token] = useState(() => takeTicket(params.get("ticket")));
   useEffect(() => {
     if (!params.has("ticket")) return;
     const rest = new URLSearchParams(params);

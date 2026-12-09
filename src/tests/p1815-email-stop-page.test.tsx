@@ -135,6 +135,27 @@ describe("P1815 EmailStopPage", () => {
     expect(mocked.stopEmails).not.toHaveBeenCalled();
   });
 
+  it("keeps the ticket when a full page load remounts the page after it left the address, for that history entry only", async () => {
+    // Measured on the dev server: on a full load the page mounts, takes the ticket out of the address, and is mounted
+    // again ~250ms later with an address that no longer has it. React Router numbers each history entry (idx); a
+    // replace keeps the number.
+    window.history.replaceState({ usr: null, key: "first", idx: 7 }, "");
+    try {
+      const first = renderPage();
+      await screen.findByRole("button", { name: "Stop the checked emails" });
+      first.unmount();
+      const again = renderPage("/emails/stop");
+      expect(await screen.findByRole("button", { name: "Stop the checked emails" })).toBeInTheDocument();
+      expect(mocked.describeEmailStop).toHaveBeenLastCalledWith("tok");
+      again.unmount();
+      window.history.replaceState({ usr: null, key: "other", idx: 8 }, "");
+      renderPage("/emails/stop");
+      expect(await screen.findByText(EXPIRED_TEXT)).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, "");
+    }
+  });
+
   it("shows the expired copy without calling anything when there is no ticket", async () => {
     renderPage("/emails/stop");
     expect(await screen.findByText("This link has expired. Choose your emails in Settings.")).toBeInTheDocument();
