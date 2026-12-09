@@ -518,6 +518,14 @@ Deno.test('redeem: member, ask, full and gone all mint a sign-in link', async ()
   }
 });
 
+Deno.test('redeem: pending (a new account, no profile yet) signs in to the link page, which takes the seat', async () => {
+  const { handler, calls } = setup({ redeem: { data: { outcome: 'pending', code: 'zzz' }, error: null } });
+  const body = await json(await handler(post(redeemBody())));
+  assertEquals(body.outcome, 'pending');
+  assertEquals(calls.mint, ['guest@example.com']);
+  assertEquals(minted(body.to).searchParams.get('redirect'), '/m/zzz');
+});
+
 Deno.test('redeem: no code anywhere signs in to /chat', async () => {
   const { handler } = setup({
     peek: { data: { ...OK_PEEK, code: null }, error: null },

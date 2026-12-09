@@ -13,7 +13,9 @@
  *          unconfirmed one (P1487); then ONE database transaction spends the ticket and adds the member, or
  *          records why not (circle_invite_redeem); then a sign-in link is minted for that address, carrying
  *          the terms nonce for an account this press activates (P1487). The ticket is spent and the person
- *          signed in whatever the outcome: a member lands in the chat, anyone else on /m/{code}.
+ *          signed in whatever the outcome: a member lands in the chat, anyone else on /m/{code}. A brand-new
+ *          account has no profile until that sign-in completes, so its seat is kept on the invite (outcome
+ *          'pending') and taken by circle_peek when /m/{code} first loads.
  *
  * Deployed without gateway JWT verification (supabase/no-verify-jwt-functions.txt): peek and redeem come from
  * a browser with no session; the ticket is their credential. send verifies the caller's JWT itself.
@@ -167,7 +169,8 @@ export function createHandler(deps: InviteDeps): (req: Request) => Promise<Respo
     }
     const r = redeemed as { outcome: string; code?: string | null };
     // Not spent by this press (another press won, it expired meanwhile, or it no longer matches): normal sign-in.
-    if (!['member', 'ask', 'full', 'gone'].includes(r.outcome)) return json({ to: loginTo(p.code), outcome: r.outcome });
+    // pending: a new account has no profile until this sign-in completes; /m/{code} takes the seat on arrival.
+    if (!['member', 'ask', 'full', 'gone', 'pending'].includes(r.outcome)) return json({ to: loginTo(p.code), outcome: r.outcome });
 
     const code = r.code ?? p.code ?? null;
     const to = await signInLink(account.id, email, activated, String(body.termsVersion), code);

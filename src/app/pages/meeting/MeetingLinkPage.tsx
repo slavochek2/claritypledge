@@ -5,6 +5,7 @@
  * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { analytics } from '@/lib/mixpanel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
 import { Button } from '@/components/ui/button';
@@ -58,6 +59,10 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    analytics.stopSessionRecording();
+  }, []);
 
   const valid = MEETING_CODE_RE.test(code);
   const signedIn = Boolean(user);

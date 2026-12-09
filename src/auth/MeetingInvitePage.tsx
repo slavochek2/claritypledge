@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { analytics } from '@/lib/mixpanel';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -176,6 +177,10 @@ export function MeetingInvitePage() {
   const [peek, setPeek] = useState<InvitePeek | null>(null);
   const [failed, setFailed] = useState(false);
   const started = useRef(false);
+
+  useEffect(() => {
+    analytics.stopSessionRecording();
+  }, []);
 
   useEffect(() => {
     if (!ticket || started.current) return;

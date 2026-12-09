@@ -176,7 +176,8 @@ export async function sendMeetingInvite(conversationId: string, email: string): 
 /** The invite page's first look: spends nothing, so a mail scanner changes nothing. */
 export async function peekInvite(ticket: string): Promise<InvitePeek> {
   const { data, error } = await supabase.functions.invoke('meeting-invite', { body: { action: 'peek', t: ticket } });
-  if (error) return { state: 'gone', to: null, email: null, hasAccount: false, host: null };
+  // A transport error is not "the invite is gone": throw so the page can offer Try again.
+  if (error) throwDbError('meeting-service.peekInvite', error, "Couldn't reach the server. Please try again.");
   const row = (data ?? {}) as Record<string, unknown>;
   const state = (str(row.state) ?? 'gone') as InvitePeek['state'];
   return {

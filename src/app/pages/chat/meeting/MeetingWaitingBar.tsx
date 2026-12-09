@@ -3,7 +3,7 @@
  * @description P1748 §5/§8: the host's waiting list, "{n} waiting · Let in". Read every few seconds while mounted and the
  * tab is in front; nothing renders for anyone but the host or when nobody waits. There is no push (Technical Design).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
@@ -40,8 +40,8 @@ function Row({ person, busy, onLetIn, onDecline }: { person: WaitingPerson; busy
     <li className="flex min-h-12 items-center gap-2 py-1">
       <GravatarAvatar name={person.name ?? 'Someone'} photoUrl={person.avatarUrl ?? undefined} avatarColor={person.avatarColor ?? '#3B82F6'} isPledger={person.hasPledged} size="sm" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{person.name ?? 'Someone'}</span>
-      <Button size="sm" className="min-h-10" onClick={onLetIn} aria-busy={busy}>Let in</Button>
-      <Button size="sm" variant="outline" className="min-h-10" onClick={onDecline} aria-busy={busy}>Decline</Button>
+      <Button size="sm" className="min-h-10" onClick={onLetIn} aria-busy={busy} disabled={busy}>Let in</Button>
+      <Button size="sm" variant="outline" className="min-h-10" onClick={onDecline} aria-busy={busy} disabled={busy}>Decline</Button>
     </li>
   );
 }
@@ -53,12 +53,15 @@ export function MeetingWaitingBar({ conversationId, className }: { conversationI
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const inflight = useRef(new Set<string>());
 
   if (!host || (people.length === 0 && !notice)) return null;
 
   const drop = (id: string) => setPeople((p) => p.filter((x) => x.profileId !== id));
 
   const admit = async (person: WaitingPerson) => {
+    if (inflight.current.has(person.profileId)) return;
+    inflight.current.add(person.profileId);
     setBusyId(person.profileId);
     setNotice(null);
     try {
@@ -72,10 +75,13 @@ export function MeetingWaitingBar({ conversationId, className }: { conversationI
     } catch {
       setNotice(MEETING_COPY.letInFailed);
     }
+    inflight.current.delete(person.profileId);
     setBusyId(null);
   };
 
   const decline = async (person: WaitingPerson) => {
+    if (inflight.current.has(person.profileId)) return;
+    inflight.current.add(person.profileId);
     setBusyId(person.profileId);
     setNotice(null);
     try {
@@ -84,6 +90,7 @@ export function MeetingWaitingBar({ conversationId, className }: { conversationI
     } catch {
       setNotice(MEETING_COPY.letInFailed);
     }
+    inflight.current.delete(person.profileId);
     setBusyId(null);
   };
 

@@ -240,7 +240,10 @@ join", never with whom.
 or full meeting, an agent or restricted inviter, more than 20 invites a day per inviter and more than 3
 an hour per address (counted in the invites table). An address that is already a member, or whose
 account has a block either way with the host, is mailed nothing and the host sees "sent" as for any
-other address (a refusal would tell the host about a block they did not make). The email names the
+other address (a refusal would tell the host about a block they did not make). Such a skipped send is
+still recorded, already spent, so both limits count it exactly like a sent one: otherwise a fourth invite
+in an hour would be refused for an open address and accepted for a blocked one, which tells the host
+about the block. Agent and restricted accounts are skipped the same way (/finish review, 2026-12-09). The email names the
 host as "{name}, a Clarity Pledge member" and carries the ticket only. The page `/auth/meeting-invite`
 peeks without spending (P1380). The press, in order: refuse an admin's address (P1380: normal sign-in);
 find the account by address, or create it unconfirmed with the name given (P684's path, P1487 reset for
@@ -249,12 +252,19 @@ someone who left, a block with a member, or a full meeting, records the outcome 
 link is minted to the meeting chat, carrying the terms acceptance nonce for an account this press
 created (P1487: recorded only by the session that signs in through it). Whatever the outcome of a
 valid press, the ticket is spent and the person is signed in: a member lands in the chat, the others on
-`/m/{code}` showing ask, full or no longer works. A ticket already used or expired, or an admin's
+`/m/{code}` showing ask, full or no longer works. A brand-new account has no profile until its sign-in
+completes (profiles are made only by the sign-in callback), and membership needs one: the press then
+spends the ticket and keeps the seat on the invite, and `/m/{code}` takes it on its first load. An
+invite from someone who has since left the meeting puts the person on the waiting list instead. A used
+or expired ticket offers the meeting's link only while it is still the link the email was sent with, so
+"Make a new link" also cuts off old invite emails; a new link also clears everyone waiting on the old one.
+Restricted accounts, like agents, cannot join a meeting by link or by email (P1763). A ticket already used or expired, or an admin's
 address, goes to normal sign-in with the meeting as the destination, spending and creating nothing. A browser signed in as someone else is switched to the invited account.
 
 **Leaving and closing.** "Leave meeting" in the meeting chat's menu sets `left_at`. When no member is
 left the chat closes: `closed_at`, the link deleted, waiting requests dropped. Its invite rows stay,
-unusable, because the send limits count them (deleting them would reset an inviter's daily count).
+unusable, because the send limits count them, and are deleted a day after they expire (an invite row
+holds a third party's address; the longest limit window is a day).
 "The host closes the meeting" (decision 7) is the host leaving when alone; a host who leaves with others
 present passes the host role on. Removing someone is P1800's.
 
@@ -307,6 +317,11 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 - [ ] Two ways in at once (two Let ins, or a Let in and an email redeem) never pass the eighth place or a block together (tested with concurrent calls).
 - [ ] Only the host can let in, decline, invite by email and make a new link (server refusals tested); after a new link the old one says it no longer works, and a declined person can ask again.
 - [ ] Sending invites stops at 20 a day per inviter and 3 an hour per address, and refuses an agent or restricted account (tested); an admin's address lands on normal sign-in.
+- [ ] An invite to an address with a block either way with the host, a member's address, or an agent's or restricted account's address answers "sent", mails nothing, and counts toward both limits exactly like a sent one (tested).
+- [ ] A restricted or agent account cannot ask through a meeting link or join by email invite (tested).
+- [ ] An invite pressed by a brand-new address seats the person when they arrive signed in; an invite from someone who has left puts the person on the waiting list (tested).
+- [ ] After "Make a new link", an old invite email never shows the new link, and people waiting on the old link leave the host's list (tested).
+- [ ] Invite rows are deleted a day after they expire.
 - [ ] Leave meeting removes the person (no list entry, no call pass, history gone); the host role passes to the earliest member; when the last member leaves the link says it no longer works.
 
 ## Done-When

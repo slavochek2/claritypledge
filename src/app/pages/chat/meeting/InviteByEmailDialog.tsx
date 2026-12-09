@@ -4,6 +4,8 @@
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { sendMeetingInvite } from '@/app/data/meeting-service';
 import { INVITE_MESSAGES, MEETING_COPY, invitedText } from './meeting-copy';
@@ -50,16 +52,17 @@ export function InviteByEmailDialog({ conversationId, onClose }: { conversationI
             if (!busy) void send();
           }}
         >
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            {MEETING_COPY.emailLabel}
-            <input
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="invite-email">{MEETING_COPY.emailLabel}</Label>
+            <Input
+              id="invite-email"
               type="email"
               autoComplete="off"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="min-h-11 rounded-md border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+              className="min-h-11"
             />
-          </label>
+          </div>
           {note && (
             <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'text-sm text-green-700' : 'text-sm text-red-700'} data-testid="invite-note">
               {note.text}

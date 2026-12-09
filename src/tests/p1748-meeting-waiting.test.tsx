@@ -56,6 +56,29 @@ describe('P1748 waiting bar', () => {
     expect(h.svc.letIn).toHaveBeenCalledWith('c1', 'p1');
   });
 
+  it('a double click on Let in sends one request and disables the row while it runs', async () => {
+    h.svc.getMeetingInfo.mockResolvedValue(info(true));
+    let release: (v: string) => void = () => undefined;
+    h.svc.letIn.mockReturnValue(new Promise((r) => { release = r; }));
+    render(<MeetingWaitingBar conversationId="c1" />);
+    await userEvent.click(await screen.findByText('1 waiting · Let in'));
+    const btn = screen.getByRole('button', { name: 'Let in' });
+    await userEvent.dblClick(btn);
+    expect(h.svc.letIn).toHaveBeenCalledTimes(1);
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { release('ok'); });
+  });
+
+  it('a double click on Decline sends one request', async () => {
+    h.svc.getMeetingInfo.mockResolvedValue(info(true));
+    h.svc.declineAsk.mockReturnValue(new Promise(() => undefined));
+    render(<MeetingWaitingBar conversationId="c1" />);
+    await userEvent.click(await screen.findByText('1 waiting · Let in'));
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Decline' }));
+    expect(h.svc.declineAsk).toHaveBeenCalledTimes(1);
+  });
+
   it('full says the meeting is full', async () => {
     h.svc.getMeetingInfo.mockResolvedValue(info(true));
     h.svc.letIn.mockResolvedValue('full');
@@ -93,6 +116,17 @@ describe('P1748 meeting chat menu', () => {
     await openMore('circle');
     await userEvent.click(await screen.findByText('Meeting link'));
     expect(await screen.findByRole('button', { name: 'Make a new link' })).toBeTruthy();
+  });
+
+  it('a double click on Make a new link sends one request and disables the button', async () => {
+    h.svc.getMeetingInfo.mockResolvedValue(info(true));
+    h.svc.makeNewMeetingLink.mockReturnValue(new Promise(() => undefined));
+    await openMore('circle');
+    await userEvent.click(await screen.findByText('Meeting link'));
+    const btn = await screen.findByRole('button', { name: 'Make a new link' });
+    await userEvent.dblClick(btn);
+    expect(h.svc.makeNewMeetingLink).toHaveBeenCalledTimes(1);
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('not for a member who is not the host', async () => {

@@ -9,6 +9,8 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 const svc = vi.hoisted(() => ({ peekInvite: vi.fn(), redeemInvite: vi.fn() }));
 vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
+const analyticsMock = vi.hoisted(() => ({ stopSessionRecording: vi.fn() }));
+vi.mock('@/lib/mixpanel', () => ({ analytics: analyticsMock }));
 
 import { MeetingInvitePage } from '@/auth/MeetingInvitePage';
 import { CURRENT_TERMS_VERSION } from '@/lib/constants';
@@ -111,6 +113,13 @@ describe('MeetingInvitePage', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect((await screen.findByTestId('where')).textContent).toBe('/m/abc');
+  });
+
+  it('stops session recording on mount', async () => {
+    svc.peekInvite.mockResolvedValue(ok(true));
+    renderAt();
+    await screen.findByTestId('meeting-invite-page');
+    expect(analyticsMock.stopSessionRecording).toHaveBeenCalled();
   });
 
   it('a failed peek offers one primary Try again', async () => {

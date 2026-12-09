@@ -774,6 +774,15 @@ A listening round about a Clarity Canvas point: `round_id` (PK, FK `call_listeni
 - **`lg_get_round_topic_preview`**: a canvas round's words go only to a viewer who can open the canvas now (or when the point is public); the client treats an empty answer as final and reads the point table only when the call fails.
 - **Switch:** `_lg_canvas_points_on()` (STABLE true); false stops listing, starting and accepting canvas rounds. Tests: `src/tests/integration/p1779-canvas-round-points.test.ts`, `src/tests/p1779-canvas-round-picker.test.tsx`.
 
+### chat_circle_members, chat_circle_links, chat_circle_requests, chat_circle_invites (P1748, migrations `20261208135956`, `20261209070940`)
+
+Meeting chats: `chat_conversations.kind = 'circle'`, made by people (`circle_create`), at most 8 members (`_circle_cap`, the call's people per call). All four tables are closed: RLS on, no grants, no policies; clients use the `circle_*` RPCs, and the `meeting-invite` edge function uses the three `circle_invite_*` RPCs as `service_role`.
+
+- `chat_circle_members`: `(conversation_id, profile_id)` PK, `joined_at`, `left_at` (null while in), `way` (`host`, `link`, `email`). The host is not stored: `_circle_host` derives it as the creator while a member, else the earliest joiner; null once nobody is left (the chat is then closed).
+- `chat_circle_links`: one per meeting, `conversation_id` PK, `code` (22 URL-safe characters, served at `/m/{code}`). `circle_new_link` replaces it and clears every request.
+- `chat_circle_requests`: `(conversation_id, profile_id)` PK, `status` (`waiting`, `declined`). At most 20 waiting that the host can see.
+- `chat_circle_invites`: `token_hash` PK (sha256 of the emailed ticket; the ticket is never stored), `conversation_id`, `email` (lower case), `invited_by`, `created_at`, `expires_at` (7 days), `used_at`, `pending_uid` (an account whose press spent the ticket before it had a profile; `circle_peek` seats it on its first load), `link_code` (the link when the invite was sent; a used or expired ticket shows the link only while it is still this one). Skipped sends (member, block either way, agent, restricted) are stored already spent, so the limits (20 a day per inviter, 3 an hour per address) count them like sent ones. Rows are deleted a day after they expire (`circle_invite_prepare`).
+
 ### chat_listening_optins (P1776, migrations `20261204060808`, `20261204081340`)
 
 A person's yes to the Listening Game in one dm or group chat. Columns: `id uuid` PK (generated), `conversation_id` (FK `chat_conversations`, `CASCADE`), `user_id` (FK `profiles`, `CASCADE`), `opted_in boolean`, `updated_at`. `UNIQUE (conversation_id, user_id)`.

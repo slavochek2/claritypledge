@@ -11,7 +11,7 @@ import { test, expect } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../helpers/supabase-admin';
-import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { createTestUser, deleteTestUser, deleteTestUsers, generateTestEmail, generateTestSlug, TEST_PASSWORD, type TestUser } from '../helpers/test-user';
 import { createTestAgentAccount, deleteTestAgentAccount, type TestAgentAccount } from '../helpers/test-agent-account';
 import { isTestProjectUrl } from '../helpers/e2e-namespace';
 import { signIn, ok, refused, purgeChatFor, RUN, type SignedIn } from '../helpers/test-chat';
@@ -570,4 +570,131 @@ test('11. leave: the leaver is out of list, reads and calls; host passes on; the
   await ok(sA.client.rpc('circle_leave', { p_conversation: m.id }), 'last leaves');
   expect((await ok<{ state: string }>(sS.client.rpc('circle_peek', { p_code: m.code }), 'peek after')).state).toBe('gone');
   expect((await ok<{ state: string }>(sS.client.rpc('circle_ask', { p_code: m.code }), 'ask after')).state).toBe('gone');
+});
+
+test('12. review fixes: a new account takes its seat after sign-in; a block is never revealed; restricted joiners; stale links', async () => {
+  const host = await mk('FixHost');
+  const sHost = await signIn(host.u);
+  const m = await create(sHost);
+  const prepare = (email: string, h = hash(), uid = host.id, conv = m.id) =>
+    supabaseAdmin.rpc('circle_invite_prepare', { p_uid: uid, p_conversation: conv, p_email: email, p_token_hash: h });
+  const redeem = (h: string, uid: string) => supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: uid });
+  const peekInv = async (h: string) => (await supabaseAdmin.rpc('circle_invite_peek', { p_token_hash: h })).data as { state: string; code: string | null };
+  const outcome = (r: { data: unknown }) => (r.data as { outcome: string }).outcome;
+
+  // H1: an account with no profile yet (what the press creates) gets 'pending', then the link page seats it once
+  // the sign-in has made the profile.
+  const email = generateTestEmail();
+  const { data: au, error: ae } = await supabaseAdmin.auth.admin.createUser({ email, password: TEST_PASSWORD, email_confirm: true });
+  if (ae || !au.user) throw new Error(`createUser: ${ae?.message}`);
+  const newId = au.user.id;
+  try {
+    const h = hash();
+    expect(outcome(await prepare(email, h))).toBe('send');
+    const r = await redeem(h, newId);
+    expect(r.error, r.error?.message).toBeNull();
+    expect(outcome(r), 'no profile yet: the seat is kept, not an FK error').toBe('pending');
+    expect((r.data as { code: string }).code).toBe(m.code);
+    expect(await memberRow(m.id, newId), 'not a member before the profile exists').toBeNull();
+    expect((await peekInv(h)).state, 'the ticket is spent').toBe('used');
+
+    // the sign-in callback makes the profile (AuthCallbackPage); copy a test profile's shape
+    const { data: tpl } = await supabaseAdmin.from('profiles').select('*').eq('id', host.id).single();
+    const slug = generateTestSlug('Newcomer');
+    const { error: pe } = await supabaseAdmin.from('profiles').insert({
+      ...(tpl as Record<string, unknown>), id: newId, email, slug, name: `Newcomer${RUN} Tester`,
+    });
+    if (pe) throw new Error(`profile: ${pe.message}`);
+    const sNew = await signIn({ user: au.user, email, slug, name: `Newcomer${RUN} Tester` } as TestUser);
+    const first = await ok<{ state: string; conversation_id: string }>(sNew.client.rpc('circle_peek', { p_code: m.code }), 'peek seats');
+    expect(first.state, 'the link page takes the kept seat').toBe('member');
+    expect(first.conversation_id).toBe(m.id);
+    expect((await supabaseAdmin.from('chat_circle_members').select('way').eq('conversation_id', m.id).eq('profile_id', newId).single()).data)
+      .toEqual({ way: 'email' });
+    const { count: pending } = await supabaseAdmin.from('chat_circle_invites').select('token_hash', { count: 'exact', head: true })
+      .eq('pending_uid', newId);
+    expect(pending, 'the claim is cleared').toBe(0);
+    // control: someone else with no kept seat only gets can_ask
+    expect((await ok<{ state: string }>(sS.client.rpc('circle_peek', { p_code: m.code }), 'stranger')).state).toBe('can_ask');
+  } finally {
+    await supabaseAdmin.from('chat_circle_members').delete().eq('profile_id', newId);
+    await deleteTestUsers([newId]);
+  }
+
+  // M1: an address whose account has a block with the host answers and counts exactly like an unblocked one
+  const blocked = await mk('FixBlocked'); const open = await mk('FixOpen');
+  const { error: be } = await supabaseAdmin.from('chat_blocks').insert({ blocker_id: blocked.id, blocked_id: host.id });
+  if (be) throw new Error(`block: ${be.message}`);
+  for (const who of [blocked, open]) {
+    const said: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await prepare(who.u.email);
+      said.push(r.error ? `err:${r.error.code}` : outcome(r));
+    }
+    // the outcome differs only in whether mail goes out ('skip' vs 'send' never reaches the host: both answer ok)
+    expect(said.slice(0, 3).every((x) => x === 'skip' || x === 'send'), `${who.first}: ${said}`).toBe(true);
+    expect(said[3], `${who.first}: the 4th in an hour is refused either way`).toBe('err:54000');
+  }
+  const { data: skipRows } = await supabaseAdmin.from('chat_circle_invites').select('used_at').eq('email', blocked.u.email.toLowerCase());
+  expect((skipRows as Array<{ used_at: string | null }>).length, 'skipped sends are recorded').toBe(3);
+  expect((skipRows as Array<{ used_at: string | null }>).every((r) => r.used_at !== null), 'and never redeemable').toBe(true);
+
+  // M2: a restricted account cannot ask through the link, and an invite to it is refused without being spent
+  const R = await mk('FixRestricted');
+  const sR = await signIn(R.u);
+  const hR = hash();
+  expect(outcome(await prepare(R.u.email, hR))).toBe('send');
+  expect((await ok<{ state: string }>(sR.client.rpc('circle_peek', { p_code: m.code }), 'control peek')).state).toBe('can_ask');
+  const { error: re } = await supabaseAdmin.from('account_restrictions').insert({ profile_id: R.id });
+  if (re) throw new Error(`restrict: ${re.message}`);
+  restricted.push(R.id);
+  expect((await ok<{ state: string }>(sR.client.rpc('circle_ask', { p_code: m.code }), 'restricted ask')).state).toBe('gone');
+  expect(await requestStatus(m.id, R.id)).toBeNull();
+  expect((await peekInv(hR)).state).toBe('restricted');
+  expect(outcome(await redeem(hR, R.id))).toBe('restricted');
+  expect((await peekInv(hR)).state, 'restricted does not spend').toBe('restricted');
+
+  // M3 + L1: a used ticket shows the link only while it is the link it was sent with; a new link clears waiters
+  const W = await mk('FixWaiter'); const sW = await signIn(W.u);
+  const U = await mk('FixUsed');
+  const hU = hash();
+  expect(outcome(await prepare(U.u.email, hU))).toBe('send');
+  expect(outcome(await redeem(hU, U.id))).toBe('member');
+  expect((await peekInv(hU)).code, 'control: same link').toBe(m.code);
+  expect((await ok<{ state: string }>(sW.client.rpc('circle_ask', { p_code: m.code }), 'W asks')).state).toBe('waiting');
+  const fresh = await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: m.id }), 'new link');
+  expect(fresh).not.toBe(m.code);
+  expect((await peekInv(hU)).code, 'a replaced link is never handed out').toBeNull();
+  expect(await requestStatus(m.id, W.id), 'waiters on the old link are cleared').toBeNull();
+
+  // an invite from someone who has since left puts the person on the waiting list instead of adding them
+  const L = await mk('FixLeaver'); const sL = await signIn(L.u);
+  const T = await mk('FixTarget');
+  const m2 = await create(sL);
+  await joinByLink(m2, sL, sHost);
+  const hT = hash();
+  expect(outcome(await prepare(T.u.email, hT, L.id, m2.id))).toBe('send');
+  await ok(sL.client.rpc('circle_leave', { p_conversation: m2.id }), 'inviter leaves');
+  expect(outcome(await redeem(hT, T.id))).toBe('ask');
+  expect(await memberRow(m2.id, T.id)).toBeNull();
+  expect(await requestStatus(m2.id, T.id)).toBe('waiting');
+});
+
+test('13. invite rows are deleted a day after they expire; a recent expiry stays', async () => {
+  const host = await mk('PurgeHost');
+  const m = await createAdmin(host.id);
+  const day = 864e5;
+  const old = hash(); const recent = hash();
+  const { error } = await supabaseAdmin.from('chat_circle_invites').insert([
+    { token_hash: old, conversation_id: m, email: `purge-old-${RUN}@gmail.com`, invited_by: host.id,
+      created_at: new Date(Date.now() - 9 * day).toISOString(), expires_at: new Date(Date.now() - 2 * day).toISOString() },
+    { token_hash: recent, conversation_id: m, email: `purge-recent-${RUN}@gmail.com`, invited_by: host.id,
+      created_at: new Date(Date.now() - 7.5 * day).toISOString(), expires_at: new Date(Date.now() - 0.5 * day).toISOString() },
+  ]);
+  if (error) throw new Error(`seed: ${error.message}`);
+  const r = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m, p_email: `purge-new-${RUN}@gmail.com`, p_token_hash: hash() });
+  expect(r.error, r.error?.message).toBeNull();
+  const left = async (h: string) => (await supabaseAdmin.from('chat_circle_invites').select('token_hash').eq('token_hash', h)).data?.length;
+  expect(await left(old), 'expired over a day ago: deleted').toBe(0);
+  expect(await left(recent), 'control: expired under a day ago stays').toBe(1);
 });

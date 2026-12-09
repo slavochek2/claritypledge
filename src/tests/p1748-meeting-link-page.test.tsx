@@ -11,6 +11,8 @@ vi.mock('@/auth', () => ({ useAuth: () => auth.value }));
 const svc = vi.hoisted(() => ({ peekMeeting: vi.fn(), askToJoin: vi.fn(), cancelAsk: vi.fn() }));
 vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>()), ...svc }));
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
+const analyticsMock = vi.hoisted(() => ({ stopSessionRecording: vi.fn() }));
+vi.mock('@/lib/mixpanel', () => ({ analytics: analyticsMock }));
 vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: () => <div data-testid="focus-header" /> }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
@@ -96,6 +98,23 @@ describe('MeetingLinkPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
     expect(svc.cancelAsk).toHaveBeenCalledWith(CODE);
+  });
+
+  it('waiting: a failed Cancel shows the error and stays waiting', async () => {
+    svc.peekMeeting.mockResolvedValue(peek('waiting'));
+    svc.cancelAsk.mockRejectedValue(new Error('x'));
+    renderAt();
+    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByTestId('meeting-link-error')).toBeTruthy();
+    expect(screen.getByTestId('meeting-link-waiting')).toBeTruthy();
+  });
+
+  it('stops session recording on mount', async () => {
+    svc.peekMeeting.mockResolvedValue(peek('gone'));
+    renderAt();
+    await screen.findByTestId('meeting-link-gone');
+    expect(analyticsMock.stopSessionRecording).toHaveBeenCalled();
   });
 
   it('waiting: polls every 4 s while visible and follows to the chat when let in', async () => {

@@ -3,7 +3,7 @@
  * @description P1748 §1/§8: the meeting link with Copy for every member; the host also gets Invite by email and Make a new link.
  */
 import { Skeleton } from '@/components/ui/skeleton';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { makeNewMeetingLink } from '@/app/data/meeting-service';
@@ -19,17 +19,25 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
   const [fresh, setFresh] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  const busy = useRef(false);
   const host = known ? isHost : info?.isHost ?? false;
   const link = fresh ?? (known ? code : info?.code ?? null);
 
   if (inviting) return <InviteByEmailDialog conversationId={conversationId} onClose={() => setInviting(false)} />;
 
   const renew = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRenewing(true);
     setError(null);
     try {
       setFresh(await makeNewMeetingLink(conversationId));
     } catch {
       setError("Couldn't make a new link. Please try again.");
+    } finally {
+      busy.current = false;
+      setRenewing(false);
     }
   };
 
@@ -50,7 +58,7 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
         {host && (
           <div className="flex flex-col gap-2">
             <Button className="min-h-11 w-full" onClick={() => setInviting(true)}>{MEETING_COPY.inviteByEmail}</Button>
-            <Button variant="outline" className="min-h-11 w-full" onClick={() => void renew()}>{MEETING_COPY.makeNewLink}</Button>
+            <Button variant="outline" className="min-h-11 w-full" onClick={() => void renew()} disabled={renewing}>{MEETING_COPY.makeNewLink}</Button>
           </div>
         )}
       </DialogContent>
