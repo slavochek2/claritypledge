@@ -82,6 +82,9 @@ allowance).
 calls** this person started or joined in the last 5 minutes (the union of call ids from their `chat_calls` rows with
 `started_by` = them and their `chat_call_passes` rows, each within 5 minutes), so a pass for a call already in that set
 is free against it. The ceiling stays 6, so one person can hold no more of the account's 90 call places than today.
+*Refined in review (rounds 1 and 2):* the calls a person started count on a ring and on a pass that starts a call,
+never on a pass that joins a running call. Otherwise someone with six unanswered rings who answers a call-back is
+refused the pass after Accept, a new dead end. Joining a running call counts the calls the person holds a pass for.
 A backstop of **12 passes per 5 minutes in all**, rejoins included, bounds a loop of joins. The ring's pre-check
 applies both (D17 applies the pass function's per-person rate before ringing). `_chat_call_limits()` keeps its
 signature and values (no DROP); the new numbers (5 unanswered rings, 15-minute ring window, 12 passes) live in one

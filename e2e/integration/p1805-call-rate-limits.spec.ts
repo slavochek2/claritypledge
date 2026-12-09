@@ -274,11 +274,13 @@ test('5. the 12-pass backstop refuses a ring with a wait, and waiting it lets th
   if (ok.ok) await respond(sb, ok.id, 'cancel');
 });
 
-test('6. calls a person started count against their next ring, never against joining a call they answered (review F1)', async () => {
+test('6. calls a person started count against their next ring and a pass that starts a call, never against joining a call they answered (review F1, round 2)', async () => {
   await clearWindows();
   // A started six calls in the last 2 minutes and holds no pass for any of them (rings nobody answered).
   for (let i = 0; i < 6; i++) await endedGroupCall(A.user.id, 60 + i * 10);
   expectTooMany(await ring(sa));
+  // A pass that would START a new call (the group has none running) counts them too (S2; round 2 review).
+  expect(await passFor(sa, group)).toEqual({ status: 403, reason: 'too_many' });
   // B calls A back and A answers: A's pass for that call is let through. Before the fix the six started calls refused it,
   // after the Accept, a dead end for the person called.
   const back = await ring(sb);

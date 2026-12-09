@@ -36,7 +36,7 @@ function Portrait({ model, tile }: { model: ScreenModel; tile?: CallTile }) {
         // every tick (an assertive region re-announced each second for up to 15 minutes).
         <p data-testid="call-screen-message" className="max-w-sm text-base text-white">
           <span role="alert">{model.message}</span>
-          {model.messageTimer && <> <span role="timer" data-testid="call-screen-timer">{model.messageTimer}</span></>}
+          {model.messageTimer && <> <span role="timer" data-testid="call-screen-timer" className="tabular-nums">{model.messageTimer}</span></>}
         </p>
       )}
     </div>
