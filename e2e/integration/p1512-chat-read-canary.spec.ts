@@ -221,7 +221,7 @@ test('Realtime: an outsider\'s live channel receives none of A and B\'s messages
   }
 });
 
-test('group channel: history starts when you join, ends when you leave, restarts when you rejoin; a client cannot backdate itself', async () => {
+test('group channel: a member reads the whole history (P1817), access ends when you leave and returns when you rejoin; a client cannot backdate itself', async () => {
   test.setTimeout(120_000);
   const D = await mk('D');
   const sD = await signIn(D);
@@ -242,7 +242,7 @@ test('group channel: history starts when you join, ends when you leave, restarts
 
   const dSees = await visibleIds(sD, gconv);
   expect(dSees, 'D sees messages sent after joining').toContain(g2.id);
-  expect(dSees, 'D must NOT see history from before joining (D3)').not.toContain(g1.id);
+  expect(dSees, 'P1817 (reverses D3): D reads history from before joining').toContain(g1.id);
   const aSees = await visibleIds(sA, gconv);
   expect(aSees, 'control: A sees both').toEqual(expect.arrayContaining([g1.id, g2.id]));
 
@@ -264,15 +264,14 @@ test('group channel: history starts when you join, ends when you leave, restarts
     await closeAll(colA, colD);
   }
 
-  // Rejoin: history restarts at the new time, so g2 stays hidden.
+  // Rejoin: a member again, so the whole history is readable again (P1817, reverses D3).
   await sleep(400);
   await ok(sD.client.from('membership').insert({ org_id: org.id, user_id: D.user.id }), 'D rejoins');
   await sleep(400);
   const g3 = await send(sA, gconv, `g3-${RUN}`);
   const dAfter = await visibleIds(sD, gconv);
   expect(dAfter).toContain(g3.id);
-  expect(dAfter, 'rejoining does not restore old history').not.toContain(g2.id);
-  expect(dAfter).not.toContain(g1.id);
+  expect(dAfter, 'P1817: rejoining restores the whole history').toEqual(expect.arrayContaining([g1.id, g2.id]));
 });
 
 test('event channel: RSVP inside the 12 h window gets it, a late RSVP does not (whoever inserts it), cancel removes it, host has it from the start', async () => {
@@ -296,7 +295,7 @@ test('event channel: RSVP inside the 12 h window gets it, a late RSVP does not (
   expect(await myChatIds(sP1.client), 'RSVP inside the window grants the channel').toContain(econv1);
   const p1Sees = await visibleIds(sP1, econv1);
   expect(p1Sees).toContain(e2.id);
-  expect(p1Sees, 'history from RSVP time only (D3)').not.toContain(e1.id);
+  expect(p1Sees, 'P1817 (reverses D3): an in-window registrant reads history from before their RSVP').toContain(e1.id);
   expect(await visibleIds(sH, econv1), 'control: the host has the channel from the start').toEqual(expect.arrayContaining([e1.id, e2.id]));
 
   // cancel removes access

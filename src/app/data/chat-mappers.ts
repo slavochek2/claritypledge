@@ -104,7 +104,8 @@ export interface ChatSummary {
   archived: boolean;
   lastReadAt: string | null;
   isPartner: boolean;
-  /** When this person's history in a channel starts (join / RSVP time); NULL for dm and mirror. */
+  /** When this person joined the channel (join / RSVP time); NULL for dm and mirror. Unread counts from here; reading
+   *  covers the whole history (P1817). */
   membersSince: string | null;
   /** False in a 1:1 once either side blocked the other (or the other account is gone). Never says who. */
   canSend: boolean;

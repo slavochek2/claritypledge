@@ -228,16 +228,26 @@ test('idempotent replay follows current visibility, and a forward replay survive
 
   await ok(sV.client.from('membership').delete().eq('org_id', org.id).eq('user_id', V.user.id), 'V leaves');
   await sleep(400);
+
+  // While V is NOT a member, a replay is a read of a chat V cannot read: refused.
+  const rowsBefore = (await adminMessages(gconv)).length;
+  const e1 = await refused(sV.client.rpc('send_chat_message', { p_conversation: gconv, p_body: 'replay', p_client_id: sendKey }), 'replay a send while not a member');
+  expect(e1.message).toContain('conversation not available');
+  const e2 = await refused(sV.client.rpc('forward_chat_message', { p_source: vSource.id, p_target_conversation: gconv, p_client_id: fwdKey }), 'replay a forward while not a member');
+  expect(e2.message).toContain('conversation not available');
+  expect((await adminMessages(gconv)).length, 'a refused replay inserts nothing').toBe(rowsBefore);
+
   await ok(sV.client.from('membership').insert({ org_id: org.id, user_id: V.user.id }), 'V rejoins');
   await sleep(300);
 
-  // V can post again (new membership), but history before the rejoin is gone, and so is its replay.
-  const rowsBefore = (await adminMessages(gconv)).length;
-  const e1 = await refused(sV.client.rpc('send_chat_message', { p_conversation: gconv, p_body: 'replay', p_client_id: sendKey }), 'replay a send from the ended membership');
-  expect(e1.message).toContain('conversation not available');
-  const e2 = await refused(sV.client.rpc('forward_chat_message', { p_source: vSource.id, p_target_conversation: gconv, p_client_id: fwdKey }), 'replay a forward from the ended membership');
-  expect(e2.message).toContain('conversation not available');
-  expect((await adminMessages(gconv)).length, 'a refused replay inserts nothing').toBe(rowsBefore);
+  // P1817 (reverses P1512 D3): a member again reads the whole history, so the replay of a row V can read again
+  // returns that stored row, and still inserts nothing.
+  expect((await send(sV, gconv, 'replay', { p_client_id: sendKey })).id, 'replay after rejoin returns the stored send').toBe(sent.id);
+  expect(
+    (await ok<Row>(sV.client.rpc('forward_chat_message', { p_source: vSource.id, p_target_conversation: gconv, p_client_id: fwdKey }), 'forward replay after rejoin')).id,
+    'replay after rejoin returns the stored forward',
+  ).toBe(fwd.id);
+  expect((await adminMessages(gconv)).length, 'a replay inserts nothing').toBe(rowsBefore);
   const { data: keyed } = await supabaseAdmin.from('chat_messages').select('id').eq('author_id', V.user.id).eq('client_id', sendKey);
   expect(keyed?.length, 'still exactly one stored row for the old key').toBe(1);
   // CONTROL: a fresh key works after the rejoin, and ITS replay returns the same row.

@@ -3,7 +3,7 @@
  *
  * The database owns every rule (docs: supabase/migrations/*_p1512_clarity_chat.sql):
  *   - reads: direct SELECTs on chat_conversations / chat_messages / chat_member_state, filtered by
- *     RLS to what the signed-in user may see (history starts at join / RSVP time);
+ *     RLS to what the signed-in user may see (a member reads the whole history, P1817);
  *   - writes: SECURITY DEFINER RPCs only. The tables grant no INSERT / UPDATE / DELETE, and no RPC
  *     takes "who am I", so there is nothing here to get wrong on the client.
  *

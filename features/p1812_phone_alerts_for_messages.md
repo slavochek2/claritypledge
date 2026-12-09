@@ -142,7 +142,10 @@ One server-side setting stops all pushes at once, without a deploy.
 
 - **Who:** a push reaches only a person who can read the conversation now, under the same access
   rule as reading (P1810's invariant). It goes only to a subscription whose session is alive at send
-  time. A blocked pair, a non-member or a signed-out browser never receives one.
+  time. A blocked pair, a non-member or a signed-out browser never receives one. Never about a
+  message written before the recipient joined: bound by the join time (`public._chat_joined_at`,
+  or P1810's `_message_alert_joined_at`), never by `_chat_access_since` alone, which returns
+  `-infinity` for every member since P1817.
 - **Permission is asked only from a press and only once per browser.** P1770's ruling (decisions.md
   2026-12-03) stands: a card, not a dialog, no settings row.
 

@@ -101,14 +101,17 @@ test('read rule: member sees, non-member sees nothing and cannot add', async () 
   expect(await rows(dmMsg.id)).toHaveLength(1);
 });
 
-test('late joiner cannot read or add on a message from before they joined', async () => {
+test('late joiner reads and adds on a message from before they joined (P1817); an outsider still cannot', async () => {
   await ok(add(sA, gOld.id), 'A reacts in group (control)');
-  const none = await ok<Row[]>(sD.client.from('chat_message_reactions').select('id').eq('message_id', gOld.id), 'D reads');
+  // P1817 (reverses P1512 D3): a member reads the whole history, reactions included.
+  const seen = await ok<Row[]>(sD.client.from('chat_message_reactions').select('id').eq('message_id', gOld.id), 'D reads');
+  expect(seen, 'the late joiner reads the reaction on an earlier message').toHaveLength(1);
+  await ok(add(sD, gOld.id, '😂'), 'D adds on an earlier message');
+  // An outsider (no membership) still reads nothing and cannot add.
+  const none = await ok<Row[]>(sC.client.from('chat_message_reactions').select('id').eq('message_id', gOld.id), 'C reads');
   expect(none).toHaveLength(0);
-  const err = await refused(add(sD, gOld.id), 'D adds on earlier message');
+  const err = await refused(add(sC, gOld.id), 'C adds on a group message');
   expect(err.code).toBe('42501');
-  const fresh = await send(sA, gconv, `g-new-${RUN}`);
-  await ok(add(sD, fresh.id), 'D adds on a message after joining (control)');
 });
 
 test('a person who can no longer post cannot add (blocked 1:1); existing reactions stay', async () => {
