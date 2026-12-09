@@ -18,7 +18,8 @@ describe('P1824: a chat kind this build does not know', () => {
 
   it('the list does not throw when such a chat sits beside known ones', () => {
     const list = [chat('circle'), chat('group', { org: { name: 'A' } } as never), chat('circle')];
-    expect(() => splitChats(list, 'inbox', NOW)).not.toThrow();
+    const { active } = splitChats(list, 'inbox', NOW);
+    expect(active.map((c) => c.kind)).toContain('group');
   });
 
   it('getMyChats leaves out chats of an unknown kind and keeps the rest', async () => {
