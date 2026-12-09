@@ -1,18 +1,18 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 387
 workstream: calls
 created_date: '2026-12-04'
 tags: [calls, events, limits, livekit]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
-spec_review_hash: fdda0eaed31fa8dab259a4c54eccb85649b4605cd9b07ebf6c70ae519b405e63
+spec_review_hash: 80dfdd2491135bb461901d915017fd34620d6948a0dd8da426484f726a2d8166
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -45,12 +45,21 @@ decisions.md 2026-12-02 (P1746) already named the 65-minute browser cap on event
 ## Solution
 
 1. **Event meetings follow the server's window.** The browser stops an event meeting when the server's close time for that meeting is reached (event start + length + 15 min grace, never later than event start + 180 min; the server's `event_max_duration` moves from 150 to 180 minutes), measured against that close time, not as a fixed duration from the moment a person joined. A person who joins 20 minutes in is not cut 65 minutes later. Whichever call object serves the meeting (the app-wide provider or the meeting's own), the limit it applies is the meeting's, not the chat call's. A host who edits the event's length live (the server already re-syncs `ends_at`) should not be cut at the old time.
-2. **Every call can run to 180 minutes.** Founder decision 2026-12-04: "make sure all calls meeting or 1-on-1 or whatever call it is - channel or not - all able to go to 180 minutes". This covers direct, group and event chat calls (`call_minutes` 60 → 180) and event meetings (item 1). Server (`call_minutes`) and browser (`ROOM_CALL_MAX_MS`) are changed together. The browser limit stays a few minutes behind the server's end, as P1711 D7 designed it (`call-config.ts`: "a room call's own browser limit, behind the server's 60-minute end"), so the server stays the authority.
-3. **Transcription keeps its 180-minute cap, and a 180-minute call must still be fully transcribed.** The room's capture cap counts from the room's creation and the sweep rolls a room into Part 2 at 176 minutes (`room-capture-core.ts`). An event meeting opens 30 minutes before its start, so a meeting that runs to start + 180 can outlast one capture room. Verify on TEST that a transcription running past 176 minutes continues into Part 2 without losing speech, for an event meeting and for a chat call; change the capture cap only if it does not.
+2. **Every call can run to 180 minutes.** Founder decision 2026-12-04: "make sure all calls meeting or 1-on-1 or whatever call it is - channel or not - all able to go to 180 minutes". This covers direct, group and event chat calls (`call_minutes` 60 → 180) and event meetings (item 1). Server (`call_minutes`) and browser (`ROOM_CALL_MAX_MS`) are changed together. The browser limit stays a few minutes behind the server's end ("behind" means LATER: the browser's own limit is a backstop that fires 5 minutes after the server's end, 185 vs 180, never before it), as P1711 D7 designed it (`call-config.ts`: "a room call's own browser limit, behind the server's 60-minute end"), so the server stays the authority.
+3. **Transcription keeps its 180-minute cap, and a 180-minute call must still be fully transcribed.** The room's capture cap counts from the room's creation and the sweep rolls a room into Part 2 at 176 minutes (`room-capture-core.ts`). An event meeting opens 45 minutes before its start (item 7), so a meeting that runs to start + 180 can outlast one capture room. Verify on TEST that a transcription running past 176 minutes continues into Part 2 without losing speech, for an event meeting and for a chat call; change the capture cap only if it does not.
 4. **The unattended-call guards stay.** Room calls and event meetings already run with no hidden-tab limit (`hiddenMaxMs: null` in both `call-provider.tsx` and `EventMeetingRoom.tsx`), so a call left in a background tab is stopped only by the server: its end time and the stale-call sweep (`sweep_stale`, `idle_stale` in `_chat_call_limits()`; these check that the sweep itself is alive, not whether anyone is talking). A longer limit lengthens that exposure; do not remove the sweep.
-5. **The per-person monthly limit.** `_chat_call_limits()` also limits each person to `person_minutes` = 450 call minutes a month (enforced in `chat_call_issue_pass`). The host attends every session, so 450 / 90 = 5 sessions of 90 minutes, or 450 / 150 = 3 sessions of 150 minutes, lock the host out of calls for the rest of the month while the shared pool still has minutes. At 180 minutes: 450 / 180 = 2.5 sessions. Founder decision 2026-12-04: exempt the founder's own production account from `person_minutes` ("you can exempt me"). The account is identified privately (`.private/`), never by email or id in this public spec; the shared monthly pool (`month_minutes`) still applies to every call.
-6. **A person alone in a call is asked whether they are still there.** Founder 2026-12-04: "if it's just one person in the call, then we can cut him down after a while... after 30 minutes, he would have to acknowledge he's there, otherwise he's kicked out... or even after 20 minutes if 1 person". Founder decision 2026-12-04: after 20 minutes alone, a dialog asks "Are you still there?" with one button, "Stay", and a 60-second countdown; pressing Stay continues the call and restarts the 20 minutes, no answer ends the call for them. Anyone joining resets the clock. Enforced by the server's sweep, not only the browser, so a closed laptop with an open tab is also ended. `[FOUNDER DECISION: the dialog's exact wording.]` This is what makes 180-minute limits safe for the free plan's minutes.
+5. **The per-person monthly limit.** `_chat_call_limits()` also limits each person to `person_minutes` = 450 call minutes a month (enforced in `chat_call_issue_pass`). The host attends every session, so 450 / 90 = 5 sessions of 90 minutes, or 450 / 150 = 3 sessions of 150 minutes, lock the host out of calls for the rest of the month while the shared pool still has minutes. At 180 minutes: 450 / 180 = 2.5 sessions. Founder decision 2026-12-04: exempt the founder's own production account from `person_minutes` ("you can exempt me"). The account is identified privately (`.private/`), never by email or id in this public spec; the shared monthly pool (`month_minutes`) still applies to every call. The per-person share is two limits enforced as one refusal (`share_used`, CC006, in `chat_call_issue_pass` and again as a removal in `chat_call_sweep_call`): `person_minutes` 450 and `person_mb` 4,500. A host in a 90-minute session with 7 other cameras on is credited about 90 x (7 x 0.6 + 7 x 5.0) = 3,528 MB, so exempting only the minutes would still lock the host out after about 1.3 sessions; the exemption covers both halves of the per-person share, at pass time and in the sweep. The shared pools (`month_minutes`, `month_mb`) still apply.
+6. **A person alone in an event meeting is asked whether they are still there.** Founder 2026-12-04: "if it's just one person in the call, then we can cut him down after a while... after 30 minutes, he would have to acknowledge he's there, otherwise he's kicked out... or even after 20 minutes if 1 person". Founder decision 2026-12-04: after 20 minutes alone, a dialog asks "Are you still there?" with one button, "Stay", and a 60-second countdown; pressing Stay continues the call and restarts the 20 minutes, no answer ends the call for them. Anyone joining resets the clock. Enforced by the server's sweep, not only the browser, so a closed laptop with an open tab is also ended. `[FOUNDER DECISION: the dialog's exact wording.]` This is what makes 180-minute limits safe for the free plan's minutes. **Scope, founder decision 2026-12-09 ("event meetings only"):** chat calls already end on the server when one person is left (a group or event-chat call after 5 minutes alone, a direct call 60 seconds after the other person leaves; `chat_call_sweep_call`, `20261201120000_p1746_meeting_rooms.sql`), and those rules stay as they are. Event meetings are the one surface exempt today (a person alone is never cut before the meeting's close), so the 20-minute Stay check replaces that exemption for event meetings only.
 7. **Event meetings open 45 minutes before the start** (founder 2026-12-04: "maybe we make it open 45 min before start to be on safe side"), so a person who skipped preparation can do it in the room before the session; `event_open_before` 30 → 45 minutes. Minutes count only while people are connected, so an earlier open costs nothing by itself.
+
+## Build notes (from the 2026-12-09 spec review)
+
+- **Browser limit for event meetings.** The browser's time limit is set once, at join (`startCallLimits`), and the app-wide call does not know the event. The meeting therefore passes the event's absolute ceiling with the join: the browser stops the call no earlier than event start + 180 + 5 minutes, and no earlier than its own 185-minute limit from join. The server ends the meeting at its real close time (including a live edit of the length), so the browser never cuts before the server.
+- **Grace at the ceiling.** `LEAST(start + length + 15, start + 180)` means an event of 165 minutes or longer gets less than 15 minutes of grace. This is the ceiling working as designed, not a change to the grace.
+- **Stay reaches the server.** A new signed-in function records "still here" for the caller's running event meeting (`chat_call_watch.alone_ack_at`); the sweep ends an event meeting for being alone only when the later of `alone_since` and that acknowledgement is 21 minutes old (20 minutes plus the 60-second countdown). The browser counts its own 20 minutes from when it sees nobody else, so its dialog always shows before the server's end; the sweep runs once a minute, so the server's end lands 21 to 22 minutes after the person was last seen with company.
+- **Where the exemption lives.** A new table of exempt accounts, empty in the migration; the founder's row is inserted on production by hand from `.private/`, never committed. Both share checks (pass time and sweep) skip a listed account.
+- **Open-time copy.** "Opens 30 minutes before start" becomes "Opens 45 minutes before start".
+- **Drift test** also covers `call_minutes` against `ROOM_CALL_MAX_MS`.
 
 ## Cost Budget
 
@@ -79,7 +88,7 @@ Test runs: the e2e and unit tests use the existing stubbed call engine; a live c
 |---|---|---|
 | A longer cap lets a forgotten call run longer and spend minutes | MITIGATE | Room calls have no hidden-tab cap today; keep the server's end time and stale-call sweep; only the ceiling moves |
 | The host hits the 450-minute per-person monthly limit after 3 to 5 sessions | MITIGATE | Founder decision in Solution 5 |
-| Server and browser limits drift apart again | MITIGATE | Change both in one change; a test reads the limits from the migration and compares them with the TypeScript constants (Done-When 4) |
+| Server and browser limits drift apart again | MITIGATE | Change both in one change; a test reads the limits from the migration and compares them with the TypeScript constants (the drift Done-When item) |
 | More sessions exhaust the free plan mid-month, ending calls for everyone | ACCEPT until the founder decides the plan | Cost Budget above gives the arithmetic |
 | Existing tests pin 65 or 60 minutes | ACCEPT | Update the tests that encode the old limit deliberately, never to make a red test pass |
 
@@ -94,11 +103,11 @@ Test runs: the e2e and unit tests use the existing stubbed call engine; a live c
 - [ ] An event meeting never runs past the event's start time + 180 minutes, and a person who joined late is not cut before the meeting's close time.
 - [ ] A direct, group and event chat call each run past 65 minutes and end at 180 on the server, with the browser limit a few minutes behind (P1711 D7).
 - [ ] A transcription longer than 176 minutes continues into Part 2 without a gap (Solution 3).
-- [ ] A person alone in a call for the set time sees "Are you still there?"; with no answer the call ends; someone joining resets the clock; this also holds with the tab closed (Solution 6).
+- [ ] A person alone in an event meeting for 20 minutes sees "Are you still there?" with Stay and a 60-second countdown; with no answer they leave the meeting; Stay or someone joining resets the clock; with the tab closed the server ends it (Solution 6). Chat calls keep their existing alone rules.
 - [ ] A test fails if the TypeScript meeting-window constants (`meeting-room-model.ts`) differ from the values in the latest `_chat_call_limits()` migration, read from the migration file (the pattern `src/tests/p1236-duration-bound-drift.test.ts` already uses for the 180-minute transcription bound).
 - [x] Founder decisions on call length (180 for every call) and call plan (stay free) are recorded in this spec.
 - [x] Founder decisions on the per-person limit (founder's account exempt) and the alone-in-call check (20 minutes, Stay button, 60-second countdown) are recorded in this spec.
-- [ ] The founder's production account is exempt from `person_minutes`; every other account keeps the 450-minute limit.
+- [ ] The founder's production account is exempt from the per-person share (`person_minutes` and `person_mb`); every other account keeps both limits.
 - [ ] An event meeting can be joined from 45 minutes before its start.
 
 ## Related
