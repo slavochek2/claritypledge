@@ -4,6 +4,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +16,8 @@ vi.mock('@/app/pages/chat/chat-state', () => ({ useChat: () => ({ refresh: vi.fn
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { MeetingWaitingBar } from '@/app/pages/chat/meeting/MeetingWaitingBar';
+import { MeetingChatWaiting } from '@/app/pages/chat/meeting/MeetingChatWaiting';
+import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { ConversationHeader, type HeaderActions } from '@/app/pages/chat/ConversationHeader';
 import type { ChatSummary } from '@/app/data/chat-service';
 
@@ -77,6 +80,24 @@ describe('P1748 waiting bar', () => {
     await userEvent.click(await screen.findByText('1 waiting · Let in'));
     await userEvent.dblClick(screen.getByRole('button', { name: 'Decline' }));
     expect(h.svc.declineAsk).toHaveBeenCalledTimes(1);
+  });
+
+  // P1748 /finish round 8: switching meetings never carries the previous meeting's waiting list.
+  const switchCases: Array<[string, (id: string) => ReactElement]> = [
+    ['the chat pane', (id) => <MeetingChatWaiting kind="circle" embedded={false} conversationId={id} />],
+    ['the call screen', (id) => <MeetingCallExtras conversationId={id} chat={{ kind: 'circle' }} />],
+  ];
+  it.each(switchCases)('in %s, a new meeting starts with an empty waiting list', async (_where, el) => {
+    h.svc.getMeetingInfo.mockResolvedValue(info(true));
+    h.svc.getWaiting.mockImplementation(async (id: string) => {
+      if (id === 'c1') return [person];
+      throw new Error('offline');
+    });
+    const { rerender } = render(el('c1'));
+    expect(await screen.findByText('1 waiting · Let in')).toBeTruthy();
+    rerender(el('c2'));
+    await waitFor(() => expect(h.svc.getWaiting).toHaveBeenCalledWith('c2'));
+    expect(screen.queryByText('1 waiting · Let in'), 'c1 waiting list shown in c2').toBeNull();
   });
 
   it('full says the meeting is full', async () => {

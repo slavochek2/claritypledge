@@ -66,7 +66,7 @@ export function NewMeetingButton() {
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={MEETING_COPY.newMeeting} aria-busy={busy} className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full border', SECONDARY_PILL_COLOURS, FOCUS_RING)}>
+              <button type="button" aria-label={MEETING_COPY.newMeeting} aria-busy={busy} disabled={busy} className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full border', SECONDARY_PILL_COLOURS, FOCUS_RING)}>
                 <Video className="h-5 w-5" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>

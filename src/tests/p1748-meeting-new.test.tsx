@@ -2,7 +2,7 @@
  * @file p1748-meeting-new.test.tsx
  * @description P1748: the New meeting menu (order of calls), the ready card (host only, closable) and the invite dialog's messages.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,6 +67,18 @@ describe('P1748 New meeting menu', () => {
   });
 });
 
+describe('P1748 New meeting button while creating', () => {
+  it('the New meeting button is disabled until the meeting exists', async () => {
+    let finish!: (v: { conversationId: string; code: string }) => void;
+    h.svc.createMeeting.mockImplementation(() => new Promise((r) => (finish = r)));
+    await openMenu();
+    await userEvent.click(await screen.findByText('Get a link for later'));
+    await waitFor(() => expect(screen.getByLabelText('New meeting', { selector: 'button' })).toBeDisabled());
+    await act(async () => finish({ conversationId: 'c1', code: 'CODE' }));
+    await waitFor(() => expect(screen.getByLabelText('New meeting', { selector: 'button' })).not.toBeDisabled());
+  });
+});
+
 describe('P1748 ready card', () => {
   it('shows for the host and hides on Close', async () => {
     markMeetingReady('c1');
@@ -110,6 +122,17 @@ describe('P1748 invite dialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
     expect(await screen.findByText('Invite sent to guest@example.com')).toBeTruthy();
     expect(input.value).toBe('');
+  });
+
+  it('Send invite is disabled while the invite is sending, then comes back', async () => {
+    let finish!: (v: string) => void;
+    h.svc.sendMeetingInvite.mockImplementation(() => new Promise((r) => (finish = r)));
+    render(<InviteByEmailDialog conversationId="c1" onClose={() => {}} />);
+    await userEvent.type(screen.getByLabelText('Email address'), 'guest@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+    expect(screen.getByRole('button', { name: 'Send invite' })).toBeDisabled();
+    await act(async () => finish('sent'));
+    expect(screen.getByRole('button', { name: 'Send invite' })).not.toBeDisabled();
   });
 
   it('a malformed address is refused on press without calling the server', async () => {

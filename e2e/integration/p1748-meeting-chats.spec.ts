@@ -131,6 +131,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  test.setTimeout(180_000); // cleanup deletes every test user one by one; 30 s ran out under machine load
   const ids = people.map((p) => p.id);
   const step = async (what: string, f: () => PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await f();
@@ -950,4 +951,22 @@ test('17. an old code finds only the meeting it was handed out for; a refusal ma
     await supabaseAdmin.from('chat_circle_members').delete().in('profile_id', made);
     await deleteTestUsers(made);
   }
+});
+
+test('18. a person restricted after asking is hidden from the waiting list and cannot be let in', async () => {
+  const host = await mk('BarHost');
+  const sHost = await signIn(host.u);
+  const m = await create(sHost);
+  const R = await mk('BarAsker');
+  const sR = await signIn(R.u);
+  expect((await ok<{ state: string }>(sR.client.rpc('circle_ask', { p_code: m.code }), 'asks')).state).toBe('waiting');
+  const before = await ok<Array<{ profile_id: string }>>(sHost.client.rpc('circle_waiting', { p_conversation: m.id }), 'waiting before');
+  expect(before.map((w) => w.profile_id), 'control: visible before the restriction').toContain(R.id);
+  restricted.push(R.id);
+  const { error: re } = await supabaseAdmin.from('account_restrictions').insert({ profile_id: R.id });
+  if (re) throw new Error(`restrict: ${re.message}`);
+  const after = await ok<Array<{ profile_id: string }>>(sHost.client.rpc('circle_waiting', { p_conversation: m.id }), 'waiting after');
+  expect(after.map((w) => w.profile_id), 'hidden once restricted').not.toContain(R.id);
+  expect(await ok<string>(sHost.client.rpc('circle_let_in', { p_conversation: m.id, p_profile: R.id }), 'let in')).toBe('gone');
+  expect(await memberRow(m.id, R.id), 'never added').toBeNull();
 });

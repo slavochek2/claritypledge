@@ -68,7 +68,7 @@ export function InviteByEmailDialog({ conversationId, onClose }: { conversationI
               {note.text}
             </p>
           )}
-          <Button type="submit" className="min-h-11 w-full" aria-busy={busy}>
+          <Button type="submit" className="min-h-11 w-full" aria-busy={busy} disabled={busy}>
             {MEETING_COPY.sendInvite}
           </Button>
         </form>

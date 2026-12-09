@@ -24,6 +24,7 @@ describe('P1748 meeting chat view model', () => {
     expect(chatTitle(circle('   '))).toBe('Meeting');
     expect(chatName(circle('Ada, Grace'))).toBe('Ada, Grace');
     expect(chatName(circle(null))).toBe('Meeting');
+    expect(chatName(circle('   ')), 'blank title falls back like chatTitle').toBe('Meeting');
   });
 
   it('sourceLabel says "a meeting" with no title, the title otherwise', () => {

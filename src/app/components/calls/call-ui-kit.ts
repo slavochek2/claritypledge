@@ -11,7 +11,7 @@ import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 /** The chat's name as the call surfaces show it: the other person, the group, or the event. */
 export function chatName(chat: ChatSummary | undefined, fallback: string = ROOM_CALL_COPY.inCall): string {
   if (!chat) return fallback;
-  const name = chat.kind === 'dm' ? chat.other?.name : chat.kind === 'group' ? chat.org?.name : chat.kind === 'event' ? chat.event?.title : chat.kind === 'circle' ? chat.title ?? 'Meeting' : undefined;
+  const name = chat.kind === 'dm' ? chat.other?.name : chat.kind === 'group' ? chat.org?.name : chat.kind === 'event' ? chat.event?.title : chat.kind === 'circle' ? chat.title?.trim() || 'Meeting' : undefined;
   return name ?? fallback;
 }
 

@@ -10,7 +10,7 @@ export function MeetingCallExtras({ conversationId, chat, active = true }: { con
   if (!active || !conversationId || chat?.kind !== 'circle') return null;
   return (
     <div className="flex flex-col gap-1">
-      <MeetingWaitingBar conversationId={conversationId} className="mx-auto w-full max-w-md rounded-xl border-b-0" />
+      <MeetingWaitingBar key={conversationId} conversationId={conversationId} className="mx-auto w-full max-w-md rounded-xl border-b-0" />
       <MeetingReadyCard conversationId={conversationId} />
     </div>
   );

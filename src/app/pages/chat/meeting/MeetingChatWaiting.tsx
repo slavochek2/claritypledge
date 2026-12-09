@@ -7,5 +7,5 @@ import { MeetingWaitingBar } from './MeetingWaitingBar';
 
 export function MeetingChatWaiting({ kind, embedded, conversationId }: { kind: string; embedded: boolean; conversationId: string }) {
   if (embedded || kind !== 'circle') return null;
-  return <MeetingWaitingBar conversationId={conversationId} />;
+  return <MeetingWaitingBar key={conversationId} conversationId={conversationId} />;
 }
