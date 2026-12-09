@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 402
 workstream: infrastructure
 created_date: '2026-12-09'
 tags: [codex, review, quota, process]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -78,7 +78,7 @@ Let `u = used_percent / 100` of the weekly window, and `t` = the fraction of the
 
 ## Done-When
 
-- [ ] Fixture tests, with each test shown to fail when its rule is removed:
+- [x] Fixture tests, with each test shown to fail when its rule is removed: (2026-12-09: `codex-budget.test.sh` 27/27; 9 mutants, one per rule incl. 8-day scan window and line-timestamp order, each turns a named test FAIL)
   - On pace gives `ok`.
   - Over `(7/6)·t + 0.10` gives `day-full`.
   - `u >= 0.98` gives `week-full`, also when the record is days old and `resets_at` is still in the future.
@@ -86,10 +86,10 @@ Let `u = used_percent / 100` of the weekly window, and `t` = the fraction of the
   - Only `premium` or null records give `source: run-count`.
   - A stricter run count beats a looser record.
   - A malformed line is ignored.
-- [ ] `reason` and every other output field carry no `used_percent` value. A test feeds in a distinctive percentage and asserts it appears nowhere in the output.
-- [ ] Run against the live sessions directory, the helper finishes in under 2 seconds and names its `source`. After the 2026-12-10 reset, the spec records whether `codex` records came back: fields only, no figures. `[post-deploy]` If they had not come back by the time this ships, re-check after the first Codex run.
-- [ ] The P1753 and P1766 planner suites and `codex-budget.test.sh` pass, with `source` passed through.
-- [ ] `~/.agents/model-routing.md`, the helper's docstring, the `review_receipt.py` comment and `docs/decisions.md` carry the narrowed rule.
+- [x] `reason` and every other output field carry no `used_percent` value. A test feeds in a distinctive percentage and asserts it appears nowhere in the output.
+- [x] Run against the live sessions directory, the helper finishes in under 2 seconds and names its `source`. (2026-12-09: record step 0.19 s in-process; whole helper 0.55 s CPU, 2.3–3.3 s wall at load average 125+, the same as the unchanged P1808 helper, whose 400 MB ledger scan dominates. Live `source: both`, `record_age_hours: 105`. Before the 12-10 reset: no new `codex` records yet, so this is the newest from 12-05.) After the 2026-12-10 reset, the spec records whether `codex` records came back: fields only, no figures. `[post-deploy]` If they had not come back by the time this ships, re-check after the first Codex run.
+- [x] The P1753 and P1766 planner suites and `codex-budget.test.sh` pass, with `source` passed through.
+- [x] `~/.agents/model-routing.md`, the helper's docstring, the `review_receipt.py` comment and `docs/decisions.md` carry the narrowed rule.
 
 ## Alternatives Considered
 

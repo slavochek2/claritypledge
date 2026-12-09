@@ -2425,8 +2425,10 @@ def _compute_roster(kind, tier, round_kind, builder, glm_state, high_finders):
     return run_list, ordered_non_run
 
 
-# P1808: automated Codex reviews are held to a weekly and a daily run budget, counted from our own
-# run ledger by ~/.agents/bin/codex-budget (never from Codex's quota: decisions 2026-11-05, P1753).
+# P1808: automated Codex reviews are held to a weekly and a daily run budget by ~/.agents/bin/codex-budget.
+# P1818: the helper also reads the weekly window Codex itself records (founder-approved narrow exception,
+# decisions 2026-12-09); the stricter of that and our own run count wins, and `source` names which decided.
+CODEX_BUDGET_SOURCES = ("codex-record", "run-count", "both", "fail-open")
 CODEX_BUDGET_VERDICTS = ("ok", "day-full", "week-full")
 CODEX_BUDGET_ENV = "REVIEW_PLAN_CODEX_BUDGET"        # test override; named in the reason when used
 CODEX_BUDGET_BIN_ENV = "REVIEW_PLAN_CODEX_BUDGET_BIN"  # test override for the helper's path
@@ -2455,6 +2457,8 @@ def _codex_budget(override, source, note=""):
     res = {"verdict": out["verdict"]}
     res.update({k: out[k] for k in ("week_used", "day_used", "week_cap", "day_cap")
                 if isinstance(out.get(k), int) and not isinstance(out.get(k), bool)})
+    if out.get("source") in CODEX_BUDGET_SOURCES:
+        res["source"] = out["source"]
     res["reason"] = (out.get("reason") if isinstance(out.get("reason"), str) and out.get("reason")
                      else "helper gave no reason") + tail
     return res

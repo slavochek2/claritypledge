@@ -687,6 +687,12 @@ check "only integer counts reach the plan; a padded helper path still runs" "0|d
 printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"week-full\", \"reason\": \"fixture\", \"week_used\": 9, \"day_used\": 1, \"week_cap\": 5, \"day_cap\": 2}'" > "$TMP/full-helper"; chmod +x "$TMP/full-helper"
 RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/full-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
 check "helper verdict and counts reach the plan" "0|week-full|9|gemini,glm" "$RC|$(jget 'd["codex_budget"]["verdict"]')|$(jget 'd["codex_budget"]["week_used"]')|$(jget '",".join(d["run"])')"
+printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"day-full\", \"reason\": \"r\", \"source\": \"codex-record\"}'" > "$TMP/src-helper"; chmod +x "$TMP/src-helper"
+RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/src-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "P1818: helper source reaches the plan" "0|codex-record" "$RC|$(jget 'd["codex_budget"].get("source")')"
+printf '#!/bin/sh\necho %s\n' "'{\"verdict\": \"ok\", \"reason\": \"r\", \"source\": \"used 87%%\"}'" > "$TMP/src-helper"
+RC=0; env -u REVIEW_PLAN_CODEX_BUDGET REVIEW_PLAN_CODEX_BUDGET_BIN="$TMP/src-helper" python3 "$RR" plan --kind finish --builder claude --glm-state allowed --json -- $T2 > "$OUT" 2> "$ERR" || RC=$?
+check "P1818: an unknown source value is dropped" "0|None" "$RC|$(jget 'd["codex_budget"].get("source")')"
 run_plan --kind finish --builder claude --glm-state allowed --codex-budget day-full -- $T2
 check "text output names the budget" "1" "$(grep -c '^codex_budget: day-full (override (--codex-budget))$' "$OUT")"
 
