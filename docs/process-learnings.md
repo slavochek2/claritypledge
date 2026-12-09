@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 461
+**Next ID:** 494
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -4968,16 +4968,7 @@ use-clarify-thread.ts polls get_clarify_thread every 3 s while the last applied 
 
 ---
 
-## P1631 search-jump control test is flaky on main
-
-**ID:** INBOX-432
-**Date:** 2026-11-28
-**Status:** proposed
-**due:** week
-
-src/tests/p1631-uat-publish-reveal.test.tsx, "CONTROL: a search jump to an older message still pages back and lands on it", failed 2 of 6 runs on a clean export of main (and 2 of 6 on the P1733 branch with no load), expecting the jump callback with 'old-1'. Likely a real-timer or paging race in the test. Done when it passes 20 of 20 runs; droppable if P1631's jump is replaced.
-
----
+<!-- Resolved 2026-12-09: "P1631 search-jump control test is flaky on main" — fixed at its cause by P1786 (2026-12-04); measured clean by P1814: 40 of 40 stressed runs, 12 of 12 quiet runs, no push failure since 12-04 -->
 
 <!-- Resolved 2026-12-03: "Before calls open beyond the founder" (INBOX-433): caps tested (P1711 tests), privacy, wording and cost decided (P1750), card after a call (P1770) — see decisions.md 2026-12-03 [product] -->
 
@@ -5290,3 +5281,38 @@ After P1791 is pushed, read the next two `alert-escalator.yml` runs: no "stalled
 **due:** month
 
 Found in P1790 review (Codex): `VAULT_DENY_PREFIXES` in scripts/selfhosted/lanes/vm/lanectl.py deletes every `chat_voice_*` vault entry in a lane, but `chat_voice_anon_key` also authenticates canvas draft and mirror reply dispatch (migrations 20261029100000 and 20261027120700). In an e2e lane those runs stay queued or skip dispatch. Pre-existing since the deny list was written; not changed by P1790. Fix: classify `chat_voice_anon_key` as a lane secret (rotated) instead of deny, with a parity test. Also check whether `chat_call_sweep` should be unscheduled in lanes. Droppable if no e2e covers canvas or mirror in a lane.
+
+---
+
+## Flaky chat test: Mark as unread after a thread view (p1512) fails about 1 in 100 under load
+
+**ID:** INBOX-491
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+`src/tests/p1512-chat-ui.test.tsx` › "freshness fixes › a cold chat -> thread -> Mark as unread ends unread: nothing reads the chat on the way out" failed 3 times in about 300 stressed runs of the file during P1814 (22 CPU burners plus 8 to 12 parallel runs; logs kept under the P1814 session scratchpad, diag and after rounds), at `findByRole('img'…)` inside `rowFor('Builders · General')` (~line 3423). Not diagnosed. At this rate it will fail about one push in a hundred, since the unit job is a required check. Done when its cause is found with the P1814 method (ordering trace under stress, fix the wait on the real precondition, 80 stressed runs clean, a control that still fails); droppable if the test is rewritten.
+
+---
+
+## Edit/Delete chat test (p1512) did not reproduce under stress; watch for a recurrence
+
+**ID:** INBOX-492
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** month
+
+P1814 could not reproduce the CI failure of `src/tests/p1512-chat-ui.test.tsx` › "offers Edit and Delete on my own message only; edit and delete call the service" (`findByText('better words')` empty after Save, staging CI 2026-12-09): 0 failures in 304 stressed single-file runs and 0 in one full-suite run under load (1375 files, 19576 tests, `--maxWorkers=2`). Code read: `chat-view-model.ts` keeps the later `editedAt` over the mock's original row, so a refetch overwrite looks unlikely; a CPU-starved default `findBy` wait is the remaining candidate. No code changed. A red push now prints the failing test name, so a recurrence is visible. Done when it recurs and is fixed at its cause; droppable if it does not fail again by 2027-01-15.
+
+---
+
+## P1814 review leftovers: ResizeObserver test stub fidelity and red-check guidance small items
+
+**ID:** INBOX-493
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** month
+
+Written down, not fixed, at P1814's review finish. (1) The ResizeObserver stub in `src/tests/p1512-chat-ui.test.tsx` (P1554 resize test) keeps every callback and its disconnect does nothing, so a future premature-disconnect regression in `MessageList` would not fail the test; a per-instance stub that drops targets on disconnect and fires only observers of the scroller closes it. (2) `scripts/lib-required-checks.sh` red-check guidance: the gh time bound signals gh only, not its process group (a grandchild holding the output pipe is unverified); escape stripping misses CSI parameters with ? or : (not seen in real logs); the printed fallback leaves the workflow name unquoted; the canary does not assert that every `rc_status == 2` site calls the helper; the canary's display line prints helper output unscrubbed on a regression run. Done when each is fixed or judged not worth it in one line; droppable if the files are rewritten.
+
+---
