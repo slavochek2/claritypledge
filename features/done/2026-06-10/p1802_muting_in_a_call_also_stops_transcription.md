@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 393
 workstream: live
 created_date: '2026-12-08'
 tags: [calls, transcription, privacy, mute]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 9d25e86943439116d846b3d06f5bfb1400f75bfceb0ba3b03a77659dc364e725
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-09
 ---
 
 # P1802: Muting yourself in a call also stops your voice being transcribed
