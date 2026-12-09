@@ -19,6 +19,7 @@ import {
   SENT_NO_ID,
   type SupabaseClient,
 } from './email-helpers.ts';
+import { STOPPED_MARKER } from './email-stops.ts';
 import { notifyRemoval } from './removal-notice.ts';
 
 /** Copy approved by the founder 2026-11-17 (spec UI Contract). No "reply to the host" line: the events mailbox sets no
@@ -40,7 +41,7 @@ export function buildRemoval(event: EventRow, name?: string | null): { subject: 
 
 /** Only a real Mailgun id can be cancelled (not PENDING, not SENT_NO_ID): the same guard as the endpoint's cancelIfReal. */
 async function cancelIfReal(id: string): Promise<void> {
-  if (id && id !== 'PENDING' && id !== SENT_NO_ID) await cancelScheduledEmail(id);
+  if (id && id !== 'PENDING' && id !== SENT_NO_ID && id !== STOPPED_MARKER) await cancelScheduledEmail(id);
 }
 
 export async function removedResponse(
@@ -51,7 +52,7 @@ export async function removedResponse(
   if (!target) return answer(400, { error: 'Missing userId' });
   const outcome = await notifyRemoval(db, {
     cancel: cancelIfReal,
-    send: (to, email) => sendEmail({ to, ...email }),
+    send: (to, email) => sendEmail({ to, kind: 'event_removal', accountFooter: true, ...email }),
     build: (event, name) => buildRemoval(event as unknown as EventRow, name),
     log: ({ eventId: e, profileId, messageId, errorMessage }) =>
       logEmailSend(db, { eventId: e, profileId, emailType: 'removal', messageId, errorMessage }),

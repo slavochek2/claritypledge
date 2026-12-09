@@ -12,7 +12,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 6ef629b30c30223b73481b7767e1e2a77acdf66edb7e401df03add116ef3bff3
+spec_review_hash: fa3802b32d0a781aeb03f97e3fb3751a7d94a55d0fef8cde8aa0ed8c0a43ff31
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -107,8 +107,9 @@ Every notification email carries one link, **"Unsubscribe or choose emails"**, t
   email was a message alert, the chats it named appear too, unchecked, as "Only mute this chat".
 - One button, **Stop the checked emails**. Opening the page changes nothing, so link scanners
   (Outlook Safe Links fetches links and runs their scripts, P1258) cannot unsubscribe anyone.
-- The link carries a signed token for that person. It can only **stop** emails, signs no one in,
-  and expires after [recommended 90 days]. Turning anything back on needs sign-in, from settings.
+- The link carries a single-use opaque ticket for that person (Resolved Decision 5), in the parameter
+  `ticket` so the address redaction covers it. It can only **stop** emails, signs no one in,
+  and expires after 90 days. Turning anything back on needs sign-in, from settings.
 - The newsletter line on this page links to Ghost's own unsubscribe.
 
 Service emails carry no unsubscribe link. They carry a footer link to the settings Emails section.
@@ -136,7 +137,7 @@ decision and its own warm-up.
 
 `tos.md` § Communications gains the notification tier: message alerts (and reminders, if moved), on
 by default and stoppable at any time from any such email or settings. This bumps the terms version,
-so existing users see the update dialog. [FOUNDER DECISION: terms wording.]
+so existing users see the dismissible notice (Resolved Decision 8). [FOUNDER DECISION: terms wording.]
 
 ### 6. A daily mail-health check in `/day`
 
@@ -203,8 +204,11 @@ folded in; where the spec's text above and this list differ, this list wins.
    functions do not have. The Emails section shows "Newsletter" with a link to Ghost's own
    subscription page, not a subscribed/unsubscribed status.
 8. **Terms v2.1, a notice version.** `CURRENT_TERMS_VERSION`, `SERVER_CURRENT_TERMS_VERSION` and the
-   `consume_pending_terms_acceptance` migration move together (P1487 parity test), `'v2.1'` joins
-   `ACCEPTED_TERMS_VERSIONS` (or every letter reads as stale), and `'v2.0'` is added to
+   `consume_pending_terms_acceptance` migration move together (P1487 parity test),
+   `ACCEPTED_TERMS_VERSIONS` becomes `['v2.1']`, and the three letter functions accept only v2.1
+   (`request-letter-response-signin`'s own list, and the shared `SERVER_CURRENT_TERMS_VERSION` that
+   `create-and-sign` and `create-and-open-letter` check): one version, as at the v2.0 bump, and the p839
+   parity test checks client and server agree. `'v2.0'` is added to
    `MIRROR_CONSENT_VERSIONS` as a literal so v2.0 acceptances keep the mirror consent. Returning users
    see the dismissible notice banner, not the blocking popup.
 9. **Sending class, before the subdomains exist.** The registry names each kind's class. Until the
@@ -280,25 +284,62 @@ folded in; where the spec's text above and this list differ, this list wins.
 
 ## Acceptance Criteria
 
-- [ ] Every email the product sends is registered with a kind, tier and sending class (mail sent
+- [x] Every email the product sends is registered with a kind, tier and sending class (mail sent
       outside our functions, by the auth service, Ghost or a skill, is listed with its sender); a test finds
       every send site itself and fails on an unregistered one (verified by adding an unregistered
       send in a scratch branch and watching it fail).
-- [ ] Settings shows an Emails section with a switch per notification kind, the newsletter line
+      Evidence 2026-12-09: a scratch `supabase/functions/zz_p1815_control/index.ts` calling `sendEmail` with kind
+      `not_a_registered_kind` failed `src/tests/p1815-email-registry.test.ts` naming that file and kind; removed, 6 of 6 pass.
+- [x] Settings shows an Emails section with a switch per notification kind, the newsletter line
       (a link to Ghost's own subscription page, Resolved Decision 7), the line about service mail and
       the list of muted chats.
-- [ ] Every notification email links to the unsubscribe page; opening it changes nothing; pressing
+      Evidence 2026-12-09: localhost:6300/settings#emails on TEST, screenshots at true widths 1512, 768, 390 and 320
+      (no overflow; switches 40px tall); a muted chat in the list is covered by `p1815-emails-section.test.tsx`.
+- [x] Every notification email links to the unsubscribe page; opening it changes nothing; pressing
       Stop with everything checked stops every notification kind and no newsletter or service mail.
-- [ ] Unchecking a kind on the page keeps that kind coming.
-- [ ] A stop token cannot turn anything on, cannot sign anyone in, and is refused after it expires.
-- [ ] No service email can be stopped by any request to the page.
-- [ ] A kind stopped while a send is in flight is not delivered (the preference is re-read before
-      handing over).
-- [ ] The terms show the notification tier; existing users see the update dialog once.
+      Evidence 2026-12-09: Deno `p1815-email-stops.test.ts` (a notification carries the stop link, List-Unsubscribe and
+      its tag; a service email carries none) and `p1815-email-stop-endpoint.test.ts` (describe changes nothing;
+      stop with everything checked stops both preferences and spends the ticket once). The page itself: owed below.
+- [x] A message alert's page offers its chats, unchecked, as "Only mute this chat"; checking one mutes
+      only that chat, and a chat the ticket did not name is refused. Evidence 2026-12-09: endpoint tests
+      "an unchecked preference keeps coming; a named chat is muted" and "a chat outside the ticket is
+      refused and spends nothing"; page test "sends checked chats and words a chat-only stop".
+- [x] Unchecking a kind on the page keeps that kind coming. Evidence 2026-12-09: endpoint test "an unchecked
+      preference keeps coming"; the page sends only checked kinds (`p1815-email-stop-page.test.tsx`).
+- [x] A stop token cannot turn anything on, cannot sign anyone in, and is refused after it expires.
+      Evidence 2026-12-09: endpoint tests "it only ever stops (no request turns a preference on)" and "used, expired,
+      unknown and malformed tickets answer alike"; grep finds no auth or session call in the stop path.
+- [x] No service email can be stopped by any request to the page. Evidence 2026-12-09: endpoint test "a service
+      preference is refused and spends nothing" (sign_in_link, event_confirmation, service, newsletter: 400).
+- [x] A kind stopped while a send is in flight is not delivered (the preference is re-read before
+      handing over). Evidence 2026-12-09: Deno dispatcher tests: stopped before the claim, stopped between claim and
+      send (sendEmail re-reads, EMAIL_STOPPED), and "a stop that arrives after the provider accepted the
+      email cancels it"; a not-stopped control still sends.
+- [x] The terms show the notification tier; a person who accepted v2.0 sees the dismissible notice once, and
+  someone further behind still gets the blocking dialog for the versions they missed (`termsPrompt`).
+  Evidence 2026-12-09: `terms-change-summary.test.ts` ("v2.1 is a notice for someone who accepted v2.0", and the
+  existing block test); the notice "New: choose which emails you get" rendered on localhost:6300 for a TEST account.
 - [ ] A daily scheduled check produces one mail-health line per subdomain with delivery,
       complaints, suppressions and DNS, opens an ops alert issue on `warn` or `fail`, and `/day` prints
       the latest run's lines; a forced bad value (a test complaint rate over 0.3%) prints `fail`.
       `[post-deploy]` re-check against prod statistics.
+      Done so far: the script's lines and exit codes (10 tests, a 0.40% fixture prints `fail` and exits 1),
+      and the `/day` block run on that real output: `CHECK cp.mail problem`, ok, a 40-hour-old run and no
+      run both `not-run`. Open: the workflow has never run on GitHub (it needs the push and the
+      `MAILGUN_STATS_KEY` secret), so the alert issue is unproven.
+- [ ] Browser check owed: /emails/stop with a valid ticket (needs `email-stop` deployed where the page
+      can reach it): both kinds checked, chats unchecked, "Stop the checked emails" shows the done message;
+      and /settings#emails switches turning a kind off and back on (needs `email-preferences`).
+
+## Known limitations
+
+Recorded from the P1815 review, not fixed (each needs a crash, a database error or a raw API call):
+- An email the dispatcher handed over just before a stop can survive it if the dispatcher dies before
+  its re-check, or the re-check cannot read the stop (`withdrawIfStopped` docblock).
+- Deleting an `email_kind_stops` row directly through the API, instead of the Settings switch, leaves
+  the `STOPPED` markers, so that kind stays silent for registrations already marked.
+- `email_stop_tickets` rows are never purged (filed to the task inbox).
+- A failed ticket give-back after a failed stop leaves the link spent; the person stops from Settings.
 
 ## Cost Budget
 

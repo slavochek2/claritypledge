@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
+import { sendEmail } from '../_shared/email-helpers.ts';
 import {
   type BucketLimit,
   mailLimitResponse,
@@ -12,7 +13,6 @@ import {
 
 const MAILGUN_API_KEY = Deno.env.get('MAILGUN_API_KEY') ?? '';
 const MAILGUN_DOMAIN = Deno.env.get('MAILGUN_DOMAIN') ?? '';
-const MAILGUN_REGION = Deno.env.get('MAILGUN_REGION') ?? 'us';
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 // P1178: shared secret proving an internal edge-function caller (create-and-sign).
 // Such a caller has no user to resolve, so auth.getUser() can never authorize it.
@@ -24,11 +24,6 @@ const INTERNAL_FN_SECRET = Deno.env.get('INTERNAL_FN_SECRET') ?? '';
 const FUNCTION_NAME = 'send-agreement-emails';
 const AGREEMENT_NOTICE_LIMIT: BucketLimit = SIGNIN_MAIL_LIMITS.target;
 
-const MAILGUN_BASE = MAILGUN_REGION === 'eu'
-  ? 'https://api.eu.mailgun.net/v3'
-  : 'https://api.mailgun.net/v3';
-
-const FROM = `Clarity Pledge <agreements@${MAILGUN_DOMAIN}>`;
 
 // ── HTML escaping ─────────────────────────────────────────────────────────────
 
@@ -98,32 +93,9 @@ function greeting(name: string | null | undefined): string {
 
 // ── Mailgun send ──────────────────────────────────────────────────────────────
 
-async function sendEmail(opts: {
-  to: string;
-  subject: string;
-  html: string;
-  text: string;
-}): Promise<void> {
-  const body = new FormData();
-  body.append('from', FROM);
-  body.append('to', opts.to);
-  body.append('subject', opts.subject);
-  body.append('html', opts.html);
-  body.append('text', opts.text);
-
-  const res = await fetch(`${MAILGUN_BASE}/${MAILGUN_DOMAIN}/messages`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${btoa(`api:${MAILGUN_API_KEY}`)}`,
-    },
-    body,
-  });
-
-  if (!res.ok) {
-    const err = await res.text();
-    console.error('Mailgun error:', res.status, err);
-  }
-}
+// P1815: the shared sender, with this function's own From (agreements@). As before, a refusal is
+// logged by the sender and never thrown, so callers carry on.
+const AGREEMENT_FROM = { fromName: 'Clarity Pledge', fromLocalPart: 'agreements' } as const;
 
 // ── Agreement types ───────────────────────────────────────────────────────────
 
@@ -240,7 +212,7 @@ async function handleInvitation(
   `);
   const text = `${greeting(partnerName)}\n\n${creatorName} invited you to a Clarity Partner Agreement.\n\nReview and sign: ${ctaUrl}\n\nThis invitation expires in 7 days.\n\nYour email was shared by ${creatorName} to send this invite. Remove it: privacy@claritypledge.com\nClarity Pledge`;
 
-  await sendEmail({ to: agreement.partner_email, subject, html, text });
+  await sendEmail({ to: agreement.partner_email, subject, html, text, kind: 'agreement_invitation', ...AGREEMENT_FROM });
 }
 
 async function handleAccepted(
@@ -285,7 +257,7 @@ async function handleAccepted(
   `);
   const text = `${partnerName} co-signed your Clarity Partner Agreement. It's now active.\n\nView: ${agreementUrl}\nClarity Pledge`;
 
-  await sendEmail({ to: creator.email, subject, html, text });
+  await sendEmail({ to: creator.email, subject, html, text, kind: 'agreement_accepted', ...AGREEMENT_FROM });
 }
 
 async function handleDeclined(
@@ -321,7 +293,7 @@ async function handleDeclined(
   `);
   const text = `${agreement.partner_email} declined your Clarity Partner Agreement invitation.\n\nConsider a /live session first.\nClarity Pledge`;
 
-  await sendEmail({ to: creator.email, subject, html, text });
+  await sendEmail({ to: creator.email, subject, html, text, kind: 'agreement_declined', ...AGREEMENT_FROM });
 }
 
 async function handleTerminated(
@@ -372,7 +344,7 @@ async function handleTerminated(
       `);
       const first = firstName(r.name);
       const text = `${first ? `Hi ${first},\n\n` : ''}Your Clarity Partner Agreement has been terminated.\n\nView history: ${agreementUrl}\nClarity Pledge`;
-      return sendEmail({ to: r.email, subject, html, text });
+      return sendEmail({ to: r.email, subject, html, text, kind: 'agreement_terminated', ...AGREEMENT_FROM });
     })
   );
 }

@@ -189,21 +189,27 @@ you service-related communications as described in the Communications section be
 
 ## Communications
 
-We send two types of email:
+We send three types of email:
 
 **Service emails (mandatory):** Sign-in links, security notices, session confirmations,
-event confirmations and reminders, Clarity Letter and partner agreement notifications, and
-other messages necessary to operate the service. You cannot unsubscribe from these.
-Sign-in emails are delivered through Brevo or Mailgun (EU); all other service emails
-through Mailgun (EU).
+confirmations of your event registrations, changes to and cancellations of events you registered
+for, Clarity Letter and partner agreement notifications, and other messages necessary to operate
+the service. You cannot unsubscribe from these. Sign-in emails are delivered through Brevo or
+Mailgun (EU); all other service emails through Mailgun (EU).
+
+**Notification emails (on by default, optional):** Reminders before an event you registered for,
+and alerts about new messages in your chats. You can turn off each kind at any time, from the
+"Unsubscribe or choose emails" link in any of these emails or under Emails in your Settings, and
+you can mute a single chat. If you turn off event reminders, your registration confirmation and
+the event page still show when the event is. These emails are sent through Mailgun (EU).
 
 **Product communications (optional):** Product updates, new features, blog articles, event
 invitations, and community news, sent from our self-hosted blog (Ghost) through Mailgun (EU).
 We send these to account holders on the basis of our legitimate interest in keeping the
 people who use the product informed about it. You can opt out at any time using the link in
 any email or by contacting us at privacy AT claritypledge DOT com. Opting out does not
-affect service emails. There is no separate newsletter checkbox at sign-up, and our blog
-records whether an issue was opened and which links in it were clicked.
+affect service or notification emails. There is no separate newsletter checkbox at sign-up,
+and our blog records whether an issue was opened and which links in it were clicked.
 
 We do not sell or share your email address with third parties for their marketing purposes.
 

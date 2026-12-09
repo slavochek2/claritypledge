@@ -79,7 +79,6 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/meet': 'unchanged',
   '/ready': 'unchanged',
   '/prepare': 'unchanged',
-  '/settings': 'private',
   '/co-create': 'private',
   '/demo': 'unchanged',
   '/clarity-demo': 'unchanged',
@@ -125,6 +124,9 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/group-terms': 'unchanged',
   '/program': 'unchanged',
   '/offers': 'unchanged',
+  // account-routes.tsx
+  '/settings': 'private',
+  '/emails/stop': 'private', // P1815: carries a stop ticket; never indexed
   // code-routes.tsx
   '/connect/:token': 'private',
   // template-routes.tsx
@@ -150,7 +152,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
 export const PRIVATE_AND_BELOW = [
   'letter', 'letters', 'd', 'docs', 'artifacts', 'explain-back', 'transcribe', 'chat', 'clarity-chat', 'chats', 'home',
   'connect', 'agreements', 'admin', 'auth', 'login', 'demo-login', 'signup', 'settings', 'me', 'sessions', 'create', 'co-create',
-  'compare', 'blog-subscribed',
+  'compare', 'blog-subscribed', 'emails',
 ] as const;
 
 /** Exact shape: this path and an optional trailing slash, nothing below it. `:name` is one segment. */

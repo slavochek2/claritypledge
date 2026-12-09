@@ -16,16 +16,12 @@ import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
+import { sendEmail } from '../_shared/email-helpers.ts';
 import { serveSignin } from '../_shared/signin-env.ts';
 import { createHandler, type SignInEmail } from './handler.ts';
 
 const MAILGUN_API_KEY = Deno.env.get('MAILGUN_API_KEY') ?? '';
 const MAILGUN_DOMAIN = Deno.env.get('MAILGUN_DOMAIN') ?? '';
-const MAILGUN_REGION = Deno.env.get('MAILGUN_REGION') ?? 'us';
-const MAILGUN_BASE = MAILGUN_REGION === 'eu'
-  ? 'https://api.eu.mailgun.net/v3'
-  : 'https://api.mailgun.net/v3';
-const FROM = `Clarity Pledge <letters@${MAILGUN_DOMAIN}>`;
 
 function escapeHtml(s: string): string {
   return s
@@ -98,23 +94,12 @@ async function sendSignInEmail(email: SignInEmail): Promise<void> {
 
   const text = `Hi ${firstName},\n\nOpen the letter from ${sender} and finish setting up your Clarity Pledge account:\n\n${email.link}\n\nThis link expires in 1 hour, can be used once, and works on any device.\n\nIf you didn't ask to open a letter, you can ignore this email.\n\nClarity Pledge`;
 
-  const body = new FormData();
-  body.append('from', FROM);
-  body.append('to', email.to);
-  body.append('subject', subject);
-  body.append('html', html);
-  body.append('text', text);
-
-  const res = await fetch(`${MAILGUN_BASE}/${MAILGUN_DOMAIN}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Basic ${btoa(`api:${MAILGUN_API_KEY}`)}` },
-    body,
+  // P1815: the shared sender (it logs the provider's refusal); the caller still gets a throw on failure.
+  const id = await sendEmail({
+    to: email.to, subject, html, text,
+    kind: 'letter_sign_in', fromName: 'Clarity Pledge', fromLocalPart: 'letters',
   });
-  if (!res.ok) {
-    const err = await res.text();
-    console.error('[create-and-open-letter] Mailgun error:', res.status, err);
-    throw new Error(`Mailgun send failed: ${res.status}`);
-  }
+  if (id === null) throw new Error('Mailgun send failed');
 }
 
 serve(async (req: Request) => {

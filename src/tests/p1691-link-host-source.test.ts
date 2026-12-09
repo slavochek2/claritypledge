@@ -315,13 +315,21 @@ function localOrigin(value: string | null | undefined): string | null {
     });
 
     it('a mail sender that stops reaching link-base.ts is caught', () => {
-      // The real check (mailSenders) run on the agreement function with its link-base import removed.
+      // The real check (mailSenders) run on the agreement function with every path to link-base cut.
+      // P1815: the function sends through the shared sendEmail, so shared modules (email-helpers.ts, event-links.ts)
+      // reach link-base.ts too. Cutting only the function's own import leaves those paths, so the import is cut in
+      // every module the function reaches, found from the import graph rather than listed by hand.
       const entry = join(FUNCTIONS, 'send-agreement-emails', 'index.ts');
-      const importLine = /^import[^\n]*from\s+['"]\.\.\/_shared\/link-base\.ts['"];?\n/m;
+      const importLine = /^import[^\n]*from\s+['"](?:\.\.\/_shared|\.)\/link-base\.ts['"];?\n/m;
       expect(agreements).toMatch(importLine);
-      const mutated = agreements.replace(importLine, '');
+      const cut: Sources = new Map(
+        [...reachable(entry)]
+          .filter((f) => importLine.test(readFileSync(f, 'utf8')))
+          .map((f) => [f, readFileSync(f, 'utf8').replace(importLine, '')] as const),
+      );
+      expect(cut.size, 'the function and at least one shared module import link-base.ts').toBeGreaterThan(1);
       const clean = mailSenders().find((x) => x.name === 'send-agreement-emails');
-      const seeded = mailSenders(new Map([[entry, mutated]])).find((x) => x.name === 'send-agreement-emails');
+      const seeded = mailSenders(cut).find((x) => x.name === 'send-agreement-emails');
       expect(clean?.reachesRule).toBe(true);
       expect(seeded, 'the mutated function must still be found as a mail sender').toBeDefined();
       expect(seeded?.reachesRule, 'send-agreement-emails would still reach link-base.ts through another import').toBe(false);

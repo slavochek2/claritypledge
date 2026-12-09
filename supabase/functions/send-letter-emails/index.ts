@@ -12,18 +12,12 @@ import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
+import { sendEmail } from '../_shared/email-helpers.ts';
 import { resetUnconfirmedAccount } from '../_shared/unconfirmed-account.ts';
 import { deliveriesToMail } from './one-per-mailbox.ts';
 
 const MAILGUN_API_KEY = Deno.env.get('MAILGUN_API_KEY') ?? '';
 const MAILGUN_DOMAIN = Deno.env.get('MAILGUN_DOMAIN') ?? '';
-const MAILGUN_REGION = Deno.env.get('MAILGUN_REGION') ?? 'us';
-
-const MAILGUN_BASE = MAILGUN_REGION === 'eu'
-  ? 'https://api.eu.mailgun.net/v3'
-  : 'https://api.mailgun.net/v3';
-
-const FROM = `Clarity Pledge <letters@${MAILGUN_DOMAIN}>`;
 
 // HTML-escape helper (defense-in-depth against name injection). Module scope so
 // htmlEmail()/button() can use it — mirrors escapeHtml() in send-agreement-emails.
@@ -75,38 +69,6 @@ function button(text: string, url: string): string {
   return `<a href="${esc(url)}" style="display:inline-block;background:#002B5C;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:500;margin-top:20px;">${esc(text)}</a>`;
 }
 
-// -- Mailgun send -------------------------------------------------------------
-
-// P884: returns success so callers can unclaim the delivery on failure.
-async function sendEmail(opts: {
-  to: string;
-  subject: string;
-  html: string;
-  text: string;
-}): Promise<boolean> {
-  const body = new FormData();
-  body.append('from', FROM);
-  body.append('to', opts.to);
-  body.append('subject', opts.subject);
-  body.append('html', opts.html);
-  body.append('text', opts.text);
-
-  const res = await fetch(`${MAILGUN_BASE}/${MAILGUN_DOMAIN}/messages`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${btoa(`api:${MAILGUN_API_KEY}`)}`,
-    },
-    body,
-  });
-
-  if (!res.ok) {
-    const err = await res.text();
-    console.error('Mailgun error:', res.status, err);
-    return false;
-  }
-  return true;
-}
-
 // -- Types --------------------------------------------------------------------
 
 interface LetterRow {
@@ -120,6 +82,77 @@ interface ProfileRow {
   id: string;
   name: string | null;
   email: string | null;
+}
+
+type Delivery = Awaited<ReturnType<typeof deliveriesToMail>>[number];
+
+/**
+ * P710: For registered recipients, generate a magic link so they land already authenticated.
+ * Falls back to plain token URL if lookup or link generation fails. Also returns the registered
+ * recipient's profile name (when the sender didn't type one) so the greeting isn't a bare "Hi there,".
+ */
+async function resolveRecipientCta(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: ReturnType<typeof createClient<any>>,
+  delivery: Delivery,
+  appUrl: string,
+): Promise<{ ctaUrl: string; registeredName: string | null }> {
+  let ctaUrl = `${appUrl}/letter/${delivery.id}?token=${delivery.invitation_token}`;
+  let registeredName: string | null = null;
+  try {
+    const normalizedEmail = (delivery.receiver_email as string).toLowerCase();
+    const { data: authUserRows } = await supabase.rpc('get_auth_user_by_email', {
+      p_email: normalizedEmail,
+    });
+    const isRegistered = Array.isArray(authUserRows) && authUserRows.length > 0;
+    if (isRegistered) {
+      const registeredUserId = authUserRows[0].id;
+
+      if (!delivery.receiver_name) {
+        const { data: regProfile } = await supabase
+          .from('profiles')
+          .select('name')
+          .eq('id', registeredUserId)
+          .maybeSingle();
+        registeredName = regProfile?.name ?? null;
+      }
+
+      // P710 QA fix: pre-claim the delivery so the recipient sees it in their inbox
+      // immediately — without having to click the email link first.
+      // get_inbox_items filters WHERE receiver_profile_id = auth.uid(); without this
+      // UPDATE the row stays unclaimed (NULL) and the inbox appears empty.
+      // claim_letter_delivery is idempotent for the same user, so the email-link
+      // click still works correctly after this pre-claim.
+      try {
+        await supabase
+          .from('letter_deliveries')
+          .update({ receiver_profile_id: registeredUserId })
+          .eq('id', delivery.id)
+          .is('receiver_profile_id', null); // only if not already claimed
+      } catch (updateErr) {
+        console.warn('P710: receiver_profile_id pre-claim failed (non-fatal):', updateErr);
+      }
+
+      // P1487: the link confirms the account; an unconfirmed one is reset first (no-op once
+      // confirmed). If that fails, the plain invitation URL is sent instead of a link.
+      const resetOk = await resetUnconfirmedAccount(supabase, registeredUserId, delivery.receiver_name ? { name: delivery.receiver_name } : {});
+      const { data: linkData, error: linkError } = !resetOk
+        ? { data: null, error: new Error('unconfirmed account reset failed') }
+        : await supabase.auth.admin.generateLink({
+          type: 'magiclink',
+          email: normalizedEmail,
+          options: {
+            redirectTo: `${appUrl}/letter/${delivery.id}?token=${delivery.invitation_token}`,
+          },
+        });
+      if (!linkError && linkData?.properties?.action_link) {
+        ctaUrl = linkData.properties.action_link;
+      }
+    }
+  } catch (e) {
+    console.warn('P710: magic-link generation failed, using plain token URL:', e);
+  }
+  return { ctaUrl, registeredName };
 }
 
 // -- Entry point --------------------------------------------------------------
@@ -235,65 +268,7 @@ serve(async (req: Request) => {
         };
 
         try {
-          // P710: For registered recipients, generate a magic link so they land already authenticated.
-          // Falls back to plain token URL if lookup or link generation fails.
-          let ctaUrl = `${appUrl}/letter/${delivery.id}?token=${delivery.invitation_token}`;
-          // When the sender didn't type a recipient name, fall back to the registered
-          // recipient's profile name so the greeting isn't a bare "Hi there,".
-          let registeredName: string | null = null;
-          try {
-            const normalizedEmail = delivery.receiver_email.toLowerCase();
-            const { data: authUserRows } = await supabase.rpc('get_auth_user_by_email', {
-              p_email: normalizedEmail,
-            });
-            const isRegistered = Array.isArray(authUserRows) && authUserRows.length > 0;
-            if (isRegistered) {
-              const registeredUserId = authUserRows[0].id;
-
-              if (!delivery.receiver_name) {
-                const { data: regProfile } = await supabase
-                  .from('profiles')
-                  .select('name')
-                  .eq('id', registeredUserId)
-                  .maybeSingle();
-                registeredName = regProfile?.name ?? null;
-              }
-
-              // P710 QA fix: pre-claim the delivery so the recipient sees it in their inbox
-              // immediately — without having to click the email link first.
-              // get_inbox_items filters WHERE receiver_profile_id = auth.uid(); without this
-              // UPDATE the row stays unclaimed (NULL) and the inbox appears empty.
-              // claim_letter_delivery is idempotent for the same user, so the email-link
-              // click still works correctly after this pre-claim.
-              try {
-                await supabase
-                  .from('letter_deliveries')
-                  .update({ receiver_profile_id: registeredUserId })
-                  .eq('id', delivery.id)
-                  .is('receiver_profile_id', null); // only if not already claimed
-              } catch (updateErr) {
-                console.warn('P710: receiver_profile_id pre-claim failed (non-fatal):', updateErr);
-              }
-
-              // P1487: the link confirms the account; an unconfirmed one is reset first (no-op once
-              // confirmed). If that fails, the plain invitation URL is sent instead of a link.
-              const resetOk = await resetUnconfirmedAccount(supabase, registeredUserId, delivery.receiver_name ? { name: delivery.receiver_name } : {});
-              const { data: linkData, error: linkError } = !resetOk
-                ? { data: null, error: new Error('unconfirmed account reset failed') }
-                : await supabase.auth.admin.generateLink({
-                type: 'magiclink',
-                email: normalizedEmail,
-                options: {
-                  redirectTo: `${appUrl}/letter/${delivery.id}?token=${delivery.invitation_token}`,
-                },
-              });
-              if (!linkError && linkData?.properties?.action_link) {
-                ctaUrl = linkData.properties.action_link;
-              }
-            }
-          } catch (e) {
-            console.warn('P710: magic-link generation failed, using plain token URL:', e);
-          }
+          const { ctaUrl, registeredName } = await resolveRecipientCta(supabase, delivery, appUrl);
           const safeSenderName = esc(senderName);
 
           // Personalized greeting: name typed at compose time, else the registered
@@ -326,7 +301,11 @@ serve(async (req: Request) => {
 
           const text = `${greeting}\n\n${senderName} sent you a Clarity Letter.\n\nOpen the Letter: ${ctaUrl}\n\nBy opening this letter, you'll create a Clarity Pledge account.\nTerms: https://claritypledge.com/terms-of-service | Privacy: https://claritypledge.com/privacy-policy\n\nYour email was shared by ${senderName}. Remove: privacy@claritypledge.com`;
 
-          const sentOk = await sendEmail({ to: delivery.receiver_email, subject, html, text });
+          // P884: a refusal (null) unclaims the delivery below. P1815: the shared sender, From unchanged (letters@).
+          const sentOk = (await sendEmail({
+            to: delivery.receiver_email, subject, html, text,
+            kind: 'letter_invitation', fromName: 'Clarity Pledge', fromLocalPart: 'letters',
+          })) !== null;
           if (!sentOk) {
             await unclaim();
             return false;

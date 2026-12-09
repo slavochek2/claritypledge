@@ -16,6 +16,7 @@ import {
 import { hikeWhenOf, loadHikeWhenByProfile, withHikeArrival } from '../_shared/hike-arrival-email.ts';
 import { choseToObserve, isHike, loadGroupChatUrl, loadHikeAnswers, withHikeBlock, withPreparationOffered, withSeriesBlock } from '../_shared/series-email-block.ts';
 import { mintEmailLink } from '../_shared/event-links.ts';
+import { STOPPED_MARKER } from '../_shared/email-stops.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
 import {
   dispatchStartingSoon,
@@ -37,7 +38,7 @@ import { hostAddRecipient } from '../_shared/host-add-recipient.ts';
  * were a message id.
  */
 function isCancellableId(id: string | null | undefined): id is string {
-  return !!id && id !== 'PENDING' && id !== SENT_NO_ID;
+  return !!id && id !== 'PENDING' && id !== SENT_NO_ID && id !== STOPPED_MARKER; // P1815: STOPPED is a marker, not an id
 }
 
 async function cancelIfReal(id: string): Promise<void> {
@@ -112,7 +113,7 @@ async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: str
       // P1675 R7: the group chat link, only after this person's active registration row is read (whatever the preparation flag).
       isHike(event) ? await loadGroupChatUrl(supabase, eventId, userId) : null,
     ), event, hikeAnswers);
-    const confirmationId = await sendEmail({ to: email, ...confirmation });
+    const confirmationId = await sendEmail({ to: email, kind: 'event_confirmation', accountFooter: true, ...confirmation });
     await logEmailSend(supabase, {
       eventId,
       profileId: userId,
@@ -180,7 +181,7 @@ async function handleCancel(supabase: SupabaseClient, eventId: string, req: Requ
     const email = profileData?.email;
     if (email) {
       const cancellation = buildCancellation(event, profileData?.name, linkBaseFor(req));
-      const cancellationId = await sendEmail({ to: email, ...cancellation });
+      const cancellationId = await sendEmail({ to: email, kind: 'event_cancellation', accountFooter: true, ...cancellation });
       await logEmailSend(supabase, {
         eventId,
         profileId: rsvp.profile_id ?? null,
@@ -224,7 +225,7 @@ async function handleUncancel(supabase: SupabaseClient, eventId: string, req: Re
     const email = profileData?.email;
     if (email) {
       const uncancel = buildUncancel(event, profileData?.name, linkBaseFor(req));
-      const uncancelId = await sendEmail({ to: email, ...uncancel });
+      const uncancelId = await sendEmail({ to: email, kind: 'event_uncancel', accountFooter: true, ...uncancel });
       await logEmailSend(supabase, {
         eventId,
         profileId: rsvp.profile_id ?? null,
@@ -294,7 +295,7 @@ async function handleUpdate(supabase: SupabaseClient, eventId: string, req: Requ
     // Send update notice email
     // P1675 R19: a hiker who comes to the meeting point gets the new arrival time with the update.
     const updateEmail = withHikeArrival(buildUpdate(event, profileName, linkBaseFor(req)), event, hikeWhenOf(hikeWhen, rsvp.profile_id), 'update');
-    const updateId = await sendEmail({ to: email, ...updateEmail });
+    const updateId = await sendEmail({ to: email, kind: 'event_update', accountFooter: true, ...updateEmail });
     await logEmailSend(supabase, {
       eventId,
       profileId: rsvp.profile_id ?? null,

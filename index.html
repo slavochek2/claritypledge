@@ -166,6 +166,8 @@
         p1325NoRecord = p1325NoRecord || /^\/admin(?:\/|$)/i.test(window.location.pathname);
         /* P1512: /chats/* (and the old /home/*) is Clarity Chat (people's messages); never record it. */
         p1325NoRecord = p1325NoRecord || /^\/(?:chats|home)(?:\/|$)/i.test(window.location.pathname);
+        /* P1815: /emails/stop carries a stop ticket in its address; never record it. */
+        p1325NoRecord = p1325NoRecord || /^\/emails\/stop(?:\/|$)/i.test(window.location.pathname);
         /* P1692: a load whose address carries the token parameter (a letter link, an agreement invitation) is not
            recorded: the recorder attaches the raw address outside any hook. Decided by PARSING the query, never by the
            pattern above (it is global, so a test() call on it keeps state). Covers the load's own query and, on the

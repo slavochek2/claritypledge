@@ -4,7 +4,8 @@
  * Redirects unauthenticated users to /sign-pledge.
  */
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
+import { EmailsSection } from "@/app/components/settings/emails-section";
 import { useAuth } from "@/auth";
 import { updateProfile, setMyPledge, eraseMyAccount } from "@/app/data/api";
 import { toast } from "sonner";
@@ -27,8 +28,19 @@ function NoPledgeNote() {
   );
 }
 
-function ReportsOf({ user }: { user: { id: string } | null }) {
-  return user ? <YourReportsSection userId={user.id} /> : null;
+/** The signed-in person's own sections: which emails they get (P1815), then their reports (P1763). */
+function OwnSections({ user }: { user: { id: string } | null }) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (user && hash === "#emails") document.getElementById("emails")?.scrollIntoView?.();
+  }, [user, hash]);
+  if (!user) return null;
+  return (
+    <>
+      <EmailsSection userId={user.id} />
+      <YourReportsSection userId={user.id} />
+    </>
+  );
 }
 
 export function SettingsPage() {
@@ -452,8 +464,8 @@ export function SettingsPage() {
         )}
       </div>
 
-      {/* P1763: the reporter's own reports and decisions */}
-      <ReportsOf user={user} />
+      {/* P1815 emails, then P1763 the reporter's own reports and decisions */}
+      <OwnSections user={user} />
 
       {/* P520: Account deletion */}
       <div className="mt-12 rounded-lg border border-destructive/40 p-4">

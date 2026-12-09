@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { eventPageUrl, isOnlineLocation, onTimeLine, venueName } from './event-links.ts';
 import { linkBaseFor } from './link-base.ts';
+import { emailKind, type EmailKindSpec } from './email-kinds.ts';
+import { applyFooters, buildMessageForm, cancelDomainFor, domainForClass, EMAIL_STOP_UNKNOWN, EMAIL_STOPPED, type NotificationKind, type NotificationSend, type SendBase, type ServiceKind, type ServiceSend, type StopCheck } from './email-stop-link.ts';
+export { EMAIL_STOP_UNKNOWN, EMAIL_STOPPED, type NotificationSend, type ServiceSend, type StopCheck };
 import { PREP_WHY_BODY, PREP_WHY_TITLE, prepPayoffOf, prepQuestionOf, prepReminderQuestionOf, prepReminderSubject, prepSubject } from './mastermind-prep-email.ts';
 
 // ── Environment (callers pass these in via module-level constants) ─────────────
@@ -30,8 +33,6 @@ function mailgunApiKey(): string {
  * reschedule) must skip it, since it is not an addressable id.
  */
 export const SENT_NO_ID = 'SENT_NO_ID';
-
-export const FROM = `Clarity Pledge Events <events@${Deno.env.get('MAILGUN_DOMAIN') ?? ''}>`;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -523,28 +524,28 @@ export function buildUpdate(event: EventRow, name?: string | null, base: string 
 
 // ── Mailgun helpers ───────────────────────────────────────────────────────────
 
-export async function sendEmail(opts: {
-  to: string;
-  subject: string;
-  html: string;
-  text: string;
-  deliverAt?: Date;
-  from?: string;
-}): Promise<string | null> {
-  const domain = mailgunDomain();
+/**
+ * The one sender (P1815). Requires a registered `kind` (throws before any network call), tags the
+ * message with it (`o:tag`), picks the domain by the kind's sending class, and for a notification
+ * kind re-reads the person's stop right before handing over: stopped → EMAIL_STOPPED, unreadable →
+ * EMAIL_STOP_UNKNOWN, neither sends. A notification email always carries the stop link.
+ */
+export function sendEmail<K extends ServiceKind>(opts: ServiceSend<K>): Promise<string | null>;
+export function sendEmail<K extends NotificationKind>(
+  opts: NotificationSend<K>,
+): Promise<string | null | typeof EMAIL_STOPPED | typeof EMAIL_STOP_UNKNOWN>;
+export async function sendEmail(
+  opts: SendBase & { kind: string; stopCheck?: StopCheck },
+): Promise<string | null | typeof EMAIL_STOPPED | typeof EMAIL_STOP_UNKNOWN> {
+  const spec: EmailKindSpec = emailKind(opts.kind); // throws on an unregistered kind, before any I/O
+  if (spec.sentBy !== 'our-code') throw new Error(`Email kind ${opts.kind} is not sent by our code (${spec.sentBy})`);
+  const domain = domainForClass(spec.sendingClass, mailgunDomain());
   const apiKey = mailgunApiKey();
   const base = mailgunBase();
-  const defaultFrom = `Clarity Pledge Events <events@${domain}>`;
-
-  const body = new FormData();
-  body.append('from', opts.from ?? defaultFrom);
-  body.append('to', opts.to);
-  body.append('subject', opts.subject);
-  body.append('html', opts.html);
-  body.append('text', opts.text);
-  if (opts.deliverAt) {
-    body.append('o:deliverytime', opts.deliverAt.toUTCString());
-  }
+  const from = `${opts.fromName ?? 'Clarity Pledge Events'} <${opts.fromLocalPart ?? 'events'}@${domain}>`;
+  const footers = await applyFooters(opts, spec);
+  if (footers === null || footers === EMAIL_STOPPED || footers === EMAIL_STOP_UNKNOWN) return footers;
+  const body = buildMessageForm(opts, from, footers);
 
   const res = await fetch(`${base}/${domain}/messages`, {
     method: 'POST',
@@ -567,9 +568,16 @@ export async function sendEmail(opts: {
   return json.id ?? SENT_NO_ID;
 }
 
-export async function cancelScheduledEmail(messageId: string): Promise<void> {
+/**
+ * What a cancel achieved: `withdrawn` (the provider took it back), `gone` (a 4xx, final: already
+ * delivered or withdrawn) or `failed` (a 5xx or network error twice: the email may still go out).
+ * Callers that replace an email ignore it (P1425); a stop must not treat `failed` as done (P1815).
+ */
+export type CancelOutcome = 'withdrawn' | 'gone' | 'failed';
+
+export async function cancelScheduledEmail(messageId: string): Promise<CancelOutcome> {
   const id = messageId.replace(/^<|>$/g, '');
-  const domain = mailgunDomain();
+  const domain = cancelDomainFor(id, mailgunDomain());
   const apiKey = mailgunApiKey();
   const base = mailgunBase();
   // P1425: one retry on a 5xx or a network error. A 4xx is final — notably 404 when the message was
@@ -584,19 +592,20 @@ export async function cancelScheduledEmail(messageId: string): Promise<void> {
           Authorization: `Basic ${btoa(`api:${apiKey}`)}`,
         },
       });
-      if (res.ok) return;
+      if (res.ok) return 'withdrawn';
       const body = await res.text();
       if (res.status < 500 || attempt === 2) {
         console.warn('Mailgun cancel failed:', res.status, body);
-        return;
+        return res.status < 500 ? 'gone' : 'failed';
       }
     } catch (err) {
       if (attempt === 2) {
         console.warn('Mailgun cancel failed (network):', err);
-        return;
+        return 'failed';
       }
     }
   }
+  return 'failed';
 }
 
 // ── Email send logging ────────────────────────────────────────────────────────

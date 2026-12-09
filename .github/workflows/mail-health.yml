@@ -1,0 +1,114 @@
+name: Mail health
+
+# P1815 Resolved Decision 10: the daily mail-health check runs here, never inside a skill, so a
+# problem is found on time even on a day nobody runs /day. /day prints the latest run's lines.
+#
+# Credential: MAILGUN_STATS_KEY, a read-only statistics key. The sending key is never given to CI.
+#
+# PRIVACY: the lines carry counts and domain names only, no addresses, so they may be published
+# in the issue body of this public repo.
+#
+# ALERT-ONLY, like stranded-signups.yml: the check step is continue-on-error so a finding cannot
+# post a red X; the issue steps read the exit code. Exit 1 = a domain needs attention, anything
+# else non-zero (2, empty, killed) = the check itself is not running. The two alarms are exhaustive.
+
+on:
+  schedule:
+    - cron: '25 7 * * *' # daily, offset off stranded-signups (07:40) and the 07:15/07:50 jobs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  mail-health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+
+      - name: Check mail health
+        id: check
+        continue-on-error: true
+        env:
+          MAILGUN_STATS_KEY: ${{ secrets.MAILGUN_STATS_KEY }}
+          MAILGUN_REGION: eu
+          MAIL_HEALTH_DOMAINS: mg.claritypledge.com
+        run: |
+          # Capture to a file, then cat it. No `| tee` here: under -e without pipefail tee's
+          # exit 0 would mask the script's exit code (epistemic gate 7).
+          set +e
+          node scripts/mail-health.mjs > mail-health.txt 2> mail-health.err
+          status=$?
+          set -e
+          cat mail-health.txt
+          cat mail-health.err >&2
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
+          exit $status
+
+      - name: Write the step summary
+        if: always()
+        run: |
+          {
+            echo '### Mail health'
+            echo '```'
+            cat mail-health.txt 2>/dev/null || echo 'no output'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mail-health
+          path: mail-health.txt
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # Any nonzero that is not 1 belongs here, including an EMPTY status (step killed before it
+      # wrote GITHUB_OUTPUT). Matching only '2' would turn a broken monitor into silence.
+      - name: Report that the check itself could not run
+        if: steps.check.outcome == 'failure' && steps.check.outputs.status != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          TITLE="Mail-health check is not running"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          REASON="$(head -n 1 mail-health.txt 2>/dev/null || true)"
+          BODY="The daily mail-health check exited without a verdict (status \`${CHECK_STATUS:-empty}\`), so sending reputation is currently unmonitored.
+
+          **Reason line:** \`${REASON:-none, the script produced no output}\`
+
+          Run log: $RUN_URL"
+          # Author-bound exact-title match (P1155): exact title (not `gh --search`, which
+          # token-matches), author is the Actions bot (`app/github-actions` in the CLI), explicit
+          # --limit (default page of 30 drops the oldest open issues).
+          existing=$(gh issue list --state open --limit 100 --json number,title,author \
+            | jq -r --arg t "$TITLE" '[.[] | select(.title==$t and .author.login=="app/github-actions") | .number] | first // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      - name: Open a GitHub issue when a sending domain needs attention
+        if: steps.check.outcome == 'failure' && steps.check.outputs.status == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="Mail health: a sending domain needs attention"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          BODY="$(cat mail-health.txt)
+
+          Run log: $RUN_URL"
+          # Author-bound exact-title match, same properties as above (P1155).
+          existing=$(gh issue list --state open --limit 100 --json number,title,author \
+            | jq -r --arg t "$TITLE" '[.[] | select(.title==$t and .author.login=="app/github-actions") | .number] | first // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi

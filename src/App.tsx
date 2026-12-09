@@ -13,6 +13,7 @@ import { RoomCaptureProvider } from "@/app/contexts/room-capture-context";
 import { ChatLayer } from "@/app/contexts/chat-layer";
 import { treeRoutes, publicTreeRoutes } from "@/app/tree/tree-routes";
 import { codeRoutes } from "@/app/routes/code-routes";
+import { accountRoutes } from "@/app/routes/account-routes";
 import { templateRoutes } from "@/app/routes/template-routes";
 import { ChunkErrorBoundary } from "@/components/chunk-error-boundary";
 import { RoomCaptureBarFallback } from "@/app/components/session/room-capture-bar";
@@ -61,7 +62,6 @@ const PrivacyPolicyPage = lazy(() => import("@/app/pages/privacy-policy-page").t
 const TermsOfServicePage = lazy(() => import("@/app/pages/terms-of-service-page").then(m => ({ default: m.TermsOfServicePage })));
 const MeetingTermsPage = lazy(() => import("@/app/pages/meeting-terms-page").then(m => ({ default: m.MeetingTermsPage })));
 const ReadyPage = lazy(() => import("@/app/pages/ready-page").then(m => ({ default: m.ReadyPage })));
-const SettingsPage = lazy(() => import("@/app/pages/settings-page").then(m => ({ default: m.SettingsPage })));
 const ClarityDemoPage = lazy(() => import("@/app/pages/clarity-demo-page").then(m => ({ default: m.ClarityDemoPage })));
 const ChatHomePage = lazy(() => import("@/app/pages/chat/ChatHomePage"));
 const FeedPage = lazy(() => import("@/app/pages/feed-page").then(m => ({ default: m.FeedPage })));
@@ -823,16 +823,7 @@ export default function ClarityPledgeApp() {
           }
         />
 
-        <Route
-          path="/settings"
-          element={
-            <ClarityLandingLayout surface="product">
-              <LazyRoute>
-                <SettingsPage />
-              </LazyRoute>
-            </ClarityLandingLayout>
-          }
-        />
+        {accountRoutes(LazyRoute)}
 
         {/* P62: Co-create page (public) */}
         <Route

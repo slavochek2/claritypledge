@@ -26,6 +26,7 @@ import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
+import { sendEmail } from '../_shared/email-helpers.ts';
 import {
   SIGNIN_MAIL_LIMITS,
   ipLimitKey,
@@ -39,7 +40,7 @@ const FUNCTION_NAME = 'request-letter-response-signin';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const ACCEPTED_TERMS_VERSIONS = ['v2.0'] as const; // P1487: current version only (see _shared/terms-version.ts)
+const ACCEPTED_TERMS_VERSIONS = ['v2.1'] as const; // P1487: current version only (see _shared/terms-version.ts)
 type AcceptedTermsVersion = (typeof ACCEPTED_TERMS_VERSIONS)[number];
 
 function isAcceptedTermsVersion(v: unknown): v is AcceptedTermsVersion {
@@ -121,13 +122,6 @@ function ctaButton(text: string, url: string): string {
 
 const MAILGUN_API_KEY = Deno.env.get('MAILGUN_API_KEY') ?? '';
 const MAILGUN_DOMAIN = Deno.env.get('MAILGUN_DOMAIN') ?? '';
-const MAILGUN_REGION = Deno.env.get('MAILGUN_REGION') ?? 'us';
-
-const MAILGUN_BASE = MAILGUN_REGION === 'eu'
-  ? 'https://api.eu.mailgun.net/v3'
-  : 'https://api.mailgun.net/v3';
-
-const FROM = `Clarity Pledge <letters@${MAILGUN_DOMAIN}>`;
 
 async function sendLetterResponseEmail(opts: {
   to: string;
@@ -156,26 +150,12 @@ async function sendLetterResponseEmail(opts: {
 
   const text = `Hi ${firstName},\n\nClick the link below to save your letter responses and create your Clarity Pledge account:\n\n${opts.actionLink}\n\nThis link expires in 1 hour and works on any device.\n\nIf you didn't submit a letter response form, you can ignore this email.\n\nClarity Pledge`;
 
-  const body = new FormData();
-  body.append('from', FROM);
-  body.append('to', opts.to);
-  body.append('subject', subject);
-  body.append('html', html);
-  body.append('text', text);
-
-  const res = await fetch(`${MAILGUN_BASE}/${MAILGUN_DOMAIN}/messages`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${btoa(`api:${MAILGUN_API_KEY}`)}`,
-    },
-    body,
+  // P1815: the shared sender (it logs the provider's refusal); the caller still gets a throw on failure.
+  const id = await sendEmail({
+    to: opts.to, subject, html, text,
+    kind: 'letter_response_sign_in', fromName: 'Clarity Pledge', fromLocalPart: 'letters',
   });
-
-  if (!res.ok) {
-    const err = await res.text();
-    console.error('[request-letter-response-signin] Mailgun error:', res.status, err);
-    throw new Error(`Mailgun send failed: ${res.status}`);
-  }
+  if (id === null) throw new Error('Mailgun send failed');
 }
 
 // ── Request types ─────────────────────────────────────────────────────────────

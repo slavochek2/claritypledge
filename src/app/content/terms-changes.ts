@@ -33,6 +33,17 @@ export interface TermsChangeSummary {
 
 /** Newest first: termsPrompt reads this order to find what someone has not seen. */
 export const TERMS_CHANGES: Record<string, TermsChangeSummary> = {
+  'v2.1': {
+    // Notice, not re-acceptance (P1815): event reminders and message alerts are optional notification emails, on by default.
+    requiresConsent: false,
+    kind: 'feature',
+    title: 'New: choose which emails you get',
+    headline: 'Event reminders and message alerts are on by default, and you can now turn each of them off, in Settings or from the link in any of those emails.',
+    highlights: [
+      'You can also mute a single chat.',
+      'Sign-in links, registration confirmations and changes to your events are always sent.',
+    ],
+  },
   'v2.0': {
     // Notice, not re-acceptance (founder, 2026-12-03): the list has been public since P1226; the documents now say so.
     requiresConsent: false,

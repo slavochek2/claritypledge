@@ -47,6 +47,7 @@ const handler = url && serviceKey && anonKey && ipHashSecret
         const when = new Date().toISOString();
         const sent = await sendEmail({
           to: alertTo,
+          kind: 'demo_login',
           subject: 'Demo login used',
           text: `A reviewer demo account signed in at ${when} (account ${id}).`,
           html: `<p>A reviewer demo account signed in at ${escapeHtml(when)} (account ${escapeHtml(id)}).</p>`,

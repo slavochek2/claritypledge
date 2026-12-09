@@ -44,6 +44,11 @@ const ALLOWLIST: Record<string, string> = {
   // P1536 X9: chat-voice became a derived writer when its commit mode began calling canvas_voice_send (a canvas voice note creates a draft, which copies
   // points and makes a canvases row). The derivation is per edge FUNCTION, not per mode, so the two client calls that are not the commit are named here.
   // The commit (commitVoiceClip) is NOT listed: it clears in a finally, as the typed canvas send does.
+  // P1815: email-stop and email-preferences write event_rsvps only through set_rsvp_message_ids (the STOPPED marker in
+  // mailgun_message_ids), the same email-scheduling data as invokeEventEmails above: never a registration row's existence.
+  'src/app/data/email-preferences-service.ts#setEmailPreference': 'writes only email preferences and the mailgun_message_ids of event_rsvps',
+  'src/app/data/email-preferences-service.ts#describeEmailStop': 'describe reads only; the same edge function also stops',
+  'src/app/data/email-preferences-service.ts#stopEmails': 'writes only email preferences, chat mutes and the mailgun_message_ids of event_rsvps',
   'src/app/data/chat-voice-service.ts#storeVoiceClip': 'mode upload: signs a PUT URL and takes one per-user rate-ledger slot; no row a cached list renders',
   'src/app/data/chat-voice-service.ts#getVoicePlaybackUrl': 'mode playback: signs a short-lived GET URL; reads only',
 };

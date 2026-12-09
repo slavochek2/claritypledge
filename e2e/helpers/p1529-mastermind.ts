@@ -63,7 +63,7 @@ export async function withModelTerms<T>(p: Person, fn: () => Promise<T>): Promis
     if (error) throw new Error(`terms flip: ${error.message}`);
   };
   await set('v1.7');
-  try { return await fn(); } finally { await set('v2.0'); }
+  try { return await fn(); } finally { await set('v2.1'); }
 }
 
 export async function signedIn(user: TestUser): Promise<SupabaseClient> {

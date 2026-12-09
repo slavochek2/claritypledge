@@ -56,6 +56,10 @@ describe('termsPrompt', () => {
   it('only notifies someone who already gave that consent', () => {
     expect(termsPrompt('v1.5')).toEqual({ mode: 'notice', missed: [] });
   });
+  it('P1815: v2.1 is a notice for someone who accepted v2.0', () => {
+    expect(TERMS_CHANGES['v2.1'].requiresConsent).toBe(false);
+    expect(termsPrompt('v2.0')).toEqual({ mode: 'notice', missed: [] });
+  });
   it('treats an unknown version as having seen nothing', () => {
     expect(termsPrompt(null).mode).toBe('block');
     expect(termsPrompt('v0.9').missed).toContain(TERMS_CHANGES['v1.5']);

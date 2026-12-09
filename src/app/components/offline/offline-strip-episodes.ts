@@ -23,7 +23,7 @@ export type EpisodeEnd = 'cleared' | 'unmount';
 export const KNOWN_TOP_LEVEL_SEGMENTS: readonly string[] = [
   'about', 'admin', 'agreements', 'article', 'artifacts', 'auth', 'blog-subscribed', 'builders', 'chat', 'chats',
   'clarity-champions', 'clarity-chat', 'clarity-demo', 'cm', 'co-create', 'coach', 'compare', 'create', 'd', 'demo', 'demo-login',
-  'docs', 'donate', 'events', 'explain-back', 'feed', 'founder', 'groups', 'hiring', 'home', 'intro', 'letter',
+  'docs', 'donate', 'emails', 'events', 'explain-back', 'feed', 'founder', 'groups', 'hiring', 'home', 'intro', 'letter',
   'letters', 'live', 'login', 'm', 'machines', 'manifesto', 'me', 'meet', 'org', 'p', 'pledgers', 'point', 'prepare',
   'pricing', 'privacy-policy', 'ready', 's', 'sessions', 'settings', 'sign-pledge', 'signup', 'stake', 'story',
   'terms-of-service', 'topics', 'transcribe', 'understanding-champions', 'video',

@@ -17,6 +17,7 @@
  *              nothing is re-sent. (Only a send whose log insert ALSO failed can repeat.)
  */
 import { type SupabaseClient } from './email-helpers.ts';
+import { STOPPED_MARKER } from './email-stops.ts';
 
 export type MessageKind = 'reminder' | 'feedback' | 'starting_soon';
 type MessageKey = MessageKind | 'starting_soon_for';
@@ -228,20 +229,13 @@ export async function clearMessageIds(
     let settled = true;
     for (const kind of kinds) {
       const v = ids[kind];
-      if (v == null) continue;
       const claimedAt = attempted(kind);
-      if (claimedAt && new Date(claimedAt).getTime() > since) continue; // newer than this reset
-      if (kind === 'starting_soon' && opts.keepStartingSoonFor && ids.starting_soon_for === opts.keepStartingSoonFor) {
-        continue;
-      }
+      if (v == null || keepMessageId(kind, v, claimedAt, ids, since, opts.keepStartingSoonFor)) continue;
       if (v !== 'PENDING' && !cancelled.has(v)) {
         await cancel(v);
         cancelled.add(v);
       }
-      const patch: Patch = kind === 'starting_soon' ? { starting_soon: null, starting_soon_for: null } : { [kind]: null };
-      const cas = { attemptedAt: null, attemptedWas: claimedAt };
-      let r = await setMessageIds(supabase, rsvpId, kind, v, patch, cas);
-      if (r === 'error') r = await setMessageIds(supabase, rsvpId, kind, v, patch, cas);
+      const r = await clearOneKind(supabase, rsvpId, kind, v, claimedAt);
       if (r === 'error') return 'error';
       if (r === 'conflict') settled = false;
     }
@@ -249,4 +243,34 @@ export async function clearMessageIds(
   }
   console.error(`clearMessageIds gave up on rsvp ${rsvpId}: the row kept changing`);
   return 'conflict';
+}
+
+/** True when clearMessageIds must leave this kind's stored id alone. */
+function keepMessageId(
+  kind: MessageKind,
+  v: string,
+  claimedAt: string | null,
+  ids: Record<string, string | null>,
+  since: number,
+  keepStartingSoonFor: string | undefined,
+): boolean {
+  // P1815: STOPPED = the person stopped this kind. An edit does not change that; the marker stays.
+  if (v === STOPPED_MARKER) return true;
+  if (claimedAt && new Date(claimedAt).getTime() > since) return true; // newer than this reset
+  return kind === 'starting_soon' && !!keepStartingSoonFor && ids.starting_soon_for === keepStartingSoonFor;
+}
+
+/** Clear one kind's id with a compare-and-set, retrying one failed write. */
+async function clearOneKind(
+  supabase: SupabaseClient,
+  rsvpId: string,
+  kind: MessageKind,
+  v: string,
+  claimedAt: string | null,
+): Promise<CasResult> {
+  const patch: Patch = kind === 'starting_soon' ? { starting_soon: null, starting_soon_for: null } : { [kind]: null };
+  const cas = { attemptedAt: null, attemptedWas: claimedAt };
+  let r = await setMessageIds(supabase, rsvpId, kind, v, patch, cas);
+  if (r === 'error') r = await setMessageIds(supabase, rsvpId, kind, v, patch, cas);
+  return r;
 }

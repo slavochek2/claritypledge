@@ -184,7 +184,7 @@ function testProfileRow(name: string, slug: string, options: CreateTestUserOptio
     // Defaults that upsert_my_profile applied server-side; set explicitly to keep the
     // row identical to the pre-P1043 baseline.
     pledge_version: 2,
-    accepted_terms_version: 'v2.0', // Skip terms dialog in E2E tests (keep in sync with CURRENT_TERMS_VERSION)
+    accepted_terms_version: 'v2.1', // Skip terms dialog in E2E tests (keep in sync with CURRENT_TERMS_VERSION)
     banner_generation_attempted: false,
     // The verified + pledged baseline createTestUser has always produced. Previously
     // reached via mark_self_verified() then set_my_pledge(); both required the user's JWT.

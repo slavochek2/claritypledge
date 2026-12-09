@@ -257,6 +257,24 @@ stuck past its threshold is repaired from the log only by exact token match.
 **Tests:** `supabase/functions/_shared/p1425-dispatch.test.ts` (Deno, live against the test project,
 Mailgun stubbed)
 
+### Email preferences (P1815)
+
+Registry of every kind of email: `supabase/functions/_shared/email-kinds.ts`. The shared sender
+`sendEmail` (`_shared/email-helpers.ts`) is the only code that posts to the mail provider and
+requires a registered kind.
+
+| Table | Purpose |
+|---|---|
+| `email_kind_stops` | `(profile_id, preference)` primary key; `preference` is `messages` or `event_reminders`; `stopped_at`. A row = the person stopped that preference. Owner may SELECT and DELETE. Turning a kind back on goes through `email-preferences` (`clearStops`), which also clears the `STOPPED` markers; a raw DELETE of the row leaves them, so that kind stays silent for already-marked registrations (known limit). No INSERT policy: stopping goes through `email-stop` / `email-preferences`, which also cancel queued mail. |
+| `chat_alert_mutes` | `(profile_id, conversation_id)` primary key, `muted_at`. A row = alerts muted for that chat. Owner may SELECT, DELETE, and INSERT own rows for chats `chat_my_access()` lists. P1810 reads it. |
+| `email_stop_tickets` | `token_hash` primary key (sha256 of the opaque ticket in the email), `profile_id`, `chat_ids uuid[]`, `source_kind`, `created_at`, `expires_at` (90 days), `used_at` (single use). RLS on, no policies: service_role only. |
+
+A stop leaves the marker `STOPPED` in `event_rsvps.mailgun_message_ids.<reminder|starting_soon>`
+(never an empty key; written only through `set_rsvp_message_ids`, which already supports any
+string-to-string compare-and-set). Migration: `20261209102913_p1815_email_preferences.sql`.
+**Tests:** `supabase/functions/_shared/p1815-email-stops.test.ts`, `p1815-email-stop-endpoint.test.ts`,
+`p1815-email-preferences-endpoint.test.ts` (Deno, no network).
+
 ### agent_accounts (P1104 — machine readings of public figures)
 
 A registry, not a flag. An **agent account** is a persistent machine reading of a real public
@@ -1056,9 +1074,9 @@ against.
 
 | Status | Tables |
 |---|---|
-| **BOUND** — INSERT binds the owner column | `stories`, `points` (P1032), `clarity_sessions` (P1038), `events`, `event_rsvps`, `event_sub_rooms`, `event_practice_rooms`, `clarity_docs`, `doc_stories`, `clarity_agreements`, `clarity_letters`, `letter_deliveries`, `letter_point_responses`, `story_verifications`, `membership`, `story_explain_backs`, `point_positions`, `point_position_history`, `clarity_live_invites`, `witnesses`, `badge_points` |
+| **BOUND** — INSERT binds the owner column | `stories`, `chat_alert_mutes` (P1815), `points` (P1032), `clarity_sessions` (P1038), `events`, `event_rsvps`, `event_sub_rooms`, `event_practice_rooms`, `clarity_docs`, `doc_stories`, `clarity_agreements`, `clarity_letters`, `letter_deliveries`, `letter_point_responses`, `story_verifications`, `membership`, `story_explain_backs`, `point_positions`, `point_position_history`, `clarity_live_invites`, `witnesses`, `badge_points` |
 | **NO OWNER COLUMN — NOT EXAMINED** — a client-reachable INSERT policy exists, but the table has no FK to `profiles`/`auth.users`, so this audit's question was never asked of it. **This is not a safety statement.** (Split from NOT APPLICABLE by P1045, from live catalogs on both environments, 2026-10-14.) | `clarity_demo_rounds`, `clarity_ideas`, `clarity_live_turns`, `clarity_verifications`, `story_versions`, `terms_acceptances`, `session_consents`, `ml_training_sessions` (its INSERT checks nothing; kept on purpose, see [decisions.md](../decisions.md) 2026-10-14 P1045) |
-| **NOT APPLICABLE** — no client-reachable INSERT (no INSERT policy, `WITH CHECK (false)`, or `TO service_role` only) | `organization`, `ai_rate_limits`, `email_send_log`, `letter_response_pending`, `letter_story_snapshots`, `letter_predictions`, `story_point_history`, `session_transcripts`, `transcription_jobs`, `user_voice_profiles`, `search_rate_limits`, `clarity_chat_messages`, `clarity_feed_ideas`, `clarity_idea_comments`, `clarity_idea_votes` |
+| **NOT APPLICABLE** — no client-reachable INSERT (no INSERT policy, `WITH CHECK (false)`, or `TO service_role` only) | `organization`, `ai_rate_limits`, `email_send_log`, `email_kind_stops` (P1815), `email_stop_tickets` (P1815), `letter_response_pending`, `letter_story_snapshots`, `letter_predictions`, `story_point_history`, `session_transcripts`, `transcription_jobs`, `user_voice_profiles`, `search_rate_limits`, `clarity_chat_messages`, `clarity_feed_ideas`, `clarity_idea_comments`, `clarity_idea_votes` |
 | **NO COMPARISON BASIS** — owner column bound at INSERT but no UPDATE/DELETE policy to compare against | `witnesses`, `point_position_history`, `badge_points` |
 | **GAP FOUND** | `clarity_sessions` — fixed (P1038). `story_points` — fixed independently (P1034, `20260811140000`). |
 

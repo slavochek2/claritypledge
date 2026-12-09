@@ -308,6 +308,7 @@
     { "source": "/([cC][oO]-[cC][rR][eE][aA][tT][eE](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([cC][oO][mM][pP][aA][rR][eE](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([bB][lL][oO][gG]-[sS][uU][bB][sS][cC][rR][iI][bB][eE][dD](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/([eE][mM][aA][iI][lL][sS](?:/.*)?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([lL][iI][vV][eE]/[^/]+/?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([sS][iI][gG][nN]-[pP][lL][eE][dD][gG][eE]/[cC][oO][nN][fF][iI][rR][mM]/?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/([pP]/[^/]+/[pP][aA][rR][tT][nN][eE][rR][sS]/?)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },

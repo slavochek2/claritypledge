@@ -11,7 +11,7 @@
  * field.
  *
  * SOURCE — keep verbatim copies in sync if these files are touched:
- *   - supabase/functions/request-letter-response-signin/index.ts:26
+ *   - supabase/functions/request-letter-response-signin/index.ts (ACCEPTED_TERMS_VERSIONS)
  *   - supabase/functions/_shared/terms-version.ts (create-and-open-letter, create-and-sign — P1487)
  * P1487 narrowed every server list to the current version only; the source-reading parity check
  * is src/tests/p1487-terms-version-single-source.test.ts.
@@ -23,9 +23,9 @@ import {
   ACCEPTED_TERMS_VERSIONS as CLIENT_ACCEPTED,
 } from '@/lib/constants';
 
-const SERVER_ACCEPTED_request_letter_response_signin = ['v2.0'] as const;
-const SERVER_ACCEPTED_create_and_open_letter = ['v2.0'] as const;
-const SERVER_ACCEPTED_create_and_sign = ['v2.0'] as const;
+const SERVER_ACCEPTED_request_letter_response_signin = ['v2.1'] as const;
+const SERVER_ACCEPTED_create_and_open_letter = ['v2.1'] as const;
+const SERVER_ACCEPTED_create_and_sign = ['v2.1'] as const;
 
 const SERVER_ALLOWLISTS = [
   ['request-letter-response-signin', SERVER_ACCEPTED_request_letter_response_signin],

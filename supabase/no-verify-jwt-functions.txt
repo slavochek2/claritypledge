@@ -12,6 +12,10 @@
 #   (hashed, scoped to one page of one event, dies with the event).
 # meeting-invite: P1748, peek and redeem come from an inbox with no session; the ticket is the credential
 #   (hashed, single use, 7 days, dies with the meeting). Its send action verifies the caller's JWT itself.
+# email-stop: P1815, opened from an email's "Unsubscribe or choose emails" link with no session; its
+#   ticket is the credential (hashed, single use, 90 days). It can only stop notification
+#   preferences: never turns anything on, signs no one in, and refuses service mail.
 create-and-sign
+email-stop
 event-email-link
 meeting-invite

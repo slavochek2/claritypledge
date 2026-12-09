@@ -32,6 +32,7 @@ const ROOT = process.cwd();
 // Files that register <Route>s, and the path they are mounted under ('' = the app root).
 const ROUTE_FILES: Record<string, string> = {
   'src/App.tsx': '',
+  'src/app/routes/account-routes.tsx': '',
   'src/app/routes/code-routes.tsx': '',
   'src/app/routes/sign-in-routes.tsx': '',
   'src/app/routes/template-routes.tsx': '',

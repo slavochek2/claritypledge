@@ -47,6 +47,7 @@ export function loadCarriesAccessToken(pathname: string, search: string): boolea
 export function shouldStartReplay(pathname: string, search: string, hash = '', tokenLoad = false): boolean {
   if (tokenLoad) return false; // the head script took a token out of this load's address
   if (loadCarriesAccessToken(pathname, search)) return false;
+  if (/^\/emails\/stop(?:\/|$)/i.test(pathname || '')) return false; // P1815: the stop ticket rides in this address
   const canvasAddress = /^\/p\/[^/]+\/canvas\/[^/]+/i.test(pathname);
   const carriesToken = new URLSearchParams(search || '').has('k') || new URLSearchParams((hash || '').replace(/^#/, '')).has('k');
   return !(canvasAddress && carriesToken);

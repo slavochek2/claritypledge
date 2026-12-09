@@ -148,6 +148,17 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1815: the unsubscribe page's function. Anonymous (no-verify-jwt list): a body with no action is refused
+  // before any ticket is read. From the code, not yet measured on TEST.
+  'email-stop': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 400, bodyIncludes: 'invalid action' },
+  },
+  // P1815: the Settings switches. Gateway JWT verification, so a credential-free POST is the gateway's 401.
+  'email-preferences': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   // P1762: the reviewer demo login. Measured on TEST: OPTIONS 200 from claritypledge.com, no-key POST 401.
   'demo-login': {
     options: { status: 200, expectCors: true },

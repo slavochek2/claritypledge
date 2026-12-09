@@ -17,8 +17,12 @@
  *
  * P1771: the after-event feedback email is gone. A stored feedback_scheduled_at never causes a send.
  */
+import { markStoppedBeforeClaim, withdrawIfStopped } from './email-stop-apply.ts';
+import { STOPPED_MARKER, stopState } from './email-stops.ts';
 import {
   buildReminder,
+  EMAIL_STOP_UNKNOWN,
+  EMAIL_STOPPED,
   logEmailSend,
   sendEmail,
   type EventRow,
@@ -65,6 +69,7 @@ export type DispatchOutcome =
   | 'skipped:time-drift'
   | 'skipped:already-claimed'
   | 'skipped:already-sent' // a stuck claim whose send WAS recorded: id repaired, nothing re-sent
+  | 'skipped:stopped' // P1815: the person stopped this kind; STOPPED marker left, nothing (or the queued email withdrawn)
   | 'error:db' // the claim RPC or send-log read failed — counted as an error, never as a skip
   | 'error:writeback' // SENT, but the id could not be stored; the stuck path repairs it from the log
   | 'error:threw';
@@ -126,6 +131,19 @@ async function readReminderPrep(
   return { prep, prepareUrl };
 }
 
+/** A stopped person is marked STOPPED before any claim; an unreadable stop claims and sends nothing. */
+async function preClaimStopOutcome(
+  supabase: SupabaseClient,
+  rsvp: RsvpRow,
+  profileId: string,
+): Promise<DispatchOutcome | null> {
+  const stop = await stopState(supabase, profileId, 'event_reminders');
+  if (stop === 'unknown') return 'error:db'; // P1815: an unreadable stop is a database failure, counted (P1425: never a healthy skip)
+  if (stop !== 'stopped') return null;
+  await markStoppedBeforeClaim(supabase, rsvp.id, 'reminder', rsvp.mailgun_message_ids?.reminder);
+  return 'skipped:stopped';
+}
+
 export async function dispatchReminder(
   supabase: SupabaseClient,
   rsvp: RsvpRow,
@@ -142,6 +160,13 @@ export async function dispatchReminder(
     console.warn(`Skipping reminder for rsvp ${rsvp.id}: stored time drifts >30min from expected`);
     return 'skipped:time-drift';
   }
+
+  // P1815: a person who stopped event reminders is never claimed for. STOPPED (not an empty key) so
+  // the "overdue and unsent" alarm and the cron's re-select ignore it. An unreadable stop sends
+  // nothing and claims nothing: a stop must hold through a database hiccup; the next tick retries.
+  if (!profileId) return 'skipped:no-email';
+  const stopOutcome = await preClaimStopOutcome(supabase, rsvp, profileId);
+  if (stopOutcome) return stopOutcome;
 
   // Atomic claim (P1425: claim token in reminder_attempted_at; a stuck claim is taken over only
   // after the send log shows its send never went out — P947's claim never re-claimed at all).
@@ -166,7 +191,20 @@ export async function dispatchReminder(
     null,
     isHike(event) ? await loadGroupChatUrl(supabase, rsvp.event_id, profileId) : null,
   ), event, isHike(event) ? await loadHikeAnswers(supabase, rsvp.event_id, profileId) : null, 'reminder');
-  const messageId = await sendEmail({ to: email, ...reminder, deliverAt });
+  const sent = await sendEmail({
+    to: email, kind: 'event_reminder', accountFooter: true, stopCheck: { supabase, profileId }, ...reminder, deliverAt,
+  });
+  // P1815: stopped between the pre-claim check and the send: leave STOPPED over our claim, log nothing as failed.
+  if (sent === EMAIL_STOPPED) {
+    await writeBackMessage(supabase, rsvp.id, 'reminder', claim.token, { reminder: STOPPED_MARKER });
+    return 'skipped:stopped';
+  }
+  // Unreadable stop: nothing was sent; release the claim so the next tick retries.
+  if (sent === EMAIL_STOP_UNKNOWN) {
+    await writeBackMessage(supabase, rsvp.id, 'reminder', claim.token, { reminder: null });
+    return 'error:db'; // P1815: an unreadable stop is a database failure, counted (P1425: never a healthy skip)
+  }
+  const messageId = sent;
 
   // Write the real id over OUR claim only (PENDING + our token). If handleUpdate reset the row
   // between claim and write-back, this matches nothing and the id is not stored: the old Mailgun
@@ -184,6 +222,9 @@ export async function dispatchReminder(
   });
 
   if (!messageId) return 'failed:mailgun';
+  // P1815: stopped after the provider accepted the queued email: withdraw it (the stop's own sweep
+  // may have run before our id was stored, so this re-check closes the gap).
+  if (await withdrawIfStopped(supabase, profileId, rsvp.id, 'reminder', 'event_reminders', messageId)) return 'skipped:stopped';
   return stored === 'error' ? 'error:writeback' : 'sent';
 }
 
