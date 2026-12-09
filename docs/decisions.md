@@ -6,6 +6,20 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-09 [technical]: A red required check on push says what failed and what to do next; flakes are fixed at their cause (P1814)
+
+**Context:** In 7 days, 8 `/push` runs stopped on a red `test` check for tests the push did not touch. Each cost a 15-20 min CI re-run and a founder "ok", and 6 of the 8 first tried `push-docs --resume`, which refuses after a red check by design.
+**Decision:** On a red required check, `push-docs` and `ship-to-prod` print the failing test names (read from the newest red unit run on this push's staging branch), the next step (re-run plain, without `--resume`) and the exact staging-branch delete, via `print_red_check_guidance` in `scripts/lib-required-checks.sh`. A red check is still never retried automatically. The P1554 jump-down flake was a test-only race: the test resized before the list registered its observer; it now waits for that registration.
+**Alternatives rejected:** auto-rerunning the failed job (hides the flake class, 2026-12-02 ruling); skipping unit tests on docs-only pushes (23 test files read `docs/` or `features/`); quarantining the flaky tests.
+**Consequences:** Two facts any future `gh` wrapper must respect: `gh` is a Go binary that ignores SIGALRM, so `perl alarm; exec gh` is not a time bound (fork and send SIGTERM); and `gh run view --log-failed` prints colour codes as the literal text `^[`, not ESC bytes. Follow-up flakes filed in the task inbox (Mark as unread, Edit/Delete watch).
+**References:** [p1814](../features/done/2026-06-10/p1814_pushes_stop_failing_on_flaky_chat_tests.md) · `scripts/test-p1814-red-check-guidance.sh` · `.claude/commands/slava/build/push.md`
+
+## 2026-12-09 [process]: Fakes passed while the real thing was broken; only a reviewer that ran real data caught it (P1814) (Status: proposed)
+
+**Context:** The red-check helper passed 34, then 50, canary checks and two external review rounds while it could not read a single test name from a real CI log and could not time out a hung `gh`. Both were found only by the Opus adversary, which fetched 5 real failed logs and ran real `gh` against a proxy that never answers.
+**Decision:** For tooling that parses another program's output or bounds another process, keep one fixture taken from the real output and one real-binary experiment in the canary; a stub written from memory of the format does not count as evidence.
+**Consequences:** Separately, two `commit-to-main` runs on the shared checkout landed wrong in one session (one empty, one carrying a co-tenant's 4 P1763 files under the P1814 message, `ef1a3e9fa`); the guard reported both with a non-zero exit, as P1279 documents. Not rewritten (shared main).
+
 ## 2026-12-09 [product]: Hike rides move from WhatsApp into the event chat; new members see a chat's whole history (P1810-P1817)
 
 **Context:** Hike registrants answer the ride question and nothing happens: nobody posts in WhatsApp, WhatsApp names cannot be matched to registrations, and the founder ends up matching riders by hand. The event chat sends no alerts (P1512 D8) and shows each person only messages from their registration (P1512 D3).
