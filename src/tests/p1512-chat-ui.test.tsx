@@ -1363,11 +1363,14 @@ describe('conversation', () => {
   it('P1554: a window resized while scrolled up re-decides the jump-down button without a scroll (review fix)', async () => {
     const callbacks: (() => void)[] = [];
     const before = globalThis.ResizeObserver;
-    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { callbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    const watched = new Set<Element>();
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { callbacks.push(cb); } observe(el: Element) { watched.add(el); } unobserve() {} disconnect() {} });
     try {
       renderChat('/chats/c/dm1', [dmChat], { dm1: [msg('dm1', ME.id, 'only line', { id: 'j2' })] });
       await screen.findByText('only line');
       const scroller = screen.getByTestId('message-scroller');
+      // The list registers its observer in a passive effect that can run after the row is on screen; resizing before then reaches no callback.
+      await waitFor(() => expect(watched.has(scroller)).toBe(true));
       Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 3000 });
       Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 500 });
       scroller.scrollTop = 2300; // 200px up of a 500px window: no button
