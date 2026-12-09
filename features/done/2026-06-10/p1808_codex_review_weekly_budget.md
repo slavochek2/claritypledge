@@ -45,7 +45,7 @@ Blast radius: medium. It changes which reviewers the planner lists, for every `/
 
 ## Alternatives Considered
 
-- **Read Codex's own `rate_limits` from `~/.codex/sessions`.** This is the most accurate reading, but it was rejected by two rulings: 2026-11-05 (P1634, "reviewers chosen by live quota … reads another harness's quota") and 2026-12-02 (P1753, "live quota-aware dynamic routing (violates `~/.agents/model-routing.md`)").
+- *(Adopted later by P1818, 2026-12-09, founder-approved: the budget now also reads these records.)* **Read Codex's own `rate_limits` from `~/.codex/sessions`.** This is the most accurate reading, but it was rejected by two rulings: 2026-11-05 (P1634, "reviewers chosen by live quota … reads another harness's quota") and 2026-12-02 (P1753, "live quota-aware dynamic routing (violates `~/.agents/model-routing.md`)").
 - **Lower reasoning effort.** Already `low` on nearly every run; nothing left to save.
 - **Trim payloads.** The largest tenth of runs is about a quarter of spend; small gain for review quality risk.
 - **A weekly cap without a daily cap.** A heavy day would still spend the week in a day and leave Codex unavailable for the rest. That failure is what this spec removes.
