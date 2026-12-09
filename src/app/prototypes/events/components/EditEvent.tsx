@@ -19,6 +19,8 @@ import { hikeRegistrationOf, DEFAULT_HIKE_REGISTRATION, type HikeRegistration } 
 import type { EventWithHost, EventMeetingMode } from '@/app/types';
 import { DURATIONS, TIMEZONES } from '../utils';
 import { HiddenEventField } from './HiddenEventField';
+import { EventPageExtrasFields } from './EventPageExtrasFields';
+import type { DemoFilmChoice } from '@/app/data/meeting-question-model';
 import { CanvasTimingField } from './CanvasTimingField';
 import { canvasTimingOf, meetingModeOf, type CanvasTiming } from '@/app/types/event-fields';
 import { eventFlow, recipeForEvent } from '../series-recipes';
@@ -48,6 +50,9 @@ export function EditEvent() {
   const [preparationEnabled, setPreparationEnabled] = useState(false);
   const [statementTag, setStatementTag] = useState('');
   const [isHidden, setIsHidden] = useState(false); // P1603
+  const [demoFilm, setDemoFilm] = useState<DemoFilmChoice | null>(null); // P1819
+  const [showsMeetingKinds, setShowsMeetingKinds] = useState(false); // P1819
+  const [asksMeetingQuestions, setAsksMeetingQuestions] = useState(false); // P1819
   const [hikeRegistration, setHikeRegistration] = useState<HikeRegistration>(DEFAULT_HIKE_REGISTRATION); // P1675 R18
   const [canvasTiming, setCanvasTiming] = useState<CanvasTiming>('at_event'); // P1529 E1
   // P1194: true when the existing link could not be READ. An empty field then means
@@ -90,6 +95,9 @@ export function EditEvent() {
         setPreparationEnabled(eventData.preparationEnabled ?? false);
         setStatementTag(eventData.statementTag ?? '');
         setIsHidden(eventData.isHidden === true);
+        setDemoFilm(eventData.demoFilm ?? null);
+        setShowsMeetingKinds(eventData.showsMeetingKinds === true);
+        setAsksMeetingQuestions(eventData.asksMeetingQuestions === true);
         setHikeRegistration(hikeRegistrationOf(eventData));
         setCanvasTiming(canvasTimingOf(eventData.canvasTiming));
         // P1194: the group chat link lives in the RLS-gated side table, not on the
@@ -251,6 +259,9 @@ export function EditEvent() {
       preparationEnabled,
       statementTag: normalizeStatementTag(statementTag),
       isHidden,
+      demoFilm,
+      showsMeetingKinds,
+      ...(event && eventFlow(event) === 'clarity-night' ? { asksMeetingQuestions } : {}), // P1819
       ...(event && recipeForEvent(event).registration === 'hike' ? { hikeRegistration } : {}), // P1675 R18
       ...(event && eventFlow(event) === 'sales-mastermind' ? { canvasTiming } : {}), // P1529 E1
     });
@@ -430,6 +441,17 @@ export function EditEvent() {
 
           {/* P1603: link-only event. Switching an existing event on keeps its link; links already sent keep working. */}
           <HiddenEventField checked={isHidden} onCheckedChange={setIsHidden} />
+
+          {/* P1819: demo film, meeting-kinds block, registration questions */}
+          <EventPageExtrasFields
+            demoFilm={demoFilm}
+            onDemoFilmChange={setDemoFilm}
+            showsMeetingKinds={showsMeetingKinds}
+            onShowsMeetingKindsChange={setShowsMeetingKinds}
+            asksMeetingQuestions={asksMeetingQuestions}
+            onAsksMeetingQuestionsChange={setAsksMeetingQuestions}
+            asksAllowed={!!event && eventFlow(event) === 'clarity-night'}
+          />
 
           {/* P1336: per-event preparation */}
           <PrepSettingsFields

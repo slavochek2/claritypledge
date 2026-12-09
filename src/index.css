@@ -675,3 +675,23 @@ body {
   border-color: theme('colors.blue.500');
   background: theme('colors.blue.500') url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / 80% no-repeat;
 }
+
+/* P1819 (founder 2026-12-09): a plain bulleted list in an event description gets the same filled blue tick as the hikes'
+ * task lists above, instead of a grey bullet. Bulleted lists only (an ordered list keeps its numbers), and only items that
+ * are not task items already (those keep their own box, ticked or not). */
+.event-description ul > li:not(:has(> input[type='checkbox'], > p:first-child > input[type='checkbox'])) {
+  list-style: none;
+  position: relative;
+  padding-left: 1.75rem;
+  margin: 0.375rem 0;
+}
+.event-description ul > li:not(:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']))::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.2em;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.25rem;
+  background: theme('colors.blue.500') url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / 80% no-repeat;
+}

@@ -47,6 +47,12 @@ export function eventLocationState(
   return { locationInfo, isVirtual, isOnlineCp, isOnlineEvent, locationGated };
 }
 
+/** P1819 (founder 2026-12-09): every online event's location row reads this, next to the video icon, where an in-person
+ *  event shows its place. Registered people and the host get it as the link to the call; the link itself is never shown. */
+export const ONLINE_LOCATION_LABEL = 'Online video call';
+/** P1819: the one line under the registration button of an online event, for someone not registered yet. */
+export const ONLINE_LINK_AFTER_REGISTER = "You'll get the meeting link after you register.";
+
 function resolveDisplayRoomUrl(slug: string, eventId?: string): string {
   if (typeof getEventRoomUrl === 'function') {
     return getEventRoomUrl(slug, undefined, eventId);
@@ -72,8 +78,7 @@ export function EventLocationRow({
     return (
       <div className="flex items-center gap-3 mb-4 text-muted-foreground" data-testid="location-gated">
         <Video className="w-5 h-5 flex-shrink-0" />
-        {/* [FOUNDER DECISION: exact string — spec suggests "Register to receive the meeting link"] */}
-        <span className="text-sm">Register to receive the meeting link</span>
+        <span>{ONLINE_LOCATION_LABEL}</span>
       </div>
     );
   }
@@ -88,8 +93,8 @@ export function EventLocationRow({
         data-testid="location-link"
       >
         <Video className="w-5 h-5 flex-shrink-0" />
-        <span className="group-hover:underline truncate min-w-0">
-          {roomUrl}
+        <span className="group-hover:underline truncate min-w-0" title={roomUrl}>
+          {ONLINE_LOCATION_LABEL}
         </span>
       </Link>
     );
@@ -113,7 +118,7 @@ export function EventLocationRow({
         : <MapPin className="w-5 h-5 flex-shrink-0" />
       }
       <span className={`group-hover:underline${locationIsUrl ? ' truncate min-w-0' : ''}`}>
-        {hikeMeetName ? `Meet at ${hikeMeetName}` : getLocationDisplayLabel(locationInfo, event.location)}
+        {hikeMeetName ? `Meet at ${hikeMeetName}` : isVirtualDisplay ? ONLINE_LOCATION_LABEL : getLocationDisplayLabel(locationInfo, event.location)}
       </span>
     </a>
   );

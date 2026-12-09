@@ -1,17 +1,19 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 402
 workstream: growth
 created_date: '2026-12-09'
 tags: [events, registration, video, meeting-types]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: 4c627c2e5b0dc6130e385adc43572f1a2ed1bd8c8a52078a920638e6ecc88cec
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1819: Event page shows the demo film, asks who registers, explains high-stakes meetings, and shows places left
@@ -43,16 +45,18 @@ driver: heuristic
 
 ## Solution
 
-1. **Demo film on the event page.** The host can attach the product demo film to an event; the page shows it as a player in the description area. The film exists (`src/app/content/how-it-works-demo.ts`: full v4.8 and the super-short cut). The event description markdown has no video support today. Mechanism is the implementer's call between a per-event field and a markdown token restricted to our own media; it must never render arbitrary third-party embeds. `[FOUNDER DECISION: full film or the super-short cut on the event page; recommended: super-short, with a link to the full one.]`
-2. **Registration questions for this series**, on the existing registration step (P1529 D24 shell, as hikes use it). Following the P1675 precedent (decisions.md 2026-11-17 [technical]: each flow gets its own answers table and RPC rather than widening another flow's), this series gets its own flow, selected by its series recipe (`series-recipes.ts`, `registration:`):
-   - (a) **LinkedIn profile URL, required, asked only when the person's profile has none.** Saved to the profile, not only to the answers. Validated as a LinkedIn profile URL. The profile column is PII-restricted (P877 column grants); the write goes through the person's own update path and never widens what others can read.
-   - (b) **"How often do you host meetings?"** Daily / Several times a week / Weekly / A few times a month or less. Required.
-   - (c) **"Which high-stakes meetings do you lead? Choose up to three."** From a fixed list taken from the /meeting-types catalogue. Required, at least one. `[FOUNDER DECISION: the list's entries and wording; default: the meeting kinds /meeting-types already shows.]`
+1. **Demo film on the event page.** The host can attach the product demo film to an event; the page shows it as a player in the description area. The film exists (`src/app/content/how-it-works-demo.ts`: full v4.8 and the super-short cut). The event description markdown has no video support today. Mechanism (decided at /dev): a per-event column `demo_film` that holds only a key (`short` or `full`), never a URL; the client maps the key to our own film constants, so no third-party embed can render and an unknown value renders nothing. Founder decision 2026-12-09: the super-short cut, with a link to the full film.
+2. **Registration questions for this series**, on the existing registration step (P1529 D24 shell, as hikes use it). Following the P1675 precedent (decisions.md 2026-11-17 [technical]: each flow gets its own answers table and RPC rather than widening another flow's), these questions get their own answers table and RPC. Found at /dev: the 15 December event has no series and no flow on TEST (a plain event), so a series recipe cannot select it. The questions are a per-event host switch (`asks_meeting_questions`) instead, which leaves every flow and recipe unchanged:
+   - (a) **LinkedIn profile URL, required, asked only when the person's profile has none.** Saved to the profile, not only to the answers. Validated as a LinkedIn profile URL (`linkedin.com/in/...`). Signed out, the profile is unknown, so the field is shown; the server writes it only when the profile has none. The profile column is PII-restricted (P877 column grants, unchanged). The registration RPC writes it in the same transaction as the seat, only for the caller and only when the profile has none (an existing one is never overwritten). The answers row keeps a copy of the LinkedIn the person registered with (the one on file, or the one given), so the event's host can match the registration to a person: the host cannot read `profiles.linkedin_url` for an unpledged person (P877). The form says the host sees the answers. Cancelling a registration deletes the answers row, as for hikes.
+   - (b) **"How often do you host meetings?"** Daily / Several times a week / Weekly / A few times a month or less (the founder said "a few times"; the unit is proposed). Required.
+   - (c) **"Which high-stakes meetings do you lead? Choose up to three."** From a fixed list taken from the /meeting-types catalogue. Required, at least one. Founder decision 2026-12-09: the meeting kinds /meeting-types already shows (its "Meetings" and "Shareholder and board decisions" groups, 20 kinds; not "Another meeting"). Stored as keys, checked against an allowlist on the server, distinct, one to three.
    - No question about an upcoming meeting (founder: past is the better predictor).
    - Preparation is not presented as a required step at registration. The event has preparation off.
    - The host sees each registrant's answers on the event's host view, as for hikes.
-3. **High-stakes meetings, shown not told.** A compact block on the event page with the five dimensions from /meeting-types (Fuzzy intent, Delayed feedback, Serious damage, Irreversible, Explanatory divergence). Each one opens a short explanation and one example meeting on hover or tap (tap on mobile; hover alone is not enough). An "All high-stakes meetings" expander lists the meeting kinds. Placement: below the description, before participants. The host turns it on per event. `[FOUNDER DECISION: the explanation and example wording per dimension; default: /meeting-types' own text.]` Note: a friend read /meeting-types' high/low as agree/disagree (P1788); this block shows definitions, not a high/low scale, so it avoids that.
-4. **Places left.** When an event has a registration limit, the line under Reserve a seat shows how many places remain ("6 of 20 places left"); when full, the waiting-list wording already in place applies. Counts follow the existing displayed-count rule (decisions.md: the host counts when the host has no RSVP row).
+   - The switch is honoured only for a clarity-night event (no hike or mastermind flow); Edit Event offers it only there. The seat guard (`_event_rsvps_need_answers`) gains a first branch: a clarity-night event with the switch on refuses a seat without an answers row (host excepted), so a direct insert cannot skip the questions.
+   - A plain event has no waiting list: full stays "Event Full". The switch never turns on the mastermind's waiting list.
+3. **High-stakes meetings, shown not told.** A compact block on the event page with the five dimensions from /meeting-types (Fuzzy intent, Delayed feedback, Serious damage, Irreversible, Explanatory divergence). Each one opens a short explanation and one example meeting on hover or tap (tap on mobile; hover alone is not enough). An "All high-stakes meetings" expander lists the meeting kinds. Placement: below the description, before participants. The host turns it on per event (Edit Event, as for the film and the questions). The explanation is /meeting-types' own hint (itself still marked a founder decision in `model.ts`). /meeting-types has no example meeting per dimension, so each example is `[FOUNDER DECISION: proposed at /dev, one meeting from the catalogue per dimension]`. Note: a friend read /meeting-types' high/low as agree/disagree (P1788); this block shows definitions, not a high/low scale, so it avoids that.
+4. **Places left.** When an event that is not a mastermind has a registration limit, a line under its registration button shows how many places remain ("6 of 20 places left"), from the first registration; when full, the existing "Event Full" button applies. Places left = limit minus registrations other than the host's, the server's own limit rule (register_for_hike, register_for_event). The mastermind's existing line (shown from 8 registered) is unchanged; other events show it from the first registration.
 5. **Optional, deferred:** a live poll on the page showing which meeting kinds other registrants chose (founder: "it can be poll ... they can see what other people select"). DEFER until after the 15 December session; it needs the answers from item 2 to be public in aggregate, which is a privacy decision.
 
 ## Risks / Non-Goals
@@ -73,10 +77,11 @@ driver: heuristic
 
 ## Done-When
 
-- [ ] On TEST, the 15 December event shows the demo film as a player; a non-own URL does not render a player.
-- [ ] Registering for this series asks LinkedIn only when the profile has none, saves it to the profile, and refuses an invalid URL with a message on the field.
+- [ ] On TEST, the 15 December event shows the demo film as a player with a link to the full film; the database refuses a film value other than `short`/`full`, and the page renders no player for an unknown value.
+- [ ] Registering for an event with the questions switched on asks LinkedIn only when the profile has none, saves it to the profile, and refuses an invalid URL with a message on the field.
 - [ ] Registering asks the hosting-frequency question and up to three meeting kinds; fewer than one or more than three is refused with a message on the question.
-- [ ] The host sees each registrant's three answers; another attendee does not.
+- [ ] The host sees each registrant's three answers (LinkedIn included); another attendee does not.
+- [ ] With the switch on, a direct seat insert without answers is refused; cancelling deletes the answers.
 - [ ] A hike and a plain event still register exactly as before (e2e).
 - [ ] The meeting-kinds block opens an explanation per dimension on hover and on tap, and expands to the full list, at 320px, 375px and desktop.
 - [ ] An event with a limit shows "N of M places left" under Reserve a seat; an event without a limit shows no count line.

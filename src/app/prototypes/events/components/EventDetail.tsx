@@ -24,7 +24,7 @@ import {
   Share2,
   UserMinus,
 } from 'lucide-react';
-import { EventLocationRow, eventLocationState, postRsvpDestination } from './EventLocationRow';
+import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, postRsvpDestination } from './EventLocationRow';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { GroupChatBlock } from './GroupChatBlock';
@@ -63,7 +63,14 @@ import { useEventRoomCounts } from './use-event-room-counts';
 import { useHikeAnswersForHost } from './use-hike-answers-for-host';
 import { hikeHostLine, hikeRolesLine } from './hike-host-line';
 import { hikeAsksOf } from '@/app/data/hike-answer-model';
-import { eventAsksBeforeSeatSync, hikeAsksBeforeSeat } from '../form-first';
+import { eventAsksBeforeSeatSync, hikeAsksBeforeSeat, meetingAsksBeforeSeat } from '../form-first';
+import { MeetingRegistrationQuestions } from './MeetingRegistrationQuestions'; // P1819
+import { useMeetingRegistration } from './use-meeting-registration'; // P1819
+import { meetingHostLine, useMeetingAnswersForHost } from './use-meeting-answers-for-host'; // P1819
+import { EventDemoFilm } from './EventDemoFilm'; // P1819
+import { MeetingKindsBlock } from './MeetingKindsBlock'; // P1819
+import { PlainPlacesLeftLine } from './PlainPlacesLeftLine'; // P1819
+import { safeLinkHref } from '../location-utils';
 import { refusalMessage, useRegistrationStep } from './use-registration-step';
 import { useRegistrationReturn } from './use-registration-return';
 import { classifyGroupChat } from '../group-chat-utils';
@@ -102,9 +109,13 @@ export function EventDetail() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Real auth state
-  const { user, session } = useAuth();
+  const { user, session, isLoading: authLoading } = useAuth();
   const signInAgain = useSignInAgain();
   const isLoggedIn = !!session;
+  // P1819 (founder report): the session is known before the profile is read, and on TEST that read takes seconds. In the
+  // gap the page must not decide who the viewer is: no seat button (a host was shown a visitor's), and no click that treats
+  // a signed-in person as signed out (it sent them to sign-up, which bounced them back: "Register does nothing").
+  const profilePending = isLoggedIn && !user && authLoading;
   // P844: BottomNav renders only when showUserMenu (verified user, profile loaded).
   // We key the sticky-bar bottom offset on this, NOT isLoggedIn — otherwise during the
   // session-exists-but-profile-loading window the bar floats 64px above an absent BottomNav.
@@ -497,8 +508,24 @@ export function EventDetail() {
       navigate(postRsvpDestination(slug, when === 'now' ? `/events/${slug}/prepare` : `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } });
     },
   });
+  // P1819: an event asking the meeting questions has its own step (same outcomes as the hike's).
+  const asksMeeting = meetingAsksBeforeSeat(event);
+  const meeting = useMeetingRegistration({
+    event: event ? { id: event.id, slug: event.slug } : null,
+    userId: user?.id,
+    onRegistered: () => { setIsRsvpd(true); navigate(postRsvpDestination(slug, `/events/${slug}/confirm`, safeRedirectOrNull(searchParams.get('returnTo'))), { state: { fromEvent: true } }); },
+    onRefused: showRefusal,
+    onClosed: () => { void checkRemovedAfterRefusal().then(v => { if (!v) toast.error("Couldn't register you. Please try again."); }); },
+    onSessionLost: () => { if (event) signInAgain(event.slug); },
+    onSignIn: () => {
+      const returnTo = safeRedirectOrNull(searchParams.get('returnTo'));
+      const target = returnTo ? `/events/${slug}?returnTo=${encodeURIComponent(returnTo)}` : `/events/${slug}`;
+      navigate(`/signup?redirect=${returnTo ? encodeURIComponent(target) : target}&action=rsvp`);
+    },
+  });
+  const meetingAnswers = useMeetingAnswersForHost(event?.id, !!isHost && asksMeeting, event?.attendees?.map(a => a.profileId).sort().join(','));
   // Just signed up and sent back here: saved answers register them, or the form opens (use-registration-return.ts).
-  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration });
+  useRegistrationReturn({ searchParams, setSearchParams, isLoggedIn: isLoggedIn && !profilePending, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting });
 
   if (loading) return <ClarityPageLoader />;
 
@@ -567,9 +594,10 @@ export function EventDetail() {
     !isPast && Date.now() >= eventDate.getTime() - ROOM_JOIN_WINDOW_MS ? 'Join now' : 'Event Room';
   const isFull = eventsService.isEventFull(event);
 
-  const askForm = () => (registrationKind === 'hike' ? registration.askHike() : registration.ask());
+  const askForm = () => (asksMeeting ? void meeting.ask() : registrationKind === 'hike' ? registration.askHike() : registration.ask());
   const handleRsvp = async (trigger: RsvpTrigger) => {
     if (!event || isPast || (isFull && !isRsvpd && !asksMastermind)) return;
+    if (profilePending) return; // P1819: signed in, profile not read yet: never the signed-out path
     analytics.track('event_rsvp_initiated', { event_id: event.id, event_type: eventTypeOf(event), trigger });
 
     if (!isLoggedIn || !user) {
@@ -732,7 +760,7 @@ export function EventDetail() {
   const voteShown = showsTopicVote(event, hasEnded);
 
   // P844: RSVP affordance hidden for host and cancelled events (sticky bar, mobile inline card, desktop card all gated)
-  const rsvpAffordanceHidden = !!isHost || isCancelled;
+  const rsvpAffordanceHidden = !!isHost || isCancelled || profilePending; // P1819: nothing until the profile says who this is
 
   // The notice shows once per viewport: in the card slot only (the sticky bar is not rendered for a removed viewer).
   const renderRsvpButton = (trigger: RsvpTrigger) => removalPending ? null : removed ? (
@@ -751,6 +779,15 @@ export function EventDetail() {
       placesLimit={asksMastermind ? (event.maxAttendees ?? null) : null}
       waitlist={asksMastermind ? { onList: registration.onWaitlist, filled: registration.filled, leaving: registration.leaving, onLeave: registration.leaveWaitlist } : undefined}
     />
+  );
+  // P1819: under the button, any limited event that is not a mastermind says how many places are left (the mastermind keeps its own line).
+  const renderRsvpAction = (trigger: RsvpTrigger) => (
+    <>
+      {renderRsvpButton(trigger)}
+      {!asksMastermind && !removed && !removalPending && !isPast && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} />}
+      {/* P1819: an online event says, once, when the link comes. */}
+      {isOnlineEvent && !removed && !removalPending && !isPast && !isFull && <p className="mt-1 text-center text-sm text-muted-foreground" data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
+    </>
   );
 
   // P844: RSVP'd confirmation card — used in both mobile inline and desktop right-column placements
@@ -1151,7 +1188,7 @@ export function EventDetail() {
                   down, so someone returning from WhatsApp could not tell they were registered. */}
               {!rsvpAffordanceHidden && (
                 <div className={isRsvpd || removed ? 'mb-6' : 'hidden lg:block mb-6'}>
-                  {isRsvpd ? renderRsvpGreenCard() : renderRsvpButton('card')}
+                  {isRsvpd ? renderRsvpGreenCard() : renderRsvpAction('card')}
                 </div>
               )}
 
@@ -1197,6 +1234,9 @@ export function EventDetail() {
                 </div>
               ))}
 
+              {/* P1819: the demo film, our own media only (a key on the event, never a URL). */}
+              <EventDemoFilm film={event.demoFilm} />
+
               {/* Description - Markdown rendered (safe renderer strips raw HTML; P1352 allows images only from our own storage) */}
               {hikeSeriesSlug ? (
                 // P1403 (founder 2026-10-04): the map sits inside the description's own route
@@ -1234,6 +1274,9 @@ export function EventDetail() {
                   dangerouslySetInnerHTML={{ __html: descriptionHtml }}
                 />
               )}
+
+              {/* P1819: below the description, before participants: what makes a meeting high-stakes. */}
+              {event.showsMeetingKinds && <MeetingKindsBlock />}
 
               {/* P1414: the next Clarity Night is published before its topic is chosen. With no topic
                   to read, the vote is the thing to do here — the live /topics page, embedded. It
@@ -1390,6 +1433,18 @@ export function EventDetail() {
                 // P1675 section 3b: on a hike the host also reads each person's answers, one short plain-text line
                 // (a React text node, cut with CSS only; the Other text is free text and never HTML).
                 const row = (attendee: (typeof attendees)[number], rating?: number | null, hostGrouped = false) => {
+                  const meetingRow = isHost && asksMeeting ? meetingAnswers.get(attendee.profileId) : undefined;
+                  if (meetingRow) {
+                    return (
+                      <div key={attendee.profileId} className="space-y-1">
+                        {personRow(attendee, rating, hostGrouped)}
+                        <p className="break-words [overflow-wrap:anywhere] px-1 text-xs text-muted-foreground" data-testid="host-meeting-answers">
+                          {meetingHostLine(meetingRow)}{' · '}
+                          <a href={safeLinkHref(meetingRow.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">LinkedIn</a>
+                        </p>
+                      </div>
+                    );
+                  }
                   const answers = isHost && isHikeEvent ? hikeAnswers.get(attendee.profileId) : undefined;
                   if (!answers) return personRow(attendee, rating, hostGrouped);
                   return (
@@ -1476,6 +1531,18 @@ export function EventDetail() {
           asks={hikeAsksOf(event)}
           onCancel={registration.cancel}
           onSubmit={registration.submitHike}
+        />
+      )}
+      {asksMeeting && (
+        <MeetingRegistrationQuestions
+          open={meeting.asking}
+          busy={meeting.busy}
+          asksLinkedin={meeting.asksLinkedin}
+          signedIn={isLoggedIn}
+          initial={meeting.prefill}
+          serverInvalid={meeting.serverInvalid}
+          onCancel={meeting.cancel}
+          onSubmit={(a) => void meeting.submit(a)}
         />
       )}
       {asksMastermind && (

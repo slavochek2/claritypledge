@@ -11,7 +11,7 @@ import { KEPT_PREP_CHOICES, type PrepChoice, type RegistrationAnswers } from './
 import { DEFAULT_HIKE_ASKS, isValidHikeAnswers, normalizeHikeAnswers, type HikeAnswers, type HikeAsks } from './hike-answer-model';
 
 /** P1675: which flow's answers a stored draft holds. A draft written before the discriminator has none and is a mastermind's. */
-export type DraftKind = 'mastermind' | 'hike';
+export type DraftKind = 'mastermind' | 'hike' | 'meeting'; // P1819: 'meeting' is read by meeting-draft.ts only
 
 export type DraftIntent = 'register' | 'waitlist';
 export interface RegistrationDraft {
@@ -23,7 +23,9 @@ export interface RegistrationDraft {
 
 /** Long enough for a magic link to arrive and be opened; short enough that a shared browser does not carry it for days. */
 export const DRAFT_TTL_MS = 3 * 60 * 60 * 1000;
-const key = (slug: string) => `cp:registration-draft:${slug}`;
+/** One key per event, shared by every kind (P1819's meeting-draft.ts uses it too). */
+export const draftKey = (slug: string) => `cp:registration-draft:${slug}`;
+const key = draftKey;
 
 const PARTICIPATION = ['canvas_before', 'canvas_at_doors', 'observer'];
 const PHONES = ['usbc', 'lightning', 'other'];
@@ -55,7 +57,8 @@ export function readRegistrationDraft(slug: string, now = Date.now()): Registrat
     const v: unknown = JSON.parse(raw);
     // P1675: a hike's draft is not ours to read or remove; the sign-up callback reaches here first, and the event page's
     // return hook reads it with readHikeDraft (review 2026-11-17: removing it here lost the answers across sign-in).
-    if ((v as { kind?: unknown } | null)?.kind === 'hike') return null;
+    const kind = (v as { kind?: unknown } | null)?.kind;
+    if (kind === 'hike' || kind === 'meeting') return null; // P1819: the meeting draft, likewise, is read by meeting-draft.ts
     if (!valid(v) || v.slug !== slug || now - v.savedAt > DRAFT_TTL_MS || now < v.savedAt) {
       localStorage.removeItem(key(slug));
       return null;

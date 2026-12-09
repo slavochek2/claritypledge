@@ -27,6 +27,12 @@ export interface EventGroupFields {
   canvasTiming?: CanvasTiming;
   /** P1746: in_person | online_cp | online_external (default 'in_person'). */
   meetingMode?: EventMeetingMode;
+  /** P1819: which demo film the page shows ('short' = super-short cut with a link to the full one); null = none. A key, never a URL. */
+  demoFilm?: 'short' | 'full' | null;
+  /** P1819: the page shows the five dimensions of a high-stakes meeting and the meeting kinds. */
+  showsMeetingKinds?: boolean;
+  /** P1819: registering asks LinkedIn (when missing), hosting frequency and up to three meeting kinds. Clarity-night events only. */
+  asksMeetingQuestions?: boolean;
 }
 
 export type CanvasTiming = 'before' | 'at_event';
@@ -46,4 +52,7 @@ export interface HikeAsksFields {
 export interface DbHikeAsksFields {
   hike_registration?: 'optional' | 'when' | 'when_transport' | 'all';
   meeting_mode?: EventMeetingMode | null;
+  demo_film?: string | null; // P1819
+  shows_meeting_kinds?: boolean | null; // P1819
+  asks_meeting_questions?: boolean | null; // P1819
 }

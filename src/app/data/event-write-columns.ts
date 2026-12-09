@@ -23,5 +23,8 @@ export function eventUpdateColumns(data: UpdateEventInput): Record<string, unkno
   if (data.hikeRegistration !== undefined) out.hike_registration = data.hikeRegistration; // P1675 R18
   if (data.canvasTiming !== undefined) out.canvas_timing = data.canvasTiming; // P1529 E1
   if (data.meetingMode !== undefined) out.meeting_mode = data.meetingMode; // P1746
+  if (data.demoFilm !== undefined) out.demo_film = data.demoFilm; // P1819
+  if (data.showsMeetingKinds !== undefined) out.shows_meeting_kinds = data.showsMeetingKinds; // P1819
+  if (data.asksMeetingQuestions !== undefined) out.asks_meeting_questions = data.asksMeetingQuestions; // P1819
   return out;
 }

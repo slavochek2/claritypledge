@@ -130,6 +130,10 @@ export interface CreateEventInput {
   canvasTiming?: import('@/app/types/event-fields').CanvasTiming;
   /** P1746: in_person | online_cp | online_external (default 'in_person'). */
   meetingMode?: EventMeetingMode;
+  /** P1819: the event page's film, meeting-kinds block and registration questions. */
+  demoFilm?: 'short' | 'full' | null;
+  showsMeetingKinds?: boolean;
+  asksMeetingQuestions?: boolean;
 }
 
 export interface UpdateEventInput extends Partial<Omit<CreateEventInput, 'maxAttendees'>> {

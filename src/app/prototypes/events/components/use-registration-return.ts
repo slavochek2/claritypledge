@@ -13,7 +13,9 @@ import { eventsService } from '@/app/data/events-service';
 import { EVENT_GRACE_HOURS } from '@/app/data/events-service-real';
 import { readHikeDraft, readRegistrationDraft } from '@/app/data/registration-draft';
 import { hikeAsksOf } from '@/app/data/hike-answer-model';
-import { hikeAsksBeforeSeat } from '../form-first';
+import { hikeAsksBeforeSeat, meetingAsksBeforeSeat } from '../form-first';
+import { readMeetingDraft } from '@/app/data/meeting-draft';
+import type { useMeetingRegistration } from './use-meeting-registration';
 import { keptLaterDropped } from '../kept-later';
 import type { EventWithHost } from '@/app/types';
 import type { useRegistrationStep } from './use-registration-step';
@@ -30,8 +32,10 @@ export function useRegistrationReturn(a: {
   isRsvpd: boolean;
   isHostOfEvent: boolean;
   registration: Registration;
+  /** P1819: the meeting questions' step; absent on pages that have none. */
+  meeting?: ReturnType<typeof useMeetingRegistration>;
 }) {
-  const { searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration } = a;
+  const { searchParams, setSearchParams, isLoggedIn, event, loading, asksBeforeSeat, isRsvpd, isHostOfEvent, registration, meeting } = a;
   // It waits for the event, so the flow is known, and for the registration read, so someone already registered is not asked again.
   useEffect(() => {
     if (searchParams.get('action') !== 'rsvp' || !isLoggedIn || !event || loading) return;
@@ -40,6 +44,14 @@ export function useRegistrationReturn(a: {
     const open = asksBeforeSeat && !isRsvpd && !isHostOfEvent && event.status !== 'cancelled' && Date.now() < new Date(event.datetime).getTime() + EVENT_GRACE_HOURS * 60 * 60 * 1000;
     if (asksBeforeSeat && isRsvpd) return; // already registered: nothing to ask, nothing to announce
     if (!open) { toast.success('Account created! Click "Reserve a seat" to confirm your spot.'); return; }
+    if (meeting && meetingAsksBeforeSeat(event)) {
+      // P1819: no waiting list either. Saved answers register without asking again; a refusal reopens the form with them.
+      const saved = readMeetingDraft(event.slug);
+      if (!saved) { void meeting.ask(); return; }
+      meeting.keep(saved);
+      void meeting.submit(saved).then(sent => { if (!sent) void meeting.ask(saved); });
+      return;
+    }
     if (hikeAsksBeforeSeat(event)) {
       // P1675: a hike has no waiting list. Saved answers register without asking again (a retry reopens the form with them).
       const saved = readHikeDraft(event.slug, hikeAsksOf(event));

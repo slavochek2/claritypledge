@@ -149,11 +149,12 @@ describe('P941: RSVP-gated location for online events', () => {
 
     // Gated prompt shown
     expect(screen.getByTestId('location-gated')).toBeInTheDocument();
-    expect(screen.getByText('Register to receive the meeting link')).toBeInTheDocument();
+    // P1819 (founder 2026-12-09): the gated row reads "Online video call", next to the video icon.
+    expect(screen.getByTestId('location-gated')).toHaveTextContent('Online video call');
 
     // Meet link NOT shown
     expect(screen.queryByTestId('location-link')).toBeNull();
-    expect(screen.queryByText('Join online')).toBeNull();
+    expect(screen.queryByTestId('location-link')).toBeNull();
 
     // Calendar button NOT shown
     expect(screen.queryByRole('button', { name: /add to calendar/i })).toBeNull();
@@ -170,11 +171,10 @@ describe('P941: RSVP-gated location for online events', () => {
 
     // Meet link shown
     expect(screen.getByTestId('location-link')).toBeInTheDocument();
-    expect(screen.getByText('Join online')).toBeInTheDocument();
+    expect(screen.getByTestId('location-link')).toHaveTextContent('Online video call'); // P1819: the label, never the raw link
 
     // Gated prompt NOT shown
     expect(screen.queryByTestId('location-gated')).toBeNull();
-    expect(screen.queryByText('Register to receive the meeting link')).toBeNull();
 
     // Calendar button shown
     expect(screen.getByRole('button', { name: /add to calendar/i })).toBeInTheDocument();
@@ -215,7 +215,7 @@ describe('P941: RSVP-gated location for online events', () => {
 
     // Host sees the Meet link
     expect(screen.getByTestId('location-link')).toBeInTheDocument();
-    expect(screen.getByText('Join online')).toBeInTheDocument();
+    expect(screen.getByTestId('location-link')).toHaveTextContent('Online video call'); // P1819: the label, never the raw link
 
     // Gated prompt NOT shown for host
     expect(screen.queryByTestId('location-gated')).toBeNull();
