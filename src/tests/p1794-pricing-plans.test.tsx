@@ -116,6 +116,7 @@ describe('PlansSection (P1794)', () => {
 
   it('shows the thank-you line only with ?subscribed=1', async () => {
     const { unmount } = await renderPlans({ url: '/pricing?subscribed=1' });
+    expect(screen.getByRole('link', { name: 'Manage or cancel your subscription' }).getAttribute('href')).toMatch(/^https:\/\/billing\.stripe\.com\/p\/login\//);
     expect(screen.getByTestId('pricing-subscribed')).toHaveAttribute('role', 'status');
     unmount();
     await renderPlans();

@@ -3,6 +3,9 @@
 export const SUBSCRIPTION_MONTHLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_MONTHLY_URL ?? "https://buy.stripe.com/6oU28r81r2OjefVaGo1Jm0b";
 export const SUBSCRIPTION_YEARLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_YEARLY_URL ?? "https://buy.stripe.com/4gMfZh3Lb9cHefVaGo1Jm0c";
 
+/** Stripe customer portal: subscribers sign in with their email to manage or cancel. */
+export const CUSTOMER_PORTAL_URL = "https://billing.stripe.com/p/login/aFafZh2H7ex1go3g0I1Jm00";
+
 export type BillingPeriod = "monthly" | "yearly";
 
 /** "yearly" only when the address says `?period=yearly`; anything else is monthly. */

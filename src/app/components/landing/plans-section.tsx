@@ -12,6 +12,7 @@ import { analytics } from "@/lib/mixpanel";
 import { isStripeLink } from "@/lib/stripe-links";
 import {
   CUSTOM_PLAN,
+  CUSTOMER_PORTAL_URL,
   FREE_PLAN,
   PLAN_ROWS,
   TRANSCRIPTION_FOOTNOTE,
@@ -98,8 +99,9 @@ function PlanRows({ plan }: { plan: "free" | "subscription" }) {
 }
 
 function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
-  // Colour and focus ring come from the Button variants (P1568). The chosen period is blue-bordered with a
-  // tick, never filled: the Subscribe button stays the page's only filled primary (P955).
+  // One blue-bordered pill holding both options (founder's choice). Colour and focus ring come from the
+  // Button variants (P1568); the chosen side is the light-blue outline variant, never filled, so the
+  // Subscribe button stays the page's only filled primary (P955).
   const option = (value: BillingPeriod, label: string, badge?: string) => (
     <Button
       type="button"
@@ -107,9 +109,8 @@ function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (
       aria-pressed={period === value}
       aria-label={badge ? `${label}, ${badge}` : label}
       onClick={() => onChange(value)}
-      className="h-10 gap-2 whitespace-nowrap rounded-full px-4 font-semibold sm:px-5"
+      className="h-10 gap-2 whitespace-nowrap rounded-full px-4 font-semibold shadow-none sm:px-5"
     >
-      {period === value && <CheckIcon className="h-4 w-4" aria-hidden="true" />}
       {label}
       {badge && (
         <span className="whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
@@ -119,7 +120,7 @@ function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (
     </Button>
   );
   return (
-    <div role="group" aria-label="Billing period" className="inline-flex gap-2">
+    <div role="group" aria-label="Billing period" className="inline-flex gap-1 rounded-full border border-blue-600 bg-card p-1">
       {option("monthly", "Monthly")}
       {option("yearly", "Yearly", YEARLY_BADGE)}
     </div>
@@ -277,7 +278,11 @@ export function PlansSection() {
             data-testid="pricing-subscribed"
             className="mb-6 rounded-md border border-green-600 bg-green-50 px-4 py-3 text-sm text-green-800"
           >
-            Thank you for subscribing. Your Stripe receipt has a link to manage or cancel it.
+            Thank you for subscribing.{" "}
+            <a href={CUSTOMER_PORTAL_URL} rel="noopener noreferrer" className="font-medium underline">
+              Manage or cancel your subscription
+            </a>
+            .
           </p>
         )}
         <div className="mb-8 flex justify-center">

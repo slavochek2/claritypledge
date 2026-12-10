@@ -120,7 +120,7 @@ Test runs: unit and e2e tests render the page with no Stripe call; checkout is v
 ## Pre-deploy Checklist
 
 - [x] Founder creates in Stripe the Subscription product with two prices ($29 monthly, $290 yearly), quantity 1, the tax setting, the return page `/pricing?subscribed=1` and the customer portal, and gives the two Payment Links (public URLs) for the source constants. Done 2026-12-10 via the Stripe API: product "Clarity Premium", $29/month and $290/year prices (tax exclusive), two Payment Links with automatic tax, VAT ID collection and return to `/pricing?subscribed=1`, pasted into `plans-config.ts`. Customer portal settings not checked.
-- [ ] Founder deactivates the old membership and partnership Payment Links in Stripe, and decides for any active membership subscription: cancel with notice or keep.
+- [x] Founder deactivates the old membership and partnership Payment Links in Stripe, and decides for any active membership subscription: cancel with notice or keep. Done 2026-12-10 (founder approved): Partnership Clarity Package, Clarity Champions and both Co-Founder Program links deactivated (reversible); donation links kept. No active Clarity membership subscriptions exist (the 21 active ones are "InGuro Subscription"). Customer portal link activated; cancel at period end.
 
 ## Done-When
 
