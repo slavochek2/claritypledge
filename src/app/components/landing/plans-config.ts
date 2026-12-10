@@ -42,7 +42,7 @@ export interface PlanRow {
 export const PLAN_ROWS: PlanRow[] = [
   { label: "Letters, canvas, groups, events", free: true, subscription: true },
   { label: "One-on-one calls", free: "up to 45 min", subscription: "up to 3 hours" },
-  { label: "Group calls", free: false, subscription: "up to 20 people" },
+  { label: "Group calls", free: false, subscription: "up to 30 people" },
   { label: "Video recording", free: false, subscription: true },
   { label: "Audio transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
   { label: "Mirror agent messages", free: "50/mo", subscription: "500/mo" },

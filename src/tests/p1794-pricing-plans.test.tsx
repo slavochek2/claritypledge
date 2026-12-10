@@ -156,7 +156,7 @@ describe('PlansSection (P1794)', () => {
     // Free lacks group calls and video recording; Premium has every row.
     expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(2);
     expect(screen.getByText('up to 45 min')).toBeTruthy();
-    expect(screen.getByText('up to 20 people')).toBeTruthy();
+    expect(screen.getByText('up to 30 people')).toBeTruthy();
     expect(screen.getByText('500/mo')).toBeTruthy();
   });
 
