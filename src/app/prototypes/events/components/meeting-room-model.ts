@@ -18,7 +18,7 @@ export const DESKTOP_PAGE_SIZE = 9;
 export const MEETING_OPEN_BEFORE_MS = 45 * 60 * 1000;
 export const MEETING_GRACE_AFTER_MS = 15 * 60 * 1000;
 export const MEETING_MAX_DURATION_MS = 180 * 60 * 1000;
-export const DEFAULT_MEETING_CAP = 90;
+export const DEFAULT_MEETING_CAP = 30; // P1827: the database caps every call at 30
 
 export type MeetingWindowState = 'cancelled' | 'too_early' | 'open' | 'ended';
 export type MeetingFailure = CallFailure | 'meeting_cancelled' | 'meeting_not_open';

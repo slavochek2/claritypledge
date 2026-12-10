@@ -226,6 +226,7 @@ describe('P1746: schedule window and refusal copy helpers', () => {
   it('formats full and capacity refusal messages', () => {
     expect(meetingRefusalMessage('call_full', 90)).toBe('This meeting is full (90 in the meeting)');
     expect(meetingRefusalMessage('call_full', 2, 3)).toBe('This meeting is full (2 in the meeting)');
+    expect(meetingRefusalMessage('call_full', null)).toBe('This meeting is full (30 in the meeting)'); // P1827 default cap
     expect(meetingRefusalMessage('month_used', null)).toBe('The call service is at capacity');
     expect(meetingRefusalMessage('busy', null)).toBe('The call service is at capacity');
     expect(meetingRefusalMessage('sweep_down', null)).toBe('The call service is at capacity');
