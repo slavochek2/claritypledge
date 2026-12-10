@@ -6,8 +6,8 @@ workstream: growth
 created_date: '2026-12-04'
 tags: [pricing, stripe, plans, landing]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
@@ -137,6 +137,18 @@ Test runs: unit and e2e tests render the page with no Stripe call; checkout is v
 - The routing e2e accepts the unavailable state until live links are pasted; the Pre-deploy Checklist covers the paste.
 - The yearly price shows no monthly equivalent; the transcription bullet is long. `[FOUNDER DECISION at UAT: card copy]`
 - Click analytics and the once-per-load alert have no direct test.
+
+## UAT Changes (founder, 2026-12-10)
+
+These supersede the copy above where they differ; the code is the record.
+
+- Plans are named **Free, Premium, Custom**. Custom shows no price line.
+- One comparison list, same rows in the same order on Free and Premium; a dash marks what Free lacks. Buttons sit at the bottom of each card.
+- Rows: letters, canvas, groups, events (both); one-on-one calls up to 45 min (Free) / up to 3 hours, the server's call limit (Premium); group calls up to 20 people (Premium; replaces "8 now, 12 later" and the separate event-room row); video recording (Premium); audio transcription 2 h/mo / 20 h/mo; Mirror agent messages 50/mo / 500/mo.
+- Custom: integration, training and coaching, clarity certification for teams and facilitators, custom features; "Book 15 minutes".
+- Transcription footnote and the full VAT note sit once below the cards. The period toggle is one Monthly/Yearly pair above the cards with a "2 months free" tag; the chosen period is bordered and ticked, never filled, so Subscribe stays the only filled button.
+- **P1822 must enforce these numbers:** 45 min free calls, 20-person group calls, 500 Premium messages.
+- Cost at 500 messages: heaviest Premium user about $10.50 to $12.50 a month; yearly runs about 43% to 52% of price, above the 30% target. Accepted until P1823 measures real usage.
 
 ## Related
 
