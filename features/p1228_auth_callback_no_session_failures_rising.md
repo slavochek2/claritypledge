@@ -46,9 +46,11 @@ Chrome). Every event with breadcrumbs ends in the 183-byte auth `POST` (the `aut
 `code_verifier` exchange body) returning 400 or 422. `extra.supabaseError` is absent on the
 latest event, which confirms the URL held no error. Since P1325 moved magic links to
 `/auth/verify`, the `?code=` arrivals at `/auth/callback` are the Google OAuth return.
-Fix: read `initialize()`'s cached error and classify `flow_state_not_found` / `flow_state_expired` /
-`bad_code_verifier` as expected (tracked, not reported). Any other code is still reported, tagged
-`reason`. Response bodies are not retained by Sentry (`url` is `[Filtered]`), so the specific GoTrue
+Fix (`src/auth/callback-failure.ts`): when the URL carries `?code=`, read `initialize()`'s cached
+error; `flow_state_not_found` / `flow_state_expired` are expected (tracked, not reported);
+`bad_code_verifier`, code-less errors (named by class) and anything else are reported, tagged `reason`.
+Known limitation: a code redeemed in a different browser has no verifier here, so auth-js never
+attempts the exchange and it still reports as `no_session`. Response bodies are not retained by Sentry (`url` is `[Filtered]`), so the specific GoTrue
 code per past event is unrecoverable; from now on Mixpanel `reason` records it.
 
 ### Original investigation notes What the evidence says:

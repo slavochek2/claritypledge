@@ -92,7 +92,7 @@ Authentication callback failed.
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `reason` | string | Reason for failure: `no_session` (unexplained), `profile_upsert_failed`, a Supabase URL error (`otp_expired`, `access_denied`, …), or a rejected code exchange's GoTrue code (`flow_state_not_found` = link already used, `flow_state_expired`, `bad_code_verifier`) — P1228 |
+| `reason` | string | Reason for failure: `no_session` (unexplained), `profile_upsert_failed`, a Supabase URL error (`otp_expired`, `access_denied`, …), or a rejected code exchange's GoTrue code (`flow_state_not_found` = link already used, `flow_state_expired`, `bad_code_verifier`), or an error class name when there is no code (`AuthRetryableFetchError`) — P1228 |
 | `description` | string | Supabase's error description / message, when one exists |
 
 ### `login_complete`
