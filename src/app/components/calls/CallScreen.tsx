@@ -25,7 +25,7 @@ import { CallPeoplePanel } from './CallPeoplePanel';
 import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
 import { CallControls, type ListeningBarActions } from './CallControls';
 import { CallNotices } from './CallNotices';
-import { MeetingCallExtras, MeetingPeopleAction } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { MeetingCallExtras, MeetingCallTitle, MeetingPeopleAction } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
 import { useNow, useWakeLock } from './call-ui-kit';
@@ -195,7 +195,7 @@ function CallScreenTopChrome({
         <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${hideName && !tr.otherName && model.status !== CALL_SCREEN_COPY.reconnecting ? 'sr-only' : ''}`} data-testid="call-name-block">
           <span aria-hidden="true" />
           <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
-            <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{model.name}</h2>
+            <MeetingCallTitle name={model.name} conversationId={model.conversationId} chat={model.chat} />
             <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
             <LiveSessionAnnouncer name={tr.otherName} />
             {tr.otherName && <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />}

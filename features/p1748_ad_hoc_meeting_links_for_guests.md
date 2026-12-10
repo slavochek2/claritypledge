@@ -314,6 +314,7 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 - [ ] Leaving shows Rejoin and Go to chat.
 - [ ] A member opening the meeting link lands in the meeting's call, not only its chat (founder UAT 2026-12-10; unit test `p1748-meeting-link-page` "goes straight into the meeting").
 - [ ] The chat menu item that removes you from a meeting chat reads "Leave chat" (founder UAT 2026-12-10: it leaves the chat, the call has its own Leave).
+- [ ] The host can bring the closed "Your meeting's ready" card back with the (i) beside the call's title (founder UAT 2026-12-10, like Meet's meeting details). Browser-checked at 1280 and 375 on :6100: close hides it, (i) shows it again.
 - [ ] Email invite sends from the meeting (UAT 2026-12-10 failed: TEST's `meeting-invite` did not boot after a main-tip deploy pruned it; redeployed from w11 after rebase, probe answers `invalid_ticket` 400 as expected).
 - [x] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call. Evidence: integration 6a and 7: at 8 members peek and ask say full; two let-ins at 7 give one ok, one full; 20: an email invite that falls back to asking also says full at 8 and records no wait.
 - [x] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript. Evidence: integration 8: two meetings by one host are isolated.

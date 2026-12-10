@@ -16,6 +16,11 @@ export function dismissMeetingReady(conversationId: string): void {
   emit();
 }
 
+/** The (i) beside the call's title: the closed card shows again (founder UAT 2026-12-10, like Meet's meeting details). */
+export function showMeetingReady(conversationId: string): void {
+  if (closed.delete(conversationId)) emit();
+}
+
 /** The call ended: the next call in this meeting shows the card again. */
 export function resetMeetingReady(conversationId: string): void {
   if (closed.delete(conversationId)) emit();

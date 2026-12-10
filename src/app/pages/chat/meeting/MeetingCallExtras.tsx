@@ -5,14 +5,14 @@
  * other call, and nothing for a member who is not the host.
  */
 import { useEffect, useRef, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { Info, UserPlus } from 'lucide-react';
 import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import { Button } from '@/components/ui/button';
 import { AddPeopleDialog } from './AddPeopleDialog';
 import { MeetingReadyCard } from './MeetingReadyCard';
 import { MeetingWaitingBar } from './MeetingWaitingBar';
 import { MEETING_COPY } from './meeting-copy';
-import { resetMeetingReady } from './meeting-ready-store';
+import { resetMeetingReady, showMeetingReady, useMeetingReady } from './meeting-ready-store';
 import { useMeetingInfo } from './use-meeting-info';
 
 type ChatKind = { kind: string } | null | undefined;
@@ -56,6 +56,24 @@ export function MeetingPeopleAction({ conversationId, chat }: { conversationId: 
         {MEETING_COPY.addPeople}
       </Button>
       {adding && <AddPeopleDialog conversationId={meeting} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+/** The call's title. In a meeting, for its host, an (i) beside it brings back the closed "Your meeting's ready" card
+ *  (founder UAT 2026-12-10: like Meet's meeting-details icon; the card itself, not a side panel). */
+export function MeetingCallTitle({ name, conversationId, chat }: { name: string; conversationId: string | null; chat: ChatKind }) {
+  const meeting = chat?.kind === 'circle' ? conversationId : null;
+  const { info } = useMeetingInfo(meeting);
+  const shown = useMeetingReady(meeting);
+  const title = <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{name}</h2>;
+  if (!meeting || !info?.isHost) return title;
+  return (
+    <div className="flex items-center justify-center gap-1">
+      {title}
+      <button type="button" aria-label={MEETING_COPY.meetingDetails} aria-pressed={shown} onClick={() => showMeetingReady(meeting)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="meeting-details-button">
+        <Info className="h-5 w-5" aria-hidden="true" />
+      </button>
     </div>
   );
 }

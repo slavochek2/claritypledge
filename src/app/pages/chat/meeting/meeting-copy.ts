@@ -17,6 +17,7 @@ export const MEETING_COPY = {
   leaveTitle: 'Leave this chat?',
   leaveBody: "You'll lose this chat and its history. You can come back only if you're let in again.",
   readyTitle: "Your meeting's ready",
+  meetingDetails: 'Meeting details', // Meet's label for the same icon
   addOthers: 'Add others',
   readyShare: 'Or share this meeting link with others that you want in the meeting',
   readyLine: 'People who use this meeting link must get your permission before they can join.',
