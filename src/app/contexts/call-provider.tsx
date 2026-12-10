@@ -22,6 +22,7 @@ import { useDirectCallFlow } from './use-direct-call-flow';
 import { useServerEndReason } from './use-server-end-reason';
 import { ringLive } from './direct-call-shared';
 import { useRingSignals } from './use-ring-signals';
+import { useStoreAppCallFor } from './use-store-app-call';
 import { useAfterLeave } from './use-after-leave';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 
@@ -171,6 +172,21 @@ function useForgetOnAccountChange(account: string | null, leaveCall: () => Promi
   }, [account, leaveCall]);
 }
 
+/**
+ * The ring's sound and title (useRingSignals), and P1738: inside the store app, a connected call (direct, group, or an
+ * event room, which runs on this engine through useRoomCall) starts the app's ongoing-call service, so a tapped link
+ * only brings the app forward (Solution 11).
+ */
+function useCallSignals(
+  direct: ReturnType<typeof useDirectCallFlow>,
+  call: ReturnType<typeof useCall>,
+  conversationId: string | null,
+  leaveCall: () => unknown,
+) {
+  useRingSignals(direct.incoming, direct.outgoing);
+  useStoreAppCallFor(direct, call, conversationId, leaveCall);
+}
+
 export function CallProvider({ children }: { children: ReactNode }) {
   // Review round 15 (Opus L1): the session's person, never the cached profile, which AuthContext keeps for the previous
   // person until the next one's arrives (chat-provider.tsx keys on the session the same way).
@@ -279,7 +295,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     toggleMute: call.toggleMute,
     quietEnd,
   });
-  useRingSignals(direct.incoming, direct.outgoing);
+  useCallSignals(direct, call, conversationId, leaveCall);
   const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
   const ring = useCallback((id: string, video: boolean) => {
     // Review round 1 (Codex 12): every way to ring meets the same device rule as the header (D21: notice only on iOS).

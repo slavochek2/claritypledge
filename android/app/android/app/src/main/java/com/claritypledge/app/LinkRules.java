@@ -1,0 +1,115 @@
+package com.claritypledge.app;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * P1738 Solution 11: which links to the site the app hands back to the browser. Plain Java (no Android
+ * types), so the unit test runs it as is. The lists come from src/lib/app-link-rules.json through
+ * BuildConfig; the website reads the same file for its banner.
+ *
+ * A path is refused outright if it holds a backslash or an encoded "/", "\" or "%" (a second decoding
+ * could turn it into another path). Otherwise it is compared in a normal form: every escape decoded,
+ * repeated "/" collapsed, "." and ".." resolved, no trailing "/", lower case (the site's router matches
+ * without regard to case). So /events/../auth/callback, /events/%2e%2e/auth/callback, //auth/callback,
+ * /auth/%63allback and /Auth/Callback/ all count as /auth/callback.
+ */
+final class LinkRules {
+    enum Verdict { REFUSE, HAND_BACK, LOAD }
+
+    private static final Pattern REFUSED = Pattern.compile("(?i)%(2f|5c|25)");
+    private static final Pattern ESCAPE = Pattern.compile("%[0-9a-fA-F]{2}");
+    /** A last segment ending in a file extension: a file of the site, not a page. */
+    private static final Pattern FILE = Pattern.compile("\\.[a-z0-9]{1,5}$");
+
+    static final List<String> HAND_BACK_PATHS = Arrays.asList(BuildConfig.HAND_BACK_PATHS);
+    static final List<String> HAND_BACK_PREFIXES = Arrays.asList(BuildConfig.HAND_BACK_PREFIXES);
+    static final boolean HAND_BACK_FILES = BuildConfig.HAND_BACK_FILES;
+
+    private LinkRules() {}
+
+    static Verdict check(String encodedPath) {
+        return check(encodedPath, HAND_BACK_PATHS, HAND_BACK_PREFIXES, HAND_BACK_FILES);
+    }
+
+    static Verdict check(String encodedPath, List<String> paths, List<String> prefixes, boolean files) {
+        String norm = normalise(encodedPath);
+        if (norm == null) return Verdict.REFUSE;
+        if (paths.contains(norm)) return Verdict.HAND_BACK;
+        for (String p : prefixes) {
+            // "/api/" also covers "/api" itself.
+            if (norm.startsWith(p) || (norm + "/").equals(p)) return Verdict.HAND_BACK;
+        }
+        if (files) {
+            String last = norm.substring(norm.lastIndexOf('/') + 1);
+            if (FILE.matcher(last).find()) return Verdict.HAND_BACK;
+        }
+        return Verdict.LOAD;
+    }
+
+    /** The comparison form described above, or null when the path is refused. */
+    static String normalise(String encodedPath) {
+        if (encodedPath == null || encodedPath.isEmpty()) return "/";
+        if (encodedPath.indexOf('\\') >= 0 || REFUSED.matcher(encodedPath).find()) return null;
+        // Any other "%" must start a valid escape.
+        if (encodedPath.replaceAll(ESCAPE.pattern(), "").indexOf('%') >= 0) return null;
+        String decoded = decode(encodedPath);
+        if (decoded == null) return null;
+        for (int i = 0; i < decoded.length(); i++) {
+            if (decoded.charAt(i) < 0x20 || decoded.charAt(i) == 0x7f) return null;
+        }
+        return "/" + String.join("/", resolve(decoded.split("/", -1), false)).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * The path the app loads: dot segments resolved (encoded dots included), other escapes kept as they were,
+     * so the WebView is never asked for a path it would rewrite on its own. Null when refused.
+     */
+    static String loadPath(String encodedPath) {
+        if (normalise(encodedPath) == null) return null;
+        if (encodedPath == null || encodedPath.isEmpty()) return "/";
+        boolean trailing = encodedPath.length() > 1 && encodedPath.endsWith("/");
+        String out = "/" + String.join("/", resolve(encodedPath.split("/", -1), true));
+        return trailing && out.length() > 1 ? out + "/" : out;
+    }
+
+    private static List<String> resolve(String[] segments, boolean encoded) {
+        List<String> out = new ArrayList<>();
+        for (String seg : segments) {
+            String plain = encoded ? seg.replaceAll("(?i)%2e", ".") : seg;
+            if (seg.isEmpty() || ".".equals(plain)) continue;
+            if ("..".equals(plain)) {
+                if (!out.isEmpty()) out.remove(out.size() - 1);
+                continue;
+            }
+            out.add(seg);
+        }
+        return out;
+    }
+
+    /** UTF-8 percent-decoding; null when the bytes are not valid UTF-8. */
+    private static String decode(String s) {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '%') {
+                bytes.write(Integer.parseInt(s.substring(i + 1, i + 3), 16));
+                i += 2;
+            } else if (c < 0x80) {
+                bytes.write(c);
+            } else {
+                byte[] b = String.valueOf(c).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                bytes.write(b, 0, b.length);
+            }
+        }
+        try {
+            return java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                .decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return null;
+        }
+    }
+}

@@ -1,0 +1,51 @@
+package com.claritypledge.app;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+/**
+ * P1738 Solution 11: the app's check, run on the REAL hand-back list (src/lib/app-link-rules.json through
+ * BuildConfig). Removing /auth/callback from that file must fail this test (scripts/test-p1738-link-rules.sh
+ * proves it; epistemic gate 7d).
+ */
+public class LinkRulesTest {
+    private static void is(LinkRules.Verdict want, String path) {
+        assertEquals(path, want, LinkRules.check(path));
+    }
+
+    @Test
+    public void handsBackTheReturnPages() {
+        for (String p : new String[] {
+            "/auth/callback", "/auth/callback/", "/events/../auth/callback", "/events/%2e%2e/auth/callback",
+            "/events/%2E%2E/auth/callback", "//auth/callback", "/auth/%63allback", "/Auth/Callback",
+            "/blog-subscribed", "/basket", "/basketball", "/api", "/api/join-redirect", "/filled/about.html",
+            "/sitemap.xml",
+        }) is(LinkRules.Verdict.HAND_BACK, p);
+    }
+
+    @Test
+    public void refusesEncodedSeparatorsAndDoubleEncoding() {
+        for (String p : new String[] {
+            "/chats/%2f..", "/chats/%2F..", "/a%5cb", "/chats/%252e", "/x%", "/x%zz", "/a%00b",
+        }) is(LinkRules.Verdict.REFUSE, p);
+    }
+
+    @Test
+    public void loadsEverythingElse() {
+        for (String p : new String[] {
+            "/", "", "/events/clarity-night/room", "/m/abc123", "/chats/c/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+            "/live/ABC123", "/groups/x/join", "/about", "/p/someone", "/letter/1", "/auth/verify", "/auth/event-link",
+            "/auth/app-return", "/donate", "/donate/50", "/pricing", "/login", "/me", "/apix",
+        }) is(LinkRules.Verdict.LOAD, p);
+    }
+
+    @Test
+    public void loadsTheResolvedPath() {
+        assertEquals("/auth/verify", LinkRules.loadPath("/events/../auth/verify"));
+        assertEquals("/auth/verify", LinkRules.loadPath("/events/%2e%2e/auth/verify"));
+        assertEquals("/p/caf%C3%A9", LinkRules.loadPath("/p/caf%C3%A9"));
+        assertEquals("/events/x/", LinkRules.loadPath("/events/x/"));
+        assertEquals("/", LinkRules.loadPath("/.."));
+    }
+}

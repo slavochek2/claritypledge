@@ -14,7 +14,11 @@ import { shouldStartReplay } from "@/lib/sentry-replay-guard";
 import { installNavTrace } from "@/lib/nav-trace";
 import { stampHistoryBoot } from "@/app/hooks/use-go-back";
 import { retryPendingOfflineClear } from "@/lib/offline-read-cache";
+import { captureFirstAddress } from "@/lib/app-link-rules";
 import App from "./App";
+
+// P1738 Solution 11: the address the browser first opened, before any of the site's own forwarding.
+captureFirstAddress();
 import { ensureHomepageCanonical } from "@/app/components/seo-head";
 import "./index.css";
 

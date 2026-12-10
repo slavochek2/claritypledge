@@ -21,20 +21,29 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
 
-            <!-- App Links: the build's one trusted host (a manifest placeholder from the flavor), and
-                 only the sign-in paths, never "/" (P1738 Solution 2). -->
+        <!-- P1738 Solution 11 (D20): App Links claim every path on the build's one trusted host (a manifest
+             placeholder from the flavor). LinkActivity shows nothing: it hands the pages an outside service returns
+             people to back to their browser (LinkRules), and passes every other link to MainActivity. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${trustedHost}" />
-                <data android:path="/auth/verify" />
-                <data android:path="/auth/event-link" />
-                <data android:path="/auth/app-return" />
             </intent-filter>
-
         </activity>
+
+        <!-- P1738 Solution 11: the app names the site back, so Chrome's getInstalledRelatedApps() can report it
+             (Solution 8's two-way association). A string resource, set per flavor in build.gradle. -->
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -84,6 +93,15 @@
         <!-- P1738: Firebase asks Google for a token only when the page asks (signed in, in view, outside the failure wait). -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     </application>
+
+    <!-- P1738 Solution 11: Android 11+ shows an app only the browsers it declares it looks for; the hand-back needs them. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
 
     <!-- Permissions. Part A: the network, and notifications (asked when "receive calls" is turned on, never at install).
          Part B: the full-screen call screen, the ongoing-call service (phone call and microphone types, own-calls

@@ -294,6 +294,9 @@ export default defineConfig({
           },
         ],
         categories: ['productivity', 'business'],
+        // P1738 Solution 11: names the store app, so Chrome can report it installed (getInstalledRelatedApps) for
+        // the "open the app" banner. prefer_related_applications stays unset: the web install is offered as before (D12).
+        related_applications: [{ platform: 'play', id: process.env.VITE_STORE_APP_PACKAGE || 'com.claritypledge.app' }],
         lang: 'en',
       },
       workbox: {

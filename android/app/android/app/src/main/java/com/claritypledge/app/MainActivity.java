@@ -15,8 +15,7 @@ import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import java.util.Arrays;
-import java.util.List;
+import java.util.Locale;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -41,8 +40,6 @@ public class MainActivity extends BridgeActivity {
     private static volatile boolean onScreen;
 
     static boolean isOnScreen() { return onScreen; }
-    /** App Links claim only these paths (the manifest's list); the activity is exported, so check again here. */
-    private static final List<String> LINK_PATHS = Arrays.asList("/auth/verify", "/auth/event-link", "/auth/app-return");
     private View unreachable;
     /** The trusted page whose load failed, so Retry reopens it (a sign-in link that never reached the site is still unused). */
     /** The page the main frame is loading or showing, to tell a page's own certificate error from its parts'. */
@@ -302,15 +299,20 @@ public class MainActivity extends BridgeActivity {
         // android.net.Uri and the WebView's URL parser can disagree on the host of a crafted string
         // (userinfo, a port, backslashes). Require the authority to be exactly the host, refuse
         // backslashes, then load a URL rebuilt from the parsed parts, never the raw string.
-        if (data == null || !"https".equals(data.getScheme()) || !HOST.equals(data.getEncodedAuthority())) return;
+        if (data == null || !"https".equals(data.getScheme()) || data.getEncodedAuthority() == null
+            || !HOST.equals(data.getEncodedAuthority().toLowerCase(Locale.ROOT))) return;
         if (data.toString().indexOf('\\') >= 0) return;
-        String path = data.getEncodedPath();
-        // Only the sign-in paths the manifest claims; any other path (an explicit intent) is ignored.
-        if (path == null || !LINK_PATHS.contains(path)) return;
+        // D20: every path on the host loads, except what LinkActivity hands back to the browser. Links arrive through
+        // LinkActivity; this activity is exported too, so a hand-back path sent here directly is ignored, never loaded.
+        if (LinkRules.check(data.getEncodedPath()) != LinkRules.Verdict.LOAD) return;
+        String path = LinkRules.loadPath(data.getEncodedPath());
+        // During a call a link only brings the app forward: loading it would reload the page and drop the call. The link
+        // is not kept for later (Solution 11).
+        if (OngoingCallService.isRunning()) return;
         // Google's return for an in-app sign-in (/auth/app-return) is accepted only with its one-time code, or with an error
         // (cancelled or refused), so the sign-in page can say what went wrong. The code works only where the sign-in started
         // (PKCE), so another app firing this path cannot do anything with it; an error only shows the sign-in error message.
-        if ("/auth/app-return".equals(path)) {
+        if ("/auth/app-return".equals(LinkRules.normalise(data.getEncodedPath()))) {
             String code = data.getQueryParameter("code");
             String fragment = data.getEncodedFragment();
             boolean error = data.getQueryParameter("error") != null || (fragment != null && fragment.contains("error="));
