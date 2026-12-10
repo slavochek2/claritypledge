@@ -9,8 +9,8 @@ tags:
   - app
   - notifications
 disclosure: public
-delivery_stage: ship
-pipeline_ran: [create-spec, dev, ship]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev, ship, dev.2]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -21,8 +21,8 @@ related:
   - p1593
   - p1325
   - p1380
-spec_review_hash: 1da382e22c7e173c2c2197fb474c14023c3cba1804569b3b899534f0be3e4abd
-spec_review_vendors: [codex, gemini, openrouter]
+spec_review_hash: b3f6ecf745dc181f4d4a76a14b16e9cd8d0b85440bbc357d840ef0bac777b35e
+spec_review_vendors: [gemini, openrouter]
 ---
 
 # P1738: An Android app in Google Play whose calls ring
@@ -397,14 +397,24 @@ is most likely to reject (Risks).
       `/blog-subscribed` (the newsletter's return), and the site addresses that Stripe returns
       payers to, which are set in Stripe's dashboard, not in the repo, and are read there during
       `/dev`. Email sign-in is not affected: its links land on `/auth/verify` (P1325), which signs in
-      and then moves to `/auth/callback` inside the same page, never through Android.
-    - **How the hand-back works.** The app opens the address in the browser that sent it (the
-      launch's referrer, when it names an installed browser), otherwise in the default browser,
-      found by resolving a link to a host the app does not claim. It names that browser's package,
-      so the link cannot come back to the app. If no browser is found, the app opens `/login`
-      instead. It hands back the rebuilt, checked address, never the raw one it received. When the
-      app was started only for the hand-back, it closes itself afterwards, so no blank app screen
-      is left behind; when it was already running, its page stays as it was. The hand-back is
+      and then moves to `/auth/callback` inside the same page, never through Android. The list also
+      holds what is not a page of the site (spec review 2026-12-10): `/api/*`, `/basket` and
+      `/basketball` (`vercel.json` redirects them through `/api/join-redirect` to an outside chat
+      invite, which in the app would leave a blank screen on a cold start), and any path whose last
+      segment has a file extension (the static decks, `/filled/*.html`, downloads).
+    - **How the hand-back works.** "A browser" means an app other than this one that answers a
+      plain link to a host this app does not claim (`queryIntentActivities`, which is why the
+      manifest declares `<queries>`); Android's chooser (package `android`) is not one. The app
+      opens the address in the browser that sent it: the package Chrome-family browsers put in
+      `com.android.browser.application_id`, else the launch's referrer when it is an
+      `android-app://` package, each used only if it is a browser by that definition. Otherwise the
+      default browser (`resolveActivity` on such a link, when it names a browser), otherwise the
+      first browser found. Which source decided is logged, so the S25 run shows it. It names that
+      browser's package, so the link cannot come back to the app. If no browser is found, the app
+      opens `/login` instead. It hands back the rebuilt, checked address, never the raw one it
+      received. On a cold start the hand-back is decided in `onCreate` before Capacitor loads the
+      page, and the app then closes with `finishAndRemoveTask()`, so no blank app screen and no
+      entry in Recents is left behind; when it was already running, its page stays as it was. The hand-back is
       checked before anything else in `loadAppLink`, including the in-call check below, so a sign-in
       started in Chrome during a call still finishes in Chrome and the call is untouched. Dynamic
       App Links could leave these pages out on Android 15 and later; not used, so one mechanism
@@ -413,13 +423,16 @@ is most likely to reject (Risks).
       `/donate` and `/donate/:amount` already go to the home page (D7, D15,
       `src/app/pages/donate-page.tsx`). Stripe's own payment links are on Stripe's host, so they
       never open the app.
-    - **What `loadAppLink` keeps, drops and adds.** It keeps its exact-host check, its backslash
-      refusal and its `/auth/app-return` rule (a code or an error is required). Its `LINK_PATHS`
-      allowlist goes: every path on the host loads, except the hand-back list. It refuses any path
-      holding an encoded `/` or `\` (`%2f`, `%5c`, any case), decodes `%2e` (any case) and then
-      resolves dot segments, and ignores a trailing `/`, before it compares with the hand-back
-      list. So `/events/../auth/callback`, `/events/%2e%2e/auth/callback` and `/auth/callback/` are
-      all handed back. It loads the resolved address, the one the WebView would show anyway.
+    - **What `loadAppLink` keeps, drops and adds.** It keeps its backslash refusal and its
+      `/auth/app-return` rule (a code or an error is required); its host check stays exact apart
+      from letter case. Its `LINK_PATHS` allowlist goes: every path on the host loads, except the
+      hand-back list. It refuses any path holding an encoded `/`, `\` or `%` (`%2f`, `%5c`, `%25`,
+      any case). For the comparison it decodes every other percent-escape, collapses repeated `/`,
+      resolves dot segments, drops a trailing `/` and lowercases, since the site's router matches
+      without regard to case. So `/events/../auth/callback`, `/events/%2e%2e/auth/callback`,
+      `/auth/callback/`, `//auth/callback`, `/auth/%63allback` and `/Auth/Callback` are all handed
+      back. It loads the path with dot segments resolved, the one the WebView would show anyway.
+      Capacitor's App plugin is not installed, so `loadAppLink` is the only reader of the link.
     - **During a call, a tapped link only brings the app forward.** Loading it would reload the page
       and drop the call. The ongoing-call notice already follows this rule (`openCallChat` checks
       `OngoingCallService.isRunning()`), and `loadAppLink` gets the same check, after the hand-back.
@@ -441,7 +454,9 @@ is most likely to reject (Risks).
       because some pages forward a signed-out visitor elsewhere (`/chats/*` and `/home/*` to
       `/feed`, `/me` to `/login`, `/chat` to `/create`). The button opens the app at that first
       address, and the banner shows on the page the person lands on, `/login` included when they
-      arrived from `/me`. It does not show when the first address is one of these (founder-confirmed,
+      arrived from `/me`. It lasts until the person moves to another page inside the site (a
+      navigation they chose, not the site's own forwarding on arrival), then it is gone for that
+      tab. It does not show when the first address is one of these (founder-confirmed,
       Open Questions 4): the sign-in pages `/login`, `/signup`, `/auth/*`, `/sign-pledge`,
       `/sign-pledge/confirm` and `/agreements/confirm-email`, where a person is signing in to this
       browser on purpose; the payment pages `/pricing`, `/program`, `/offers`, `/donate` and
@@ -450,7 +465,9 @@ is most likely to reject (Risks).
       web manifest naming the build's package, from `VITE_STORE_APP_PACKAGE`
       (`com.claritypledge.app`, or `com.claritypledge.app.test` on the test host;
       `src/lib/store-app.ts`), and the app naming the site back through an `asset_statements`
-      meta-data entry in its own manifest, set per build host (absent today; web.dev's "Get
+      meta-data entry in its own manifest pointing to a string resource
+      (`android:resource="@string/asset_statements"`, set per build flavor; a placeholder in
+      `android:value` is not read) (absent today; web.dev's "Get
       installed related apps" guide, read 2026-12-10). `prefer_related_applications` stays unset,
       so Chrome keeps offering the web install as before (D12 changes that only at the public
       release). Part A builds the association, together with the banner, before the app is public.
@@ -464,8 +481,9 @@ is most likely to reject (Risks).
     - **The hand-back list and the banner's exclusions are tested.** One unit test runs a fixed set
       of addresses through the app's check and the banner's check. `/auth/callback` (with and
       without a code, as `/auth/callback/`, `/events/../auth/callback` and
-      `/events/%2e%2e/auth/callback`) and `/blog-subscribed` are handed back; `/chats/%2f..` is
-      refused; every other address loads in the app; the banner skips exactly the listed first
+      `/events/%2e%2e/auth/callback`, `//auth/callback`, `/auth/%63allback`, `/Auth/Callback`),
+      `/blog-subscribed`, an `/api/` path, `/basket` and a file path are handed back;
+      `/chats/%2f..` and `/chats/%252e` are refused; every other address loads in the app; the banner skips exactly the listed first
       addresses and still shows on `/login` reached from `/me`. Its failing control removes an entry
       from the real files, not a fixture (`.claude/rules/epistemic.md` gate 7d).
     - **D19's list, for the record.** D19 named the pages one by one. Written for Android 8, that
@@ -925,6 +943,7 @@ handle each):
 | A link tapped during a call in the app reloads the page and drops the call. Every link to the site reaches the app now | MITIGATE | `loadAppLink` only brings the app forward while the page reports a call connected, for direct, group and event-room calls, as `openCallChat` already does; the report is not wired yet on this branch (Solution 11) |
 | A person who prefers the browser for some links cannot choose per link | ACCEPT | Android's per-app "Open supported links" switch sends every link to the browser; the Done-When run checks it |
 | The banner says "You're signed in in the app", but the browser cannot know whether the app is signed in, only that it is installed | ACCEPT | Founder's wording (D19). If the app is signed out, it opens that address and the site treats it as it treats any signed-out visitor: an event page asks for sign-in, while `/chats/*` goes to the feed and `/me` to the sign-in page. That is no worse than today |
+| A `www.claritypledge.com` link still opens Chrome, signed out: `vercel.json` redirects every `www` path to the apex, so `www` cannot serve its own `assetlinks.json` and Android will not verify it | ACCEPT | Chrome follows the redirect to the apex page, where the banner shows (spec review 2026-12-10) |
 | A link tapped during a call is not opened, and nothing says so | ACCEPT | The ongoing-call notice already behaves this way (`openCallChat`). A notice would need founder wording; a sign-in link is unlikely mid-call, since the person is already signed in |
 | Another app on the phone can send the app an explicit link to any page without the person tapping one, because the main screen is exported. `/live/:code` joins a signed-in person on arrival (`clarity-live-page.tsx`, P396), and inside the app the microphone permission is the app's, not a per-site prompt | ACCEPT, checked in Done-When | A signed-in Chrome with a remembered microphone permission behaves the same for a tapped `/live` link. Android 10 and later stop a background app from opening another app's screen. Whether the microphone starts without a prompt in the app is unverified, and the Done-When run records it; if it does, auto-join inside the app goes to the founder |
 | A link typed into Chrome, or tapped on a page already open in Chrome, may stay in Chrome. Android's App Links pages read 2026-12-10 do not say | MITIGATE | The banner covers that case. The Done-When run records what the S25 does for both |
@@ -936,9 +955,9 @@ handle each):
 - Do NOT build an iPhone app or anything for the App Store (D4).
 - Do NOT rewrite any screen natively (D2). Native code is limited to ringing, the call service, the
   version handshake, Google sign-in if Capacitor needs it, and what the shell itself needs.
-- Do NOT change how browser users start or join calls (D3). D19's banner is the one addition: it
-  can show above a call page in Chrome on a phone that has the app, and changes nothing about
-  starting or joining.
+- Do NOT change how browser users start or join calls (D3). D19's banner, and D20's links opening
+  the app on a phone that has it (Invariants), are the exceptions: the banner can show above a call
+  page in Chrome on such a phone, and neither changes how a call is started or joined in a browser.
 - Do NOT add notifications to the home-screen web app. That would be a separate spec.
 - Do NOT add notifications for anything other than calls (messages, events, reminders).
 
@@ -1055,8 +1074,9 @@ signed in. `adb shell am start -W -a android.intent.action.VIEW -c android.inten
       address and `/me`, typed in Chrome signed out, show the banner on the page they forward to,
       and its button opens the app at the address first opened. No banner shows on `/login` or
       `/pricing` opened directly, in Chrome signed in, in the home-screen web app, on a phone without
-      the app, or on a computer. A link to the room tapped on a page already open in Chrome either
-      opens the app or shows the banner.
+      the app, or on a computer. A link to the room tapped on a page already open in Chrome is
+      recorded (app or banner); it fails only if it does neither. The banner is gone after a
+      navigation inside the site from the page it showed on.
 - [ ] **The web install offer:** with the store app installed, Chrome's existing "Install as app"
       offer is recorded before and after the association ships. If it changed, the change goes to
       the founder as a D12 exception before Part A is released.
