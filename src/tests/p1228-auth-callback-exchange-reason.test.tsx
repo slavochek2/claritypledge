@@ -197,6 +197,12 @@ describe('P1228: rejected code exchange is classified', () => {
     expect(mockInitialize).not.toHaveBeenCalled();
   });
 
+  it('a bare hash fragment does not hide a query-string error', async () => {
+    window.history.replaceState(null, '', '/auth/callback?error=access_denied&error_code=signups_not_allowed#_=_');
+    renderCallback('/auth/callback');
+    await waitFor(() => expect(reasons()).toEqual(['signups_not_allowed']));
+  });
+
   it('a URL error wins and initialize() is not consulted', async () => {
     window.history.replaceState(null, '', '/auth/callback?code=abc&error=access_denied&error_code=signups_not_allowed&error_description=Signups+not+allowed');
     mockInitialize.mockResolvedValue({ error: apiError('flow_state_not_found', 400) });

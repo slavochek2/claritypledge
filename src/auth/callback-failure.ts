@@ -19,9 +19,11 @@ export async function classifyCallbackFailure(): Promise<CallbackFailure> {
   // real callback URL the identity provider redirected to, which is a
   // browser-level fact. Mixing in React Router's `location` would read a
   // different source for the query half than for the hash half.
-  const errorParams = new URLSearchParams(
-    window.location.hash.replace(/^#/, '') || window.location.search
-  );
+  // P1228: the hash wins only when it carries an error — a bare fragment such as `#_=_` must
+  // not hide a query-string error.
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const hashHasError = ['error', 'error_code', 'error_description'].some((k) => hashParams.has(k));
+  const errorParams = hashHasError ? hashParams : new URLSearchParams(window.location.search);
   const urlError =
     errorParams.get('error_code') ?? errorParams.get('error');
   // P1228: a ?code= that GoTrue REJECTS (HTTP 400/422: the code was already used, the
