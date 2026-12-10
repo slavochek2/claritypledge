@@ -98,19 +98,21 @@ function PlanRows({ plan }: { plan: "free" | "subscription" }) {
 }
 
 function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
-  // Colour and focus ring come from the Button variants (P1568): the chosen period is the filled one.
+  // Colour and focus ring come from the Button variants (P1568). The chosen period is blue-bordered with a
+  // tick, never filled: the Subscribe button stays the page's only filled primary (P955).
   const option = (value: BillingPeriod, label: string, badge?: string) => (
     <Button
       type="button"
-      variant={period === value ? "default" : "outline"}
+      variant={period === value ? "outline" : "ghost"}
       aria-pressed={period === value}
       aria-label={badge ? `${label}, ${badge}` : label}
       onClick={() => onChange(value)}
       className="h-10 gap-2 whitespace-nowrap rounded-full px-4 font-semibold sm:px-5"
     >
+      {period === value && <CheckIcon className="h-4 w-4" aria-hidden="true" />}
       {label}
       {badge && (
-        <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-xs font-medium text-blue-700">
+        <span className="whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
           {badge}
         </span>
       )}

@@ -48,6 +48,10 @@ describe('PlansSection (P1794)', () => {
     expect(screen.getByTestId('plan-subscription-cta').className).toContain('bg-blue-600');
     expect(screen.getByTestId('plan-free-cta').className).not.toContain('bg-blue-600');
     expect(screen.getByTestId('plan-custom-cta').className).not.toContain('bg-blue-600');
+    // The period toggle never adds a second filled button, in either state.
+    for (const name of [/^Monthly/, /^Yearly/]) {
+      expect(screen.getByRole('button', { name }).className).not.toContain('bg-blue-600');
+    }
   });
 
   it('defaults to monthly and switches to yearly on click', async () => {
