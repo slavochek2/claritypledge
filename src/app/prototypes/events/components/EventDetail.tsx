@@ -94,6 +94,7 @@ import {
   NEEDS_INTERNET_MESSAGE,
 } from '@/app/hooks/use-online-write-guard';
 import { networkMark } from '@/lib/network-outcome';
+import { BridgeGapGraphic } from './BridgeGapGraphic';
 
 /** P1272: how long before an event starts the room row switches from naming the
  * destination ("Event Room") to inviting entry ("Join now"). Founder call,
@@ -859,7 +860,13 @@ export function EventDetail() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header - Banner image or gradient fallback, with host controls overlay */}
+      {/* P1819 (founder): high-stakes meeting events show an animated picture instead of a photo:
+          both agree, each means something else, they check, and the bridge appears. banner_url stays for link previews. */}
+      {event.showsMeetingKinds && !isCancelled ? (
+        <div data-testid="event-animated-banner" className="bg-gradient-to-br from-blue-50 via-slate-50 to-blue-100 px-4 py-2 sm:py-4">
+          <BridgeGapGraphic />
+        </div>
+      ) : (
       <BannerDisplay
         bannerUrl={banner.bannerUrl}
         // P1354: read from `event`, not `useBanner` — bannerMobileUrl is hand-set/read-only and
@@ -882,6 +889,7 @@ export function EventDetail() {
           />
         )}
       </BannerDisplay>
+      )}
 
       {/* Content - Two column layout on desktop */}
       <div className="max-w-6xl mx-auto px-4 py-6">

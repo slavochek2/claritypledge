@@ -129,6 +129,7 @@ export const ROUTE_VISIBILITY: Readonly<Record<string, Visibility>> = {
   '/game': 'public',
   // event-routes.tsx
   '/m/:id': 'unchanged',
+  '/roundtable': 'unchanged',
   '/events/:slug/arriving': 'private',
   // tree-routes.tsx, the one route live in production
   '/meeting-types': 'unchanged',
