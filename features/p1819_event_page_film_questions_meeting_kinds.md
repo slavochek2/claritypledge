@@ -93,7 +93,7 @@ spec_review_vendors: [gemini, openrouter]
 - Meeting kinds: **changed by the founder during build** (commit fe7e273c6, "examples instead of the explainer"): the five dimensions are a numbered list in the description, and the block is one link that expands to all 23 kinds. Checked at 375 (23 items after the tap), 320 and 1280 with no horizontal overflow; the hover explanations no longer exist.
 - Places: "12 of 12 places left" under Reserve a seat on TEST; no-limit shows no line (unit test).
 
-- [ ] Browser check owed: the founder sees the event page with all four on TEST before prod.
+- [x] Browser check owed: the founder sees the event page with all four on TEST before prod. (Founder approved the TEST page in chat on 2026-12-10, after the 375/320/1280 screenshots and visual QA.)
 
 ## Related
 
