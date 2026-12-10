@@ -431,8 +431,8 @@ is most likely to reject (Risks).
     - **The banner in the browser (D19).** With every link opening the app, Chrome shows a site page
       on a phone with the app only when the address is typed, a link is tapped on a page already
       open in Chrome, or the link was not verified. For that case the website shows "You're signed
-      in in the app. Open there." with a button that opens the app, labelled `[FOUNDER DECISION: the
-      button's label, and whether the banner can be dismissed]`. It shows only when all four hold:
+      in in the app. Open there." with a button that opens the app, labelled "Open the app"; a
+      close button dismisses it. It shows only when all four hold:
       the person is signed out in this browser; the page is not inside the store app
       (`isStoreApp()`); it is a browser tab, not the home-screen web app (`getIsInstalled()` false),
       so the home-screen web app stays as it was (D3); and the browser reports the store app
@@ -441,7 +441,7 @@ is most likely to reject (Risks).
       because some pages forward a signed-out visitor elsewhere (`/chats/*` and `/home/*` to
       `/feed`, `/me` to `/login`, `/chat` to `/create`). The button opens the app at that first
       address, and the banner shows on the page the person lands on, `/login` included when they
-      arrived from `/me`. It does not show when the first address is one of these (the agent's list,
+      arrived from `/me`. It does not show when the first address is one of these (founder-confirmed,
       Open Questions 4): the sign-in pages `/login`, `/signup`, `/auth/*`, `/sign-pledge`,
       `/sign-pledge/confirm` and `/agreements/confirm-email`, where a person is signing in to this
       browser on purpose; the payment pages `/pricing`, `/program`, `/offers`, `/donate` and
@@ -1311,10 +1311,9 @@ Item 4 is new with D19.
 2. Answered 2026-12-10 (D19, D20): every link to the site opens the app, sign-in links included
    (Invariants, browsers, exception 2).
 3. Hide the Google button in the app, if native Google sign-in fails the proof (Solution 2).
-4. **Asked 2026-12-10, open:** the label of the banner's button, whether the banner can be
-   dismissed, and whether the agent's list of pages without the banner (sign-in and payment pages,
-   Solution 11) is right. D19 gives the banner's text and says the button opens the app, not what it
-   says.
+4. Answered 2026-12-10: the button says "Open the app", the banner can be dismissed, and the
+   pages without the banner are Solution 11's list (founder: *"thats fine"*, to the agent's three
+   suggestions).
 
 ## Related
 
