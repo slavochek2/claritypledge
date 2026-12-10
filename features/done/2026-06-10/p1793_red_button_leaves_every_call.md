@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 389
 workstream: calls
 created_date: '2026-12-04'
 tags: [calls, direct-call, leave, rejoin]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: a658fcad4ab7aeff86a68a634a6933ad52fe05a36e7e79ab2b4a91aef2452e6f
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-10
 ---
 
 # P1793: The red call button means "leave" in every call
