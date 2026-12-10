@@ -21,7 +21,7 @@
  */
 import { prepareOrgAutoJoin } from './org-auto-join';
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatarFields } from "./resolve-avatar-fields";
 import { useAuth } from "./useAuth";
@@ -41,6 +41,7 @@ import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonP
 import { organizationsService } from "@/app/data/organizations-service";
 import { isSessionMismatch } from "@/lib/session-guard";
 import { reportCallbackFailure } from "./callback-failure";
+import { SignInDidNotFinish } from "./SignInDidNotFinish";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
 
 /** Maximum retry attempts for slug conflicts before using timestamp fallback */
@@ -697,39 +698,7 @@ export function AuthCallbackPage() {
   }, [isLoading, sessionChecked, session, user, navigate, location.search, refreshProfile, signInAgain]);
 
   // Error state - show helpful recovery options
-  if (status === "auth_error") {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="text-center space-y-6 max-w-md">
-          <div className="flex justify-center">
-            <div className="h-16 w-16 bg-amber-100 dark:bg-amber-900/30 rounded-full flex items-center justify-center">
-              <AlertCircleIcon className="w-8 h-8 text-amber-600 dark:text-amber-400" />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <h1 className="text-3xl font-bold">Link Expired or Invalid</h1>
-            <p className="text-lg text-muted-foreground">
-              Magic links are valid for 1 hour. Please request a new one.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center pt-4">
-            <Link
-              to="/sign-pledge"
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring h-10 rounded-md px-6 bg-blue-500 hover:bg-blue-700 text-white"
-            >
-              Request New Link
-            </Link>
-            <Link
-              to="/"
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring h-10 rounded-md px-6 border border-input bg-background hover:bg-accent hover:text-accent-foreground"
-            >
-              Return Home
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (status === "auth_error") return <SignInDidNotFinish search={location.search} />;
 
   // Error states (non-auth_error) — show the error text
   if (status.startsWith("Error")) {

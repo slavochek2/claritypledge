@@ -136,6 +136,17 @@ function apiError(code: string, status: number) {
   return Object.assign(new Error(code), { name: 'AuthApiError', code, status });
 }
 
+describe('P1228: sign in again goes where the email-link page sends a failure', () => {
+  it('signup → /signup, pledge → /sign-pledge, login → /login; allowlisted redirect + action kept', async () => {
+    const { recoveryHref } = await import('@/auth/recovery-href');
+    const q = (s: string) => recoveryHref(new URLSearchParams(s));
+    expect(q('?source=login&redirect=%2Fevents%2Fhike-1&action=rsvp')).toBe('/login?redirect=%2Fevents%2Fhike-1&action=rsvp');
+    expect(q('?source=signup&redirect=%2Fevents%2Fhike-1&action=rsvp')).toBe('/signup?redirect=%2Fevents%2Fhike-1&action=rsvp');
+    expect(q('?source=pledge')).toBe('/sign-pledge');
+    expect(q('?redirect=https%3A%2F%2Fevil.example')).toBe('/login');
+  });
+});
+
 describe('P1228: rejected code exchange is classified', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -158,7 +169,8 @@ describe('P1228: rejected code exchange is classified', () => {
       expect(mockTrack).toHaveBeenCalledWith('auth_callback_failed', expect.objectContaining({ reason: code })),
     );
     expect(mockCaptureMessage).not.toHaveBeenCalledWith('Auth callback: no session, unexplained', expect.anything());
-    expect(await screen.findByText(/Link Expired or Invalid/i)).toBeTruthy();
+    expect(await screen.findByText(/Sign-in didn't finish/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign in again' }).getAttribute('href')).toBe('/login');
   });
 
   it.each([['bad_code_verifier'], ['something_new']])('%s is still reported, carrying its code', async (code) => {
