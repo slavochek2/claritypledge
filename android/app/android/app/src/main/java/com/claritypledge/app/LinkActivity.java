@@ -75,8 +75,10 @@ public class LinkActivity extends Activity {
                 if (pkg != null && browsers.contains(pkg)) {
                     source = "default";
                 } else {
-                    pkg = browsers.isEmpty() ? null : browsers.first();
-                    source = pkg == null ? "none" : "first";
+                    // No confirmed browser: never pick one for the person (any app can declare itself a browser, and the
+                    // address may carry a one-time code). Android's chooser asks them, with this app left out.
+                    pkg = null;
+                    source = browsers.isEmpty() ? "none" : "chooser";
                 }
             }
         }
@@ -91,6 +93,20 @@ public class LinkActivity extends Activity {
                 return;
             } catch (Exception e) {
                 Log.w(TAG, "hand-back failed", e);
+            }
+        } else if (!browsers.isEmpty()) {
+            Intent view = new Intent(Intent.ACTION_VIEW, safe).addCategory(Intent.CATEGORY_BROWSABLE);
+            Intent choose = Intent.createChooser(view, null)
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[] {
+                    new android.content.ComponentName(this, LinkActivity.class),
+                    new android.content.ComponentName(this, MainActivity.class),
+                })
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(choose);
+                return;
+            } catch (Exception e) {
+                Log.w(TAG, "hand-back chooser failed", e);
             }
         }
         // No browser at all: the app's sign-in page, so the person is not left with nothing.

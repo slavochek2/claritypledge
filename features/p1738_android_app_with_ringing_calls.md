@@ -408,9 +408,11 @@ is most likely to reject (Risks).
       opens the address in the browser that sent it: the package Chrome-family browsers put in
       `com.android.browser.application_id`, else the launch's referrer when it is an
       `android-app://` package, each used only if it is a browser by that definition. Otherwise the
-      default browser (`resolveActivity` on such a link, when it names a browser), otherwise the
-      first browser found. Which source decided is logged, so the S25 run shows it. It names that
-      browser's package, so the link cannot come back to the app. If no browser is found, the app
+      default browser (`resolveActivity` on such a link, when it names a browser), otherwise
+      Android's chooser with this app left out (never a browser picked for the person: any app can
+      declare itself a browser, and the address may carry a one-time code; security review, `/dev`).
+      Which source decided is logged, so the S25 run shows it. A confirmed browser is named by
+      package, so the link cannot come back to the app. If no browser is found, the app
       opens `/login` instead. It hands back the rebuilt, checked address, never the raw one it
       received. Links enter through `LinkActivity`, which owns the App Links filter and shows
       nothing (no window, not in Recents): it hands back, or passes the link to `MainActivity`. So
