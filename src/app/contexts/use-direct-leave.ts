@@ -25,14 +25,17 @@ export type DirectLeave = 'none' | 'left' | 'ended';
  *  Review round 1 (Opus 1): while this tab reconnects, the engine has unwound everyone else (a full reconnect removes
  *  them until it is back), so the people seen when it was last in the call decide: the other person is still connected
  *  to the server, and a Leave or a reload now must not end the call for them. */
-export function useLeavesOnly(directRef: Ref<string | null>, awaiting: Ref<'no' | 'started' | 'joining'>, status: CallStatus, othersHere: boolean) {
-  const live = useRef({ status, othersHere, othersInCall: false });
+export function useLeavesOnly(directRef: Ref<string | null>, awaiting: Ref<'no' | 'started' | 'joining'>, status: CallStatus, othersHere: boolean, failure: CallFailure | null = null) {
+  const live = useRef({ status, othersHere, othersInCall: false, failure });
   // Review round 2 (Gemini 4): outside a call the memory is cleared, so a later call never reads the last one's.
   const othersInCall = status === 'in-call' ? othersHere : status === 'reconnecting' && live.current.othersInCall;
-  live.current = { status, othersHere, othersInCall };
+  live.current = { status, othersHere, othersInCall, failure };
   return useCallback(() => {
-    const { status: st, othersHere: others, othersInCall } = live.current;
+    const { status: st, othersHere: others, othersInCall, failure: fail } = live.current;
     if (directRef.current === null || awaiting.current !== 'no') return false;
+    // Review round 7 (Gemini 1, 2): a lost or taken-over connection is let go without a hang-up (the effect below), and
+    // a page close or a switch in the moment before that effect runs leaves it the same way.
+    if (st === 'failed') return fail === 'connection_lost' || fail === 'taken_over';
     return st === 'in-call' ? others : st === 'reconnecting' && othersInCall;
   }, [directRef, awaiting]);
 }
@@ -120,7 +123,7 @@ export function useDirectEnd(
   rejoined: Ref<string | null>,
 ) {
   const { releaseHeld, preMutedRef, setPreMuted } = media;
-  const leavesOnly = useLeavesOnly(directRef, awaiting, d.engineStatus, d.othersHere);
+  const leavesOnly = useLeavesOnly(directRef, awaiting, d.engineStatus, d.othersHere, d.engineFailure);
   const hangUpDirect = useCallback(() => {
     const id = directRef.current;
     directRef.current = null;

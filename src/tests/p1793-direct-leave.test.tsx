@@ -58,6 +58,14 @@ describe('P1793 useLeavesOnly', () => {
     rerender({ status: 'reconnecting', others: false });
     expect(result.current()).toBe(false);
   });
+  it('a lost or taken-over connection only leaves, before the let-go effect runs (review round 7)', () => {
+    const d = ref<string | null>('d1');
+    const a = ref<'no' | 'started' | 'joining'>('no');
+    const at = (failure: CallFailure | null) => renderHook(() => useLeavesOnly(d, a, 'failed', false, failure)).result.current();
+    expect(at('connection_lost')).toBe(true);
+    expect(at('taken_over')).toBe(true);
+    expect(at('removed')).toBe(false); // control: any other failure is not a let-go
+  });
   it('false with no direct call', () => { expect(answer({ direct: null })).toBe(false); });
   it('false while the join is under way', () => {
     expect(answer({ awaiting: 'started' })).toBe(false);
