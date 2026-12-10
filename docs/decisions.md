@@ -6,6 +6,13 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-10 [technical]: Calls run up to 180 minutes; event meetings ask "still there?" after 20 minutes alone (P1787)
+
+**Context:** 60-minute calls cut event meetings short, and a meeting left open by one person burned engine minutes.
+**Decision:** One 180-minute ceiling for every call, enforced by the database sweep; the browser's own floor sits 5 minutes past it. Event meetings open 45 minutes early and end at event end + 15 (never past start + 180). In event meetings only, a person alone for 20 minutes gets a 60-second Stay prompt; the server ends the meeting at 21 minutes without a recorded Stay, so a closed laptop still ends it. Stay counts only from someone in the meeting now. Per-person share exemptions live in a table filled by hand on prod, never in code.
+**Alternatives rejected:** Alone check on all chat calls (founder chose event meetings only); a browser-only timer (a closed tab would never end the meeting); an exempt list in code (would publish account ids).
+**Consequences:** Known limits recorded in the spec: moving an event's start later mid-meeting, one account on two devices. Attendees can still exhaust their data share in long camera-on meetings; not addressed.
+**References:** [p1787 spec](../features/p1787_calls_and_event_meetings_long_enough.md), [database.md](technical/database.md)
 ## 2026-12-10 [technical]: The chat list drops chat kinds this build does not know (P1824)
 
 **Context:** P1748's migrations added a `circle` chat kind on TEST while its frontend was still on a branch. `chatTitle()` had no case for it, the inbox sort called `localeCompare` on `undefined`, and `/chats` crashed for everyone holding such a chat, on app-test and on localhost. TEST runs a branch's schema under main's code, so the schema and the frontend can be out of step in either order.
