@@ -28,17 +28,27 @@ final class LinkRules {
     static final List<String> HAND_BACK_PATHS = Arrays.asList(BuildConfig.HAND_BACK_PATHS);
     static final List<String> HAND_BACK_PREFIXES = Arrays.asList(BuildConfig.HAND_BACK_PREFIXES);
     static final boolean HAND_BACK_FILES = BuildConfig.HAND_BACK_FILES;
+    /** "path?param": that path is handed back only when its query names that parameter (a Stripe return). */
+    static final List<String> HAND_BACK_WITH_PARAM = Arrays.asList(BuildConfig.HAND_BACK_WITH_PARAM);
 
     private LinkRules() {}
 
     static Verdict check(String encodedPath) {
-        return check(encodedPath, HAND_BACK_PATHS, HAND_BACK_PREFIXES, HAND_BACK_FILES);
+        return check(encodedPath, null);
     }
 
-    static Verdict check(String encodedPath, List<String> paths, List<String> prefixes, boolean files) {
+    static Verdict check(String encodedPath, String encodedQuery) {
         String norm = normalise(encodedPath);
         if (norm == null) return Verdict.REFUSE;
-        if (paths.contains(norm)) return Verdict.HAND_BACK;
+        if (HAND_BACK_PATHS.contains(norm)) return Verdict.HAND_BACK;
+        for (String rule : HAND_BACK_WITH_PARAM) {
+            int q = rule.indexOf('?');
+            if (norm.equals(rule.substring(0, q)) && hasParam(encodedQuery, rule.substring(q + 1))) return Verdict.HAND_BACK;
+        }
+        return checkRest(norm, HAND_BACK_PREFIXES, HAND_BACK_FILES);
+    }
+
+    private static Verdict checkRest(String norm, List<String> prefixes, boolean files) {
         for (String p : prefixes) {
             // "/api/" also covers "/api" itself.
             if (norm.startsWith(p) || (norm + "/").equals(p)) return Verdict.HAND_BACK;
@@ -48,6 +58,16 @@ final class LinkRules {
             if (FILE.matcher(last).find()) return Verdict.HAND_BACK;
         }
         return Verdict.LOAD;
+    }
+
+    /** True when the query names the parameter (any value, any letter case in the name). */
+    static boolean hasParam(String encodedQuery, String name) {
+        if (encodedQuery == null) return false;
+        for (String pair : encodedQuery.split("&")) {
+            String key = pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : pair;
+            if (key.equalsIgnoreCase(name)) return true;
+        }
+        return false;
     }
 
     /** The comparison form described above, or null when the path is refused. */

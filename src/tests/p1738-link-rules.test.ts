@@ -33,6 +33,16 @@ describe('the hand-back list (same answers as LinkRules.java)', () => {
   });
 });
 
+describe('Stripe returns (read from Stripe)', () => {
+  it('hands back /pricing only with ?subscribed, and /intro and /signup', () => {
+    expect(isHandBackPath('/pricing', '?subscribed=1')).toBe(true);
+    expect(isHandBackPath('/pricing', '')).toBe(false);
+    expect(isHandBackPath('/pricing', '?subscribedx=1')).toBe(false);
+    expect(isHandBackPath('/intro')).toBe(true);
+    expect(isHandBackPath('/signup')).toBe(true);
+  });
+});
+
 describe('the banner exclusions', () => {
   const SKIPPED = [
     '/login', '/signup', '/auth/verify', '/auth/event-link', '/sign-pledge', '/sign-pledge/confirm',

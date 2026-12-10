@@ -395,8 +395,11 @@ is most likely to reject (Risks).
       `/auth/callback` with a one-time code that only the browser where it started can use (PKCE),
       so in the app it would fail. The hand-back list therefore holds `/auth/callback`,
       `/blog-subscribed` (the newsletter's return), and the site addresses that Stripe returns
-      payers to, which are set in Stripe's dashboard, not in the repo, and are read there during
-      `/dev`. Email sign-in is not affected: its links land on `/auth/verify` (P1325), which signs in
+      payers to, which are set in Stripe's dashboard, not in the repo. Read there at `/dev`
+      (2026-12-10): four active payment links return to `/pricing?subscribed=1` (two), `/intro` and
+      `/signup`; the rest end on Stripe's own confirmation page. `/intro` and `/signup` are handed
+      back whole; `/pricing` only when it carries `subscribed`, so a plain `/pricing` link still
+      opens the app (D20). A payment link added later must be checked the same way. Email sign-in is not affected: its links land on `/auth/verify` (P1325), which signs in
       and then moves to `/auth/callback` inside the same page, never through Android. The list also
       holds what is not a page of the site (spec review 2026-12-10): `/api/*`, `/basket` and
       `/basketball` (`vercel.json` redirects them through `/api/join-redirect` to an outside chat

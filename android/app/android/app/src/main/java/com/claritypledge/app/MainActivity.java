@@ -304,7 +304,7 @@ public class MainActivity extends BridgeActivity {
         if (data.toString().indexOf('\\') >= 0) return;
         // D20: every path on the host loads, except what LinkActivity hands back to the browser. Links arrive through
         // LinkActivity; this activity is exported too, so a hand-back path sent here directly is ignored, never loaded.
-        if (LinkRules.check(data.getEncodedPath()) != LinkRules.Verdict.LOAD) return;
+        if (LinkRules.check(data.getEncodedPath(), data.getEncodedQuery()) != LinkRules.Verdict.LOAD) return;
         String path = LinkRules.loadPath(data.getEncodedPath());
         // During a call a link only brings the app forward: loading it would reload the page and drop the call. The link
         // is not kept for later (Solution 11).

@@ -1,14 +1,39 @@
 {
   "_about": "P1738 Solution 11. One list for the Android app (read by android/app/android/app/build.gradle into BuildConfig) and the website (src/lib/app-link-rules.ts). Paths are compared after normalisation: lowercase, escapes decoded, dot segments resolved, no trailing slash.",
   "handBack": {
-    "_about": "Links the app hands back to the browser: an outside service returns people here, or the path is not a page of the site.",
-    "paths": ["/auth/callback", "/blog-subscribed", "/basket", "/basketball"],
-    "prefixes": ["/api/"],
-    "fileExtensions": true
+    "_about": "Links the app hands back to the browser: an outside service returns people here, or the path is not a page of the site. Stripe payment links return payers to /pricing?subscribed=1, /intro and /signup (read from Stripe 2026-12-10); /pricing without that parameter stays in the app (D20).",
+    "paths": [
+      "/auth/callback",
+      "/blog-subscribed",
+      "/basket",
+      "/basketball",
+      "/intro",
+      "/signup"
+    ],
+    "prefixes": [
+      "/api/"
+    ],
+    "fileExtensions": true,
+    "withParam": [
+      "/pricing?subscribed"
+    ]
   },
   "bannerSkip": {
     "_about": "First addresses on which the browser banner does not show (founder-confirmed, Open Questions 4). The hand-back list is skipped too.",
-    "paths": ["/login", "/signup", "/sign-pledge", "/sign-pledge/confirm", "/agreements/confirm-email", "/pricing", "/program", "/offers", "/donate"],
-    "prefixes": ["/auth/", "/donate/"]
+    "paths": [
+      "/login",
+      "/signup",
+      "/sign-pledge",
+      "/sign-pledge/confirm",
+      "/agreements/confirm-email",
+      "/pricing",
+      "/program",
+      "/offers",
+      "/donate"
+    ],
+    "prefixes": [
+      "/auth/",
+      "/donate/"
+    ]
   }
 }

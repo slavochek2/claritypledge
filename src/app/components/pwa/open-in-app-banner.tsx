@@ -61,7 +61,7 @@ export function OpenInAppBanner() {
     }
   });
   const start = firstAddress();
-  const eligible = !!start && !isStoreApp() && !isInstalled && !isBannerSkipped(start.pathname);
+  const eligible = !!start && !isStoreApp() && !isInstalled && !isBannerSkipped(start.pathname, start.search);
 
   useEffect(() => {
     if (!eligible) return;

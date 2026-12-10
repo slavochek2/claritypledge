@@ -37,19 +37,21 @@ function matches(norm: string, list: { paths: string[]; prefixes: string[] }): b
   return list.paths.includes(norm) || list.prefixes.some((p) => norm.startsWith(p) || `${norm}/` === p);
 }
 
-/** True when the app hands this path back to the browser (the same answer `LinkRules.check` gives). */
-export function isHandBackPath(encodedPath: string): boolean {
+/** True when the app hands this path (with its query, `?a=b`) back to the browser (the same answer `LinkRules.check` gives). */
+export function isHandBackPath(encodedPath: string, search = ''): boolean {
   const norm = normalisePath(encodedPath);
   if (norm === null) return false;
   if (matches(norm, rules.handBack)) return true;
+  const params = [...new URLSearchParams(search).keys()].map((k) => k.toLowerCase());
+  if (rules.handBack.withParam.some((r) => r.split('?')[0] === norm && params.includes(r.split('?')[1]))) return true;
   return rules.handBack.fileExtensions && FILE.test(norm.slice(norm.lastIndexOf('/') + 1));
 }
 
 /** True when the banner must not show for this first address (sign-in, payment and hand-back pages). */
-export function isBannerSkipped(encodedPath: string): boolean {
+export function isBannerSkipped(encodedPath: string, search = ''): boolean {
   const norm = normalisePath(encodedPath);
   if (norm === null) return true;
-  return matches(norm, rules.bannerSkip) || isHandBackPath(encodedPath);
+  return matches(norm, rules.bannerSkip) || isHandBackPath(encodedPath, search);
 }
 
 /**

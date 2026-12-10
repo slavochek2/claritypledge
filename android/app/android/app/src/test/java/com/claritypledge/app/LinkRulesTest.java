@@ -41,6 +41,16 @@ public class LinkRulesTest {
     }
 
     @Test
+    public void handsBackStripeReturnsOnlyWithTheirParameter() {
+        assertEquals(LinkRules.Verdict.HAND_BACK, LinkRules.check("/pricing", "subscribed=1"));
+        assertEquals(LinkRules.Verdict.HAND_BACK, LinkRules.check("/Pricing/", "a=b&subscribed=1"));
+        assertEquals(LinkRules.Verdict.LOAD, LinkRules.check("/pricing", null));
+        assertEquals(LinkRules.Verdict.LOAD, LinkRules.check("/pricing", "subscribedx=1"));
+        is(LinkRules.Verdict.HAND_BACK, "/intro");
+        is(LinkRules.Verdict.HAND_BACK, "/signup");
+    }
+
+    @Test
     public void loadsTheResolvedPath() {
         assertEquals("/auth/verify", LinkRules.loadPath("/events/../auth/verify"));
         assertEquals("/auth/verify", LinkRules.loadPath("/events/%2e%2e/auth/verify"));

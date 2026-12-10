@@ -39,7 +39,7 @@ public class LinkActivity extends Activity {
         if (data == null || !"https".equals(data.getScheme()) || data.getEncodedAuthority() == null
             || !HOST.equals(data.getEncodedAuthority().toLowerCase(Locale.ROOT))) return;
         if (data.toString().indexOf('\\') >= 0) return;
-        LinkRules.Verdict verdict = LinkRules.check(data.getEncodedPath());
+        LinkRules.Verdict verdict = LinkRules.check(data.getEncodedPath(), data.getEncodedQuery());
         if (verdict == LinkRules.Verdict.REFUSE) return;
         if (verdict == LinkRules.Verdict.HAND_BACK) {
             handBack(intent, data);
