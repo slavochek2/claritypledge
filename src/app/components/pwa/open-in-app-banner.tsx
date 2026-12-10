@@ -36,7 +36,7 @@ async function storeAppInstalled(): Promise<boolean> {
 /**
  * Set once the person moves to another page by their own choice (a new path; a query or hash change is not a move). A link, a button that navigates and Back are PUSH or
  * POP navigations; the site's own forwarding on arrival is always a REPLACE (every <Navigate> in src uses replace).
- * A REPLACE after the person's first tap or key is theirs too (a button may navigate with replace).
+ * A REPLACE after the person's first click or key is theirs too (a button may navigate with replace).
  */
 function useChoseToNavigate(): boolean {
   const location = useLocation();
@@ -48,10 +48,11 @@ function useChoseToNavigate(): boolean {
   const touched = useRef(false);
   useEffect(() => {
     const mark = () => { touched.current = true; };
-    window.addEventListener('pointerdown', mark, true);
+    // A click or a key, not a touch: a finger scrolling while the page still forwards is not a choice.
+    window.addEventListener('click', mark, true);
     window.addEventListener('keydown', mark, true);
     return () => {
-      window.removeEventListener('pointerdown', mark, true);
+      window.removeEventListener('click', mark, true);
       window.removeEventListener('keydown', mark, true);
     };
   }, []);

@@ -48,6 +48,11 @@ describe('the rules file', () => {
   it('lists file extensions as plain letters and digits, so both checks build the same pattern', () => {
     for (const e of rules.handBack.fileExtensions) expect(e).toMatch(/^[a-z0-9]+$/);
   });
+  it('holds plain lowercase paths (they become Java string literals) and "path?param" rules', () => {
+    const lists = [rules.handBack.paths, rules.handBack.prefixes, rules.bannerSkip.paths, rules.bannerSkip.prefixes];
+    for (const p of lists.flat()) expect(p).toMatch(/^\/[a-z0-9/_-]*$/);
+    for (const r of rules.handBack.withParam) expect(r).toMatch(/^\/[a-z0-9/_-]*\?[a-z0-9_-]+$/);
+  });
 });
 
 describe('the banner exclusions', () => {

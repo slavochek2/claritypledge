@@ -82,9 +82,10 @@ public class LinkActivity extends Activity {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return;
             } catch (Exception e) {
-                Log.w(TAG, "hand-back failed", e);
+                Log.w(TAG, "hand-back failed, asking with the chooser", e);
             }
-        } else if (!browsers.isEmpty()) {
+        }
+        if (!browsers.isEmpty()) {
             Intent view = new Intent(Intent.ACTION_VIEW, safe).addCategory(Intent.CATEGORY_BROWSABLE);
             Intent choose = Intent.createChooser(view, null)
                 .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[] {

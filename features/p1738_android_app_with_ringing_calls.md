@@ -404,7 +404,9 @@ is most likely to reject (Risks).
       holds what is not a page of the site (spec review 2026-12-10): `/api/*`, `/basket` and
       `/basketball` (`vercel.json` redirects them through `/api/join-redirect` to an outside chat
       invite, which in the app would leave a blank screen on a cold start), and any path whose last
-      segment has a file extension (the static decks, `/filled/*.html`, downloads).
+      segment ends in a known static extension, listed in the rules file (the static decks,
+      `/filled/*.html`, downloads); a dotted slug such as `/p/jane.doe` is a page and stays in the
+      app (code review, `/dev`). A new kind of download gets its extension added there.
     - **How the hand-back works.** "A browser" means an app other than this one that answers a
       plain link to a host this app does not claim (`queryIntentActivities`, which is why the
       manifest declares `<queries>`); Android's chooser (package `android`) is not one. The app

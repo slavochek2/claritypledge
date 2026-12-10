@@ -40,7 +40,7 @@ drop bannerSkip /pricing
 web_test; rc=$?; echo "control: /pricing removed from bannerSkip, web test: exit=$rc (want non-zero)"; [ $rc -ne 0 ] || fail=1
 cp "$BACKUP" "$RULES"
 
-# Gradle caches BuildConfig from the edited file: rebuild once from the restored file so nothing stale is left behind.
+# Rebuild once from the restored file, so the build folder is not left holding a control's output.
 app_test || fail=1
 cmp -s "$BACKUP" "$RULES" || { echo "rules file not restored" >&2; fail=1; }
 echo "result: $([ $fail -eq 0 ] && echo PASS || echo FAIL)"

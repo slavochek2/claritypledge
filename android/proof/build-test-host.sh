@@ -133,7 +133,7 @@ if not (role == 'anon' or (key.count('.') != 2 and key.startswith('sb_publishabl
     sys.exit('build-test-host: VITE_SUPABASE_ANON_KEY is not a public anon key; refusing to publish it')
 open(path, 'w').write(key)
 PY
-P1738_MARKER="$marker" VITE_SUPABASE_URL="$test_url" VITE_SUPABASE_ANON_KEY="$(<"$anon_file")" npx --no-install vite build --mode test --config android/proof/vite.proof.config.ts --outDir "$staging" --emptyOutDir
+P1738_MARKER="$marker" VITE_STORE_APP_PACKAGE="com.claritypledge.app.test" VITE_SUPABASE_URL="$test_url" VITE_SUPABASE_ANON_KEY="$(<"$anon_file")" npx --no-install vite build --mode test --config android/proof/vite.proof.config.ts --outDir "$staging" --emptyOutDir
 
 python3 - "$staging" "$sha256" "$test_url" "$marker" "$anon_file" <<'PY'
 import json, os, re, sys

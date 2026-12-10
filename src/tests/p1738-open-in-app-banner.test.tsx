@@ -2,6 +2,7 @@
  * P1738 Solution 11 (D19): when the "open the app" banner shows, and when it does not.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 
@@ -39,6 +40,15 @@ async function renderAt(first: string, routes?: React.ReactNode) {
 function GoReplace() {
   const navigate = useNavigate();
   return <button type="button" onClick={() => navigate('/about', { replace: true })}>Go</button>;
+}
+
+function TouchThenForward() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    fireEvent.pointerDown(window);
+    navigate('/login', { replace: true });
+  }, [navigate]);
+  return null;
 }
 
 const TEXT = "You're signed in in the app. Open there.";
@@ -121,12 +131,17 @@ describe('OpenInAppBanner', () => {
     expect(screen.getByText(TEXT)).toBeTruthy();
   });
 
-  it('is gone after a navigation with replace once the person has tapped', async () => {
+  it('is gone after a navigation with replace once the person has clicked', async () => {
     await renderAt('/events/x/room', <Route path="/events/x/room" element={<GoReplace />} />);
-    fireEvent.pointerDown(window);
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
     await act(async () => {});
     expect(screen.queryByText(TEXT)).toBeNull();
+  });
+
+  it('a touch alone (a scroll) does not turn the site\'s own forwarding into a move', async () => {
+    await renderAt('/me', <Route path="/me" element={<TouchThenForward />} />);
+    await act(async () => {});
+    expect(screen.getByText(TEXT)).toBeTruthy();
   });
 
   it('stays hidden after a close, for the rest of the tab', async () => {
