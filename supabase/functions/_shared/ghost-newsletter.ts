@@ -1,7 +1,7 @@
 /**
  * P1815: read and change ONE person's Ghost newsletter subscription, matched by their email.
  * Ghost Admin API, key "App newsletter switch" (GHOST_ADMIN_API_KEY, format "<id>:<hex secret>").
- * Subscribed = the member is on at least one newsletter. Turning on puts them on every active newsletter;
+ * Subscribed = the member is on at least one newsletter. Turning on puts them on Ghost's default newsletters for a new member;
  * turning off removes them from all. Never creates a member: a person who is not a Ghost member gets null.
  */
 
@@ -27,7 +27,7 @@ function b64url(bytes: Uint8Array | string): string {
 
 /** Ghost Admin token: HS256 JWT, kid = key id, aud = /admin/, 5 minutes. */
 export async function ghostAdminToken(adminKey: string, nowMs: number): Promise<string> {
-  const [id, secret] = adminKey.split(':');
+  const [id, secret] = adminKey.trim().split(':');
   if (!id || !secret || !/^[0-9a-f]+$/i.test(secret) || secret.length % 2 !== 0) {
     throw new Error('GHOST_ADMIN_API_KEY is not in <id>:<hex secret> form');
   }
@@ -55,6 +55,8 @@ async function ghost(cfg: GhostConfig, path: string, init: RequestInit = {}): Pr
   const token = await ghostAdminToken(cfg.adminKey, (cfg.now ?? Date.now)());
   const res = await f(`${cfg.adminUrl}/ghost/api/admin${path}`, {
     ...init,
+    // A hung Ghost fails fast as a 502 instead of holding the function until the platform kills it.
+    signal: AbortSignal.timeout(10_000),
     headers: { Authorization: `Ghost ${token}`, 'Content-Type': 'application/json', 'Accept-Version': 'v5.0' },
   });
   if (!res.ok) throw new Error(`Ghost ${init.method ?? 'GET'} ${path.split('?')[0]} failed: ${res.status}`);
@@ -82,9 +84,12 @@ export async function setNewsletterSubscribed(cfg: GhostConfig, email: string, s
   if (!m) return { member: false };
   let newsletters: { id: string }[] = [];
   if (subscribed) {
-    const q = new URLSearchParams({ filter: 'status:active', limit: 'all' });
+    // Only the newsletters Ghost gives a new free member, never paid-only or opt-in ones they never chose.
+    const q = new URLSearchParams({ filter: "status:active+subscribe_on_signup:true+visibility:members", limit: 'all' });
     const data = (await ghost(cfg, `/newsletters/?${q}`)) as { newsletters?: { id: string }[] };
     newsletters = (data.newsletters ?? []).map((n) => ({ id: n.id }));
+    // Nothing to join would "succeed" as unsubscribed and snap the switch back with no word: fail loudly instead.
+    if (newsletters.length === 0) throw new Error('Ghost has no default newsletter to subscribe to');
   }
   const res = (await ghost(cfg, `/members/${encodeURIComponent(m.id)}/`, {
     method: 'PUT',

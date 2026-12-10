@@ -12,8 +12,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const mocked = vi.mocked(svc);
 
-function setup(stopped: svc.EmailPreference[] = [], muted: string[] = [], newsletter: svc.NewsletterStatus = { member: false }) {
-  mocked.getNewsletterStatus.mockResolvedValue(newsletter);
+function setup(stopped: svc.EmailPreference[] = [], muted: string[] = [], newsletter: svc.NewsletterStatus | Error = { member: false }) {
+  if (newsletter instanceof Error) mocked.getNewsletterStatus.mockRejectedValueOnce(newsletter);
+  else mocked.getNewsletterStatus.mockResolvedValue(newsletter);
   mocked.setNewsletterSubscribed.mockImplementation(async (on) => ({ member: true, subscribed: on }));
   mocked.getStoppedEmailKinds.mockResolvedValue(stopped);
   mocked.getMutedChats.mockResolvedValue(muted.map((conversationId) => ({ conversationId })));
@@ -64,11 +65,14 @@ describe("P1815 EmailsSection", () => {
     expect(screen.getByRole("switch", { name: "Newsletter" })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("Ghost unreachable hides the newsletter row and the rest still works", async () => {
-    setup();
-    mocked.getNewsletterStatus.mockRejectedValue(new Error("down"));
+  it("Ghost unreachable hides the newsletter row, says so with Try again, and the rest still works", async () => {
+    setup([], [], new Error("down"));
     expect(await screen.findByRole("switch", { name: "New messages" })).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Newsletter" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Could not load all of your notification settings.")).toBeInTheDocument();
+    mocked.getNewsletterStatus.mockResolvedValue({ member: true, subscribed: true });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("switch", { name: "Newsletter" })).toBeInTheDocument();
   });
 
   it("shows a stopped kind as off", async () => {
@@ -97,9 +101,9 @@ describe("P1815 EmailsSection", () => {
     setup();
     mocked.getStoppedEmailKinds.mockRejectedValueOnce(new Error("offline"));
     render(<MemoryRouter><EmailsSection userId="u2" /></MemoryRouter>);
-    expect(await screen.findByText("Could not load your notification settings.")).toBeInTheDocument();
+    expect(await screen.findByText("Could not load all of your notification settings.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByText("Could not load your notification settings.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Could not load all of your notification settings.")).not.toBeInTheDocument());
     expect(mocked.getStoppedEmailKinds).toHaveBeenLastCalledWith("u2");
   });
 

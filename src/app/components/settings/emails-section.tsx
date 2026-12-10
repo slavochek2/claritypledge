@@ -3,7 +3,7 @@
  * @description P1815: the "Notifications" section of Settings. A switch per notification kind, the
  * newsletter switch (only for Ghost members), and the chats this person muted. Mail a person cannot stop is not listed here.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,17 +26,19 @@ const KINDS: { key: EmailPreference; label: string; hint: string }[] = [
 ];
 
 function SwitchRow({ label, hint, on, busy, onToggle }: { label: string; hint: string; on: boolean; busy: boolean; onToggle: () => void }) {
+  const hintId = useId();
   return (
     <div className="flex min-h-10 items-center justify-between gap-4">
       <span className="text-sm">
         {label}
-        <span className="block text-muted-foreground">{hint}</span>
+        <span id={hintId} className="block text-muted-foreground">{hint}</span>
       </span>
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-label={label}
+        aria-describedby={hintId}
         aria-busy={busy}
         onClick={onToggle}
         className={cn(
@@ -84,10 +86,16 @@ export function EmailsSection({ userId }: { userId: string }) {
     getStoppedEmailKinds(userId)
       .then((rows) => !cancelled && setStopped(rows))
       .catch(() => !cancelled && setLoadFailed(true));
+    setNewsletter(null);
     getNewsletterStatus()
       .then((st) => !cancelled && setNewsletter(st))
       .catch(() => {
-        // Ghost unreachable: hide the row rather than show a switch whose state is unknown.
+        // Ghost unreachable: no switch with an unknown state, but say so and offer Try again, so a member
+        // does not read a missing row as "unsubscribed".
+        if (!cancelled) {
+          setNewsletter(null);
+          setLoadFailed(true);
+        }
       });
     (async () => {
       try {
@@ -166,7 +174,7 @@ export function EmailsSection({ userId }: { userId: string }) {
       <h2 id="emails-heading" className="text-sm font-medium mb-3 text-muted-foreground">Email notifications</h2>
       {loadFailed && (
         <div className="mb-2 flex min-h-10 items-center justify-between gap-4">
-          <p role="status" className="text-sm text-destructive">Could not load your notification settings.</p>
+          <p role="status" className="text-sm text-destructive">Could not load all of your notification settings.</p>
           <Button type="button" variant="outline" size="sm" onClick={retry}>
             Try again
           </Button>

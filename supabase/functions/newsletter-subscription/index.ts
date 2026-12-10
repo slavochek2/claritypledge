@@ -1,7 +1,7 @@
 /**
  * P1815: the signed-in person reads or changes their OWN Ghost newsletter subscription (Settings → Newsletter).
  * POST { action: 'get' } or { action: 'set', subscribed: boolean }. JWT required; the email comes from
- * auth.getUser() on the bearer token, never from the body, so nobody can change someone else's subscription.
+ * auth.getUser() on the bearer token, never from the body, and only once that email is confirmed, so nobody can change someone else's subscription.
  * Not a Ghost member, or the Ghost key not set → { member: false } and Settings hides the switch.
  * Never creates a Ghost member.
  */
@@ -34,7 +34,10 @@ async function callerEmail(req: Request): Promise<{ email: string | undefined } 
   const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.auth.getUser(header.slice('Bearer '.length));
   if (error || !data?.user?.id) return null;
-  return { email: data.user.email };
+  // Sign-up does not require a confirmed email, so an unconfirmed account's address is unproven: anyone could
+  // register a stranger's address. Such a caller is treated as having no email (Opus review 2026-12-10).
+  const proven = Boolean(data.user.email_confirmed_at) && data.user.is_anonymous !== true;
+  return { email: proven ? data.user.email : undefined };
 }
 
 serve(async (req: Request) => {
