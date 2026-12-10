@@ -1,7 +1,7 @@
 /**
  * @file EventDemoFilm.tsx
  * P1819: the demo film an event page shows. The event stores a key ('short' | 'full'), never a URL; anything else shows nothing.
- * 'short' shows the short cut with a link that swaps in the full film in place.
+ * No full-film link (founder 2026-12-10: "does nothing").
  */
 import { useState } from 'react';
 import { analytics } from '@/lib/mixpanel';
@@ -11,10 +11,9 @@ import { demoFilmOf, type DemoFilmChoice } from '@/app/data/meeting-question-mod
 
 export function EventDemoFilm({ film }: { film: DemoFilmChoice | null | undefined }) {
   const choice = demoFilmOf(film);
-  const [swapped, setSwapped] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const showFull = choice === 'full' || (choice === 'short' && swapped && DEMO_VIDEO !== null);
+  const showFull = choice === 'full';
   const video = showFull ? DEMO_VIDEO : DEMO_VIDEO_SHORT;
   if (!choice || !video) return null;
 
@@ -41,15 +40,6 @@ export function EventDemoFilm({ film }: { film: DemoFilmChoice | null | undefine
           onPlay={() => analytics.track('demo_video_play', { location: 'event' })}
           onError={() => setFailed(true)}
         />
-      )}
-      {choice === 'short' && !showFull && DEMO_VIDEO !== null && (
-        <button
-          type="button"
-          onClick={() => { setFailed(false); setSwapped(true); }}
-          className="mt-1 inline-flex min-h-10 items-center text-sm text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          Full film, 6 min
-        </button>
       )}
     </section>
   );

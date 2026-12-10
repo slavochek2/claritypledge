@@ -9,7 +9,7 @@ vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 import { EventDemoFilm } from '@/app/prototypes/events/components/EventDemoFilm';
 import { MeetingKindsBlock } from '@/app/prototypes/events/components/MeetingKindsBlock';
 import { EventPageExtrasFields } from '@/app/prototypes/events/components/EventPageExtrasFields';
-import { DEMO_VIDEO, DEMO_VIDEO_SHORT } from '@/app/content/how-it-works-demo';
+import { DEMO_VIDEO_SHORT } from '@/app/content/how-it-works-demo';
 import { MEETING_KINDS } from '@/app/data/meeting-question-model';
 
 afterEach(cleanup);
@@ -20,14 +20,12 @@ describe('EventDemoFilm', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('short: player plus full-film link that swaps the film', () => {
+  // Founder 2026-12-10: the full-film link "does nothing" — gone.
+  it('short: player with the short film and no full-film link', () => {
     render(<EventDemoFilm film="short" />);
     fireEvent.click(screen.getByRole('button', { name: DEMO_VIDEO_SHORT.playLabel }));
     expect(document.querySelector('video')?.getAttribute('src')).toBe(DEMO_VIDEO_SHORT.src);
-    fireEvent.click(screen.getByRole('button', { name: 'Full film, 6 min' }));
-    expect(screen.queryByRole('button', { name: 'Full film, 6 min' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: DEMO_VIDEO!.playLabel }));
-    expect(document.querySelector('video')?.getAttribute('src')).toBe(DEMO_VIDEO!.src);
+    expect(screen.queryByText(/Full film/)).toBeNull();
   });
 
   it('full: no link', () => {
@@ -38,12 +36,12 @@ describe('EventDemoFilm', () => {
 });
 
 describe('MeetingKindsBlock', () => {
-  // Founder 2026-12-10: a few examples, the rest behind "More examples"; no explainer.
-  it('shows four examples, then all 20 kinds and not "Another meeting" behind the expander', () => {
+  // Founder 2026-12-10: the description already has examples; only a small link that expands the list.
+  it('shows only the link, then all 20 kinds and not "Another meeting" behind it', () => {
     render(<MeetingKindsBlock />);
     expect(screen.queryByText(/What makes a meeting/)).toBeNull();
-    expect(screen.getByTestId('meeting-kinds-block').querySelectorAll('li')).toHaveLength(4);
-    const btn = screen.getByRole('button', { name: /More examples/ });
+    expect(screen.getByTestId('meeting-kinds-block').querySelectorAll('li')).toHaveLength(0);
+    const btn = screen.getByRole('button', { name: 'See more examples of high-stakes meetings' });
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     expect(MEETING_KINDS).toHaveLength(20);
