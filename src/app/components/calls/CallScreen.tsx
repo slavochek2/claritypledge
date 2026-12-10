@@ -403,7 +403,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     minimise, goToChat, setActiveThreadId: game.setActiveThreadId, setChatOpen,
   });
   const people = usePeopleWiring(ctx.call.tiles, inCall, authors, root);
-  const handleEnd = useEndSharedWithFloatingWindow(useBoundedCallLeave(ctx, model.conversationId, game.listening, !model.direct));
+  const handleEnd = useEndSharedWithFloatingWindow(useBoundedCallLeave(ctx, model.conversationId, game.listening, true));
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
   const panelProps = {
     model, callCount, mirror, isEventCall: isGameCall, userId, listening: game.listening, tiles: ctx.call.tiles,

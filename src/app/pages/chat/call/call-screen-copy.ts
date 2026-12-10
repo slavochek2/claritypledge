@@ -51,8 +51,11 @@ export const CALL_SCREEN_COPY = {
   chatNotLoaded: 'The chat could not load. Close it and open it again. If it still does not load, reload the page after the call.',
   chatSlow: 'The chat is taking longer than usual to load.', // [copy] the panel's wait passed its 10 s deadline (P1586)
   chatLoading: 'Loading the chat', // [copy] the screen-reader name of the panel's wait (review round 23, Gemini 3)
-  endCall: 'End call', // [copy]
   leave: 'Leave', // [copy]
+  /** P1793: the person who stays in a one-on-one, after the other pressed Leave or closed their page. */
+  otherLeft: (name: string) => `${name} left the call. You're the only one here.`, // [FOUNDER DECISION: copy, proposed]
+  /** P1793: the person who stays in a one-on-one, after the other's connection dropped (founder's proposed wording). */
+  otherDropped: (name: string) => `${name}'s connection dropped. Waiting for them to reconnect…`, // [FOUNDER DECISION: copy, proposed]
   reconnecting: 'Reconnecting…', // [copy]
   cameraRefused: 'The camera was refused, so your camera is off.', // [copy]
   tapToReturn: 'Tap to return', // [copy]

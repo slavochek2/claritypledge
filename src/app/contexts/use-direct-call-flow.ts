@@ -14,7 +14,7 @@
  * the person called (use-incoming-call.ts) are their own hooks; the types and plain helpers are in direct-call-shared.ts.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { playEndTone, primeCallSound } from '@/lib/calls/call-sounds';
+import { primeCallSound } from '@/lib/calls/call-sounds';
 import { whenVisible } from '@/lib/visible-poll';
 import { ringCall, type ChatCall } from '@/app/data/chat-calls';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
@@ -37,6 +37,8 @@ import {
 import { endMineOnUnload, endPendingRings, takeDirectToEnd, trackRing, useCallEnds, useUnloadState } from './use-call-unload';
 import { useHeldMedia, type HeldMedia } from './use-held-media';
 import { useOutgoingTimers } from './use-outgoing-timers';
+import { useJoinState } from './use-join-state';
+import { useDirectEnd } from './use-direct-leave';
 import { useIncomingCall, useIncomingState } from './use-incoming-call';
 
 export type { DirectFlow, Incoming, IncomingClosed, Outgoing, OutgoingPhase } from './direct-call-shared';
@@ -56,37 +58,6 @@ function take<T>(ref: Ref<T | null>): T | null {
   const value = ref.current;
   ref.current = null;
   return value;
-}
-
-/** A join this hook started (connectTo), and what it owns. Split from useDirectCallFlow (review round 5h, quality ratchet). */
-function useJoinState(wantVideo: Ref<boolean>, clearPreMute: () => void) {
-  // 'started' until the engine reports joining, then 'joining' until it settles.
-  const awaiting = useRef<'no' | 'started' | 'joining'>('no');
-  // Review round 5 (Gemini delta 4): the join's own video choice, fixed when it starts, so an Accept or a ring that takes
-  // media while it connects never decides whether its camera turns on.
-  const joinVideo = useRef(false);
-  // Review round 5 (Opus delta M1, L1): whether the held media, the video choice and the carried Mute are still the join's.
-  // A ring started while it connects takes them over, and so does an Accept until it goes ahead or not (review round 5d,
-  // Opus N5); the join is still ended if it fails.
-  const joinMedia = useRef(false);
-  // Review round 5i (Opus F1): a join to a call already answered (Call in its chat: on another device of mine, or both
-  // pressed Call) that fails only leaves; hanging up would end a call another device of mine may be in.
-  const rejoined = useRef<string | null>(null);
-  /** The join under way is no longer wanted: its wait and its video choice go, and its media, its video choice and its
-   *  carried mute only if they are still its own (review round 3, Opus 11; round 5, Opus H1 and delta M1). True when they
-   *  were, so the caller lets the held media go; a ring of mine or an Accept holding them keeps them. */
-  const dropJoin = useCallback(() => {
-    const owned = awaiting.current !== 'no' && joinMedia.current;
-    awaiting.current = 'no';
-    joinVideo.current = false;
-    joinMedia.current = false;
-    if (owned) {
-      wantVideo.current = false;
-      clearPreMute();
-    }
-    return owned;
-  }, [wantVideo, clearPreMute]);
-  return { awaiting, joinVideo, joinMedia, rejoined, dropJoin };
 }
 
 export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
@@ -218,7 +189,6 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
     setOutgoing(null);
     setDirectCallId(null);
   }, [dropJoin, releaseHeld, setOutgoing]);
-  useCallEnds({ tokenRef, outRef, directRef, rejoined, leftRef: leftToRing, owed, ending }, staleReplies, pendingRings);
 
   // ── held media: let go once the engine has its own copy, or has given up ────────────────────────────────────────
   // Only for a join this hook started (connectTo): a 'failed' left over from an earlier call is not this join's answer.
@@ -406,23 +376,9 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
     account: d.account, calls, callsRef, state: inState, merge, endedCall, dRef, outRef, inSeq, inMedia, joinMedia, media, releaseForIncoming, connectTo, owed,
   });
 
-  const hangUpDirect = useCallback(() => {
-    const id = take(directRef);
-    if (!id) return;
-    // Review round 3 (Opus 11): a join still connecting is not finished by the next call (a group call started now):
-    // its camera turn-on and its mute stay with it.
-    const owned = dropJoin();
-    setDirectCallId(null);
-    // Review round 4 (Gemini 1): a join that never reached the engine (a hidden tab waiting to be shown, or still
-    // connecting when a group call took over) holds the microphone and camera; nothing else lets them go now. The
-    // engine works on its own copy of the microphone, so its join is unaffected. Round 5 (Opus delta M1): media a ring of
-    // mine or an Accept holds are theirs.
-    if (owned) releaseHeld();
-    playEndTone();
-    void hangUpOwed(owed, id).then((r) => {
-      if (r.ok) merge(r.state);
-    });
-  }, [merge, releaseHeld, dropJoin, owed]);
+  // P1793: the hang-up, Leave and Rejoin; page close reads whether leaving now only leaves (registered here, as it needs them).
+  const { api: endApi, leavesOnly } = useDirectEnd(d, directRef, awaiting, setDirectCallId, media, owed, dropJoin, merge, connectTo);
+  useCallEnds({ tokenRef, outRef, directRef, rejoined, leftRef: leftToRing, owed, ending }, staleReplies, pendingRings, leavesOnly);
 
   return {
     calls,
@@ -434,7 +390,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
     ring,
     closeOutgoing,
     clearIncomingClosed: inState.clearClosed,
-    hangUpDirect,
+    ...endApi,
   };
 }
 

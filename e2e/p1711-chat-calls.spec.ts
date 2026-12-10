@@ -312,7 +312,7 @@ test('A presses Call and the screen rings; B sees the incoming card, accepts, an
   for (const p of [pageA, pageB]) {
     await expect(tiles(p)).toHaveCount(2);
     await expect(p.getByTestId('chat-call-mute')).toBeVisible();
-    await expect(p.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.endCall);
+    await expect(p.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.leave); // P1793
   }
   expect(unexpectedErrors()).toEqual([]);
 });
@@ -453,7 +453,7 @@ test('the bar on the full-screen pages (/live, /transcribe): not covered, and th
 // shares the call's microphone, P1688), then stops it. Each view: the bar's label, the view's control and the transcript's
 // bottom edge are on screen and not covered (the bottom nav on a phone would cover them).
 // Changed: the bar's buttons are now the icon buttons call-bar-return (the name and timer) and call-bar-end (aria-label
-// "End call" in a direct call, D24), found by test id; the old "Return" / "Leave" text buttons are gone.
+// "Leave" in every answered call since P1793), found by test id; the old "Return" / "Leave" text buttons are gone.
 test('the bar over the running and ended room: its control and the transcript bottom stay on screen', async () => {
   // The element's own box is inside the viewport, and the point at its centre (or just above its bottom edge) is the
   // element itself, not something drawn over it.
@@ -512,7 +512,7 @@ test('the bar over the running and ended room: its control and the transcript bo
     expect(timer, `timer visible at ${width}`).toEqual({ shown: true });
     await expect(pageA.getByTestId('call-bar-return'), `return at ${width}`).toBeVisible();
     await expect(pageA.getByTestId('call-bar-end'), `end at ${width}`).toBeVisible();
-    await expect(pageA.getByTestId('call-bar-end')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.endCall);
+    await expect(pageA.getByTestId('call-bar-end')).toHaveAttribute('aria-label', CALL_SCREEN_COPY.leave); // P1793
     await expect(pageA.getByTestId('call-bar-mute')).toHaveAttribute('aria-label', new RegExp(`^(${ROOM_CALL_COPY.mute}|${ROOM_CALL_COPY.unmute})$`));
     expect(fit.label, `bar label width at ${width}`).toBeGreaterThanOrEqual(120);
     // Review round 13 (Codex 9): the room keeps an 8px gap below the bar while it shows (the gap applies only then).
@@ -847,114 +847,102 @@ test('A starts transcribing in the call: B joins on its own, B\'s bar names A, a
   await expect(pageB.getByTestId('call-transcribe-pill')).toHaveCount(0, { timeout: 45_000 });
 });
 
-// Changed from "A leaves from the panel: B drops to one tile" (D23): End call in a direct call ends it for BOTH people, and
-// each chat gets a call line.
-test('A presses End call: both leave the call and a call line appears in the chat on both sides', async () => {
-  // Changed (round 40, Codex 3): its own waits add up past the file's 180 s (leave checks 120 s, then 60 s a side for the
-  // chat), so a slow but working hang-up fails on the check that was slow, not on the test's limit.
+// P1793 (replaces D23's End call, which ended a one-on-one for both): the red button is Leave. A goes, B stays and is told
+// A left; Rejoin brings A back into the same call.
+const LEFT_CALL = 'You left the call'; // AFTER_LEAVE_COPY.leftCall (P1777 D3)
+const CALL_ENDED = 'This call has ended.'; // AFTER_LEAVE_COPY.callEnded
+const stayerLine = (p: Page) => p.getByTestId('call-screen-message');
+async function expectBothInCall(label: string) {
+  for (const p of [pageA, pageB]) {
+    await openScreen(p);
+    await expect(screen(p), `${label}: in the call`).toHaveAttribute('data-mode', 'direct', { timeout: 60_000 });
+    await expect(tiles(p), `${label}: one tile per person`).toHaveCount(2, { timeout: 60_000 });
+    await expect(statusOf(p)).toHaveText(TIMER, { timeout: 30_000 });
+  }
+}
+
+test('P1793: A presses Leave: A gets the leave screen with Rejoin, B stays and is told A left; Rejoin brings A back', async () => {
   test.setTimeout(300_000);
   await openScreen(pageA);
-  // Founder, 2026-11-26 (replaces D23's silent close): the person left behind is told in words, not only by the tone. The
-  // notice is a 3-second toast, so it is watched from the moment of hang-up, not after both leave checks (round 36, Codex 3),
-  // and awaited together with them, so a missing notice fails this test, not the worker (round 37, Codex 2). Both are let
-  // finish before the test fails, so the leave checks never run on into the file's cleanup (round 38, Codex 2).
-  // Changed (round 39, Codex 2 and Gemini 3): End has its own time limit and both sides are checked at once, so a stuck
-  // side cannot run the test out of time; a failed hang-up is reported before the notice it would have caused to be missing.
-  const firstFailure = (results: PromiseSettledResult<unknown>[]) => {
-    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-    if (failed) throw failed.reason;
-  };
-  // Round 40 (Codex 2): watched from before End, so it allows End's 15 s and then 15 s for the notice to arrive.
-  // Changed (round 87, Codex 3): read from B's toast, not anywhere on the page (the closed ring uses the same words).
-  const endedToast = (p: Page) => p.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended);
-  // Round 90 (Codex 1): B's notice must be one Sonner shows, not one kept hidden (`data-visible="false"`) or on its way
-  // out (`data-removed="true"`), which Playwright still counts as visible. A's watch stays on any toast with the words:
-  // A being sent one at all is the failure, shown or not. Round 91 (Codex 2): it must also be mounted (`data-mounted`, the
-  // state Sonner gives opacity 1), and is checked to be painted, since Playwright counts a transparent toast as visible.
-  const shownEndedToast = (p: Page) =>
-    p.locator('[data-sonner-toast][data-mounted="true"][data-visible="true"]:not([data-removed="true"])', {
-      hasText: INCOMING_COPY.ended,
-    });
-  // Changed (round 88, Codex 1 and Gemini 1): A's side is watched from before End until both have left, so a toast that
-  // shows on A late, or shows and goes before a single look, is still caught. Round 89 (Gemini 1, Codex 2): it also looks
-  // once at the start and on attribute changes, and is stopped once read. Round 91 (Codex 3): it also reads what each
-  // change added, so a toast added and removed before the watch runs is still caught. Round 92 (Gemini 1 and 2, Codex 4):
-  // the notice reuses one toast id (`END_TOAST`), so text added to, changed in or removed from an existing toast in one
-  // step counts too: an added node's own text, a changed text node, and the text it held before. Round 93 (Gemini 2): and
-  // a node an update took out of a toast, which holds the text once detached.
-  await pageA.evaluate((text) => {
-    const w = window as unknown as { __endedToastSeen?: boolean; __endedToastWatch?: MutationObserver };
-    w.__endedToastSeen = false;
-    const has = (s: string | null | undefined) => !!s?.includes(text);
-    const isEnded = (t: Element | null | undefined) => has(t?.textContent);
-    const holds = (n: Node) =>
-      n instanceof Element &&
-      (isEnded(n.closest('[data-sonner-toast]')) || [...n.querySelectorAll('[data-sonner-toast]')].some(isEnded));
-    const inToast = (r: MutationRecord) =>
-      !!(r.target instanceof Element ? r.target : r.target.parentElement)?.closest('[data-sonner-toast]');
-    const told = (r: MutationRecord) =>
-      holds(r.target) ||
-      [...r.addedNodes].some(holds) ||
-      (inToast(r) &&
-        ([...r.addedNodes, ...r.removedNodes].some((n) => has(n.textContent)) || has(r.target.textContent) || has(r.oldValue)));
-    const look = (records: MutationRecord[] = []) => {
-      if ([...document.querySelectorAll('[data-sonner-toast]')].some(isEnded) || records.some(told)) w.__endedToastSeen = true;
-    };
-    look();
-    w.__endedToastWatch = new MutationObserver(look);
-    w.__endedToastWatch.observe(document.body, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      characterDataOldValue: true,
-      attributes: true,
-    });
-  }, INCOMING_COPY.ended);
-  // Round 90 (Gemini 1, Codex 2): A's watch is stopped and read whatever happens, so a failed check never leaves it
-  // running; a read that fails on the passing path leaves `aTold` unset, which fails the check below.
-  let aTold: boolean | undefined;
-  try {
-    // Round 89 (Codex 1): B has no such notice before End, so the one awaited below is this hang-up's.
-    await expect(endedToast(pageB), 'B has no ended notice before End').toHaveCount(0, { timeout: 10_000 });
-    // Changed (round 94, Gemini 2, Codex 2): painted and visible are read together, in one look at B's page, retried
-    // through Sonner's fade-in; two separate reads could straddle the notice's 3 s going and fail a correct notice.
-    const told = expect
-      .poll(
-        () =>
-          shownEndedToast(pageB).evaluateAll((els) =>
-            els.some((el) => {
-              const css = getComputedStyle(el);
-              const box = el.getBoundingClientRect();
-              // Round 95 (Codex 3): and inside the window, so a notice placed off screen does not pass. Changed (round 96,
-              // Gemini 3, Codex 3): wholly inside, so a notice with only a strip on screen does not pass either.
-              const onScreen = box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
-              return css.opacity === '1' && css.visibility !== 'hidden' && box.width > 0 && box.height > 0 && onScreen;
-            }),
-          ),
-        { message: 'B is told the call has ended, on a painted notice', timeout: 30_000 },
-      )
-      .toBe(true);
-    const left = (async () => {
-      await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
-      firstFailure(await Promise.allSettled([expectLeftCall(pageA, 'A leaves'), expectLeftCall(pageB, 'B is taken out of the call')]));
-    })();
-    firstFailure(await Promise.allSettled([left, told]));
-  } finally {
-    aTold = await pageA
-      .evaluate(() => {
-        const w = window as unknown as { __endedToastSeen?: boolean; __endedToastWatch?: MutationObserver };
-        w.__endedToastWatch?.disconnect();
-        return w.__endedToastSeen;
-      })
-      .catch(() => undefined);
+  await openScreen(pageB);
+  await expect(pageA.getByTestId('chat-call-leave')).toHaveAccessibleName(CALL_SCREEN_COPY.leave);
+  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
+  await expect(screen(pageA)).toHaveAttribute('data-mode', 'left', { timeout: 30_000 });
+  await expect(stayerLine(pageA)).toHaveText(LEFT_CALL);
+  await expect(pageA.getByTestId('call-rejoin')).toBeVisible();
+  // B is still in the call, alone, with the timer running and the line saying A left (the engine reports a clean leave).
+  await expect(screen(pageB)).toHaveAttribute('data-mode', 'direct', { timeout: 30_000 });
+  await expect(tiles(pageB)).toHaveCount(1, { timeout: 60_000 });
+  await expect(stayerLine(pageB)).toContainText("left the call. You're the only one here.", { timeout: 30_000 });
+  await expect(statusOf(pageB)).toHaveText(TIMER);
+  await expect(pageB.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended), 'B is not told the call ended').toHaveCount(0);
+  // Visual QA (P1793): the stayer's line and the leave screen at each width, inside the window.
+  fs.mkdirSync('test-results/p1793-shots', { recursive: true });
+  for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
+    for (const [who, p] of [['stayer', pageB], ['left', pageA]] as const) {
+      await p.setViewportSize({ width, height });
+      await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(width);
+      const box = await stayerLine(p).boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${who} line inside the window at ${width}`).toBe(true);
+      await p.screenshot({ path: `test-results/p1793-shots/${who}-${width}.png` });
+    }
   }
-  expect(aTold, 'A, who hung up, is not told the call has ended').toBe(false);
+  for (const p of [pageA, pageB]) await p.setViewportSize({ width: 1280, height: 800 });
+
+  await pageA.getByTestId('call-rejoin').click({ timeout: 15_000 });
+  await expectBothInCall('after Rejoin');
+  await expect(stayerLine(pageB)).toHaveCount(0);
+  expect(unexpectedErrors()).toEqual([]);
+});
+
+// P1793: a tab that drops without leaving (crashed here, as a closed laptop) is a dropped connection, not a hang-up. B is
+// told A's connection dropped and the call waits past the old 60-second alone end; Call in A's chat joins it again.
+test('P1793: A\'s tab drops: B is told A dropped and stays in the call past a minute; Call in the chat brings A back', async () => {
+  test.setTimeout(360_000);
+  await openScreen(pageB);
+  const cdp = await pageA.context().newCDPSession(pageA);
+  // The page dies with the command, so its answer may never come: wait for the crash itself, not for the reply.
+  const crashed = pageA.waitForEvent('crash', { timeout: 15_000 });
+  void cdp.send('Page.crash').catch(() => undefined);
+  await crashed;
+  const dropped = Date.now();
+  const since = () => `${Math.round((Date.now() - dropped) / 1000)} s after the drop`;
+  await expect(tiles(pageB)).toHaveCount(1, { timeout: 90_000 });
+  await expect(stayerLine(pageB)).toContainText("connection dropped. Waiting for them to reconnect…", { timeout: 30_000 });
+  console.log(`P1793 drop: B told ${since()}`);
+  // The old rule ended an answered one-on-one after 60 seconds alone; the sweep runs every minute. Past 100 s it still runs.
+  await pageB.waitForTimeout(Math.max(0, 100_000 - (Date.now() - dropped)));
+  await expect(screen(pageB), 'B is still in the call past the old alone end').toHaveAttribute('data-mode', 'direct');
+  await expect(statusOf(pageB)).toHaveText(TIMER);
+  console.log(`P1793 drop: B still in the call ${since()}`);
+
+  pageA = await openAs(browserRef, A, `/chats/c/${conv}`);
+  await expect(control(pageA)).toBeVisible({ timeout: 30_000 });
+  await control(pageA).click();
+  await expectBothInCall('after Call in the chat');
+  expect(unexpectedErrors()).toEqual([]);
+});
+
+// P1793: the last one out ends the call for both (Solution 5): B left alone presses Leave, and A's leave screen turns to
+// the end; each chat gets a call line.
+test('P1793: A leaves, then B leaves last: the call ends, A\'s leave screen says so, and a call line appears on both sides', async () => {
+  test.setTimeout(300_000);
+  await openScreen(pageA);
+  await pageA.getByTestId('chat-call-leave').click({ timeout: 15_000 });
+  await expect(screen(pageA)).toHaveAttribute('data-mode', 'left', { timeout: 30_000 });
+  await openScreen(pageB);
+  await expect(tiles(pageB)).toHaveCount(1, { timeout: 60_000 });
+  await pageB.getByTestId('chat-call-leave').click({ timeout: 15_000 });
+  await expectLeftCall(pageB, 'B, the last one out, leaves');
+  await expect(stayerLine(pageA)).toHaveText(CALL_ENDED, { timeout: 60_000 });
+  await expect(pageA.getByTestId('call-rejoin')).toHaveCount(0);
+  await pageA.getByTestId('call-left-back').click({ timeout: 15_000 });
+  await expect(screen(pageA)).toHaveCount(0, { timeout: 15_000 });
   for (const p of [pageA, pageB]) {
     await inApp(p, `/chats/c/${conv}`);
     await expect(p.getByTestId('composer')).toBeVisible({ timeout: 30_000 });
     await expect(callLines(p).first(), 'a call line in the chat').toBeVisible({ timeout: 30_000 });
   }
-  // Round 30 (Gemini 3): leaving is checked for console errors too, not only the tests before it.
   expect(unexpectedErrors()).toEqual([]);
 });
 

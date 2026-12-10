@@ -71,6 +71,10 @@ export interface LeftCall {
   muted: boolean;
   cameraOn: boolean;
   ended: boolean;
+  /** P1793: the direct call left (Rejoin goes back to this call only); null for a group or event call. */
+  directCallId: string | null;
+  /** P1793: the engine lost the connection (a direct call): the screen says so, with Rejoin. */
+  lost: boolean;
 }
 
 export const CallContext = createContext<CallContextValue | null>(null);

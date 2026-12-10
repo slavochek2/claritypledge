@@ -53,10 +53,11 @@ describe('P1711 CallBar strip', () => {
     fireEvent.click(screen.getByTestId('call-bar-return'));
     expect(ctx.setScreenOpen).toHaveBeenCalledWith(true);
   });
-  it('in a direct call the end button is End call and leaves; Mute toggles the call mic', () => {
+  // Test changed (P1793): a one-on-one's end button is Leave, as in groups.
+  it('in a direct call the end button is Leave and leaves; Mute toggles the call mic', () => {
     const ctx = inCall();
     show(ctx);
-    expect(screen.getByTestId('call-bar-end').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
+    expect(screen.getByTestId('call-bar-end').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
     fireEvent.click(screen.getByTestId('call-bar-end'));
     expect(ctx.leave).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('call-bar-mute'));

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
   const call = {
-    status: 'idle' as string, failure: null as string | null,
+    status: 'idle' as string, failure: null as string | null, tiles: [] as { isLocal: boolean }[], // P1793: the provider reads tiles
     // Test changed (review round 67, Codex 2): the engine's server end, which the provider now wraps.
     join: vi.fn(), leave: vi.fn(), endedByServer: vi.fn().mockResolvedValue(undefined),
   };

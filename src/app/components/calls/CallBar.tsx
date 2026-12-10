@@ -1,8 +1,8 @@
 /**
  * @file CallBar.tsx
  * @description P1711 D24: the strip. While the call screen is minimised, a green strip at the top of every page (the
- * call's own chat included) with the chat's name, the timer (or Ringing…, Reconnecting…), Mute, and the red End call
- * (direct), Leave (group, event) or Cancel (ringing). Tapping the name returns to the call screen. It keeps D8's place
+ * call's own chat included) with the chat's name, the timer (or Ringing…, Reconnecting…), Mute, and the red Leave (every
+ * answered call, P1793) or Cancel (ringing). Tapping the name returns to the call screen. It keeps D8's place
  * rules: in normal flow inside its slot, never covering the transcript bar. It also says how a call ended when that
  * happened while minimised.
  */
@@ -34,7 +34,7 @@ function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: 
     void ctx.leave();
   };
   const end = ringing ? direct.closeOutgoing : leaveCall;
-  const endLabel = ringing ? CALL_SCREEN_COPY.cancel : model.direct ? CALL_SCREEN_COPY.endCall : CALL_SCREEN_COPY.leave;
+  const endLabel = ringing ? CALL_SCREEN_COPY.cancel : CALL_SCREEN_COPY.leave; // P1793: Leave in a one-on-one too
   return (
     <div className="ml-auto flex shrink-0 gap-2">
       {!(call.micLost && !ringing) && model.mode !== 'outcome' && (

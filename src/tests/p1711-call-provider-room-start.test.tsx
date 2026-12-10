@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' }, access_token: 't' } }) }));
 vi.mock('@/lib/calls/use-call', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/calls/use-call')>()),
-  useCall: () => ({ status: h.status, failure: null, join: h.join, leave: h.leave, muted: false, cameraOn: false, toggleMute: vi.fn(), toggleCamera: vi.fn() }),
+  useCall: () => ({ status: h.status, failure: null, join: h.join, leave: h.leave, muted: false, cameraOn: false, toggleMute: vi.fn(), toggleCamera: vi.fn(), tiles: [] }),
 }));
 vi.mock('@/lib/audio/mic-owner', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/audio/mic-owner')>()),
@@ -64,15 +64,18 @@ beforeEach(() => {
   h.direct = { ...fakeDirect({
     closeOutgoing: vi.fn(() => { h.order.push('closeOutgoing'); }),
     hangUpDirect: vi.fn(() => { h.order.push('hangUpDirect'); }),
+    // P1793: a group start leaves the direct call as Leave does (it ends it for both only when nobody else is in it).
+    leaveDirect: vi.fn(() => { h.order.push('leaveDirect'); return 'left' as const; }),
   }) };
   ctx = null;
 });
 
 describe('P1711 CallProvider: a group start ends the direct call first', () => {
-  it('start withdraws a ring and hangs up the direct call, then joins the group call', async () => {
+  // Test changed (P1793): switching to a group call leaves the direct call (leaveDirect) instead of hanging it up.
+  it('start withdraws a ring and leaves the direct call, then joins the group call', async () => {
     render(<CallProvider><Probe /></CallProvider>);
     await act(async () => { await ctx?.start('group-1'); });
-    expect(h.order).toEqual(['closeOutgoing', 'hangUpDirect', 'join']);
+    expect(h.order).toEqual(['closeOutgoing', 'leaveDirect', 'join']);
   });
 
   // Review round 5n (Opus 3): a group or event Join pressed while a sign-out from this tab is under way does nothing, as
@@ -86,7 +89,7 @@ describe('P1711 CallProvider: a group start ends the direct call first', () => {
     settle();
     await signingOut;
     await act(async () => { await ctx?.start('group-1'); });
-    expect(h.order).toEqual(['closeOutgoing', 'hangUpDirect', 'join']);
+    expect(h.order).toEqual(['closeOutgoing', 'leaveDirect', 'join']);
   });
 
   // Review round 1 (Codex 12): the shared ring entry meets the header's device rule, whatever surface pressed it.

@@ -127,6 +127,12 @@ export function isFinalEnd(f: CallFailure | null): boolean {
 
 export type CallStatus = 'idle' | 'joining' | 'in-call' | 'reconnecting' | 'leaving' | 'failed';
 
+/** P1793: someone else went from the call. `dropped`: the engine did not report that they left on purpose. */
+export interface RemoteGone {
+  identity: string;
+  dropped: boolean;
+}
+
 export interface CallTile {
   identity: string;
   name: string;
@@ -218,6 +224,9 @@ export interface UseCall {
   /** P1787: the call joined is an online event meeting (its pass said so): the alone check applies. Set by every join
    *  just before 'in-call' and not cleared at the end: read it only together with status 'in-call'. */
   eventMeeting: boolean;
+  /** P1793: the last other person who went from this call, and whether they left (pressed Leave, closed the page) or
+   *  dropped (their connection was lost). Null while nobody has gone, and again once someone joins. */
+  remoteGone: RemoteGone | null;
   /** `muted`: the microphone goes out muted from its first publish (P1711 review: a mute chosen while ringing). */
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>;
   leave: () => Promise<void>;
@@ -284,4 +293,15 @@ export function emptySession(): Session {
     shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
     meetingLatestEndMs: null,
   };
+}
+
+/** The test seams a caller passed, without the ones left undefined (so the defaults stay). */
+export function stripUndefined(o: UseCallOptions): Partial<UseCallDeps> {
+  const out: Partial<UseCallDeps> = {};
+  if (o.requestPass) out.requestPass = o.requestPass;
+  if (o.acquireMic) out.acquireMic = o.acquireMic;
+  if (o.openCamera) out.openCamera = o.openCamera;
+  if (o.createRoom) out.createRoom = o.createRoom;
+  if (o.wrapMicTrack) out.wrapMicTrack = o.wrapMicTrack;
+  return out;
 }

@@ -5,6 +5,11 @@
  * knows the call has ended, from the chat's own live call state (`running`), or at the latest from Rejoin itself, whose
  * refusal lands on the existing end message.
  *
+ * P1793: a one-on-one call gets the same screen. Leave there takes only this tab out while the other person is in the
+ * call (the direct flow's leaveDirect); the last one out still ends it for both, and then no leave screen shows. Rejoin
+ * goes back to that same call by id, so a new call in the chat reads as ended. A lost connection in a one-on-one opens
+ * this screen too, saying so, with Rejoin: the call goes on for the other person.
+ *
  * It belongs to the call screen, not to the call's idle state: closing or minimising the screen (navigation does so),
  * another account, or starting any call forgets it, so signing out or leaving the page never shows it.
  */
@@ -12,8 +17,43 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
 import { getRunningCall, type ChatCall } from '@/app/data/chat-calls';
 import { callBusy, type LeftCall } from './call-context';
+import type { DirectLeave } from './use-direct-leave';
 
 type Leaving = Omit<LeftCall, 'ended'>;
+
+/** The direct flow's part: the direct call this tab is in, its Leave and its Rejoin. */
+export interface AfterLeaveDirect {
+  directCallId: string | null;
+  leaveDirect: () => DirectLeave;
+  rejoinDirect: (callId: string, conversationId: string, muted: boolean) => void;
+}
+
+/** Ended for the leave screen: no running call in the chat, or (a direct call) a different call there now. */
+function leftEnded(l: Leaving, run: ChatCall | null | undefined): boolean {
+  return !run || (l.directCallId !== null && run.id !== l.directCallId);
+}
+
+/** P1793: the direct call this tab is in, kept while it is up, so a lost connection can offer Rejoin to it. */
+function useLostDirect(call: UseCall, conversationId: string | null, directCallId: string | null, screenOpen: boolean, setLeft: (l: Leaving) => void, dismiss: () => void) {
+  const { status, failure, muted, cameraOn } = call;
+  const last = useRef<Leaving | null>(null);
+  useEffect(() => {
+    if ((status === 'in-call' || status === 'reconnecting') && conversationId && directCallId) {
+      last.current = { conversationId, muted, cameraOn, directCallId, lost: true };
+    } else if (status === 'idle' || status === 'joining') {
+      last.current = null;
+    }
+  }, [status, conversationId, directCallId, muted, cameraOn]);
+  useEffect(() => {
+    if (status !== 'failed') return;
+    const l = last.current;
+    last.current = null;
+    if (!l || failure !== 'connection_lost' || !screenOpen) return;
+    // The leave screen says the connection was lost; the end message it replaces is dismissed so Back closes the screen.
+    dismiss();
+    setLeft(l);
+  }, [status, failure, screenOpen, setLeft, dismiss]);
+}
 
 /** Positional (the provider's own values, in this order) so the call in CallProvider stays one statement. */
 export function useAfterLeave(
@@ -28,8 +68,11 @@ export function useAfterLeave(
   /** The provider's switch counter: a Leave cancels a switch still waiting on the old call's leave. */
   attempt: MutableRefObject<number>,
   closeOutgoing: () => void,
-  hangUpDirect: () => void,
+  direct: AfterLeaveDirect,
+  /** Dismisses the engine's end message (a lost connection shows this screen instead). */
+  dismiss: () => void,
 ) {
+  const { directCallId, leaveDirect, rejoinDirect } = direct;
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   /** The current leave screen, read after an await: a Back or close meanwhile cancels a Rejoin still checking. */
   const leavingRef = useRef<Leaving | null>(null);
@@ -55,6 +98,8 @@ export function useAfterLeave(
     readChat(l.conversationId); // whether the call is still running, fresh from the server's own row
   }, [readChat]);
 
+  useLostDirect(call, conversationId, directCallId, screenOpen, setLeft, dismiss);
+
   /** A second press before the screen re-renders would start a second join (two call passes). */
   const rejoining = useRef(false);
   const rejoin = useCallback(async () => {
@@ -64,7 +109,9 @@ export function useAfterLeave(
     try {
       // A join with no running call starts a new one (chat_call_issue_pass), so Rejoin first checks the call is still
       // on (review: Codex 1). A failed read (undefined) joins as before; the server then answers as for any join.
-      if ((await getRunningCall(l.conversationId)) === null) {
+      // P1793: a direct call is checked by id, so a new call in the chat is not joined in its place.
+      const run = await getRunningCall(l.conversationId);
+      if (run !== undefined && leftEnded(l, run)) {
         setEndedOnRejoin(true);
         rejoining.current = false;
         return;
@@ -81,11 +128,13 @@ export function useAfterLeave(
     wantCamera.current = l.cameraOn;
     joinStarted.current = false;
     try {
-      await startRoom(l.conversationId, { muted: l.muted });
+      // P1793: a direct call goes back through the direct flow, which joins only that call and never hangs it up.
+      if (l.directCallId) rejoinDirect(l.directCallId, l.conversationId, l.muted);
+      else await startRoom(l.conversationId, { muted: l.muted });
     } finally {
       rejoining.current = false;
     }
-  }, [leaving, startRoom]);
+  }, [leaving, startRoom, rejoinDirect]);
 
   const closeLeft = useCallback(() => setLeaving(null), []);
 
@@ -108,17 +157,21 @@ export function useAfterLeave(
   }, [status, cameraOn, cameraPending, toggleCamera]);
 
   useEffect(() => { if (!leaving) setEndedOnRejoin(false); }, [leaving]);
-  const ended = leaving ? endedOnRejoin || !running.has(leaving.conversationId) : false;
+  const ended = leaving ? endedOnRejoin || leftEnded(leaving, running.get(leaving.conversationId)) : false;
   const left = useMemo<LeftCall | null>(() => (leaving ? { ...leaving, ended } : null), [leaving, ended]);
   const { leave: leaveCall, muted } = call;
   const leave = useCallback(async (opts?: { afterLeave?: boolean }) => {
     ++attempt.current; // review round 13 (Gemini 1): a switch still waiting on the old call's leave does not join after this
-    // A direct call has no Rejoin (End call ends it for both, P1711): the call screen does not ask for it there.
-    if (opts?.afterLeave && conversationId && callBusy(status)) setLeft({ conversationId, muted, cameraOn });
+    // P1793: a direct call goes on for the other person ('left'), or ends for both when nobody else is in it ('ended',
+    // with no leave screen: there is nothing to rejoin).
+    const was = directCallId;
+    const kept = leaveDirect();
+    if (opts?.afterLeave && conversationId && callBusy(status) && kept !== 'ended') {
+      setLeft({ conversationId, muted, cameraOn, directCallId: kept === 'left' ? was : null, lost: false });
+    }
     closeOutgoing();
-    hangUpDirect(); // D23: End call ends a direct call for both; a no-op otherwise
     await leaveCall();
-  }, [attempt, conversationId, status, muted, cameraOn, setLeft, closeOutgoing, hangUpDirect, leaveCall]);
+  }, [attempt, conversationId, status, muted, cameraOn, setLeft, closeOutgoing, directCallId, leaveDirect, leaveCall]);
 
   return { left, rejoin, closeLeft, leave };
 }

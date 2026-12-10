@@ -117,6 +117,8 @@ interface Mine {
   directRef: Ref<string | null>;
   /** The call this tab is joining as a takeover (D8) until it is in it; null otherwise. */
   rejoined: Ref<string | null>;
+  /** P1793: this tab is in the direct call with the other person, so closing the page only leaves it. */
+  leavesOnly: () => boolean;
   leftRef: Ref<LeftToRing | null>;
   owed: Owed;
   ending: Ending;
@@ -124,9 +126,10 @@ interface Mine {
 /** Ring requests of mine still out (review round 5i, Opus F3): a sign-out meanwhile waits for each and ends its call. */
 export type PendingRings = Set<Promise<RingResult>>;
 
-/** Page close (D22): cancel a call still ringing, hang up an answered one; keepalive, fire-and-forget. */
+/** Page close (D22): cancel a call still ringing, hang up an answered one; keepalive, fire-and-forget. P1793: a page in
+ *  the call with the other person only leaves it (the engine leaves with the page); the call goes on for them. */
 export function usePageCloseEnds(m: Mine) {
-  const { tokenRef, outRef, directRef, rejoined, leftRef, owed, ending } = m;
+  const { tokenRef, outRef, directRef, rejoined, leftRef, owed, ending, leavesOnly } = m;
   useEffect(() => {
     const onHide = (e: PageTransitionEvent) => {
       if (e.persisted) return; // kept in the back-forward cache: the page is not gone
@@ -135,11 +138,11 @@ export function usePageCloseEnds(m: Mine) {
       // Review round 5c (Gemini delta 2): with a last-moment answer still waiting on a new ring that never reached the server.
       // Review round 5e (Gemini 6, Opus N8 residual): and a cancel or an expiry whose reply is still out.
       // Review round 5h (Gemini 2, GLM 2, Opus F4): and every call an Accept of mine may have answered, not only the newest.
-      void endMineOnUnload(token, ending, outRef.current, leftRef.current, directToEnd({ directRef, rejoined }), ...takeOwed(owed));
+      void endMineOnUnload(token, ending, outRef.current, leftRef.current, leavesOnly() ? null : directToEnd({ directRef, rejoined }), ...takeOwed(owed));
     };
     window.addEventListener('pagehide', onHide);
     return () => window.removeEventListener('pagehide', onHide);
-  }, [tokenRef, outRef, directRef, rejoined, leftRef, owed, ending]);
+  }, [tokenRef, outRef, directRef, rejoined, leftRef, owed, ending, leavesOnly]);
 }
 
 /** Review round 5h (Opus F3): a sign-out from this tab ends my calls first, while the login session they are sent from
@@ -169,7 +172,8 @@ export function useSignOutEnds(m: Mine, bump: () => void, rings: PendingRings) {
 }
 
 /** Page close and a sign-out from this tab: each ends everything of mine the server may still have going. */
-export function useCallEnds(m: Mine, bump: () => void, rings: PendingRings) {
-  usePageCloseEnds(m);
-  useSignOutEnds(m, bump, rings);
+export function useCallEnds(m: Omit<Mine, 'leavesOnly'>, bump: () => void, rings: PendingRings, leavesOnly: () => boolean) {
+  const mine = { ...m, leavesOnly };
+  usePageCloseEnds(mine);
+  useSignOutEnds(mine, bump, rings);
 }

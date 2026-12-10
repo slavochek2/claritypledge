@@ -7,13 +7,16 @@
  * - `connecting`: answered, the engine joining or nobody else's tile yet;
  * - `direct` / `group`: in the call;
  * - `ended`: an abnormal end's message with OK (D24's end messages);
- * - `left` (P1777 D3): the person pressed Leave; Rejoin until the call has ended, and the way back.
+ * - `left` (P1777 D3): the person pressed Leave; Rejoin until the call has ended, and the way back. P1793: also a
+ *   one-on-one whose connection was lost, saying so.
+ * P1793: in a one-on-one the other person had joined, the one who stays sees the timer and a line saying the other left
+ * or dropped, never "Connecting…" again.
  */
 import type { CallContextValue } from '@/app/contexts/call-context';
 import { callBusy } from '@/app/contexts/call-context';
 import type { ChatSummary } from '@/app/data/chat-service';
 import { CALL_SCREEN_COPY, formatCallTimer } from '@/app/pages/chat/call/call-screen-copy';
-import { endMessage } from '@/app/pages/chat/call/call-room-copy';
+import { ROOM_CALL_COPY, endMessage } from '@/app/pages/chat/call/call-room-copy';
 import { chatName, refusalMessage } from './call-ui-kit';
 
 /** P1777 D3 copy (founder, 2026-12-04: "yes, say 'You left the call'"; the meeting form for events, as recommended). */
@@ -34,7 +37,7 @@ export interface ScreenModel {
   conversationId: string;
   chat: ChatSummary | undefined;
   name: string;
-  /** Direct chats: End call; groups and events: Leave. */
+  /** A one-on-one (direct) chat's call. */
   direct: boolean;
   /** Status under the name: Calling…, Ringing…, Connecting…, Reconnecting…, a timer, or an outcome. */
   status: string;
@@ -78,7 +81,8 @@ function outgoingModel(out: NonNullable<CallContextValue['direct']['outgoing']>,
 function leftModel(left: NonNullable<CallContextValue['left']>, chats: readonly ChatSummary[]): ScreenModel {
   const chat = chats.find((c) => c.conversationId === left.conversationId);
   const isEvent = chat?.kind === 'event';
-  const message = left.ended ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : isEvent ? AFTER_LEAVE_COPY.leftMeeting : AFTER_LEAVE_COPY.leftCall;
+  const stillOn = left.lost ? ROOM_CALL_COPY.ends.connection_lost : isEvent ? AFTER_LEAVE_COPY.leftMeeting : AFTER_LEAVE_COPY.leftCall;
+  const message = left.ended ? (isEvent ? AFTER_LEAVE_COPY.meetingEnded : AFTER_LEAVE_COPY.callEnded) : stillOn;
   return { conversationId: left.conversationId, chat, name: chatName(chat), direct: false, mode: 'left', status: '', message };
 }
 
@@ -100,11 +104,27 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
     }
     return null;
   }
+  return inCallModel(ctx, base, now);
+}
+
+/** P1793: the line for the person who stays in a one-on-one the other person had joined (the timer started): they left
+ *  or dropped, and the call goes on. Null otherwise. */
+function stayerLine(ctx: CallContextValue, direct: boolean, others: number, name: string): string | null {
+  const { call } = ctx;
+  const directId = ctx.direct.directCallId;
+  if (!direct || others > 0 || call.status === 'leaving' || directId === null || !connectedAt.has(directId)) return null;
+  return (call.remoteGone?.dropped === false ? CALL_SCREEN_COPY.otherLeft : CALL_SCREEN_COPY.otherDropped)(name);
+}
+
+/** In the call (or joining it): connecting, or the call with its timer. Split from screenModel (quality ratchet). */
+function inCallModel(ctx: CallContextValue, base: Omit<ScreenModel, 'mode' | 'status' | 'message'>, now: number): ScreenModel {
+  const { call } = ctx;
   const others = call.tiles.filter((t) => !t.isLocal).length;
-  if (call.status === 'joining' || (direct && others === 0 && call.status !== 'leaving')) {
+  const message = stayerLine(ctx, base.direct, others, base.name);
+  if (call.status === 'joining' || (base.direct && others === 0 && call.status !== 'leaving' && message === null)) {
     return { ...base, mode: 'connecting', status: CALL_SCREEN_COPY.connecting, message: null };
   }
-  const start = timerStart(ctx, id, others > 0, now);
+  const start = timerStart(ctx, base.conversationId, others > 0, now);
   const status = call.status === 'reconnecting' ? CALL_SCREEN_COPY.reconnecting : start !== null ? formatCallTimer(now - start) : '';
-  return { ...base, mode: direct ? 'direct' : 'group', status, message: null };
+  return { ...base, mode: base.direct ? 'direct' : 'group', status, message };
 }

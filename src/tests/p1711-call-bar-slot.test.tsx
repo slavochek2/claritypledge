@@ -14,7 +14,7 @@ vi.mock('@/app/contexts/offline-status-context', () => ({ useOfflineStripShown: 
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, session: { user: { id: 'u1' } } }) }));
 vi.mock('@/lib/calls/use-call', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/calls/use-call')>()),
-  useCall: () => ({ status: 'idle', failure: null, join: vi.fn(), leave: vi.fn() }),
+  useCall: () => ({ status: 'idle', failure: null, join: vi.fn(), leave: vi.fn(), tiles: [] }),
 }));
 vi.mock('@/lib/audio/mic-owner', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/audio/mic-owner')>()),

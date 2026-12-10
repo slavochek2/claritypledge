@@ -5,9 +5,8 @@
  * picture-in-picture window (decisions.md 2026-11-30, the engine chunk ruling). Unmounting it (the call ended, the person
  * left) closes the window.
  */
-import { lazy, Suspense, useCallback, useContext } from 'react';
+import { lazy, Suspense, useCallback } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
-import { ChatContext } from '@/app/pages/chat/chat-state';
 import { CallPartBoundary } from './call-part-boundary';
 import { currentScreenEnd, floatingWindowSupported } from './floating-window-store';
 
@@ -15,12 +14,10 @@ const CallFloatingWindow = lazy(() => import('./CallFloatingWindow'));
 
 export function CallFloatingWindowHost() {
   const ctx = useRoomCall();
-  const chats = useContext(ChatContext)?.chats;
   const status = ctx?.call.status;
   // Leaving keeps it, so End shows busy as on the call page; the window closes once the call is over.
   const live = status === 'in-call' || status === 'reconnecting' || status === 'leaving';
   const conversationId = ctx?.conversationId ?? null;
-  const direct = chats?.find((c) => c.conversationId === conversationId)?.kind === 'dm';
   const leave = ctx?.leave;
   // The call screen's own End when it is up (it also closes a listening round); minimised, leave as the call bar does.
   const onEnd = useCallback(() => {
@@ -32,7 +29,7 @@ export function CallFloatingWindowHost() {
   return (
     <CallPartBoundary key={conversationId} part="call-floating-window">
       <Suspense fallback={null}>
-        <CallFloatingWindow call={ctx.call} direct={direct} onEnd={onEnd} />
+        <CallFloatingWindow call={ctx.call} onEnd={onEnd} />
       </Suspense>
     </CallPartBoundary>
   );

@@ -13,6 +13,7 @@ import {
   type CallStatus,
   type CallTile,
   type RemoteAudio,
+  type RemoteGone,
   type CallShare,
   callLimitDelayMs,
 } from './call-engine';
@@ -33,6 +34,14 @@ export interface JoinHooks {
   setAudioBlocked: (blocked: boolean) => void;
   /** P1780: the share on show, and whether this page is sharing. */
   setShare: (share: CallShare | null, sharing: boolean) => void;
+  /** P1793: who else went from the call last and how (null once someone joins). */
+  setRemoteGone: (gone: RemoteGone | null) => void;
+}
+
+/** P1793: a person who pressed Leave or closed their page is reported as the client's own disconnect; anything else
+ *  (a lost connection timed out by the server, or no reason given) reads as dropped, so the one who stays waits. */
+export function remoteGoneOf(identity: string, reason: DisconnectReason | undefined): RemoteGone {
+  return { identity, dropped: reason !== DisconnectReason.CLIENT_INITIATED };
 }
 
 /** The limits the hook last rendered with. Read at the moment each is needed, never captured earlier. */
@@ -59,7 +68,8 @@ export function endFromDisconnect(reason: DisconnectReason | undefined): CallFai
  * returns the playback-status reader, which the caller also runs once when the call is up.
  */
 export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
-  const { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare } = h;
+  const { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone } = h;
+  setRemoteGone(null); // P1793: a new attempt starts with nobody gone (read only while in a call)
   // Read after the engine finishes handling the event: it can drop a publication just after emitting
   // (a remote camera that was turned off was still drawn when the tiles were read inside the event).
   const refresh = () => {
@@ -112,6 +122,12 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
   const onDisconnected = (reason?: DisconnectReason) => {
     if (!stale()) endMine(endFromDisconnect(reason));
   };
+  const onPersonGone = (p: { identity: string }, reason?: DisconnectReason) => {
+    if (!stale()) setRemoteGone(remoteGoneOf(p.identity, reason));
+  };
+  const onPersonIn = () => {
+    if (!stale()) setRemoteGone(null);
+  };
   const handlers: [string, (...args: never[]) => void][] = [
     [RoomEvent.TrackSubscribed, onAudioIn as never],
     [RoomEvent.TrackUnsubscribed, onAudioOut as never],
@@ -119,6 +135,8 @@ export function wireRoomEvents(room: CallRoom, h: JoinHooks): () => void {
     [RoomEvent.Reconnecting, onReconnecting],
     [RoomEvent.Reconnected, onReconnected],
     [RoomEvent.Disconnected, onDisconnected as never],
+    [RoomEvent.ParticipantDisconnected, onPersonGone as never],
+    [RoomEvent.ParticipantConnected, onPersonIn],
   ];
   for (const [ev, fn] of handlers) {
     room.on(ev as never, fn as never);

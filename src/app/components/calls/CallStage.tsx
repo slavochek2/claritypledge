@@ -208,10 +208,21 @@ function GridPagination({
   );
 }
 
+/** P1793: the line for the person who stays in a one-on-one on the meeting room stage (the game on): the other left or
+ *  dropped. The stage without the game shows it under the other person's picture instead (Portrait). */
+function StageNotice({ message }: { message: string }) {
+  return (
+    <p role="status" data-testid="call-screen-message" className="absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-lg bg-black/70 px-3 py-2 text-center text-sm text-white sm:max-w-sm">
+      {message}
+    </p>
+  );
+}
+
 function GroupStage({
-  call, pinnedParticipantIds, isDesktopOverride, listening, userId, authorNames = {}, compactStage = false, listeningExtras,
+  call, pinnedParticipantIds, isDesktopOverride, listening, userId, authorNames = {}, compactStage = false, listeningExtras, notice,
 }: {
   listeningExtras?: Omit<StageListeningExtras, 'participantIds'>;
+  notice?: string | null;
   call: UseCall;
   pinnedParticipantIds?: string[];
   isDesktopOverride?: boolean;
@@ -270,6 +281,7 @@ function GroupStage({
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
+      {notice && <StageNotice message={notice} />}
       <PinnedPairBand pinnedTiles={pinnedTiles} compactPinned={compactPinned} fitShort={fitShortPair} isDesktop={isDesktop} pinnedDim={pinnedDim} listening={listening} userId={userId} authorNames={authorNames} extras={stageExtras} />
       <CompactRingButton ring={compactRing} beside={ringBeside} />
       {visibleTiles.length > 0 && (
@@ -321,7 +333,7 @@ export function CallStage(props: {
     return <SharedStage {...props} base={<DirectStage model={model} call={call} />} ring={shareRing(props)} />;
   }
   if (model.mode === 'direct' || model.mode === 'group') {
-    return <SharedStage {...props} base={<GroupStage {...props} />} ring={shareRing(props)} />;
+    return <SharedStage {...props} base={<GroupStage {...props} notice={model.message} />} ring={shareRing(props)} />;
   }
   return (
     <div className="relative flex h-full w-full items-center justify-center">

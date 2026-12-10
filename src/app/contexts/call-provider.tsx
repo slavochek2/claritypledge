@@ -9,7 +9,7 @@ import { useAuth } from '@/auth';
 import { announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
 import { requestCallPass } from '@/lib/calls/call-pass';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
-import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCallDeps } from '@/lib/calls/use-call';
+import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
 import { startVisiblePoll } from '@/lib/visible-poll';
 import { oneReadAtATime } from '@/lib/one-read-at-a-time';
 import { getRunningCall, onChatCall, type ChatCall, type ChatCallEndReason } from '@/app/data/chat-calls';
@@ -27,6 +27,14 @@ import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 
 /** How often the call bar's transcribing line re-reads while visible (D10: the chat's own poll stops off screen). */
 const LIVE_POLL_MS = 15_000;
+
+/** D16-D23: the direct flow turns the camera on for a video call once connected (split from CallProvider, quality ratchet). */
+function useTurnCameraOn(call: UseCall) {
+  const { cameraOn, toggleCamera } = call;
+  return useCallback(async () => {
+    if (!cameraOn) await toggleCamera();
+  }, [cameraOn, toggleCamera]);
+}
 
 /** The running calls this tab knows of, kept current from chat-open reads and the chat channel's events. Cleared whenever the
  *  account changes, signed out or another account signed in (review round 14, Opus M1). */
@@ -250,11 +258,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { endedByServer, quietEnd, dismiss } = useServerEndReason({ call, callIdRef, targetCallRef, account, setEndReason, setDismissed, put });
 
   // D16-D23: a direct call rings first and connects only after the answer.
-  const { toggleCamera } = call;
-  const cameraOn = call.cameraOn;
-  const turnCameraOn = useCallback(async () => {
-    if (!cameraOn) await toggleCamera();
-  }, [cameraOn, toggleCamera]);
+  const turnCameraOn = useTurnCameraOn(call);
   const connect = useCallback(async (id: string, opts?: JoinOptions) => {
     setScreenOpen(true);
     await start(id, opts);
@@ -267,14 +271,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
     leaveEngine: leaveCall,
     endedByServer,
     engineStatus: call.status,
+    engineFailure: call.failure,
+    othersHere: call.tiles.some((t) => !t.isLocal),
     turnCameraOn,
-    cameraOn,
+    cameraOn: call.cameraOn,
     muted: call.muted,
     toggleMute: call.toggleMute,
     quietEnd,
   });
   useRingSignals(direct.incoming, direct.outgoing);
-  const { ring: ringDirect, closeOutgoing, hangUpDirect } = direct;
+  const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
   const ring = useCallback((id: string, video: boolean) => {
     // Review round 1 (Codex 12): every way to ring meets the same device rule as the header (D21: notice only on iOS).
     if (isIOSDevice()) return;
@@ -309,20 +315,21 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   usePrimeSoundOnFirstPress();
 
-  // Review round 1 (Codex 9): a group or event call started by the person ends their own direct call and withdraws a
-  // ring still going out, for both sides (the engine-only leave inside start would leave the other person in a call
-  // with nobody, or ringing on). The direct flow's own connect goes through start, never through this.
+  // Review round 1 (Codex 9): a group or event call started by the person leaves their own direct call and withdraws a
+  // ring still going out (the engine-only leave inside start would leave the direct flow holding the call, or ringing
+  // on). The direct flow's own connect goes through start, never through this.
   // Review round 5n (Opus 3): nor during a sign-out from this tab, as Call and Accept: its pass would be issued in a login
   // about to be deleted.
+  // P1793: the direct call is left as Leave leaves it (it goes on for the other person, unless nobody else is in it).
   const startRoom = useCallback(async (id: string, opts?: JoinOptions) => {
     if (!account || signOutUnderWay()) return;
     closeOutgoing();
-    hangUpDirect();
+    leaveDirect();
     await start(id, opts);
-  }, [account, closeOutgoing, hangUpDirect, start]);
+  }, [account, closeOutgoing, leaveDirect, start]);
 
   // P1777 D3: a Leave pressed on the call screen keeps the screen, with Rejoin (use-after-leave.ts).
-  const { left: leftCall, rejoin, closeLeft, leave } = useAfterLeave(call, running, readChat, startRoom, screenOpen, account, conversationId, attempt, closeOutgoing, hangUpDirect);
+  const { left: leftCall, rejoin, closeLeft, leave } = useAfterLeave(call, running, readChat, startRoom, screenOpen, account, conversationId, attempt, closeOutgoing, direct, dismiss);
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.

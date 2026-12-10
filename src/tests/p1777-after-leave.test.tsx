@@ -17,7 +17,7 @@ vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), g
 
 const eventChat = { conversationId: 'c1', kind: 'event', event: { title: 'Sunday hike', slug: 'sunday hike/1' } } as unknown as ChatSummary;
 const groupChat = { conversationId: 'c1', kind: 'group', org: { name: 'Book club' } } as unknown as ChatSummary;
-const left = (over: Record<string, unknown> = {}) => ({ conversationId: 'c1', muted: false, cameraOn: false, ended: false, ...over });
+const left = (over: Record<string, unknown> = {}) => ({ conversationId: 'c1', muted: false, cameraOn: false, ended: false, directCallId: null, lost: false, ...over });
 
 describe('P1777 screenModel: mode left', () => {
   it('an event chat: "You left the meeting"', () => {
@@ -117,7 +117,9 @@ describe('P1777 useAfterLeave', () => {
       call: fakeCall({ toggleCamera }), ...over,
     };
     const attempt = { current: 0 };
-    const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, p.account, 'c1', attempt, vi.fn(), vi.fn()), { initialProps: base });
+    // Test changed (P1793): useAfterLeave takes the direct flow's part; a group call has no direct call.
+    const noDirect = { directCallId: null, leaveDirect: vi.fn(() => 'none' as const), rejoinDirect: vi.fn() };
+    const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, p.account, 'c1', attempt, vi.fn(), noDirect, vi.fn()), { initialProps: base });
     return { hook, readChat, startRoom, toggleCamera, base };
   }
 
@@ -132,7 +134,7 @@ describe('P1777 useAfterLeave', () => {
     const m = mount();
     const { hook, readChat, startRoom } = m;
     await leaveWith(m, true, false);
-    expect(hook.result.current.left).toEqual({ conversationId: 'c1', muted: true, cameraOn: false, ended: false });
+    expect(hook.result.current.left).toEqual({ conversationId: 'c1', muted: true, cameraOn: false, ended: false, directCallId: null, lost: false });
     expect(readChat).toHaveBeenCalledWith('c1');
     await act(async () => { await hook.result.current.rejoin(); });
     expect(startRoom).toHaveBeenCalledWith('c1', { muted: true });
@@ -212,7 +214,7 @@ describe('P1777 useAfterLeave', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('a Leave that does not ask for the screen (a direct End call) shows nothing', async () => {
+  it('a Leave that does not ask for the screen (the call bar) shows nothing', async () => {
     const m = mount();
     await leaveWith(m, false, false, false);
     expect(m.hook.result.current.left).toBeNull();

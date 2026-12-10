@@ -5,7 +5,8 @@
  * re-exports the types, so importers are unchanged.
  */
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
-import type { CallStatus, JoinOptions } from '@/lib/calls/use-call';
+import type { CallFailure, CallStatus, JoinOptions } from '@/lib/calls/use-call';
+import type { DirectLeave } from './use-direct-leave';
 import { respondCall, respondCallOnUnload, type CallState, type ChatCall, type RespondAction, type RespondResult, type RingRefusal, type RingResult } from '@/app/data/chat-calls';
 import { signOutsStarted, signOutUnderWay } from '@/app/data/before-sign-out';
 import { whenVisible } from '@/lib/visible-poll';
@@ -61,6 +62,10 @@ export interface DirectFlow {
   clearIncomingClosed: () => void;
   /** Ends the direct call for both (D23); a no-op when not in one. Returns once the request is sent. */
   hangUpDirect: () => void;
+  /** P1793: Leave. Only this tab goes while the other person is in the call; otherwise ends it for both (hangUpDirect). */
+  leaveDirect: () => DirectLeave;
+  /** P1793: back into the direct call this tab left (by id), muted as it was. */
+  rejoinDirect: (callId: string, conversationId: string, muted: boolean) => void;
   /** D24: Mute and Camera while ringing act on the held microphone and camera, and carry over to the call. */
   preMuted: boolean;
   togglePreMute: () => void;
@@ -87,6 +92,10 @@ export interface DirectFlowDeps {
   endedByServer: (call: ChatCall, reason: 'hour' | 'budget') => Promise<void>;
   /** The engine call's status: held media is let go once a join this hook started is up or has given up. */
   engineStatus: CallStatus;
+  /** P1793: why the engine call ended, when it failed: a lost connection lets go of the direct call without a hang-up. */
+  engineFailure: CallFailure | null;
+  /** P1793: someone else is in the engine call now, so a Leave or a page close leaves it to them. */
+  othersHere: boolean;
   /** Turns the camera on once connected, for a video call. */
   turnCameraOn: () => Promise<void>;
   cameraOn: boolean;

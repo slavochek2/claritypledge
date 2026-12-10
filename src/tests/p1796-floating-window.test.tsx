@@ -79,10 +79,10 @@ describe('P1796 pickShownTile', () => {
   });
 });
 
-function view(over: Partial<UseCall> = {}, props: { direct?: boolean; onEnd?: () => void } = {}) {
+function view(over: Partial<UseCall> = {}, props: { onEnd?: () => void } = {}) {
   const call = fakeCall({ status: 'in-call', sharing: false, sharePending: false, toggleShare: vi.fn(), ...over } as Partial<UseCall>);
   const onEnd = props.onEnd ?? vi.fn();
-  render(<FloatingCallView call={call} direct={props.direct ?? true} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} />);
+  render(<FloatingCallView call={call} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} />);
   return { call, onEnd };
 }
 
@@ -174,15 +174,13 @@ describe('P1796 FloatingCallView', () => {
     expect(buttons).toEqual(['floating-call-mute', 'floating-call-camera', 'floating-call-share', 'floating-call-end']);
   });
 
-  it('end button: End call when direct, Leave otherwise; press calls onEnd', () => {
-    const { onEnd } = view({ tiles: [tile('u1')] }, { direct: true });
+  // Test changed (P1793): the end button is Leave in every call, one-on-one included.
+  it('end button: Leave in every call; press calls onEnd', () => {
+    const { onEnd } = view({ tiles: [tile('u1')] });
     const b = screen.getByTestId('floating-call-end');
-    expect(b.getAttribute('aria-label')).toBe('End call');
+    expect(b.getAttribute('aria-label')).toBe('Leave');
     fireEvent.click(b);
     expect(onEnd).toHaveBeenCalledTimes(1);
-    cleanup();
-    view({ tiles: [tile('u1')] }, { direct: false });
-    expect(screen.getByTestId('floating-call-end').getAttribute('aria-label')).toBe('Leave');
   });
 
   it('leaving: end button is busy', () => {
@@ -239,7 +237,7 @@ describe('P1796 floating window lifecycle', () => {
 
   const mount = () => {
     const call = fakeCall({ status: 'in-call', tiles: [tile('u1', { name: 'ada' })] });
-    return render(<><Probe /><CallFloatingWindow call={call} direct onEnd={vi.fn()} /></>);
+    return render(<><Probe /><CallFloatingWindow call={call} onEnd={vi.fn()} /></>);
   };
   const lastHandler = () => setActionHandler.mock.calls.at(-1)?.[1];
 
@@ -317,9 +315,9 @@ describe('P1796 floating window lifecycle', () => {
   it('who spoke last survives closing and reopening the window', async () => {
     const call = (tiles: CallTile[]) => fakeCall({ status: 'in-call', tiles });
     const quiet = [tile('a'), tile('b'), tile('c')];
-    const { rerender } = render(<CallFloatingWindow call={call(quiet)} direct={false} onEnd={vi.fn()} />);
-    rerender(<CallFloatingWindow call={call([tile('a'), tile('b', { isSpeaking: true }), tile('c')])} direct={false} onEnd={vi.fn()} />);
-    rerender(<CallFloatingWindow call={call(quiet)} direct={false} onEnd={vi.fn()} />);
+    const { rerender } = render(<CallFloatingWindow call={call(quiet)} onEnd={vi.fn()} />);
+    rerender(<CallFloatingWindow call={call([tile('a'), tile('b', { isSpeaking: true }), tile('c')])} onEnd={vi.fn()} />);
+    rerender(<CallFloatingWindow call={call(quiet)} onEnd={vi.fn()} />);
     await act(async () => { openFloatingWindow(); });
     await waitFor(() => expect(win.document.body.textContent).toContain('b'));
     act(() => win.fire('pagehide'));
@@ -356,13 +354,13 @@ describe('P1796 mirrorStyles', () => {
 describe('P1796 name shows once', () => {
   it('camera off: the name is under the initial only; camera on: only the corner label', () => {
     const off = tile('u1', { name: 'ada' });
-    const { unmount } = render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [off] })} direct onEnd={vi.fn()} shown={off} />);
+    const { unmount } = render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [off] })} onEnd={vi.fn()} shown={off} />);
     expect(screen.getAllByText('ada')).toHaveLength(1);
     expect(screen.queryByTestId('floating-call-name')).toBeNull();
     unmount();
     const video = { attach: vi.fn(), detach: vi.fn() } as unknown as NonNullable<CallTile['video']>;
     const on = tile('u1', { name: 'ada', video });
-    render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [on] })} direct onEnd={vi.fn()} shown={on} />);
+    render(<FloatingCallView call={fakeCall({ status: 'in-call', tiles: [on] })} onEnd={vi.fn()} shown={on} />);
     expect(screen.getAllByText('ada')).toHaveLength(1);
     expect(screen.getByTestId('floating-call-name').textContent).toBe('ada');
     expect(video.attach).toHaveBeenCalled();

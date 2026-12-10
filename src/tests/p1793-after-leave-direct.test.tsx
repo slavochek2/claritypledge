@@ -1,0 +1,110 @@
+/** P1793: useAfterLeave with a direct call: Leave that keeps the call going, Rejoin by call id, and a lost connection. */
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatCall } from '@/app/data/chat-calls';
+import { useAfterLeave } from '@/app/contexts/use-after-leave';
+import type { DirectLeave } from '@/app/contexts/use-direct-leave';
+import { chatCallRow, fakeCall } from './helpers/p1711-call-fakes';
+
+const getRunningCall = vi.fn();
+vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), getRunningCall: (...a: unknown[]) => getRunningCall(...a) }));
+
+type Props = { call: ReturnType<typeof fakeCall>; screenOpen: boolean; directCallId: string | null; running: ReadonlyMap<string, ChatCall> };
+
+function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpen?: boolean; call?: ReturnType<typeof fakeCall> } = {}) {
+  const readChat = vi.fn();
+  const startRoom = vi.fn().mockResolvedValue(undefined);
+  const rejoinDirect = vi.fn();
+  const leaveDirect = vi.fn(() => o.leave ?? 'none');
+  const dismiss = vi.fn();
+  const base: Props = {
+    call: o.call ?? fakeCall(), screenOpen: o.screenOpen ?? true,
+    directCallId: o.directCallId === undefined ? 'X' : o.directCallId,
+    running: new Map([['c1', chatCallRow({ id: 'X', conversationId: 'c1' })]]),
+  };
+  const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, 'u1', 'c1', { current: 0 }, vi.fn(), { directCallId: p.directCallId, leaveDirect, rejoinDirect }, dismiss), { initialProps: base });
+  return { hook, base, readChat, startRoom, rejoinDirect, dismiss };
+}
+const inCall = (over = {}) => fakeCall({ status: 'in-call', muted: true, cameraOn: true, leave: vi.fn().mockResolvedValue(undefined), ...over });
+
+describe('P1793 useAfterLeave: Leave in a one-on-one', () => {
+  beforeEach(() => getRunningCall.mockReset().mockResolvedValue(chatCallRow({ id: 'X', conversationId: 'c1' })));
+
+  it('left (the call goes on): the leave screen holds the call id', async () => {
+    const m = mount({ leave: 'left' });
+    m.hook.rerender({ ...m.base, call: inCall() });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    expect(m.hook.result.current.left).toEqual({ conversationId: 'c1', muted: true, cameraOn: true, ended: false, directCallId: 'X', lost: false });
+  });
+
+  it('ended (nobody else there): no leave screen', async () => {
+    const m = mount({ leave: 'ended' });
+    m.hook.rerender({ ...m.base, call: inCall() });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    expect(m.hook.result.current.left).toBeNull();
+  });
+
+  async function leftThen(running: unknown) {
+    const m = mount({ leave: 'left' });
+    m.hook.rerender({ ...m.base, call: inCall() });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    getRunningCall.mockResolvedValue(running);
+    await act(async () => { await m.hook.result.current.rejoin(); });
+    return m;
+  }
+
+  it('Rejoin: the same call is running, so that call is rejoined, no new one started', async () => {
+    const m = await leftThen(chatCallRow({ id: 'X', conversationId: 'c1' }));
+    expect(m.rejoinDirect).toHaveBeenCalledWith('X', 'c1', true);
+    expect(m.startRoom).not.toHaveBeenCalled();
+  });
+  it('Rejoin: a different call is running now, so this one has ended', async () => {
+    const m = await leftThen(chatCallRow({ id: 'Y', conversationId: 'c1' }));
+    expect(m.hook.result.current.left?.ended).toBe(true);
+    expect(m.rejoinDirect).not.toHaveBeenCalled();
+    expect(m.startRoom).not.toHaveBeenCalled();
+  });
+  it('Rejoin: no call is running, so it has ended', async () => {
+    const m = await leftThen(null);
+    expect(m.hook.result.current.left?.ended).toBe(true);
+    expect(m.rejoinDirect).not.toHaveBeenCalled();
+    expect(m.startRoom).not.toHaveBeenCalled();
+  });
+
+  it('ended follows running: a different call in the chat is ended, the same call is not', async () => {
+    const m = mount({ leave: 'left' });
+    m.hook.rerender({ ...m.base, call: inCall() });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    m.hook.rerender({ ...m.base, running: new Map([['c1', chatCallRow({ id: 'Y', conversationId: 'c1' })]]) });
+    expect(m.hook.result.current.left?.ended).toBe(true);
+    m.hook.rerender({ ...m.base, running: new Map([['c1', chatCallRow({ id: 'X', conversationId: 'c1' })]]) });
+    expect(m.hook.result.current.left?.ended).toBe(false);
+  });
+});
+
+describe('P1793 useAfterLeave: a lost connection', () => {
+  const lose = (m: ReturnType<typeof mount>, failure: 'connection_lost' | 'ended' = 'connection_lost') =>
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure, muted: true, cameraOn: false }) });
+
+  it('in the call, then connection_lost: the leave screen says lost, with the call id, and the end message is dismissed', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call', muted: true }) });
+    lose(m);
+    expect(m.hook.result.current.left).toMatchObject({ conversationId: 'c1', directCallId: 'X', lost: true, ended: false });
+    expect(m.dismiss).toHaveBeenCalledTimes(1);
+  });
+  it('another failure shows no leave screen', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call' }) });
+    lose(m, 'ended');
+    expect(m.hook.result.current.left).toBeNull();
+  });
+  it('the screen closed: nothing shows', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call' }), screenOpen: false });
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }) });
+    expect(m.hook.result.current.left).toBeNull();
+  });
+  it('a group call (no direct call id): nothing shows', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call' }), directCallId: null });
+    lose(m);
+    expect(m.hook.result.current.left).toBeNull();
+  });
+});

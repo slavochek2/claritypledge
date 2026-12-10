@@ -32,10 +32,12 @@ import {
   HIDDEN_MAX_MS,
   callConnectOptions,
   emptySession,
+  stripUndefined,
   type CallFailure,
   type CallStatus,
   type CallTile,
   type JoinOptions,
+  type RemoteGone,
   type Session,
   type UseCall,
   type UseCallDeps,
@@ -59,7 +61,7 @@ export {
   CALL_ROOM_OPTIONS,
   callConnectOptions,
 } from './call-config';
-export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, UseCallDeps, UseCallOptions, UseCall } from './call-config';
+export type { CallFailure, JoinOptions, CallStatus, CallTile, CallRoom, RemoteGone, UseCallDeps, UseCallOptions, UseCall } from './call-config';
 
 // The engine's log level is set in call-runtime.ts, when the engine loads.
 
@@ -83,6 +85,24 @@ function useMicLost() {
   return { micLost, micLostRef, setLost };
 }
 
+/** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
+ *  the commit that unmounts, before a pending join can resume, and under StrictMode it is true again before any child's
+ *  mount effect re-runs. A join already under way checks it at each step (round 17, Codex 1). Also runs when a Suspense
+ *  boundary above hides this tree (round 17, Opus L3), and a join then in flight is left in 'joining' (round 18, Opus L4):
+ *  keep useCall callers outside any boundary that can re-suspend (none above ChatLayer today). The unmount also takes
+ *  this call's voice out of the mute signal (P1802). Split from useCall (P1793, quality ratchet). */
+function useAlive(muteKey: symbol) {
+  const alive = useRef(true);
+  useLayoutEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      setCallMuted(muteKey, false);
+    };
+  }, [muteKey]);
+  return alive;
+}
+
 export function useCall(options: UseCallOptions): UseCall {
   const { signedIn, maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, forceRelay = false } = options;
   const depsRef = useRef<UseCallDeps>({ ...defaultDeps });
@@ -99,23 +119,12 @@ export function useCall(options: UseCallOptions): UseCall {
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
   const [tiles, setTiles] = useState<CallTile[]>([]);
   const [eventMeeting, setEventMeeting] = useState(false);
+  const [remoteGone, setRemoteGone] = useState<RemoteGone | null>(null);
 
   const gen = useRef(0);
-  /** False once unmounted (review round 15, Opus H1). Set in a layout effect (round 16, Opus M1 and L1): its cleanup runs in
-   *  the commit that unmounts, before a pending join can resume, and under StrictMode it is true again before any child's
-   *  mount effect re-runs. A join already under way checks it at each step (round 17, Codex 1). Also runs when a Suspense
-   *  boundary above hides this tree (round 17, Opus L3), and a join then in flight is left in 'joining' (round 18, Opus L4):
-   *  keep useCall callers outside any boundary that can re-suspend (none above ChatLayer today). */
-  const alive = useRef(true);
   /** P1802: this call's voice in the mute signal every room capture in the browser reads. */
   const muteKey = useRef(Symbol('call')).current;
-  useLayoutEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      setCallMuted(muteKey, false);
-    };
-  }, [muteKey]);
+  const alive = useAlive(muteKey);
   const session = useRef<Session>(emptySession());
   const statusRef = useRef<CallStatus>('idle');
   // P1780: the screen share's state and its start/stop (use-call-share.ts).
@@ -245,7 +254,7 @@ export function useCall(options: UseCallOptions): UseCall {
       const room = deps.createRoom(CALL_ROOM_OPTIONS);
       mine.room = room;
       mine.shareAllowed = result.pass.share === true;
-      const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare });
+      const onPlayback = rt.wireRoomEvents(room, { mine, stale, move, endMine, setTiles, setAudioBlocked, setShare, setRemoteGone });
 
       await room.connect(result.pass.url, result.pass.token, callConnectOptions(limits.current.forceRelay));
       if (stale()) return await rt.releaseLate(mine);
@@ -265,7 +274,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey]);
+  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive]);
 
   const leave = useCallback(async () => {
     const s = session.current;
@@ -410,18 +419,8 @@ export function useCall(options: UseCallOptions): UseCall {
   }, [resetFlags]);
 
   return {
-    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting,
+    status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, remoteGone,
     ...shareState.view,
     join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
   };
-}
-
-function stripUndefined(o: UseCallOptions): Partial<UseCallDeps> {
-  const out: Partial<UseCallDeps> = {};
-  if (o.requestPass) out.requestPass = o.requestPass;
-  if (o.acquireMic) out.acquireMic = o.acquireMic;
-  if (o.openCamera) out.openCamera = o.openCamera;
-  if (o.createRoom) out.createRoom = o.createRoom;
-  if (o.wrapMicTrack) out.wrapMicTrack = o.wrapMicTrack;
-  return out;
 }

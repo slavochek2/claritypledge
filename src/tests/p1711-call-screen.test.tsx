@@ -217,11 +217,12 @@ describe('P1711 CallScreen', () => {
     fireEvent.click(screen.getByTestId('nav'));
     expect(ctx.setScreenOpen).toHaveBeenCalledWith(false);
   });
-  it('connected direct call: the controls are Mute, Camera, Chat and End call, and End call leaves', () => {
+  // Test changed (P1793): a one-on-one's red button is Leave, as in groups.
+  it('connected direct call: the controls are Mute, Camera, Chat and Leave, and Leave leaves', () => {
     const ctx = connected();
     show(ctx);
     for (const id of ['chat-call-mute', 'chat-call-camera', 'call-chat', 'chat-call-leave']) expect(screen.getByTestId(id)).toBeTruthy();
-    expect(screen.getByTestId('chat-call-leave').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.endCall);
+    expect(screen.getByTestId('chat-call-leave').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.leave);
     fireEvent.click(screen.getByTestId('chat-call-leave'));
     expect(ctx.leave).toHaveBeenCalledTimes(1);
   });

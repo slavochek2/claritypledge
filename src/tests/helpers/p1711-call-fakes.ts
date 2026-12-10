@@ -25,6 +25,8 @@ export function fakeDirect(over: Partial<DirectFlow> = {}): DirectFlow {
     dismissIncoming: vi.fn(),
     clearIncomingClosed: vi.fn(),
     hangUpDirect: vi.fn(),
+    leaveDirect: vi.fn(() => 'none' as const),
+    rejoinDirect: vi.fn(),
     preMuted: false,
     togglePreMute: vi.fn(),
     preCameraOn: false,
@@ -37,7 +39,7 @@ export function fakeDirect(over: Partial<DirectFlow> = {}): DirectFlow {
 export function fakeCall(over: Partial<UseCall> = {}): UseCall {
   return {
     status: 'idle', failure: null, muted: false, cameraOn: false, cameraPending: false, cameraError: false,
-    cameraSendFailed: false, micLost: false, audioBlocked: false, tiles: [],
+    cameraSendFailed: false, micLost: false, audioBlocked: false, tiles: [], remoteGone: null,
     toggleMute: vi.fn(), toggleCamera: vi.fn(), reacquireMic: vi.fn(), startAudio: vi.fn(),
     deviceError: null, switchMic: vi.fn().mockResolvedValue(true), switchCamera: vi.fn().mockResolvedValue(true), setSpeaker: vi.fn().mockResolvedValue(true), deviceInUse: vi.fn(() => null),
     ...over,
