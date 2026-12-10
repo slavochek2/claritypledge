@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-10 [technical]: /roundtable resolves to the founder's next roundtable event, never a fixed slug (P1819)
+
+**Context:** The founder wanted one promotable link for the high-stakes meeting roundtable, which may become a series.
+**Decision:** `/roundtable` (registered in `event-routes.tsx`) looks up the next upcoming, visible event hosted by the founder's profile slug with `shows_meeting_kinds` on, starting at most 3 hours ago, and falls back to `/events`. The host filter is required: the flag is editable by any host, so selecting on it alone would let another host's event take over a promoted link (found by the automated security review on the first commit).
+**Alternatives rejected:** a hard-coded event slug (breaks with every new date, and TEST and prod slugs differ); a `/s/:code` short link (same problem, and the founder asked for the path).
+**Consequences:** A hidden roundtable is skipped, so `/roundtable` lands on the events list until the event is visible. A second roundtable host would need a different selector (an admin-set series key) rather than a second hard-coded slug. New routes go in sibling route modules, because `App.tsx` is over the size limit and the quality ratchet refuses any growth.
+**References:** `src/app/pages/roundtable-redirect.tsx`, `src/app/prototypes/events/event-routes.tsx`, `scripts/lib/search-visibility.ts`
+
 ## 2026-12-10 [product]: A dropped connection gets 5 minutes, not 60 seconds, in a one-on-one call (P1793)
 
 **Context:** The founder switched Wi-Fi during a call. The new network handed out no working IPv4, and claritypledge.com is IPv4-only (Vercel serves no AAAA record), so the site was unreachable from that network and from a phone on it. The server sweep ends an answered one-on-one once one person has been alone for 60 seconds (P1711 D23), so the call was gone before the founder could come back.

@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ---
 
@@ -444,6 +444,8 @@ Last updated: 2026-12-09
 - **P459** (Feb 27) Move Agreements to Connections Page — profile sub-page at `/p/:slug/connections`; service-layer filter for current user only (not creator); react-refresh requires named exports
 
 ## Events & Content
+
+- **P1819** (Dec 10) Event page: demo film, meeting questions at registration, high-stakes explainer, places left — the trigger refuses a seat without answers, so every insert path is covered; the banner reuses the /coach drawing
 - **P1773** (Dec 26) Hike form says why it asks; volunteering is a Yes/No — when a question's text changes, check every accessible name that reuses it.
 - **P1771** (Dec 26) After-event feedback email removed — rewriting a test file can drop checks other code still needs.
 - **P1675** (Nov 26) A hike asks for the short introduction before the seat — a branch-built link rule duplicated main's P1705 rule; the guard test caught it at merge, main's kept.
