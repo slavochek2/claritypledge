@@ -168,6 +168,7 @@ for the person who stays are drafts awaiting the founder (Solution 3).
 - [x] The two-party E2E against TEST's call engine passes: Leave and Rejoin, a dropped tab (the other told, the call kept past a minute, Call in the chat joins again), a real page reload, going offline while minimised (the bar's Rejoin), and the last one out ending it.
 - [x] The migration is applied to TEST and recorded in `deploy-manifest.json` (`test.migrations`).
 - [x] The two copy lines are marked as founder decisions in the code and asked in the handoff.
+- [ ] Browser check owed: /chat in an answered one-on-one with the floating window open (Chrome), the other person presses Leave — the window shows "{name} left the call. You're the only one here." in place of "Waiting for others to join" (unit-tested only; a picture-in-picture window cannot open in the headless run).
 
 ## Cost Budget
 
