@@ -5795,3 +5795,14 @@ P1809 creates held (unregistered) accounts for meeting guests. Deferred: once he
 Founder screenshots of /settings on a :6300 dev server (a different checkout than P1748's), 2026-12-10: (1) "Could not load all of your notification settings." with Try again, a real failure, needs /reproduce; (2) "Withdraw my pledge" is red text, founder asks whether it should be a blue button; (3) "Show my reports" shows when the person has no reports. (2) and (3) are [FOUNDER DECISION]. Done when (1) is reproduced or ruled environment-only and (2)/(3) are decided.
 
 ---
+
+## "Fixed" was claimed from a probe of a different path; and an unshipped edge function on TEST is erased by every landing
+
+**ID:** INBOX-507
+**Date:** 2026-12-10
+**Status:** proposed
+**due:** week
+
+P1748 UAT, 2026-12-10: the agent told the founder email invites were fixed after a `peek` call with a fake ticket answered 400. That proved only that the function booted at that moment; the founder's path is `send`, signed in, from Add people, and it failed in the founder's hands. Two causes, both found only by running the real path: (1) every main-tip deploy to TEST is a full deploy that prunes functions main lacks, so a branch's new function vanishes at each landing; (2) it also replaces `_shared`, so a branch's change there (here one `export`) is reverted. Proposed: before saying "fixed" on a user flow, run that flow (the same action, same signed-in role, in a browser or the same API call) immediately before handing over, and paste its result; and either let a landing deploy keep functions that an open worktree has deployed to TEST, or have `/push` warn which branch functions it is about to prune. Done when one of the two is decided and the other filed or dropped.
+
+---
