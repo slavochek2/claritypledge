@@ -43,7 +43,10 @@ function useLostDirect(call: UseCall, conversationId: string | null, directCallI
   useEffect(() => {
     if ((status === 'in-call' || status === 'reconnecting') && conversationId && directCallId) {
       last.current = { conversationId, muted, cameraOn, directCallId, lost: true };
-    } else if (status === 'idle' || status === 'joining') {
+    } else if (status === 'idle' || status === 'joining' || !directCallId) {
+      // Review round 6 (Gemini 1): nor once this tab holds no direct call (a switch into a group call), so a group call's
+      // lost connection never offers Rejoin to the one-on-one before it. On a loss the flow lets go of the call a render
+      // after the failure, by which time the effect below has already read it.
       last.current = null;
     }
   }, [status, conversationId, directCallId, muted, cameraOn]);

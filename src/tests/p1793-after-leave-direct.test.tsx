@@ -149,6 +149,12 @@ describe('P1793 useAfterLeave: a lost connection', () => {
     m.hook.rerender({ ...m.base, call: fakeCall({ status: 'idle' }), outgoing: ring });
     expect(m.hook.result.current.left).not.toBeNull();
   });
+  it('a group call after a one-on-one: its lost connection offers no Rejoin to the one-on-one (review round 6)', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call' }) });
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'in-call' }), directCallId: null });
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }), directCallId: null });
+    expect(m.hook.result.current.left).toBeNull();
+  });
   it('a group call (no direct call id): nothing shows', () => {
     const m = mount({ call: fakeCall({ status: 'in-call' }), directCallId: null });
     lose(m);
