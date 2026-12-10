@@ -4,7 +4,7 @@ import { getNewsletterStatus, ghostAdminToken, isFilterSafeEmail, setNewsletterS
 
 const KEY = 'abc123:' + '0f'.repeat(32);
 
-function fakeGhost(members: { id: string; email: string; newsletters: { id: string }[] }[]) {
+function fakeGhost(members: { id: string; email: string; newsletters: { id: string }[] }[], noDefaults = false) {
   const calls: { method: string; url: string; body?: string }[] = [];
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
     calls.push({ method: init.method ?? 'GET', url, body: init.body as string | undefined });
@@ -13,7 +13,10 @@ function fakeGhost(members: { id: string; email: string; newsletters: { id: stri
       const want = /email:'(.*)'/.exec(u.searchParams.get('filter') ?? '')?.[1];
       return new Response(JSON.stringify({ members: members.filter((m) => m.email.toLowerCase() === want) }));
     }
-    if (u.pathname.endsWith('/newsletters/')) return new Response(JSON.stringify({ newsletters: [{ id: 'n1' }, { id: 'n2' }] }));
+    if (u.pathname.endsWith('/newsletters/')) {
+      const defaults = u.searchParams.get('filter') === 'status:active+subscribe_on_signup:true+visibility:members';
+      return new Response(JSON.stringify({ newsletters: defaults && !noDefaults ? [{ id: 'n1' }, { id: 'n2' }] : [] }));
+    }
     const put = /\/members\/([^/]+)\/$/.exec(u.pathname);
     if (put && init.method === 'PUT') {
       const nl = JSON.parse(init.body as string).members[0].newsletters;
@@ -44,7 +47,7 @@ Deno.test('member status reads newsletters; email matched case-insensitively', a
   assertEquals(await getNewsletterStatus(g.cfg, 'MEMBER@example.com'), { member: true, subscribed: true });
 });
 
-Deno.test('unsubscribe empties newsletters on that member only; subscribe adds all active', async () => {
+Deno.test('unsubscribe empties newsletters on that member only; subscribe adds only the default free newsletters', async () => {
   const g = fakeGhost([{ id: 'm1', email: 'member@example.com', newsletters: [{ id: 'n1' }] }]);
   assertEquals(await setNewsletterSubscribed(g.cfg, 'member@example.com', false), { member: true, subscribed: false });
   const put = g.calls.find((c) => c.method === 'PUT')!;
@@ -59,4 +62,17 @@ Deno.test('an email that could break the filter is never sent to Ghost', async (
   const g = fakeGhost([]);
   assertEquals(await getNewsletterStatus(g.cfg, "x',id:-null@example.com"), { member: false });
   assertEquals(g.calls.length, 0);
+});
+
+Deno.test('subscribing when Ghost has no default newsletter throws instead of silently staying off', async () => {
+  const g = fakeGhost([{ id: 'm1', email: 'member@example.com', newsletters: [] }], true);
+  let threw = false;
+  try { await setNewsletterSubscribed(g.cfg, 'member@example.com', true); } catch { threw = true; }
+  assert(threw);
+  assert(g.calls.every((c) => c.method === 'GET'));
+});
+
+Deno.test('a pasted key with a trailing newline still signs', async () => {
+  const t = await ghostAdminToken(KEY + '\n', 0);
+  assertEquals(t.split('.').length, 3);
 });
