@@ -38,11 +38,11 @@ export interface PlanRow {
 // [FOUNDER DECISION at UAT 2026-12-10: card copy] One group-call limit (20); calls capped at the server's 3 hours (P1787).
 export const PLAN_ROWS: PlanRow[] = [
   { label: "Letters, canvas, groups, events", free: true, subscription: true },
-  { label: "One-on-one calls", free: "up to 60 min", subscription: "up to 3 hours" },
+  { label: "One-on-one calls", free: "up to 45 min", subscription: "up to 3 hours" },
   { label: "Group calls", free: false, subscription: "up to 20 people" },
   { label: "Video recording", free: false, subscription: true },
-  { label: "Transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
-  { label: "Mirror agent messages", free: "50/mo", subscription: "300/mo" },
+  { label: "Audio transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
+  { label: "Mirror agent messages", free: "50/mo", subscription: "500/mo" },
 ];
 
 export const FREE_PLAN = {
@@ -67,7 +67,8 @@ export const CUSTOM_PLAN = {
   items: [
     "Integration with the tools you already use",
     "Training and coaching for your teams",
-    "Certification",
+    "Clarity certification for your teams and facilitators",
+    "Custom features for your company",
   ],
 };
 
