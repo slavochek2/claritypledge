@@ -3,7 +3,7 @@
     "functions": {
       "_shared": "",
       "canvas-draft": "3ca6560182f20c6be23cb16254df09fda46235014199a98db516acc2e5c51a84",
-      "chat-voice": "0edb4967707f968cefccf62bed3a42deb57a41ad4bb709d8ef00a7cafed7305e",
+      "chat-voice": "653323fb4acfca7d3ee06de0b20a302654b9474797f8ee80d6729006e733386d",
       "check-login-email": "a29e1744c3af7561f3269d9dce8260b8bc16ba1c269b6800d4f7629e766d8cd6",
       "confirm-letter-response": "18da703b647fd7c7ef98176cb83817871a2cc92b23ae45965a8d12472a434477",
       "create-and-open-letter": "87863394a77bfd5e8856e0fa64dfb7234429911d9e1bad0eb19fa8ed86e706a6",
@@ -27,9 +27,10 @@
       "transcribe-slice": "bdeaef17de8f9318b9515c3dacd1c751d79977094494b274e2ecf83fa69e35c2",
       "clarify-draft": "ddb99c448af3959a408c9c2404a48489181f8cb777b36552af93f1538640eed6",
       "call-pass": "2b6b1db386b26599285dbe35b155f01eb62b05a0774cbf0d402ae6f88b564e0c",
-      "demo-login": "d953d384d5c60ecc3dc9f0fb1b9eee14632e01cbb11884745a25c0052aa96854"
+      "demo-login": "d953d384d5c60ecc3dc9f0fb1b9eee14632e01cbb11884745a25c0052aa96854",
+      "chat-media": "6ac2d2f6e79c8d9d737fdbaac95f3e7e19fa812252154bd1e46dfff515e75177"
     },
-    "functions_deployed_at": "2026-12-09T10:08:45Z",
+    "functions_deployed_at": "2026-12-10T05:42:29Z",
     "migrations": [
       "20250101",
       "20250117",
