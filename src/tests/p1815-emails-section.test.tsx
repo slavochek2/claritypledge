@@ -12,7 +12,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const mocked = vi.mocked(svc);
 
-function setup(stopped: svc.EmailPreference[] = [], muted: string[] = []) {
+function setup(stopped: svc.EmailPreference[] = [], muted: string[] = [], newsletter: svc.NewsletterStatus = { member: false }) {
+  mocked.getNewsletterStatus.mockResolvedValue(newsletter);
+  mocked.setNewsletterSubscribed.mockImplementation(async (on) => ({ member: true, subscribed: on }));
   mocked.getStoppedEmailKinds.mockResolvedValue(stopped);
   mocked.getMutedChats.mockResolvedValue(muted.map((conversationId) => ({ conversationId })));
   mocked.setEmailPreference.mockResolvedValue();
@@ -31,9 +33,11 @@ describe("P1815 EmailsSection", () => {
     const messages = await screen.findByRole("switch", { name: "New messages" });
     expect(messages).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("switch", { name: "Your events" })).toHaveAttribute("aria-checked", "true");
-    const link = screen.getByRole("link", { name: "Change on the blog" });
-    expect(link).toHaveAttribute("href", "https://blog.claritypledge.com/#/portal/account");
-    expect(link).toHaveAttribute("target", "_blank");
+    // Founder 2026-12-10: the blog link landed logged out, so it is gone; a non-member sees no newsletter row.
+    expect(screen.queryByRole("link", { name: "Change on the blog" })).not.toBeInTheDocument();
+    await waitFor(() => expect(mocked.getNewsletterStatus).toHaveBeenCalled());
+    expect(screen.queryByRole("switch", { name: "Newsletter" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Changes and cancellations always arrive\./)).toBeInTheDocument();
     // Founder 2026-12-09: nothing a person cannot change is listed in Settings.
     expect(screen.queryByText(/are always sent/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Email notifications" })).toBeInTheDocument();
@@ -41,6 +45,30 @@ describe("P1815 EmailsSection", () => {
     await waitFor(() => expect(mocked.getMutedChats).toHaveBeenCalled());
     expect(screen.queryByRole("heading", { name: "Muted chats" })).not.toBeInTheDocument();
     expect(screen.queryByText(/No muted chats/)).not.toBeInTheDocument();
+  });
+
+  it("a Ghost member sees the newsletter switch and toggling it saves their own subscription", async () => {
+    setup([], [], { member: true, subscribed: true });
+    const sw = await screen.findByRole("switch", { name: "Newsletter" });
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(sw);
+    expect(mocked.setNewsletterSubscribed).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Newsletter" })).toHaveAttribute("aria-checked", "false"));
+  });
+
+  it("a failed newsletter save rolls back and says so", async () => {
+    setup([], [], { member: true, subscribed: false });
+    mocked.setNewsletterSubscribed.mockRejectedValue(new Error("x"));
+    fireEvent.click(await screen.findByRole("switch", { name: "Newsletter" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("switch", { name: "Newsletter" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("Ghost unreachable hides the newsletter row and the rest still works", async () => {
+    setup();
+    mocked.getNewsletterStatus.mockRejectedValue(new Error("down"));
+    expect(await screen.findByRole("switch", { name: "New messages" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Newsletter" })).not.toBeInTheDocument();
   });
 
   it("shows a stopped kind as off", async () => {

@@ -159,6 +159,11 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1815: the signed-in person's own newsletter switch. JWT-gated like email-preferences.
+  'newsletter-subscription': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   // P1762: the reviewer demo login. Measured on TEST: OPTIONS 200 from claritypledge.com, no-key POST 401.
   'demo-login': {
     options: { status: 200, expectCors: true },

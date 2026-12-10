@@ -1,7 +1,7 @@
 /**
  * @file emails-section.tsx
  * @description P1815: the "Notifications" section of Settings. A switch per notification kind, the
- * newsletter link, and the chats this person muted. Mail a person cannot stop is not listed here.
+ * newsletter switch (only for Ghost members), and the chats this person muted. Mail a person cannot stop is not listed here.
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   getMutedChats,
+  getNewsletterStatus,
+  setNewsletterSubscribed,
+  type NewsletterStatus,
   getStoppedEmailKinds,
   setEmailPreference,
   unmuteChat,
@@ -17,11 +20,9 @@ import {
 import { getMyChats } from "@/app/data/chat-service";
 import { chatTitle } from "@/app/pages/chat/chat-view-model";
 
-import { NEWSLETTER_MANAGE_URL } from "./emails-copy";
-
 const KINDS: { key: EmailPreference; label: string; hint: string }[] = [
   { key: "messages", label: "New messages", hint: "When someone writes to you in a chat." },
-  { key: "event_reminders", label: "Your events", hint: "Reminders before events you are going to." },
+  { key: "event_reminders", label: "Your events", hint: "Reminders before events you are going to. Changes and cancellations always arrive." },
 ];
 
 function SwitchRow({ label, hint, on, busy, onToggle }: { label: string; hint: string; on: boolean; busy: boolean; onToggle: () => void }) {
@@ -74,12 +75,20 @@ export function EmailsSection({ userId }: { userId: string }) {
   const [attempt, setAttempt] = useState(0);
   // A kind whose save is in flight ignores further taps, so two saves of one kind never race.
   const [pending, setPending] = useState<EmailPreference[]>([]);
+  // null while loading or when Ghost could not be reached: the row is simply not shown.
+  const [newsletter, setNewsletter] = useState<NewsletterStatus | null>(null);
+  const [newsletterBusy, setNewsletterBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     getStoppedEmailKinds(userId)
       .then((rows) => !cancelled && setStopped(rows))
       .catch(() => !cancelled && setLoadFailed(true));
+    getNewsletterStatus()
+      .then((st) => !cancelled && setNewsletter(st))
+      .catch(() => {
+        // Ghost unreachable: hide the row rather than show a switch whose state is unknown.
+      });
     (async () => {
       try {
         const rows = await getMutedChats(userId);
@@ -125,6 +134,21 @@ export function EmailsSection({ userId }: { userId: string }) {
     }
   };
 
+  const toggleNewsletter = async () => {
+    if (newsletterBusy || !newsletter?.member) return;
+    const next = !newsletter.subscribed;
+    setNewsletterBusy(true);
+    setNewsletter({ member: true, subscribed: next });
+    try {
+      setNewsletter(await setNewsletterSubscribed(next));
+    } catch {
+      setNewsletter({ member: true, subscribed: !next });
+      toast.error("Could not save that. Try again.");
+    } finally {
+      setNewsletterBusy(false);
+    }
+  };
+
   const unmute = async (conversationId: string) => {
     const row = (muted ?? []).find((m) => m.conversationId === conversationId);
     setMuted((list) => (list ?? []).filter((m) => m.conversationId !== conversationId));
@@ -160,20 +184,15 @@ export function EmailsSection({ userId }: { userId: string }) {
               onToggle={() => toggle(key)}
             />
           ))}
-        <div className="flex min-h-10 items-center justify-between gap-4">
-          <span className="text-sm">
-            Newsletter
-            <span className="block text-muted-foreground">Articles from the Clarity Pledge blog. Managed on the blog.</span>
-          </span>
-          <a
-            href={NEWSLETTER_MANAGE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-10 items-center text-sm text-blue-600 hover:underline"
-          >
-            Change on the blog
-          </a>
-        </div>
+        {newsletter?.member && (
+          <SwitchRow
+            label="Newsletter"
+            hint="Articles from the Clarity Pledge blog."
+            on={newsletter.subscribed}
+            busy={newsletterBusy}
+            onToggle={toggleNewsletter}
+          />
+        )}
       </div>
 
       {/* Shown only when there is something to undo: an empty list explained nothing (founder 2026-12-09). */}

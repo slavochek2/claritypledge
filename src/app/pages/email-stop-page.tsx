@@ -19,7 +19,9 @@ import {
 } from "@/app/data/email-preferences-service";
 import { ALWAYS_SENT_LINE, NEWSLETTER_MANAGE_URL } from "@/app/components/settings/emails-copy";
 import { doneMessage } from "@/app/pages/email-stop-copy";
+import { useAuth } from "@/auth";
 
+const SETTINGS_URL = "/settings#emails";
 const SIGN_IN_URL = "/login?redirect=/settings%23emails";
 const KIND_LABELS: Record<string, string> = { messages: "Messages", event_reminders: "Event reminders" };
 
@@ -31,11 +33,13 @@ type Phase =
   | { name: "done"; stopped: string[]; muted: string[] };
 
 function Expired() {
+  const { user } = useAuth();
   return (
     <div className="space-y-4">
       <p>This link has expired. Choose your emails in Settings.</p>
       <Button asChild>
-        <Link to={SIGN_IN_URL}>Sign in to choose emails</Link>
+        {/* Already signed in: straight to Settings, no sign-in detour (founder 2026-12-09). */}
+        {user ? <Link to={SETTINGS_URL}>Open Settings</Link> : <Link to={SIGN_IN_URL}>Sign in to choose emails</Link>}
       </Button>
     </div>
   );

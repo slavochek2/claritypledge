@@ -5,6 +5,8 @@ import { EmailStopPage } from "@/app/pages/email-stop-page";
 import * as svc from "@/app/data/email-preferences-service";
 
 vi.mock("@/app/data/email-preferences-service");
+const authState = vi.hoisted(() => ({ user: null as null | { id: string } }));
+vi.mock("@/auth", () => ({ useAuth: () => authState }));
 const mocked = vi.mocked(svc);
 
 const DESCRIPTION: svc.StopDescription = {
@@ -24,6 +26,7 @@ function renderPage(url = "/emails/stop?ticket=tok") {
 describe("P1815 EmailStopPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authState.user = null;
     mocked.describeEmailStop.mockResolvedValue({ ok: true, description: DESCRIPTION });
   });
 
@@ -122,6 +125,14 @@ describe("P1815 EmailStopPage", () => {
       "href",
       "/login?redirect=/settings%23emails",
     );
+  });
+
+  it("a signed-in person on an expired link is sent to Settings, not to sign in", async () => {
+    authState.user = { id: "u1" };
+    mocked.describeEmailStop.mockResolvedValue({ ok: false, reason: "expired" });
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings#emails");
+    expect(screen.queryByRole("link", { name: "Sign in to choose emails" })).not.toBeInTheDocument();
   });
 
   it("a failed describe (server or network) is not called expired: it offers a retry that describes again", async () => {

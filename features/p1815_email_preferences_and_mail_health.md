@@ -202,9 +202,15 @@ folded in; where the spec's text above and this list differ, this list wins.
    "Messages" switch and creates the muted-chats table; P1810 reads both when it sends. The settings
    list of muted chats shows any rows (with Unmute); the chat menu's "Mute alerts" is P1810's. The
    `/day` line about P1810's own sends reads "n/a until P1810".
-7. **Newsletter line links to Ghost.** Ghost's member status needs a Ghost admin key the edge
-   functions do not have. The Emails section shows "Newsletter" with a link to Ghost's own
-   subscription page, not a subscribed/unsubscribed status.
+7. **Newsletter switch in Settings (founder 2026-12-10, replaces "link to Ghost").** The blog link
+   landed people logged out, so it is gone. The `newsletter-subscription` function reads and changes
+   only the signed-in person's own Ghost subscription, matched by the email on their account (never
+   one sent by the browser), using the Ghost admin key "App newsletter switch" (`GHOST_ADMIN_API_KEY`,
+   set by the founder). Off removes them from every newsletter, on adds every active newsletter. It
+   never creates a Ghost member: a person who is not one, or an environment without the key, sees no
+   newsletter row. TEST and prod share one Ghost, so it is tested only with the founder's own email.
+   "Your events" keeps stopping reminders only, and its line now says changes and cancellations
+   always arrive.
 8. **Terms v2.1, a notice version.** `CURRENT_TERMS_VERSION`, `SERVER_CURRENT_TERMS_VERSION` and the
    `consume_pending_terms_acceptance` migration move together (P1487 parity test),
    `ACCEPTED_TERMS_VERSIONS` becomes `['v2.1']`, and the three letter functions accept only v2.1
@@ -371,6 +377,14 @@ reads is UNVERIFIED; the registry row prices sends only.
 
 ## Pre-deploy Checklist
 
+- [x] Settings has a Newsletter switch for Ghost members only, changing only the signed-in person's own
+      subscription; the "Change on the blog" link is gone; "Your events" says changes and cancellations
+      always arrive; a signed-in person on an expired stop link gets "Open Settings".
+      Evidence 2026-12-10: `ghost-newsletter.test.ts` 5/5 (match by account email only, never creates a member,
+      unsafe email never reaches Ghost), `p1815-*` vitest 42/42.
+- [ ] Founder: Ghost custom integration "App newsletter switch" created, its Admin key set as
+      `GHOST_ADMIN_API_KEY` on prod (and TEST to test), `newsletter-subscription` deployed. [post-deploy]
+      Turn the switch off and on with the founder's own account and see it in Ghost's member page.
 - [ ] Founder decisions answered: reminders' tier, the newsletter subdomain, terms wording.
 - [ ] The email plan allows the sending domains needed; DNS records for each new subdomain added and
       verified with the provider (set by the founder).

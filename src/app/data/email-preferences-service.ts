@@ -87,3 +87,15 @@ export async function stopEmails(t: string, preferences: string[], chats: string
   if (!data?.ok) return { ok: false, reason: 'expired' };
   return { ok: true, stopped: data.stopped ?? [], muted: data.muted ?? [] };
 }
+
+/** P1815: this person's own Ghost newsletter subscription. member=false → Settings hides the switch. */
+export type NewsletterStatus = { member: false } | { member: true; subscribed: boolean };
+
+async function callNewsletter(body: Record<string, unknown>): Promise<NewsletterStatus> {
+  const { data, error } = await supabase.functions.invoke('newsletter-subscription', { body });
+  if (error || typeof data?.member !== 'boolean') throw new Error(error?.message ?? 'Could not reach the newsletter');
+  return data.member ? { member: true, subscribed: data.subscribed === true } : { member: false };
+}
+
+export const getNewsletterStatus = () => callNewsletter({ action: 'get' });
+export const setNewsletterSubscribed = (subscribed: boolean) => callNewsletter({ action: 'set', subscribed });
