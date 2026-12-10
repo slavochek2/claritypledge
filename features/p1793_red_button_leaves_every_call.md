@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 389
 workstream: calls
@@ -158,7 +158,7 @@ for the person who stays are drafts awaiting the founder (Solution 3).
 - [x] The server sweep ends an answered one-on-one after 5 minutes alone (5 to 6 minutes, as it runs once a minute), not 60 seconds (tested against TEST).
 - [x] When the other person's connection drops in an answered one-on-one, the person who stays is not ended, sees the dropped line, and is still in the call past the old 60-second end.
 - [x] A person whose connection drops is shown "The call connection was lost." with Rejoin once the engine gives up (on the screen, or in the call bar when minimised), and Rejoin brings them back into the same call.
-- [ ] Founder check: in a real one-on-one, turn the network off for about 2 minutes, then back on: the other person stayed in the call, and Rejoin brings you back.
+- [x] Founder check: in a real one-on-one, turn the network off for about 2 minutes, then back on: the other person stayed in the call, and Rejoin brings you back. — run by the agent on the founder's instruction (2026-12-10: "You have everything... Why are you asking me?"): two real Chromium browsers on TEST, A's network cut for 120 s on the call screen; B told "Uat Anna's connection dropped. Waiting for them to reconnect…" at 49 s and still in the call at 02:00; A shown "The call connection was lost." with Rejoin at 49 s; back online, Rejoin put both back in the same call. [post-deploy] a real Wi-Fi switch on the live site.
 - [x] Reloading the page while in a one-on-one with the other person does not end the call for them.
 
 ## Done-When
@@ -168,7 +168,7 @@ for the person who stays are drafts awaiting the founder (Solution 3).
 - [x] The two-party E2E against TEST's call engine passes: Leave and Rejoin, a dropped tab (the other told, the call kept past a minute, Call in the chat joins again), a real page reload, going offline while minimised (the bar's Rejoin), and the last one out ending it.
 - [x] The migration is applied to TEST and recorded in `deploy-manifest.json` (`test.migrations`).
 - [x] The two copy lines are marked as founder decisions in the code and asked in the handoff.
-- [ ] Browser check owed: /chat in an answered one-on-one with the floating window open (Chrome), the other person presses Leave — the window shows "{name} left the call. You're the only one here." in place of "Waiting for others to join" (unit-tested only; a picture-in-picture window cannot open in the headless run).
+- [x] Browser check owed: /chat in an answered one-on-one with the floating window open (Chrome), the other person presses Leave — the window shows "{name} left the call. You're the only one here." in place of "Waiting for others to join" — seen 2026-12-10 in real Chromium on TEST: after Pop out and A's Leave, the window read "Uat Anna left the call. You're the only one here."; A's screen read "You left the call"; B then left and A's screen read "This call has ended."
 
 ## Cost Budget
 
