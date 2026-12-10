@@ -272,7 +272,7 @@ test('2. on the list: a pass for a fresh call room, valid until the sooner of 5 
   expect(call?.conversation_id === conv).toBe(true);
   expect(call?.ended_at).toBeNull();
   const minutes = (Date.parse(call!.ends_at as string) - Date.parse(call!.started_at as string)) / 60_000;
-  expect(minutes).toBe(60);
+  expect(minutes).toBe(180); // P1787: every call runs up to 180 minutes
 });
 
 test('3. the other member joins the same call; each member reads it, an outsider cannot', async () => {
@@ -461,7 +461,7 @@ test('8. each remaining limit refuses with its own reason: call over, call full,
     expectReason(await pass(), 'call_over');
     await must('restore hour', supabaseAdmin.from('chat_calls').update({ ends_at: new Date(Date.now() + 50 * 60_000).toISOString() }).eq('id', callId));
 
-    await must('fill call', supabaseAdmin.from('chat_call_seen').insert(fake(8, callId, 'full')));
+    await must('fill call', supabaseAdmin.from('chat_call_seen').insert(fake(30, callId, 'full')));
     expectReason(await pass(), 'call_full');
     await must('empty call', supabaseAdmin.from('chat_call_seen').delete().eq('call_id', callId).like('sid', 'PA_full_%'));
 
