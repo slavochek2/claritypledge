@@ -26,52 +26,53 @@ export function signInHref(period: BillingPeriod): string {
   return "/login?redirect=" + encodeURIComponent(period === "yearly" ? "/pricing?period=yearly" : "/pricing");
 }
 
-export interface PlanCopy {
-  name: string;
-  outcome: string;
-  items: string[];
+/** One comparison row. Free and Premium list the same rows in the same order. */
+export interface PlanRow {
+  label: string;
+  /** true = included, false = not included, string = the allowance. */
+  free: string | boolean;
+  subscription: string | boolean;
+  footnote?: boolean;
 }
 
-// [FOUNDER DECISION at UAT: card copy]
-export const FREE_PLAN: PlanCopy & { price: string } = {
+// [FOUNDER DECISION at UAT 2026-12-10: card copy] One group-call limit (20); calls capped at the server's 3 hours (P1787).
+export const PLAN_ROWS: PlanRow[] = [
+  { label: "Letters, canvas, groups, events", free: true, subscription: true },
+  { label: "One-on-one calls", free: "up to 60 min", subscription: "up to 3 hours" },
+  { label: "Group calls", free: false, subscription: "up to 20 people" },
+  { label: "Video recording", free: false, subscription: true },
+  { label: "Transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
+  { label: "Mirror agent messages", free: "50/mo", subscription: "300/mo" },
+];
+
+export const FREE_PLAN = {
   name: "Free",
   price: "$0",
-  outcome: "Talk one-on-one with anyone, free.",
-  items: [
-    "One-on-one calls, up to 60 minutes each",
-    "2 hours of transcription a month",
-    "50 Mirror agent replies a month",
-  ],
 };
 
-export const SUBSCRIPTION_PLAN: PlanCopy & {
-  prices: Record<BillingPeriod, { amount: string; unit: string; small?: string }>;
-  note: string;
+export const SUBSCRIPTION_PLAN: {
+  name: string;
+  prices: Record<BillingPeriod, { amount: string; unit: string }>;
 } = {
-  name: "Subscription",
-  outcome: "Host your own group calls and events.",
-  items: [
-    "Group calls of up to 8 people",
-    "Online event meetings of up to 20 people",
-    "Recording",
-    "20 hours of transcription a month, counted per microphone (a one-hour call with four microphones uses four hours)",
-    "300 Mirror agent replies a month",
-    "Your guests join free",
-  ],
+  name: "Premium",
   prices: {
-    monthly: { amount: "$29", unit: " a month" },
-    yearly: { amount: "$290", unit: " a year", small: "two months free" },
+    monthly: { amount: "$29", unit: "/month" },
+    yearly: { amount: "$290", unit: "/year" },
   },
-  note: "Prices exclude VAT. Cancel any time.",
 };
 
-export const CUSTOM_PLAN: PlanCopy & { priceLine: string } = {
-  name: "Custom offer",
-  outcome: "Clarity for your whole company.",
-  priceLine: "Priced for your company",
+export const CUSTOM_PLAN = {
+  name: "Custom",
+  lead: "Everything in Premium, plus:",
   items: [
     "Integration with the tools you already use",
     "Training and coaching for your teams",
-    "Certification and governance",
+    "Certification",
   ],
 };
+
+export const YEARLY_BADGE = "2 months free";
+export const TRANSCRIPTION_FOOTNOTE =
+  "Transcription is counted per microphone: a one-hour call with four microphones uses four hours.";
+export const VAT_NOTE =
+  "Prices exclude VAT. VAT is calculated at checkout based on your location; EU businesses can enter a VAT ID for reverse charge. Cancel the subscription any time.";

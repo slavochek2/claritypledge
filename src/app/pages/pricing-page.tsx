@@ -1,5 +1,5 @@
 /**
- * Pricing page (P1794): three plans — Free, Subscription, Custom offer.
+ * Pricing page (P1794): three plans — Free, Premium, Custom.
  * Wrapped in ClarityLandingLayout at the route (App.tsx). The older Champions offer page
  * lives on at /tree/pricing-champions-program.
  */

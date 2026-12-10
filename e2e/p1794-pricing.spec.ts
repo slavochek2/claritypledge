@@ -10,7 +10,7 @@ const WIDTHS = [320, 375, 1024, 1440];
 
 async function headingBoxes(page: Page) {
   const boxes = [];
-  for (const name of ['Free', 'Subscription', 'Custom offer']) {
+  for (const name of ['Free', 'Premium', 'Custom']) {
     const box = await page.getByRole('heading', { name, exact: true }).boundingBox();
     expect(box, `heading ${name} has a box`).not.toBeNull();
     boxes.push(box!);
@@ -45,7 +45,7 @@ test.describe('signed-in return', () => {
     await setTestSession(page, user.email);
     await page.goto('/login?redirect=%2Fpricing%3Fperiod%3Dyearly');
     await expect(page).toHaveURL(/\/pricing\?period=yearly/);
-    await expect(page.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Yearly/ })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

@@ -1,11 +1,11 @@
 /**
- * Three-plan pricing cards (P1794): Free, Subscription, Custom offer.
+ * Three-plan pricing cards (P1794): Free, Premium, Custom.
  * The subscription button is the page's only filled primary; the others are blue-bordered.
  */
 import { useEffect } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import * as Sentry from "@sentry/react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, MinusIcon } from "lucide-react";
 import { useAuth } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { analytics } from "@/lib/mixpanel";
@@ -13,6 +13,10 @@ import { isStripeLink } from "@/lib/stripe-links";
 import {
   CUSTOM_PLAN,
   FREE_PLAN,
+  PLAN_ROWS,
+  TRANSCRIPTION_FOOTNOTE,
+  VAT_NOTE,
+  YEARLY_BADGE,
   SUBSCRIPTION_MONTHLY_URL,
   SUBSCRIPTION_PLAN,
   SUBSCRIPTION_YEARLY_URL,
@@ -37,20 +41,16 @@ const URLS: Record<BillingPeriod, string> = {
 
 function PlanCard({
   name,
-  outcome,
-  items,
   price,
   emphasised = false,
-  footer,
   children,
+  action,
 }: {
   name: string;
-  outcome: string;
-  items: string[];
   price: React.ReactNode;
   emphasised?: boolean;
-  footer?: React.ReactNode;
   children: React.ReactNode;
+  action: React.ReactNode;
 }) {
   return (
     <div
@@ -59,38 +59,74 @@ function PlanCard({
       }`}
     >
       <h2 className="text-xl font-bold text-foreground">{name}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{outcome}</p>
-      <div className="mt-4 min-h-[3.5rem]">{price}</div>
-      <ul className="my-5 flex-1 space-y-2.5">
-        {items.map((item) => (
-          <li key={item} className="flex gap-2 text-sm text-foreground">
-            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-      {children}
-      {footer}
+      <div className="mt-3 flex min-h-[3rem] items-end">{price}</div>
+      <div className="mt-6 flex-1 border-t border-border pt-5">{children}</div>
+      {/* The action comes last, after what the plan includes, and lines up across the cards. */}
+      <div className="mt-8">{action}</div>
     </div>
   );
 }
 
+/** The same rows, in the same order, on Free and Premium, so the two read side by side. */
+function PlanRows({ plan }: { plan: "free" | "subscription" }) {
+  return (
+    <ul className="space-y-3">
+      {PLAN_ROWS.map((row) => {
+        const value = row[plan];
+        const included = value !== false;
+        return (
+          <li key={row.label} className="flex items-start justify-between gap-3 text-sm">
+            <span className={`flex gap-2 ${included ? "text-foreground" : "text-muted-foreground"}`}>
+              {included ? (
+                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+              ) : (
+                <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span>
+                {row.label}
+                {row.footnote && <sup aria-hidden="true">*</sup>}
+                {!included && <span className="sr-only"> (not included)</span>}
+              </span>
+            </span>
+            {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
-  const option = (value: BillingPeriod, label: string) => (
-    <Button
+  const option = (value: BillingPeriod, label: string, badge?: string) => (
+    <button
       type="button"
-      variant="outline"
       aria-pressed={period === value}
+      aria-label={badge ? `${label}, ${badge}` : label}
       onClick={() => onChange(value)}
-      className={`h-10 flex-1 ${period === value ? "font-semibold ring-2 ring-blue-600" : "font-medium"}`}
+      className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 sm:px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
+        period === value ? "bg-blue-600 text-white" : "text-blue-700 hover:bg-blue-50"
+      }`}
     >
       {label}
-    </Button>
+      {badge && (
+        <span
+          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+            period === value ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700"
+          }`}
+        >
+          {badge}
+        </span>
+      )}
+    </button>
   );
   return (
-    <div role="group" aria-label="Billing period" className="mb-4 flex gap-2">
+    <div
+      role="group"
+      aria-label="Billing period"
+      className="inline-flex rounded-full border border-blue-600 bg-card p-1"
+    >
       {option("monthly", "Monthly")}
-      {option("yearly", "Yearly")}
+      {option("yearly", "Yearly", YEARLY_BADGE)}
     </div>
   );
 }
@@ -137,38 +173,21 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
   );
 }
 
-function SubscriptionCard() {
-  // The period lives in the URL, so refresh, back and a shared link keep it.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const period = periodFromSearch(`?${searchParams.toString()}`);
-  const setPeriod = (next: BillingPeriod) =>
-    setSearchParams(
-      (prev) => {
-        const params = new URLSearchParams(prev);
-        if (next === "yearly") params.set("period", "yearly");
-        else params.delete("period");
-        return params;
-      },
-      { replace: true },
-    );
+function SubscriptionCard({ period }: { period: BillingPeriod }) {
   const price = SUBSCRIPTION_PLAN.prices[period];
   return (
     <PlanCard
       name={SUBSCRIPTION_PLAN.name}
-      outcome={SUBSCRIPTION_PLAN.outcome}
-      items={SUBSCRIPTION_PLAN.items}
       emphasised
       price={
         <div>
-          <span className="text-3xl font-bold text-foreground">{price.amount}</span>
+          <span className="text-4xl font-bold text-foreground">{price.amount}</span>
           <span className="text-sm text-muted-foreground">{price.unit}</span>
-          {price.small && <p className="text-xs text-muted-foreground">{price.small}</p>}
         </div>
       }
-      footer={<p className="mt-3 text-center text-xs text-muted-foreground">{SUBSCRIPTION_PLAN.note}</p>}
+      action={<SubscriptionCta period={period} />}
     >
-      <PeriodToggle period={period} onChange={setPeriod} />
-      <SubscriptionCta period={period} />
+      <PlanRows plan="subscription" />
     </PlanCard>
   );
 }
@@ -178,19 +197,20 @@ function FreeCard() {
   return (
     <PlanCard
       name={FREE_PLAN.name}
-      outcome={FREE_PLAN.outcome}
-      items={FREE_PLAN.items}
-      price={<span className="text-3xl font-bold text-foreground">{FREE_PLAN.price}</span>}
+      price={<span className="text-4xl font-bold text-foreground">{FREE_PLAN.price}</span>}
+      action={
+        <Button asChild variant="outline" className={BTN}>
+          <Link
+            to={user ? "/chats" : "/signup"}
+            data-testid="plan-free-cta"
+            onClick={() => trackPlanClick("free", user ? "chats" : "signup")}
+          >
+            Start free
+          </Link>
+        </Button>
+      }
     >
-      <Button asChild variant="outline" className={BTN}>
-        <Link
-          to={user ? "/chats" : "/signup"}
-          data-testid="plan-free-cta"
-          onClick={() => trackPlanClick("free", user ? "chats" : "signup")}
-        >
-          Start free
-        </Link>
-      </Button>
+      <PlanRows plan="free" />
     </PlanCard>
   );
 }
@@ -199,15 +219,24 @@ function CustomCard() {
   return (
     <PlanCard
       name={CUSTOM_PLAN.name}
-      outcome={CUSTOM_PLAN.outcome}
-      items={CUSTOM_PLAN.items}
-      price={<span className="text-sm text-muted-foreground">{CUSTOM_PLAN.priceLine}</span>}
+      price={null}
+      action={
+        <Button asChild variant="outline" className={BTN}>
+          <Link to="/intro" data-testid="plan-custom-cta" onClick={() => trackPlanClick("custom", "intro")}>
+            Book 15 minutes
+          </Link>
+        </Button>
+      }
     >
-      <Button asChild variant="outline" className={BTN}>
-        <Link to="/intro" data-testid="plan-custom-cta" onClick={() => trackPlanClick("custom", "intro")}>
-          Talk to us
-        </Link>
-      </Button>
+      <p className="mb-3 text-sm font-medium text-foreground">{CUSTOM_PLAN.lead}</p>
+      <ul className="space-y-3">
+        {CUSTOM_PLAN.items.map((item) => (
+          <li key={item} className="flex gap-2 text-sm text-foreground">
+            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
     </PlanCard>
   );
 }
@@ -231,6 +260,19 @@ export function PlansSection() {
   const { search } = useLocation();
   useBrokenLinkAlert();
   const subscribed = new URLSearchParams(search).get("subscribed") === "1";
+  // The period lives in the URL, so refresh, back and a shared link keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const period = periodFromSearch(`?${searchParams.toString()}`);
+  const setPeriod = (next: BillingPeriod) =>
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === "yearly") params.set("period", "yearly");
+        else params.delete("period");
+        return params;
+      },
+      { replace: true },
+    );
   return (
     <section className="px-4 pb-16 lg:pb-20">
       <div className="container mx-auto max-w-6xl">
@@ -243,10 +285,17 @@ export function PlansSection() {
             Thank you for subscribing. Your Stripe receipt has a link to manage or cancel it.
           </p>
         )}
+        <div className="mb-8 flex justify-center">
+          <PeriodToggle period={period} onChange={setPeriod} />
+        </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <FreeCard />
-          <SubscriptionCard />
+          <SubscriptionCard period={period} />
           <CustomCard />
+        </div>
+        <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-xs text-muted-foreground">
+          <p>* {TRANSCRIPTION_FOOTNOTE}</p>
+          <p>{VAT_NOTE}</p>
         </div>
       </div>
     </section>

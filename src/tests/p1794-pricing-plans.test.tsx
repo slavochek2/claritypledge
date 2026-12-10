@@ -37,10 +37,10 @@ describe('PlansSection (P1794)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('orders the cards Free, Subscription, Custom offer', async () => {
+  it('orders the cards Free, Premium, Custom', async () => {
     await renderPlans();
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(names).toEqual(['Free', 'Subscription', 'Custom offer']);
+    expect(names).toEqual(['Free', 'Premium', 'Custom']);
   });
 
   it('has exactly one filled primary, the subscription CTA', async () => {
@@ -53,10 +53,10 @@ describe('PlansSection (P1794)', () => {
   it('defaults to monthly and switches to yearly on click', async () => {
     await renderPlans();
     expect(screen.getByText('$29')).toBeInTheDocument();
-    expect(screen.getByText('a month')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
+    expect(screen.getByText('/month')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Yearly/ }));
     expect(screen.getByText('$290')).toBeInTheDocument();
-    expect(screen.getByTestId('plan-subscription-cta')).toHaveTextContent('Subscribe for $290 a year');
+    expect(screen.getByTestId('plan-subscription-cta')).toHaveTextContent('Subscribe for $290/year');
     expect(screen.getByTestId('plan-subscription-cta')).toHaveAttribute(
       'href',
       '/login?redirect=%2Fpricing%3Fperiod%3Dyearly'
@@ -65,7 +65,7 @@ describe('PlansSection (P1794)', () => {
 
   it('selects Yearly from ?period=yearly', async () => {
     await renderPlans({ url: '/pricing?period=yearly' });
-    expect(screen.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Yearly/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Monthly' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -101,7 +101,7 @@ describe('PlansSection (P1794)', () => {
   it('routes the free and custom CTAs', async () => {
     await renderPlans();
     expect(screen.getByTestId('plan-free-cta')).toHaveAttribute('href', '/signup');
-    expect(screen.getByRole('link', { name: 'Talk to us' })).toHaveAttribute('href', '/intro');
+    expect(screen.getByRole('link', { name: 'Book 15 minutes' })).toHaveAttribute('href', '/intro');
   });
 
   it('sends a signed-in person to /chats from the free CTA', async () => {
@@ -133,8 +133,8 @@ describe('PlansSection (P1794)', () => {
 
   it('keeps the chosen period in the URL', async () => {
     await renderPlans();
-    fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
-    expect(screen.getByRole('button', { name: 'Yearly' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /^Yearly/ }));
+    expect(screen.getByRole('button', { name: /^Yearly/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('plan-subscription-cta').getAttribute('href')).toContain(encodeURIComponent('/pricing?period=yearly'));
   });
   it('rejects a Stripe link with no slug', async () => {
