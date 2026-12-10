@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 339
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [chat, attachments, photos, video]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 6c8026e8092df99ab0f70575e0df94a69e118dabf1de834b9a02bb1e8932d776
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-10
 ---
 
 # P1813: Photos and videos in chat
