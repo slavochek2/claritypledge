@@ -774,8 +774,6 @@ A listening round about a Clarity Canvas point: `round_id` (PK, FK `call_listeni
 - **`lg_get_round_topic_preview`**: a canvas round's words go only to a viewer who can open the canvas now (or when the point is public); the client treats an empty answer as final and reads the point table only when the call fails.
 - **Switch:** `_lg_canvas_points_on()` (STABLE true); false stops listing, starting and accepting canvas rounds. Tests: `src/tests/integration/p1779-canvas-round-points.test.ts`, `src/tests/p1779-canvas-round-picker.test.tsx`.
 
-### chat_circle_members, chat_circle_links, chat_circle_requests, chat_circle_invites (P1748, migrations `20261208135956`, `20261209070940`)
-
 ### chat_circle_members, chat_circle_links, chat_circle_requests, chat_circle_invites (P1748, migrations `20261208135956`, `20261209070940`; P1820, `20261209161925`, `20261209170223`)
 
 Meeting chats: `chat_conversations.kind = 'circle'`, made by people (`circle_create`), at most 8 members (`_circle_cap`, the call's people per call). All four tables are closed: RLS on, no grants, no policies; clients use the `circle_*` RPCs, and the `meeting-invite` edge function uses the three `circle_invite_*` RPCs as `service_role`.
