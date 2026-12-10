@@ -242,9 +242,11 @@ cron secret, anon key, as the voice migration's prerequisites block lists), and 
       uploaded **directly** to the pending prefix (as a modified client would): the committed object
       contains no APP1 to APP15 segment and no COM segment.
       *Evidence:* integration GPS fixture uploaded straight to the pending prefix, stored copy has no Exif/GPS/JFIF; Deno segment tests (APP0–APP15, COM).
-- [ ] A HEIC fixture picked in a browser that decodes HEIC ends up in storage as JPEG and displays in
+- [x] A HEIC fixture picked in a browser that decodes HEIC ends up in storage as JPEG and displays in
       Chrome; a browser that cannot decode it refuses it on the phone with a plain message.
-      *Open:* the refusal half is verified (Chrome cannot decode HEIC: notice, no Send, e2e). The conversion half needs a browser that decodes HEIC (Safari or an iPhone): founder UAT.
+      *Evidence:* refusal half verified in Chrome (notice, no Send, e2e). Conversion half: founder UAT
+      2026-12-10 in Safari on macOS (localhost:6400, Paperclip → Photo, a .HEIC from the Mac): sent and
+      displayed as a normal photo. `[post-deploy]` repeat once on an iPhone on prod.
 - [x] A non-member, a blocked person or a person who left is refused a new view URL (403) for any of
       the chat's media; URLs already issued are signed for 120 seconds (verified on the signed URL
       with an injected clock), an accepted residual.
