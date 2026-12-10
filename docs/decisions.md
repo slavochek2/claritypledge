@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-10 [process]: A JSON secret goes to Supabase through the Management API, never through `secrets set --env-file` (P1813)
+
+**Context:** After P1813 reached prod, every photo send failed with a 500 just after the upload was recorded. The service-account key had been stored with `supabase secrets set --env-file`, from a file whose value was a JSON string encoded a second time. The CLI's env-file reader decodes escapes inside double quotes, so the stored value was no longer valid JSON and the function could not build its signer. Nothing failed at set time, and the cron sweep kept succeeding because it never signs a URL.
+**Decision:** Any secret whose value is JSON (service-account keys and the like) is set with `POST /v1/projects/{ref}/secrets` and a JSON body built by a script, which stores the bytes as given. `--env-file` stays fine for plain tokens such as hex strings. After setting a signing key, prove it with one real signed request (issue a URL and PUT to it) before calling the deploy done.
+**Alternatives rejected:** Single-quoting the env-file value (relies on parser quirks that are not documented for this CLI); base64-encoding the secret and decoding in the function (changes two functions' contract to work around a tool).
+**Consequences:** The post-deploy check for a function holding a signing key is a signed round trip, not a cron run or an OPTIONS 200. UNTESTED falsifier: a future JSON secret set through the Management API still fails to parse.
+**References:** [p1813 spec](../features/done/2026-06-10/p1813_photos_and_videos_in_chat.md) · [cli-tools.md](technical/cli-tools.md)
+
+---
+
 ## 2026-12-10 [technical]: Calls run up to 180 minutes; event meetings ask "still there?" after 20 minutes alone (P1787)
 
 **Context:** 60-minute calls cut event meetings short, and a meeting left open by one person burned engine minutes.

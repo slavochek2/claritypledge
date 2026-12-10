@@ -164,6 +164,8 @@ Setting test edge-function secrets (values never on a command line, they are vis
 SUPABASE_ACCESS_TOKEN=$SUPABASE_TEST_SECRETS_TOKEN npx supabase secrets set --env-file <600-file> --project-ref <test ref>
 ```
 
+**Not for JSON values.** The env-file reader decodes escapes inside double quotes, so a JSON secret (a service-account key) arrives garbled; set those with `POST /v1/projects/{ref}/secrets` and a script-built JSON body (decisions.md 2026-12-10, P1813).
+
 If this fails with a missing `edge_functions_secrets_write` permission, use `SUPABASE_TEST_SECRETS_TOKEN` (test-only, secrets write); if that is missing too, the **founder** creates a test-project-only token with that scope. Never substitute a broader token and never run `supabase login`.
 
 For other CLI operations pass `--project-ref` explicitly. Never put a `--db-url` containing a password on the command line (it is visible in `ps`).
