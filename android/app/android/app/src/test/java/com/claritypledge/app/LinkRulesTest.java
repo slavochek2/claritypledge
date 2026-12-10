@@ -36,7 +36,7 @@ public class LinkRulesTest {
         for (String p : new String[] {
             "/", "", "/events/clarity-night/room", "/m/abc123", "/chats/c/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
             "/live/ABC123", "/groups/x/join", "/about", "/p/someone", "/letter/1", "/auth/verify", "/auth/event-link",
-            "/auth/app-return", "/donate", "/donate/50", "/pricing", "/login", "/me", "/apix",
+            "/auth/app-return", "/donate", "/donate/50", "/pricing", "/login", "/me", "/apix", "/p/jane.doe", "/groups/v2.0",
         }) is(LinkRules.Verdict.LOAD, p);
     }
 

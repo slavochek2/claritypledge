@@ -21,7 +21,8 @@ const HAND_BACK = [
 ];
 const APP = [
   '/', '/events/clarity-night/room', '/m/abc123', '/chats/c/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0', '/live/ABC123',
-  '/groups/x/join', '/about', '/p/someone', '/letter/1', '/auth/verify', '/me', '/chat', '/home/x', '/apix',
+  '/groups/x/join', '/about', '/p/someone', '/letter/1', '/auth/verify', '/me', '/chat', '/home/x', '/apix', '/p/jane.doe',
+  '/groups/v2.0',
 ];
 
 describe('the hand-back list (same answers as LinkRules.java)', () => {

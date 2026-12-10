@@ -412,10 +412,14 @@ is most likely to reject (Risks).
       first browser found. Which source decided is logged, so the S25 run shows it. It names that
       browser's package, so the link cannot come back to the app. If no browser is found, the app
       opens `/login` instead. It hands back the rebuilt, checked address, never the raw one it
-      received. On a cold start the hand-back is decided in `onCreate` before Capacitor loads the
-      page, and the app then closes with `finishAndRemoveTask()`, so no blank app screen and no
-      entry in Recents is left behind; when it was already running, its page stays as it was. The hand-back is
-      checked before anything else in `loadAppLink`, including the in-call check below, so a sign-in
+      received. Links enter through `LinkActivity`, which owns the App Links filter and shows
+      nothing (no window, not in Recents): it hands back, or passes the link to `MainActivity`. So
+      a hand-back never starts Capacitor or shows the app, on a cold start or not, and a running
+      app's page stays as it was. (Built this way at `/dev` instead of deciding inside
+      `MainActivity.onCreate`, where Capacitor's `super.onCreate` already starts loading the page.)
+      `MainActivity.loadAppLink` checks the same rules again, since it is exported too, and
+      ignores a hand-back path. The hand-back is decided before anything else, including the
+      in-call check below, so a sign-in
       started in Chrome during a call still finishes in Chrome and the call is untouched. Dynamic
       App Links could leave these pages out on Android 15 and later; not used, so one mechanism
       covers every version.

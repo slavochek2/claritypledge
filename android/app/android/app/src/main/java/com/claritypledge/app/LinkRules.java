@@ -22,8 +22,8 @@ final class LinkRules {
 
     private static final Pattern REFUSED = Pattern.compile("(?i)%(2f|5c|25)");
     private static final Pattern ESCAPE = Pattern.compile("%[0-9a-fA-F]{2}");
-    /** A last segment ending in a file extension: a file of the site, not a page. */
-    private static final Pattern FILE = Pattern.compile("\\.[a-z0-9]{1,5}$");
+    /** A file of the site, by a known static extension (a dotted slug such as /p/jane.doe is a page). Same list as app-link-rules.ts. */
+    private static final Pattern FILE = Pattern.compile("\\.(html|htm|xml|txt|json|webmanifest|ics|pdf|png|jpe?g|gif|svg|webp|ico|js|mjs|css|map|mp3|mp4|webm|wav|ogg|woff2?|ttf|zip)$");
 
     static final List<String> HAND_BACK_PATHS = Arrays.asList(BuildConfig.HAND_BACK_PATHS);
     static final List<String> HAND_BACK_PREFIXES = Arrays.asList(BuildConfig.HAND_BACK_PREFIXES);

@@ -4,12 +4,12 @@
  * person they are signed in in the app and offers to open this address there. Shows only when all of these hold:
  * signed out in this browser, not inside the store app, a browser tab (not the home-screen web app), the browser
  * reports the store app installed, and the address first opened is not a sign-in, payment or hand-back page.
- * It lasts until the person moves to another page by their own choice (a link or Back), not the site's own
+ * It lasts until the person moves to another page by their own choice (a link, a button, Back), not the site's own
  * forwarding on arrival, and the close button hides it for this tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
 import { isStoreApp, STORE_APP_PACKAGE } from '@/lib/store-app';
@@ -33,28 +33,18 @@ async function storeAppInstalled(): Promise<boolean> {
   }
 }
 
-/** Set once the person chooses to move: a click on a link, or Back/Forward. The site's own redirects set nothing. */
+/**
+ * Set once the person moves to another page by their own choice. A link, a button that navigates and Back are PUSH or
+ * POP navigations; the site's own forwarding on arrival is always a REPLACE (every <Navigate> in src uses replace).
+ */
 function useChoseToNavigate(): boolean {
   const location = useLocation();
-  const [armed, setArmed] = useState(false);
+  const type = useNavigationType();
+  const first = useRef(location.key);
   const [moved, setMoved] = useState(false);
-  const [at, setAt] = useState(location.key);
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if ((e.target as Element | null)?.closest?.('a[href]')) setArmed(true);
-    };
-    const onPop = () => setArmed(true);
-    document.addEventListener('click', onClick, true);
-    window.addEventListener('popstate', onPop);
-    return () => {
-      document.removeEventListener('click', onClick, true);
-      window.removeEventListener('popstate', onPop);
-    };
-  }, []);
-  if (location.key !== at) {
-    setAt(location.key);
-    if (armed) setMoved(true);
-  }
+    if (location.key !== first.current && type !== 'REPLACE') setMoved(true);
+  }, [location.key, type]);
   return moved;
 }
 
@@ -106,14 +96,9 @@ export function OpenInAppBanner() {
         <Button asChild size="sm" className="shrink-0">
           <a href={appIntentUrl(start, STORE_APP_PACKAGE, window.location.href)}>Open the app</a>
         </Button>
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-blue-100"
-        >
+        <Button type="button" variant="ghost" size="icon" onClick={close} aria-label="Close" className="h-10 w-10 shrink-0">
           <X className="h-5 w-5" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </div>
   );

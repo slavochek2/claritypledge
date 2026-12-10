@@ -6,7 +6,8 @@
  */
 import rules from './app-link-rules.json';
 
-const FILE = /\.[a-z0-9]{1,5}$/;
+/** A file of the site, by a known static extension (a dotted slug such as /p/jane.doe is a page). Same list as LinkRules.java. */
+const FILE = /\.(html|htm|xml|txt|json|webmanifest|ics|pdf|png|jpe?g|gif|svg|webp|ico|js|mjs|css|map|mp3|mp4|webm|wav|ogg|woff2?|ttf|zip)$/;
 
 /**
  * The comparison form the app uses: escapes decoded, repeated "/" collapsed, "." and ".." resolved, no trailing
