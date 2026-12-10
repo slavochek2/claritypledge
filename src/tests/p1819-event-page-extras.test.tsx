@@ -56,6 +56,9 @@ describe('splitAfterWhyList', () => {
     const html = '<h2>Who</h2><ul><li>a</li></ul><h2>Why</h2><p>x</p><ul><li>b</li></ul><p>y</p><h2>How</h2>';
     expect(splitAfterWhyList(html)).toEqual({ before: '<h2>Who</h2><ul><li>a</li></ul><h2>Why</h2><p>x</p><ul><li>b</li></ul>', after: '<p>y</p><h2>How</h2>', matched: true });
   });
+  it('also cuts after a numbered Why list', () => {
+    expect(splitAfterWhyList('<h2>Why</h2><ol><li>b</li></ol><p>y</p>').before).toBe('<h2>Why</h2><ol><li>b</li></ol>');
+  });
   it.each(['<h2>Who</h2><ul><li>a</li></ul>', '<h2>Why</h2><p>x</p><h2>How</h2><ul><li>c</li></ul>'])('no Why list: no split (%s)', (html) => {
     expect(splitAfterWhyList(html)).toEqual({ before: html, after: '', matched: false });
   });

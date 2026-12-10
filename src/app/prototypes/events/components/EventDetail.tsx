@@ -435,7 +435,8 @@ export function EventDetail() {
   const hikeDescriptionParts = useMemo(() => splitAfterRouteSection(descriptionHtml), [descriptionHtml]);
   const seriesDescriptionParts = useMemo(() => splitAfterFirstSection(descriptionHtml), [descriptionHtml]);
   const whyDescriptionParts = useMemo(() => splitAfterWhyList(descriptionHtml), [descriptionHtml]);
-  const kindsInDescription = !!event?.showsMeetingKinds && whyDescriptionParts.matched;
+  // Only the plain description branch can hold it; hikes and series keep their own layout and get the link after it.
+  const kindsInDescription = !!event?.showsMeetingKinds && whyDescriptionParts.matched && !hikeSeriesSlug && !seriesContent;
   // P1403 (founder 2026-10-04): "View on Maps" did not say it is where we meet.
   const hikeMeetName = hikeSeriesSlug ? parseHikeDetails(event?.hikeDetails)?.meetName : undefined;
 
@@ -1333,7 +1334,7 @@ export function EventDetail() {
                 descriptionTallerThanViewport: descriptionTallerThanViewport || (voteShown && voteVisible),
               }) && (
                 <div className="hidden lg:block mb-6" data-testid="rsvp-repeat">
-                  {renderRsvpButton('card_bottom')}
+                  {renderRsvpAction('card_bottom')}
                 </div>
               )}
 
@@ -1464,8 +1465,10 @@ export function EventDetail() {
                       <div key={attendee.profileId} className="space-y-1">
                         {personRow(attendee, rating, hostGrouped)}
                         <p className="break-words [overflow-wrap:anywhere] px-1 text-xs text-muted-foreground" data-testid="host-meeting-answers">
-                          {meetingHostLine(meetingRow)}{' · '}
-                          <a href={safeLinkHref(meetingRow.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">LinkedIn</a>
+                          {meetingHostLine(meetingRow)}
+                          {safeLinkHref(meetingRow.linkedinUrl) && (
+                            <>{' · '}<a href={safeLinkHref(meetingRow.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">LinkedIn</a></>
+                          )}
                         </p>
                       </div>
                     );

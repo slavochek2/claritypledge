@@ -9,7 +9,7 @@ import { MEETING_KIND_GROUPS, MEETING_KINDS } from '@/app/data/meeting-question-
 
 /**
  * Founder 2026-12-10: the link sits right under the description's "Why" list (the five points), not after the
- * whole description. Splits the rendered HTML after the first </ul> of the first <h2> section whose heading says
+ * whole description. Splits the rendered HTML after the first list (</ul> or </ol>) of the first <h2> section whose heading says
  * "why". No such section or list: matched false, and the caller puts the link after the description.
  */
 export function splitAfterWhyList(html: string): { before: string; after: string; matched: boolean } {
@@ -18,9 +18,9 @@ export function splitAfterWhyList(html: string): { before: string; after: string
     const close = html.indexOf('</h2>', heads[i]);
     if (!/\bwhy\b/i.test(html.slice(heads[i], close).replace(/<[^>]*>/g, ''))) continue;
     const sectionEnd = i + 1 < heads.length ? heads[i + 1] : html.length;
-    const ul = html.indexOf('</ul>', close);
-    if (ul < 0 || ul > sectionEnd) break;
-    const cut = ul + '</ul>'.length;
+    const list = /<\/(ul|ol)>/.exec(html.slice(close));
+    if (!list || close + list.index > sectionEnd) break;
+    const cut = close + list.index + list[0].length;
     return { before: html.slice(0, cut), after: html.slice(cut), matched: true };
   }
   return { before: html, after: '', matched: false };
@@ -47,7 +47,7 @@ export function MeetingKindsBlock() {
           {MEETING_KIND_GROUPS.map((g) => (
             <div key={g.group}>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.group}</h3>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+              <ul className="plain-dots mt-1 list-disc space-y-0.5 pl-5 text-sm">
                 {g.kinds.map((k) => <li key={k.key}>{k.label}</li>)}
               </ul>
             </div>

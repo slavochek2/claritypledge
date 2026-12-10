@@ -695,3 +695,12 @@ body {
   border-radius: 0.25rem;
   background: theme('colors.blue.500') url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / 80% no-repeat;
 }
+/* P1819: a list that opts out of the ticks (the meeting examples) keeps plain dots. Same selector plus the class, so it wins. */
+.event-description ul.plain-dots > li:not(:has(> input[type='checkbox'], > p:first-child > input[type='checkbox'])) {
+  list-style: disc;
+  padding-left: 0;
+  margin: 0.125rem 0;
+}
+.event-description ul.plain-dots > li:not(:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']))::before {
+  content: none;
+}
