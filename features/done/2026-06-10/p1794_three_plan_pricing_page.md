@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 390
 workstream: growth
 created_date: '2026-12-04'
 tags: [pricing, stripe, plans, landing]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: heuristic
 spec_review_hash: a945bd5b83e65f1278520d5dfa5a5accc2a7c25499a25b2522048ae822534c55
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-10
 ---
 
 # P1794: A three-plan pricing page (Free, Subscription, Custom offer); the current page moves under /tree
