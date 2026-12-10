@@ -1,7 +1,7 @@
 // Live links are pasted here before deploy (spec Pre-deploy Checklist); the env vars are the
-// test-mode override only (P954). Empty = the button fails loud.
-export const SUBSCRIPTION_MONTHLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_MONTHLY_URL ?? "";
-export const SUBSCRIPTION_YEARLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_YEARLY_URL ?? "";
+// test-mode override only (P954). Live Premium links created 2026-12-10.
+export const SUBSCRIPTION_MONTHLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_MONTHLY_URL ?? "https://buy.stripe.com/6oU28r81r2OjefVaGo1Jm0b";
+export const SUBSCRIPTION_YEARLY_URL: string = import.meta.env.VITE_STRIPE_SUBSCRIPTION_YEARLY_URL ?? "https://buy.stripe.com/4gMfZh3Lb9cHefVaGo1Jm0c";
 
 export type BillingPeriod = "monthly" | "yearly";
 
