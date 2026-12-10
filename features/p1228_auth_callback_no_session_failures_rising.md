@@ -37,7 +37,21 @@ reproduction plan only.**
 
 ## Root Cause
 
-Under investigation. What the evidence says:
+**Confirmed 2026-12-10 (P1228 fix).** The cause is a rejected PKCE code exchange. auth-js redeems `?code=`
+while the client is constructed. When GoTrue rejects it (HTTP 400/422), auth-js removes the session
+and *returns* the error from `initialize()`. The URL carries no `error` param, so the
+page, which only read the URL, had `supabaseError = null` and reported every case as
+"unexplained". Evidence: 13 events by 2026-12-10, still firing today (Chrome/macOS SG, Chrome
+Android TH). Every event with breadcrumbs ends in the 183-byte auth `POST` (the `auth_code` +
+`code_verifier` exchange body) returning 400 or 422. `extra.supabaseError` is absent on the
+latest event, which confirms the URL held no error. Since P1325 moved magic links to
+`/auth/verify`, the `?code=` arrivals at `/auth/callback` are the Google OAuth return.
+Fix: read `initialize()`'s cached error and classify `flow_state_not_found` / `flow_state_expired` /
+`bad_code_verifier` as expected (tracked, not reported). Any other code is still reported, tagged
+`reason`. Response bodies are not retained by Sentry (`url` is `[Filtered]`), so the specific GoTrue
+code per past event is unrecoverable; from now on Mixpanel `reason` records it.
+
+### Original investigation notes What the evidence says:
 
 - The latest event's breadcrumbs end with a `POST` to the Supabase auth endpoint that returned
   **HTTP 422** (request body 183 B, response 84 B) immediately before the "no session" message.
@@ -103,10 +117,10 @@ the login-page spike suggests more attempts than Sentry records.
 
 ## Acceptance Criteria
 
-- [ ] The 422 response body for at least one `-31` event is recorded here and the root cause is named
-- [ ] `/auth/callback` reports a specific `reason` for a rejected token exchange (no more "unexplained" for this class)
-- [ ] The user sees an actionable message with a re-send action instead of a silent bounce
-- [ ] The `login_page_viewed` spike is attributed (human vs synthetic) with the query recorded
+- [x] Root cause named (above). Partial: Sentry keeps no response body, so the 422 body itself is not recorded. The fix makes Mixpanel `reason` carry the GoTrue code going forward
+- [x] `/auth/callback` reports a specific `reason` for a rejected token exchange — `src/tests/p1228-auth-callback-exchange-reason.test.tsx` (5 tests; 4 failed before the fix, pass after)
+- [ ] The user sees an actionable message with a re-send action — UNCHANGED: the existing "Link Expired or Invalid" page with "Request New Link" (→ `/sign-pledge`) renders for this class. Copy/CTA retarget for OAuth users is a founder decision, not done
+- [ ] The `login_page_viewed` spike is attributed — NOT DONE in this fix (Sept spike; separate analytics question)
 
 ## Evidence
 

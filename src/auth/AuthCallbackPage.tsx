@@ -41,6 +41,7 @@ import { pointsService } from "@/app/data/points-service";
 import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonPosition";
 import { organizationsService } from "@/app/data/organizations-service";
 import { isSessionMismatch } from "@/lib/session-guard";
+import { classifyCallbackFailure } from "./callback-failure";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
 
 /** Maximum retry attempts for slug conflicts before using timestamp fallback */
@@ -95,32 +96,8 @@ export function AuthCallbackPage() {
         // issue (29 events — "0 users impacted" is an artifact of the failure
         // being pre-authentication, not evidence of no impact).
         //
-        // Supabase appends its reason to the callback URL — in the hash for the
-        // implicit flow, in the query string for PKCE — so read both.
-        // Both halves read from `window.location` deliberately: this parses the
-        // real callback URL the identity provider redirected to, which is a
-        // browser-level fact. Mixing in React Router's `location` would read a
-        // different source for the query half than for the hash half.
-        const errorParams = new URLSearchParams(
-          window.location.hash.replace(/^#/, '') || window.location.search
-        );
-        const supabaseError =
-          errorParams.get('error_code') ?? errorParams.get('error');
-        const supabaseErrorDescription = errorParams.get('error_description');
-
-        // `error_code` is read FIRST and this is load-bearing. Supabase sends an
-        // expired link as `error=access_denied&error_code=otp_expired`, so the
-        // specific code wins the match. The other causes that also use the generic
-        // `access_denied` (signups disabled, a banned user, a denied provider
-        // consent) carry their OWN error_code — `signups_not_allowed` and friends
-        // — so they never match here and are still captured.
-        //
-        // Only a BARE `access_denied` with no error_code is treated as expected,
-        // which decisions.md 2026-03-07 (P483+P488) records as precisely the
-        // expired-magic-link redirect this app already handles gracefully on the
-        // accept page ("expired links redirect with #error=access_denied").
-        const isExpectedExpiredLink =
-          supabaseError === 'otp_expired' || supabaseError === 'access_denied';
+        // P1011/P1228: why there is no session — URL error or rejected code exchange. See callback-failure.ts.
+        const { supabaseError, supabaseErrorDescription, isExpectedExpiredLink } = await classifyCallbackFailure();
 
         if (!isExpectedExpiredLink) {
           // Keeps `url` — the one field that separates the causes above. The
@@ -130,7 +107,7 @@ export function AuthCallbackPage() {
           // running a tracker blocker.
           Sentry.captureMessage('Auth callback: no session, unexplained', {
             level: 'error',
-            tags: { component: 'AuthCallbackPage' },
+            tags: { component: 'AuthCallbackPage', reason: supabaseError ?? 'no_session' },
             extra: {
               isLoading,
               sessionChecked,
