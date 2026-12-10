@@ -1,7 +1,7 @@
 /** P1793: useAfterLeave with a direct call: Leave that keeps the call going, Rejoin by call id, and a lost connection. */
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatCall } from '@/app/data/chat-calls';
+import { emitChatResync, type ChatCall } from '@/app/data/chat-calls';
 import { useAfterLeave, type AfterLeaveDirect } from '@/app/contexts/use-after-leave';
 import type { DirectLeave } from '@/app/contexts/use-direct-leave';
 import { chatCallRow, fakeCall } from './helpers/p1711-call-fakes';
@@ -48,6 +48,18 @@ describe('P1793 useAfterLeave: Leave in a one-on-one', () => {
     m.hook.rerender({ ...m.base, call: inCall() });
     await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
     expect(m.hook.result.current.left).toBeNull();
+  });
+
+  // P1793 (E2E, offline then Leave): an end missed while the chat channel was down is read again when it comes back.
+  it('the chat channel coming back reads the left chat again; with no leave screen it reads nothing (control)', async () => {
+    const m = mount({ leave: 'left' });
+    act(() => emitChatResync());
+    expect(m.readChat).not.toHaveBeenCalled();
+    m.hook.rerender({ ...m.base, call: inCall() });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    m.readChat.mockClear();
+    act(() => emitChatResync());
+    expect(m.readChat).toHaveBeenCalledWith('c1');
   });
 
   async function leftThen(running: unknown) {

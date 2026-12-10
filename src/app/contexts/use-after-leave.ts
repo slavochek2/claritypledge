@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
-import { getRunningCall, type ChatCall } from '@/app/data/chat-calls';
+import { getRunningCall, onChatResync, type ChatCall } from '@/app/data/chat-calls';
 import { callBusy, type LeftCall } from './call-context';
 import type { DirectLeave } from './use-direct-leave';
 
@@ -120,6 +120,13 @@ export function useAfterLeave(
   }, [readChat]);
 
   useLostDirect(call, conversationId, directCallId, screenOpen, setLeft, dismiss);
+
+  // P1793: the chat channel came back (after a lost network, or the tab shown again): its call's end may have been
+  // missed meanwhile, so the leave screen reads its chat again rather than offer Rejoin to a call that has ended.
+  useEffect(() => onChatResync(() => {
+    const l = leavingRef.current;
+    if (l) readChat(l.conversationId);
+  }), [readChat]);
 
   /** A second press before the screen re-renders would start a second join (two call passes). */
   const rejoining = useRef(false);

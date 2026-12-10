@@ -945,6 +945,50 @@ test('P1793: A reloads the page: B stays in the call and is not told it ended; C
   expect(unexpectedErrors()).toEqual([]);
 });
 
+// P1793: A's own network goes away while the call is minimised (the founder's Wi-Fi switch). Once the engine gives up, A's
+// bar says the connection was lost and offers Rejoin beside OK (review round 1); B was told A dropped and stays. Back
+// online, Rejoin brings A into the same call.
+test('P1793: A goes offline while minimised: the bar offers Rejoin, B stays; back online, Rejoin brings A back', async () => {
+  test.setTimeout(360_000);
+  await openScreen(pageA);
+  await screen(pageA).getByTestId('call-minimise').click();
+  await expect(bar(pageA)).toBeVisible({ timeout: 15_000 });
+  const before = consoleErrors.length;
+  await pageA.context().setOffline(true);
+  const off = Date.now();
+  const since = () => `${Math.round((Date.now() - off) / 1000)} s offline`;
+  await expect(tiles(pageB)).toHaveCount(1, { timeout: 120_000 });
+  await expect(stayerLine(pageB)).toContainText('connection dropped. Waiting for them to reconnect…', { timeout: 30_000 });
+  console.log(`P1793 offline: B told ${since()}`);
+  const lost = pageA.getByTestId('call-bar-end-message');
+  await expect(lost).toContainText('connection was lost', { timeout: 180_000 });
+  console.log(`P1793 offline: A's bar says the connection was lost ${since()}`);
+  await expect(pageA.getByTestId('call-bar-rejoin')).toBeVisible();
+  await expect(screen(pageA), 'the screen stays minimised').toHaveCount(0);
+  const shots = process.env.P1793_SHOTS_DIR ?? test.info().outputPath('p1793-shots');
+  fs.mkdirSync(shots, { recursive: true });
+  for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
+    await pageA.setViewportSize({ width, height });
+    await expect.poll(() => pageA.evaluate(() => window.innerWidth)).toBe(width);
+    const box = await pageA.getByTestId('call-bar-rejoin').boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= width + 0.5, `Rejoin inside the window at ${width}`).toBe(true);
+    await pageA.screenshot({ path: `${shots}/lost-bar-${width}.png` });
+  }
+  await pageA.setViewportSize({ width: 1280, height: 800 });
+  await expect(screen(pageB), 'B is still in the call').toHaveAttribute('data-mode', 'direct');
+
+  await pageA.context().setOffline(false);
+  await pageA.getByTestId('call-bar-rejoin').click({ timeout: 15_000 });
+  await expectBothInCall('after Rejoin from the bar');
+  await expect(stayerLine(pageB)).toHaveCount(0);
+  // The browser's own lines for requests made while offline, and the call engine's unreachable-server report, are what
+  // this test causes; any other error in the window still fails the run.
+  const offlineLine = /net::ERR_INTERNET_DISCONNECTED|^Failed to fetch \{room: .*ConnectionError: Failed to fetch/;
+  const during = consoleErrors.splice(before);
+  consoleErrors.push(...during.filter((e) => !offlineLine.test(e)));
+  expect(unexpectedErrors()).toEqual([]);
+});
+
 // P1793: the last one out ends the call for both (Solution 5): B left alone presses Leave, and A's leave screen turns to
 // the end; each chat gets a call line.
 test('P1793: A leaves, then B leaves last: the call ends, A\'s leave screen says so, and a call line appears on both sides', async () => {
