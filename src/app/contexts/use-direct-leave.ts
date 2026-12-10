@@ -27,7 +27,9 @@ export type DirectLeave = 'none' | 'left' | 'ended';
  *  to the server, and a Leave or a reload now must not end the call for them. */
 export function useLeavesOnly(directRef: Ref<string | null>, awaiting: Ref<'no' | 'started' | 'joining'>, status: CallStatus, othersHere: boolean) {
   const live = useRef({ status, othersHere, othersInCall: false });
-  live.current = { status, othersHere, othersInCall: status === 'in-call' ? othersHere : live.current.othersInCall };
+  // Review round 2 (Gemini 4): outside a call the memory is cleared, so a later call never reads the last one's.
+  const othersInCall = status === 'in-call' ? othersHere : status === 'reconnecting' && live.current.othersInCall;
+  live.current = { status, othersHere, othersInCall };
   return useCallback(() => {
     const { status: st, othersHere: others, othersInCall } = live.current;
     if (directRef.current === null || awaiting.current !== 'no') return false;

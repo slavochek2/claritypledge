@@ -50,6 +50,14 @@ describe('P1793 useLeavesOnly', () => {
     alone.rerender({ status: 'reconnecting', others: false });
     expect(alone.result.current()).toBe(false);
   });
+  it('the memory is cleared outside a call: a later reconnect before any in-call render reads none (review round 2, Gemini 4)', () => {
+    const d = ref<string | null>('d1');
+    const a = ref<'no' | 'started' | 'joining'>('no');
+    const { result, rerender } = renderHook((p: { status: CallStatus; others: boolean }) => useLeavesOnly(d, a, p.status, p.others), { initialProps: { status: 'in-call' as CallStatus, others: true } });
+    rerender({ status: 'idle', others: false });
+    rerender({ status: 'reconnecting', others: false });
+    expect(result.current()).toBe(false);
+  });
   it('false with no direct call', () => { expect(answer({ direct: null })).toBe(false); });
   it('false while the join is under way', () => {
     expect(answer({ awaiting: 'started' })).toBe(false);

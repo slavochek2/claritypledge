@@ -9,7 +9,7 @@ import { chatCallRow, fakeCall } from './helpers/p1711-call-fakes';
 const getRunningCall = vi.fn();
 vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), getRunningCall: (...a: unknown[]) => getRunningCall(...a) }));
 
-type Props = { call: ReturnType<typeof fakeCall>; screenOpen: boolean; directCallId: string | null; running: ReadonlyMap<string, ChatCall> };
+type Props = { call: ReturnType<typeof fakeCall>; screenOpen: boolean; directCallId: string | null; running: ReadonlyMap<string, ChatCall>; outgoing?: unknown };
 
 function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpen?: boolean; call?: ReturnType<typeof fakeCall> } = {}) {
   const readChat = vi.fn();
@@ -22,7 +22,7 @@ function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpe
     directCallId: o.directCallId === undefined ? 'X' : o.directCallId,
     running: new Map([['c1', chatCallRow({ id: 'X', conversationId: 'c1' })]]),
   };
-  const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, 'u1', 'c1', { current: 0 }, vi.fn(), { directCallId: p.directCallId, leaveDirect, rejoinDirect }, dismiss), { initialProps: base });
+  const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, 'u1', 'c1', { current: 0 }, vi.fn(), { directCallId: p.directCallId, leaveDirect, rejoinDirect, outgoing: p.outgoing }, dismiss), { initialProps: base });
   return { hook, base, readChat, startRoom, rejoinDirect, dismiss };
 }
 const inCall = (over = {}) => fakeCall({ status: 'in-call', muted: true, cameraOn: true, leave: vi.fn().mockResolvedValue(undefined), ...over });
@@ -110,6 +110,13 @@ describe('P1793 useAfterLeave: a lost connection', () => {
     lose(m);
     expect(m.hook.result.current.left).not.toBeNull();
     m.hook.rerender({ ...m.base, call: fakeCall({ status: 'joining' }) });
+    expect(m.hook.result.current.left).toBeNull();
+  });
+  it('a ring going out forgets a lost call kept while minimised (review round 2, Gemini 2)', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call' }), screenOpen: false });
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }) });
+    expect(m.hook.result.current.left).not.toBeNull();
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }), outgoing: { conversationId: 'c2' } });
     expect(m.hook.result.current.left).toBeNull();
   });
   it('a group call (no direct call id): nothing shows', () => {
