@@ -212,7 +212,7 @@ function GridPagination({
  *  dropped. The stage without the game shows it under the other person's picture instead (Portrait). */
 function StageNotice({ message }: { message: string }) {
   return (
-    <p role="status" data-testid="call-screen-message" className="absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-lg bg-black/70 px-3 py-2 text-center text-sm text-white sm:max-w-sm">
+    <p role="status" data-testid="call-screen-message" className="pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-lg bg-black/70 px-3 py-2 text-center text-sm text-white sm:max-w-sm">
       {message}
     </p>
   );
