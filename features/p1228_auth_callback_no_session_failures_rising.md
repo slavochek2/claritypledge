@@ -16,9 +16,8 @@ tags:
   - oauth
   - sentry
   - mixpanel
-delivery_stage: create-bug
-pipeline_ran:
-  - create-bug
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, inline, finish, kdd, ship]
 ---
 
 # P1228: "Auth callback: no session, unexplained" — failures rising alongside a login-page spike
