@@ -4,7 +4,7 @@
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '@/app/data/chat-service';
 
 const h = vi.hoisted(() => {
@@ -898,6 +898,43 @@ describe('P1711 CallBar', () => {
     h.ctx.endReason = 'hour';
     bar('/feed');
     expect(screen.getByTestId('call-bar-end-message').textContent).toContain(ROOM_CALL_COPY.serverEnds.hour);
+  });
+  // P1793 (review round 1, Opus 4, Gemini 2): a one-on-one whose connection was lost while minimised offers Rejoin beside
+  // OK; it opens the screen and rejoins. OK also forgets the kept leave state. Control: an end with no lost call, no Rejoin.
+  describe('P1793 a lost one-on-one while minimised', () => {
+    const lostLeft = { conversationId: 'c1', muted: false, cameraOn: false, directCallId: 'X', lost: true, ended: false };
+    beforeEach(() => {
+      h.ctx.rejoin.mockReset();
+      h.ctx.closeLeft.mockReset();
+    });
+    afterEach(() => { (h.ctx as { left: unknown }).left = null; });
+    it('Rejoin dismisses the message, opens the screen and rejoins', () => {
+      ended('connection_lost');
+      (h.ctx as { left: unknown }).left = lostLeft;
+      bar('/feed');
+      fireEvent.click(screen.getByTestId('call-bar-rejoin'));
+      expect(h.ctx.dismiss).toHaveBeenCalled();
+      expect(h.ctx.setScreenOpen).toHaveBeenCalledWith(true);
+      expect(h.ctx.rejoin).toHaveBeenCalled();
+    });
+    it('OK dismisses and forgets the lost call', () => {
+      ended('connection_lost');
+      (h.ctx as { left: unknown }).left = lostLeft;
+      bar('/feed');
+      fireEvent.click(screen.getByText(ROOM_CALL_COPY.dismiss));
+      expect(h.ctx.dismiss).toHaveBeenCalled();
+      expect(h.ctx.closeLeft).toHaveBeenCalled();
+    });
+    it('no Rejoin once the call has ended, or with no lost call (control)', () => {
+      ended('connection_lost');
+      (h.ctx as { left: unknown }).left = { ...lostLeft, ended: true };
+      const view = bar('/feed');
+      expect(screen.queryByTestId('call-bar-rejoin')).toBeNull();
+      (h.ctx as { left: unknown }).left = null;
+      view.rerender(barTree('/feed'));
+      expect(screen.getByTestId('call-bar-end-message')).toBeTruthy();
+      expect(screen.queryByTestId('call-bar-rejoin')).toBeNull();
+    });
   });
   it('a dismissed end message is not shown', () => {
     const view = bar('/feed');

@@ -36,7 +36,19 @@ describe('P1793 useLeavesOnly', () => {
   };
   it('true with the call, the join finished, in the call and others here', () => {
     expect(answer()).toBe(true);
-    expect(answer({ status: 'reconnecting' })).toBe(true);
+  });
+  // Test changed (review round 1, Opus 1): while reconnecting the engine has unwound everyone else, so the people seen
+  // when this tab was last in the call decide, not the live tiles. The old assertion fed `others: true` while
+  // reconnecting, a state the engine never produces.
+  it('reconnecting: the others seen when last in the call decide', () => {
+    const d = ref<string | null>('d1');
+    const a = ref<'no' | 'started' | 'joining'>('no');
+    const { result, rerender } = renderHook((p: { status: CallStatus; others: boolean }) => useLeavesOnly(d, a, p.status, p.others), { initialProps: { status: 'in-call' as CallStatus, others: true } });
+    rerender({ status: 'reconnecting', others: false });
+    expect(result.current()).toBe(true);
+    const alone = renderHook((p: { status: CallStatus; others: boolean }) => useLeavesOnly(d, a, p.status, p.others), { initialProps: { status: 'in-call' as CallStatus, others: false } });
+    alone.rerender({ status: 'reconnecting', others: false });
+    expect(alone.result.current()).toBe(false);
   });
   it('false with no direct call', () => { expect(answer({ direct: null })).toBe(false); });
   it('false while the join is under way', () => {
@@ -60,10 +72,11 @@ describe('P1793 useLeavesOnly', () => {
 });
 
 describe('P1793 useDirectLeave', () => {
-  function mount(o: { direct?: string | null; leavesOnly?: boolean; awaiting?: 'no' | 'started' | 'joining'; status?: CallStatus; failure?: CallFailure | null } = {}) {
+  function mount(o: { direct?: string | null; leavesOnly?: boolean; awaiting?: 'no' | 'started' | 'joining'; status?: CallStatus; failure?: CallFailure | null; rejoined?: string | null } = {}) {
     const deps = {
       directRef: ref<string | null>(o.direct === undefined ? 'd1' : o.direct),
       awaiting: ref<'no' | 'started' | 'joining'>(o.awaiting ?? 'no'),
+      rejoined: ref<string | null>(o.rejoined ?? null), dropJoin: vi.fn(() => true), releaseHeld: vi.fn(),
       setDirectCallId: vi.fn(), leavesOnly: vi.fn(() => o.leavesOnly ?? false), hangUpDirect: vi.fn(), connectTo: vi.fn(),
       preMutedRef: ref(false), setPreMuted: vi.fn(),
       engineStatus: o.status ?? ('in-call' as CallStatus), engineFailure: o.failure ?? null,
@@ -106,12 +119,36 @@ describe('P1793 useDirectLeave', () => {
     expect(deps.setDirectCallId).not.toHaveBeenCalled();
   });
 
+  it('Leave while a rejoin still connects drops that join and leaves, with no hang-up (review round 1, Opus 2)', () => {
+    const { deps, hook } = mount({ rejoined: 'd1', awaiting: 'started' });
+    expect(hook.result.current.leaveDirect()).toBe('left');
+    expect(deps.hangUpDirect).not.toHaveBeenCalled();
+    expect(deps.dropJoin).toHaveBeenCalled();
+    expect(deps.releaseHeld).toHaveBeenCalled();
+    expect(deps.directRef.current).toBeNull();
+    expect(deps.rejoined.current).toBeNull();
+  });
+  it('a takeover by another tab lets go of the call with no hang-up (review round 1, Opus 5)', () => {
+    const { deps } = mount({ status: 'failed', failure: 'taken_over' });
+    expect(deps.directRef.current).toBeNull();
+    expect(deps.setDirectCallId).toHaveBeenCalledWith(null);
+    expect(deps.hangUpDirect).not.toHaveBeenCalled();
+  });
   it('rejoinDirect joins that call as a takeover, muted as before', () => {
     const { deps, hook } = mount();
+    deps.directRef.current = null; // Leave let go of the call (test changed, review round 1: a rejoin follows a Leave)
     hook.result.current.rejoinDirect('d1', 'c1', true);
     expect(deps.preMutedRef.current).toBe(true);
     expect(deps.setPreMuted).toHaveBeenCalledWith(true);
     expect(deps.connectTo).toHaveBeenCalledWith('d1', 'c1', false, true);
+  });
+  it('a second Rejoin press while that call is joining starts no second join (review round 1, GLM 2)', () => {
+    const { deps, hook } = mount();
+    deps.directRef.current = null;
+    deps.connectTo.mockImplementation((id: string) => { deps.directRef.current = id; });
+    hook.result.current.rejoinDirect('d1', 'c1', false);
+    hook.result.current.rejoinDirect('d1', 'c1', false);
+    expect(deps.connectTo).toHaveBeenCalledTimes(1);
   });
 });
 

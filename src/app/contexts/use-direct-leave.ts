@@ -4,7 +4,8 @@
  * - Leave takes only this tab out while the other person is in the call: no `hang_up`, the call goes on, and the server
  *   ends it once one person has been alone for 5 minutes. With nobody else there, or before this tab's join finished, it
  *   ends the call for both as before (P1711 D23), so the last one out never leaves an empty call running.
- * - A lost connection lets go of the call the same way, so Rejoin and Call in the chat can bring the person back.
+ * - A lost connection (or a takeover by another tab) lets go of the call the same way, so Rejoin and Call in the chat can
+ *   bring the person back. Leave while such a rejoin still connects drops it and leaves.
  * - Rejoin connects to the same call as a takeover join (connectTo with `rejoin`), so a failed rejoin only leaves and its
  *   later end shows as any direct call's does.
  * - `leavesOnly` is also read by page close (use-call-unload.ts): a page in the call with the other person only leaves it.
@@ -20,19 +21,27 @@ import type { HeldMedia } from './use-held-media';
 /** What Leave did to the direct call: there was none, this tab left it (it goes on), or it ended for both. */
 export type DirectLeave = 'none' | 'left' | 'ended';
 
-/** Whether leaving now keeps the call going for the other person. Read at the moment of leaving, never captured. */
+/** Whether leaving now keeps the call going for the other person. Read at the moment of leaving, never captured.
+ *  Review round 1 (Opus 1): while this tab reconnects, the engine has unwound everyone else (a full reconnect removes
+ *  them until it is back), so the people seen when it was last in the call decide: the other person is still connected
+ *  to the server, and a Leave or a reload now must not end the call for them. */
 export function useLeavesOnly(directRef: Ref<string | null>, awaiting: Ref<'no' | 'started' | 'joining'>, status: CallStatus, othersHere: boolean) {
-  const live = useRef({ status, othersHere });
-  live.current = { status, othersHere };
+  const live = useRef({ status, othersHere, othersInCall: false });
+  live.current = { status, othersHere, othersInCall: status === 'in-call' ? othersHere : live.current.othersInCall };
   return useCallback(() => {
-    const { status: st, othersHere: others } = live.current;
-    return directRef.current !== null && awaiting.current === 'no' && (st === 'in-call' || st === 'reconnecting') && others;
+    const { status: st, othersHere: others, othersInCall } = live.current;
+    if (directRef.current === null || awaiting.current !== 'no') return false;
+    return st === 'in-call' ? others : st === 'reconnecting' && othersInCall;
   }, [directRef, awaiting]);
 }
 
 interface DirectLeaveDeps {
   directRef: Ref<string | null>;
   awaiting: Ref<'no' | 'started' | 'joining'>;
+  /** The call a Rejoin or Call in the chat is joining back into (connectTo's `rejoin`), until that join is in the call. */
+  rejoined: Ref<string | null>;
+  dropJoin: () => boolean;
+  releaseHeld: () => void;
   setDirectCallId: (id: string | null) => void;
   leavesOnly: () => boolean;
   hangUpDirect: () => void;
@@ -44,10 +53,21 @@ interface DirectLeaveDeps {
 }
 
 export function useDirectLeave(d: DirectLeaveDeps) {
-  const { directRef, awaiting, setDirectCallId, leavesOnly, hangUpDirect, connectTo, preMutedRef, setPreMuted, engineStatus, engineFailure } = d;
+  const { directRef, awaiting, rejoined, dropJoin, releaseHeld, setDirectCallId, leavesOnly, hangUpDirect, connectTo, preMutedRef, setPreMuted, engineStatus, engineFailure } = d;
 
   const leaveDirect = useCallback((): DirectLeave => {
-    if (!directRef.current) return 'none';
+    const id = directRef.current;
+    if (!id) return 'none';
+    // Review round 1 (Opus 2): Leave while a Rejoin (or Call in the chat after leaving) still connects drops that join
+    // and leaves; the person who stayed keeps the call, as a page close in that state already does (use-call-unload.ts).
+    if (rejoined.current === id) {
+      directRef.current = null;
+      rejoined.current = null;
+      const owned = dropJoin();
+      setDirectCallId(null);
+      if (owned) releaseHeld();
+      return 'left';
+    }
     if (!leavesOnly()) {
       hangUpDirect();
       return 'ended';
@@ -56,12 +76,14 @@ export function useDirectLeave(d: DirectLeaveDeps) {
     directRef.current = null;
     setDirectCallId(null);
     return 'left';
-  }, [directRef, leavesOnly, hangUpDirect, setDirectCallId]);
+  }, [directRef, rejoined, dropJoin, releaseHeld, leavesOnly, hangUpDirect, setDirectCallId]);
 
   // A connection the engine gave up on (its reconnects ran out) is not a hang-up: the call goes on for the other person,
   // and this tab lets go of it so Rejoin and Call in the chat work. A join still under way is the join's own to settle.
+  // Review round 1 (Opus 5): a takeover (the same person joined from another tab or device) lets go the same way, so
+  // closing this tab no longer ends the call the person has just moved to.
   useEffect(() => {
-    if (engineStatus !== 'failed' || engineFailure !== 'connection_lost') return;
+    if (engineStatus !== 'failed' || (engineFailure !== 'connection_lost' && engineFailure !== 'taken_over')) return;
     if (!directRef.current || awaiting.current !== 'no') return;
     directRef.current = null;
     setDirectCallId(null);
@@ -69,10 +91,13 @@ export function useDirectLeave(d: DirectLeaveDeps) {
 
   /** Back into the same call, muted as before if so; the camera is the leave screen's to turn back on. */
   const rejoinDirect = useCallback((callId: string, conversationId: string, muted: boolean) => {
+    // Review round 1 (GLM 2): a second Rejoin press before the leave screen re-renders finds this tab already joining
+    // the call (Leave cleared it, the first press set it again) and starts no second join (two call passes).
+    if (directRef.current === callId) return;
     preMutedRef.current = muted; // read at once by the join connectTo starts
     setPreMuted(muted);
     connectTo(callId, conversationId, false, true);
-  }, [connectTo, preMutedRef, setPreMuted]);
+  }, [connectTo, preMutedRef, setPreMuted, directRef]);
 
   return { leaveDirect, rejoinDirect };
 }
@@ -90,6 +115,7 @@ export function useDirectEnd(
   dropJoin: () => boolean,
   merge: (state: CallState) => void,
   connectTo: DirectLeaveDeps['connectTo'],
+  rejoined: Ref<string | null>,
 ) {
   const { releaseHeld, preMutedRef, setPreMuted } = media;
   const leavesOnly = useLeavesOnly(directRef, awaiting, d.engineStatus, d.othersHere);
@@ -112,7 +138,7 @@ export function useDirectEnd(
     });
   }, [merge, releaseHeld, dropJoin, owed, directRef, setDirectCallId]);
   const { leaveDirect, rejoinDirect } = useDirectLeave({
-    directRef, awaiting, setDirectCallId, leavesOnly, hangUpDirect, connectTo, preMutedRef, setPreMuted, engineStatus: d.engineStatus, engineFailure: d.engineFailure,
+    directRef, awaiting, rejoined, dropJoin, releaseHeld, setDirectCallId, leavesOnly, hangUpDirect, connectTo, preMutedRef, setPreMuted, engineStatus: d.engineStatus, engineFailure: d.engineFailure,
   });
   return { api: { hangUpDirect, leaveDirect, rejoinDirect }, leavesOnly };
 }

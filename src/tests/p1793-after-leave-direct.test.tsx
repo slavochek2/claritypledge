@@ -97,9 +97,19 @@ describe('P1793 useAfterLeave: a lost connection', () => {
     lose(m, 'ended');
     expect(m.hook.result.current.left).toBeNull();
   });
-  it('the screen closed: nothing shows', () => {
+  // Test changed (review round 1, Opus 4, Gemini 2): minimised, the lost call is kept for the call bar's Rejoin, and the
+  // bar keeps its end message (no dismiss). It used to show nothing, which left no Rejoin anywhere.
+  it('the screen closed: kept for the call bar, the end message stays', () => {
     const m = mount({ call: fakeCall({ status: 'in-call' }), screenOpen: false });
     m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }) });
+    expect(m.hook.result.current.left).toMatchObject({ directCallId: 'X', lost: true });
+    expect(m.dismiss).not.toHaveBeenCalled();
+  });
+  it('a new call starting forgets the leave screen (review round 1, Opus 6)', () => {
+    const m = mount({ call: fakeCall({ status: 'in-call' }) });
+    lose(m);
+    expect(m.hook.result.current.left).not.toBeNull();
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'joining' }) });
     expect(m.hook.result.current.left).toBeNull();
   });
   it('a group call (no direct call id): nothing shows', () => {

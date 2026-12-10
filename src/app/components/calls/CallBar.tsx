@@ -18,7 +18,7 @@ import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import type { ChatSummary } from '@/app/data/chat-service';
 import { endMyOpenListeningRound } from '@/app/data/call-listening-game';
 import { chatOffersListeningGame } from '@/app/data/call-listening-chat';
-import { screenModel } from './call-screen-model';
+import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 // Green-700 keeps white text above 4.5:1. The buttons drop to a second line rather than squeeze the name on a narrow phone.
 const ROW = 'flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 bg-green-700 px-4 py-1 text-sm text-white';
@@ -125,10 +125,33 @@ export function CallBar() {
             <span className="font-medium">{name}: </span>
             {endMessage(call.failure, ctx.endReason)}
           </p>
-          <Button variant="ghost" className="min-h-10 shrink-0" onClick={ctx.dismiss}>{ROOM_CALL_COPY.dismiss}</Button>
+          <LostRejoin ctx={ctx} />
+          <Button variant="ghost" className="min-h-10 shrink-0" onClick={() => { ctx.dismiss(); if (ctx.left?.lost) ctx.closeLeft(); }}>
+            {ROOM_CALL_COPY.dismiss}
+          </Button>
         </div>
       </div>
     );
   }
   return null;
+}
+
+/** P1793 (review round 1, Opus 4, Gemini 2): a one-on-one whose connection was lost while the screen was minimised
+ *  offers Rejoin here, as the leave screen does; it opens the screen, which shows the rejoin (or that the call ended). */
+function LostRejoin({ ctx }: { ctx: CallContextValue }) {
+  const left = ctx.left;
+  if (!left?.lost || left.ended) return null;
+  return (
+    <Button
+      className="min-h-10 shrink-0"
+      data-testid="call-bar-rejoin"
+      onClick={() => {
+        ctx.dismiss();
+        ctx.setScreenOpen(true);
+        void ctx.rejoin();
+      }}
+    >
+      {AFTER_LEAVE_COPY.rejoin}
+    </Button>
+  );
 }

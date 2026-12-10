@@ -377,7 +377,7 @@ export function useDirectCallFlow(d: DirectFlowDeps): DirectFlow {
   });
 
   // P1793: the hang-up, Leave and Rejoin; page close reads whether leaving now only leaves (registered here, as it needs them).
-  const { api: endApi, leavesOnly } = useDirectEnd(d, directRef, awaiting, setDirectCallId, media, owed, dropJoin, merge, connectTo);
+  const { api: endApi, leavesOnly } = useDirectEnd(d, directRef, awaiting, setDirectCallId, media, owed, dropJoin, merge, connectTo, rejoined);
   useCallEnds({ tokenRef, outRef, directRef, rejoined, leftRef: leftToRing, owed, ending }, staleReplies, pendingRings, leavesOnly);
 
   return {

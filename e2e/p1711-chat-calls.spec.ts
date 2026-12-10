@@ -877,14 +877,15 @@ test('P1793: A presses Leave: A gets the leave screen with Rejoin, B stays and i
   await expect(statusOf(pageB)).toHaveText(TIMER);
   await expect(pageB.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended), 'B is not told the call ended').toHaveCount(0);
   // Visual QA (P1793): the stayer's line and the leave screen at each width, inside the window.
-  fs.mkdirSync('test-results/p1793-shots', { recursive: true });
+  const shots = process.env.P1793_SHOTS_DIR ?? test.info().outputPath('p1793-shots');
+  fs.mkdirSync(shots, { recursive: true });
   for (const [width, height] of [[1280, 800], [375, 700], [320, 700]] as const) {
     for (const [who, p] of [['stayer', pageB], ['left', pageA]] as const) {
       await p.setViewportSize({ width, height });
       await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(width);
       const box = await stayerLine(p).boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${who} line inside the window at ${width}`).toBe(true);
-      await p.screenshot({ path: `test-results/p1793-shots/${who}-${width}.png` });
+      await p.screenshot({ path: `${shots}/${who}-${width}.png` });
     }
   }
   for (const p of [pageA, pageB]) await p.setViewportSize({ width: 1280, height: 800 });
@@ -920,6 +921,27 @@ test('P1793: A\'s tab drops: B is told A dropped and stays in the call past a mi
   await expect(control(pageA)).toBeVisible({ timeout: 30_000 });
   await control(pageA).click();
   await expectBothInCall('after Call in the chat');
+  expect(unexpectedErrors()).toEqual([]);
+});
+
+// P1793: reloading the page while the other person is in the call only leaves it (the page close sends no hang-up then).
+// A real reload, so the order the page tears down in (the engine, the tiles, pagehide) is the browser's own.
+test('P1793: A reloads the page: B stays in the call and is not told it ended; Call in the chat brings A back', async () => {
+  test.setTimeout(300_000);
+  await openScreen(pageB);
+  expect(new URL(pageA.url()).pathname, 'A is on the chat (Call is there after the reload)').toBe(`/chats/c/${conv}`);
+  await pageA.reload();
+  await expect(tiles(pageB)).toHaveCount(1, { timeout: 60_000 });
+  await expect(stayerLine(pageB)).toBeVisible({ timeout: 30_000 });
+  // A hang-up ends the call at once on the server and B hears of it within seconds; past 15 s none came.
+  await pageB.waitForTimeout(15_000);
+  await expect(screen(pageB), 'B is still in the call after A reloaded').toHaveAttribute('data-mode', 'direct');
+  await expect(statusOf(pageB)).toHaveText(TIMER);
+  await expect(pageB.locator('[data-sonner-toast]').getByText(INCOMING_COPY.ended), 'B is not told the call ended').toHaveCount(0);
+
+  await expect(control(pageA)).toBeVisible({ timeout: 30_000 });
+  await control(pageA).click();
+  await expectBothInCall('after the reload');
   expect(unexpectedErrors()).toEqual([]);
 });
 

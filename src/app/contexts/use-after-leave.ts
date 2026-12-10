@@ -11,7 +11,8 @@
  * this screen too, saying so, with Rejoin: the call goes on for the other person.
  *
  * It belongs to the call screen, not to the call's idle state: closing or minimising the screen (navigation does so),
- * another account, or starting any call forgets it, so signing out or leaving the page never shows it.
+ * another account, or starting any call forgets it, so signing out or leaving the page never shows it. One exception:
+ * a connection lost while the screen is minimised is kept for the call bar, which offers Rejoin beside its end message.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
@@ -48,9 +49,10 @@ function useLostDirect(call: UseCall, conversationId: string | null, directCallI
     if (status !== 'failed') return;
     const l = last.current;
     last.current = null;
-    if (!l || failure !== 'connection_lost' || !screenOpen) return;
+    if (!l || failure !== 'connection_lost') return;
     // The leave screen says the connection was lost; the end message it replaces is dismissed so Back closes the screen.
-    dismiss();
+    // Review round 1 (Opus 4, Gemini 2): with the screen minimised the call bar keeps its end message and offers Rejoin.
+    if (screenOpen) dismiss();
     setLeft(l);
   }, [status, failure, screenOpen, setLeft, dismiss]);
 }
@@ -92,6 +94,12 @@ export function useAfterLeave(
   useEffect(() => {
     if (!screenOpen) setLeaving(null);
   }, [screenOpen]);
+
+  // Review round 1 (Opus 6): starting any call forgets the leave screen, so the end of that call never returns to it.
+  // (Rejoin clears it itself before its join.)
+  useEffect(() => {
+    if (call.status === 'joining') setLeaving(null);
+  }, [call.status]);
 
   const setLeft = useCallback((l: Leaving) => {
     setLeaving(l);

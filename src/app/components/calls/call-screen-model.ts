@@ -108,12 +108,15 @@ export function screenModel(ctx: CallContextValue, chats: readonly ChatSummary[]
 }
 
 /** P1793: the line for the person who stays in a one-on-one the other person had joined (the timer started): they left
- *  or dropped, and the call goes on. Null otherwise. */
+ *  or dropped, and the call goes on. Null otherwise. Review round 1 (Opus 1, Opus 3): only a departure this join saw
+ *  (a join back into a call nobody is in says nothing of why), and never while this tab is the one reconnecting (the
+ *  engine unwinds everyone else until it is back). */
 function stayerLine(ctx: CallContextValue, direct: boolean, others: number, name: string): string | null {
   const { call } = ctx;
+  const gone = call.remoteGone;
   const directId = ctx.direct.directCallId;
-  if (!direct || others > 0 || call.status === 'leaving' || directId === null || !connectedAt.has(directId)) return null;
-  return (call.remoteGone?.dropped === false ? CALL_SCREEN_COPY.otherLeft : CALL_SCREEN_COPY.otherDropped)(name);
+  if (!direct || others > 0 || !gone || call.status !== 'in-call' || directId === null || !connectedAt.has(directId)) return null;
+  return (gone.dropped ? CALL_SCREEN_COPY.otherDropped : CALL_SCREEN_COPY.otherLeft)(name);
 }
 
 /** In the call (or joining it): connecting, or the call with its timer. Split from screenModel (quality ratchet). */

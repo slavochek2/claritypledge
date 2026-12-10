@@ -70,15 +70,16 @@ for the person who stays are drafts awaiting the founder (Solution 3).
    While the engine still holds a dropped person (its departure timeout, seconds), their tile stays.
    No countdown is shown.
 4. **The alone rule.** The server sweep ends an answered one-on-one where one person has been alone
-   for 60 seconds (P1711 D23; current definition in `20261209160914_p1787_call_limits.sql`, the
-   `v_dm` branch). With Leave, that rule decides how long the person who stays waits for a Rejoin.
+   for 60 seconds (P1711 D23; the definition before this spec is in
+   `20261209160914_p1787_call_limits.sql`, the `v_dm` branch). With Leave, that rule decides how long the person who stays waits for a Rejoin.
    **Founder decision (2026-12-10): 5 minutes**, the group rule, replacing the 60-second `v_dm` branch.
    Evidence that day: the founder switched Wi-Fi mid-call; the new network could not reach the site
    for several minutes, and the call was gone by the time they were back ("I just switched Wi-Fi and
    now I cannot rejoin"). A dropped connection is not a hang-up, and 60 seconds is shorter than a
    network switch. The 2-minute empty-room rule is unchanged, and a one-on-one's end reason stays
    `hung_up` (so the browser shows its end as today). The alone clock starts at the first sweep run
-   that sees one person.
+   that sees one person, and the sweep runs once a minute, so the end lands 5 to 6 minutes after the
+   other person goes.
 5. **The last one out ends it.** Leave with nobody else in the call, or before this tab's join has
    finished, ends the call for both as End call did (P1711 D23): the end tone, `hang_up`, and the
    other's leave screen turns to "This call has ended." So "both left" ends at once, not after the
@@ -86,7 +87,10 @@ for the person who stays are drafts awaiting the founder (Solution 3).
 6. **A lost connection is a Leave, not a hang-up.** When the engine gives up reconnecting
    (`connection_lost`) in an answered one-on-one, that person's screen shows "The call connection was
    lost." with **Rejoin**, and Call in the chat works again (the tab lets go of the call). The call
-   goes on for the other person under the alone rule.
+   goes on for the other person under the alone rule. With the screen minimised, the call bar shows
+   the same message with **Rejoin** beside OK (review round 1). While this tab is the one
+   reconnecting, it never shows the other person as gone, and a Leave or reload then only leaves
+   if the other person was in the call when it was last connected (review round 1).
 7. **Every other way out, decided:**
 
    | Path | Today | After P1793 |
@@ -96,6 +100,8 @@ for the person who stays are drafts awaiting the founder (Solution 3).
    | Page close while alone or still connecting | ends for both | ends for both (unchanged) |
    | Starting or joining a group or event call | ends for both | leaves (Solution 5 applies) |
    | Lost connection | the 60-second sweep ended it | leaves (Solution 6) |
+   | Leave while a Rejoin (or Call in the chat after leaving) still connects | ends for both | leaves (review round 1) |
+   | The same person joins from another tab or device (takeover) | the old tab kept the call; closing it ended it for both | the old tab lets go (review round 1) |
    | Sign-out, switching account | ends for both | ends for both (unchanged: that session cannot rejoin) |
    | "End and accept" another one-on-one | ends for both | ends for both (unchanged: ringing is a non-goal and the button says End) |
    | A join that never connected | ends for both | ends for both (unchanged) |
@@ -125,6 +131,9 @@ for the person who stays are drafts awaiting the founder (Solution 3).
 | Repeated Leave and Rejoin reaches the per-person pass limit (passes per 5 minutes) | ACCEPT | The refusal message says so; accidental leaves are few |
 | A one-on-one that ends after 5 minutes alone is recorded as `hung_up`, not `alone` | ACCEPT | Keeps the browser's direct-call end path; analytics read it as a hang-up |
 | P1825 and this spec both replace `chat_call_sweep_call` | MITIGATE | This migration starts from P1787's definition (identical on main and TEST); P1825 rebases on it |
+| Both press Leave within the moment it takes each to see the other go: neither is the last one out, so the call runs empty until the 2-minute empty rule, and Call in the chat meanwhile joins it rather than ringing | ACCEPT | Known limitation (review round 1, Opus 3); the joiner sees "Connecting…", never a line about the other person |
+| A phone browser that freezes a background tab disconnects it as a clean leave, so the stayer reads "left" for someone who only switched apps | ACCEPT | Known limitation (review round 1, Opus 7); the call still waits the alone time either way |
+| The stayer's line on the Listening Game stage at 320 to 375 px was not seen in a browser (the portrait stage was) | ACCEPT | Review round 1, Gemini 3, unverified; it sits at the stage's top edge like the portrait stage's |
 
 **Non-Goals**
 - Do NOT change group chat calls or event meeting rooms: they already work this way (P1777).
@@ -137,19 +146,22 @@ for the person who stays are drafts awaiting the founder (Solution 3).
 - [ ] In an answered one-on-one, the red button reads **Leave** on the call screen, the call bar and the floating window.
 - [ ] Pressing Leave in a one-on-one (with the other person in the call) shows "You left the call" with Rejoin to the person who left; the other person stays in the call and sees the left line, not "Connecting…".
 - [ ] Rejoin within the alone time brings the person back into the same call: both are in the call with one other tile each.
-- [ ] When the last person leaves, the call ends at once: the other's leave screen reads "This call has ended."; when the alone time passes, the person still in the call gets "The call has ended." with the end tone.
+- [ ] When the last person leaves, the call ends at once: the other's leave screen reads "This call has ended."
+- [ ] When the alone time passes, the person still in the call gets "The call has ended." with the end tone.
 - [ ] Ringing still shows Cancel and Decline and behaves as before.
 - [ ] Group chat calls and event meeting rooms behave exactly as before (their tests stay green; the P1711 one-on-one tests that asserted End call are rewritten to the new rule).
 - [x] The founder's decision on the alone time is recorded in this spec (5 minutes, 2026-12-10).
-- [ ] The server sweep ends an answered one-on-one after 5 minutes alone, not 60 seconds (tested against TEST).
-- [ ] A person whose connection drops in an answered one-on-one is shown "The call connection was lost." with Rejoin once the engine gives up, and Rejoin brings them back into the same call; the other person was not ended and saw the dropped line. Founder check: network off for about 2 minutes.
+- [ ] The server sweep ends an answered one-on-one after 5 minutes alone (5 to 6 minutes, as it runs once a minute), not 60 seconds (tested against TEST).
+- [ ] When the other person's connection drops in an answered one-on-one, the person who stays is not ended, sees the dropped line, and is still in the call past the old 60-second end.
+- [ ] A person whose connection drops is shown "The call connection was lost." with Rejoin once the engine gives up (on the screen, or in the call bar when minimised), and Rejoin brings them back into the same call.
+- [ ] Founder check: in a real one-on-one, turn the network off for about 2 minutes, then back on: the other person stayed in the call, and Rejoin brings you back.
 - [ ] Reloading the page while in a one-on-one with the other person does not end the call for them.
 
 ## Done-When
 
 - [ ] Unit tests for Leave, the stayer's line, the lost connection and page close pass, with the P1711, P1777 and P1796 one-on-one tests rewritten to Leave.
 - [ ] The TEST integration test shows the sweep keeps a one-on-one at 4 minutes alone and ends it after 5 as `hung_up`.
-- [ ] The two-party E2E against TEST's call engine passes: Leave and Rejoin, a dropped tab (the other told, the call kept past a minute, Call in the chat joins again), and the last one out ending it.
+- [ ] The two-party E2E against TEST's call engine passes: Leave and Rejoin, a dropped tab (the other told, the call kept past a minute, Call in the chat joins again), a real page reload, and the last one out ending it.
 - [ ] The migration is applied to TEST and recorded in `deploy-manifest.json` (`test.migrations`).
 - [ ] The two copy lines are marked as founder decisions in the code and asked in the handoff.
 

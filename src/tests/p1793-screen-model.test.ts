@@ -24,10 +24,17 @@ const seenThen = (gone: { identity: string; dropped: boolean } | null) => {
 };
 
 describe('P1793 the one who stays', () => {
-  it('the other dropped (no reason known): direct mode with the dropped line', () => {
+  // Test changed (review round 1, Opus 3): a null remoteGone is no departure seen by this join (a join back into a call
+  // nobody is in), not "no reason known" (remoteGoneOf maps a missing reason to dropped). It says nothing of why.
+  it('the other gone with no departure seen by this join: connecting, with no line', () => {
     const m = screenModel(seenThen(null), [dm], 5000)!;
-    expect(m.mode).toBe('direct');
-    expect(m.message).toBe(CALL_SCREEN_COPY.otherDropped(m.name));
+    expect(m.mode).toBe('connecting');
+    expect(m.message).toBeNull();
+  });
+  it('this tab reconnecting (the engine unwound the other person): no line (review round 1, Opus 1)', () => {
+    const ctx = seenThen({ identity: 'u2', dropped: true });
+    const m = screenModel({ ...ctx, call: fakeCall({ status: 'reconnecting', tiles: [local], remoteGone: { identity: 'u2', dropped: true } }) }, [dm], 5000)!;
+    expect(m.message).toBeNull();
   });
   it('the other dropped (remoteGone dropped): the dropped line', () => {
     const m = screenModel(seenThen({ identity: 'u2', dropped: true }), [dm], 5000)!;
