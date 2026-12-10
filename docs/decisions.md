@@ -6,6 +6,23 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-10 [product]: Pricing is Free, Premium and Custom, compared row by row (P1794)
+
+**Context:** UAT of the three-plan page: the founder could not compare the plans (different rows per card, "month" on every line, two group-call numbers that needed explaining, buttons mid-card).
+**Decision:** Plans are named Free, Premium and Custom. Free and Premium list the same six rows in the same order, with a dash for what Free lacks; buttons sit last on each card. One group-call limit (20 people) replaces "8 in chat calls, 20 in event rooms". Free one-on-one calls stop at 45 minutes, just short of a typical hour-long call; Premium calls carry the server's existing 3-hour cap. Monthly allowances show as "/mo" only on the two rows that reset. The period switch is one blue-bordered pill whose chosen side is light blue, never solid, so Subscribe stays the page's only filled button.
+**Alternatives rejected:** "Subscription" as a plan name (describes billing, not value); separate group-call and event-room rows (two numbers nobody could explain); a solid-blue chosen period (a second primary button, caught in review); 1000 Mirror messages on Premium (yearly cost share too high before measurement, 500 chosen).
+**Consequences:** P1822 must enforce exactly these numbers (45 min, 20 people, 500 messages); until then the page promises limits the app does not apply. The yearly plan's worst-case cost share sits above the 30% target until P1823 measures real usage. (Status: proposed)
+**References:** [P1794](../features/done/2026-06-10/p1794_three_plan_pricing_page.md) · P1822 · P1823
+
+## 2026-12-10 [technical]: Premium sells through Stripe Payment Links in the company Stripe account, with the customer portal for self-service (P1794)
+
+**Context:** The pre-deploy checklist assumed the founder would set up Stripe by hand.
+**Decision:** The Premium product, its two prices (tax exclusive) and two Payment Links (automatic tax, VAT ID collection, return to `/pricing?subscribed=1`) were created through the Stripe API with the restricted key in the keychain, which turned out to allow writes. The live links are source constants, with the env var as the test override (blank override still fails loud). The old membership, partnership and co-founder links were deactivated in the dashboard (one click to reactivate). The thank-you note links to the customer portal's sign-in page instead of promising a link in the receipt; cancellation takes effect at period end.
+**Alternatives rejected:** waiting for the founder to click through Stripe (the key could do it); deleting old links (deactivation keeps the address and is reversible).
+**Consequences:** Before acting in Stripe, confirm the account by its dashboard title; the API key alone did not say which company it belonged to. VAT handling for EU consumers is open. (Status: proposed)
+**Details private:** .private/docs/decisions.md 2026-12-10 "EU consumer VAT on Premium sales is not charged yet"
+**References:** [P1794](../features/done/2026-06-10/p1794_three_plan_pricing_page.md)
+
 ## 2026-12-10 [technical]: /roundtable resolves to the founder's next roundtable event, never a fixed slug (P1819)
 
 **Context:** The founder wanted one promotable link for the high-stakes meeting roundtable, which may become a series.
