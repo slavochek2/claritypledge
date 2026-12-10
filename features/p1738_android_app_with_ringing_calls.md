@@ -85,6 +85,7 @@ proof (Open Questions).
 | D16 | 2026-11-30 | The founder approved the A4 drafts: the privacy-policy row, paragraph and retention line as written, the contract legal basis, and the data-safety answers (re-checked against the internal-track build before submitting). The agent drafts the deletion page for approval. The public developer name changes from "ClarityPledge" to "Clarity Pledge". |
 | D17 | 2026-12-03 | Play Console answers: category Communication; target age 18 and over in the store, while the site's own terms stay 16 and over; Google's extra "Restrict Minor Access" switch stays off unless Google requires it. Account deletion uses a section of the privacy policy (`/privacy-policy#delete-your-account`), not a separate page. A Report button and a login for Google's reviewers are planned in their own specs and land before submission. | Founder, after the options were laid out: *"ok lets do it all"* |
 | D18 | 2026-12-03 | Shell: Capacitor (founder, 2026-12-03, "ok" to "do you choose Capacitor?"). Chosen under the looser criterion 1 rule and the pledge removal above; the TWA had one disturbed failing run on another phone; one unexplained 20 s sound gap is an accepted risk to watch | Founder, in chat; test results in this spec |
+| D19 | 2026-12-10 | **Which links the app opens.** Rule: links that need you to be signed in to do something open in the app; links for reading or sharing stay in the browser. In the app: events (`/events/:slug` and its room, meet, host, prepare, ready and close pages), chats and calls (`/chat`, `/chats/*`, `/meet`, `/live/:code`), invites (`/groups/:slug/join`, `/agreements/:id/accept`), the signed-in home (`/home/*`, `/me`) and sign-in (`/auth/verify`, `/auth/event-link`, `/auth/app-return`, unchanged). In the browser: `/`, `/about`, `/pricing`, blog, article and feed, `/p/*` profiles, `/letter/*` (for now), docs, donate, privacy, admin. When Chrome, on a phone that has the app, shows a signed-out page from the in-app list, it shows a banner, "You're signed in in the app. Open there.", with a button that opens the app. How it is built: Solution 11. | Founder, 2026-12-10, after testing on a Samsung S25: a sign-in link opened the app and signed in there, but a meeting link (`/events/:slug/room`) opened in Chrome, signed out, and nothing on screen said why |
 
 ## The plan, in one place (2026-12-03)
 
@@ -199,14 +200,19 @@ is most likely to reject (Risks).
      a token sign-in from the page. Under a TWA it works unchanged.
      `[FOUNDER DECISION, only if the shell is Capacitor and native Google sign-in fails the proof:
      hide the Google button inside the app?]`.
-   - **If App Links are used,** they claim only the sign-in paths, never `/` or the whole site,
-     because every shared claritypledge.com link would otherwise open the app. The host is the apex
+   - **App Links** claim the paths on D19's in-app list (Solution 11), never `/` or the whole site,
+     because every shared claritypledge.com link would otherwise open the app. Until 2026-12-10 they
+     claimed only the three sign-in paths, so a meeting link opened in Chrome, signed out, while the
+     app was signed in (D19). The host is the apex
      only, since `www` redirects (`vercel.json`) and verification does not follow redirects.
      `assetlinks.json` lists the Play App Signing fingerprint, not only the upload key.
    - **Sign-in started in Chrome, with the app installed.** Under a TWA, Chrome and the app share
      one session, so it is signed in in both. Under Capacitor, App Links open the email link in the
      app, which signs in there and leaves Chrome signed out. Without App Links, the link signs in
-     Chrome only, and the app stays signed out until the person signs in from inside it.
+     Chrome only, and the app stays signed out until the person signs in from inside it. Capacitor
+     was picked (D18), so Chrome stays signed out. That is why every page on D19's in-app list opens
+     the app when tapped from another app, and why Chrome shows Solution 11's banner when it ends
+     up on one of those pages signed out.
    - **The host is a build setting.** The test build trusts the named test host (Done-When); the
      store build trusts the apex only. That covers App Links, `assetlinks.json` and Solution 9's
      bridge origin, so one build never trusts both.
@@ -330,7 +336,8 @@ is most likely to reject (Risks).
    reads "Open the app" when the store app is installed. Whether the store app is installed is
    asked of Chrome, which answers only once the site and the app vouch for each other: the web
    manifest names the app under `related_applications` (absent from `vite.config.ts` today), and the
-   app names the site back (the same `assetlinks.json` association). When that answer is unavailable, the offer goes to the Play page, which shows
+   app names the site back (an `asset_statements` entry in the app's own manifest; the site's
+   `assetlinks.json` covers only the other direction, Solution 11). When that answer is unavailable, the offer goes to the Play page, which shows
    "Open" itself. The site's existing device check decides who counts as Android
    (`use-pwa-install.tsx:50-63`). Its known edges: an Android phone without Google Play gets the
    fallback link, while a phone set to "desktop site" and a Chromebook count as computers and keep
@@ -367,6 +374,132 @@ is most likely to reject (Risks).
       hidden (D7), behind the store-app check in Solution 8.
     - **Known gaps:** buttons that download a generated file (share images, badge, calendar file)
       may do nothing in the app. List them, and fix or accept each (Acceptance Criteria).
+
+11. **Links from outside the app (D19).** A link tapped in another app (a mail app, a chat app, a
+    calendar) opens the store app when its path is on D19's in-app list, and opens the browser
+    otherwise. Inside the app nothing changes: the site's own links keep loading in the app.
+    - **How the list is written.** The app supports Android 8 and later (`minSdkVersion = 26`,
+      `android/app/android/variables.gradle`). On all of those versions only three path attributes
+      exist: `android:path` matches the whole path, `android:pathPattern` matches the whole path
+      with `.` and `.*` wildcards and no character classes, and `android:pathPrefix` matches "the
+      initial part of the path", a plain string prefix. `pathAdvancedPattern` needs Android 12
+      (API 31) and Dynamic App Links need Android 15, so neither is used. Every entry sits in the
+      one App Links filter, whose `<data>` elements combine, so every path applies to the build's one
+      trusted host only. Sources: Android's `<data>` element and App Links pages, read 2026-12-10.
+      In `pathPattern`, `.*` followed by `/` stops at the next `/`, so `/groups/.*/join` matches one
+      segment between the two. Measured 2026-12-10 by running Android's own `matchGlobPattern`
+      (`android.os.PatternMatcher`, AOSP `main`): it matches `/groups/my-group/join` and refuses
+      `/groups/a/b/join`, `/groups/my-group`, `/groups/my-group/joined` and `/agreements/new`. The
+      docs' own example, `abc.*xyz` against `abcpxqrxyz`, failed as the docs say it should.
+
+      | D19 group | Manifest entries |
+      |---|---|
+      | Events | `pathPrefix="/events/"`, `pathPrefix="/m/"` |
+      | Chats and calls | `path="/chat"`, `path="/chats"`, `pathPrefix="/chats/"`, `path="/meet"`, `pathPrefix="/live/"` |
+      | Invites | `pathPattern="/groups/.*/join"`, `pathPattern="/agreements/.*/accept"` |
+      | Signed-in home | `path="/home"`, `pathPrefix="/home/"` (the site forwards `/home/*` to `/chats/*`), `path="/me"` |
+      | Sign-in | `path` for `/auth/verify`, `/auth/event-link` and `/auth/app-return`, unchanged |
+
+      `/m/<code>` is the room under its short address. The site builds the room link that way
+      whenever it knows the event's id: in the calendar file, the event's location row and the
+      registration confirmation (`getEventRoomUrl`, `src/app/prototypes/events/utils.ts`), and
+      `ShortMeetingRedirect` forwards it to `/events/:slug/room`. Only event emails use
+      `/events/:slug/room` itself. So a meeting link tapped in a calendar app is a `/m/` link, and
+      leaving it out would leave the founder's 2026-12-10 case open by its most common route. Adding
+      it is the agent's reading of D19 (Open Questions 5). The other short links (`/s/:code`) are
+      not on the list (Risks).
+      The bare `/chats` and `/home` are claimed because the site's routes `/chats/*` and `/home/*`
+      include them. Trailing slashes follow the attributes. An exact `path` or a `pathPattern` does
+      not match its trailing-slash form, so `/meet/`, `/me/`, `/chat/` and `/groups/x/join/` stay in
+      the browser and get the banner.
+      A prefix does match its own trailing-slash form, so `/events/` (the events home) and `/live/`
+      (the live landing) open the app, as does any deeper path under `/live/`, which the site shows
+      as not found.
+    - **`/events/:slug` cannot be claimed on its own.** No attribute available on Android 8 can
+      match "one segment and nothing after it", so the events prefix also claims every other page
+      under `/events/`: `/events/list`, `/events/new`, `/events/webinar`, `/events/experiment`,
+      `/events/:slug/edit`, `/events/:slug/confirm` (`src/app/prototypes/events/index.tsx`),
+      `/events/:slug/arriving` (`src/app/prototypes/events/event-routes.tsx`) and the events
+      not-found page. Creating, editing, confirming and arriving need sign-in, and the webinar and
+      experiment links forward to an event page, so those fit D19's rule. `/events/list` is a reading
+      page and opens in the app too, which is for the founder to confirm (Open Questions 5). The bare
+      `/events` is not claimed.
+    - **`/meet` and `/events/:slug/meet` do not collide.** `path` matches the whole path, so
+      `path="/meet"` matches `/meet` only, never `/events/x/meet`, which the events prefix claims.
+      Both open the app, and the site's router tells the two pages apart. `/meet` is never written as
+      a prefix, because a plain string prefix would also claim any later path that starts with those
+      letters. `/me` is an exact `path` for the same reason: a `/me` prefix would take `/meet` and
+      `/me/calibration`.
+    - **Which `/meet`, `/ready` and `/prepare`.** D19's event pages are the ones under
+      `/events/:slug/`, since there is no top-level `/host` or `/close` (`src/App.tsx`). The
+      top-level `/meet` is claimed because D19 lists it; it is the Clarity Meeting Principle page,
+      a commitment read and agreed before a conversation (`src/App.tsx`), not a call (Open
+      Questions 5). The top-level `/ready` and `/prepare` are not on D19's list and stay in the
+      browser. `/prepare` is open to anyone, signed out too (P1402).
+    - **What some listed paths do today** (read 2026-12-10; the list is implemented as D19 gives it,
+      and Open Questions 5 asks the founder to confirm): `/chat` forwards to `/create`
+      (`ChatRedirect`, P486); `/home/*` forwards to `/chats/*`; `/me` forwards a signed-in person to
+      their `/p/` profile, which D19 keeps in the browser, and a signed-out one to `/login`. The
+      signed-in home is `/feed` (P1545), which D19 keeps in the browser.
+    - **One list, three readers.** The manifest's filter, the app's own check before it loads a
+      link, and the website's banner check read one list, kept in one data file of entries (kind:
+      path, prefix or pattern; value; whether the banner uses it). The manifest's entries, the
+      Java matcher and the TypeScript matcher are generated from it or checked against it. The app's
+      check is `LINK_PATHS` in `MainActivity.loadAppLink`, today an exact match on the three sign-in
+      paths. Both code matchers copy Android's own rules, not a regular expression: a pattern's `.*`
+      stops at the next character with no backtracking, as `matchGlobPattern` does, so
+      `/groups/a/b/join` fails in all three. All three match the decoded path, as Android does
+      (`Uri.getPath()`). The banner reads the same list minus the three sign-in paths, by an
+      exclusion written in the data file. If the app's check falls behind the manifest, the link
+      opens the app, the app ignores it, and the person is left on the home page: a new stuck case.
+      One test runs a fixed set of addresses through all three, covering each manifest entry plus the
+      edges above (trailing slashes, `/meet` against `/events/x/meet`, `/me` against `/meet`, a
+      two-segment `/groups/a/b/join`, the stay-in-browser pages). It fails when the three disagree
+      on any address, or when the banner's exclusion is anything other than the three sign-in paths.
+      Its failing control is made by removing an entry from the real files, not a fixture
+      (`.claude/rules/epistemic.md` gate 7d).
+    - **`loadAppLink` refuses what the list cannot vouch for.** It keeps its exact-host check, its
+      backslash refusal and its `/auth/app-return` rule (a code or an error is required). It now
+      also refuses any path with a `.` or `..` segment, written plainly or encoded (`%2e`, any
+      case), and any encoded `/` or `\` (`%2f`, `%5c`, any case). Android matches the filter on the
+      path as written, while the WebView resolves dot segments before it loads. Without this,
+      `/events/x/../../admin/users` would pass the events prefix and load a page that is not on the
+      list.
+    - **During a call, a tapped link only brings the app forward.** Loading it would reload the page
+      and drop the call. The ongoing-call notice already follows this rule (`openCallChat` checks
+      `OngoingCallService.isRunning()`), and `loadAppLink` gets the same check. That check covers
+      every call the page can be in, in a direct chat, a group chat or an event room, so it rests on
+      the page's own report that a call is connected (`reportCallState`). On this branch
+      (2026-12-10) the hook that sends that report (`useStoreAppCall`) has no caller outside tests,
+      so the service never starts. Wiring it for all three kinds of call is part of this work. The
+      link is not kept for later.
+    - **The banner in the browser.** On a page from the in-app list, other than the three sign-in
+      pages, the website shows "You're signed in in the app. Open there." with a button that opens
+      the app, labelled `[FOUNDER DECISION: the button's label, and whether the banner can be
+      dismissed]`. It is decided from the address the browser opened, before the site's own
+      forwarding, because several listed pages forward a signed-out visitor elsewhere: `/chats/*`
+      and `/home/*` to `/feed`, `/me` to `/login`, `/chat` to `/create`, `/m/` to the event room.
+      The banner then shows on the page the person lands on, and its button opens the app at the
+      address they first opened. It shows only when all four hold:
+      the person is signed out in this browser; the page is not inside the store app
+      (`isStoreApp()`); it is a browser tab, not the home-screen web app (`getIsInstalled()` false),
+      so the home-screen web app stays as it was (D3); and the browser reports the store app
+      installed (`navigator.getInstalledRelatedApps()`). That report needs Solution 8's two-way
+      association: `related_applications` in the web manifest naming the build's package, from
+      `VITE_STORE_APP_PACKAGE` (`com.claritypledge.app`, or `com.claritypledge.app.test` on the test
+      host; `src/lib/store-app.ts`), and the app naming the site back through an `asset_statements`
+      meta-data entry in its own manifest, set per build host (absent today; web.dev's "Get
+      installed related apps" guide, read 2026-12-10). `prefer_related_applications`
+      stays unset, so Chrome keeps offering the web install as before (D12 changes that only at the
+      public release). Part A builds the association, together with the banner, before the app is
+      public. The button is a Chrome intent link,
+      `intent://<host><path>?<query>#Intent;scheme=https;package=<package>;S.browser_fallback_url=<this page>;end`.
+      The intent syntax uses the address's `#`, so the page's own fragment is dropped. The fallback
+      keeps the person on this page if the app cannot take the link (an app version from before this
+      change, for example). Where the browser cannot answer (another browser, an iPhone, a computer,
+      or the association missing), no banner shows, so those browsers see no change. The sign-in pages
+      are left out because a person on one of them is signing in to this browser on purpose. The
+      banner knows only that the app is installed, not whether it is signed in (Risks).
 
 ## Decision Criteria
 
@@ -761,10 +894,13 @@ handle each):
 ## Invariants
 
 - **Browsers are unchanged** (D3). App-only code is gated by a shell check that is false in every
-  browser, and the room call in a browser behaves exactly as P1711 ships it. The only exception is
-  Solution 8's browser install offer, and only if the founder chooses it. Under Capacitor with
-  App Links, an email link tapped in Chrome on a phone that has the app opens the app instead: a
-  second, conditional exception to record with the founder if Capacitor is picked.
+  browser, and the room call in a browser behaves exactly as P1711 ships it. Two exceptions, both
+  the founder's: (1) Solution 8's browser install offer (D12). (2) **Founder exception,
+  2026-12-10 (D19):** on an Android phone with the store app installed, a link to a path that
+  Solution 11's manifest table claims (D19's in-app list, plus the pages the prefixes take with it),
+  tapped outside the browser, opens the app instead of the browser. Chrome on that phone also shows
+  Solution 11's banner when signed out. A phone without the app, an iPhone and a computer see no
+  change, and every path the table does not claim behaves as before.
 - **Who may ring is decided in the database** by one rule, including blocks, with no copy of it in
   the functions or the app. This mirrors P1688's invariant for who may join.
 - **No ring reaches anyone but the founder's own test accounts** until P1711 requirement 9
@@ -810,12 +946,26 @@ handle each):
 | The 10-phone cap under concurrent registrations has no test | ACCEPT | The lock is proven to block by the opt-in held-lock test (which runs only with `P1592_INTERLEAVING=1`, as the erasure interleaving tests do); the cap itself is tested one call at a time |
 | Unregister removes a row only for the session it is bound to. After a sign-out the server never saw (the phone was offline), the row stays bound to that old session, which is still live on the server; if the person then signs in with "receive calls" off or notifications refused, the open-time action is the unregister (Solution 3), it does nothing, and the old session's account keeps sending ring pushes to the phone | DEFER | When the person signed in to another account, the phone-side check stops the ring (the Part B criterion that a ring message arriving after the phone switched to another account shows nothing). When they signed back in to the same account with "receive calls" off, nothing stops it today. Part B decides before its first ring whether a live session of the same account may also remove the token it presents (review rounds 3 and 4, 2026-11-28) |
 | Firebase ties ringing to Google's services | ACCEPT | D4 chose Google Play; another build could use another transport later |
+| The app's own link check falls behind the manifest, so a link opens the app and is then ignored: a new stuck case (D19) | MITIGATE | One test compares the manifest, `LINK_PATHS` and the banner list, with a failing control made on the real files (Solution 11) |
+| A link tapped during a call in the app reloads the page and drops the call. More links reach the app now, including chat and event links shared in chat apps | MITIGATE | `loadAppLink` only brings the app forward while the page reports a call connected, for direct, group and event-room calls, as `openCallChat` already does; the report is not wired yet on this branch (Solution 11) |
+| The events prefix also claims `/events/list`, a reading page, because Android 8 cannot match one path segment | ACCEPT until answered | Open Questions 5. Dynamic App Links could exclude it on Android 15 and later only, so phones on Android 14 and lower would still open it in the app |
+| A new page added later under a claimed prefix (`/events/`, `/chats/`, `/live/`, `/home/`) opens in the app with no one deciding it | ACCEPT | The prefixes are the only practical way to write D19's list on Android 8. A new page under them belongs to a signed-in area by D19's rule. The one-list test names the known pages, so a reviewer sees the list when it changes |
+| The banner says "You're signed in in the app", but the browser cannot know whether the app is signed in, only that it is installed | ACCEPT | Founder's wording (D19). If the app is signed out, it opens that address and the site treats it as it treats any signed-out visitor: an event page asks for sign-in, while `/chats/*` goes to the feed and `/me` to the sign-in page. That is no worse than today |
+| A link tapped during a call is not opened, and nothing says so | ACCEPT | The ongoing-call notice already behaves this way (`openCallChat`). A notice would need founder wording; a sign-in link is unlikely mid-call, since the person is already signed in |
+| Another app on the phone can send the app an explicit link to a claimed page without the person tapping one, because the main screen is exported. `/live/:code` joins a signed-in person on arrival (`clarity-live-page.tsx`, P396), and inside the app the microphone permission is the app's, not a per-site prompt | ACCEPT, checked in Done-When | A signed-in Chrome with a remembered microphone permission behaves the same for a tapped `/live` link. Android 10 and later stop a background app from opening another app's screen. Whether the microphone starts without a prompt in the app is unverified, and the Done-When run records it; if it does, auto-join inside the app goes to the founder |
+| A link typed into Chrome, or tapped on a page already open in Chrome, may stay in Chrome. Android's App Links pages read 2026-12-10 do not say | MITIGATE | The banner covers that case. The Done-When run records what the S25 does for both |
+| Samsung Internet or another browser is the phone's default and cannot report the installed app, so it shows no banner | ACCEPT | Those browsers show the page as before. App Links still open the app from other apps whatever the default browser is |
+| Any app on the phone, or any link, can now open the signed-in app at many more pages, with any query string, where before only the three sign-in pages were reachable this way | ACCEPT | The same pages were already reachable by navigating inside the app, and the bridge's functions stay minimal (Solution 9). None of the new pages acts on load (read 2026-12-10): the event confirmation page only reads, the group join page waits for a press, and the agreement page accepts on load only when the same storage holds the person's own pending accept from a sign-in link they asked for. `loadAppLink` refuses dot segments and encoded slashes, so a link cannot reach a page off the list (Solution 11) |
+| Short links (`/s/:code`) and other forwarding links that are not on the list open in the browser, and the browser forwards to the page there, so a short link to an event room still lands in Chrome | ACCEPT | The banner shows on the forwarded page when signed out. Adding `/s/` to the list would be a new founder decision |
+| `related_applications` in the web manifest may change what Chrome offers people who already have the store app when they try the web install. In Part 0, with the TWA installed, Chrome offered "This app is already installed" instead | ACCEPT | Affects only people who have the store app; `prefer_related_applications` stays unset so everyone else keeps the web install (Solution 11) |
 
 **Non-Goals**
 - Do NOT build an iPhone app or anything for the App Store (D4).
 - Do NOT rewrite any screen natively (D2). Native code is limited to ringing, the call service, the
   version handshake, Google sign-in if Capacitor needs it, and what the shell itself needs.
-- Do NOT change how browser users start or join calls (D3).
+- Do NOT change how browser users start or join calls (D3). D19's banner is the one addition: it
+  can show above a call page in Chrome on a phone that has the app, and changes nothing about
+  starting or joining.
 - Do NOT add notifications to the home-screen web app. That would be a separate spec.
 - Do NOT add notifications for anything other than calls (messages, events, reminders).
 
@@ -836,7 +986,7 @@ Part A, on a build delivered by Google Play's internal track:
 - [ ] Inside the app there is no "Install as app" row, no install nudge, and no membership or
       donation button (D7), and the pricing page goes to the home page (D15). In Chrome on the same phone, and in the home-screen web app, the site
       looks and behaves as before, apart from the browser install offer if the founder changes it
-      (Solution 8).
+      (Solution 8) and, in a Chrome tab only, D19's banner (Solution 11).
 - [ ] Each button that downloads a generated file (share image, badge, calendar file) works in the
       app, or its gap is listed in this spec and accepted by the founder.
 - [ ] A shell older than the site supports shows "please update" with the store link. That screen
@@ -895,6 +1045,55 @@ Android version, notification and full-screen settings, and Do Not Disturb state
       mail through the release's mail setup (Decision Criteria 2), and its name is written here.
       Whether the apex domain serves the same association correctly can only be seen after the
       push, and is checked in Store steps 5.
+
+**Which links open the app (D19).** Each item runs on a Play-delivered internal-track build on the
+Samsung S25, with the app signed in and Chrome signed out. Each link is tapped in a mail app and
+in a chat app. The record names which app came to the front, the page, and whether it was signed
+in. `adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d
+<url>` names the activity that took each link, as supporting evidence.
+- [ ] **The stuck case, before and after.** Reproduced first on a build without this change: an
+      `/events/:slug/room` link opens Chrome, signed out (the 2026-12-10 report). Then, on the new
+      build, the same tap opens the app at that room, signed in.
+- [ ] **Events:** `/events/:slug`, `/events/:slug/room`, `/events/:slug/meet`,
+      `/events/:slug/host`, `/events/:slug/prepare`, `/events/:slug/ready` and
+      `/events/:slug/close` each open the app at that page. A `/m/<code>` room link, tapped in the
+      phone's calendar app from the calendar file the site exports, opens the app at the room,
+      signed in. `/events/list` and `/events/new` open the app (the prefix's side effect, Open
+      Questions 5).
+- [ ] **Chats and calls:** `/chats`, a `/chats/...` link, `/meet` and a `/live/:code` link each
+      open the app at that page; `/chat` opens the app, which forwards it to `/create`. For the
+      `/live/:code` link, the record says whether the app joined on arrival and whether the
+      microphone started without a prompt.
+- [ ] **Invites:** a `/groups/:slug/join` link and an `/agreements/:id/accept` link each open the
+      app at that page.
+- [ ] **Signed-in home:** `/home` and a `/home/...` link (forwarded to chats) and `/me` each open
+      the app.
+- [ ] **Sign-in, unchanged:** `/auth/verify`, `/auth/event-link` and `/auth/app-return` still
+      open the app and sign in there.
+- [ ] **Stays in the browser:** `/`, `/about`, `/pricing`, a `blog.claritypledge.com` article
+      (another host, so never the app), `/article`, `/docs`, `/feed`, a `/p/...` profile, a
+      `/letter/...` link, `/privacy-policy`, `/donate`, an `/admin/...` page, `/events`, the
+      top-level `/ready` and `/prepare`, `/me/calibration` and `/meet/` each open in Chrome.
+- [ ] **A link that tries to leave the list:** `/events/x/../../admin/users` and
+      `/events/x/%2e%2e/%2e%2e/pricing`, fired at the app with `adb shell am start`, load nothing
+      new in the app.
+- [ ] **During a call:** with a direct call running in the app, and again with an event-room call,
+      tapping an `/events/:slug/room` link brings the app forward, and the call continues with both
+      people hearing each other.
+- [ ] **The banner:** Chrome on the S25, signed out, on `/events/:slug/room` shows "You're signed
+      in in the app. Open there.", and its button opens the app at that room. A `/chats/c/<id>`
+      link and `/me`, opened in Chrome signed out, show the banner on the page they forward to, and
+      its button opens the app at the address first opened. No banner shows in
+      Chrome signed in, on a sign-in page, on a page not on the in-app list, in the home-screen web
+      app, on a phone without the app, or on a computer. The record also says what the S25 did for
+      an `/events/:slug/room` address typed into Chrome and for a link to it tapped on a page already
+      open in Chrome, and that the banner showed whenever Chrome kept the page.
+- [ ] **The web install offer:** with the store app installed, Chrome's existing "Install as app"
+      offer is recorded before and after the association ships. If it changed, the change goes to
+      the founder as a D12 exception before Part A is released.
+- [ ] **One list:** the test running the fixed address set through the manifest, the app's check
+      and the banner's check passes, and fails when one entry is removed from any one of the three
+      real files. The failing exit code is pasted here.
 
 ## Store steps (outside the repo, founder-owned)
 
@@ -1135,12 +1334,25 @@ Post-deploy verification is in Store steps 5, as prose, because no box can be ti
 
 ## Open Questions
 
-Everything the founder was asked is answered (D1 to D14). What remains applies only if the shell
-proof picks Capacitor, or reaches the founder under step 4 of the pick rule:
+Items 1 to 3 were written before the shell proof, for the case it picked Capacitor, which D18 did.
+Items 4 and 5 are new with D19.
 
 1. Accept the vendor's "not intended for production" warning, or stop (Decision Criteria pick rule).
-2. Accept that an email link tapped in Chrome opens the app instead (Invariants, browsers).
+2. Answered 2026-12-10 (D19): links on D19's in-app list open the app, sign-in links included
+   (Invariants, browsers, exception 2).
 3. Hide the Google button in the app, if native Google sign-in fails the proof (Solution 2).
+4. **Asked 2026-12-10, open:** the label of the banner's button, and whether the banner can be
+   dismissed (Solution 11). D19 gives the banner's text and says the button opens the app, not
+   what it says.
+5. **Asked 2026-12-10, open: confirm the agent's reading of D19.** Built as below until answered.
+   - `/m/<code>`, the short room address in calendar files and confirmations, opens the app, as
+     the room it forwards to does.
+   - The events prefix also opens `/events/list`, a reading page, in the app. Android 8 cannot
+     leave it out; Dynamic App Links could, on Android 15 and later only.
+   - The banner leaves out the three sign-in pages.
+   - The listed paths, as they behave today: `/meet` is the Clarity Meeting Principle page, not a
+     call; `/chat` forwards to `/create`; `/me` forwards to the profile (`/p/`, kept in the browser);
+     `/home/*` forwards to chats. The signed-in home is `/feed`, which D19 keeps in the browser.
 
 ## Related
 
