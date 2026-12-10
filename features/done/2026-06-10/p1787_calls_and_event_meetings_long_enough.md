@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: task
 rank: 387
 workstream: calls
 created_date: '2026-12-04'
 tags: [calls, events, limits, livekit]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 80dfdd2491135bb461901d915017fd34620d6948a0dd8da426484f726a2d8166
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-10
 ---
 
 # P1787: Calls and event meetings last long enough for a 90 to 150 minute session
