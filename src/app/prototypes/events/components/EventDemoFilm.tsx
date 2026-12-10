@@ -20,7 +20,7 @@ export function EventDemoFilm({ film }: { film: DemoFilmChoice | null | undefine
   return (
     <section className="mb-6 max-w-md" data-testid="event-demo-film">
       {/* [FOUNDER DECISION: heading wording, proposed 2026-12-10] */}
-      <h2 className="mb-2 text-base font-semibold">See how it works</h2>
+      <h2 className="mb-2 text-base font-semibold">See how the solution works</h2>
       {failed ? (
         <div
           role="alert"

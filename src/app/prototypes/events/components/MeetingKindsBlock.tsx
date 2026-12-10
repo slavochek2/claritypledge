@@ -36,10 +36,10 @@ export function MeetingKindsBlock() {
         aria-expanded={expanded}
         aria-controls="meeting-kinds-list"
         onClick={() => setExpanded((v) => !v)}
-        className="inline-flex min-h-10 items-center gap-1 p-0 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        className="inline-flex min-h-10 items-center gap-1 p-0 text-left text-sm text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         {/* [FOUNDER DECISION: link wording, from the founder's note 2026-12-10] */}
-        {expanded ? 'Hide the examples' : 'See more examples of high-stakes meetings'}
+        {expanded ? 'Hide the examples' : 'See examples of high-stakes meetings'}
         <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {expanded && (

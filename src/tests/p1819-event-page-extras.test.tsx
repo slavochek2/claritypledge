@@ -41,7 +41,7 @@ describe('MeetingKindsBlock', () => {
     render(<MeetingKindsBlock />);
     expect(screen.queryByText(/What makes a meeting/)).toBeNull();
     expect(screen.getByTestId('meeting-kinds-block').querySelectorAll('li')).toHaveLength(0);
-    const btn = screen.getByRole('button', { name: 'See more examples of high-stakes meetings' });
+    const btn = screen.getByRole('button', { name: 'See examples of high-stakes meetings' });
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     expect(MEETING_KINDS).toHaveLength(20);
