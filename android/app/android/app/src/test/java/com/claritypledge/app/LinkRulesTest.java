@@ -36,7 +36,7 @@ public class LinkRulesTest {
         for (String p : new String[] {
             "/", "", "/events/clarity-night/room", "/m/abc123", "/chats/c/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
             "/live/ABC123", "/groups/x/join", "/about", "/p/someone", "/letter/1", "/auth/verify", "/auth/event-link",
-            "/auth/app-return", "/donate", "/donate/50", "/pricing", "/login", "/me", "/apix", "/p/jane.doe", "/groups/v2.0",
+            "/auth/app-return", "/donate", "/donate/50", "/pricing", "/login", "/me", "/apix", "/p/jane.doe", "/groups/v2.0", "/p/xhtml",
         }) is(LinkRules.Verdict.LOAD, p);
     }
 
@@ -46,8 +46,19 @@ public class LinkRulesTest {
         assertEquals(LinkRules.Verdict.HAND_BACK, LinkRules.check("/Pricing/", "a=b&subscribed=1"));
         assertEquals(LinkRules.Verdict.LOAD, LinkRules.check("/pricing", null));
         assertEquals(LinkRules.Verdict.LOAD, LinkRules.check("/pricing", "subscribedx=1"));
+        assertEquals(LinkRules.Verdict.HAND_BACK, LinkRules.check("/pricing", "%73ubscribed=1"));
         is(LinkRules.Verdict.HAND_BACK, "/intro");
         is(LinkRules.Verdict.HAND_BACK, "/signup");
+    }
+
+    @Test
+    public void picksOnlyAConfirmedBrowser() {
+        java.util.Set<String> b = new java.util.HashSet<>(java.util.Arrays.asList("com.android.chrome", "com.sec.android.app.sbrowser"));
+        assertEquals("com.sec.android.app.sbrowser", LinkRules.pickBrowser(b, "com.sec.android.app.sbrowser", "android-app://com.android.chrome", "com.android.chrome"));
+        assertEquals("com.android.chrome", LinkRules.pickBrowser(b, "com.evil.app", "android-app://com.android.chrome", null));
+        assertEquals("com.android.chrome", LinkRules.pickBrowser(b, null, "https://accounts.google.com/", "com.android.chrome"));
+        assertEquals(null, LinkRules.pickBrowser(b, "com.evil.app", "android-app://com.evil.app", "android"));
+        assertEquals(null, LinkRules.pickBrowser(b, null, null, null));
     }
 
     @Test

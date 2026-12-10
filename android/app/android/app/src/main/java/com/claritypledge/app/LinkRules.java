@@ -22,12 +22,11 @@ final class LinkRules {
 
     private static final Pattern REFUSED = Pattern.compile("(?i)%(2f|5c|25)");
     private static final Pattern ESCAPE = Pattern.compile("%[0-9a-fA-F]{2}");
-    /** A file of the site, by a known static extension (a dotted slug such as /p/jane.doe is a page). Same list as app-link-rules.ts. */
-    private static final Pattern FILE = Pattern.compile("\\.(html|htm|xml|txt|json|webmanifest|ics|pdf|png|jpe?g|gif|svg|webp|ico|js|mjs|css|map|mp3|mp4|webm|wav|ogg|woff2?|ttf|zip)$");
+    /** A file of the site, by a known static extension from the rules file (a dotted slug such as /p/jane.doe is a page). */
+    private static final Pattern FILE = Pattern.compile("\\.(" + String.join("|", BuildConfig.HAND_BACK_FILE_EXTENSIONS) + ")$");
 
     static final List<String> HAND_BACK_PATHS = Arrays.asList(BuildConfig.HAND_BACK_PATHS);
     static final List<String> HAND_BACK_PREFIXES = Arrays.asList(BuildConfig.HAND_BACK_PREFIXES);
-    static final boolean HAND_BACK_FILES = BuildConfig.HAND_BACK_FILES;
     /** "path?param": that path is handed back only when its query names that parameter (a Stripe return). */
     static final List<String> HAND_BACK_WITH_PARAM = Arrays.asList(BuildConfig.HAND_BACK_WITH_PARAM);
 
@@ -45,29 +44,41 @@ final class LinkRules {
             int q = rule.indexOf('?');
             if (norm.equals(rule.substring(0, q)) && hasParam(encodedQuery, rule.substring(q + 1))) return Verdict.HAND_BACK;
         }
-        return checkRest(norm, HAND_BACK_PREFIXES, HAND_BACK_FILES);
+        return checkRest(norm, HAND_BACK_PREFIXES);
     }
 
-    private static Verdict checkRest(String norm, List<String> prefixes, boolean files) {
+    private static Verdict checkRest(String norm, List<String> prefixes) {
         for (String p : prefixes) {
             // "/api/" also covers "/api" itself.
             if (norm.startsWith(p) || (norm + "/").equals(p)) return Verdict.HAND_BACK;
         }
-        if (files) {
-            String last = norm.substring(norm.lastIndexOf('/') + 1);
-            if (FILE.matcher(last).find()) return Verdict.HAND_BACK;
-        }
+        String last = norm.substring(norm.lastIndexOf('/') + 1);
+        if (FILE.matcher(last).find()) return Verdict.HAND_BACK;
         return Verdict.LOAD;
     }
 
-    /** True when the query names the parameter (any value, any letter case in the name). */
+    /** True when the query names the parameter (any value; the name decoded, any letter case), as URLSearchParams reads it. */
     static boolean hasParam(String encodedQuery, String name) {
         if (encodedQuery == null) return false;
         for (String pair : encodedQuery.split("&")) {
-            String key = pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : pair;
-            if (key.equalsIgnoreCase(name)) return true;
+            String key = decode(pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : pair);
+            if (key != null && key.equalsIgnoreCase(name)) return true;
         }
         return false;
+    }
+
+    /**
+     * Which browser a hand-back goes to: the one the sending browser names, else the launch's android-app referrer,
+     * else the default; each only if it is a browser. Null means none is confirmed: ask with Android's chooser, never pick.
+     */
+    static String pickBrowser(java.util.Set<String> browsers, String namedBySender, String referrer, String defaultPkg) {
+        if (namedBySender != null && browsers.contains(namedBySender)) return namedBySender;
+        if (referrer != null && referrer.startsWith("android-app://")) {
+            String pkg = referrer.substring("android-app://".length()).split("/", 2)[0];
+            if (browsers.contains(pkg)) return pkg;
+        }
+        if (defaultPkg != null && browsers.contains(defaultPkg)) return defaultPkg;
+        return null;
     }
 
     /** The comparison form described above, or null when the path is refused. */
@@ -110,8 +121,9 @@ final class LinkRules {
         return out;
     }
 
-    /** UTF-8 percent-decoding; null when the bytes are not valid UTF-8. */
+    /** UTF-8 percent-decoding; null when an escape is malformed or the bytes are not valid UTF-8. */
     private static String decode(String s) {
+        if (s.replaceAll(ESCAPE.pattern(), "").indexOf('%') >= 0) return null;
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

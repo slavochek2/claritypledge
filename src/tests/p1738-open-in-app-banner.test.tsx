@@ -109,6 +109,13 @@ describe('OpenInAppBanner', () => {
     expect(screen.queryByText(TEXT)).toBeNull();
   });
 
+  it('stays when only the query changes on the same page', async () => {
+    await renderAt('/events/x/room', <Route path="/events/x/room" element={<Link to="/events/x/room?tab=chat">Chat tab</Link>} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Chat tab' }));
+    await act(async () => {});
+    expect(screen.getByText(TEXT)).toBeTruthy();
+  });
+
   it('the close button hides it', async () => {
     await renderAt('/events/x/room');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));

@@ -34,17 +34,20 @@ async function storeAppInstalled(): Promise<boolean> {
 }
 
 /**
- * Set once the person moves to another page by their own choice. A link, a button that navigates and Back are PUSH or
+ * Set once the person moves to another page by their own choice (a new path; a query or hash change is not a move). A link, a button that navigates and Back are PUSH or
  * POP navigations; the site's own forwarding on arrival is always a REPLACE (every <Navigate> in src uses replace).
  */
 function useChoseToNavigate(): boolean {
   const location = useLocation();
   const type = useNavigationType();
-  const first = useRef(location.key);
   const [moved, setMoved] = useState(false);
+  // The page the person is on once the site's own forwarding is done: a REPLACE moves it, a chosen move ends the banner.
+  const page = useRef(location.pathname);
   useEffect(() => {
-    if (location.key !== first.current && type !== 'REPLACE') setMoved(true);
-  }, [location.key, type]);
+    if (location.pathname === page.current) return; // a query, hash or tab change on the same page is not a move
+    if (type === 'REPLACE') page.current = location.pathname;
+    else setMoved(true);
+  }, [location.pathname, type]);
   return moved;
 }
 

@@ -60,30 +60,19 @@ public class LinkActivity extends Activity {
             .encodedFragment(data.getEncodedFragment())
             .build();
         TreeSet<String> browsers = browsers();
-        String source;
-        String pkg = intent.getStringExtra(EXTRA_BROWSER_ID);
-        if (pkg != null && browsers.contains(pkg)) {
-            source = "application_id";
-        } else {
-            Uri ref = getReferrer();
-            pkg = ref != null && "android-app".equals(ref.getScheme()) ? ref.getHost() : null;
-            if (pkg != null && browsers.contains(pkg)) {
-                source = "referrer";
-            } else {
-                ResolveInfo def = getPackageManager().resolveActivity(probe(), PackageManager.MATCH_DEFAULT_ONLY);
-                pkg = def != null && def.activityInfo != null ? def.activityInfo.packageName : null;
-                if (pkg != null && browsers.contains(pkg)) {
-                    source = "default";
-                } else {
-                    // No confirmed browser: never pick one for the person (any app can declare itself a browser, and the
-                    // address may carry a one-time code). Android's chooser asks them, with this app left out.
-                    pkg = null;
-                    source = browsers.isEmpty() ? "none" : "chooser";
-                }
-            }
-        }
+        ResolveInfo def = getPackageManager().resolveActivity(probe(), PackageManager.MATCH_DEFAULT_ONLY);
+        String named = intent.getStringExtra(EXTRA_BROWSER_ID);
+        Uri ref = getReferrer();
+        String referrer = ref == null ? null : ref.toString();
+        String defaultPkg = def != null && def.activityInfo != null ? def.activityInfo.packageName : null;
+        String pkg = LinkRules.pickBrowser(browsers, named, referrer, defaultPkg);
+        // No confirmed browser: never pick one for the person (any app can declare itself a browser, and the address may
+        // carry a one-time code). Android's chooser asks them, with this app left out.
+        String source = pkg != null ? "confirmed" : browsers.isEmpty() ? "none" : "chooser";
         // Logged without the query or fragment, which can carry a one-time code.
-        Log.i(TAG, "hand-back " + safe.getEncodedPath() + " to " + pkg + " (" + source + ")");
+        // The referrer is logged only when it names an app (a web referrer is a page address).
+        Log.i(TAG, "hand-back " + safe.getEncodedPath() + " to " + pkg + " (" + source + "; named=" + named + ", referrer="
+            + (referrer != null && referrer.startsWith("android-app://") ? referrer : "web-or-none") + ", default=" + defaultPkg + ")");
         if (pkg != null) {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, safe)

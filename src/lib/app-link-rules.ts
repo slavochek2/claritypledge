@@ -6,8 +6,8 @@
  */
 import rules from './app-link-rules.json';
 
-/** A file of the site, by a known static extension (a dotted slug such as /p/jane.doe is a page). Same list as LinkRules.java. */
-const FILE = /\.(html|htm|xml|txt|json|webmanifest|ics|pdf|png|jpe?g|gif|svg|webp|ico|js|mjs|css|map|mp3|mp4|webm|wav|ogg|woff2?|ttf|zip)$/;
+/** A file of the site, by a known static extension from the rules file (a dotted slug such as /p/jane.doe is a page). */
+const FILE = new RegExp(`\\.(${rules.handBack.fileExtensions.join('|')})$`);
 
 /**
  * The comparison form the app uses: escapes decoded, repeated "/" collapsed, "." and ".." resolved, no trailing
@@ -44,7 +44,7 @@ export function isHandBackPath(encodedPath: string, search = ''): boolean {
   if (matches(norm, rules.handBack)) return true;
   const params = [...new URLSearchParams(search).keys()].map((k) => k.toLowerCase());
   if (rules.handBack.withParam.some((r) => r.split('?')[0] === norm && params.includes(r.split('?')[1]))) return true;
-  return rules.handBack.fileExtensions && FILE.test(norm.slice(norm.lastIndexOf('/') + 1));
+  return FILE.test(norm.slice(norm.lastIndexOf('/') + 1));
 }
 
 /** True when the banner must not show for this first address (sign-in, payment and hand-back pages). */
