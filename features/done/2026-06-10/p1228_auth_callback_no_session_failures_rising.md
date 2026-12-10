@@ -1,5 +1,5 @@
 ---
-status: week
+status: all-done
 type: bug
 disclosure: public
 rank: 3
@@ -16,8 +16,8 @@ tags:
   - oauth
   - sentry
   - mixpanel
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, inline, finish, kdd, ship]
+completed_at: 2026-12-10
 ---
 
 # P1228: "Auth callback: no session, unexplained" — failures rising alongside a login-page spike
