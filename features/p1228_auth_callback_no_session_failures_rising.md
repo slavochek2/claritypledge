@@ -122,7 +122,7 @@ the login-page spike suggests more attempts than Sentry records.
 - [x] Root cause named (above). Partial: Sentry keeps no response body, so the 422 body itself is not recorded. The fix makes Mixpanel `reason` carry the GoTrue code going forward
 - [x] `/auth/callback` reports a specific `reason` for a rejected token exchange — `src/tests/p1228-auth-callback-exchange-reason.test.tsx` (5 tests; 4 failed before the fix, pass after)
 - [ ] The user sees an actionable message with a re-send action — UNCHANGED: the existing "Link Expired or Invalid" page with "Request New Link" (→ `/sign-pledge`) renders for this class. Copy/CTA retarget for OAuth users is a founder decision, not done
-- [ ] The `login_page_viewed` spike is attributed — NOT DONE in this fix (Sept spike; separate analytics question)
+- [x] The `login_page_viewed` spike is attributed: **synthetic (inferred)**. Mixpanel insights, `login_page_viewed` 2026-08-31..09-06 broken down by `$browser`: 93 events / 90 unique ids, Chrome 90 events / 88 ids, Safari 1, Chrome iOS 2 (report `c6fa03f5`). One view per fresh distinct id is a crawler/monitor signature, not humans retrying after a failed callback, which would repeat under one id. Not proven by user agent
 
 ## Evidence
 
