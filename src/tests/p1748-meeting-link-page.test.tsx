@@ -13,6 +13,8 @@ vi.mock('@/app/data/meeting-service', async (orig) => ({ ...(await orig<object>(
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
 const analyticsMock = vi.hoisted(() => ({ stopSessionRecording: vi.fn() }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: analyticsMock }));
+const callMock = vi.hoisted(() => ({ start: vi.fn(() => Promise.resolve()) }));
+vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => callMock }));
 vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: () => <div data-testid="focus-header" /> }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
@@ -72,10 +74,12 @@ describe('MeetingLinkPage', () => {
     expect(screen.getByTestId('meeting-link-loading')).toBeTruthy();
   });
 
-  it('a member goes straight to the chat', async () => {
+  it('a member goes straight into the meeting: its chat, and the call joined (founder UAT 2026-12-10)', async () => {
+    callMock.start.mockClear();
     svc.peekMeeting.mockResolvedValue(peek('member', { conversationId: 'conv-1' }));
     renderAt();
     expect((await screen.findByTestId('where')).textContent).toBe('/chats/c/conv-1');
+    expect(callMock.start).toHaveBeenCalledWith('conv-1');
   });
 
   it('can_ask: host line, one primary "Ask to join"; pressing asks and moves to waiting', async () => {

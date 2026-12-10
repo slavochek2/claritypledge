@@ -312,6 +312,9 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 - [x] A signed-in person who is not a member and was not let in cannot get a call pass or read the meeting chat (server-side refusal, tested). Evidence: integration 2: a stranger reads nothing and is refused a call pass (42501).
 - [ ] iPhone checklist run on a real iPhone, results recorded here; calls offered on iPhone and iPad for every item that passed.
 - [ ] Leaving shows Rejoin and Go to chat.
+- [ ] A member opening the meeting link lands in the meeting's call, not only its chat (founder UAT 2026-12-10; unit test `p1748-meeting-link-page` "goes straight into the meeting").
+- [ ] The chat menu item that removes you from a meeting chat reads "Leave chat" (founder UAT 2026-12-10: it leaves the chat, the call has its own Leave).
+- [ ] Email invite sends from the meeting (UAT 2026-12-10 failed: TEST's `meeting-invite` did not boot after a main-tip deploy pruned it; redeployed from w11 after rebase, probe answers `invalid_ticket` 400 as expected).
 - [x] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call. Evidence: integration 6a and 7: at 8 members peek and ask say full; two let-ins at 7 give one ok, one full; 20: an email invite that falls back to asking also says full at 8 and records no wait.
 - [x] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript. Evidence: integration 8: two meetings by one host are isolated.
 - [ ] Every function Technical Design lists works in a meeting chat: a listening round starts in its call, Clarify and transcription name the meeting, the list shows its title or members' names (tested in the database).

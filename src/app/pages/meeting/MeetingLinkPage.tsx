@@ -1,7 +1,8 @@
 /**
  * @file MeetingLinkPage.tsx
  * @description P1748: the page a meeting link opens (/m/:code; an 8-hex code is the older short event link). Signed out: sign in or create an account first, then
- * come back here. Signed in: a member goes straight to the chat; anyone else can ask to join and waits until the
+ * come back here. Signed in: a member goes straight into the meeting's call (founder UAT 2026-12-10: a meeting link opens
+ * the meeting, like Meet, not the chat); anyone else can ask to join and waits until the
  * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -14,6 +15,7 @@ import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingHost, type MeetingPeek } from '@/app/data/meeting-service';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
+import { useRoomCall } from '@/app/contexts/call-context';
 import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
 
 const POLL_MS = 4000;
@@ -52,6 +54,21 @@ export function MeetingLinkPage() {
   return <MeetingLinkScreen code={code} />;
 }
 
+/** A member goes into the meeting: the chat's route first, then the call in the same tick (the call screen minimises on a route change
+ *  made while it is open; same order as NewMeetingButton). start() joins the running call or starts one, like Join call. */
+function useApplyPeek(setPeek: (p: MeetingPeek) => void) {
+  const navigate = useNavigate();
+  const call = useRoomCall();
+  return useCallback(
+    (p: MeetingPeek) => {
+      if (p.state !== 'member' || !p.conversationId) return setPeek(p);
+      navigate(chatPath(p.conversationId), { replace: true });
+      call?.start(p.conversationId)?.catch(() => undefined); // the chat's own Join call stays as the retry
+    },
+    [navigate, call, setPeek],
+  );
+}
+
 function MeetingLinkScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const { user, isLoading, sessionChecked } = useAuth();
@@ -70,13 +87,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const authReady = sessionChecked && !isLoading;
   const redirect = encodeURIComponent(`/m/${code}`);
 
-  const apply = useCallback(
-    (p: MeetingPeek) => {
-      if (p.state === 'member' && p.conversationId) navigate(chatPath(p.conversationId), { replace: true });
-      else setPeek(p);
-    },
-    [navigate],
-  );
+  const apply = useApplyPeek(setPeek);
 
   // First look, once signed in.
   useEffect(() => {

@@ -1,6 +1,6 @@
 /**
  * @file MeetingHeaderMenu.tsx
- * @description P1748 §8: the meeting chat's menu items (Meeting link, Leave meeting) and the dialogs they open.
+ * @description P1748 §8: the meeting chat's menu items (Meeting link, Leave chat) and the dialogs they open.
  * The dialogs live outside the menu content so they survive it closing.
  */
 import { Link2, LogOut } from 'lucide-react';

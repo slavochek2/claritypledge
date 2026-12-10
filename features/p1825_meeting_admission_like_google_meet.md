@@ -263,6 +263,12 @@ paused when the tab is hidden and no floating window is open, as today. Push (Re
 2. A wider "call screen like Meet" pass (top bar with time and meeting name, control order, side panels)?
    The founder said "the interface doesn't look yet as in Google Meet"; this spec covers admission only.
    Proposed method: a screen-by-screen copy, adapt or skip table built from Meet screenshots.
+3. Meeting names. Every meeting chat is titled "Meeting" today. Options: "{host}'s meeting" with rename, Meet's
+   code (`abc-defg-hij`), or keep "Meeting". [FOUNDER DECISION: naming] Raised in UAT 2026-12-10.
+
+**Founder UAT of P1748, 2026-12-10 (confirms this spec's direction):** Let in sitting in the chat rather than in the
+call "is weird" — §3 moves it into the call. Who is in a meeting, group or channel is not visible from the chat header;
+that is a separate spec (all chat kinds), not this one.
 
 ## Related
 

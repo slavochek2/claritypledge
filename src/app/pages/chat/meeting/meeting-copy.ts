@@ -13,8 +13,8 @@ export const MEETING_COPY = {
   laterLine: 'Send this to people that you want to meet with. Make sure that you save it so that you can use it later, too.',
   linkTitle: 'Meeting link',
   makeNewLink: 'Make a new link',
-  leaveMeeting: 'Leave meeting',
-  leaveTitle: 'Leave this meeting?',
+  leaveMeeting: 'Leave chat', // founder UAT 2026-12-10: it leaves the chat; the call has its own Leave
+  leaveTitle: 'Leave this chat?',
   leaveBody: "You'll lose this chat and its history. You can come back only if you're let in again.",
   readyTitle: "Your meeting's ready",
   addOthers: 'Add others',

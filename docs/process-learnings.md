@@ -5766,6 +5766,7 @@ On a 320 px wide phone the call screen's control row overflows: Mute sits 20 px 
 ---
 
 ## Chat list call mark can stay green after an offline spell
+## See who is in a chat: members list from the chat header (meetings, groups, channels)
 
 **ID:** INBOX-505
 **Date:** 2026-12-10
@@ -5777,6 +5778,11 @@ The running-call map (useRunningCalls in src/app/contexts/call-provider.tsx) is 
 ---
 
 ## Clean up unregistered held guest accounts once P1809 ships
+Founder UAT of P1748, 2026-12-10: pressing a meeting chat's title should show everyone in it, and the same is missing for groups and channels ("how can i see all people inside a given channel/group-chat/meeting-chat?"). No spec covers it; P1825 is admission only. Done when /create-spec files it for every chat kind.
+
+---
+
+## Settings page: notification settings fail to load; red "Withdraw my pledge"; "Show my reports" with no reports
 
 **ID:** INBOX-506
 **Date:** 2026-12-10
@@ -5784,5 +5790,8 @@ The running-call map (useRunningCalls in src/app/contexts/call-provider.tsx) is 
 **due:** month
 
 P1809 creates held (unregistered) accounts for meeting guests. Deferred: once held accounts exceed a few hundred, delete unregistered accounts unused for 30 days (30 is a placeholder, founder may change). Check the count monthly after P1809 ships.
+**due:** week
+
+Founder screenshots of /settings on a :6300 dev server (a different checkout than P1748's), 2026-12-10: (1) "Could not load all of your notification settings." with Try again, a real failure, needs /reproduce; (2) "Withdraw my pledge" is red text, founder asks whether it should be a blue button; (3) "Show my reports" shows when the person has no reports. (2) and (3) are [FOUNDER DECISION]. Done when (1) is reproduced or ruled environment-only and (2)/(3) are decided.
 
 ---
