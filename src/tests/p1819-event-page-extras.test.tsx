@@ -7,7 +7,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 
 import { EventDemoFilm } from '@/app/prototypes/events/components/EventDemoFilm';
-import { MeetingKindsBlock } from '@/app/prototypes/events/components/MeetingKindsBlock';
+import { MeetingKindsBlock, splitAfterWhyList } from '@/app/prototypes/events/components/MeetingKindsBlock';
 import { EventPageExtrasFields } from '@/app/prototypes/events/components/EventPageExtrasFields';
 import { DEMO_VIDEO_SHORT } from '@/app/content/how-it-works-demo';
 import { MEETING_KINDS } from '@/app/data/meeting-question-model';
@@ -48,6 +48,16 @@ describe('MeetingKindsBlock', () => {
     const list = document.getElementById('meeting-kinds-list')!;
     for (const k of MEETING_KINDS) expect(list).toHaveTextContent(k.label);
     expect(screen.queryByText('Another meeting')).toBeNull();
+  });
+});
+
+describe('splitAfterWhyList', () => {
+  it('cuts right after the Why list', () => {
+    const html = '<h2>Who</h2><ul><li>a</li></ul><h2>Why</h2><p>x</p><ul><li>b</li></ul><p>y</p><h2>How</h2>';
+    expect(splitAfterWhyList(html)).toEqual({ before: '<h2>Who</h2><ul><li>a</li></ul><h2>Why</h2><p>x</p><ul><li>b</li></ul>', after: '<p>y</p><h2>How</h2>', matched: true });
+  });
+  it.each(['<h2>Who</h2><ul><li>a</li></ul>', '<h2>Why</h2><p>x</p><h2>How</h2><ul><li>c</li></ul>'])('no Why list: no split (%s)', (html) => {
+    expect(splitAfterWhyList(html)).toEqual({ before: html, after: '', matched: false });
   });
 });
 

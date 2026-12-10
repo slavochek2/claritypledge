@@ -68,7 +68,7 @@ import { MeetingRegistrationQuestions } from './MeetingRegistrationQuestions'; /
 import { useMeetingRegistration } from './use-meeting-registration'; // P1819
 import { meetingHostLine, useMeetingAnswersForHost } from './use-meeting-answers-for-host'; // P1819
 import { EventDemoFilm } from './EventDemoFilm'; // P1819
-import { MeetingKindsBlock } from './MeetingKindsBlock'; // P1819
+import { MeetingKindsBlock, splitAfterWhyList } from './MeetingKindsBlock'; // P1819
 import { PlainPlacesLeftLine, placesLeft } from './PlainPlacesLeftLine'; // P1819
 import { safeLinkHref } from '../location-utils';
 import { refusalMessage, useRegistrationStep } from './use-registration-step';
@@ -434,6 +434,8 @@ export function EventDetail() {
   }, [descriptionEl, descriptionHtml, seriesContent]);
   const hikeDescriptionParts = useMemo(() => splitAfterRouteSection(descriptionHtml), [descriptionHtml]);
   const seriesDescriptionParts = useMemo(() => splitAfterFirstSection(descriptionHtml), [descriptionHtml]);
+  const whyDescriptionParts = useMemo(() => splitAfterWhyList(descriptionHtml), [descriptionHtml]);
+  const kindsInDescription = !!event?.showsMeetingKinds && whyDescriptionParts.matched;
   // P1403 (founder 2026-10-04): "View on Maps" did not say it is where we meet.
   const hikeMeetName = hikeSeriesSlug ? parseHikeDetails(event?.hikeDetails)?.meetName : undefined;
 
@@ -1272,6 +1274,18 @@ export function EventDetail() {
                   <SeriesReviews reviews={seriesContent.reviews} heading="What people say" />
                   {seriesDescriptionParts.after && <div data-description-html dangerouslySetInnerHTML={{ __html: seriesDescriptionParts.after }} />}
                 </div>
+              ) : kindsInDescription ? (
+                // P1819 (founder 2026-12-10): the examples link sits right under the "Why" list.
+                <div
+                  ref={setDescriptionEl}
+                  onClick={onDescriptionClick}
+                  onKeyDown={onDescriptionKeyDown}
+                  className="event-description prose prose-sm max-w-none text-foreground/80 mb-6 pt-4 border-t border-border"
+                >
+                  <div data-description-html dangerouslySetInnerHTML={{ __html: whyDescriptionParts.before }} />
+                  <MeetingKindsBlock />
+                  {whyDescriptionParts.after && <div data-description-html dangerouslySetInnerHTML={{ __html: whyDescriptionParts.after }} />}
+                </div>
               ) : (
                 <div
                   ref={setDescriptionEl}
@@ -1283,8 +1297,8 @@ export function EventDetail() {
                 />
               )}
 
-              {/* P1819: below the description, before participants: what makes a meeting high-stakes. */}
-              {event.showsMeetingKinds && <MeetingKindsBlock />}
+              {/* P1819: no "Why" list in the description, so the examples link follows it. */}
+              {event.showsMeetingKinds && !kindsInDescription && <MeetingKindsBlock />}
 
               {/* P1819 (founder 2026-12-10): the demo film closes the page content, small, after the reader knows the event. */}
               <EventDemoFilm key={event.id} film={event.demoFilm} />
