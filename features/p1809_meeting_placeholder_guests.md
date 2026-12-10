@@ -15,6 +15,8 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+spec_review_hash: 01ce574c74a656a4b114cb10d902d653d87e89e1a764c4fa0e50e253f1c77ab9
+spec_review_vendors: [codex, openrouter]
 ---
 
 # P1809: Guests join a meeting from a link with a name, as a held account they can claim later
@@ -54,8 +56,10 @@ the meeting fully, and keep everything if they sign up later?
   agent. Anything leading outside the meeting (other chats, profiles, starting meetings or chats, inviting)
   shows "sign up to continue".
 - **D5 (founder, 2026-12-10): guests use the host's limits.** They count toward the call's size and draw on
-  the host's allowance. Billing that to the host's plan belongs to P1822 (pricing enforcement); until P1822
-  ships, the per-person monthly call cap that already exists on the server caps each held account's cost.
+  the host's allowance. Billing that to the host's plan belongs to P1822 (pricing enforcement). Until P1822
+  ships, cost is bounded by what the server already enforces: each held account gets its own per-person
+  monthly call share, and all calls share the site-wide monthly limit; guests do not yet draw on the host's
+  own share.
 - **D6 (founder, 2026-12-10): this reverses the 2026-04-09 rejection of anonymous sign-in** (docs/decisions.md,
   "Alternatives rejected (A)", a technical call on a /live bug, restated in the 2026-12-08 [product] entry for
   P1748) and P1748 decision 2, for the copied-link door. The email-invite door stays account-based.
@@ -70,24 +74,36 @@ setting and the door can be turned off; held accounts remain). Decision density:
 
 ## Solution
 
-0. **First, prove the claim path.** Before building the door, confirm on the TEST server that a held
-   account can add Google and email sign-in and keep its id and rows. Record the result here. If it fails,
+0. **First, prove the claim path.** Both `enable_anonymous_sign_ins` and `enable_manual_linking` are
+   `false` in `supabase/config.toml` today; the claim needs both on. Before building the door, confirm on
+   the TEST server that a held account can add Google and email sign-in and keep its id and rows. Record the result here. If it fails,
    stop and ask the founder (D3).
 1. **The door.** A signed-out person opening a meeting link sees whose meeting it is, a name field, a terms
    checkbox linking the terms, and a way to sign in instead. A signed-in person skips the door.
-   [FOUNDER DECISION: the button, field and terms-line wording.]
-2. **The waiting room.** A guest asks to join and waits exactly like anyone in P1825; the host sees them
+   [FOUNDER DECISION: the button, field and terms-line wording.] The acceptance (time and terms version)
+   is stored on the held account.
+2. **The waiting room.** A signed-in person asks to join through P1825's flow unchanged. A guest asks to join and waits exactly like anyone in P1825; the host sees them
    marked "guest" in the same chip and list and lets them in or not.
 3. **Inside the meeting.** Per D4. The meeting-only scope is enforced by the database, not only by hiding
    buttons: a held account's reads and writes succeed only in the meeting chats it was let into.
 4. **Limits.** Per D5: a guest counts toward the call's size; the existing per-person monthly cap applies.
-5. **After the meeting.** Offer "sign up to keep this". Signing up adds a login to the held account (D3).
+5. **After the meeting.** Offer "sign up to keep this". Signing up adds a login to the held account (D3),
+   and from then on it is a normal registered account: the meeting-only scope lifts.
 
 ## Invariants
+
+- **Held accounts are denied by default.** A held account is an ordinary signed-in user to the database,
+  and the migrations grant to any signed-in user in hundreds of places. Every policy and function a held
+  account must NOT reach refuses it (for example, by checking the token's anonymous flag); only the
+  meeting surfaces in Solution 3 admit it. The build lists them.
 
 - A held account reads or writes only meeting chats it was let into by a host; enforced by the database
   (row-level security or the function's own check), proven by a test that tries another chat.
 - A guest is seated only by a host's press (P1825). A link alone never seats anyone.
+- A held account never becomes the meeting's host. P1748 picks the creator while a member, else the
+  earliest member (`p1748_meeting_chats.sql`); that choice skips held accounts.
+- Leaving the call is not leaving the meeting chat: a guest keeps their place in the meeting chat, so
+  signing up later finds it (P1748 removes history access only on an explicit leave).
 - Every chat, Clarify, round and call function a guest can reach is listed in the build and tested with
   a held account (P1748 decision 2's reason, docs/decisions.md 2026-12-08 [product]).
 - A freed or re-used seat never shows a previous occupant's history (private ruling 2026-11-02, P1494).
@@ -97,9 +113,11 @@ setting and the door can be turned off; held accounts remain). Decision density:
 | Risk | Label | Note |
 |---|---|---|
 | Turning on anonymous sign-in opens sign-up abuse site-wide | MITIGATE | Keep the built-in per-IP limit on anonymous sign-ins; held accounts can do nothing outside a meeting (Invariant 1) |
-| A leaked link floods the host's waiting list | MITIGATE | Cap waiting guests per meeting [FOUNDER DECISION: the number]; the host can clear the list |
-| Unregistered held accounts pile up | DEFER | Fine at demo volume. Unblocked when held accounts exceed a few hundred: delete unregistered accounts unused for 30 days (filed to the task inbox) |
-| Calls do not run on iPhone and iPad today (branch `call-provider.tsx` returns early on iOS) | ACCEPT | Same limit as registered users; the door says so instead of failing silently |
+| A leaked link floods the host's waiting list | MITIGATE | P1748 already caps a meeting at 20 waiting asks, for every kind of account; guests use the same cap |
+| Unregistered held accounts pile up | DEFER | Fine at demo volume. Unblocked when held accounts exceed 300 (count reviewed monthly, task inbox): delete unregistered accounts unused for 30 days |
+| Someone with the guest's device links their own Google account and takes over the held account | ACCEPT | Same exposure as any signed-in device; a held account holds only that meeting's data |
+| Many held accounts drain the site-wide monthly call pool | MITIGATE | Host admission plus the waiting-guest cap; P1822 later bills guests to the host |
+| iPhone and iPad behaviour is unverified: the branch's iOS guard covers ringing only, not joining from a meeting link | MITIGATE | The build checks a guest join on an iPhone and records the result |
 | The claim path (D3) fails or is much larger than expected | MITIGATE | Solution step 0 proves it first; the founder decides before the door is built |
 
 **Non-Goals**
@@ -112,15 +130,19 @@ setting and the door can be turned off; held accounts remain). Decision density:
 - [ ] A signed-out person opens a meeting link, types a name, ticks the terms, asks to join, and after the host lets them in is in the call with no email or password given.
 - [ ] Within the meeting the guest can send chat messages and open points and stories shown in it; anything leading outside the meeting shows "sign up to continue".
 - [ ] A held account's attempt to read or write a different chat is refused by the server (shown by a test, not only the UI).
-- [ ] The host sees the guest marked "guest" in the waiting chip and list within 5 seconds with the host's tab in front (P1825's bar).
+- [ ] The host sees the guest marked "guest" in the waiting chip and list within 5 seconds of the guest pressing Ask to join, with the host's tab in front (P1825's bar).
 - [ ] The guest signs up with Google afterwards and finds the meeting and their messages in their account.
-- [ ] A signed-in person opening the link skips the guest door.
+- [ ] A signed-in person opening the link skips the guest door and asks to join through P1825's flow.
+- [ ] A held account is refused by the server on a sample of non-meeting surfaces (another chat, profiles, creating a chat), shown by tests.
+- [ ] After the guest signs up, the same account can use the rest of the site normally.
+- [ ] A guest seated in a freed seat does not see a previous occupant's history (P1494), shown by a test.
 - [ ] The door, waiting page and call fit at 375 and 320 wide. `Browser check owed:` until a browser has seen them.
 
 ## Done-When
 
 - [ ] Solution step 0's result (claim path works on TEST, or the founder's decision if not) is recorded here.
-- [ ] The founder's wording decisions and waiting-list cap are recorded here.
+- [ ] The founder's wording decisions are recorded here.
+- [ ] The build lists every surface a held account can reach (call, chat, points, stories, transcript, Mirror, Clarify, rounds) with a held-account test for each.
 
 ## Related
 
