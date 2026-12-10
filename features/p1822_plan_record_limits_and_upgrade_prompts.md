@@ -18,7 +18,7 @@ driver: heuristic
 
 ## Problem
 
-**Situation:** P1794 puts a three-plan page on `/pricing`: Free (one-on-one calls up to 60 minutes, 2 hours of transcription and 50 Mirror agent replies a month), Subscription at $29 a month or $290 a year (group calls up to 8 people, online event meetings up to 20, recording, 20 hours of transcription a month counted per microphone, 300 Mirror replies), and a Custom offer. Signed-in buyers' checkouts carry their profile id as Stripe's `client_reference_id`.
+**Situation:** P1794 puts a three-plan page on `/pricing`: Free (one-on-one calls up to 45 minutes, 2 hours of transcription and 50 Mirror agent messages a month), Premium at $29 a month or $290 a year (one-on-one calls up to 3 hours, group calls up to 30 people, video recording, 20 hours of transcription a month counted per microphone, 500 Mirror messages), and a Custom offer. Signed-in buyers' checkouts carry their profile id as Stripe's `client_reference_id`.
 
 **Complication:** Nothing reads that id. There is no Stripe webhook and no paid status on any account, so a subscriber gets exactly what a free account gets, and the page's limits apply to nobody. The founder accepted this for launch and set the next step.
 
@@ -42,9 +42,9 @@ driver: heuristic
 3. **A Stripe webhook** (new edge function, signing secret) that verifies the signature, then for every event re-reads the subscription from Stripe's API and writes that state, so out-of-order or repeated events cannot roll a record back. Events handled: checkout completed, subscription created, updated (including monthly to yearly), deleted, invoice payment failed, charge refunded, dispute opened. A checkout whose reference is not a real profile, or a profile that already holds an active plan under a different Stripe customer, is recorded unmatched and reported to the founder (the daily `/day` report), never applied. A **daily reconcile** compares every record with Stripe's subscription list and repairs drift.
 4. **Usage counters** for what the cards limit, per person per calendar month (UTC), reset on the 1st: transcription minutes counted per microphone (one connected microphone for one minute = one minute, whoever's call it is, charged to the host), Mirror replies, and recording use. Calls already have their per-call and monthly counters (`_chat_call_limits()`); this spec reads them, it does not change them.
 5. **Enforcement behind one switch, off by default** (founder rule 2026-12-05): a single server-side setting the founder flips. `[FOUNDER DECISION: a manual switch only, or also an automatic one at a usage threshold such as a share of the shared monthly call minutes?]`
-6. **Upgrade prompts instead of refusals**, one per limit on P1794's cards: Free: a third person in a call (one-on-one only), a call past 60 minutes, recording, 2 hours of transcription, 50 Mirror replies. Subscription: a 9th person in a group call (8 now, see item 8), a 21st in an event meeting, 20 hours of transcription, 300 Mirror replies. Each prompt links to `/pricing` with the period kept. `[FOUNDER DECISION: final prompt wording; the 2026-12-09 quote is the draft]`
+6. **Upgrade prompts instead of refusals**, one per limit on P1794's cards: Free: a third person in a call (one-on-one only), a call past 45 minutes, recording, 2 hours of transcription, 50 Mirror messages. Premium: a 31st person in a call (item 8), 20 hours of transcription, 500 Mirror messages. Each prompt links to `/pricing` with the period kept. `[FOUNDER DECISION: final prompt wording; the 2026-12-09 quote is the draft]`
 7. **The third-person grace, enforced by the server:** the host is the person who started the call; a third person in a Free host's call may stay 5 minutes, the host sees the prompt as the person joins (the founder's wording counts down "kicked out in five minutes"), and the server ends that person's connection when the 5 minutes run out. Leaving and rejoining does not restart the 5 minutes within the same call. A paid host upgrading during the grace removes the limit at once.
-8. **Group size 8, then 12.** Founder decision 2026-12-09: *"8 now, 12 later"*. When the founder chooses 12, the call limit and the pricing card change in the same release.
+8. **Group size 30.** Superseded 2026-12-10: P1827 set every call (chat call and event meeting) to at most 30 people, and the pricing card says "up to 30 people". Any later change moves the call limit and the card in the same release.
 9. **Who is never prompted:** a guest in a paying host's call (P1794), and a community organizer hosting a community's event (P1794: "community organizers host events free"). `[FOUNDER DECISION: who counts as an organizer: an organization admin from P1183/P1060?]`
 10. **Promotion codes** for event attendees: Stripe promotion codes enabled on checkout; no code system of our own.
 
@@ -59,7 +59,7 @@ driver: heuristic
 
 **Non-Goals**
 - Do NOT change prices, plan names or page copy; P1794 owns them.
-- Do NOT change the call limits themselves (P1787), except the group size together with the card (item 8).
+- Do NOT change the call limits themselves (P1787), except the group size together with the card (item 8); P1827 already set it to 30.
 - Do NOT build Android Play billing (P1738).
 - Do NOT build our own code system; Stripe promotion codes only.
 
@@ -97,4 +97,5 @@ driver: heuristic
 ## Related
 
 - P1794 (the pricing page and its limits), P1823 (monthly cost report), P1183 (membership levels and gated events), P1060 (events linked to organizations), P1787 (call lengths and caps), P1750 (calls open to every signed-in person), P1738 (Android, no card purchases in the app).
+- P1809 (meeting guests as held accounts): guests count toward the host's call size and draw on the host's allowance (founder D5, 2026-12-10); this spec bills that to the host's plan.
 - decisions.md 2026-08-19 [product] (the paid rung is a membership level inside a community).
