@@ -145,4 +145,20 @@ describe('PlansSection (P1794)', () => {
     await renderPlans({ monthly: 'https://buy.stripe.com/test-monthly_1/' });
     expect(screen.getByTestId('plan-subscription-cta')).not.toHaveAttribute('aria-disabled');
   });
+  it('lists the same rows on Free and Premium, marking what Free lacks', async () => {
+    await renderPlans();
+    expect(screen.getAllByText('Group calls')).toHaveLength(2);
+    // Free lacks group calls and video recording; Premium has every row.
+    expect(screen.getAllByText('(not included)', { exact: false })).toHaveLength(2);
+    expect(screen.getByText('up to 45 min')).toBeTruthy();
+    expect(screen.getByText('up to 20 people')).toBeTruthy();
+    expect(screen.getByText('500/mo')).toBeTruthy();
+  });
+
+  it('shows the transcription footnote and the VAT note once, below the plans', async () => {
+    await renderPlans();
+    expect(screen.getAllByText(/counted per microphone/)).toHaveLength(1);
+    expect(screen.getAllByText(/Prices exclude VAT/)).toHaveLength(1);
+    expect(screen.getAllByText('(see note below the plans)', { exact: false })).toHaveLength(2);
+  });
 });

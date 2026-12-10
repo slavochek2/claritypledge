@@ -85,6 +85,7 @@ function PlanRows({ plan }: { plan: "free" | "subscription" }) {
               <span>
                 {row.label}
                 {row.footnote && <sup aria-hidden="true">*</sup>}
+                {row.footnote && <span className="sr-only"> (see note below the plans)</span>}
                 {!included && <span className="sr-only"> (not included)</span>}
               </span>
             </span>
@@ -97,34 +98,26 @@ function PlanRows({ plan }: { plan: "free" | "subscription" }) {
 }
 
 function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (p: BillingPeriod) => void }) {
+  // Colour and focus ring come from the Button variants (P1568): the chosen period is the filled one.
   const option = (value: BillingPeriod, label: string, badge?: string) => (
-    <button
+    <Button
       type="button"
+      variant={period === value ? "default" : "outline"}
       aria-pressed={period === value}
       aria-label={badge ? `${label}, ${badge}` : label}
       onClick={() => onChange(value)}
-      className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 sm:px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
-        period === value ? "bg-blue-600 text-white" : "text-blue-700 hover:bg-blue-50"
-      }`}
+      className="h-10 gap-2 whitespace-nowrap rounded-full px-4 font-semibold sm:px-5"
     >
       {label}
       {badge && (
-        <span
-          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
-            period === value ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700"
-          }`}
-        >
+        <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-xs font-medium text-blue-700">
           {badge}
         </span>
       )}
-    </button>
+    </Button>
   );
   return (
-    <div
-      role="group"
-      aria-label="Billing period"
-      className="inline-flex rounded-full border border-blue-600 bg-card p-1"
-    >
+    <div role="group" aria-label="Billing period" className="inline-flex gap-2">
       {option("monthly", "Monthly")}
       {option("yearly", "Yearly", YEARLY_BADGE)}
     </div>

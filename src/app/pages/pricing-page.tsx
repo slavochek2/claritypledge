@@ -12,7 +12,7 @@ export function PricingPage() {
       <SEO
         title="Pricing"
         url="/pricing"
-        description="Free for one-on-ones. $29 a month to host groups and events."
+        description="Free for one-on-one calls. Premium at $29 a month adds group calls, video recording and more transcription."
       />
       <header className="px-4 pt-20 pb-10 text-center lg:pt-24">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Pricing</h1>
