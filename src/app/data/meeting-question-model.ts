@@ -22,6 +22,8 @@ export const HOSTING_FREQUENCIES: ReadonlyArray<{ value: HostingFrequency; label
 const KEY_OF: Record<string, string> = {
   'Project kickoff': 'kickoff',
   'Pre-mortem': 'pre_mortem',
+  'Sprint planning or backlog refinement': 'sprint_planning',
+  'Sprint retrospective': 'retrospective',
   'Hiring decision': 'hiring',
   'Onboarding a new employee': 'onboarding',
   'Rollout kickoff (AI rollout, reorganisation)': 'rollout',
@@ -31,6 +33,7 @@ const KEY_OF: Record<string, string> = {
   'All-hands meeting': 'all_hands',
   'Feedback meeting': 'feedback',
   'Conflict resolution meeting': 'conflict',
+  'Signing a major contract': 'major_contract',
   'Issuing new shares': 'new_shares',
   'Amending the articles of association': 'articles',
   'Sale of the company or a merger': 'sale_or_merger',

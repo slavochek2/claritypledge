@@ -37,14 +37,14 @@ describe('EventDemoFilm', () => {
 
 describe('MeetingKindsBlock', () => {
   // Founder 2026-12-10: the description already has examples; only a small link that expands the list.
-  it('shows only the link, then all 20 kinds and not "Another meeting" behind it', () => {
+  it('shows only the link, then all 23 kinds and not "Another meeting" behind it', () => {
     render(<MeetingKindsBlock />);
     expect(screen.queryByText(/What makes a meeting/)).toBeNull();
     expect(screen.getByTestId('meeting-kinds-block').querySelectorAll('li')).toHaveLength(0);
     const btn = screen.getByRole('button', { name: 'See examples of high-stakes meetings' });
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
-    expect(MEETING_KINDS).toHaveLength(20);
+    expect(MEETING_KINDS).toHaveLength(23);
     const list = document.getElementById('meeting-kinds-list')!;
     for (const k of MEETING_KINDS) expect(list).toHaveTextContent(k.label);
     expect(screen.queryByText('Another meeting')).toBeNull();

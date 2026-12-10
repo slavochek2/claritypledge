@@ -33,18 +33,18 @@ beforeEach(() => {
 });
 
 describe('model', () => {
-  it('has 20 distinct keys and no "Another meeting"', () => {
-    expect(MEETING_KIND_KEYS).toHaveLength(20);
-    expect(new Set(MEETING_KIND_KEYS).size).toBe(20);
+  it('has 23 distinct keys and no "Another meeting"', () => {
+    expect(MEETING_KIND_KEYS).toHaveLength(23);
+    expect(new Set(MEETING_KIND_KEYS).size).toBe(23);
     expect(MEETING_KINDS.some((k) => /another meeting/i.test(k.label))).toBe(false);
     expect(MEETING_KIND_GROUPS.length).toBeGreaterThan(0);
   });
 
-  it('keys equal the server allowlist in the migration', () => {
-    const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261209155145_p1819_event_meeting_questions.sql'), 'utf8');
+  it('keys equal the server allowlist in the latest migration that defines it', () => {
+    const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261210120000_p1819_more_meeting_kinds.sql'), 'utf8');
     const body = /SELECT ARRAY\[([\s\S]*?)\]::text\[\]/.exec(sql)?.[1] ?? '';
     const server = [...body.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    expect(server.length).toBe(20);
+    expect(server.length).toBe(23);
     expect(new Set(server)).toEqual(new Set(MEETING_KIND_KEYS));
   });
 

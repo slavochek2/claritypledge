@@ -27,7 +27,7 @@ export const ANOTHER = "Another meeting";
 export const MEETINGS: ReadonlyArray<{ group: string; items: readonly string[] }> = [
   {
     group: "Meetings",
-    items: ["Project kickoff", "Pre-mortem", "Hiring decision", "Onboarding a new employee", "Rollout kickoff (AI rollout, reorganisation)", "Post-mortem", "Quarterly or yearly review", "Firing meeting", "All-hands meeting", "Feedback meeting", "Conflict resolution meeting"],
+    items: ["Project kickoff", "Pre-mortem", "Sprint planning or backlog refinement", "Sprint retrospective", "Hiring decision", "Onboarding a new employee", "Rollout kickoff (AI rollout, reorganisation)", "Post-mortem", "Quarterly or yearly review", "Firing meeting", "All-hands meeting", "Feedback meeting", "Conflict resolution meeting", "Signing a major contract"],
   },
   {
     group: "Shareholder and board decisions",

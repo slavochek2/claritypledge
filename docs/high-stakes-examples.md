@@ -36,9 +36,12 @@ own way, so nobody calls it a misunderstanding.
 | Hiring decision meeting | the panel decides on one shared reading of what the role needs | concentrated consequences (the candidate, the team), delayed feedback (fit shows months later), costly to reverse, fuzzy intent ("strong candidate") |
 | Onboarding a new employee | the new person acts on what they think is expected | fuzzy intent, delayed feedback |
 | Rollout kickoff (people leading change: an AI rollout, a reorganisation) | many people change how they work based on one explanation | delayed feedback (adoption shows months later, and at a distance), concentrated consequences, explanatory divergence |
+| Sprint planning or backlog refinement | the team builds what it thinks the requirement meant | fuzzy intent, delayed feedback (the gap shows at the sprint review), explanatory divergence |
+| Sprint retrospective | the next change rests on agreeing why the sprint went the way it did | explanatory divergence, fuzzy intent |
 | Post-mortem | the fix depends on agreeing what actually happened | explanatory divergence (the core case), delayed feedback |
 | Quarterly or yearly review | pay, role and next goals rest on what "met expectations" meant | fuzzy intent, concentrated consequences, delayed feedback |
 | Firing meeting | the person leaves with one account of why | irreversible, concentrated consequences |
+| Signing a major contract | both sides carry out what they think was signed | irreversible, concentrated consequences, delayed feedback (the gap shows when the work is delivered) |
 
 ## Decisions often reserved by a shareholder agreement
 
