@@ -5,8 +5,10 @@
  * picture-in-picture window (decisions.md 2026-11-30, the engine chunk ruling). Unmounting it (the call ended, the person
  * left) closes the window.
  */
-import { lazy, Suspense, useCallback } from 'react';
+import { lazy, Suspense, useCallback, useContext } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
+import { ChatContext } from '@/app/pages/chat/chat-state';
+import { screenModel } from './call-screen-model';
 import { CallPartBoundary } from './call-part-boundary';
 import { currentScreenEnd, floatingWindowSupported } from './floating-window-store';
 
@@ -25,11 +27,15 @@ export function CallFloatingWindowHost() {
     if (screenEnd) screenEnd();
     else void leave?.();
   }, [leave]);
+  // P1793 (review round 10): the person who stays reads the same line in the window as on the call screen. The chat
+  // list names the other person; it is null signed out, where the window has no call anyway.
+  const chat = useContext(ChatContext);
   if (!ctx || !live || !conversationId || !floatingWindowSupported()) return null;
+  const notice = screenModel(ctx, chat?.chats ?? [], Date.now())?.message ?? null;
   return (
     <CallPartBoundary key={conversationId} part="call-floating-window">
       <Suspense fallback={null}>
-        <CallFloatingWindow call={ctx.call} onEnd={onEnd} />
+        <CallFloatingWindow call={ctx.call} onEnd={onEnd} notice={notice} />
       </Suspense>
     </CallPartBoundary>
   );

@@ -23,6 +23,9 @@ const ICON = 'h-5 w-5';
 interface Props {
   call: UseCall;
   onEnd: () => void;
+  /** P1793 (review round 10): the call screen's line for the person who stays ("{name} left the call…"), shown in place
+   *  of the waiting line while nobody else is in the call. */
+  notice?: string | null;
 }
 
 /** Who to show: the speaker memory lives here, so it lasts as long as the call, open window or not. */
@@ -45,14 +48,14 @@ function Person({ tile }: { tile: CallTile }) {
 }
 
 /** The other person large; this person's own camera small in a corner while it is on, mirrored as on the call page. */
-function FloatingStage({ call, shown }: { call: UseCall; shown: CallTile | null }) {
+function FloatingStage({ call, shown, notice }: { call: UseCall; shown: CallTile | null; notice?: string | null }) {
   const self = call.tiles.find((t) => t.isLocal);
   // Centred content (initial and name, or the waiting line) sits above the self-view, never under it: the self-view's
   // height is about 17% of the window's width (30% wide, 16:9).
   const clearSelfView = !!self?.video && !shown?.video;
   return (
     <div className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${clearSelfView ? 'pb-[18vw]' : ''}`} data-testid="floating-call-stage">
-      {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80">{CALL_SCREEN_COPY.waitingForOthers}</p>}
+      {shown ? <Person tile={shown} /> : <p className="px-3 text-center text-sm text-white/80" data-testid="floating-call-waiting">{notice ?? CALL_SCREEN_COPY.waitingForOthers}</p>}
       {shown?.video && shown.name.trim() && (
         <span className="absolute bottom-1 left-1.5 max-w-[60%] truncate rounded bg-black/50 px-1.5 text-xs" data-testid="floating-call-name">{shown.name}</span>
       )}
@@ -90,10 +93,10 @@ function FloatingControls({ call, onEnd }: Props) {
 }
 
 /** No ⋮ menu (founder, 2026-12-08): the window holds the stage and the four call buttons only. */
-export function FloatingCallView({ call, onEnd, shown }: Props & { shown: CallTile | null }) {
+export function FloatingCallView({ call, onEnd, shown, notice }: Props & { shown: CallTile | null }) {
   return (
     <div data-testid="floating-call-window" className="flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
-      <FloatingStage call={call} shown={shown} />
+      <FloatingStage call={call} shown={shown} notice={notice} />
       <FloatingControls call={call} onEnd={onEnd} />
     </div>
   );

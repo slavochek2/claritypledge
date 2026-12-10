@@ -79,10 +79,10 @@ describe('P1796 pickShownTile', () => {
   });
 });
 
-function view(over: Partial<UseCall> = {}, props: { onEnd?: () => void } = {}) {
+function view(over: Partial<UseCall> = {}, props: { onEnd?: () => void; notice?: string | null } = {}) {
   const call = fakeCall({ status: 'in-call', sharing: false, sharePending: false, toggleShare: vi.fn(), ...over } as Partial<UseCall>);
   const onEnd = props.onEnd ?? vi.fn();
-  render(<FloatingCallView call={call} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} />);
+  render(<FloatingCallView call={call} onEnd={onEnd} shown={pickShownTile(call.tiles, EMPTY_SPEAKER_MEMORY)} notice={props.notice} />);
   return { call, onEnd };
 }
 
@@ -90,6 +90,13 @@ describe('P1796 FloatingCallView', () => {
   it('alone: Waiting for others to join', () => {
     view({ tiles: [tile('me', { isLocal: true })] });
     expect(screen.getByText(CALL_SCREEN_COPY.waitingForOthers)).toBeTruthy();
+  });
+
+  // P1793 (review round 10): the other person left or dropped: the call screen's line, not the waiting line.
+  it("alone after the other went: the stayer's line in place of the waiting line", () => {
+    view({ tiles: [tile('me', { isLocal: true })] }, { notice: "Ada left the call. You're the only one here." });
+    expect(screen.getByTestId('floating-call-waiting').textContent).toBe("Ada left the call. You're the only one here.");
+    expect(screen.queryByText(CALL_SCREEN_COPY.waitingForOthers)).toBeNull();
   });
 
   it('remote camera off: name and initial', () => {
