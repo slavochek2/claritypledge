@@ -55,7 +55,7 @@ export const ROOM_CALL_COPY = {
     not_open: 'Calls are not open yet.',
     month_used: "This month's calls are used up.",
     sweep_down: 'Calls are paused for a moment. Try again in a few minutes.',
-    call_full: 'This call is full (8 people).',
+    call_full: 'This call is full.',
     busy: 'Calls are busy right now. Try again later.',
     share_used: 'You have used your calls for this month.',
     too_many: 'Too many tries. Wait a few minutes and try again.',
