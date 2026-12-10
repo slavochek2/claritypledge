@@ -1312,13 +1312,18 @@ Run on 2026-11-27, counted from this session's commands. Proof-page opens in the
       never through the clipboard or chat (`.claude/rules/credentials.md`).
 
 ### Deploy commands
-- [ ] The migration adding the registered-phones table and the push step on P1711's ring applied to the active test server;
+- [x] The migration adding the registered-phones table and the push step on P1711's ring applied to the active test server;
       prod is applied by `/push` step 2.5 for the pushed commit (P1211: `/ship` never migrates prod)
-- [ ] The push sender and the ring-token function deployed to test; prod is deployed by `/push` step 7
+      Seen 2026-12-11: `register_push_token` and `_chat_call_push_notify` exist on the self-hosted TEST server.
+- [x] The push sender and the ring-token function deployed to test; prod is deployed by `/push` step 7
       for the pushed commit
-- [ ] `assetlinks.json` (required for a TWA, and for App Links if used) served from the test host's
+      Seen 2026-12-11: `call-push` redeployed to TEST from this branch; a screen-off ring answered `{"ok":true,"phones":1,"sent":1}`.
+      TEST loses it whenever a main landing redeploys functions from main, until this ships.
+- [x] `assetlinks.json` (required for a TWA, and for App Links if used) served from the test host's
       `/.well-known/` path and present in the prod build output, with the Play App Signing
       fingerprint
+      Seen 2026-12-11: served 200 as JSON on app-test; `public/.well-known/assetlinks.json` names `com.claritypledge.app`,
+      and its first fingerprint (F4:35:C4…E9:67) equals the signature of the Play-installed app on the S25.
 
 Post-deploy verification is in Store steps 5, as prose, because no box can be ticked before the push.
 
