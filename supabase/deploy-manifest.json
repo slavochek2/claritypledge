@@ -26,11 +26,11 @@
       "transcribe-clip": "ee4a91404d6964970ab93f2d3196a4dec11715470da08e8933d3667e0f372848",
       "transcribe-slice": "bdeaef17de8f9318b9515c3dacd1c751d79977094494b274e2ecf83fa69e35c2",
       "clarify-draft": "ddb99c448af3959a408c9c2404a48489181f8cb777b36552af93f1538640eed6",
-      "call-pass": "2b6b1db386b26599285dbe35b155f01eb62b05a0774cbf0d402ae6f88b564e0c",
+      "call-pass": "1844a8bac9de672ff6f3ee72e3dd4b332ecc295dcd6d64b16a50115a84cfbe5a",
       "demo-login": "d953d384d5c60ecc3dc9f0fb1b9eee14632e01cbb11884745a25c0052aa96854",
       "chat-media": "6ac2d2f6e79c8d9d737fdbaac95f3e7e19fa812252154bd1e46dfff515e75177"
     },
-    "functions_deployed_at": "2026-12-10T05:42:29Z",
+    "functions_deployed_at": "2026-12-10T06:05:49Z",
     "migrations": [
       "20250101",
       "20250117",
