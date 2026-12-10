@@ -27,9 +27,8 @@ export interface AfterLeaveDirect {
   directCallId: string | null;
   leaveDirect: () => DirectLeave;
   rejoinDirect: (callId: string, conversationId: string, muted: boolean) => void;
-  /** A ring of this tab's going out, or one coming in: either forgets the leave screen (review rounds 2 and 3, Gemini). */
+  /** A ring of this tab's going out: starting one forgets the leave screen (review round 2, Gemini 2). */
   outgoing?: unknown;
-  incoming?: unknown;
 }
 
 /** Ended for the leave screen: no running call in the chat, or (a direct call) a different call there now. */
@@ -100,12 +99,17 @@ export function useAfterLeave(
 
   // Review round 1 (Opus 6): starting any call forgets the leave screen, so the end of that call never returns to it.
   // (Rejoin clears it itself before its join.)
-  // Review rounds 2 and 3 (Gemini): so does a ring going out or coming in, which a lost call kept for the minimised bar
-  // would otherwise reappear behind once the ring is cancelled or declined.
-  const ringing = !!direct.outgoing || !!direct.incoming;
   useEffect(() => {
-    if (call.status === 'joining' || ringing) setLeaving(null);
-  }, [call.status, ringing]);
+    if (call.status === 'joining') setLeaving(null);
+  }, [call.status]);
+  // Review round 2 (Gemini 2): so does a ring of this tab's starting, which a lost call kept for the minimised bar would
+  // otherwise reappear behind once the ring is cancelled. Review round 4 (Gemini): only as the ring starts, never on a
+  // later status change, and never for a ring coming in: that opens no screen, and declining it keeps the leave screen
+  // (or the bar's Rejoin) as it was; accepting it joins, which clears it above.
+  const ringingOut = !!direct.outgoing;
+  useEffect(() => {
+    if (ringingOut) setLeaving(null);
+  }, [ringingOut]);
 
   const setLeft = useCallback((l: Leaving) => {
     setLeaving(l);

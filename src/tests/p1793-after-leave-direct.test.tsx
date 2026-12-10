@@ -119,12 +119,29 @@ describe('P1793 useAfterLeave: a lost connection', () => {
     m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }), outgoing: { conversationId: 'c2' } });
     expect(m.hook.result.current.left).toBeNull();
   });
-  it('a ring coming in forgets it too (review round 3, Gemini 1)', () => {
+  // Test changed (review round 4, Gemini): round 3 asserted that an incoming ring forgets the kept lost call. That was
+  // wrong: an incoming ring opens no screen, so forgetting it only took Rejoin off the bar beside a message still shown.
+  it("a ring coming in keeps the lost call and the bar's Rejoin (review round 4)", () => {
     const m = mount({ call: fakeCall({ status: 'in-call' }), screenOpen: false });
     m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }) });
-    expect(m.hook.result.current.left).not.toBeNull();
     m.hook.rerender({ ...m.base, call: fakeCall({ status: 'failed', failure: 'connection_lost' }), incoming: { conversationId: 'c3' } });
-    expect(m.hook.result.current.left).toBeNull();
+    expect(m.hook.result.current.left).toMatchObject({ directCallId: 'X', lost: true });
+  });
+  it('Leave while a ring comes in still shows the leave screen (review round 4)', async () => {
+    const m = mount({ leave: 'left' });
+    const ring = { conversationId: 'c3' };
+    m.hook.rerender({ ...m.base, call: inCall(), incoming: ring });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'idle' }), incoming: ring });
+    expect(m.hook.result.current.left).toMatchObject({ directCallId: 'X', lost: false });
+  });
+  it("Leave while this tab's own ring is out still shows the leave screen: only the ring starting forgets it", async () => {
+    const m = mount({ leave: 'left' });
+    const ring = { conversationId: 'c2' };
+    m.hook.rerender({ ...m.base, call: inCall(), outgoing: ring });
+    await act(async () => { await m.hook.result.current.leave({ afterLeave: true }); });
+    m.hook.rerender({ ...m.base, call: fakeCall({ status: 'idle' }), outgoing: ring });
+    expect(m.hook.result.current.left).not.toBeNull();
   });
   it('a group call (no direct call id): nothing shows', () => {
     const m = mount({ call: fakeCall({ status: 'in-call' }), directCallId: null });
