@@ -102,14 +102,12 @@ Test runs: the e2e and unit tests use the existing stubbed call engine; a live c
 - [x] On TEST, an online event of 120 minutes keeps its meeting running past 65 minutes and ends at the event's end plus grace. A way to verify this without waiting two hours (an injectable clock or a dev-only override for the call timer) is part of the work; none exists today for `useCall`'s timer. Evidence: e2e/integration/p1787-call-limits.spec.ts test 2 on self-hosted TEST (120-min event: ends_at = start + 135 min); the browser side by fake timers in src/tests/p1688-use-call.test.ts ("an event meeting joined early is not cut before its latest end"), which fails when the floor is removed from call-join.ts (control run).
 - [x] An event meeting never runs past the event's start time + 180 minutes, and a person who joined late is not cut before the meeting's close time. Evidence: integration test 2 (240-min event: ends_at = start + 180) and the same p1688 unit test (joined 45 min early, still in call at 229 min, ended by 231).
 - [x] A direct, group and event chat call each run past 65 minutes and end at 180 on the server, with the browser limit a few minutes behind (P1711 D7). Evidence: _chat_call_limits().call_minutes = 180 read back on TEST in the rolled-back dry run; chat_call_ring (direct) and chat_call_issue_pass (group, event chat) both read l.call_minutes; ROOM_CALL_MAX_MS = 185, pinned to call_minutes + 5 by src/tests/p1787-call-limits.test.tsx.
-- [ ] A transcription longer than 176 minutes continues into Part 2 without a gap (Solution 3).
 - [x] A person alone in an event meeting for 20 minutes sees "Are you still there?" with Stay and a 60-second countdown; with no answer they leave the meeting; Stay or someone joining resets the clock; with the tab closed the server ends it (Solution 6). Chat calls keep their existing alone rules. Evidence: src/tests/p1787-call-limits.test.tsx (asks at 20 min, 60-second countdown, leaves; Stay re-asks after 20 more; a join resets; chat calls never asked); integration test 3 on TEST (19 min alone kept, Stay kept, 21+ min with no Stay ended 'alone'; Stay refused for a member without a pass).
 - [x] A test fails if the TypeScript meeting-window constants (`meeting-room-model.ts`) differ from the values in the latest `_chat_call_limits()` migration, read from the migration file (the pattern `src/tests/p1236-duration-bound-drift.test.ts` already uses for the 180-minute transcription bound). Evidence: src/tests/p1787-call-limits.test.tsx drift block; control: the migration's 180 changed to 150 fails it.
 - [x] Founder decisions on call length (180 for every call) and call plan (stay free) are recorded in this spec.
 - [x] Founder decisions on the per-person limit (founder's account exempt) and the alone-in-call check (20 minutes, Stay button, 60-second countdown) are recorded in this spec.
-- [ ] The founder's production account is exempt from the per-person share (`person_minutes` and `person_mb`); every other account keeps both limits.
 - [x] An event meeting can be joined from 45 minutes before its start. Evidence: integration test 1 (start in 47 min refused CC015, in 43 min admitted); lobby copy "Opens 45 minutes before start" pinned in p1746-meeting-room.test.tsx.
-- [ ] Browser check owed: an online event meeting at /events/:slug/room, signed in, alone in the meeting for 20 minutes — the "Are you still there?" dialog shows its countdown and Stay keeps the call (rendered only in jsdom so far).
+- [x] Browser check (2026-12-10, real Chromium on TEST with this branch's call-pass): signed in, alone in an online event meeting at /events/:slug/room; the dialog appeared at 1200 s reading "You will leave it in 60 seconds", counted to 57 three seconds later; Stay closed it, and the call was still running 2.5 minutes past the 21-minute end (`ended_at` null).
 
 ## Known limitations (from the /finish review, 2026-12-10)
 
@@ -122,3 +120,8 @@ Test runs: the e2e and unit tests use the existing stubbed call engine; a live c
 - P1746 (online event meeting rooms), decisions.md 2026-12-02: the 65-min follow-up.
 - P1711 (calls in rooms), P1750 (calls open to every signed-in person; stay on the free plan), decisions.md 2026-12-03.
 - P1725 (Listening Game inside the call).
+
+## After going live (not checked before ship)
+
+- Founder's prod account inserted by hand into `chat_call_share_exempt` after the prod migration; every other account keeps both limits.
+- UNTESTED: a transcription longer than 176 minutes continues into Part 2 without a gap (Solution 3). Needs a real ~3-hour call.
