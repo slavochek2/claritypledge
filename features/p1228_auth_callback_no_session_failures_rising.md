@@ -41,8 +41,8 @@ reproduction plan only.**
 while the client is constructed. When GoTrue rejects it (HTTP 400/422), auth-js removes the session
 and *returns* the error from `initialize()`. The URL carries no `error` param, so the
 page, which only read the URL, had `supabaseError = null` and reported every case as
-"unexplained". Evidence: 13 events by 2026-12-10, still firing today (Chrome/macOS SG, Chrome
-Android TH). Every event with breadcrumbs ends in the 183-byte auth `POST` (the `auth_code` +
+"unexplained". Evidence: 13 events by 2026-12-10, still firing today (desktop and Android
+Chrome). Every event with breadcrumbs ends in the 183-byte auth `POST` (the `auth_code` +
 `code_verifier` exchange body) returning 400 or 422. `extra.supabaseError` is absent on the
 latest event, which confirms the URL held no error. Since P1325 moved magic links to
 `/auth/verify`, the `?code=` arrivals at `/auth/callback` are the Google OAuth return.

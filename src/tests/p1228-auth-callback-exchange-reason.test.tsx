@@ -141,12 +141,16 @@ describe('P1228: rejected code exchange is classified', () => {
     vi.clearAllMocks();
     mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
     mockGetProfileResult.mockResolvedValue({ success: false, error: 'not_found' });
+    // The classifier reads window.location (the real redirect URL), not the router's.
+    window.history.replaceState(null, '', '/auth/callback?code=abc&source=login');
   });
+
+  const reasons = () =>
+    mockTrack.mock.calls.filter(([e]) => e === 'auth_callback_failed').map(([, p]) => (p as { reason: string }).reason);
 
   it.each([
     ['flow_state_not_found', 400],
     ['flow_state_expired', 422],
-    ['bad_code_verifier', 400],
   ])('%s: tracked under its own reason, not reported as unexplained', async (code, status) => {
     mockInitialize.mockResolvedValue({ error: apiError(code, status) });
     renderCallback('/auth/callback?source=login');
@@ -157,15 +161,41 @@ describe('P1228: rejected code exchange is classified', () => {
     expect(await screen.findByText(/Link Expired or Invalid/i)).toBeTruthy();
   });
 
-  it('an unknown exchange error is still reported, carrying its code', async () => {
-    mockInitialize.mockResolvedValue({ error: apiError('something_new', 500) });
+  it.each([['bad_code_verifier'], ['something_new']])('%s is still reported, carrying its code', async (code) => {
+    mockInitialize.mockResolvedValue({ error: apiError(code, 400) });
     renderCallback('/auth/callback?source=login');
     await waitFor(() => expect(mockCaptureMessage).toHaveBeenCalled());
-    const [, ctx] = mockCaptureMessage.mock.calls[0];
-    expect(ctx.tags).toMatchObject({ reason: 'something_new' });
+    const call = mockCaptureMessage.mock.calls.find(([m]) => m === 'Auth callback: no session, unexplained');
+    expect(call?.[1].tags).toMatchObject({ reason: code });
+    expect(reasons()).toEqual([code]);
+  });
+
+  it('an error with no GoTrue code (network/5xx) is named by its class, not no_session', async () => {
+    mockInitialize.mockResolvedValue({ error: Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', code: undefined, status: 0 }) });
+    renderCallback('/auth/callback?source=login');
+    await waitFor(() => expect(reasons()).toEqual(['AuthRetryableFetchError']));
+    expect(mockCaptureMessage).toHaveBeenCalled();
+  });
+
+  it('without ?code= in the URL a cached exchange error is ignored', async () => {
+    window.history.replaceState(null, '', '/auth/callback?source=login');
+    mockInitialize.mockResolvedValue({ error: apiError('flow_state_not_found', 400) });
+    renderCallback('/auth/callback?source=login');
+    await waitFor(() => expect(reasons()).toEqual(['no_session']));
+    expect(mockInitialize).not.toHaveBeenCalled();
+  });
+
+  it('a URL error wins and initialize() is not consulted', async () => {
+    window.history.replaceState(null, '', '/auth/callback?code=abc&error=access_denied&error_code=signups_not_allowed&error_description=Signups+not+allowed');
+    mockInitialize.mockResolvedValue({ error: apiError('flow_state_not_found', 400) });
+    renderCallback('/auth/callback');
+    await waitFor(() => expect(reasons()).toEqual(['signups_not_allowed']));
+    expect(mockInitialize).not.toHaveBeenCalled();
+    expect(mockTrack).toHaveBeenCalledWith('auth_callback_failed', expect.objectContaining({ description: 'Signups not allowed' }));
   });
 
   it('no exchange error and no URL error: still reported as unexplained', async () => {
+    window.history.replaceState(null, '', '/auth/callback?source=login');
     mockInitialize.mockResolvedValue({ error: null });
     renderCallback('/auth/callback?source=login');
     await waitFor(() =>

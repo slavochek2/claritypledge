@@ -32,7 +32,6 @@ import { consumeTermsNonce, readSavedTerms } from "./signup-terms";
 import { isSafeRedirectPath } from "./redirect-allowlist";
 import { CURRENT_PLEDGE_VERSION } from "@/app/content/pledge-text";
 import { CURRENT_COA_VERSION } from "@/app/content/coa-versions";
-import * as Sentry from "@sentry/react";
 import { analytics, isInternalAccount } from "@/lib/mixpanel";
 import { parseAuthGateIntent, fromAuthGatePosition, isValidPointId } from "@/lib/auth-gate-utils";
 import { autoRsvpDestination } from "./auto-rsvp-destination";
@@ -41,7 +40,7 @@ import { pointsService } from "@/app/data/points-service";
 import { getAllAnonPositions, clearAllAnonPositions } from "@/app/hooks/useAnonPosition";
 import { organizationsService } from "@/app/data/organizations-service";
 import { isSessionMismatch } from "@/lib/session-guard";
-import { classifyCallbackFailure } from "./callback-failure";
+import { reportCallbackFailure } from "./callback-failure";
 import { useSignInAgain } from "@/app/hooks/useSignInAgain";
 
 /** Maximum retry attempts for slug conflicts before using timestamp fallback */
@@ -96,34 +95,8 @@ export function AuthCallbackPage() {
         // issue (29 events — "0 users impacted" is an artifact of the failure
         // being pre-authentication, not evidence of no impact).
         //
-        // P1011/P1228: why there is no session — URL error or rejected code exchange. See callback-failure.ts.
-        const { supabaseError, supabaseErrorDescription, isExpectedExpiredLink } = await classifyCallbackFailure();
-
-        if (!isExpectedExpiredLink) {
-          // Keeps `url` — the one field that separates the causes above. The
-          // Mixpanel event below cannot stand in for it: it carries only the
-          // reason string, and analytics.track no-ops entirely when the Mixpanel
-          // CDN global is missing (src/lib/mixpanel.ts) — i.e. for every user
-          // running a tracker blocker.
-          Sentry.captureMessage('Auth callback: no session, unexplained', {
-            level: 'error',
-            tags: { component: 'AuthCallbackPage', reason: supabaseError ?? 'no_session' },
-            extra: {
-              isLoading,
-              sessionChecked,
-              hasUser: !!user,
-              supabaseError,
-              url: window.location.href,
-            },
-          });
-        }
-        // `description` rides along even on the suppressed path: it is the only
-        // remaining way to tell a genuinely-expired link from a bare access_denied
-        // arriving for some other reason, now that the Sentry capture is skipped.
-        analytics.track('auth_callback_failed', {
-          reason: supabaseError ?? 'no_session',
-          description: supabaseErrorDescription ?? undefined,
-        });
+        // P1011/P1228: classify why (URL error or rejected code exchange) and report it. See callback-failure.ts.
+        await reportCallbackFailure({ isLoading, sessionChecked, hasUser: !!user });
         setStatus("auth_error");
         console.error("No session found after loading.");
         return;
