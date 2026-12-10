@@ -68,7 +68,8 @@ public class LinkActivity extends Activity {
         String pkg = LinkRules.pickBrowser(browsers, named, referrer, defaultPkg);
         // No confirmed browser: never pick one for the person (any app can declare itself a browser, and the address may
         // carry a one-time code). Android's chooser asks them, with this app left out.
-        String source = pkg != null ? "confirmed" : browsers.isEmpty() ? "none" : "chooser";
+        String source = pkg == null ? (browsers.isEmpty() ? "none" : "chooser")
+            : pkg.equals(named) ? "named" : referrer != null && referrer.startsWith("android-app://" + pkg) ? "referrer" : "default";
         // Logged without the query or fragment, which can carry a one-time code.
         // The referrer is logged only when it names an app (a web referrer is a page address).
         Log.i(TAG, "hand-back " + safe.getEncodedPath() + " to " + pkg + " (" + source + "; named=" + named + ", referrer="
@@ -99,8 +100,12 @@ public class LinkActivity extends Activity {
             }
         }
         // No browser at all: the app's sign-in page, so the person is not left with nothing.
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + HOST + "/login"), this, MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + HOST + "/login"), this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Log.w(TAG, "sign-in fallback failed", e);
+        }
     }
 
     /** A plain link to a host this app does not claim: only browsers answer it. */

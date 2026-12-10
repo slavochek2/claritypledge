@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { Link, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ session: null as unknown, sessionChecked: true }));
 const pwa = vi.hoisted(() => ({ isInstalled: false }));
@@ -34,6 +34,11 @@ async function renderAt(first: string, routes?: React.ReactNode) {
     </MemoryRouter>,
   );
   await act(async () => {});
+}
+
+function GoReplace() {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate('/about', { replace: true })}>Go</button>;
 }
 
 const TEXT = "You're signed in in the app. Open there.";
@@ -114,6 +119,20 @@ describe('OpenInAppBanner', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Chat tab' }));
     await act(async () => {});
     expect(screen.getByText(TEXT)).toBeTruthy();
+  });
+
+  it('is gone after a navigation with replace once the person has tapped', async () => {
+    await renderAt('/events/x/room', <Route path="/events/x/room" element={<GoReplace />} />);
+    fireEvent.pointerDown(window);
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await act(async () => {});
+    expect(screen.queryByText(TEXT)).toBeNull();
+  });
+
+  it('stays hidden after a close, for the rest of the tab', async () => {
+    sessionStorage.setItem('p1738.openInAppDismissed', '1');
+    await renderAt('/events/x/room');
+    expect(screen.queryByText(TEXT)).toBeNull();
   });
 
   it('the close button hides it', async () => {

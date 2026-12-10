@@ -13,6 +13,7 @@ import {
   normalisePath,
   __resetFirstAddressForTests,
 } from '@/lib/app-link-rules';
+import rules from '@/lib/app-link-rules.json';
 
 const HAND_BACK = [
   '/auth/callback', '/auth/callback/', '/events/../auth/callback', '/events/%2e%2e/auth/callback', '//auth/callback',
@@ -40,6 +41,12 @@ describe('Stripe returns (read from Stripe)', () => {
     expect(isHandBackPath('/pricing', '?subscribedx=1')).toBe(false);
     expect(isHandBackPath('/intro')).toBe(true);
     expect(isHandBackPath('/signup')).toBe(true);
+  });
+});
+
+describe('the rules file', () => {
+  it('lists file extensions as plain letters and digits, so both checks build the same pattern', () => {
+    for (const e of rules.handBack.fileExtensions) expect(e).toMatch(/^[a-z0-9]+$/);
   });
 });
 
