@@ -43,7 +43,7 @@ left gets the same leave screen with Rejoin. Option B (keep End call for one-on-
 
 Blast radius: one flow, but every one-on-one call (ringing, answered, ended, the end tone, the call
 bar). Reversibility: medium, code plus probably a server rule change (git revert and a migration
-rollback). Decision density: one open founder call (below).
+rollback). Decision density: alone time decided 2026-12-10; one copy call open (below).
 
 ## Solution
 
@@ -54,11 +54,18 @@ rollback). Decision density: one open founder call (below).
    still on, and the same way back to the chat.
 3. The person who stays sees that the other left and that they are alone, and can leave too. The
    call ends when nobody is in it, or by the alone rule below.
+   When the other person dropped without pressing Leave (lost connection, closed laptop), the one who
+   stays sees that they are reconnecting rather than gone, and the call waits the same alone time for
+   them (founder, 2026-12-10). Exact wording: [FOUNDER DECISION: copy, proposed "{name}'s connection
+   dropped. Waiting for them to reconnect…"]
 4. **The alone rule.** Today an answered one-on-one where one person has been alone for 60 seconds is
    ended by the server sweep (P1711 D23, migration `20261125112703`, the `v_dm` branch). With Leave,
    that rule decides how long the person who stays waits for a Rejoin.
-   [FOUNDER DECISION: how long may one person wait alone in a one-on-one before the call ends? Keep 60
-   seconds (Rejoin works within a minute), or use the group rule of 5 minutes?]
+   **Founder decision (2026-12-10): 5 minutes**, the group rule, replacing the 60-second `v_dm` branch.
+   Evidence that day: the founder switched Wi-Fi mid-call; the new network could not reach the site
+   for several minutes, and the call was gone by the time they were back ("I just switched Wi-Fi and
+   now I cannot rejoin"). A dropped connection is not a hang-up, and 60 seconds is shorter than a
+   network switch. The 2-minute empty-room rule is unchanged.
 5. Everything P1711 decided about ending a one-on-one for other reasons stays: the end message and
    tone when the call really ends, a transcript started in the call stopping with it, ringing
    timeouts and declines.
@@ -95,7 +102,8 @@ rollback). Decision density: one open founder call (below).
 - [ ] When both leave, or the alone time passes, the call ends and both see the existing end message.
 - [ ] Ringing still shows Cancel and Decline and behaves as before.
 - [ ] Group chat calls and event meeting rooms behave exactly as before (existing tests stay green).
-- [ ] The founder's decision on the alone time is recorded in this spec.
+- [x] The founder's decision on the alone time is recorded in this spec (5 minutes, 2026-12-10).
+- [ ] A person whose connection drops in an answered one-on-one (network switched off for 2 minutes) can come back into the same call; the other person was not ended.
 
 ## Cost Budget
 

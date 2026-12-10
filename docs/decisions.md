@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-10 [product]: A dropped connection gets 5 minutes, not 60 seconds, in a one-on-one call (P1793)
+
+**Context:** The founder switched Wi-Fi during a call. The new network handed out no working IPv4, and claritypledge.com is IPv4-only (Vercel serves no AAAA record), so the site was unreachable from that network and from a phone on it. The server sweep ends an answered one-on-one once one person has been alone for 60 seconds (P1711 D23), so the call was gone before the founder could come back.
+**Decision:** The alone time in an answered one-on-one becomes 5 minutes, the same as group calls, answering P1793's open founder question. The person who stays is told the other is reconnecting. No IPv6 work: Vercel does not offer it, and the only route (a Cloudflare proxy in front of Vercel, moving DNS off all-inkl with its mail records) buys reach only on broken networks; properly IPv6-only networks translate to IPv4 (NAT64) and reach the site.
+**Alternatives rejected:** Cloudflare proxy for IPv6 (adds a DNS move, a second proxy layer Vercel advises against, and risk to mail records, for networks that are already broken). A separate spec for the reconnect window (P1793 already owns the alone rule).
+**Consequences:** P1793 carries the decision; its build changes the `v_dm` branch of `chat_call_sweep_call`, which P1787 and P1825 also replace, so landing order matters. Fallback for the founder on a bad network: phone hotspot. (Status: proposed)
+**References:** [P1793](../features/p1793_red_button_leaves_every_call.md)
+
 ## 2026-12-10 [process]: A JSON secret goes to Supabase through the Management API, never through `secrets set --env-file` (P1813)
 
 **Context:** After P1813 reached prod, every photo send failed with a 500 just after the upload was recorded. The service-account key had been stored with `supabase secrets set --env-file`, from a file whose value was a JSON string encoded a second time. The CLI's env-file reader decodes escapes inside double quotes, so the stored value was no longer valid JSON and the function could not build its signer. Nothing failed at set time, and the cron sweep kept succeeding because it never signs a URL.
