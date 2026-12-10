@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: task
 workstream: calls
 created_date: '2026-12-10'
@@ -7,9 +7,9 @@ tags: [calls, limits]
 disclosure: public
 rank: 1
 pipeline_ran: [dev]
-delivery_stage: dev
 drafted_by: opus
 exec_model: opus
+completed_at: 2026-12-10
 ---
 
 # P1827: Every call holds at most 30 people
