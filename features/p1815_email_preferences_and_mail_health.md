@@ -382,6 +382,9 @@ reads is UNVERIFIED; the registry row prices sends only.
       always arrive; a signed-in person on an expired stop link gets "Open Settings".
       Evidence 2026-12-10: `ghost-newsletter.test.ts` 5/5 (match by account email only, never creates a member,
       unsafe email never reaches Ghost), `p1815-*` vitest 42/42.
+- [ ] Browser check owed: localhost:6300/settings#emails signed in on TEST — "Your events" line ends "Changes and
+      cancellations always arrive."; no "Change on the blog" link; no Newsletter row while TEST has no Ghost key; no
+      "Could not load" line. And /emails/stop with a used ticket while signed in shows "Open Settings".
 - [ ] Founder: Ghost custom integration "App newsletter switch" created, its Admin key set as
       `GHOST_ADMIN_API_KEY` on prod (and TEST to test), `newsletter-subscription` deployed. [post-deploy]
       Turn the switch off and on with the founder's own account and see it in Ghost's member page.
