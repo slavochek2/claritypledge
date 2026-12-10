@@ -14,6 +14,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** P1793 carries the decision; its build changes the `v_dm` branch of `chat_call_sweep_call`, which P1787 and P1825 also replace, so landing order matters. Fallback for the founder on a bad network: phone hotspot. (Status: proposed)
 **References:** [P1793](../features/p1793_red_button_leaves_every_call.md)
 
+## 2026-12-10 [technical]: A rejected PKCE code exchange is read from `supabase.auth.initialize()`, not the URL (P1228)
+
+**Context:** Sentry `JAVASCRIPT-REACT-31` ("Auth callback: no session, unexplained") reached 13 events by 2026-12-10. Each event ends in the auth token `POST` returning 400 or 422. auth-js redeems `?code=` while the client is constructed. On rejection it removes the session and *returns* the error from `initialize()`, and the URL stays clean. P1011's classifier read only URL error params, so every rejected exchange fell through to "unexplained".
+**Decision:** On a no-session callback with no URL error, await `supabase.auth.initialize()`. It is cached, so no second request is sent. Use its `AuthApiError.code` as the reason. `flow_state_not_found` (code already used), `flow_state_expired` and `bad_code_verifier` count as an expected stale link: tracked in Mixpanel, not sent to Sentry. Any other code is still reported, with a `reason` tag. Logic lives in `src/auth/callback-failure.ts`.
+**Alternatives rejected:** Calling `exchangeCodeForSession` again on the page (the code is single-use, so it always fails). Disabling `detectSessionInUrl` and exchanging manually (it moves a working flow for a reporting gap). Suppressing the Sentry message entirely (it would hide new codes).
+**Consequences:** Mixpanel `auth_callback_failed.reason` now records the GoTrue code going forward. Sentry keeps no response body, so past events cannot be back-classified. The error page still says "Link Expired or Invalid" and sends people to `/sign-pledge`, which is wrong for a Google OAuth user. That copy and its target are a founder decision that is still open.
+**References:** [src/auth/callback-failure.ts](../src/auth/callback-failure.ts), [src/tests/p1228-auth-callback-exchange-reason.test.tsx](../src/tests/p1228-auth-callback-exchange-reason.test.tsx)
+
 ## 2026-12-10 [process]: A JSON secret goes to Supabase through the Management API, never through `secrets set --env-file` (P1813)
 
 **Context:** After P1813 reached prod, every photo send failed with a 500 just after the upload was recorded. The service-account key had been stored with `supabase secrets set --env-file`, from a file whose value was a JSON string encoded a second time. The CLI's env-file reader decodes escapes inside double quotes, so the stored value was no longer valid JSON and the function could not build its signer. Nothing failed at set time, and the cron sweep kept succeeding because it never signs a URL.
