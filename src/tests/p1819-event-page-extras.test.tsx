@@ -10,7 +10,6 @@ import { EventDemoFilm } from '@/app/prototypes/events/components/EventDemoFilm'
 import { MeetingKindsBlock } from '@/app/prototypes/events/components/MeetingKindsBlock';
 import { EventPageExtrasFields } from '@/app/prototypes/events/components/EventPageExtrasFields';
 import { DEMO_VIDEO, DEMO_VIDEO_SHORT } from '@/app/content/how-it-works-demo';
-import { DIMENSIONS } from '@/app/tree/meeting-types/model';
 import { MEETING_KINDS } from '@/app/data/meeting-question-model';
 
 afterEach(cleanup);
@@ -25,8 +24,8 @@ describe('EventDemoFilm', () => {
     render(<EventDemoFilm film="short" />);
     fireEvent.click(screen.getByRole('button', { name: DEMO_VIDEO_SHORT.playLabel }));
     expect(document.querySelector('video')?.getAttribute('src')).toBe(DEMO_VIDEO_SHORT.src);
-    fireEvent.click(screen.getByRole('button', { name: 'Watch the full film (6 min)' }));
-    expect(screen.queryByRole('button', { name: 'Watch the full film (6 min)' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Full film, 6 min' }));
+    expect(screen.queryByRole('button', { name: 'Full film, 6 min' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: DEMO_VIDEO!.playLabel }));
     expect(document.querySelector('video')?.getAttribute('src')).toBe(DEMO_VIDEO!.src);
   });
@@ -34,39 +33,22 @@ describe('EventDemoFilm', () => {
   it('full: no link', () => {
     render(<EventDemoFilm film="full" />);
     expect(screen.getByTestId('event-demo-film')).toBeInTheDocument();
-    expect(screen.queryByText(/Watch the full film/)).toBeNull();
+    expect(screen.queryByText(/Full film/)).toBeNull();
   });
 });
 
 describe('MeetingKindsBlock', () => {
-  const touch = { pointerType: 'touch' };
-  it.each(DIMENSIONS.map((d) => [d.name, d.hint]))('chip %s opens its hint and an example on tap', (name, hint) => {
+  // Founder 2026-12-10: a few examples, the rest behind "More examples"; no explainer.
+  it('shows four examples, then all 20 kinds and not "Another meeting" behind the expander', () => {
     render(<MeetingKindsBlock />);
-    const chip = screen.getByRole('button', { name });
-    fireEvent.pointerDown(chip, touch);
-    fireEvent.click(chip);
-    expect(screen.getByText(hint)).toBeInTheDocument();
-    expect(screen.getByText(/^Example:/)).toBeInTheDocument();
-  });
-
-  it('opens on mouse hover, and a click after hover does not close it', () => {
-    render(<MeetingKindsBlock />);
-    const chip = screen.getByRole('button', { name: DIMENSIONS[0].name });
-    fireEvent.pointerEnter(chip, { pointerType: 'mouse' });
-    expect(screen.getByText(DIMENSIONS[0].hint)).toBeInTheDocument();
-    fireEvent.pointerDown(chip, { pointerType: 'mouse' });
-    fireEvent.click(chip, { detail: 1 });
-    expect(screen.getByText(DIMENSIONS[0].hint)).toBeInTheDocument();
-  });
-
-  it('expander lists all 20 kinds and not "Another meeting"', () => {
-    render(<MeetingKindsBlock />);
-    expect(screen.queryByText('Project kickoff')).toBeNull();
-    const btn = screen.getByRole('button', { name: /All high-stakes meetings/ });
+    expect(screen.queryByText(/What makes a meeting/)).toBeNull();
+    expect(screen.getByTestId('meeting-kinds-block').querySelectorAll('li')).toHaveLength(4);
+    const btn = screen.getByRole('button', { name: /More examples/ });
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     expect(MEETING_KINDS).toHaveLength(20);
-    for (const k of MEETING_KINDS) expect(screen.getByText(k.label)).toBeInTheDocument();
+    const list = document.getElementById('meeting-kinds-list')!;
+    for (const k of MEETING_KINDS) expect(list).toHaveTextContent(k.label);
     expect(screen.queryByText('Another meeting')).toBeNull();
   });
 });

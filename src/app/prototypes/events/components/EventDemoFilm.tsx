@@ -19,7 +19,9 @@ export function EventDemoFilm({ film }: { film: DemoFilmChoice | null | undefine
   if (!choice || !video) return null;
 
   return (
-    <div className="mb-6" data-testid="event-demo-film">
+    <section className="mb-6 max-w-md" data-testid="event-demo-film">
+      {/* [FOUNDER DECISION: heading wording, proposed 2026-12-10] */}
+      <h2 className="mb-2 text-base font-semibold">See a product demo</h2>
       {failed ? (
         <div
           role="alert"
@@ -44,11 +46,11 @@ export function EventDemoFilm({ film }: { film: DemoFilmChoice | null | undefine
         <button
           type="button"
           onClick={() => { setFailed(false); setSwapped(true); }}
-          className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          className="mt-1 inline-flex min-h-10 items-center text-sm text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
-          Watch the full film (6 min)
+          Full film, 6 min
         </button>
       )}
-    </div>
+    </section>
   );
 }

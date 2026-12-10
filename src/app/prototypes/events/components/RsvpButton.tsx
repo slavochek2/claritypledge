@@ -30,8 +30,10 @@ export function NameShownLine() {
 }
 
 export function RsvpButton({
-  trigger, isPast, isFull, loading, onRsvp, asksBeforeSeat, placesLeft, placesLimit = null, waitlist,
+  trigger, isPast, isFull, loading, onRsvp, asksBeforeSeat, placesLeft, placesLimit = null, waitlist, hideNameLine = false,
 }: {
+  /** P1819: the meeting form says it in its own dialog, so the page keeps one line under the button. */
+  hideNameLine?: boolean;
   trigger: RsvpTrigger;
   isPast: boolean;
   isFull: boolean;
@@ -79,7 +81,7 @@ export function RsvpButton({
         >
           {loading ? RSVP_REPEAT_LOADING_LABEL : RSVP_REPEAT_LABEL}
         </Button>
-        <NameShownLine />
+        {!hideNameLine && <NameShownLine />}
       </>
     );
   }
@@ -118,7 +120,7 @@ export function RsvpButton({
       >
         {loading ? (asksBeforeSeat ? REGISTERING_LABEL : 'Joining...') : asksBeforeSeat ? REGISTER_LABEL : 'Reserve a seat'}
       </Button>
-      <NameShownLine />
+      {!hideNameLine && <NameShownLine />}
       {asksBeforeSeat && <PlacesLeftLine left={placesLeft} limit={placesLimit} />}
       {asksBeforeSeat && waitlist?.onList && <div className="text-center"><LeaveLink leaving={waitlist.leaving} onLeave={waitlist.onLeave} /></div>}
     </>

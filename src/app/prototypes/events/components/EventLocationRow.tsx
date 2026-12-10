@@ -52,6 +52,8 @@ export function eventLocationState(
 export const ONLINE_LOCATION_LABEL = 'Online video call';
 /** P1819: the one line under the registration button of an online event, for someone not registered yet. */
 export const ONLINE_LINK_AFTER_REGISTER = "You'll get the meeting link after you register.";
+/** P1819: the same fact after the places count, on one line: "20 of 20 places left · meeting link after you register". */
+export const ONLINE_LINK_AFTER_REGISTER_SHORT = 'meeting link after you register';
 
 function resolveDisplayRoomUrl(slug: string, eventId?: string): string {
   if (typeof getEventRoomUrl === 'function') {

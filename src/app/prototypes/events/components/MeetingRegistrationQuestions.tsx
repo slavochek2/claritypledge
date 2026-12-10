@@ -14,7 +14,7 @@ import {
   HOSTING_FREQUENCIES, MAX_MEETING_KINDS, MEETING_KIND_GROUPS, meetingMissingKeys, normalizeLinkedinUrl,
   type HostingFrequency, type MeetingAnswers, type MeetingQuestionKey,
 } from '@/app/data/meeting-question-model';
-import { CONTINUE_LABEL, SIGN_IN_LINE } from './registration-copy';
+import { CONTINUE_LABEL, NAME_SHOWN_LINE, SIGN_IN_LINE } from './registration-copy';
 
 /** The page button's own words, as on a hike's form. */
 const FORM_TITLE = 'Reserve a seat';
@@ -171,7 +171,7 @@ export function MeetingRegistrationQuestions({
             {buttonLabel}
           </Button>
           {!signedIn && <p className="-mt-2 text-center text-sm text-muted-foreground" data-testid="sign-in-line">{SIGN_IN_LINE}</p>}
-          <p className="text-center text-sm text-muted-foreground" data-testid="meeting-privacy-line">{asksLinkedin ? MEETING_COPY.privacy : MEETING_COPY.privacyWithProfileLinkedin}</p>
+          <p className="text-center text-sm text-muted-foreground" data-testid="meeting-privacy-line">{NAME_SHOWN_LINE} {asksLinkedin ? MEETING_COPY.privacy : MEETING_COPY.privacyWithProfileLinkedin}</p>
         </div>
       </DialogContent>
     </Dialog>

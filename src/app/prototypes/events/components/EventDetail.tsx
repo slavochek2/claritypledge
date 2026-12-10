@@ -24,7 +24,7 @@ import {
   Share2,
   UserMinus,
 } from 'lucide-react';
-import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, postRsvpDestination } from './EventLocationRow';
+import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, ONLINE_LINK_AFTER_REGISTER_SHORT, postRsvpDestination } from './EventLocationRow';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
 import { GroupChatBlock } from './GroupChatBlock';
@@ -781,6 +781,7 @@ export function EventDetail() {
       asksBeforeSeat={asksMastermind}
       placesLeft={asksMastermind ? eventsService.getSpotsRemaining(event) : null}
       placesLimit={asksMastermind ? (event.maxAttendees ?? null) : null}
+      hideNameLine={asksMeeting}
       waitlist={asksMastermind ? { onList: registration.onWaitlist, filled: registration.filled, leaving: registration.leaving, onLeave: registration.leaveWaitlist } : undefined}
     />
   );
@@ -789,23 +790,13 @@ export function EventDetail() {
     const open = !removed && !removalPending && !isPast && !isFull;
     const showPlaces = open && !asksMastermind && placesLeft(event.maxAttendees, event.attendees, event.hostId) !== null;
     const showLink = open && isOnlineEvent;
-    // P1819: the phone bar is fixed over the page, so its lines are one small line; the card has room for two.
-    if (trigger === 'sticky_bar') {
-      const linkOnly = showLink && !showPlaces;
-      return (
-        <>
-          {renderRsvpButton(trigger)}
-          {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} suffix={showLink ? ONLINE_LINK_AFTER_REGISTER : undefined} className="mt-1 text-center text-xs text-muted-foreground" />}
-          {linkOnly && <p className="mt-1 text-center text-xs text-muted-foreground" data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
-        </>
-      );
-    }
+    // P1819 (founder 2026-12-10): one quiet line under the button, phone bar and card alike: "20 of 20 places left · link line".
+    const small = trigger === 'sticky_bar' ? 'text-xs' : 'text-sm';
     return (
       <>
         {renderRsvpButton(trigger)}
-        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} />}
-        {/* P1819: an online event says, once, when the link comes. */}
-        {showLink && <p className="mt-1 text-center text-sm text-muted-foreground" data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
+        {showPlaces && <PlainPlacesLeftLine limit={event.maxAttendees ?? null} attendees={event.attendees} hostId={event.hostId} suffix={showLink ? ONLINE_LINK_AFTER_REGISTER_SHORT : undefined} className={`mt-1 text-center ${small} text-muted-foreground`} />}
+        {showLink && !showPlaces && <p className={`mt-1 text-center ${small} text-muted-foreground`} data-testid="online-link-after-register">{ONLINE_LINK_AFTER_REGISTER}</p>}
       </>
     );
   };
@@ -1254,9 +1245,6 @@ export function EventDetail() {
                 </div>
               ))}
 
-              {/* P1819: the demo film, our own media only (a key on the event, never a URL). */}
-              <EventDemoFilm key={event.id} film={event.demoFilm} />
-
               {/* Description - Markdown rendered (safe renderer strips raw HTML; P1352 allows images only from our own storage) */}
               {hikeSeriesSlug ? (
                 // P1403 (founder 2026-10-04): the map sits inside the description's own route
@@ -1297,6 +1285,9 @@ export function EventDetail() {
 
               {/* P1819: below the description, before participants: what makes a meeting high-stakes. */}
               {event.showsMeetingKinds && <MeetingKindsBlock />}
+
+              {/* P1819 (founder 2026-12-10): the demo film closes the page content, small, after the reader knows the event. */}
+              <EventDemoFilm key={event.id} film={event.demoFilm} />
 
               {/* P1414: the next Clarity Night is published before its topic is chosen. With no topic
                   to read, the vote is the thing to do here — the live /topics page, embedded. It
