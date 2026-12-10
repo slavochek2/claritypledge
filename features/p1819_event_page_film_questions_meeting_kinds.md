@@ -77,14 +77,22 @@ spec_review_vendors: [gemini, openrouter]
 
 ## Done-When
 
-- [ ] On TEST, the 15 December event shows the demo film as a player with a link to the full film; the database refuses a film value other than `short`/`full`, and the page renders no player for an unknown value.
-- [ ] Registering for an event with the questions switched on asks LinkedIn only when the profile has none, saves it to the profile, and refuses an invalid URL with a message on the field.
-- [ ] Registering asks the hosting-frequency question and up to three meeting kinds; fewer than one or more than three is refused with a message on the question.
-- [ ] The host sees each registrant's three answers (LinkedIn included); another attendee does not.
-- [ ] With the switch on, a direct seat insert without answers is refused; cancelling deletes the answers.
-- [ ] A hike and a plain event still register exactly as before (e2e).
-- [ ] The meeting-kinds block opens an explanation per dimension on hover and on tap, and expands to the full list, at 320px, 375px and desktop.
-- [ ] An event with a limit shows "N of M places left" under Reserve a seat; an event without a limit shows no count line.
+- [x] On TEST, the 15 December event shows the demo film as a player with a link to the full film; the database refuses a film value other than `short`/`full`, and the page renders no player for an unknown value.
+- [x] Registering for an event with the questions switched on asks LinkedIn only when the profile has none, saves it to the profile, and refuses an invalid URL with a message on the field.
+- [x] Registering asks the hosting-frequency question and up to three meeting kinds; fewer than one or more than three is refused with a message on the question.
+- [x] The host sees each registrant's three answers (LinkedIn included); another attendee does not.
+- [x] With the switch on, a direct seat insert without answers is refused; cancelling deletes the answers.
+- [x] A hike and a plain event still register exactly as before (e2e).
+- [x] The meeting-kinds block opens an explanation per dimension on hover and on tap, and expands to the full list, at 320px, 375px and desktop.
+- [x] An event with a limit shows "N of M places left" under Reserve a seat; an event without a limit shows no count line.
+**Evidence (ship, 2026-12-10):**
+- Film: TEST event (moved to 17 Dec) renders the player (`event-demo-film` holds the play button). A `demo_film='bogus'` update is refused by the CHECK (rolled-back SQL probe); unknown values render nothing (unit tests). **Changed by the founder during build:** the full-film link was dropped (commit 3c74d9130), so no link is shown.
+- Server rules, rolled-back SQL probe on TEST as real users: invalid LinkedIn refused; 0 and 4 kinds refused; a valid answer returns `ok` and `my_profile_has_linkedin` goes false→true (saved to the profile); the host reads the answer row with LinkedIn, frequency and kinds, another attendee reads 0 rows; a direct seat insert without answers is refused; cancelling leaves 0 answers.
+- Form messages per field and the 1-3 limit: 60 of 60 unit tests (`src/tests/p1819-*`).
+- Hike and plain registration: `e2e/p1819-register-hidden-online-event.spec.ts`, `e2e/p1730-hike-first-arrival.spec.ts`, `e2e/p1365-rsvp-repeat.spec.ts`: 9 passed, `FUNCTIONS: trusted`.
+- Meeting kinds: **changed by the founder during build** (commit fe7e273c6, "examples instead of the explainer"): the five dimensions are a numbered list in the description, and the block is one link that expands to all 23 kinds. Checked at 375 (23 items after the tap), 320 and 1280 with no horizontal overflow; the hover explanations no longer exist.
+- Places: "12 of 12 places left" under Reserve a seat on TEST; no-limit shows no line (unit test).
+
 - [ ] Browser check owed: the founder sees the event page with all four on TEST before prod.
 
 ## Related
