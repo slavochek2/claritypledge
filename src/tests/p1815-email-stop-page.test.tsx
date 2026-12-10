@@ -78,10 +78,8 @@ describe("P1815 EmailStopPage", () => {
     expect(await screen.findByRole("checkbox", { name: "Messages" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Event reminders" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: 'Only mute "Doi Suthep hike"' })).not.toBeChecked();
-    expect(screen.getByRole("link", { name: "Unsubscribe from the newsletter" })).toHaveAttribute(
-      "href",
-      "https://blog.claritypledge.com/#/portal/account",
-    );
+    // The blog's account page lands people logged out, so the page no longer links to it.
+    expect(screen.queryByRole("link", { name: "Unsubscribe from the newsletter" })).toBeNull();
     expect(screen.getByText("Sign-in links, registration confirmations and changes to your events are always sent.")).toBeInTheDocument();
   });
 

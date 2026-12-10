@@ -17,7 +17,7 @@ import {
   stopEmails,
   type StopDescription,
 } from "@/app/data/email-preferences-service";
-import { ALWAYS_SENT_LINE, NEWSLETTER_MANAGE_URL } from "@/app/components/settings/emails-copy";
+import { ALWAYS_SENT_LINE } from "@/app/components/settings/emails-copy";
 import { doneMessage } from "@/app/pages/email-stop-copy";
 import { useAuth } from "@/auth";
 
@@ -132,12 +132,6 @@ function StopForm({ description, token, onDone, onExpired }: {
           />
         ))}
       </div>
-      <p className="text-sm">
-        Newsletter:{" "}
-        <a href={NEWSLETTER_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-          Unsubscribe from the newsletter
-        </a>
-      </p>
       <p className="text-sm text-muted-foreground">{ALWAYS_SENT_LINE}</p>
       <Button type="button" onClick={press} aria-disabled={busy} className={busy ? "opacity-60" : undefined}>
         {busy ? "Stopping…" : "Stop the checked emails"}

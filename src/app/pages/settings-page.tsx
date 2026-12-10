@@ -15,15 +15,69 @@ import { analytics } from "@/lib/mixpanel";
 import { Button } from "@/components/ui/button";
 import { PageFrame, PageHeader } from "@/app/components/layout/page-header";
 import { YourReportsSection } from "@/app/components/report/your-reports-section";
+import { getMyReports } from "@/app/data/reports";
 import { ProfilePhotoField } from "@/app/components/profile/profile-photo-field";
 
 function NoPledgeNote() {
   return (
-    <div className="text-sm">
+    <div className="mt-12 pt-8 border-t border-border text-sm">
+      <h2 className="font-medium mb-3 text-muted-foreground">Pledge</h2>
       <span className="text-muted-foreground">You don&apos;t have an active pledge. </span>
       <Link to="/sign-pledge" className="text-primary hover:underline">
         Take the Clarity Pledge
       </Link>
+    </div>
+  );
+}
+
+/** P524 withdraw, shown in the Danger zone beside deletion (P1815 UAT). */
+function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const withdraw = async () => {
+    setBusy(true);
+    // P880: has_pledged is server-controlled — route withdrawal through
+    // set_my_pledge(false) (a false transition always succeeds for the owner).
+    const { error } = await setMyPledge(false);
+    if (error) {
+      toast.error("Failed to withdraw pledge. Please try again.");
+      setBusy(false);
+      return;
+    }
+    await refreshProfile();
+    analytics.track("pledge_withdrawn", { profile_slug: slug });
+    toast.success("Pledge withdrawn.");
+    setConfirming(false);
+    setBusy(false);
+  };
+  if (!confirming) {
+    return (
+      <button
+        onClick={() => setConfirming(true)}
+        className="min-h-10 inline-flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
+      >
+        Withdraw my pledge
+      </button>
+    );
+  }
+  return (
+    <div className="mb-4 rounded-lg border border-border p-4 space-y-3">
+      <p className="text-sm">
+        Your pledge will be removed and you won&apos;t appear on the pledgers page.
+        Your account and all your content stay. You can re-take the pledge anytime.
+      </p>
+      <div className="flex gap-3">
+        <Button variant="destructive" size="sm" disabled={busy} onClick={withdraw}>
+          {busy ? (
+            <><Loader2Icon className="w-3 h-3 animate-spin" /> Withdrawing...</>
+          ) : (
+            <><ShieldOffIcon className="w-3 h-3" /> Withdraw pledge</>
+          )}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={busy}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -34,11 +88,23 @@ function OwnSections({ user }: { user: { id: string } | null }) {
   useEffect(() => {
     if (user && hash === "#emails") document.getElementById("emails")?.scrollIntoView?.();
   }, [user, hash]);
+  // "Your reports" shows only to someone who has filed one; a failed check shows it, so its own retry is reachable.
+  const userId = user?.id;
+  const [hasReports, setHasReports] = useState(false);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    setHasReports(false);
+    getMyReports().then((rows) => live && setHasReports(rows.length > 0), () => live && setHasReports(true));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
   if (!user) return null;
   return (
     <>
       <EmailsSection userId={user.id} />
-      <YourReportsSection userId={user.id} />
+      {hasReports && <YourReportsSection userId={user.id} />}
     </>
   );
 }
@@ -57,8 +123,6 @@ export function SettingsPage() {
   // UI state
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
-  const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
-  const [isWithdrawing, setIsWithdrawing] = useState(false);
   // P520: account deletion
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
@@ -399,70 +463,7 @@ export function SettingsPage() {
         </div>
       </form>
 
-      {/* P524: Pledge management */}
-      <div className="mt-12 pt-8 border-t border-border">
-        <h2 className="text-sm font-medium mb-3 text-muted-foreground">Pledge</h2>
-
-        {user?.hasPledged ? (
-          <div>
-            {!showWithdrawConfirm ? (
-              <button
-                onClick={() => setShowWithdrawConfirm(true)}
-                className="min-h-10 inline-flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
-              >
-                Withdraw my pledge
-              </button>
-            ) : (
-              <div className="rounded-lg border border-border p-4 space-y-3">
-                <p className="text-sm">
-                  Your pledge will be removed and you won&apos;t appear on the pledgers page.
-                  Your account and all your content stay. You can re-take the pledge anytime.
-                </p>
-                <div className="flex gap-3">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={isWithdrawing}
-                    onClick={async () => {
-                      if (!user?.id) return;
-                      setIsWithdrawing(true);
-                      // P880: has_pledged is server-controlled — route withdrawal through
-                      // set_my_pledge(false) (a false transition always succeeds for the owner).
-                      const { error } = await setMyPledge(false);
-                      if (error) {
-                        toast.error("Failed to withdraw pledge. Please try again.");
-                        setIsWithdrawing(false);
-                        return;
-                      }
-                      await refreshProfile();
-                      analytics.track('pledge_withdrawn', { profile_slug: user.slug });
-                      toast.success("Pledge withdrawn.");
-                      setShowWithdrawConfirm(false);
-                      setIsWithdrawing(false);
-                    }}
-                  >
-                    {isWithdrawing ? (
-                      <><Loader2Icon className="w-3 h-3 animate-spin" /> Withdrawing...</>
-                    ) : (
-                      <><ShieldOffIcon className="w-3 h-3" /> Withdraw pledge</>
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowWithdrawConfirm(false)}
-                    disabled={isWithdrawing}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <NoPledgeNote />
-        )}
-      </div>
+      {!user?.hasPledged && <NoPledgeNote />}
 
       {/* P1815 emails, then P1763 the reporter's own reports and decisions */}
       <OwnSections user={user} />
@@ -470,7 +471,10 @@ export function SettingsPage() {
       {/* P520: Account deletion */}
       <div className="mt-12 rounded-lg border border-destructive/40 p-4">
         <h2 className="text-sm font-semibold mb-1 text-destructive">Danger zone</h2>
-        <p className="text-xs text-muted-foreground mb-3">Actions here can&apos;t be undone.</p>
+        <p className="text-xs text-muted-foreground mb-3">Deleting your account can&apos;t be undone.</p>
+
+        {/* P524: withdrawing the pledge sits here beside deletion, red with it (founder, P1815 UAT) */}
+        {user?.hasPledged && <WithdrawPledge slug={user.slug} refreshProfile={refreshProfile} />}
 
         {!showDeleteConfirm ? (
           <button
