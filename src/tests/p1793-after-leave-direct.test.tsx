@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatCall } from '@/app/data/chat-calls';
-import { useAfterLeave } from '@/app/contexts/use-after-leave';
+import { useAfterLeave, type AfterLeaveDirect } from '@/app/contexts/use-after-leave';
 import type { DirectLeave } from '@/app/contexts/use-direct-leave';
 import { chatCallRow, fakeCall } from './helpers/p1711-call-fakes';
 
@@ -10,6 +10,12 @@ const getRunningCall = vi.fn();
 vi.mock('@/app/data/chat-calls', async (orig) => ({ ...(await orig<object>()), getRunningCall: (...a: unknown[]) => getRunningCall(...a) }));
 
 type Props = { call: ReturnType<typeof fakeCall>; screenOpen: boolean; directCallId: string | null; running: ReadonlyMap<string, ChatCall>; outgoing?: unknown; incoming?: unknown };
+
+/** The flow object as the provider passes it: the whole direct flow, a ring coming in included (the hook must ignore it). */
+const directOf = (p: Props, leaveDirect: () => DirectLeave, rejoinDirect: (...a: [string, string, boolean]) => void): AfterLeaveDirect => {
+  const flow = { directCallId: p.directCallId, leaveDirect, rejoinDirect, outgoing: p.outgoing, incoming: p.incoming };
+  return flow;
+};
 
 function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpen?: boolean; call?: ReturnType<typeof fakeCall> } = {}) {
   const readChat = vi.fn();
@@ -22,7 +28,7 @@ function mount(o: { leave?: DirectLeave; directCallId?: string | null; screenOpe
     directCallId: o.directCallId === undefined ? 'X' : o.directCallId,
     running: new Map([['c1', chatCallRow({ id: 'X', conversationId: 'c1' })]]),
   };
-  const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, 'u1', 'c1', { current: 0 }, vi.fn(), { directCallId: p.directCallId, leaveDirect, rejoinDirect, outgoing: p.outgoing, incoming: p.incoming }, dismiss), { initialProps: base });
+  const hook = renderHook((p: Props) => useAfterLeave(p.call, p.running, readChat, startRoom, p.screenOpen, 'u1', 'c1', { current: 0 }, vi.fn(), directOf(p, leaveDirect, rejoinDirect), dismiss), { initialProps: base });
   return { hook, base, readChat, startRoom, rejoinDirect, dismiss };
 }
 const inCall = (over = {}) => fakeCall({ status: 'in-call', muted: true, cameraOn: true, leave: vi.fn().mockResolvedValue(undefined), ...over });

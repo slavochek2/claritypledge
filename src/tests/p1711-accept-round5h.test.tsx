@@ -52,6 +52,8 @@ const deps = () => ({
   leaveEngine: vi.fn().mockResolvedValue(undefined),
   endedByServer: vi.fn().mockResolvedValue(undefined),
   engineStatus: 'idle' as const,
+  engineFailure: null, // P1793: deps gained the engine's failure and whether others are here (typecheck)
+  othersHere: false,
   turnCameraOn: vi.fn().mockResolvedValue(undefined),
   cameraOn: false,
   muted: false,

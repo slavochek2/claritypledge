@@ -57,6 +57,8 @@ const deps = () => ({
   // Added in review round 2 (Codex 5): the flow leaves as ended by the server for an hour or budget end.
   endedByServer: vi.fn().mockResolvedValue(undefined),
   engineStatus: 'idle' as const,
+  engineFailure: null, // P1793: deps gained the engine's failure and whether others are here (typecheck)
+  othersHere: false,
   turnCameraOn: vi.fn().mockResolvedValue(undefined),
   cameraOn: false,
   muted: false,
