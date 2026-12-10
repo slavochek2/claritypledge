@@ -211,7 +211,7 @@ export function greeting(name: string | null | undefined): string {
 }
 
 /** P1380: the one call-to-action, centred. `secondary` is the outlined twin. */
-function emailButton(label: string, href: string): string {
+export function emailButton(label: string, href: string): string {
   // Full width like the app's primary button (LetterPrimaryCta): the one ask, unmissable on a phone.
   return `<a href="${escapeHtml(href)}" style="display:block;box-sizing:border-box;width:100%;max-width:420px;margin:0 auto;padding:15px 20px;border-radius:999px;color:#ffffff;background:#0044CC;font-size:17px;font-weight:700;text-align:center;text-decoration:none;">${escapeHtml(label)}</a>`;
 }
