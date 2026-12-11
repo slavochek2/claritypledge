@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 511
+**Next ID:** 513
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5837,5 +5837,27 @@ Edge-function Deno tests (supabase/functions/**/*.test.ts) are never run by any 
 **due:** month
 
 Found in P1832 review round 4 (Codex), reproduced on main's parser: scripts/check-edge-function-secrets.sh drops Deno.env.get( 'X') with whitespace inside the parens (the read is neither required nor optional, so deploy preflight never checks that secret); classes ?? undefined and ?? null as optional; and a parse_functions loop whose pipeline returns sort's status lets an unreadable file vanish from the scan. Fix: tolerate whitespace around the argument, treat ?? undefined/null as required, and propagate find/awk failures; add a fixture per case to --self-test. Droppable if no edge function ever uses those forms (grep shows none today).
+
+---
+
+## Trim the notify-domain secret before treating it as set
+
+**ID:** INBOX-511
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** month
+
+A whitespace-only MAILGUN_DOMAIN_NOTIFY counts as set in domainForClass (_shared/email-stop-link.ts) and in send-message-alerts' production gate, so the alert pass would run and every send would fail at Mailgun instead of skipping with a 503. Pre-existing and unchanged by P1834, which promised no behaviour change; found in its review (Gemini). Fix: trim inside domainForClass and add a whitespace case to p1832-notify-domain.test.ts and alert-domain.test.ts. Droppable once the founder has set the notify domain and it is confirmed non-blank.
+
+---
+
+## Harden the P1834 canary's structural checks
+
+**ID:** INBOX-512
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** month
+
+Left after P1834's two review rounds (verdict FINISH, written down not fixed): check 4 in scripts/test-p1834-notify-domain-reads.sh still passes when the 503 gate is wrapped in a block comment whose inner lines have no leading star; control 3b does not assert preflight.fatal is empty or that email-stop still deploys; the single-reader check interpolates the checkout path into a sed pattern. Fix all three in one pass. Droppable if the send-message-alerts handler gets a behavioural test (exported handler, 503 asserted), which makes check 4 redundant.
 
 ---
