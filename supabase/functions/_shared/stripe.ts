@@ -57,39 +57,28 @@ export interface StripeApi {
 
 export function stripeApi(secretKey: string, fetchImpl: typeof fetch = fetch): StripeApi {
   const headers = { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': '2024-06-20' };
-  return {
-    async get(path) {
-      const res = await fetchImpl(`https://api.stripe.com/v1/${path}`, { headers, signal: AbortSignal.timeout(15_000) });
-      if (!res.ok) {
-        console.error('stripe: GET failed', { status: res.status, path: path.split('?')[0].split('/')[0] });
-        await res.body?.cancel();
-        return null;
-      }
-      return await res.json();
-    },
-    async del(path) {
-      const res = await fetchImpl(`https://api.stripe.com/v1/${path}`, { method: 'DELETE', headers, signal: AbortSignal.timeout(15_000) });
-      if (!res.ok) {
-        console.error('stripe: DELETE failed', { status: res.status, path: path.split('/')[0] });
-        await res.body?.cancel();
-        return null;
-      }
-      return await res.json();
-    },
-    async post(path, form) {
+  // One request. Null on any failure (an HTTP error, a timeout, a network error): every caller already treats null as
+  // "Stripe did not answer", so a throw never escapes as an unhandled 500 without CORS headers.
+  async function call(method: string, path: string, label: string, form?: Record<string, string>): Promise<StripeObject | null> {
+    try {
       const res = await fetchImpl(`https://api.stripe.com/v1/${path}`, {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(form).toString(),
+        method,
+        headers: form ? { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' } : headers,
+        body: form ? new URLSearchParams(form).toString() : undefined,
         signal: AbortSignal.timeout(15_000),
       });
-      if (!res.ok) {
-        console.error('stripe: POST failed', { status: res.status, path });
-        await res.body?.cancel();
-        return null;
-      }
-      return await res.json();
-    },
+      if (res.ok) return await res.json();
+      console.error(`stripe: ${method} failed`, { status: res.status, path: label });
+      await res.body?.cancel();
+    } catch (e) {
+      console.error(`stripe: ${method} failed`, { error: e instanceof Error ? e.name : 'unknown', path: label });
+    }
+    return null;
+  }
+  return {
+    get: (path) => call('GET', path, path.split('?')[0].split('/')[0]),
+    del: (path) => call('DELETE', path, path.split('/')[0]),
+    post: (path, form) => call('POST', path, path, form),
   };
 }
 

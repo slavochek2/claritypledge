@@ -7,7 +7,7 @@
  * Promotion codes are allowed (Solution item 10). Return URLs are built from the allowed origin only.
  */
 
-import type { StripeApi, StripeObject } from '../_shared/stripe.ts';
+import type { StripeApi } from '../_shared/stripe.ts';
 
 export interface CheckoutDeps {
   stripe: StripeApi | null;
@@ -47,15 +47,6 @@ function sessionForm(d: CheckoutDeps, user: { id: string; email: string | null }
   return form;
 }
 
-/** Creates the session. A saved Stripe customer that is gone (deleted in Stripe) gets one fresh try by email. */
-async function createSession(stripe: StripeApi, form: Record<string, string>, email: string | null): Promise<StripeObject | null> {
-  const session = await stripe.post('checkout/sessions', form);
-  if (session || !form.customer) return session;
-  const { customer: _gone, 'customer_update[address]': _a, 'customer_update[name]': _n, ...fresh } = form;
-  if (email) fresh.customer_email = email;
-  return await stripe.post('checkout/sessions', fresh);
-}
-
 export async function handleStripeCheckout(req: Request, d: CheckoutDeps): Promise<Response> {
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { ...d.cors, 'Content-Type': 'application/json' } });
@@ -89,7 +80,7 @@ export async function handleStripeCheckout(req: Request, d: CheckoutDeps): Promi
 
   const form = sessionForm(d, user, period, customer);
 
-  const session = await createSession(d.stripe, form, user.email);
+  const session = await d.stripe.post('checkout/sessions', form);
   if (!session || typeof session.url !== 'string') return json(502, { error: 'checkout unavailable' });
   return json(200, { url: session.url });
 }

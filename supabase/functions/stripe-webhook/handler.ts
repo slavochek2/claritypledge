@@ -102,6 +102,12 @@ function isPremium(sub: StripeObject, prices: Set<string>): boolean {
   return items.some((it) => prices.has(idOf(it.price) ?? '')) || prices.has(priceOf(sub) ?? '');
 }
 
+/** Every item is on a Premium price (our checkout makes exactly one). */
+function onlyPremium(sub: StripeObject, prices: Set<string>): boolean {
+  const items = (sub.items?.data ?? []) as StripeObject[];
+  return items.length === 0 ? prices.has(priceOf(sub) ?? '') : items.every((it) => prices.has(idOf(it.price) ?? ''));
+}
+
 /** Subscription states that are already over: cancelling again is not needed. */
 const ENDED = new Set(['canceled', 'incomplete_expired']);
 
@@ -111,7 +117,13 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
  * failed; a cancel that failed because Stripe ended it meanwhile counts as done.
  */
 async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<StripeObject | null> {
+  // Cancelling ends every item, so only a subscription that is Premium alone is ours to end; one carrying other products
+  // is left to the founder (logged), the record still follows Stripe.
   if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
+  if (!onlyPremium(sub, prices)) {
+    console.error('stripe-webhook: not cancelled, other products on the subscription', { subscription: sub.id });
+    return sub;
+  }
   const id = encodeURIComponent(sub.id);
   // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
   const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));

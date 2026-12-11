@@ -206,6 +206,19 @@ Deno.test('the record takes the Premium item, not an add-on listed first', async
   assertEquals(applied[0].p_status, 'active');
 });
 
+Deno.test('a disputed subscription carrying another product is not cancelled (cancel would end both)', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const mixed = sub('active', NOW + 86400, { items: { data: [
+    { price: { id: 'price_m', recurring: { interval: 'month' } } },
+    { price: { id: 'price_addon', recurring: { interval: 'month' } } },
+  ] } });
+  const d = deps({ 'subscriptions/sub_1': mixed, 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  const res = await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { charge: 'ch_1', status: 'needs_response' } } }), d);
+  assertEquals(res.status, 200);
+  assertEquals(cancelled.length, 0);
+});
+
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {
   const applied: PlanRecordArgs[] = [];
   const d = deps({ 'subscriptions/sub_1': sub('active'), 'invoices/in_1': { subscription: 'sub_1' } }, applied, {});
