@@ -25,6 +25,8 @@ import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog'
 import { useStopQuestion } from '@/app/components/session/confirm-stop';
 import type { ScreenModel } from './call-screen-model';
 
+const IN_CALL_ACTIONS = ['leave'] as const;
+
 const ICON = 'h-5 w-5 sm:h-6 sm:w-6';
 const ROW = 'flex items-end justify-center gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:gap-6';
 /** Fits up to 6 compact 44px controls cleanly inside 320px without wrapping or clipping; sm+ widens to 56px with labels. */
@@ -210,7 +212,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
   const leaving = call.status === 'leaving';
   const actions = callActions(call);
   // P1830: the in-call screen is a portal over any route, so the route field is a fixed label, never a path.
-  usePrimaryActionWatch('call-in-call', 'call-overlay');
+  usePrimaryActionWatch('call-in-call', 'call-overlay', IN_CALL_ACTIONS);
   return (
     <div className={IN_CALL_ROW} data-testid="call-controls-bar">
       <CallChatNotice chat={model.chat} chatOpen={chatOpen} onOpen={onChat} />

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 
 type LiveView = 'start' | 'waiting' | 'live';
+const LIVE_ACTIONS = ['join-session', 'new-session', 'share-link'] as const;
 
 /**
  * The /live page's view state, plus the P1830 offscreen check for it. Each view is its own screen,
@@ -12,6 +13,6 @@ type LiveView = 'start' | 'waiting' | 'live';
 export function useLiveViewState(joinViaLink: boolean) {
   const state = useState<LiveView>('start');
   const view = state[0];
-  usePrimaryActionWatch(`live-practice-${view}`, joinViaLink ? '/live/:code' : '/live', view !== 'live');
+  usePrimaryActionWatch(`live-practice-${view}`, joinViaLink ? '/live/:code' : '/live', LIVE_ACTIONS, view !== 'live');
   return state;
 }

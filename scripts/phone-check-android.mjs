@@ -7,17 +7,21 @@
  * is not a phone check. This script measures on the connected Android phone's real Chrome.
  *
  * Usage:
- *   node scripts/phone-check-android.mjs <path-or-url> [--out <png>] [--wait-ms <n>]
+ *   node scripts/phone-check-android.mjs <path-or-url> --expect <action>[,<action>] [--out <png>] [--wait-ms <n>]
  *     <path-or-url>  '/live' (resolved against this worktree's dev server) or a full URL
+ *     --expect       the data-primary-action value(s) this screen must show; every one must be
+ *                    rendered AND inside the visible area, so a redirect to another screen fails
  *
  * Does, in order (the phone is the founder's: read-only adb calls plus the two port mappings):
- *   1. adb devices — exactly one phone, state 'device'
- *   2. adb reverse tcp:<port> tcp:<port> (only for a localhost target), adb forward tcp:9333 to Chrome
- *   3. opens a NEW tab (never reuses or closes the founder's tabs), loads the page, waits
- *   4. reads visualViewport.height, innerHeight and every [data-primary-action] rect
- *   5. screencap to --out
- * Prints one JSON line; exits 0 = every marked action is inside the visible area,
- * 1 = at least one is outside (or none is marked), 2 = setup problem (no phone, no Chrome, etc.).
+ *   1. adb devices: exactly one phone, state 'device'
+ *   2. adb reverse for a localhost target, adb forward tcp:9333 to Chrome's DevTools socket
+ *   3. brings Chrome to the front only from the launcher (another app in front: stop)
+ *   4. opens a NEW tab (never reuses the founder's tabs), loads the page, waits
+ *   5. refuses to measure unless Chrome is in front and the tab is visible
+ *   6. reads visualViewport, innerHeight, 100vh and every [data-primary-action] rect (all four edges)
+ *   7. screencap to --out, closes its own tab
+ * Prints one JSON line; exits 0 = every expected action is rendered and inside the visible area,
+ * 1 = one is outside or missing, 2 = setup problem (no phone, bad arguments, page did not load...).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,113 +30,133 @@ import { chromium } from '@playwright/test';
 import { worktreePort } from './lib/worktree-port.mjs';
 
 const CDP_PORT = 9333;
+const CHROME_PKG = 'com.android.chrome';
 
-function fail(code, msg) {
-  console.error(`phone-check: ${msg}`);
-  process.exit(code);
+class SetupError extends Error {}
+const setup = msg => { throw new SetupError(msg); };
+
+function parseArgs(argv) {
+  const flags = new Map();
+  const positional = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) { positional.push(a); continue; }
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith('--')) setup(`${a} needs a value`);
+    flags.set(a, v);
+    i++;
+  }
+  if (positional.length !== 1) setup('usage: node scripts/phone-check-android.mjs <path-or-url> --expect <action>[,<action>] [--out <png>] [--wait-ms <n>]');
+  const expect = (flags.get('--expect') || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (expect.length === 0) setup('--expect <action> is required: name the data-primary-action this screen must show');
+  const waitMs = flags.has('--wait-ms') ? Number(flags.get('--wait-ms')) : 3000;
+  if (!Number.isFinite(waitMs) || waitMs < 0) setup('--wait-ms must be a number of milliseconds');
+  const out = flags.get('--out') || path.join(process.cwd(), 'tmp', `phone-check-${Date.now()}.png`);
+  return { target: positional[0], expect, waitMs, out };
 }
-
-const args = process.argv.slice(2);
-const target = args.find(a => !a.startsWith('--'));
-const outIdx = args.indexOf('--out');
-const waitIdx = args.indexOf('--wait-ms');
-const out = outIdx >= 0 ? args[outIdx + 1] : path.join(process.cwd(), 'tmp', `phone-check-${Date.now()}.png`);
-const waitMs = waitIdx >= 0 ? Number(args[waitIdx + 1]) : 3000;
-if (!target) fail(2, 'usage: node scripts/phone-check-android.mjs <path-or-url> [--out <png>] [--wait-ms <n>]');
 
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+const focused = () => adb('shell', 'dumpsys', 'window').split('\n').find(l => l.includes('mCurrentFocus')) || '';
 
-let devices;
-try {
-  devices = adb('devices').split('\n').slice(1).filter(l => /\tdevice$/.test(l));
-} catch {
-  fail(2, 'adb not found or not responding');
-}
-if (devices.length !== 1) fail(2, `need exactly one phone in state 'device', found ${devices.length} (adb devices)`);
-
-let url = target;
-if (target.startsWith('/')) {
-  const port = worktreePort(process.cwd());
-  url = `http://localhost:${port}${target}`;
-}
-const u = new URL(url);
-if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
-  adb('reverse', `tcp:${u.port}`, `tcp:${u.port}`);
-}
-adb('forward', `tcp:${CDP_PORT}`, 'localabstract:chrome_devtools_remote');
-
-const CHROME_PKG = 'com.android.chrome';
-const focused = () => {
-  const line = adb('shell', 'dumpsys', 'window').split('\n').find(l => l.includes('mCurrentFocus')) || '';
-  return line;
+/** Only the first path segment is printed; the rest may be a code, a token or an id. */
+const shownPath = p => {
+  const seg = p.split('/').filter(Boolean);
+  return seg.length === 0 ? '/' : `/${seg[0]}${seg.length > 1 ? '/…' : ''}`;
 };
-// A tab measured while Chrome is behind the launcher reports a garbage viewport (seen: 319 px
-// on a 643 px screen), so Chrome must be the app in front. Bring it up only from the launcher;
-// if some other app is in front the founder is using the phone, so stop.
-const before = focused();
-if (!before.includes(CHROME_PKG)) {
-  if (!/launcher/i.test(before)) fail(2, `another app is in front on the phone (${before.trim()}); not taking it over`);
-  adb('shell', 'am', 'start', '-n', `${CHROME_PKG}/com.google.android.apps.chrome.Main`);
-  execFileSync('sleep', ['2']);
-}
 
-let browser;
-try {
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
-} catch (e) {
-  fail(2, `cannot reach the phone's Chrome over CDP (is Chrome open and the screen unlocked?): ${String(e).split('\n')[0]}`);
-}
-const context = browser.contexts()[0];
-const page = await context.newPage();
-try {
-  // A background tab can stall its load (seen with the launcher in front), so front first.
-  await page.bringToFront();
+async function main() {
+  const { target, expect, waitMs, out } = parseArgs(process.argv.slice(2));
+
+  let devices;
   try {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
-  } catch (e) {
-    fail(2, `page did not load on the phone (screen on, unlocked, Chrome allowed to come to front?): ${String(e).split('\n')[0]}`);
+    devices = adb('devices').split('\n').slice(1).filter(l => /\tdevice$/.test(l));
+  } catch {
+    setup('adb not found or not responding');
   }
-  await page.waitForTimeout(waitMs);
-  if (!focused().includes(CHROME_PKG)) fail(2, 'Chrome is not the app in front on the phone; the measurement would be from a hidden tab');
-  if (!(await page.evaluate(() => document.visibilityState === 'visible'))) fail(2, 'the check tab is not the visible tab in Chrome');
-  const m = await page.evaluate(() => {
-    const vv = window.visualViewport;
-    const vh100 = (() => {
+  if (devices.length !== 1) setup(`need exactly one phone in state 'device', found ${devices.length} (adb devices)`);
+
+  let u;
+  try {
+    u = new URL(target.startsWith('/') ? `http://localhost:${worktreePort(process.cwd())}${target}` : target);
+  } catch (e) {
+    setup(`not a path or URL: ${String(e.message || e)}`);
+  }
+  if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
+    const port = u.port || (u.protocol === 'https:' ? '443' : '80');
+    adb('reverse', `tcp:${port}`, `tcp:${port}`);
+  }
+  adb('forward', `tcp:${CDP_PORT}`, 'localabstract:chrome_devtools_remote');
+
+  // A tab measured while Chrome is behind the launcher reports a meaningless viewport (seen: 319 px
+  // on a 643 px screen), so Chrome must be in front. Bring it up only from the launcher; if some
+  // other app is in front the founder is using the phone, so stop.
+  const before = focused();
+  if (!before.includes(CHROME_PKG)) {
+    if (!/launcher/i.test(before)) setup(`another app is in front on the phone (${before.trim()}); not taking it over`);
+    adb('shell', 'am', 'start', '-n', `${CHROME_PKG}/com.google.android.apps.chrome.Main`);
+    execFileSync('sleep', ['2']);
+  }
+
+  let browser;
+  try {
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
+  } catch (e) {
+    setup(`cannot reach the phone's Chrome over CDP (is Chrome open and the screen unlocked?): ${String(e).split('\n')[0]}`);
+  }
+  const page = await browser.contexts()[0].newPage();
+  try {
+    await page.bringToFront(); // a background tab can stall its load
+    try {
+      await page.goto(u.href, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    } catch (e) {
+      setup(`page did not load on the phone (screen on and unlocked?): ${String(e).split('\n')[0]}`);
+    }
+    await page.waitForTimeout(waitMs);
+    if (!focused().includes(CHROME_PKG)) setup('Chrome is not the app in front on the phone; the measurement would be from a hidden tab');
+    if (!(await page.evaluate(() => document.visibilityState === 'visible'))) setup('the check tab is not the visible tab in Chrome');
+
+    const m = await page.evaluate(() => {
+      const vv = window.visualViewport;
+      const view = vv
+        ? { top: vv.offsetTop, left: vv.offsetLeft, bottom: vv.offsetTop + vv.height, right: vv.offsetLeft + vv.width }
+        : { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
       const probe = document.createElement('div');
       probe.style.cssText = 'position:fixed;top:0;height:100vh;width:0;visibility:hidden';
       document.body.appendChild(probe);
-      const h = probe.getBoundingClientRect().height;
+      const vh100 = probe.getBoundingClientRect().height;
       probe.remove();
-      return h;
-    })();
-    const actions = [...document.querySelectorAll('[data-primary-action]')].map(el => {
-      const r = el.getBoundingClientRect();
-      const bottomEdge = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const actions = [...document.querySelectorAll('[data-primary-action]')].map(el => {
+        const r = el.getBoundingClientRect();
+        return {
+          action: el.getAttribute('data-primary-action'),
+          top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right),
+          rendered: r.width > 0 || r.height > 0,
+          inside: r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.left >= view.left - 1 && r.right <= view.right + 1,
+        };
+      }).filter(a => a.rendered);
       return {
-        action: el.getAttribute('data-primary-action'),
-        top: Math.round(r.top),
-        bottom: Math.round(r.bottom),
-        rendered: r.width > 0 || r.height > 0,
-        inside: r.top >= -1 && r.bottom <= bottomEdge + 1,
+        userAgent: navigator.userAgent,
+        visualViewportHeight: vv ? Math.round(vv.height) : null,
+        innerHeight: window.innerHeight,
+        vh100: Math.round(vh100),
+        scrollY: Math.round(window.scrollY),
+        actions,
       };
-    }).filter(a => a.rendered);
-    return {
-      userAgent: navigator.userAgent,
-      visualViewportHeight: vv ? Math.round(vv.height) : null,
-      innerHeight: window.innerHeight,
-      vh100: Math.round(vh100),
-      actions,
-    };
-  });
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
-  // Only the path pattern is printed, never a query string or a code in the path.
-  const shownPath = new URL(page.url()).pathname.replace(/^(\/(?:live|transcribe|connect|m)\/)[^/]+/i, '$1[code]');
-  const ok = m.actions.length > 0 && m.actions.every(a => a.inside);
-  console.log(JSON.stringify({ path: shownPath, ...m, ok, screenshot: out }));
-  process.exitCode = ok ? 0 : 1;
-  if (m.actions.length === 0) console.error('phone-check: no [data-primary-action] rendered on this screen');
-} finally {
-  await page.close().catch(() => {});
-  await browser.close().catch(() => {}); // disconnects CDP; does not close the phone's Chrome
+    });
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
+    const missing = expect.filter(e => !m.actions.some(a => a.action === e));
+    const outside = m.actions.filter(a => expect.includes(a.action) && !a.inside).map(a => a.action);
+    const ok = missing.length === 0 && outside.length === 0;
+    console.log(JSON.stringify({ path: shownPath(new URL(page.url()).pathname), expect, missing, outside, ...m, ok, screenshot: out }));
+    process.exitCode = ok ? 0 : 1;
+  } finally {
+    await page.close().catch(() => {}); // our own tab only
+    await browser.close().catch(() => {}); // disconnects CDP; does not close the phone's Chrome
+  }
 }
+
+main().catch(e => {
+  console.error(`phone-check: ${e instanceof SetupError ? e.message : `unexpected error: ${String(e?.stack || e)}`}`);
+  process.exitCode = 2;
+});

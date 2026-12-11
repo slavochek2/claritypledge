@@ -6,24 +6,30 @@
  * a real phone. This detector measures on the user's own device and sends one event.
  *
  * Contract:
- * - A screen marks its primary action explicitly with `data-primary-action`. Nothing is guessed
- *   from the DOM.
- * - "Settled" = document fonts ready, then two animation frames. Checked once then; if the action
- *   is outside, re-checked once after the next `visualViewport` resize (a toolbar collapsing on
- *   its own). The event goes only if the action is still outside after that resize, or if no resize
- *   comes within RESIZE_GRACE_MS.
- * - Skipped while an input/textarea/contenteditable is focused (the keyboard shrinks the viewport).
+ * - A screen marks its primary action explicitly with `data-primary-action="<action>"` and names
+ *   the actions it owns when it starts a watch. A watch measures only its own actions, so an
+ *   overlay never reports (or burns its event on) a button of the page underneath.
+ * - While a watch is active it re-checks: after fonts are ready plus two animation frames, on every
+ *   `visualViewport` resize (debounced), when focus leaves a text field, and every POLL_MS for
+ *   WATCH_MS (a button that mounts after a loader, a toolbar that expands later).
+ * - A check counts only when nothing editable is focused (the keyboard shrinks the viewport) and the
+ *   page is scrolled to the top (a restored scroll position is not a layout bug).
+ * - The event goes when an action is outside on two counting checks at least CONFIRM_MS apart, so a
+ *   toolbar collapsing on its own (one resize) never reports.
  * - No `window.visualViewport` (some in-app browsers): no measurement, no event.
  * - At most one event per screen per page load.
- * - `route` is the route PATTERN the caller passes from its route definition (e.g. '/live/:code'),
- *   never the live path, so no room code or token can reach the event (P1304/P1325).
+ * - `route` is a literal route PATTERN from App.tsx (e.g. '/live/:code'), never the live path, so no
+ *   room code or token can reach the event (P1304/P1325). A test asserts every literal exists there.
  */
 import { useEffect } from 'react';
 import { analytics } from '@/lib/mixpanel';
 
 export const PRIMARY_ACTION_ATTR = 'data-primary-action';
 export const OFFSCREEN_EVENT = 'primary_action_offscreen';
-export const RESIZE_GRACE_MS = 1500;
+export const CONFIRM_MS = 1500;
+export const POLL_MS = 2000;
+export const WATCH_MS = 20000;
+const RESIZE_DEBOUNCE_MS = 250;
 
 const reported = new Set<string>();
 
@@ -64,40 +70,43 @@ function inputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
 }
 
-function deviceClass(): string {
-  const ua = navigator.userAgent || '';
+/** Coarse device label for triage. Order matters: Chromium forks also carry `Chrome/`. */
+export function deviceClass(ua: string, coarsePointer: boolean): string {
   const family = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'other';
-  const browser = /CriOS|Chrome\//.test(ua) ? 'chrome' : /FxiOS|Firefox\//.test(ua) ? 'firefox' : /Safari\//.test(ua) ? 'safari' : 'other';
-  const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  return `${family}-${browser}-${touch ? 'touch' : 'pointer'}`;
+  const browser = /SamsungBrowser\//.test(ua) ? 'samsung'
+    : /EdgA?\/|EdgiOS\//.test(ua) ? 'edge'
+    : /OPR\/|OPiOS\//.test(ua) ? 'opera'
+    : /FxiOS|Firefox\//.test(ua) ? 'firefox'
+    : /CriOS|Chrome\//.test(ua) ? 'chrome'
+    : /Safari\//.test(ua) ? 'safari' : 'other';
+  return `${family}-${browser}-${coarsePointer ? 'touch' : 'pointer'}`;
 }
 
-/** Measure every marked action on the page; returns the worst one, or null if all are inside. */
-function worstOffscreen(): { screenAction: string; m: OffscreenMeasurement } | null {
-  const vv = window.visualViewport;
-  if (!vv) return null;
-  let worst: { screenAction: string; m: OffscreenMeasurement } | null = null;
+type Hit = { action: string; m: OffscreenMeasurement };
+
+/** Measure this watch's own marked actions; the worst one outside, or null if all are inside. */
+function worstOffscreen(vv: VisualViewport, actions: readonly string[]): Hit | null {
+  let worst: Hit | null = null;
   document.querySelectorAll<HTMLElement>(`[${PRIMARY_ACTION_ATTR}]`).forEach(el => {
+    const action = el.getAttribute(PRIMARY_ACTION_ATTR) || '';
+    if (!actions.includes(action)) return;
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) return; // not rendered (display:none)
     const m = measureOverflow(r, vv);
-    if (m.overflowPx > 0 && (!worst || m.overflowPx > worst.m.overflowPx)) {
-      worst = { screenAction: el.getAttribute(PRIMARY_ACTION_ATTR) || 'primary', m };
-    }
+    if (m.overflowPx > 0 && (!worst || m.overflowPx > worst.m.overflowPx)) worst = { action, m };
   });
   return worst;
 }
 
-function send(screen: string, route: string, hit: { screenAction: string; m: OffscreenMeasurement }): void {
+function send(screen: string, route: string, vv: VisualViewport, hit: Hit): void {
   if (reported.has(screen)) return;
-  const vv = window.visualViewport;
-  if (!vv) return;
   reported.add(screen);
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   analytics.track(OFFSCREEN_EVENT, {
     screen,
-    action: hit.screenAction,
+    action: hit.action,
     route,
-    device_class: deviceClass(),
+    device_class: deviceClass(navigator.userAgent || '', coarse),
     visual_viewport_width: Math.round(vv.width),
     visual_viewport_height: Math.round(vv.height),
     inner_height: window.innerHeight,
@@ -114,51 +123,77 @@ function nextFrames(n: number): Promise<void> {
 }
 
 /**
- * Start the check for one screen. Returns a cancel function (call on unmount).
- * Safe to call on every mount: the per-load dedupe keeps it to one event per screen.
+ * Start the check for one screen and the actions it owns. Returns a stop function (call on
+ * unmount). Safe to call on every mount: the per-load dedupe keeps it to one event per screen.
  */
-export function watchPrimaryAction(screen: string, route: string): () => void {
-  let cancelled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let onResize: (() => void) | undefined;
+export function watchPrimaryAction(screen: string, route: string, actions: readonly string[]): () => void {
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-  if (!vv || reported.has(screen)) return () => {};
+  if (!vv || reported.has(screen) || actions.length === 0) return () => {};
 
-  const cleanup = () => {
-    if (timer) clearTimeout(timer);
-    if (onResize) vv.removeEventListener('resize', onResize);
+  let stopped = false;
+  let firstOutsideAt: number | null = null;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  const handles: { poll?: ReturnType<typeof setInterval> } = {};
+  const later = (ms: number) => {
+    const t = setTimeout(() => { timers.delete(t); check(); }, ms);
+    timers.add(t);
   };
+
+  function check(): void {
+    if (stopped || reported.has(screen)) return stop();
+    if (!vv || inputFocused() || window.scrollY > 1) return; // not a counting check; keep watching
+    const hit = worstOffscreen(vv, actions);
+    if (!hit) {
+      firstOutsideAt = null;
+      return;
+    }
+    const now = Date.now();
+    if (firstOutsideAt === null) {
+      firstOutsideAt = now;
+      later(CONFIRM_MS); // confirm once the grace has passed even if nothing else triggers a check
+      return;
+    }
+    if (now - firstOutsideAt >= CONFIRM_MS) {
+      send(screen, route, vv, hit);
+      stop();
+    }
+  }
+  const onResize = () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(check, RESIZE_DEBOUNCE_MS);
+  };
+  const onFocusOut = () => later(RESIZE_DEBOUNCE_MS);
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    timers.forEach(t => clearTimeout(t));
+    timers.clear();
+    if (resizeTimer) clearTimeout(resizeTimer);
+    if (handles.poll) clearInterval(handles.poll);
+    vv?.removeEventListener('resize', onResize);
+    document.removeEventListener('focusout', onFocusOut);
+  }
+
+  vv.addEventListener('resize', onResize);
+  document.addEventListener('focusout', onFocusOut);
+  const startedAt = Date.now();
+  handles.poll = setInterval(() => {
+    if (Date.now() - startedAt > WATCH_MS && firstOutsideAt === null) return stop();
+    check();
+  }, POLL_MS);
 
   const fontsReady: Promise<unknown> =
     (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready ?? Promise.resolve();
+  void fontsReady.then(() => nextFrames(2)).then(check);
 
-  void fontsReady.then(() => nextFrames(2)).then(() => {
-    if (cancelled || inputFocused()) return;
-    const first = worstOffscreen();
-    if (!first) return;
-    // Give a self-collapsing toolbar one chance to bring the action back in.
-    onResize = () => {
-      cleanup();
-      if (cancelled || inputFocused()) return;
-      const again = worstOffscreen();
-      if (again) send(screen, route, again);
-    };
-    vv.addEventListener('resize', onResize);
-    timer = setTimeout(() => {
-      cleanup();
-      if (cancelled || inputFocused()) return;
-      const still = worstOffscreen();
-      if (still) send(screen, route, still);
-    }, RESIZE_GRACE_MS);
-  });
-
-  return () => {
-    cancelled = true;
-    cleanup();
-  };
+  return stop;
 }
 
-/** React wrapper: watch while `active` (pass false until the marked action has rendered). */
-export function usePrimaryActionWatch(screen: string, route: string, active = true): void {
-  useEffect(() => (active ? watchPrimaryAction(screen, route) : undefined), [screen, route, active]);
+/**
+ * React wrapper: watch `actions` while `active` (pass false until the screen has rendered).
+ * `actions` must be a module-level constant (its identity is a dependency).
+ */
+export function usePrimaryActionWatch(screen: string, route: string, actions: readonly string[], active = true): void {
+  useEffect(() => (active ? watchPrimaryAction(screen, route, actions) : undefined), [screen, route, actions, active]);
 }

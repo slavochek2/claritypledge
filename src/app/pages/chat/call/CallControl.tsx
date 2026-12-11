@@ -87,6 +87,8 @@ export function CallControl({ chat, paused = false }: { chat: ChatSummary; pause
   return ctx ? <CallControlButton chat={chat} ctx={ctx} paused={paused} /> : null;
 }
 
+const CALL_CONTROL_ACTIONS = ['call-control'] as const;
+
 /** P1830: the Call / Join call / Switch button renders (not the return-to-call or ringing state). */
 function callControlShown(ctx: CallContextValue, id: string): boolean {
   return !(ctx.conversationId === id && callBusy(ctx.call.status)) && ctx.direct.outgoing?.conversationId !== id;
@@ -99,7 +101,7 @@ function CallControlButton({ chat, ctx, paused }: { chat: ChatSummary; ctx: Call
   const eligible = chat.kind !== 'mirror' && !isIOSDevice();
   const offered = useCallOffered(id, ctx.account, eligible, paused, subscribe);
   // P1830: '/chats/*' is the chat home's route pattern in App.tsx, never the live path.
-  usePrimaryActionWatch('chat-call-control', '/chats/*', eligible && offered && callControlShown(ctx, id));
+  usePrimaryActionWatch('chat-call-control', '/chats/*', CALL_CONTROL_ACTIONS, eligible && offered && callControlShown(ctx, id));
 
   // The running-call read waits for a visible tab too (review round 12, Codex 4); repeated resyncs while hidden make one read.
   // Round 14 (GLM 3): nothing is read until the call is offered here, since without the offer there is no control.

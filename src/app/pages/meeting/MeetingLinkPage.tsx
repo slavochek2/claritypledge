@@ -22,6 +22,7 @@ import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-acti
 import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
 
 const POLL_MS = 4000;
+const MEETING_ACTIONS = ['ask-to-join'] as const;
 
 function Shell({ children, testId }: { children: ReactNode; testId: string }) {
   return (
@@ -150,7 +151,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
     if (mounted.current) applyPeek(p);
   }, [applyPeek]);
   // P1830: '/m/:code' is this page's route pattern in App.tsx (never the live path); active while "Ask to join" shows.
-  usePrimaryActionWatch('meeting-link', '/m/:code', peek?.state === 'can_ask');
+  usePrimaryActionWatch('meeting-link', '/m/:code', MEETING_ACTIONS, peek?.state === 'can_ask');
 
   // First look, once signed in.
   useEffect(() => {
