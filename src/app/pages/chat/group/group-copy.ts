@@ -23,8 +23,6 @@ export const GROUP_COPY = {
   nothingCreated: "Nobody could be added, so the group wasn't created. Choose someone else or try again.",
   renameFailed: "Couldn't rename the group. Please try again.",
   removeFailed: "Couldn't remove them. Please try again.",
-  placesFailed: "Couldn't load the group. Please try again.",
-  nameLoadFailed: "Couldn't load the group name. Please try again.",
   removeTitle: (name: string) => `Remove ${name}?`, // [FOUNDER DECISION: copy]
   removeBody: 'They will no longer see this group or its messages.', // [FOUNDER DECISION: copy]
   eventFallback: 'Group updated',

@@ -67,6 +67,8 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       setNotes([...(limited ? [{ key: 'limit', text: GROUP_COPY.limit }] : []), ...refusalNotes(others, chosen)]);
       setChosen(chosen.filter((c) => refusedIds.has(c.id)));
       setMembers((cur) => new Set([...(cur ?? []), ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
+      // Another device may have taken a place meanwhile (a 'full' refusal): re-read members and places.
+      if (refused.some((r) => r.reason === 'full')) load();
     } catch (e) {
       if (!alive.current) return;
       setNotes([{ key: 'failed', text: e instanceof GroupLimitError ? GROUP_COPY.limit : GROUP_COPY.addFailed }]);

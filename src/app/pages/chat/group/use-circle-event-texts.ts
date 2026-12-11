@@ -19,34 +19,47 @@ export function useCircleEventTexts(messages: ChatMessage[]): (body: string | nu
   }, [messages]);
   const texts = useRef(new Map<string, string>());
   const failed = useRef(new Set<string>());
+  const pending = useRef(new Set<string>());
+  const mounted = useRef(true);
   const [, setVersion] = useState(0);
 
   useEffect(() => {
-    let live = true;
-    const run = () => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const run = (retryFailed: boolean) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const missing = (JSON.parse(key) as string[]).filter((b) => !texts.current.has(b) && !failed.current.has(b));
+      if (retryFailed) failed.current.clear();
+      // A body already read, being read, or failed this visible stretch is never requested again: lines arriving
+      // while a read is pending add only their own bodies (one read each), never the earlier ones.
+      const missing = (JSON.parse(key) as string[]).filter((b) => !texts.current.has(b) && !failed.current.has(b) && !pending.current.has(b));
       if (missing.length === 0) return;
+      for (const b of missing) pending.current.add(b);
       circleEventTexts(missing).then(
         (got) => {
-          if (!live) return;
+          for (const b of missing) pending.current.delete(b);
           for (const [b, t] of got) texts.current.set(b, t);
           for (const b of missing) if (!got.has(b)) failed.current.add(b);
-          setVersion((v) => v + 1);
+          if (mounted.current) setVersion((v) => v + 1);
         },
         () => {
-          if (!live) return;
-          for (const b of missing) failed.current.add(b);
-          setVersion((v) => v + 1);
+          for (const b of missing) {
+            pending.current.delete(b);
+            failed.current.add(b);
+          }
+          if (mounted.current) setVersion((v) => v + 1);
         },
       );
     };
-    run();
-    document.addEventListener('visibilitychange', run);
-    return () => {
-      live = false;
-      document.removeEventListener('visibilitychange', run);
-    };
+    run(false);
+    // Coming back to the tab reads what arrived while hidden, and tries a failed read once more.
+    const onVisible = () => run(true);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [key]);
 
   return (body) => {

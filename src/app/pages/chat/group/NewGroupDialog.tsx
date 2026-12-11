@@ -66,14 +66,12 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       const r = await createGroup(name, chosen.map((c) => ({ id: c.id, handle: c.handle })));
       if (!alive.current) return;
       if (!r.conversationId) {
-        if (r.refused.some((x) => x.reason === 'too_many')) {
-          // The daily limit is the reason, not the people: keep them chosen.
-          setNotes([{ key: 'limit', text: GROUP_COPY.limit }]);
-        } else {
-          const refusedIds = new Set(r.refused.map((x) => x.id));
-          setChosen(chosen.filter((c) => !refusedIds.has(c.id)));
-          setNotes([{ key: 'none', text: GROUP_COPY.nothingCreated }]);
-        }
+        // People refused for who they are leave the list; people held back only by the daily limit stay chosen
+        // (the limit is the reason, not them), and the limit line says so.
+        const personal = new Set(r.refused.filter((x) => x.reason !== 'too_many').map((x) => x.id));
+        const limited = personal.size < r.refused.length;
+        setChosen(chosen.filter((c) => !personal.has(c.id)));
+        setNotes([limited ? { key: 'limit', text: GROUP_COPY.limit } : { key: 'none', text: GROUP_COPY.nothingCreated }]);
         setBusy(false);
         return;
       }

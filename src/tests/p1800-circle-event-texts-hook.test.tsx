@@ -39,4 +39,25 @@ describe('P1800 useCircleEventTexts', () => {
     await waitFor(() => expect(result.current(B)).toBe('Ana added Cy'));
     expect(h.texts).toHaveBeenNthCalledWith(2, [B]);
   });
+
+  it('a line arriving while a read is pending requests only its own body', async () => {
+    let release: (m: Map<string, string>) => void = () => {};
+    h.texts.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    h.texts.mockImplementationOnce(async () => new Map([[B, 'Ana added Cy']]));
+    const { result, rerender } = renderHook(({ m }) => useCircleEventTexts(m), { initialProps: { m: [line('1', A)] } });
+    rerender({ m: [line('1', A), line('2', B)] });
+    await waitFor(() => expect(h.texts).toHaveBeenCalledTimes(2));
+    expect(h.texts).toHaveBeenNthCalledWith(2, [B]);
+    act(() => release(new Map([[A, 'Ana added Ben']])));
+    await waitFor(() => expect(result.current(A)).toBe('Ana added Ben'));
+    expect(h.texts).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed read is tried again when the tab becomes visible', async () => {
+    h.texts.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Map([[A, 'Ana added Ben']]));
+    const { result } = renderHook(() => useCircleEventTexts([line('1', A)]));
+    await waitFor(() => expect(result.current(A)).toBe('Group updated'));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(result.current(A)).toBe('Ana added Ben'));
+  });
 });
