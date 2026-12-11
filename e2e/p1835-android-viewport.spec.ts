@@ -192,6 +192,9 @@ test.describe('P1835: live session screen fits the real phone viewport', () => {
     await search.click();
     await phone.waitForTimeout(1200);
     const vvBeforeTap = await phone.evaluate(() => Math.round(window.visualViewport?.height ?? 0));
+    // Filter first, as a person would: the seeded story is the oldest, so it is the last row, under the keyboard, and
+    // Playwright's scroll-into-view ignores the keyboard (its tap then lands on the search box).
+    await search.fill('A story to pick');
     await phone.getByRole('button', { name: /A story to pick on the phone/ }).click();
     await expect(search, 'story tap with the keyboard up did not close the picker').toBeHidden({ timeout: 10_000 });
     await expect(phone.getByText('A story to pick on the phone').first(), 'the tapped story is not shown as selected').toBeVisible({ timeout: 10_000 });
