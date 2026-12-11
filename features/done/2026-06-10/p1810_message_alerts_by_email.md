@@ -471,7 +471,9 @@ off and the scheduled tick returns before any request while it is off.
 
 Not a ship gate: alerts stay off until every box here is ticked.
 
-- [ ] Founder decisions above answered and recorded in this spec.
+- [x] Founder decisions above answered and recorded in this spec. (Founder, 2026-12-11: the 3-hour fast
+      window before an event is kept; every other built default is accepted as decided: 7-day chatter
+      window, 30-minute grace, 1/3/7/14-day gaps then pause, sender "Name (Clarity Pledge)", daily cap 60.)
 - [ ] Email plan in use read from the provider dashboard; the global ceiling set below its cap minus
       the peak day of event mail and newsletters.
 - [ ] The email plan allows a second sending domain in the EU region.
@@ -483,8 +485,9 @@ Not a ship gate: alerts stay off until every box here is ticked.
 - [ ] Vault secret `send_message_alerts_url` created on test and on prod (the tick also reads the
       existing `dispatch_event_emails_cron_secret` and `dispatch_event_emails_anon_key`).
 - [ ] Daily ceiling (`message_alert_settings.daily_ceiling`, built at 60) confirmed against the plan.
-- [ ] Privacy page updated: message text is emailed, through which provider, kept how long.
-      [FOUNDER DECISION: wording]
+      (Founder accepted 60 on 2026-12-11; still check it against the provider plan's limit.)
+- [x] Privacy page updated: message text is emailed, through which provider, kept how long.
+      (Founder approved the wording 2026-12-11; added to the Clarity Chat section and Mailgun's row.)
 - [ ] Optional on TEST: `MESSAGE_ALERTS_TEST_RECIPIENTS` set to the test inboxes that may receive alerts.
 - [ ] Live placement check (needs the `notify.` domain and real mailboxes): an alert to a Gmail and an
       Outlook address lands in Gmail Primary and in the Outlook inbox, checked again 30 minutes later;

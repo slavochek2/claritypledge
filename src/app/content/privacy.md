@@ -227,6 +227,12 @@ stores a copy of the original (see below). For each chat you are in, we store wh
 it and whether you marked it unread or archived it. If you block someone, we store that you
 blocked them and when. Only you can see who you have blocked.
 
+**Email alerts for unread messages.** If you have unread messages and haven't opened Clarity for a
+while, we email you who wrote and the first ~140 characters of each message, sent through our EU mail
+provider (Mailgun). We record which messages went into which email, and that record is deleted with
+the message or your account. You can mute a chat from its menu ("Mute alerts") or turn message emails
+off in Settings.
+
 **Who can read a chat.** Messages are shown only to the people in that chat, and the database
 checks this for every request, including live updates.
 
@@ -567,7 +573,7 @@ by the person's name, never the bare name on its own.
 | Google (Sign-In) | Optional sign-in | Google account email, name, picture | Google's global infrastructure |
 | Google Cloud (Storage, Cloud Run, Cloud Functions) | Audio, images, transcription service we run | Recordings, transcripts, voice profiles, images | United States |
 | Google Gemini API | AI story guide (`/create`) replies; generated banners; live and saved transcription in transcribe rooms; mirror agent answers and portraits; canvas drafts | AI story-guide text; event/story titles and descriptions; recorded voice segments; chat messages and copies, with authors' names, sent to a mirror agent; files, web page text and messages given to draft a canvas | Google's global infrastructure |
-| Mailgun | Letters, agreement, event, newsletter and sign-in emails | Email address, sender name, links | European Union |
+| Mailgun | Letters, agreement, event, newsletter, sign-in and message alert emails | Email address, sender name, links; for message alerts, who wrote and the first ~140 characters of each message | European Union |
 | Ghost (self-hosted) | Blog and newsletter | Subscriber name and email | United States (Google Cloud) |
 | Mixpanel | Analytics and session recording | User ID, email, name, events, session replays | European Union |
 | Sentry | Error tracking, masked error replays, CSP reports | Error data, user ID, browser metadata | European Union (Sentry's EU region) |
