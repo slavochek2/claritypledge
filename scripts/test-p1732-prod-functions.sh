@@ -730,6 +730,17 @@ check "  an unrelated missing secret still holds its function; the other deploys
 has "  names the unrelated secret" "$W/out" "fn-b: not deployed (missing secret SECRET_B)"
 if grep -qF "missing secret MAILGUN_DOMAIN_NOTIFY" "$W/out"; then bad "  the optional secret is not named as missing"; else ok "  the optional secret is not named as missing"; fi
 check "  exit 1" 1 "$RC"
+# The commit-time pin (--pin-optional) on its three outcomes, against fixture trees.
+PIN="$SRC_ROOT/scripts/check-edge-function-secrets.sh"
+PD="$T/pin"; mkdir -p "$PD/good" "$PD/bare" "$PD/none"
+printf "export const d = (x: string) => (Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? x) || x;\n" > "$PD/good/a.ts"
+printf "export const d = (x: string) => (Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? x) || x;\nconst n = Deno.env.get('MAILGUN_DOMAIN_NOTIFY');\n" > "$PD/bare/a.ts"
+printf "export const x = Deno.env.get('SECRET_A');\n" > "$PD/none/a.ts"
+bash "$PIN" --pin-optional --scan-dir "$PD/good" > "$W/pin" 2>&1; check "pin: every read optional passes" 0 "$?"
+bash "$PIN" --pin-optional --scan-dir "$PD/bare" > "$W/pin" 2>&1; check "pin: one bare read fails" 1 "$?"
+has "  and names the read with its line" "$W/pin" "required at $PD/bare/a.ts:2"
+bash "$PIN" --pin-optional --scan-dir "$PD/none" > "$W/pin" 2>&1; check "pin: no read at all fails" 1 "$?"
+has "  and says so" "$W/pin" "no optional read of MAILGUN_DOMAIN_NOTIFY"
 
 echo ""
 echo "P1732: $PASS passed, $FAIL failed"
