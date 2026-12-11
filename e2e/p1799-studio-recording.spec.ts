@@ -71,6 +71,17 @@ async function openAs(browser: Browser, user: TestUser, path: string): Promise<P
 
 const screen = (p: Page) => p.getByTestId('call-screen');
 const pill = (p: Page) => p.getByTestId('call-recording-pill');
+/** Presses the pill's Stop. The labels shrink into a toggle a few seconds after a change (main's activity labels), and can
+ *  shrink between any two checks, so retry: open the list when it is shrunk and closed, then press Stop. */
+async function pressPillStop(p: Page) {
+  const stop = pill(p).getByTestId('call-recording-stop');
+  await expect(async () => {
+    if ((await p.getByTestId('call-activity').getAttribute('data-shrunk')) === 'true' && !(await stop.isVisible())) {
+      await p.getByTestId('call-activity-toggle').click({ timeout: 2_000 });
+    }
+    await stop.click({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
 
 async function joinCall(p: Page) {
   await p.getByTestId('chat-call-control').click();
@@ -103,16 +114,19 @@ async function recordingRows(): Promise<RecRow[]> {
   return (data ?? []) as RecRow[];
 }
 
-/** A presses Record and confirms with transcription unticked; returns once the dialog is gone. */
+/** A opens ⋮ → Record (the side panel), unticks transcription there, presses Start and confirms; returns once the dialog is gone. */
 async function startRecordingAsA() {
-  await pageA.getByTestId('call-record').click();
-  const dialog = pageA.getByTestId('record-start-dialog');
-  await expect(dialog).toContainText(COPY.readyTitle);
-  const box = pageA.getByTestId('record-also-transcribe');
-  await expect(box).toContainText(COPY.alsoTranscribe).catch(() => undefined); // the label sits beside the box
-  await expect(dialog.getByText(COPY.alsoTranscribe)).toBeVisible();
+  // Record lives in the ⋮ menu, not on the bar (spec: no Record on the bar); it opens the recording panel.
+  await pageA.getByTestId('call-more').click();
+  await pageA.getByTestId('call-more-record').click();
+  const panel = pageA.getByTestId('record-panel');
+  await expect(panel.getByText(COPY.alsoTranscribe)).toBeVisible();
+  const box = panel.getByTestId('record-also-transcribe');
   if ((await box.getAttribute('aria-checked')) === 'true') await box.click();
   await expect(box).toHaveAttribute('aria-checked', 'false');
+  await panel.getByTestId('record-panel-start').click();
+  const dialog = pageA.getByTestId('record-start-dialog');
+  await expect(dialog).toContainText(COPY.readyTitle);
   await pageA.getByTestId('record-start-confirm').click();
   await expect(dialog).toHaveCount(0, { timeout: 15_000 });
 }
@@ -201,7 +215,7 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   // 4. About 25 s of recording in total, then B (not the starter) stops it behind one confirm: Stop on either stops both.
   const remaining = 25_000 - (Date.now() - recordingStartedAt);
   if (remaining > 0) await sleep(remaining);
-  await pill(pageB).getByTestId('call-recording-stop').click();
+  await pressPillStop(pageB);
   const stopDialog = pageB.getByTestId('record-stop-dialog');
   await expect(stopDialog).toContainText(COPY.stopQuestion);
   await stopDialog.getByTestId('record-stop-confirm').click();
@@ -299,7 +313,7 @@ test('Stop during the 3 s countdown cancels at once with no dialog, and nothing 
   // The countdown notice: "<A> started recording" with a Stop that cancels.
   await expect(pill(pageA).getByTestId('call-recording-pill-label')).toHaveText(COPY.startedBy(A.name), { timeout: 20_000 });
   await expect(pageA.getByTestId('call-recording-countdown')).toBeVisible();
-  await pill(pageA).getByTestId('call-recording-stop').click();
+  await pressPillStop(pageA);
   await expect(pageA.getByTestId('record-stop-dialog')).toHaveCount(0);
   await expect(pill(pageA)).toHaveCount(0, { timeout: 10_000 });
   // Stays gone past the end of the countdown: nothing started recording.
