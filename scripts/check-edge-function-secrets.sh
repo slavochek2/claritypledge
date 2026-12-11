@@ -74,8 +74,10 @@ SUPABASE_BUILTINS="SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPA
 
 # Test-only secrets: read by function code, deliberately unset on prod, where empty means "off".
 # CANVAS_DRAFT_STUB_TOKEN (P1536): the stub is refused on prod even when set (_shared/canvas-model.ts).
-# MESSAGE_ALERTS_TEST_RECIPIENTS (P1810, P1834): the TEST allowlist; production never reads it
-# (_shared/message-alerts-run.ts uses it only when not production).
+# MESSAGE_ALERTS_TEST_RECIPIENTS (P1810, P1834): the TEST allowlist. send-message-alerts reads it,
+# but production never uses it (_shared/message-alerts-run.ts applies it only when not production).
+# scripts/test-p1834-notify-domain-reads.sh fails if any other function starts reading it.
+# Adding a name here exempts every function from it: --self-test pins the exact list.
 TEST_ONLY_SECRETS="CANVAS_DRAFT_STUB_TOKEN MESSAGE_ALERTS_TEST_RECIPIENTS"
 
 is_test_only() {
@@ -231,9 +233,11 @@ TS_EOF
     _safe_echo "FAIL: the test-only list must hold the stub token and not the real key"
     fail=1
   fi
-  # P1834: the TEST allowlist for message alerts is test-only; the alert sender's real secrets are not.
-  if ! is_test_only MESSAGE_ALERTS_TEST_RECIPIENTS || is_test_only CRON_SECRET || is_test_only MAILGUN_DOMAIN_NOTIFY; then
-    _safe_echo "FAIL: the test-only list must hold the alerts TEST allowlist and not CRON_SECRET or the notify domain"
+  # P1834: the list is exactly these names. A new entry exempts every function from that secret, so it
+  # must be a deliberate edit here too, never a one-line addition to the list alone.
+  if [ "$TEST_ONLY_SECRETS" != "CANVAS_DRAFT_STUB_TOKEN MESSAGE_ALERTS_TEST_RECIPIENTS" ] \
+     || is_test_only CRON_SECRET || is_test_only MAILGUN_DOMAIN_NOTIFY; then
+    _safe_echo "FAIL: the test-only list must be exactly CANVAS_DRAFT_STUB_TOKEN MESSAGE_ALERTS_TEST_RECIPIENTS"
     fail=1
   fi
   if echo "$parsed" | grep -q 'FAKE_TEST_ONLY_P1425'; then
