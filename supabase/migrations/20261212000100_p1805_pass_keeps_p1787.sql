@@ -9,7 +9,8 @@
 -- This migration, dated after both, re-creates the function from P1787's body with P1805's one change: the flat
 -- 6-passes-per-5-minutes check is replaced by _chat_call_rate_retry (different calls; a rejoin is free; DETAIL carries
 -- the seconds to wait).
--- Revert: re-create chat_call_issue_pass from 20261209160914.
+-- Revert: to drop only P1805's counting, re-create chat_call_issue_pass from 20261209160914. Reverting P1805 whole
+-- must still end with that body: never re-create it from 20261209071914, which predates P1787.
 
 CREATE OR REPLACE FUNCTION public.chat_call_issue_pass(p_uid uuid, p_conversation uuid, p_session uuid)
 RETURNS jsonb
@@ -236,3 +237,20 @@ $$;
 
 REVOKE ALL ON FUNCTION public.chat_call_issue_pass(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.chat_call_issue_pass(uuid, uuid, uuid) TO service_role;
+
+-- Both changes present and no client can call it; fails the migration otherwise.
+DO $$
+DECLARE v_src text := (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'public.chat_call_issue_pass(uuid, uuid, uuid)'::regprocedure);
+BEGIN
+  IF position('chat_call_share_exempt' IN v_src) = 0 OR position('meeting_latest_end' IN v_src) = 0 THEN
+    RAISE EXCEPTION 'P1805: chat_call_issue_pass lost P1787''s changes';
+  END IF;
+  IF position('_chat_call_rate_retry' IN v_src) = 0 OR position('passes_per_5min' IN v_src) > 0 THEN
+    RAISE EXCEPTION 'P1805: chat_call_issue_pass lacks P1805''s rate check';
+  END IF;
+  IF has_function_privilege('authenticated', 'public.chat_call_issue_pass(uuid, uuid, uuid)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.chat_call_issue_pass(uuid, uuid, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P1805: chat_call_issue_pass must not be callable by a client';
+  END IF;
+END;
+$$;
