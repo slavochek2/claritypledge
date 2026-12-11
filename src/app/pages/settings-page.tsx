@@ -54,7 +54,7 @@ function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile
     return (
       <button
         onClick={() => setConfirming(true)}
-        className="min-h-10 inline-flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
+        className="min-h-10 flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
       >
         Withdraw my pledge
       </button>
@@ -479,7 +479,7 @@ export function SettingsPage() {
         {!showDeleteConfirm ? (
           <button
             onClick={() => setShowDeleteConfirm(true)}
-            className="min-h-10 inline-flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
+            className="min-h-10 flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
           >
             Delete my account
           </button>
