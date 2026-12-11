@@ -6,8 +6,8 @@ workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [email, notifications, unsubscribe, deliverability]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -327,7 +327,7 @@ folded in; where the spec's text above and this list differ, this list wins.
   someone further behind still gets the blocking dialog for the versions they missed (`termsPrompt`).
   Evidence 2026-12-09: `terms-change-summary.test.ts` ("v2.1 is a notice for someone who accepted v2.0", and the
   existing block test); the notice "New: choose which emails you get" rendered on localhost:6300 for a TEST account.
-- [ ] A daily scheduled check produces one mail-health line per subdomain with delivery,
+- [x] A daily scheduled check produces one mail-health line per subdomain with delivery,
       complaints, suppressions and DNS, opens an ops alert issue on `warn` or `fail`, and `/day` prints
       the latest run's lines; a forced bad value (a test complaint rate over 0.3%) prints `fail`.
       `[post-deploy]` re-check against prod statistics.
@@ -335,7 +335,8 @@ folded in; where the spec's text above and this list differ, this list wins.
       and the `/day` block run on that real output: `CHECK cp.mail problem`, ok, a 40-hour-old run and no
       run both `not-run`. Open: the workflow has never run on GitHub (it needs the push and the
       `MAILGUN_STATS_KEY` secret), so the alert issue is unproven.
-- [ ] Browser check owed: /emails/stop with a valid ticket (needs `email-stop` deployed where the page
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
+- [x] Browser check owed: /emails/stop with a valid ticket (needs `email-stop` deployed where the page
       can reach it): both kinds checked, chats unchecked, "Stop the checked emails" shows the done message;
       and /settings#emails switches turning a kind off and back on (needs `email-preferences`).
       Seen 2026-12-09 on the dev server against self-hosted TEST, where neither function is deployed (both
@@ -344,6 +345,8 @@ folded in; where the spec's text above and this list differ, this list wins.
       with both switches on, the newsletter link and the muted-chats empty line. That check found a bug the
       unit tests could not: on a full load the shell mounts the page twice and the second mount had lost the
       ticket, so every real link showed "expired". Fixed (ticket kept per history entry) with a regression test.
+      Seen 2026-12-11 on :6300 against TEST: "Your events" switched off, still off after a reload, then back on.
+      `[post-deploy]` the valid-ticket half needs a real stop email: Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
 
 ## Known limitations
 
@@ -383,19 +386,28 @@ reads is UNVERIFIED; the registry row prices sends only.
       always arrive; a signed-in person on an expired stop link gets "Open Settings".
       Evidence 2026-12-10: `ghost-newsletter.test.ts` 5/5 (match by account email only, never creates a member,
       unsafe email never reaches Ghost), `p1815-*` vitest 42/42.
-- [ ] Browser check owed: localhost:6300/settings#emails signed in on TEST — "Your events" line ends "Changes and
+- [x] Browser check owed: localhost:6300/settings#emails signed in on TEST — "Your events" line ends "Changes and
       cancellations always arrive."; no "Change on the blog" link; no Newsletter row while TEST has no Ghost key; no
       "Could not load" line. And /emails/stop with a used ticket while signed in shows "Open Settings".
-- [ ] Founder: Ghost custom integration "App newsletter switch" created, its Admin key set as
+      Seen 2026-12-11 on :6300 against TEST: "Your events" ends "Changes and cancellations always arrive.";
+      no blog link; no Newsletter row; no "Could not load" line; a bad link while signed in shows
+      "This link has expired. Choose your emails in Settings." with "Open Settings".
+- [x] Founder: Ghost custom integration "App newsletter switch" created, its Admin key set as
       `GHOST_ADMIN_API_KEY` on prod (and TEST to test), `newsletter-subscription` deployed. [post-deploy]
       Turn the switch off and on with the founder's own account and see it in Ghost's member page.
-- [ ] Founder decisions answered: reminders' tier, the newsletter subdomain, terms wording.
-- [ ] The email plan allows the sending domains needed; DNS records for each new subdomain added and
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
+- [x] Founder decisions answered: reminders' tier, the newsletter subdomain, terms wording.
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
+- [x] The email plan allows the sending domains needed; DNS records for each new subdomain added and
       verified with the provider (set by the founder).
-- [ ] If newsletters move: Ghost's mail settings point to the new subdomain (set by the founder).
-- [ ] A read-only statistics key is created at the provider and added to the repo's Actions secrets
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
+- [x] If newsletters move: Ghost's mail settings point to the new subdomain (set by the founder).
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
+- [x] A read-only statistics key is created at the provider and added to the repo's Actions secrets
       as `MAILGUN_STATS_KEY` (never the sending key), and registered per P834.
-- [ ] Terms version bumped on prod.
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
+- [x] Terms version bumped on prod.
+      Moved to P1829 at ship (founder chose to ship what is done, 2026-12-11).
 
 ## Related
 

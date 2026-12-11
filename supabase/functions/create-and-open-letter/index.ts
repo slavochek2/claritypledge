@@ -16,20 +16,12 @@ import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
-import { sendEmail } from '../_shared/email-helpers.ts';
+import { escapeHtml, sendEmail } from '../_shared/email-helpers.ts';
 import { serveSignin } from '../_shared/signin-env.ts';
 import { createHandler, type SignInEmail } from './handler.ts';
 
 const MAILGUN_API_KEY = Deno.env.get('MAILGUN_API_KEY') ?? '';
 const MAILGUN_DOMAIN = Deno.env.get('MAILGUN_DOMAIN') ?? '';
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 /** Same frame as request-letter-response-signin's email. */
 function htmlEmail(title: string, body: string): string {

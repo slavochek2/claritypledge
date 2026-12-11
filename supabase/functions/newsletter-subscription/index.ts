@@ -8,6 +8,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { gateRequest } from '../_shared/user-call-gates.ts';
 import { getNewsletterStatus, setNewsletterSubscribed } from '../_shared/ghost-newsletter.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -48,9 +49,8 @@ serve(async (req: Request) => {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors },
     });
 
-  if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'not configured' }, 500);
+  const stop = gateRequest(req, { cors, envReady: Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) });
+  if (stop) return stop;
 
   const caller = await callerEmail(req);
   if (!caller) return json({ error: 'Unauthorized' }, 401);

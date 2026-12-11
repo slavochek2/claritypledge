@@ -1,12 +1,12 @@
 /**
- * The opening gates two user-facing model functions share (clarify-draft, mirror-reply): CORS preflight, method, env, the caller's Bearer token and the JSON body.
+ * The opening gates user-facing functions share (gateRequest also serves the P1815 email functions): CORS preflight, method, env, the caller's Bearer token and the JSON body.
  * Each returns a ready `Response` when the request stops there, and the value otherwise. Pure of Deno and esm.sh imports, so vitest loads it.
  */
 
 type Cors = Record<string, string>;
 
 function json(body: unknown, status: number, cors: Cors): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } });
 }
 
 /** OPTIONS -> 200 ok, anything but POST -> 405, env not ready -> 500; null lets the request go on. */
