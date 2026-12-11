@@ -33,7 +33,7 @@ vi.mock('@/auth', () => ({
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 
 function signedOut() {
-  authState.current = { ...authState.current, showUserMenu: false, showPublicCTAs: true, user: null, hasSession: false, isProfilePending: false };
+  authState.current = { ...authState.current, showUserMenu: false, showPublicCTAs: true, user: null, hasSession: false, isProfilePending: false, isLoading: false };
 }
 function signedIn() {
   authState.current = {
@@ -89,6 +89,12 @@ describe('P1828 — Log in in the phone header', () => {
 
   it('shows none while the profile is still loading (no flash of Log in)', () => {
     authState.current = { ...authState.current, hasSession: true, isProfilePending: true };
+    renderNav();
+    expect(screen.queryByTestId('mobile-header-login')).toBeNull();
+  });
+
+  it('shows none while a session is still loading its profile without a cached hint', () => {
+    authState.current = { ...authState.current, hasSession: true, isLoading: true, isProfilePending: false };
     renderNav();
     expect(screen.queryByTestId('mobile-header-login')).toBeNull();
   });

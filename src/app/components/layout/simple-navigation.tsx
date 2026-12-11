@@ -291,9 +291,10 @@ function isEventDetailPath(pathname: string): boolean {
  * The nav is the visitor's nav, except that the right side offers "Log out" and "Open app" instead of
  * the discovery-call CTA, Tools and "Log in", and the menu carries no app account block.
  */
-/** P1828: logged-out phone visitors see Log in in the header bar (not while the profile loads, not on compact pages). */
-function loginInPhoneHeader(showUserMenu: boolean, isProfilePending: boolean, compact?: boolean): boolean {
-  return !showUserMenu && !isProfilePending && !compact;
+/** P1828: logged-out phone visitors see Log in in the header bar — never while a session's profile is
+ *  still loading (desktop shows a skeleton then), never on compact pages. */
+function loginInPhoneHeader(showUserMenu: boolean, isProfilePending: boolean, hasSession: boolean, isLoading: boolean, compact?: boolean): boolean {
+  return !showUserMenu && !isProfilePending && !(hasSession && isLoading) && !compact;
 }
 
 export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { compact?: boolean; logoOnly?: boolean; publicSite?: boolean }) {
@@ -798,7 +799,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
               {showTodaysEvent && <TonightsEventCta device="mobile" event={todaysEvent} />}
               {/* P1179: Links — sibling of the avatar, same slot at every width */}
               {!publicSiteSignedIn && <EventLinksButton />}
-              <MobileHeaderLogin show={loginInPhoneHeader(showUserMenu, isProfilePending, compact)} />
+              <MobileHeaderLogin show={loginInPhoneHeader(showUserMenu, isProfilePending, hasSession, isLoading, compact)} />
               {/* P1512: the public website, signed in: Open app beside the hamburger (Log out is in the menu). */}
               {publicSiteSignedIn && <OpenAppCta className="h-10 px-4" />}
               {/* Avatar (logged in) or hamburger (logged out) — hide hamburger in compact mode */}
@@ -891,7 +892,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                 onSignOut={handleSignOut}
                 onItemClick={closeMobileMenu}
                 omitAccountGroup={publicSite}
-                hideLoginItem={loginInPhoneHeader(showUserMenu, isProfilePending, compact)}
+                hideLoginItem={loginInPhoneHeader(showUserMenu, isProfilePending, hasSession, isLoading, compact)}
               />
               {publicSiteSignedIn && (
                 <div className="border-t border-border pt-3">
