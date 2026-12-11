@@ -4,6 +4,8 @@
  * scripts/test-p1738-link-rules.sh runs both and proves each fails when an entry is removed (epistemic gate 7d).
  */
 import { describe, expect, it, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   appIntentUrl,
   captureFirstAddress,
@@ -90,3 +92,25 @@ describe('the button', () => {
     );
   });
 });
+
+describe('P1738 app names its site for Chrome (asset_statements)', () => {
+  // Found on the S25: with the `include` form Chrome's getInstalledRelatedApps() returned [], so the banner
+  // never showed. Each flavour must name its own site directly as a web target.
+  const gradle = readFileSync(resolve(__dirname, '../../android/app/android/app/build.gradle'), 'utf8');
+  // Each flavour block, read separately so a swapped host fails (store -> claritypledge.com, apptest -> app-test).
+  const statementOf = (flavour: string) => {
+    const block = gradle.slice(gradle.indexOf(`${flavour} {`));
+    const host = /trustedHost: "([^"]+)"/.exec(block)?.[1];
+    const raw = /resValue "string", "asset_statements", '([^']*)'/.exec(block)?.[1];
+    return { host, statement: raw ? JSON.parse(raw.replace(/\\\\"/g, '"')) : null };
+  };
+
+  it.each(['store', 'apptest'])('the %s flavour names its own host as a direct web target', (flavour) => {
+    const { host, statement } = statementOf(flavour);
+    expect(host).toBeTruthy();
+    expect(statement).toEqual([
+      { relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'web', site: `https://${host}` } },
+    ]);
+  });
+});
+

@@ -34,6 +34,7 @@ import { NavigationMenuItems } from '@/app/components/layout/navigation-menu-ite
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { DonatePage } from '@/app/pages/donate-page';
 import { PricingPage } from '@/app/pages/pricing-page';
+import { OffersPage } from '@/app/pages/offers-page';
 import { BottomNav } from '@/app/components/layout/bottom-nav';
 import { PwaInstallProvider } from '@/hooks/use-pwa-install';
 
@@ -257,6 +258,30 @@ describe('P1738 pricing page (D15)', () => {
     renderPricing();
     expect(screen.getByText('home')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^pricing$/i })).toBeNull();
+  });
+
+  // The older offer page is still mounted at its dev-only /tree route; it keeps its own store-app guard.
+  const renderOffers = () =>
+    render(
+      <MemoryRouter initialEntries={['/tree/pricing-champions-program']}>
+        <Routes>
+          <Route path="/tree/pricing-champions-program" element={<OffersPage />} />
+          <Route path="/" element={<div>home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('browser: the older offer page renders', () => {
+    renderOffers();
+    expect(screen.queryByText('home')).toBeNull();
+    expect(screen.getByRole('heading', { name: /join the clarity champions program/i })).toBeInTheDocument();
+  });
+
+  it('store app: the older offer page goes to the home route', () => {
+    stageTwa();
+    renderOffers();
+    expect(screen.getByText('home')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /join the clarity champions program/i })).toBeNull();
   });
 });
 

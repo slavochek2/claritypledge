@@ -1091,10 +1091,33 @@ signed in. `adb shell am start -W -a android.intent.action.VIEW -c android.inten
 - [ ] **The web install offer:** with the store app installed, Chrome's existing "Install as app"
       offer is recorded before and after the association ships. If it changed, the change goes to
       the founder as a D12 exception before Part A is released.
-- [ ] **The test:** the unit test of the hand-back list and the banner's exclusions passes, and
+- [x] **The test:** the unit test of the hand-back list and the banner's exclusions passes, and
       fails when `/auth/callback` is removed from the real hand-back list, and again when a page is
       removed from the real banner exclusions. The failing exit code is
-      pasted here.
+      pasted here. 2026-12-11, `scripts/test-p1738-link-rules.sh`: real file app and web exit=0;
+      `/auth/callback` removed from handBack, app test exit=1 and web test exit=1; `/pricing` removed
+      from bannerSkip, web test exit=1; result PASS.
+
+**Rehearsal, 2026-12-11 (does not tick the boxes above: USB-installed apptest debug build, links fired
+with adb or tapped in Chrome and Samsung Calendar, not a Play build, not a mail or chat app).** Test
+host proof build N.
+- Found and fixed: Chrome's `getInstalledRelatedApps()` returned `[]` because the app's
+  `asset_statements` used the `include` form; with a direct `web` site statement it returns the app,
+  so the banner can show (store flavour fixed the same way). The banner painted under the top nav
+  (both z-50); now above it. `/pricing` in the app showed the P1794 pricing page; it now opens home.
+- Seen working: banner on `/events` (text, "Open the app", close), its button opens the app at
+  `/events` signed in; closed banner stays closed after reload; no banner on `/pricing`, `/login`;
+  a `/chats` link shows it on `/feed`. `/m/<code>` tapped in Samsung Calendar opens the app at the
+  room, signed in (hand-made event with the site's link format, not the exported file). `/`, an event
+  page, `/chats`, `/live/:code`, `/groups/:slug/join`, `/about`, `/p/...`, `/letter/...` open the app
+  at that page (`/` and `/donate` land on home). `/pricing?subscribed`, `/blog-subscribed`,
+  `/auth/callback`, `/%2e%2e/auth/callback` go to Chrome; an encoded slash is refused. Blog host and a
+  Stripe link open Chrome. With supported links off, links open Chrome. A Google sign-in started in
+  Chrome ends signed in in Chrome (log: `hand-back /auth/callback to com.android.chrome`). With the app
+  force-stopped, `/events/%2e%2e/auth/callback` lands in Chrome and leaves no LinkActivity task in recents.
+- Not yet run: Samsung Internet, a test donation and newsletter end to end, `/auth/verify` and
+  `/auth/app-return` from a real mail, the stuck case on an old build, links during a call, the web
+  install offer before/after.
 
 ## Store steps (outside the repo, founder-owned)
 

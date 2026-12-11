@@ -110,10 +110,10 @@ export function OpenInAppBanner() {
     >
       <div className="mx-auto flex max-w-2xl items-center gap-3">
         <p className="min-w-0 flex-1 text-sm text-gray-900">You're signed in in the app. Open there.</p>
-        <Button asChild size="sm" className="shrink-0">
+        <Button asChild className="h-11 shrink-0">
           <a href={appIntentUrl(start, STORE_APP_PACKAGE, window.location.href)}>Open the app</a>
         </Button>
-        <Button type="button" variant="ghost" size="icon" onClick={close} aria-label="Close" className="h-10 w-10 shrink-0">
+        <Button type="button" variant="ghost" size="icon" onClick={close} aria-label="Close" className="h-11 w-11 shrink-0">
           <X className="h-5 w-5" aria-hidden="true" />
         </Button>
       </div>
