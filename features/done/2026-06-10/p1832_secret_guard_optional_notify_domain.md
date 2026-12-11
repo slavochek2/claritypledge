@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: task
 rank: 407
 workstream: infrastructure
 created_date: '2026-12-11'
 tags: [deploy, edge-functions, secrets, email]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 4dc4a315854c2d85044dd75cecd7abc85f75ae61f6f59bae407dab8903b7dffa
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1832: The secret guard blocks 12 prod functions over a secret that is optional by design
