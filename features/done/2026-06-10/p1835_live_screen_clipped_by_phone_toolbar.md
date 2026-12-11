@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 1
 workstream: live
 created_date: '2026-12-11'
 tags: [live, mobile, layout, viewport]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 drafted_by: opus
 exec_model: opus
@@ -18,6 +17,7 @@ reproduce_artifact:
   confidence: high
   surfaces_in_scope: [live-session, live-free-mode, event-meeting-room, chats-shell]
   reproduced_at: 2026-12-11
+completed_at: 2026-12-11
 ---
 
 # P1835: On phones, the live session screen hides its bottom buttons behind the browser toolbar
