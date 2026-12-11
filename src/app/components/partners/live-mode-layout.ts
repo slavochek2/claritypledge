@@ -1,0 +1,29 @@
+/**
+ * @file live-mode-layout.ts
+ * @description Layout classes for the /live session screens (LiveModeView), kept out of the component file.
+ */
+
+/** Standard content container layout - centered, max-width, top-aligned.
+ *  max-w-2xl matches letter reading (P777) and STORY_CARD_LAYOUT / JOURNEY_LAYOUT child widths. */
+export const CONTENT_LAYOUT = "flex-1 min-h-0 flex flex-col items-center justify-start pt-8 px-6 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-6 max-w-2xl mx-auto w-full overflow-y-auto live-scroll";
+
+/** P1831: the same, for states that render the bottom rating drawer. The 280px extends the scroll range past the
+ *  drawer so the last item clears it at max scroll; states without a drawer must not carry it (dead space). */
+export const CONTENT_LAYOUT_ABOVE_DRAWER = "flex-1 min-h-0 flex flex-col items-center justify-start pt-8 px-6 pb-[calc(env(safe-area-inset-bottom)+280px)] space-y-6 max-w-2xl mx-auto w-full overflow-y-auto live-scroll";
+
+/** Content layout variant - vertically centered (for idle state without history). */
+export const CONTENT_LAYOUT_CENTERED = "flex-1 min-h-0 flex flex-col items-center justify-center px-6 pb-6 pt-16 space-y-8 max-w-lg mx-auto w-full overflow-y-auto live-scroll";
+
+/** The idle screen's container: two-zone ('' — laid out inline), top-aligned content (drawer-aware), or centered. */
+export function idleLayoutClass(isCleanIdle: boolean, hasScrollable: boolean, showRatingDrawer: boolean): string {
+  if (isCleanIdle) return '';
+  if (showRatingDrawer) return CONTENT_LAYOUT_ABOVE_DRAWER;
+  return hasScrollable ? CONTENT_LAYOUT : CONTENT_LAYOUT_CENTERED;
+}
+
+/** P600/P667 two-zone idle split: the button zone (flex-[2]) over the picker/history zone (flex-[3]), keeping the
+ *  button at a stable ~40% mark. P1831: while the story picker is open, the button zone shrinks to the button and
+ *  the list takes the rest; with the phone keyboard up the 2:3 split left only a sliver of list. */
+export function idleZoneSizes(showStoryPicker: boolean): { top: string; bottom: string } {
+  return showStoryPicker ? { top: 'flex-none pt-4', bottom: 'flex-1 min-h-0' } : { top: 'flex-[2]', bottom: 'flex-[3]' };
+}

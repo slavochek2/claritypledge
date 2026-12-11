@@ -248,7 +248,7 @@ export function EventMeetingRoom({
   if (inThisMeeting) {
     if (useCtxCall && roomCallCtx) {
       return (
-        <div data-testid="meeting-active" className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md flex-col items-center justify-center gap-4 px-4 py-10 text-center">
+        <div data-testid="meeting-active" className="mx-auto flex min-h-[calc(100dvh-5rem)] max-w-md flex-col items-center justify-center gap-4 px-4 py-10 text-center">
           <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{event.title}</h1>
           <p className="text-sm text-muted-foreground">You are in the meeting.</p>
           <Button type="button" className="min-h-11" onClick={() => roomCallCtx.setScreenOpen(true)}>
@@ -258,7 +258,7 @@ export function EventMeetingRoom({
       );
     }
     return (
-      <div data-testid="meeting-active" className="flex h-[calc(100vh-4rem)] flex-col bg-neutral-900 text-white lg:h-[calc(100vh-5rem)]">
+      <div data-testid="meeting-active" className="flex h-[calc(100dvh-4rem)] flex-col bg-neutral-900 text-white lg:h-[calc(100dvh-5rem)]">
         <CallStage
           model={{
             mode: 'group',

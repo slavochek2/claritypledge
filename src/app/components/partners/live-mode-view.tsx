@@ -43,6 +43,7 @@ import { StorySearchPicker } from './story-search-picker';
 import { LiveStoryCardExpanded } from './live-story-card-expanded';
 import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
 import { FreeModeView } from './free-mode-view';
+import { CONTENT_LAYOUT, CONTENT_LAYOUT_ABOVE_DRAWER, idleLayoutClass, idleZoneSizes } from './live-mode-layout';
 import { GapBanner } from '@/app/components/shared/gap-banner';
 import { PositionBadge } from '@/app/components/shared';
 import { ComprehensionRatingCard } from '@/app/components/shared/comprehension-rating-card';
@@ -97,12 +98,6 @@ function RecordingIndicator({ isPrivate = false, uploadHealth }: { isPrivate?: b
 // LAYOUT CONSTANTS
 // ============================================================================
 
-/** Standard content container layout - centered, max-width, top-aligned */
-// max-w-2xl matches letter reading (P777) and STORY_CARD_LAYOUT / JOURNEY_LAYOUT child widths.
-// pb-[calc(...)] extends scroll range past the rating drawer so last item clears at max scroll.
-const CONTENT_LAYOUT = "flex-1 min-h-0 flex flex-col items-center justify-start pt-8 px-6 pb-[calc(env(safe-area-inset-bottom)+280px)] space-y-6 max-w-2xl mx-auto w-full overflow-y-auto live-scroll";
-/** Content layout variant - vertically centered (for idle state without history) */
-const CONTENT_LAYOUT_CENTERED = "flex-1 min-h-0 flex flex-col items-center justify-center px-6 pb-6 pt-16 space-y-8 max-w-lg mx-auto w-full overflow-y-auto live-scroll";
 /** Shared wrapper padding inside all /live rating drawers (all 4 Drawer sites).
  *  Card pads itself internally — outer wrapper only needs structural spacing. */
 const DRAWER_CONTENT_WRAPPER = "px-4 pb-4 pt-2 space-y-3";
@@ -1295,11 +1290,7 @@ function IdleScreen({
   const hasScrollableContent = isLocalStorySelection;
   // P600: Clean idle (no story, no ratings, no history) uses two-zone layout for stable button position
   const isCleanIdle = !hasScrollableContent && !showRatingDrawer && !hasRatingData;
-  const layoutClass = isCleanIdle
-    ? '' // Two-zone layout handled inline below
-    : hasScrollableContent || showRatingDrawer || hasRatingData
-      ? CONTENT_LAYOUT
-      : CONTENT_LAYOUT_CENTERED;
+  const layoutClass = idleLayoutClass(isCleanIdle, hasScrollableContent || hasRatingData, showRatingDrawer);
 
   // P128: Track cardless mode selection when user has content but chooses free-form
   const handleStartCheckWithTracking = () => {
@@ -1355,7 +1346,7 @@ function IdleScreen({
            stories load async, partner state changes, or session history appears. */
         <>
           {/* Top zone: button area. Always justify-end to anchor button at ~40% mark. */}
-          <div className="flex-[2] flex flex-col items-center justify-end pb-4 px-6 max-w-lg mx-auto w-full">
+          <div className={`${idleZoneSizes(showStoryPicker).top} flex flex-col items-center justify-end pb-4 px-6 max-w-lg mx-auto w-full`}>
             <div className="flex flex-col gap-1 w-full max-w-sm">
               <MobileTooltip content={isListenerDuringLocalRating ? `Mode locked, waiting for ${displayPartnerName}` : ''}>
                 <Button
@@ -1377,9 +1368,9 @@ function IdleScreen({
             </div>
           </div>
 
-          {/* Bottom zone: always flex-[3] to maintain stable layout. Contains story picker
+          {/* Bottom zone (sizes: idleZoneSizes). Contains story picker
               and session history. P667: overflowAnchor + scrollContainerRef preserved. */}
-          <div ref={scrollContainerRef} className="flex-[3] flex flex-col items-center justify-start pt-2 px-6 max-w-lg mx-auto w-full overflow-y-auto live-scroll" style={{ overflowAnchor: 'none' }}>
+          <div ref={scrollContainerRef} className={`${idleZoneSizes(showStoryPicker).bottom} flex flex-col items-center justify-start pt-2 px-6 max-w-lg mx-auto w-full overflow-y-auto live-scroll`} style={{ overflowAnchor: 'none' }}>
             {hasBottomContent && (
               showStoryPicker ? (
                 <StorySearchPicker
@@ -1743,7 +1734,7 @@ function RatingScreen({
     <div className="flex flex-col h-full min-h-0">
       <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
 
-      <div className={CONTENT_LAYOUT}>
+      <div className={CONTENT_LAYOUT_ABOVE_DRAWER}>
         {/* Only show journey card if there's history from previous rounds */}
         {hasHistory && (
           <JourneyToUnderstanding
@@ -1903,7 +1894,7 @@ function RatingScreenWithOptionalDrawer({
     <div className="flex flex-col h-full min-h-0">
       <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
 
-      <div className={CONTENT_LAYOUT}>
+      <div className={CONTENT_LAYOUT_ABOVE_DRAWER}>
         {/* Only show journey card if there's history from previous rounds */}
         {hasHistory && (
           <JourneyToUnderstanding
@@ -2747,7 +2738,7 @@ function UnderstandingScreen({
       return (
         <div className="flex flex-col h-full min-h-0">
           <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
-          <div className={CONTENT_LAYOUT}>
+          <div className={CONTENT_LAYOUT_ABOVE_DRAWER}>
             {/* P400 Bug 3: journey FIRST, story SECOND (correct order) */}
             <JourneyToUnderstanding
               checkerRating={checkerRating}

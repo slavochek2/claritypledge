@@ -17,6 +17,9 @@ import { resolve } from 'path';
 const SRC_PATH = resolve(__dirname, '../app/components/partners/live-mode-view.tsx');
 const src = readFileSync(SRC_PATH, 'utf-8');
 
+// P1831: the layout constants moved to a sibling module (live-mode-view.tsx is over the size ratchet).
+const layoutSrc = readFileSync(resolve(__dirname, '../app/components/partners/live-mode-layout.ts'), 'utf-8');
+
 const FREE_PATH = resolve(__dirname, '../app/components/partners/free-mode-view.tsx');
 const freeSrc = readFileSync(FREE_PATH, 'utf-8');
 
@@ -52,12 +55,12 @@ describe('p794: /live rating drawer scroll-behind + layout', () => {
   });
 
   it('CONTENT_LAYOUT has max-w-2xl + pb-[calc(env(safe-area-inset-bottom)+) compensation', () => {
-    expect(src).toMatch(/const CONTENT_LAYOUT\s*=\s*"[^"]*max-w-2xl[^"]*"/);
-    expect(src).toMatch(/const CONTENT_LAYOUT\s*=\s*"[^"]*pb-\[calc\(env\(safe-area-inset-bottom\)\+\d+px\)\][^"]*"/);
+    expect(layoutSrc).toMatch(/const CONTENT_LAYOUT\s*=\s*"[^"]*max-w-2xl[^"]*"/);
+    expect(layoutSrc).toMatch(/const CONTENT_LAYOUT\s*=\s*"[^"]*pb-\[calc\(env\(safe-area-inset-bottom\)\+\d+px\)\][^"]*"/);
   });
 
   it('CONTENT_LAYOUT_CENTERED kept at max-w-lg (idle screens must not widen)', () => {
-    expect(src).toMatch(/const CONTENT_LAYOUT_CENTERED\s*=\s*"[^"]*max-w-lg[^"]*"/);
+    expect(layoutSrc).toMatch(/const CONTENT_LAYOUT_CENTERED\s*=\s*"[^"]*max-w-lg[^"]*"/);
   });
 
   it('story and journey card classNames are extracted as constants', () => {

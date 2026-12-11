@@ -174,7 +174,7 @@ export function FreeModeView({
   // ── Unlocked phase (the only active rendering phase) ───────────────────
 
   return (
-    <div className="flex flex-col h-[calc(100vh-120px)]">
+    <div className="flex flex-col flex-1 min-h-0">
       <div className="flex-1 overflow-y-auto live-scroll px-4 pt-4">
         <div className="space-y-3 mb-4 max-w-2xl mx-auto w-full">
 

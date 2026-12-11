@@ -277,9 +277,11 @@ function ClarityLandingLayoutInner({ children, surface, compact, logoOnly, roomS
     {/* P1388: h-dvh, not h-screen. On a phone 100vh includes the browser's address bar, so the
         "fixed-height" /live and /transcribe screens were taller than the visible area: the page
         scrolled a little, the page's own sticky header slid off the nav it covers (two menus
-        showing) and the bottom Back fell below the fold. dvh is the height actually visible. */}
+        showing) and the bottom Back fell below the fold. dvh is the height actually visible.
+        P1831: h-dvh ALONE. 'h-screen h-dvh' never worked: Tailwind emits .h-screen after .h-dvh, so the later
+        rule won and the shell stayed 100vh (699px tall in a 643px viewport on a real phone). */}
     <div
-      className={`${isLivePage || isChatHome ? 'h-screen h-dvh overflow-hidden' : 'min-h-screen'} bg-background text-foreground flex flex-col ${shellColumnPadding}`}
+      className={`${isLivePage || isChatHome ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-background text-foreground flex flex-col ${shellColumnPadding}`}
       data-shell-top-nav={signedInShell ? shellTopNav : undefined}
     >
       {/* P1539: inside the shell the strip spans the full width, above the sidebar too (it pulls left over the

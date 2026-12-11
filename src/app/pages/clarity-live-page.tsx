@@ -4551,7 +4551,7 @@ export function ClarityLivePage() {
     }
 
     return (
-      <div className="flex flex-col h-screen overflow-hidden">
+      <div className="flex flex-col h-full min-h-0 overflow-hidden" data-testid="live-session-screen">
         <LiveCallStrip show={callHolds && !session.isPrivate} />
         <LiveModeView
           liveState={liveState}
