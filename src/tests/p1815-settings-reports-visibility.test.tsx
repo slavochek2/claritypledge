@@ -68,4 +68,17 @@ describe('P1815 — Your reports in Settings', () => {
     renderPage();
     expect(await screen.findByTestId('your-reports')).toBeTruthy();
   });
+
+  it('makes no reports read while the tab is hidden, then one once it is shown', async () => {
+    setReports(() => Promise.resolve([{ id: 'r1' }]));
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    renderPage();
+    await screen.findByText('emails');
+    expect(reports.calls).toBe(0);
+    state.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await screen.findByTestId('your-reports')).toBeTruthy();
+    expect(reports.calls).toBe(1);
+    state.mockRestore();
+  });
 });

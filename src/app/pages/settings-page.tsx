@@ -36,25 +36,30 @@ function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile
   const [busy, setBusy] = useState(false);
   const withdraw = async () => {
     setBusy(true);
-    // P880: has_pledged is server-controlled — route withdrawal through
-    // set_my_pledge(false) (a false transition always succeeds for the owner).
-    const { error } = await setMyPledge(false);
-    if (error) {
+    try {
+      // P880: has_pledged is server-controlled — route withdrawal through
+      // set_my_pledge(false) (a false transition always succeeds for the owner).
+      const { error } = await setMyPledge(false);
+      if (error) {
+        toast.error("Failed to withdraw pledge. Please try again.");
+        return;
+      }
+      analytics.track("pledge_withdrawn", { profile_slug: slug });
+      toast.success("Pledge withdrawn.");
+      setConfirming(false);
+      // The withdrawal already landed: a failed refresh only delays the page catching up.
+      await refreshProfile().catch(() => {});
+    } catch {
       toast.error("Failed to withdraw pledge. Please try again.");
+    } finally {
       setBusy(false);
-      return;
     }
-    await refreshProfile();
-    analytics.track("pledge_withdrawn", { profile_slug: slug });
-    toast.success("Pledge withdrawn.");
-    setConfirming(false);
-    setBusy(false);
   };
   if (!confirming) {
     return (
       <button
         onClick={() => setConfirming(true)}
-        className="min-h-10 flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
+        className="min-h-10 flex w-fit items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
       >
         Withdraw my pledge
       </button>
@@ -67,14 +72,14 @@ function WithdrawPledge({ slug, refreshProfile }: { slug: string; refreshProfile
         Your account and all your content stay. You can re-take the pledge anytime.
       </p>
       <div className="flex gap-3">
-        <Button variant="destructive" size="sm" disabled={busy} onClick={withdraw}>
+        <Button variant="destructive" size="sm" className="min-h-10" disabled={busy} onClick={withdraw}>
           {busy ? (
             <><Loader2Icon className="w-3 h-3 animate-spin" /> Withdrawing...</>
           ) : (
             <><ShieldOffIcon className="w-3 h-3" /> Withdraw pledge</>
           )}
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={busy}>
+        <Button variant="ghost" size="sm" className="min-h-10" onClick={() => setConfirming(false)} disabled={busy}>
           Cancel
         </Button>
       </div>
@@ -95,9 +100,17 @@ function OwnSections({ user }: { user: { id: string } | null }) {
     if (!userId) return;
     let live = true;
     setHasReports(false);
-    getMyReports().then((rows) => live && setHasReports(rows.length > 0), () => live && setHasReports(true));
+    // One read per Settings visit, and none while the tab is hidden (metered-services rule 3).
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      document.removeEventListener("visibilitychange", check);
+      getMyReports().then((rows) => live && setHasReports(rows.length > 0), () => live && setHasReports(true));
+    };
+    document.addEventListener("visibilitychange", check);
+    check();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", check);
     };
   }, [userId]);
   if (!user) return null;
@@ -476,7 +489,7 @@ export function SettingsPage() {
         {!showDeleteConfirm ? (
           <button
             onClick={() => setShowDeleteConfirm(true)}
-            className="min-h-10 flex items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
+            className="min-h-10 flex w-fit items-center gap-2 text-sm text-red-600 hover:text-red-700 transition-colors"
           >
             Delete my account
           </button>

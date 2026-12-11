@@ -366,8 +366,9 @@ no new mail. It reads statistics once a day.
 | Statistics API reads | n/a | n/a (once per `/day`: 3 subdomains x ~4 endpoints = 12 calls a day) | 0 (fixtures) |
 | Emails | 0 new | 0 | 0 |
 | New subdomains | n/a | n/a | n/a |
+| Supabase `my_reports` RPC (Settings decides whether to show "Your reports") | 1 per Settings visit, none while the tab is hidden | ~visits/hour (Settings is rarely opened) | 0 (mocked) |
 
-**Monthly conversion:** 12 calls x 30 = 360 statistics reads a month. Whether the plan meters API
+**Monthly conversion:** 12 calls x 30 = 360 statistics reads a month. Reports check: 1 RPC per Settings visit; at 100 visits a month that is 100 small RPCs, well inside the Supabase plan's request allowance and unchanged in kind at 10x. Whether the plan meters API
 reads is UNVERIFIED; the registry row prices sends only.
 
 1. **Fits the plan limit today?** Sends: unchanged. Statistics reads: unverified whether metered.
