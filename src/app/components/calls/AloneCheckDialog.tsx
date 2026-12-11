@@ -10,21 +10,26 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { UseCall } from '@/lib/calls/use-call';
 import { stillHere } from '@/app/data/chat-calls';
 import { useAloneCheck } from './alone-check-model';
+import { useMeetingChat } from '@/app/contexts/use-meeting-chat';
 
 export interface AloneCheckDialogProps {
   call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>;
   conversationId: string | null;
   onLeave: () => Promise<unknown>;
+  /** P1825: the call's chat is a meeting (kind `circle`), so the check applies there too. Read from the chat list when not
+   *  given (the app-wide provider); the event meeting room has no chat list and relies on `eventMeeting`. */
+  meetingChat?: boolean;
   /** Tests stand in for the server write. */
   stillHereOverride?: (conversationId: string) => Promise<unknown>;
 }
 
-export function AloneCheckDialog({ call, conversationId, onLeave, stillHereOverride }: AloneCheckDialogProps) {
+export function AloneCheckDialog({ call, conversationId, onLeave, meetingChat, stillHereOverride }: AloneCheckDialogProps) {
+  const listed = useMeetingChat(conversationId);
   const tellServer = useCallback(async () => {
     if (!conversationId) return false;
     return (stillHereOverride ?? stillHere)(conversationId);
   }, [conversationId, stillHereOverride]);
-  const { secondsLeft, stayFailed, stay } = useAloneCheck(call, tellServer, onLeave);
+  const { secondsLeft, stayFailed, stay } = useAloneCheck(call, tellServer, onLeave, meetingChat ?? listed);
   const seconds = secondsLeft ?? 0;
   return (
     <Dialog open={secondsLeft !== null} onOpenChange={(open) => { if (!open) stay(); }}>

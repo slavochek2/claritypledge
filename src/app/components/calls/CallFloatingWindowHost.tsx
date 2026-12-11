@@ -8,6 +8,8 @@
 import { lazy, Suspense, useCallback, useContext } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { ChatContext } from '@/app/pages/chat/chat-state';
+import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
+import { requestPeopleOpen } from './call-people-intent';
 import { screenModel } from './call-screen-model';
 import { CallPartBoundary } from './call-part-boundary';
 import { currentScreenEnd, floatingWindowSupported } from './floating-window-store';
@@ -30,12 +32,24 @@ export function CallFloatingWindowHost() {
   // P1793 (review round 10): the person who stays reads the same line in the window as on the call screen. The chat
   // list names the other person; it is null signed out, where the window has no call anyway.
   const chat = useContext(ChatContext);
+  // P1825 §5: the host's chip in the window brings the full call back on People (best effort for the tab to come forward).
+  const waiting = useHostWaiting().count;
+  const setScreenOpen = ctx?.setScreenOpen;
+  const onOpenPeople = useCallback(() => {
+    requestPeopleOpen();
+    setScreenOpen?.(true);
+    try {
+      window.focus();
+    } catch {
+      /* the browser may refuse; the call screen still opens */
+    }
+  }, [setScreenOpen]);
   if (!ctx || !live || !conversationId || !floatingWindowSupported()) return null;
   const notice = screenModel(ctx, chat?.chats ?? [], Date.now())?.message ?? null;
   return (
     <CallPartBoundary key={conversationId} part="call-floating-window">
       <Suspense fallback={null}>
-        <CallFloatingWindow call={ctx.call} onEnd={onEnd} notice={notice} />
+        <CallFloatingWindow call={ctx.call} onEnd={onEnd} notice={notice} waiting={waiting} onOpenPeople={onOpenPeople} />
       </Suspense>
     </CallPartBoundary>
   );

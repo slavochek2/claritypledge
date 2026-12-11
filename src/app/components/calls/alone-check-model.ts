@@ -5,8 +5,8 @@
  * Someone else joining resets the clock. The server ends the meeting by itself 21 minutes after the last company or
  * Stay (chat_call_sweep_call), so a closed laptop is ended too; this browser side only asks first.
  *
- * Chat calls are not covered: founder decision 2026-12-09, "event meetings only" (they already end after 5 minutes
- * alone, or 60 seconds in a direct call).
+ * Covered: online event meetings and meeting chats (chat kind `circle`, P1825, founder decision 2026-12-10). Other chat
+ * calls are not (a group call ends after 5 minutes alone, a direct call after 60 seconds).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UseCall } from '@/lib/calls/use-call';
@@ -17,8 +17,8 @@ export const ALONE_ASK_MS = 20 * 60 * 1000;
 export const ALONE_ANSWER_MS = 60 * 1000;
 
 /** The meeting has nobody in it but this person. */
-export function isAlone(call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>): boolean {
-  return call.eventMeeting && call.status === 'in-call' && !call.tiles.some((t) => !t.isLocal);
+export function isAlone(call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>, meetingChat = false): boolean {
+  return (call.eventMeeting || meetingChat) && call.status === 'in-call' && !call.tiles.some((t) => !t.isLocal);
 }
 
 export interface AloneCheck {
@@ -39,8 +39,9 @@ export function useAloneCheck(
   call: Pick<UseCall, 'status' | 'eventMeeting' | 'tiles'>,
   stillHere: () => Promise<unknown>,
   leave: () => Promise<unknown>,
+  meetingChat = false,
 ): AloneCheck {
-  const alone = isAlone(call);
+  const alone = isAlone(call, meetingChat);
   const [askedAt, setAskedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   /** Bumped by Stay: restarts the 20 minutes while the person stays alone. */

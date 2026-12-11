@@ -35,7 +35,29 @@ export const MEETING_COPY = {
   createFailed: "Couldn't create the meeting. Please try again.",
   leaveFailed: "Couldn't leave the meeting. Please try again.",
   letInFailed: "Couldn't update the list. Please try again.",
+  // P1825: the host's admission words (Google Meet's, at the founder's request).
+  admit: 'Admit',
+  admitAll: 'Admit all',
+  view: 'View',
+  deny: 'Deny',
+  close: 'Close',
+  waitingHeading: 'Waiting to be admitted',
+  inTheMeeting: 'In the meeting',
 } as const;
+
+/** P1825 §3: the chip's text, "1 guest waiting" / "{n} guests waiting". */
+export const guestsWaitingText = (n: number) => (n === 1 ? '1 guest waiting' : `${n} guests waiting`);
+/** P1825 §3: the popup's line for the people who just asked. */
+export const wantsToJoinText = (people: ReadonlyArray<{ name: string | null }>) => {
+  const first = people[0]?.name ?? 'Someone';
+  if (people.length <= 1) return `${first} wants to join this call`;
+  if (people.length === 2) return `${first} and 1 other want to join`;
+  return `${first} and ${people.length - 1} others want to join`;
+};
+/** P1825 §4: the per-person menu's accessible name. */
+export const moreOptionsText = (name: string | null) => `More options for ${name ?? 'Someone'}`;
+/** P1825 §5: the minimised pill's count. */
+export const pillWaitingText = (n: number) => ` · ${n} waiting`;
 
 export const invitedText = (email: string) => `Invite sent to ${email}`;
 export const joinedAsText = (email: string) => `Joined as ${email}`;

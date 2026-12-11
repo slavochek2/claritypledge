@@ -18,9 +18,10 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // P1820: the ready card (now in every host call) reads the signed-in email; the app always has AuthProvider.
 vi.mock('@/auth', () => ({ useAuth: () => ({ session: null }) }));
 
-import { MeetingWaitingBar, HOST_RECHECK_MS } from '@/app/pages/chat/meeting/MeetingWaitingBar';
+import { MeetingWaitingBar } from '@/app/pages/chat/meeting/MeetingWaitingBar';
+import { HOST_RECHECK_MS } from '@/app/pages/chat/meeting/use-host-waiting'; // moved there in P1825 (the watcher shares it)
 import { MeetingChatWaiting } from '@/app/pages/chat/meeting/MeetingChatWaiting';
-import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { resetMeetingWaitingStore } from '@/app/pages/chat/meeting/meeting-waiting-store';
 import { ConversationHeader, type HeaderActions } from '@/app/pages/chat/ConversationHeader';
 import type { ChatSummary } from '@/app/data/chat-service';
 
@@ -31,7 +32,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.svc.getWaiting.mockResolvedValue([person]);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  resetMeetingWaitingStore(); // P1825: the waiting list is shared per meeting and outlives a render
+});
 
 describe('P1748 waiting bar', () => {
   it('a non-host never polls and renders nothing', async () => {
@@ -86,9 +90,9 @@ describe('P1748 waiting bar', () => {
   });
 
   // P1748 /finish round 8: switching meetings never carries the previous meeting's waiting list.
+  // P1825 §3: the in-call bar is gone (chip, popup and People section replace it), so only the chat pane is a case now.
   const switchCases: Array<[string, (id: string) => ReactElement]> = [
     ['the chat pane', (id) => <MeetingChatWaiting kind="circle" embedded={false} conversationId={id} />],
-    ['the call screen', (id) => <MeetingCallExtras conversationId={id} chat={{ kind: 'circle' }} />],
   ];
   it.each(switchCases)('in %s, a new meeting starts with an empty waiting list', async (_where, el) => {
     h.svc.getMeetingInfo.mockResolvedValue(info(true));

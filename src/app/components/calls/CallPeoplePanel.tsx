@@ -52,8 +52,12 @@ function PersonRow({ person }: { person: CallPerson }) {
   );
 }
 
-/** `action`: P1820, a row above the search (a meeting host's Add people); it renders nothing when it does not apply. */
-export function CallPeoplePanel({ people, onClose, mobileDrawer, action }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode }) {
+/**
+ * `action`: P1820, a row above the search (a meeting host's Add people); it renders nothing when it does not apply.
+ * `waiting`: P1825, the host's "Waiting to be admitted" section, above the search and outside its filter. While `waitingShown`
+ * the heading reads "People" without a count and the in-call list gets its own "In the meeting (n)" subheading.
+ */
+export function CallPeoplePanel({ people, onClose, mobileDrawer, action, waiting, waitingShown = false }: { people: CallPerson[]; onClose: () => void; mobileDrawer?: boolean; action?: ReactNode; waiting?: ReactNode; waitingShown?: boolean }) {
   const [query, setQuery] = useState('');
   const shown = filterPeople(people, query);
   const root = useRef<HTMLElement>(null);
@@ -79,12 +83,13 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action }: { peo
       }}
     >
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">People ({people.length})</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{waitingShown ? 'People' : `People (${people.length})`}</h2>
         <button type="button" aria-label="Close people" title="Close people" data-testid="call-people-close" onClick={onClose} className={HEAD_BTN}>
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
       {action}
+      {waiting}
       <div className="shrink-0 border-b p-3">
         <Input
           type="search"
@@ -97,6 +102,7 @@ export function CallPeoplePanel({ people, onClose, mobileDrawer, action }: { peo
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {waitingShown && <h3 className="px-3 py-1 text-sm font-semibold">In the meeting ({people.length})</h3>}
         {shown.length === 0 ? (
           <p className="px-3 py-2 text-sm text-muted-foreground">Nobody by that name</p>
         ) : (

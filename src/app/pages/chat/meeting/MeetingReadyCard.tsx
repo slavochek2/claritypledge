@@ -16,7 +16,8 @@ import { MEETING_COPY, joinedAsText } from './meeting-copy';
 import { dismissMeetingReady, useMeetingReady } from './meeting-ready-store';
 import { useMeetingInfo } from './use-meeting-info';
 
-export function MeetingReadyCard({ conversationId }: { conversationId: string }) {
+/** `hideOnPhone`: P1825 §3, the host's "wants to join" popup takes the card's place in the flow on a phone. */
+export function MeetingReadyCard({ conversationId, hideOnPhone = false }: { conversationId: string; hideOnPhone?: boolean }) {
   const shown = useMeetingReady(conversationId);
   const { info } = useMeetingInfo(shown ? conversationId : null);
   const email = useAuth().session?.user.email ?? null;
@@ -24,7 +25,7 @@ export function MeetingReadyCard({ conversationId }: { conversationId: string })
   if (!shown || !info?.isHost) return null;
   return (
     <div
-      className="mx-auto w-full max-w-md px-2 text-left sm:absolute sm:bottom-full sm:left-4 sm:z-30 sm:mx-0 sm:mb-3 sm:w-[360px] sm:px-0"
+      className={cn('mx-auto w-full max-w-md px-2 text-left sm:absolute sm:bottom-full sm:left-4 sm:z-30 sm:mx-0 sm:mb-3 sm:w-[360px] sm:px-0', hideOnPhone && 'max-sm:hidden')}
       data-testid="meeting-ready-card"
     >
       <div className="relative rounded-xl bg-background p-5 text-foreground shadow-lg">

@@ -69,6 +69,27 @@ export function useFloatingWindowAvailable(): boolean {
   return useSyncExternalStore(subscribe, () => opener !== null, () => false);
 }
 
+let windowOpen = false;
+const openListeners = new Set<() => void>();
+
+/** P1825 §5: the floating window reports when it is open, so the host's waiting list keeps being read while the page is hidden. */
+export function setFloatingWindowOpen(open: boolean): void {
+  if (windowOpen === open) return;
+  windowOpen = open;
+  for (const l of openListeners) l();
+}
+
+export function useFloatingWindowOpen(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      openListeners.add(l);
+      return () => void openListeners.delete(l);
+    },
+    () => windowOpen,
+    () => false,
+  );
+}
+
 /** The browser offers a document picture-in-picture window (feature check only, never a browser name). */
 export function floatingWindowSupported(): boolean {
   return typeof window !== 'undefined' && 'documentPictureInPicture' in window;

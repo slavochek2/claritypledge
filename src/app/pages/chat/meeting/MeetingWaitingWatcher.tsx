@@ -1,0 +1,36 @@
+/**
+ * @file MeetingWaitingWatcher.tsx
+ * @description P1825 §3/§5: always mounted above the call screen. While a meeting call (chat kind circle) is live and this
+ * person is its host, it keeps the meeting's waiting list current and publishes the host state for the chip, popup, People
+ * section, minimised pill and floating window. It reads while the tab is in front, or while the floating window is open
+ * (the page is then often hidden); with the tab hidden and no floating window it pauses, as P1748 did.
+ */
+import { useContext, useEffect } from 'react';
+import { useRoomCall } from '@/app/contexts/call-context';
+import { useFloatingWindowOpen } from '@/app/components/calls/floating-window-store';
+import { ChatContext } from '../chat-state';
+import { usePageVisible } from '../chat-hooks';
+import { useMeetingWaiting } from './meeting-waiting-store';
+import { setHostCall, useHostRecheck } from './use-host-waiting';
+import { useMeetingInfo } from './use-meeting-info';
+
+export function MeetingWaitingWatcher() {
+  const room = useRoomCall();
+  const chat = useContext(ChatContext);
+  const status = room?.call.status;
+  const live = status === 'in-call' || status === 'reconnecting';
+  const id = room?.conversationId ?? null;
+  const isMeeting = live && !!id && chat?.chats.find((c) => c.conversationId === id)?.kind === 'circle';
+  const meeting = isMeeting ? id : null;
+  const { info, reload } = useMeetingInfo(meeting);
+  const host = meeting !== null && info?.isHost === true;
+  useHostRecheck(host, reload);
+  const visible = usePageVisible();
+  const floating = useFloatingWindowOpen();
+  useMeetingWaiting(host ? meeting : null, host && (visible || floating));
+  useEffect(() => {
+    setHostCall(host ? meeting : null);
+    return () => setHostCall(null);
+  }, [host, meeting]);
+  return null;
+}

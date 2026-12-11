@@ -1,8 +1,8 @@
 /**
  * @file MeetingCallExtras.tsx
- * @description P1748 §3/§8, P1820 §4/§5: what a meeting's call screen adds. Above the controls: the host's waiting list
- * and the "Your meeting's ready" card. In the People panel: Add people, for the host. Each renders nothing for any
- * other call, and nothing for a member who is not the host.
+ * @description P1748 §3/§8, P1820 §4/§5, P1825 §3: what a meeting's call screen adds. Above the controls: the host's
+ * "wants to join" popup and the "Your meeting's ready" card. In the People panel: Add people, for the host. Each renders
+ * nothing for any other call, and nothing for a member who is not the host.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Info, UserPlus } from 'lucide-react';
@@ -10,8 +10,9 @@ import { callBusy, useRoomCall } from '@/app/contexts/call-context';
 import { Button } from '@/components/ui/button';
 import { AddPeopleDialog } from './AddPeopleDialog';
 import { MeetingReadyCard } from './MeetingReadyCard';
-import { MeetingWaitingBar } from './MeetingWaitingBar';
+import { MeetingWaitingPopup } from './MeetingWaitingPopup';
 import { MEETING_COPY } from './meeting-copy';
+import { useWaitingPopup } from './use-waiting-popup';
 import { resetMeetingReady, showMeetingReady, useMeetingReady } from './meeting-ready-store';
 import { useMeetingInfo } from './use-meeting-info';
 
@@ -32,13 +33,17 @@ function useForgetClosedCardWhenCallEnds(conversationId: string | null) {
   }, [conversationId]);
 }
 
-export function MeetingCallExtras({ conversationId, chat, active = true }: { conversationId: string | null; chat: ChatKind; active?: boolean }) {
-  useForgetClosedCardWhenCallEnds(chat?.kind === 'circle' ? conversationId : null);
+/** `peopleOpen`: the People panel is open (P1825: then no popup and no chime; the host sees the list there). */
+export function MeetingCallExtras({ conversationId, chat, active = true, peopleOpen = false }: { conversationId: string | null; chat: ChatKind; active?: boolean; peopleOpen?: boolean }) {
+  const meeting = chat?.kind === 'circle' ? conversationId : null;
+  useForgetClosedCardWhenCallEnds(meeting);
+  const popup = useWaitingPopup(active ? meeting : null, peopleOpen);
   if (!active || !conversationId || chat?.kind !== 'circle') return null;
+  // P1825 §3: the waiting list is the chip, the popup and the People panel now; the bar stays in the meeting's chat.
   return (
     <div className="flex flex-col gap-1">
-      <MeetingWaitingBar key={conversationId} conversationId={conversationId} className="mx-auto w-full max-w-md rounded-xl border-b-0" />
-      <MeetingReadyCard conversationId={conversationId} />
+      <MeetingWaitingPopup state={popup} />
+      <MeetingReadyCard conversationId={conversationId} hideOnPhone={popup.shown} />
     </div>
   );
 }
@@ -62,14 +67,14 @@ export function MeetingPeopleAction({ conversationId, chat }: { conversationId: 
 
 /** The call's title. In a meeting, for its host, an (i) beside it brings back the closed "Your meeting's ready" card
  *  (founder UAT 2026-12-10: like Meet's meeting-details icon; the card itself, not a side panel). */
-export function MeetingCallTitle({ name, conversationId, chat }: { name: string; conversationId: string | null; chat: ChatKind }) {
+export function MeetingCallTitle({ name, conversationId, chat, start = false }: { name: string; conversationId: string | null; chat: ChatKind; start?: boolean }) {
   const meeting = chat?.kind === 'circle' ? conversationId : null;
   const { info } = useMeetingInfo(meeting);
   const shown = useMeetingReady(meeting);
   const title = <h2 className="truncate text-lg font-semibold" data-testid="call-screen-name">{name}</h2>;
   if (!meeting || !info?.isHost) return title;
   return (
-    <div className="flex items-center justify-center gap-1">
+    <div className={`flex items-center gap-1 ${start ? 'justify-start' : 'justify-center'}`}>
       {title}
       <button type="button" aria-label={MEETING_COPY.meetingDetails} aria-pressed={shown} onClick={() => showMeetingReady(meeting)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="meeting-details-button">
         <Info className="h-5 w-5" aria-hidden="true" />

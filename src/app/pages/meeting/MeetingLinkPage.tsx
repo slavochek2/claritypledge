@@ -5,7 +5,9 @@
  * the meeting, like Meet, not the chat); anyone else can ask to join and waits until the
  * host lets them in. Every decision is the server's (circle_peek / circle_ask); this page only shows the answer.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { GuestWaitingScreen } from './GuestWaitingScreen';
+import type { GuestHandle } from './use-guest-preview';
 import { analytics } from '@/lib/mixpanel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth';
@@ -56,16 +58,23 @@ export function MeetingLinkPage() {
 
 /** A member goes into the meeting: the chat's route first, then the call in the same tick (the call screen minimises on a route change
  *  made while it is open; same order as NewMeetingButton). start() joins the running call or starts one, like Join call. */
-function useApplyPeek(setPeek: (p: MeetingPeek) => void) {
+function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject<GuestHandle | null>) {
   const navigate = useNavigate();
   const call = useRoomCall();
   return useCallback(
     (p: MeetingPeek) => {
       if (p.state !== 'member' || !p.conversationId) return setPeek(p);
+      // P1825: a guest who waited joins with their two choices, after the page has stopped its own tracks.
+      const g = guest.current;
+      const choices = g?.choices();
+      g?.stopAll();
       navigate(chatPath(p.conversationId), { replace: true });
-      call?.start(p.conversationId)?.catch(() => undefined); // the chat's own Join call stays as the retry
+      const joined = choices ? call?.start(p.conversationId, { muted: !choices.micOn }) : call?.start(p.conversationId);
+      // The camera choice: start() resolves once the join is done; the call's own toggle opens the camera (a failed join has
+      // no room and the toggle does nothing; a refused camera shows the call's own camera notice).
+      joined?.then(() => (choices?.camOn ? call?.call.toggleCamera() : undefined)).catch(() => undefined); // Join call stays the retry
     },
-    [navigate, call, setPeek],
+    [navigate, call, setPeek, guest],
   );
 }
 
@@ -87,7 +96,8 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const authReady = sessionChecked && !isLoading;
   const redirect = encodeURIComponent(`/m/${code}`);
 
-  const apply = useApplyPeek(setPeek);
+  const guest = useRef<GuestHandle | null>(null); // the waiting screen's choices and its stop (P1825)
+  const apply = useApplyPeek(setPeek, guest);
 
   // First look, once signed in.
   useEffect(() => {
@@ -207,12 +217,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
     case 'waiting':
       return (
         <Shell testId="meeting-link-waiting">
-          <HostAvatar host={peek.host} />
-          <h1 className="text-xl font-semibold text-foreground">Please wait until {host} lets you in</h1>
-          <Button size="lg" variant="outline" className="w-full" onClick={cancel} disabled={busy}>
-            Cancel
-          </Button>
-          {error}
+          <GuestWaitingScreen handle={guest} onCancel={cancel} busy={busy} error={error} />
         </Shell>
       );
     case 'declined':

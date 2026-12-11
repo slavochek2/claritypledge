@@ -89,7 +89,7 @@ describe('MeetingLinkPage', () => {
     expect(await screen.findByText('Ada Lovelace invited you to a meeting')).toBeTruthy();
     expect(buttons().map((b) => b.textContent)).toEqual(['Ask to join']);
     fireEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
-    expect(await screen.findByText('Please wait until Ada Lovelace lets you in')).toBeTruthy();
+    expect(await screen.findByText('Please wait until a meeting host brings you into the call')).toBeTruthy();
     expect(svc.askToJoin).toHaveBeenCalledWith(CODE);
   });
 
@@ -97,8 +97,9 @@ describe('MeetingLinkPage', () => {
     svc.peekMeeting.mockResolvedValue(peek('waiting'));
     svc.cancelAsk.mockResolvedValue(undefined);
     renderAt();
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
-    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel']);
+    await screen.findByText('Please wait until a meeting host brings you into the call');
+    // P1825: the waiting screen also has the round mic and camera toggles (icon only); Cancel is the only worded button.
+    expect(buttons().map((b) => b.textContent).filter(Boolean)).toEqual(['Cancel']);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeTruthy();
     expect(svc.cancelAsk).toHaveBeenCalledWith(CODE);
@@ -109,7 +110,7 @@ describe('MeetingLinkPage', () => {
     svc.peekMeeting.mockResolvedValueOnce(peek('waiting')).mockResolvedValue(peek('member', { conversationId: 'c9' }));
     svc.cancelAsk.mockResolvedValue(undefined);
     renderAt();
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect((await screen.findByTestId('where')).textContent).toBe('/chats/c/c9');
   });
@@ -124,12 +125,12 @@ describe('MeetingLinkPage', () => {
     svc.cancelAsk.mockResolvedValue(undefined);
     svc.askToJoin.mockResolvedValue(peek('waiting'));
     renderAt();
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ask to join' }));
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
     await act(async () => lateRead(peek('can_ask')));
-    expect(screen.getByText('Please wait until Ada Lovelace lets you in')).toBeTruthy();
+    expect(screen.getByText('Please wait until a meeting host brings you into the call')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Ask to join' })).toBeNull();
   });
 
@@ -137,7 +138,7 @@ describe('MeetingLinkPage', () => {
     svc.peekMeeting.mockResolvedValue(peek('waiting'));
     svc.cancelAsk.mockRejectedValue(new Error('x'));
     renderAt();
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByTestId('meeting-link-error')).toBeTruthy();
     expect(screen.getByTestId('meeting-link-waiting')).toBeTruthy();
@@ -154,7 +155,7 @@ describe('MeetingLinkPage', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     svc.peekMeeting.mockResolvedValueOnce(peek('waiting')).mockResolvedValue(peek('member', { conversationId: 'conv-9' }));
     renderAt();
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
     expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4100);
@@ -172,7 +173,7 @@ describe('MeetingLinkPage', () => {
       .mockResolvedValue(peek('can_ask'));
     svc.cancelAsk.mockResolvedValue(undefined);
     renderAt();
-    await screen.findByText('Please wait until Ada Lovelace lets you in');
+    await screen.findByText('Please wait until a meeting host brings you into the call');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4100);
     });
@@ -181,7 +182,7 @@ describe('MeetingLinkPage', () => {
     await screen.findByRole('button', { name: 'Ask to join' });
     await act(async () => late(peek('waiting')));
     expect(screen.getByRole('button', { name: 'Ask to join' })).toBeTruthy();
-    expect(screen.queryByText('Please wait until Ada Lovelace lets you in')).toBeNull();
+    expect(screen.queryByText('Please wait until a meeting host brings you into the call')).toBeNull();
   });
 
   it('moving to another meeting link never shows the previous link\'s state', async () => {

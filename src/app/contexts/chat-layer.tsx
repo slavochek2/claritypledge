@@ -12,6 +12,7 @@ import { CallScreen } from '@/app/components/calls/CallScreen';
 import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
 import { CallAutoTranscribe } from '@/app/components/calls/CallAutoTranscribe';
 import { IncomingCall } from '@/app/components/calls/IncomingCall';
+import { MeetingWaitingWatcher } from '@/app/pages/chat/meeting/MeetingWaitingWatcher';
 import { CallNotifyCard } from '@/app/pages/chat/call/CallNotifyCard';
 import { CallProvider } from './call-provider';
 import { useTranscriptStopsWithCall } from './use-call-end-notices';
@@ -35,6 +36,8 @@ export function ChatLayer({ children }: { children: ReactNode }) {
         <CallScreen />
         {/* P1796: the floating call window, for the live call whether its screen is open or minimised. */}
         <CallFloatingWindowHost />
+        {/* P1825: the host's waiting list for the whole meeting call, screen open, minimised or popped out. */}
+        <MeetingWaitingWatcher />
         <IncomingCall />
         {/* P1770: after a connected call ends, the one question about call notifications. */}
         <CallNotifyCard />

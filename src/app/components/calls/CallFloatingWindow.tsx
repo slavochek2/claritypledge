@@ -17,6 +17,8 @@ import { RoundButton } from './RoundButton';
 import { TrackVideo } from './CallVideo';
 import { EMPTY_SPEAKER_MEMORY, pickShownTile, rememberSpeakers } from './floating-window-model';
 import { useFloatingWindow } from './use-floating-window';
+import { setFloatingWindowOpen } from './floating-window-store';
+import { WaitingChip } from './WaitingChip';
 
 const ICON = 'h-5 w-5';
 
@@ -26,6 +28,9 @@ interface Props {
   /** P1793 (review round 10): the call screen's line for the person who stays ("{name} left the call…"), shown in place
    *  of the waiting line while nobody else is in the call. */
   notice?: string | null;
+  /** P1825 §5: how many guests wait for the host (0 or absent for everyone else); the chip returns to the call on People. */
+  waiting?: number;
+  onOpenPeople?: () => void;
 }
 
 /** Who to show: the speaker memory lives here, so it lasts as long as the call, open window or not. */
@@ -93,9 +98,10 @@ function FloatingControls({ call, onEnd }: Props) {
 }
 
 /** No ⋮ menu (founder, 2026-12-08): the window holds the stage and the four call buttons only. */
-export function FloatingCallView({ call, onEnd, shown, notice }: Props & { shown: CallTile | null }) {
+export function FloatingCallView({ call, onEnd, shown, notice, waiting = 0, onOpenPeople }: Props & { shown: CallTile | null }) {
   return (
-    <div data-testid="floating-call-window" className="flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
+    <div data-testid="floating-call-window" className="relative flex h-screen w-screen flex-col overflow-hidden bg-neutral-900 text-white">
+      {onOpenPeople && <WaitingChip count={waiting} onClick={onOpenPeople} fullText className="absolute right-1.5 top-1.5 z-10" />}
       <FloatingStage call={call} shown={shown} notice={notice} />
       <FloatingControls call={call} onEnd={onEnd} />
     </div>
@@ -110,6 +116,11 @@ export default function CallFloatingWindow(props: Props) {
   // The page's title as the window opens.
   useEffect(() => {
     if (win) win.document.title = document.title;
+  }, [win]);
+  // P1825 §5: while the window is open the host's waiting list keeps being read although the page is hidden.
+  useEffect(() => {
+    setFloatingWindowOpen(win !== null);
+    return () => setFloatingWindowOpen(false);
   }, [win]);
   return win ? createPortal(<FloatingCallView {...props} shown={shown} />, win.document.body) : null;
 }

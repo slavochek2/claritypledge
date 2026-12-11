@@ -1,0 +1,61 @@
+/**
+ * @file MeetingWaitingSection.tsx
+ * @description P1825 §4: "Waiting to be admitted" at the top of the call's People panel, above the search (the search never
+ * filters it). Each waiter: avatar, name, Admit, and a menu with Deny; Admit all at the head with two or more. Refusals and
+ * failures are lines in the section ("{name} can't join", "This meeting is full", "Couldn't update the list. Please try
+ * again.") that stay until the next action, even when nobody is left waiting. Its own scroll area, capped near 40% of the panel.
+ */
+import { useContext } from 'react';
+import { MoreVertical } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { GravatarAvatar } from '@/components/ui/gravatar-avatar';
+import type { WaitingPerson } from '@/app/data/meeting-service';
+import { ChatContext } from '../chat-state';
+import { MEETING_COPY, moreOptionsText } from './meeting-copy';
+import { useHostWaiting } from './use-host-waiting';
+
+function WaiterRow({ person, disabled, onAdmit, onDeny }: { person: WaitingPerson; disabled: boolean; onAdmit: () => void; onDeny: () => void }) {
+  const name = person.name ?? 'Someone';
+  return (
+    <li className="flex min-h-12 items-center gap-2 py-1" data-testid="call-waiting-row">
+      <GravatarAvatar name={name} photoUrl={person.avatarUrl ?? undefined} avatarColor={person.avatarColor ?? undefined} isPledger={person.hasPledged} size="sm" />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+      <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" onClick={onAdmit} disabled={disabled} aria-busy={disabled}>{MEETING_COPY.admit}</Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={moreOptionsText(person.name)} disabled={disabled} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+            <MoreVertical className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={onDeny}>{MEETING_COPY.deny}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}
+
+export function MeetingWaitingSection() {
+  const { people, notices, busy, allBusy, admit, deny, admitAll } = useHostWaiting();
+  const refreshChats = useContext(ChatContext)?.refresh;
+  const onAdmitted = () => void refreshChats?.();
+  return (
+    <section aria-label={MEETING_COPY.waitingHeading} data-testid="call-waiting-section" className="max-h-[40%] shrink-0 overflow-y-auto border-b px-3 py-2">
+      <div className="flex min-h-10 items-center gap-2">
+        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{MEETING_COPY.waitingHeading} ({people.length})</h3>
+        {people.length >= 2 && (
+          <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" disabled={allBusy} onClick={() => void admitAll(onAdmitted)}>{MEETING_COPY.admitAll}</Button>
+        )}
+      </div>
+      {notices.map((n) => <p key={n} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
+      {people.length > 0 && (
+        <ul aria-label="Waiting to join">
+          {people.map((p) => (
+            <WaiterRow key={p.profileId} person={p} disabled={allBusy || busy.has(p.profileId)} onAdmit={() => void admit(p, onAdmitted)} onDeny={() => void deny(p)} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

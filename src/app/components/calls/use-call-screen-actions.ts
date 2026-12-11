@@ -3,7 +3,8 @@
  * @description The call screen's Leave (bounded while a round is open; P1777 D3: a group or event Leave keeps the screen
  * with Rejoin) and P1777 D2's people list wiring. Split from CallScreen.tsx (quality ratchet).
  */
-import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { consumePeopleOpen, peekPeopleOpen, subscribePeopleOpen } from './call-people-intent';
 import type { CallContextValue } from '@/app/contexts/call-context';
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 import type { useCallListeningWiring } from './use-call-listening-wiring';
@@ -32,7 +33,13 @@ export function chatControlOpen(chatShown: boolean, people: PeopleWiring): boole
 
 /** P1777 D2: the people list's open state and rows (from the call's own tiles; profiles from the chat's own read). */
 export function usePeopleWiring(tiles: CallContextValue['call']['tiles'], inCall: boolean, authors: Record<string, ChatAuthor> | undefined, root: RefObject<HTMLDivElement | null>): PeopleWiring {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(peekPeopleOpen);
+  // P1825 §5: a request to open People (the pill, the floating window's chip, the popup's View) opens it, now or on mount.
+  useEffect(() => {
+    const take = () => { if (consumePeopleOpen()) setOpen(true); };
+    take();
+    return subscribePeopleOpen(take);
+  }, []);
   const shown = open && inCall;
   const list = useCallPeople(tiles, shown, authors);
   const close = useCallback(() => {

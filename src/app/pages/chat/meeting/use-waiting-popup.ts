@@ -1,0 +1,92 @@
+/**
+ * @file use-waiting-popup.ts
+ * @description P1825 §3: the host's "{name} wants to join this call" popup. One at a time, a newer one replaces it. It shows
+ * only where the host can see it: the full call screen (this hook lives there), the tab in front, and the People panel closed.
+ * `takeUnannounced` is called only then (or while People is open, where the host already sees the list), so a knock read
+ * while the host was away still gets its one popup on return. A chime plays once per popup, never in a hidden tab.
+ *
+ * It closes on View, on a successful Admit, on `gone` (the store re-reads) and after 8 s. A refusal or a failed request
+ * stops that timer and keeps the popup with the line until it is dismissed.
+ */
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { playKnockTone } from '@/lib/calls/call-sounds';
+import type { WaitingPerson } from '@/app/data/meeting-service';
+import { requestPeopleOpen } from '@/app/components/calls/call-people-intent';
+import { ChatContext } from '../chat-state';
+import { usePageVisible } from '../chat-hooks';
+import { MEETING_COPY, cantJoinText } from './meeting-copy';
+import { takeUnannounced } from './meeting-waiting-store';
+import { useHostWaiting } from './use-host-waiting';
+
+export const POPUP_MS = 8000;
+
+export interface WaitingPopup {
+  people: WaitingPerson[];
+  /** A refusal or failure; while set, the popup stays until dismissed. */
+  line: string | null;
+}
+
+export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
+  const waiting = useHostWaiting();
+  const visible = usePageVisible();
+  const refreshChats = useContext(ChatContext)?.refresh;
+  const hosting = meeting !== null && waiting.conversationId === meeting;
+  const [popup, setPopup] = useState<WaitingPopup | null>(null);
+  /** An Admit is waiting for its answer: the 8 s timer waits too, so a refusal that comes late is still shown. */
+  const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    if (!hosting || !meeting) return;
+    if (peopleOpen) {
+      takeUnannounced(meeting); // the list is in front of the host: these people never pop up later
+      return;
+    }
+    if (!visible) return;
+    const fresh = takeUnannounced(meeting);
+    if (fresh.length === 0) return;
+    setPopup({ people: fresh, line: null });
+    if (document.visibilityState === 'hidden') return;
+    try {
+      playKnockTone();
+    } catch {
+      /* a refused chime is ignored; the popup still shows */
+    }
+  }, [hosting, meeting, peopleOpen, visible, waiting.people]);
+
+  // Opening People closes it: the host sees the list there.
+  useEffect(() => {
+    if (peopleOpen) setPopup(null);
+  }, [peopleOpen]);
+
+  useEffect(() => {
+    if (!hosting) setPopup(null);
+  }, [hosting]);
+
+  useEffect(() => {
+    if (!popup || popup.line || asking) return;
+    const t = window.setTimeout(() => setPopup(null), POPUP_MS);
+    return () => window.clearTimeout(t);
+  }, [popup, asking]);
+
+  const close = useCallback(() => setPopup(null), []);
+  const view = useCallback(() => {
+    setPopup(null);
+    requestPeopleOpen();
+  }, []);
+  const { admit } = waiting;
+  const admitFirst = useCallback(async () => {
+    const person = popup?.people[0];
+    if (!person) return;
+    setAsking(true);
+    const result = await admit(person, () => void refreshChats?.()).finally(() => setAsking(false));
+    if (result === 'ok' || result === 'gone') setPopup(null);
+    else if (result === 'blocked') setPopup((p) => p && { ...p, line: cantJoinText(person.name) });
+    else if (result === 'full') setPopup((p) => p && { ...p, line: MEETING_COPY.full });
+    else if (result === 'failed') setPopup((p) => p && { ...p, line: MEETING_COPY.letInFailed });
+  }, [popup, admit, refreshChats]);
+
+  const stillWaiting = !!popup && popup.people.some((p) => waiting.people.some((w) => w.profileId === p.profileId));
+  const first = popup?.people[0];
+  const busy = !!first && (waiting.allBusy || waiting.busy.has(first.profileId));
+  return { popup, shown: popup !== null, close, view, admitFirst, stillWaiting, busy };
+}

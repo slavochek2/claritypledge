@@ -1,0 +1,51 @@
+/**
+ * P1825: the alone check covers meeting chats (kind circle) as well as event meetings; a plain group call never shows it.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
+import { ALONE_ASK_MS } from '@/app/components/calls/alone-check-model';
+import type { CallTile } from '@/lib/calls/use-call';
+
+vi.mock('@/app/data/chat-calls', () => ({ stillHere: vi.fn(async () => true) }));
+
+const me: CallTile = { identity: 'me', name: 'Me', isLocal: true, isSpeaking: false, micMuted: false, video: null };
+
+function setup(eventMeeting: boolean, meetingChat: boolean) {
+  const call = { status: 'in-call' as const, eventMeeting, tiles: [me] };
+  render(
+    <AloneCheckDialog
+      call={call}
+      conversationId="conv-1"
+      onLeave={vi.fn(async () => {})}
+      meetingChat={meetingChat}
+      stillHereOverride={vi.fn(async () => true)}
+    />,
+  );
+}
+const advance = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+describe('P1825: the alone check in a meeting chat', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('a meeting chat call asks "Are you still there?" after 20 minutes alone', async () => {
+    setup(false, true);
+    await advance(ALONE_ASK_MS - 1000);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    await advance(1000);
+    expect(screen.getByText('Are you still there?')).toBeTruthy();
+  });
+
+  it('a plain group call never asks', async () => {
+    setup(false, false);
+    await advance(ALONE_ASK_MS * 2);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+  });
+
+  it('an event meeting still asks', async () => {
+    setup(true, false);
+    await advance(ALONE_ASK_MS);
+    expect(screen.getByText('Are you still there?')).toBeTruthy();
+  });
+});

@@ -120,6 +120,21 @@ export function playEndTone(): void {
   [520, 440, 370].forEach((f, i) => schedule(ctx, out, { at: 0, dur: 0.16, freqs: [f] }, t0 + i * 0.22, 0.1, oscs));
 }
 
+/** P1825: the host's knock chime, once per "wants to join" popup: two soft rising beeps. Any failure is swallowed. */
+export function playKnockTone(): void {
+  try {
+    const ctx = context();
+    if (!ctx) return;
+    const out = ctx.createGain();
+    out.connect(ctx.destination);
+    const t0 = ctx.currentTime + 0.02;
+    const oscs: OscillatorNode[] = [];
+    [784, 988].forEach((f, i) => schedule(ctx, out, { at: 0, dur: 0.14, freqs: [f] }, t0 + i * 0.18, 0.07, oscs));
+  } catch {
+    // a chime the browser refuses is ignored
+  }
+}
+
 /** Unlocks the audio clock from a press, so a later ring can sound (browsers hold sound until a press on the page). */
 export function primeCallSound(): void {
   context();

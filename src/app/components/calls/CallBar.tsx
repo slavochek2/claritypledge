@@ -18,6 +18,9 @@ import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import type { ChatSummary } from '@/app/data/chat-service';
 import { endMyOpenListeningRound } from '@/app/data/call-listening-game';
 import { chatOffersListeningGame } from '@/app/data/call-listening-chat';
+import { pillWaitingText } from '@/app/pages/chat/meeting/meeting-copy';
+import { useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
+import { requestPeopleOpen } from './call-people-intent';
 import { AFTER_LEAVE_COPY, screenModel } from './call-screen-model';
 import { chatName, useNow } from './call-ui-kit';
 // Green-700 keeps white text above 4.5:1. The buttons drop to a second line rather than squeeze the name on a narrow phone.
@@ -54,22 +57,30 @@ function StripControls({ ctx, model, ringing }: { ctx: CallContextValue; model: 
 function Strip({ ctx, chats, onReturn, fallback = null }: { ctx: CallContextValue; chats: readonly ChatSummary[]; onReturn?: () => void; fallback?: ReactNode }) {
   const now = useNow(true);
   const model = screenModel(ctx, chats, now);
+  const waiting = useHostWaiting().count; // P1825 §5: the host's count, so a knock shows while the call is minimised
   if (!model || model.mode === 'ended' || model.mode === 'refused') return <>{fallback}</>;
   const ringing = model.mode === 'ringing' || model.mode === 'outcome';
+  const waitingText = waiting > 0 ? pillWaitingText(waiting) : '';
+  // Pressing the pill while someone waits opens the full call on People; otherwise as before.
+  const openCall = () => {
+    if (waiting > 0) requestPeopleOpen();
+    ctx.setScreenOpen(true);
+  };
   return (
     <div data-testid="call-bar">
       <div className={ROW}>
         <button
           type="button"
           data-testid="call-bar-return"
-          aria-label={`${model.name} · ${CALL_SCREEN_COPY.tapToReturn}`}
-          onClick={onReturn ?? (() => ctx.setScreenOpen(true))}
+          aria-label={`${model.name}${waitingText} · ${CALL_SCREEN_COPY.tapToReturn}`}
+          onClick={onReturn ?? openCall}
           className="flex min-h-11 min-w-32 flex-1 flex-col items-start justify-center rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           {/* Review round 4 (visual QA): the name gives way at narrow widths, the timer never does. */}
           <span data-testid="call-bar-label" className="flex w-full min-w-0 font-medium">
             <span className="truncate">{model.name}</span>
             {model.status && <span data-testid="call-bar-status" className="shrink-0 whitespace-pre tabular-nums">{` · ${model.status}`}</span>}
+            {waitingText && <span data-testid="call-bar-waiting" className="shrink-0 whitespace-pre tabular-nums">{waitingText}</span>}
           </span>
           <span className="text-xs text-white/80">{CALL_SCREEN_COPY.tapToReturn}</span>
         </button>

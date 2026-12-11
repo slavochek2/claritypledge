@@ -5,14 +5,11 @@
 import { type ReactNode, type RefObject, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { ChevronDown, PictureInPicture2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { useOfflineStripShown } from '@/app/contexts/offline-status-context';
 import { claimRoomBar } from '@/app/components/session/room-bar-owner';
-import { LIVE_SESSION_JOIN, TRANSCRIBE_STARTING } from '@/app/components/session/capture-copy';
-import { LiveSessionAnnouncer, LiveSessionText } from '@/app/components/session/LiveSessionText';
+import { LiveSessionAnnouncer } from '@/app/components/session/LiveSessionText';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
@@ -21,18 +18,20 @@ import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { CallStage } from './CallStage';
 import { AfterLeaveActions } from './AfterLeaveActions';
 import { CallPeopleButton } from './CallPeopleButton';
-import { CallPeoplePanel } from './CallPeoplePanel';
+import { LiveLine, MinimiseButton, PopOutButton } from './call-top-buttons';
+import { MeetingTopRow } from './MeetingTopRow';
 import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
 import { CallControls, type ListeningBarActions } from './CallControls';
 import { CallNotices } from './CallNotices';
-import { MeetingCallExtras, MeetingCallTitle, MeetingPeopleAction } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { MeetingCallExtras, MeetingCallTitle } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { MeetingPeoplePanel } from '@/app/pages/chat/meeting/MeetingPeoplePanel';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
 import { useNow, useWakeLock } from './call-ui-kit';
 import { useFocusTrap } from './use-focus-trap';
 import { useCallMirror, type CallMirror } from './use-call-mirror';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
-import { openFloatingWindow, useEndSharedWithFloatingWindow, useFloatingWindowAvailable } from './floating-window-store';
+import { useEndSharedWithFloatingWindow } from './floating-window-store';
 import { CallPartBoundary } from './call-part-boundary';
 import { CallChatPanel } from './CallChatPanel';
 import { CallTranscribePill } from './CallTranscribePill';
@@ -44,58 +43,6 @@ import { ListeningGameContext } from '@/app/pages/chat/call/ListeningGameContext
 import type { ChatAuthor } from '@/app/data/chat-ui-helpers';
 
 const ChatTranscribeAction = lazy(() => import('@/app/pages/chat/ChatTranscribe').then((m) => ({ default: m.ChatTranscribeAction })));
-
-function LiveLine({ name, onJoin, starting = false }: { name: string; onJoin: (() => void) | undefined; starting?: boolean }) {
-  return (
-    <div className="mt-1 flex min-h-11 items-center justify-center gap-2 text-xs text-white/80" data-testid="call-live-session">
-      <LiveSessionText name={name} />
-      {onJoin && (
-        <Button type="button" onClick={starting ? undefined : (e) => { e.currentTarget.focus(); onJoin(); }} aria-busy={starting || undefined} aria-disabled={starting || undefined} className="min-h-11 shrink-0 rounded-full px-4 aria-disabled:pointer-events-none aria-disabled:opacity-70">
-          {starting ? TRANSCRIBE_STARTING : LIVE_SESSION_JOIN}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/** The top-left pills (Minimise, Pop out): one look, so the two cannot drift apart. */
-const TOP_PILL = 'pointer-events-auto flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white shadow backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:pr-3';
-
-function MinimiseButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      data-testid="call-minimise"
-      aria-label={CALL_SCREEN_COPY.minimise}
-      title={CALL_SCREEN_COPY.minimise}
-      onClick={onClick}
-      className={TOP_PILL}
-    >
-      {/* P1725 UAT 3: no larger than the pill's Clarify (40px, text-xs; the 40px touch-target floor). */}
-      <ChevronDown className="h-4 w-4" aria-hidden="true" />
-      <span className="hidden sm:inline">{CALL_SCREEN_COPY.minimise}</span>
-    </button>
-  );
-}
-
-/** P1796: opens the floating call window; shown only once the window's code is loaded in a browser that offers it. */
-function PopOutButton() {
-  const available = useFloatingWindowAvailable();
-  if (!available) return null;
-  return (
-    <button
-      type="button"
-      data-testid="call-pop-out"
-      aria-label={CALL_SCREEN_COPY.popOut}
-      title={CALL_SCREEN_COPY.popOut}
-      onClick={openFloatingWindow}
-      className={TOP_PILL}
-    >
-      <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
-      <span className="hidden sm:inline">{CALL_SCREEN_COPY.popOut}</span>
-    </button>
-  );
-}
 
 /** No page scroll behind the screen, and the room bar is the screen's while it is open. */
 function useNoPageScroll() {
@@ -154,6 +101,51 @@ function useEscapeMinimises(minimise: () => void, callMirror: CallMirror | null,
   }, [minimise, principleOpen]);
 }
 
+/** The one-on-one and plain group call's top: Minimise row with the pill, then the name block (P1783). */
+function DirectCallTopChrome({
+  hideName, barVisible, topHeader, model, tr, minimise, people,
+}: {
+  hideName: boolean;
+  barVisible: boolean;
+  topHeader: string;
+  model: ScreenModel;
+  tr: ReturnType<typeof useCallTranscribe>;
+  minimise: () => void;
+  people: ReactNode;
+}) {
+  const capture = useRoomCapture();
+  // Review round 3: the blue bar this replaces could stop a transcript running in another chat, so the pill keeps that
+  // Stop (it asks first like every Stop). This call's own transcript stops through the call's control as before.
+  const { roomId, endMyCapture } = capture;
+  const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
+  // P1783 (founder, 2026-12-04): a one-on-one call carries the same transcription pill as a meeting call, not the page's
+  // blue bar, laid out as the meeting's top row: Minimise on the left at the top, the pill beside it (right on a phone,
+  // centred from sm). The name and the timer keep the middle of the screen below.
+  return (
+    <>
+      {/* Review (Opus): one row that is always there, so Minimise never moves or loses focus and the name never jumps
+          when the pill comes and goes. */}
+      <div data-testid="call-direct-pill-row" className={`flex min-h-11 shrink-0 items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-3 ${topHeader}`}>
+        <div className="flex shrink-0 gap-1" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /><PopOutButton /></div>
+        <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
+          {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />}
+        </div>
+        <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
+      </div>
+      <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${hideName && !tr.otherName && model.status !== CALL_SCREEN_COPY.reconnecting ? 'sr-only' : ''}`} data-testid="call-name-block">
+        <span aria-hidden="true" />
+        <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
+          <MeetingCallTitle name={model.name} conversationId={model.conversationId} chat={model.chat} />
+          <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
+          <LiveSessionAnnouncer name={tr.otherName} />
+          {tr.otherName && <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />}
+        </div>
+        <div className="flex justify-end" data-testid="call-people-column">{people}</div>
+      </header>
+    </>
+  );
+}
+
 function CallScreenTopChrome({
   isEventCall, hideName, barVisible, topHeader, model, tr, minimise, people,
 }: {
@@ -172,39 +164,9 @@ function CallScreenTopChrome({
   /** P1777 D2: the people button, in a call only. */
   people: ReactNode;
 }) {
-  const capture = useRoomCapture();
-  if (!isEventCall) {
-    // Review round 3: the blue bar this replaces could stop a transcript running in another chat, so the pill keeps that
-    // Stop (it asks first like every Stop). This call's own transcript stops through the call's control as before.
-    const { roomId, endMyCapture } = capture;
-    const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
-    // P1783 (founder, 2026-12-04): a one-on-one call carries the same transcription pill as a meeting call, not the page's
-    // blue bar, laid out as the meeting's top row: Minimise on the left at the top, the pill beside it (right on a phone,
-    // centred from sm). The name and the timer keep the middle of the screen below.
-    return (
-      <>
-        {/* Review (Opus): one row that is always there, so Minimise never moves or loses focus and the name never jumps
-            when the pill comes and goes. */}
-        <div data-testid="call-direct-pill-row" className={`flex min-h-11 shrink-0 items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-3 ${topHeader}`}>
-          <div className="flex shrink-0 gap-1" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /><PopOutButton /></div>
-          <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
-            {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />}
-          </div>
-          <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
-        </div>
-        <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${hideName && !tr.otherName && model.status !== CALL_SCREEN_COPY.reconnecting ? 'sr-only' : ''}`} data-testid="call-name-block">
-          <span aria-hidden="true" />
-          <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
-            <MeetingCallTitle name={model.name} conversationId={model.conversationId} chat={model.chat} />
-            <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
-            <LiveSessionAnnouncer name={tr.otherName} />
-            {tr.otherName && <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />}
-          </div>
-          <div className="flex justify-end" data-testid="call-people-column">{people}</div>
-        </header>
-      </>
-    );
-  }
+  // P1825 §6: a meeting call's top bar is one row; every other call keeps the bars below unchanged.
+  if (!isEventCall && model.chat?.kind === 'circle') return <MeetingTopRow topHeader={topHeader} model={model} barVisible={barVisible} tr={tr} minimise={minimise} people={people} />;
+  if (!isEventCall) return <DirectCallTopChrome hideName={hideName} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} people={people} />;
   return (
     <>
       <LiveSessionAnnouncer name={tr.otherName} />
@@ -286,11 +248,11 @@ function CallScreenMainColumn({
       {/* P1777 D2: on a phone the list is a full-height drawer over the call, which goes on behind it. */}
       {people.open && !isDesktop && (
         <div className="absolute inset-0 z-40 flex flex-col bg-neutral-900">
-          <CallPeoplePanel people={people.list} onClose={people.close} mobileDrawer action={<MeetingPeopleAction conversationId={model.conversationId} chat={model.chat} />} />
+          <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer conversationId={model.conversationId} chat={model.chat} />
         </div>
       )}
       <div className="relative flex shrink-0 flex-col gap-1">
-        <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} />
+        <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} peopleOpen={people.open} />
         {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} />}
         <CallControls
           model={model}
@@ -367,7 +329,7 @@ function ScreenSideOverlays({
           <Suspense fallback={null}><ChatTranscribeAction chat={model.chat} onAction={onTranscribeAction} /></Suspense>
         </CallPartBoundary>
       )}
-      {peopleSide && <CallPeoplePanel people={people.list} onClose={people.close} action={<MeetingPeopleAction conversationId={model.conversationId} chat={model.chat} />} />}
+      {peopleSide && <MeetingPeoplePanel people={people.list} onClose={people.close} conversationId={model.conversationId} chat={model.chat} />}
       {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} covered={peopleSide} /></div>}
       {isGameCall && <CallPrincipleOverlay isEventCall={isEventCall} model={model} game={game} userId={userId} />}
     </>
