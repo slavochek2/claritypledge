@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 409
 severity: high
@@ -20,6 +20,8 @@ reproduce_artifact:
   surfaces_in_scope: [send-message-alerts]
   surfaces_deferred: []
   reproduced_at: 2026-12-11
+date_resolved: '2026-12-11'
+resolution: "presence test routed through domainForClass via alertDomainMissing; MESSAGE_ALERTS_TEST_RECIPIENTS added to TEST_ONLY_SECRETS (exact list pinned in --self-test); canary runs the real prod preflight and checks the 503 gate"
 spec_review_hash: 33481a924dfeb67434390121be9267cc6d25c09058a65d7477a8c8d2c0a4aa47
 spec_review_vendors: [codex, gemini, openrouter]
 ---
@@ -124,10 +126,10 @@ and one prod function would stay undeployed.
 
 ## Acceptance Criteria
 
-- [ ] `bash scripts/check-edge-function-secrets.sh --pin-optional` exits 0 and prints `pin-optional: PASS` (its `FAILED` before the fix is in the reproduce record).
-- [ ] `--parse-only` lists `MAILGUN_DOMAIN_NOTIFY` on the OPTIONAL line only.
-- [ ] The real prod deploy preflight, run on the real functions tree with a stub inventory lacking only the notify domain, the TEST allowlist and `GHOST_ADMIN_API_KEY`, passes `send-message-alerts` and `email-stop`, and still holds `newsletter-subscription` (`scripts/test-p1834-notify-domain-reads.sh`).
-- [ ] The canary fails if `index.ts` stops answering 503 on `alertDomainMissing(isProd)` before it opens a client (checked by deleting the gate in a scratch copy).
-- [ ] A Deno test (`send-message-alerts/alert-domain.test.ts`) shows that on production the pass is skipped when the secret is unset or empty and goes ahead when it is set, and that outside production it never stops the pass.
-- [ ] `--self-test` passes, and fails when `MESSAGE_ALERTS_TEST_RECIPIENTS` is removed from the test-only list.
-- [ ] `deno check` passes for `send-message-alerts`, and the P1810 and P1832 Deno tests still pass; `scripts/test-p1732-prod-functions.sh` still passes.
+- [x] `bash scripts/check-edge-function-secrets.sh --pin-optional` exits 0 and prints `pin-optional: PASS` (its `FAILED` before the fix is in the reproduce record).
+- [x] `--parse-only` lists `MAILGUN_DOMAIN_NOTIFY` on the OPTIONAL line only.
+- [x] The real prod deploy preflight, run on the real functions tree with a stub inventory lacking only the notify domain, the TEST allowlist and `GHOST_ADMIN_API_KEY`, passes `send-message-alerts` and `email-stop`, and still holds `newsletter-subscription` (`scripts/test-p1834-notify-domain-reads.sh`).
+- [x] The canary fails if `index.ts` stops answering 503 on `alertDomainMissing(isProd)` before it opens a client (checked by deleting the gate in a scratch copy).
+- [x] A Deno test (`send-message-alerts/alert-domain.test.ts`) shows that on production the pass is skipped when the secret is unset or empty and goes ahead when it is set, and that outside production it never stops the pass.
+- [x] `--self-test` passes, and fails when `MESSAGE_ALERTS_TEST_RECIPIENTS` is removed from the test-only list.
+- [x] `deno check` passes for `send-message-alerts`, and the P1810 and P1832 Deno tests still pass; `scripts/test-p1732-prod-functions.sh` still passes.
