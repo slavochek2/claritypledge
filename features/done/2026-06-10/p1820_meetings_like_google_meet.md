@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 403
 workstream: clarity-chat
@@ -7,7 +7,6 @@ created_date: '2026-12-09'
 tags: [clarity-chat, meetings, p1748]
 disclosure: public
 depends_on: p1748
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: 189fb12f946e718df54e65760e5282cafbb565afe6535c7000600bf2124eec65
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1820: Meetings start and fill like Google Meet
