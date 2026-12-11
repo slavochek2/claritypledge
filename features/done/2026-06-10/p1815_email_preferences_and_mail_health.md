@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 399
 workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [email, notifications, unsubscribe, deliverability]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: fa3802b32d0a781aeb03f97e3fb3751a7d94a55d0fef8cde8aa0ed8c0a43ff31
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1815: Email preferences in one place, and a daily check on mail health
