@@ -269,32 +269,37 @@ public log) are defined once in `/weekly` step 2.5; follow them there rather tha
 ### 2.7 Cost per user — last calendar month (P1823)
 
 **Automatically, do not ask.** What did transcription, Mirror, Clarify and calls really cost last
-month, per active user, against the pricing estimates? Always run it: it only reads, and a re-run
-overwrites a report written during an outage or before Google's billing export was final.
+month, per active user, against the pricing estimates? Always run it: its sources are read-only,
+and a re-run replaces only its own private report, so a report written during an outage or before
+Google's billing export was final gets corrected.
 
-1. **Calls.** Spawn one Sonnet subagent with Claude in Chrome to read the LiveKit Billing page
-   (`https://cloud.livekit.io/projects/p_/billing`, the same page `/day` reads) for last month's
-   WebRTC participant minutes in its Statements section. It **writes** a plain number with no
-   commas, or `none` when the page does not show that month, to a scratch file and returns the
-   path (a background subagent's text does not come back). Pass `--livekit-minutes` only when
-   the file holds a plain number. On `none`, an empty file, a login wall or no browser, leave
-   both LiveKit flags out: the report then says calls are unknown, never zero. Never use a
-   mid-month reading as a month's total.
-2. **Rate.** Read the ECB EUR to USD reference rate for the month's last day:
-   `curl -sL --max-time 20 'https://api.frankfurter.app/<YYYY-MM-DD>?from=EUR&to=USD'` and take
-   `rates.USD` from the JSON (a weekend date answers with the previous working day's rate). If it
-   fails, leave `--eur-usd` out and the report names the gap.
+1. **Calls.** Pick a scratch path yourself in this session's scratch directory (never inside the
+   repo), for example `livekit-<YYYY-MM>.txt` there, and delete any file already there; if it
+   cannot be deleted, pick another name. Spawn one **foreground** Sonnet subagent with Claude in Chrome,
+   giving it that path. It reads the LiveKit Billing page (`https://cloud.livekit.io/projects/p_/billing`,
+   the same page `/day` reads; it resolves to the project) and writes to the path only one of:
+   last month's WebRTC participant minutes from a **closed** statement for that exact month, as a
+   plain number (digits and at most one decimal point), or `none` when the page shows no closed
+   statement for that month. When it returns, read the path yourself. Pass `--livekit-minutes`
+   and `--livekit-source "LiveKit Billing page statement <YYYY-MM>, read <today>"` together, and
+   only when the file holds a plain number. On `none`, anything else, a missing file, a login
+   wall or no browser, leave both out: the report then says calls are unknown, never zero.
+2. **Rate.** Read the ECB EUR to USD reference rate for the month's real last day:
+   `curl -sfL --max-time 20 'https://api.frankfurter.app/<YYYY-MM-DD>?from=EUR&to=USD'` and take
+   `rates.USD` from the JSON (a weekend date answers with the previous working day's rate). If
+   curl fails or the JSON has no `rates.USD` number, leave `--eur-usd` out and the report names
+   the gap.
 3. **Run** with only the flags whose values you have, for example:
-   `python3 scripts/monthly-cost-report.py --month 2026-11 --eur-usd 1.0957 --livekit-minutes 1234 --livekit-source "LiveKit Billing page Statements, read 2026-12-02"`
-   It only reads: production through the read-only token, plus the Google billing export. It
-   writes `.private/docs/usage/cost-report-<YYYY-MM>.md` and refuses any public repo path. Exit
-   2 means no report: say so.
+   `python3 scripts/monthly-cost-report.py --month 2026-11 --eur-usd 1.0957 --livekit-minutes 1234 --livekit-source "LiveKit Billing page statement 2026-11, read 2026-12-02"`
+   It reads production through the read-only token and the Google billing export, and writes
+   only `.private/docs/usage/cost-report-<YYYY-MM>.md` (it refuses any public repo path). **Any
+   non-zero exit means no new report:** say so and relay nothing, not even an older file.
 4. **Relay in the terminal only**, under `### Cost per user`: the at-least and at-most lines,
    the two price-share lines (with any **ABOVE the 30% target** flag) and every "Not measured"
-   line, copied as written. These are account spend and usage: never write them into a commit
-   message, the completion marker or any public file. Inside `/day`, record the finding with the
-   report's path only. Give figures, not advice: a price or limit change is the founder's call
-   (P1823 Non-Goals).
+   line, copied as written. These are account spend and usage: never write them, or any figure,
+   percentage or breach drawn from them, into a commit message, the completion marker or any
+   public file. Inside `/day`, record the finding with the report's path only. Give figures,
+   not advice: a price or limit change is the founder's call (P1823 Non-Goals).
 
 ---
 
@@ -419,7 +424,7 @@ Write the completion marker — **only on completion** (a skipped/abandoned run 
 cat > ~/.claude_monthly_last_run << EOF
 date: $(date +%Y-%m-%d)
 changes_applied: N
-key_insight: [one sentence summary of the most important finding]
+key_insight: [one sentence summary of the most important finding — never from step 2.7: no cost figure, percentage or breach]
 EOF
 ```
 
