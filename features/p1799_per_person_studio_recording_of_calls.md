@@ -454,8 +454,12 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       phone notice a phone user sees in a recorded call
       (seen 2026-12-11 on the real phone, screenshots of the join notice and the in-call pill; see the Part 1 phone
       criterion above)
-- [ ] Browser check owed: a call with the start or stop request failing — the dialog stays open
+- [x] Browser check owed: a call with the start or stop request failing — the dialog stays open
       and shows its failure line (`record-start-failed`, `record-stop-failed`)
+      (seen 2026-12-12: e2e/p1799-machine-checks.spec.ts check 1, Chromium against TEST, two people in a call; the start
+      and stop requests answered 500 by the test: each dialog stayed open with "Couldn't start the recording. Try
+      again." / "Couldn't stop the recording for everyone. Try again.", and pressing again after the fault was lifted
+      started and stopped the recording; screenshots 1-start-failed.png, 1-stop-failed.png)
 - [ ] Browser check owed: the call line during a late device's re-run — the earlier downloads stay
       listed and each downloads its own person's track
 - [x] (2026-12-11) A recording as long as a 180-minute call (1,080 segments a track) finishes; a span
