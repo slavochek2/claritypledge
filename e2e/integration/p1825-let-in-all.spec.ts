@@ -9,7 +9,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from '../helpers/supabase-admin';
-import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { createTestUser, deleteTestUsers, type TestUser } from '../helpers/test-user';
 import { isTestProjectUrl } from '../helpers/e2e-namespace';
 import { signIn, ok, refused, purgeChatFor, RUN, type SignedIn } from '../helpers/test-chat';
 
@@ -90,7 +90,8 @@ test.afterAll(async () => {
     await supabaseAdmin.from('chat_blocks').delete().in('blocked_id', ids);
     await purgeChatFor(ids);
   }
-  for (const p of people) await deleteTestUser(p.id);
+  const gone = await deleteTestUsers(people.map((p) => p.id)); // one batch (metered rule 1)
+  if (gone.failed) throw new Error(`p1825 cleanup: ${gone.failed} user(s) not deleted`);
 });
 
 test('a. three waiters: three ok in the order given, and all three are members', async () => {

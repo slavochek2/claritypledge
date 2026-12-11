@@ -40,8 +40,8 @@ interface Entry {
   /** Reads in flight: a poll tick never starts another while one is out, so a slow link is never starved by newer reads. */
   inflight: number;
   pollers: number;
-  /** The hosted call ended while another reader still polled: the entry goes when that reader stops. */
-  cleared: boolean;
+  /** Mounted readers (useMeetingWaiting), polling or not: the entry goes when the last one unmounts. */
+  readers: number;
   timer: ReturnType<typeof setInterval> | null;
   announced: Set<string>;
 }
@@ -57,7 +57,7 @@ const visibleNow = () => document.visibilityState === 'visible';
 function entry(id: string): Entry {
   let e = entries.get(id);
   if (!e) {
-    e = { state: EMPTY, action: 0, seq: 0, inflight: 0, pollers: 0, cleared: false, timer: null, announced: new Set() };
+    e = { state: EMPTY, action: 0, seq: 0, inflight: 0, pollers: 0, readers: 0, timer: null, announced: new Set() };
     entries.set(id, e);
   }
   return e;
@@ -108,7 +108,6 @@ export async function refreshWaiting(id: string): Promise<void> {
 
 function startPolling(id: string) {
   const e = entry(id);
-  e.cleared = false;
   e.pollers += 1;
   if (e.timer) return;
   void refreshWaiting(id);
@@ -125,12 +124,26 @@ function stopPolling(id: string) {
   if (e.pollers > 0 || !e.timer) return;
   clearInterval(e.timer);
   e.timer = null;
-  // The last reader of a list whose call already ended (/finish round 4, Gemini): drop it, so the next open never flashes
-  // the old people and notices before its first read.
-  if (e.cleared && entries.get(id) === e) {
-    entries.delete(id);
-    emit();
-  }
+  forgetIfUnread(id, e); // a reader's two effects clean up in either order
+}
+
+function forgetIfUnread(id: string, e: Entry) {
+  if (e.readers > 0 || e.pollers > 0 || e.timer || entries.get(id) !== e) return;
+  entries.delete(id); // reads and presses in flight hold the old entry and drop their results
+  emit();
+}
+
+function addReader(id: string) {
+  entry(id).readers += 1;
+}
+
+/** The last mounted reader went: nobody shows this list, so it is forgotten and the next open starts empty, as the P1748 bar
+ *  did (/finish rounds 4 and 5). A pause for a hidden tab stops polling but keeps the reader, so it never forgets. */
+function dropReader(id: string) {
+  const e = entries.get(id);
+  if (!e) return;
+  e.readers = Math.max(0, e.readers - 1);
+  forgetIfUnread(id, e);
 }
 
 /** One person's Admit (P1748's Let in). `onAdmitted` runs after an 'ok' (the meeting's derived title changes). */
@@ -152,7 +165,9 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
     if (visibleNow()) onAdmitted?.(); // the chat list's refresh; a hidden tab's list refetches when it is shown
   } else if (result === 'blocked') {
     drop(id, person.profileId);
-    set(id, { notices: [cantJoinText(person.name)] });
+    // Added to the notices already shown: two overlapping refusals both stay visible (/finish round 5, Codex).
+    const line = cantJoinText(person.name);
+    set(id, { notices: [...e.state.notices.filter((n) => n !== line), line] });
   } else if (result === 'full') {
     set(id, { notices: [MEETING_COPY.full] });
   } else if (result === 'gone') {
@@ -250,10 +265,7 @@ export function clearMeetingWaiting(id: string): void {
   const e = entries.get(id);
   if (!e) return;
   e.announced.clear();
-  if (e.pollers > 0 || e.timer) {
-    e.cleared = true; // another reader (the chat's own bar) still shows this list: it goes when that reader stops
-    return;
-  }
+  if (e.pollers > 0 || e.timer) return; // another reader (the chat's own bar) still shows this list: it goes when that reader unmounts
   entries.delete(id); // reads and presses in flight hold the old entry and drop their results
   emit();
 }
@@ -269,6 +281,11 @@ const subscribe = (l: () => void) => {
  */
 export function useMeetingWaiting(conversationId: string | null, poll: boolean) {
   const state = useSyncExternalStore(subscribe, () => (conversationId ? entries.get(conversationId)?.state ?? EMPTY : EMPTY), () => EMPTY);
+  useEffect(() => {
+    if (!conversationId) return;
+    addReader(conversationId);
+    return () => dropReader(conversationId);
+  }, [conversationId]);
   useEffect(() => {
     if (!conversationId || !poll) return;
     startPolling(conversationId);

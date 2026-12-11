@@ -30,6 +30,9 @@ export function useCameraOnJoin(
   // Every join goes through joinWithCamera, which sets the wish afresh, so nothing clears it on idle or failed: a switch's
   // leaving call can commit its idle render after the new join asked for the camera (/finish round 3, Gemini).
   useEffect(() => {
+    // A join that connected has used its choices: a later failure is a dropped call, whose rejoin must not bring back the
+    // lobby's camera or mic after the person changed them in the call (/finish round 5, Codex and Gemini).
+    if (status === 'in-call') last.current = null;
     if (status === 'in-call' && want.current) {
       want.current = false;
       if (!cameraOn && !cameraPending) void toggleCamera(); // already on or opening: the toggle would turn it off

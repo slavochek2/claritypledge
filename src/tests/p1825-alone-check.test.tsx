@@ -80,3 +80,45 @@ describe('P1825: the alone check reads the chat kind from ChatContext when no pr
     expect(screen.queryByTestId('alone-check')).toBeNull();
   });
 });
+
+describe('P1825 /finish round 5: the still-here write goes from a visible tab only', () => {
+  const setVisibility = (v: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+  const show = () => act(() => { setVisibility('visible'); document.dispatchEvent(new Event('visibilitychange')); });
+  const other: CallTile = { ...me, identity: 'you', name: 'You', isLocal: false };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => { setVisibility('visible'); vi.useRealTimers(); });
+
+  const mount = (stillHere: () => Promise<unknown>, tiles: CallTile[]) => {
+    const el = (t: CallTile[]) => (
+      <AloneCheckDialog call={{ status: 'in-call' as const, eventMeeting: false, tiles: t }} conversationId="conv-1" onLeave={vi.fn(async () => {})} meetingChat stillHereOverride={stillHere} />
+    );
+    const r = render(el(tiles));
+    return (t: CallTile[]) => r.rerender(el(t));
+  };
+
+  it('sends at once from a visible tab', async () => {
+    const stillHere = vi.fn(async () => true);
+    mount(stillHere, [me]);
+    expect(stillHere).toHaveBeenCalledTimes(1);
+  });
+
+  it('alone while hidden: no write; one write when shown, still alone', async () => {
+    setVisibility('hidden');
+    const stillHere = vi.fn(async () => true);
+    mount(stillHere, [me]);
+    expect(stillHere).not.toHaveBeenCalled();
+    show();
+    expect(stillHere).toHaveBeenCalledTimes(1);
+    show();
+    expect(stillHere).toHaveBeenCalledTimes(1);
+  });
+
+  it('company returns before the tab is shown: no write', async () => {
+    setVisibility('hidden');
+    const stillHere = vi.fn(async () => true);
+    const rerender = mount(stillHere, [me]);
+    rerender([me, other]);
+    show();
+    expect(stillHere).not.toHaveBeenCalled();
+  });
+});

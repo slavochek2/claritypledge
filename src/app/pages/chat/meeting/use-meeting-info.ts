@@ -38,11 +38,25 @@ export function useMeetingInfo(conversationId: string | null) {
   }, [reload]);
   useEffect(() => {
     if (!conversationId) return;
+    // A change heard while the tab is hidden is read when it is shown (metered rule 3; /finish round 5, Codex).
+    let owed = false;
     const l = (id: string) => {
-      if (id === conversationId) reload();
+      if (id !== conversationId) return;
+      if (document.visibilityState === 'visible') reload();
+      else owed = true;
+    };
+    const onShow = () => {
+      if (owed && document.visibilityState === 'visible') {
+        owed = false;
+        reload();
+      }
     };
     changeListeners.add(l);
-    return () => void changeListeners.delete(l);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      changeListeners.delete(l);
+      document.removeEventListener('visibilitychange', onShow);
+    };
   }, [conversationId, reload]);
   return { info, failed, reload };
 }

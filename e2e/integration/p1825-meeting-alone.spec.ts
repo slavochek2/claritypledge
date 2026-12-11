@@ -9,7 +9,7 @@
 // e2e-exclusive: holds the call sweep's lease and writes the call allow list, which every call run reads.
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from '../helpers/supabase-admin';
-import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { createTestUser, deleteTestUsers, type TestUser } from '../helpers/test-user';
 import { isTestProjectUrl } from '../helpers/e2e-namespace';
 import { createTestOrganization, createTestMembership, type TestOrganization } from '../helpers/test-organization';
 import { signIn, adminConversation, RUN, type SignedIn } from '../helpers/test-chat';
@@ -136,7 +136,9 @@ test.afterAll(async () => {
     // Deleting the org row cascades its memberships (P1193: never delete membership rows first).
     await step('org', supabaseAdmin.from('organization').delete().eq('id', org.id));
   }
-  for (const u of [A, B]) if (u) await deleteTestUser(u.user.id).catch((e) => failures.push(String(e)));
+  const userIds = [A, B].flatMap((u) => (u ? [u.user.id] : []));
+  const gone = await deleteTestUsers(userIds).catch((e) => (failures.push(String(e)), null)); // one batch (metered rule 1)
+  if (gone?.failed) failures.push(`${gone.failed} user(s) not deleted`);
   if (failures.length) throw new Error(`p1825 cleanup failed: ${failures.join('; ')}`);
 });
 

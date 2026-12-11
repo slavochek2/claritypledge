@@ -703,6 +703,19 @@ describe('P1825 useCameraOnJoin: camera already on or opening', () => {
     expect(join).toHaveBeenLastCalledWith('c2', undefined);
   });
 
+  it('a join after a dropped call (in-call, then failed) does not bring back the lobby choices (/finish round 5)', () => {
+    const join = vi.fn(async () => undefined);
+    const hook = renderHook(
+      (p: { status: CallStatus }) => useCameraOnJoin(join, p.status, vi.fn(async () => undefined), false, false),
+      { initialProps: { status: 'idle' as CallStatus } },
+    );
+    act(() => void hook.result.current('c1', { muted: true, camera: true }));
+    hook.rerender({ status: 'in-call' });
+    hook.rerender({ status: 'failed' });
+    act(() => void hook.result.current('c1'));
+    expect(join).toHaveBeenLastCalledWith('c1', undefined);
+  });
+
   it('keeps the wish when the leaving call\'s idle renders after the new join asked for the camera (/finish round 3)', () => {
     const toggle = vi.fn(async () => undefined);
     const hook = renderHook(

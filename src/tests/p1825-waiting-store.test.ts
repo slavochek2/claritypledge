@@ -103,6 +103,47 @@ describe('P1825 waiting store', () => {
     expect(result.current.people).toHaveLength(0);
   });
 
+  describe('readers (/finish round 5)', () => {
+    const setVisibility = (v: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+    afterEach(() => setVisibility('visible'));
+
+    it('a mounted reader whose poll turns false keeps its people and notices after the call ends', async () => {
+      h.letIn.mockResolvedValue('blocked');
+      h.getWaiting.mockResolvedValue([dana, eli]);
+      const hook = renderHook(({ poll }) => useMeetingWaiting('c1', poll), { initialProps: { poll: true } });
+      await act(async () => { await refreshWaiting('c1'); });
+      await act(async () => { await admitPerson('c1', dana); });
+      expect(hook.result.current.people).toHaveLength(1);
+      expect(hook.result.current.notices).toHaveLength(1);
+      act(() => clearMeetingWaiting('c1')); // the hosted call ended while this reader still polls
+      hook.rerender({ poll: false }); // then a hidden tab pauses polling: the reader is still mounted
+      expect(hook.result.current.people).toHaveLength(1);
+      expect(hook.result.current.notices).toHaveLength(1);
+    });
+
+    it('a chat-only reader that unmounts leaves nothing for the next reader', async () => {
+      h.letIn.mockResolvedValue('blocked');
+      h.getWaiting.mockResolvedValue([dana, eli]);
+      const first = renderHook(() => useMeetingWaiting('c1', true));
+      await act(async () => { await refreshWaiting('c1'); });
+      await act(async () => { await admitPerson('c1', dana); });
+      expect(first.result.current.people).toHaveLength(1);
+      first.unmount();
+      const fresh = renderHook(() => useMeetingWaiting('c1', false));
+      expect(fresh.result.current.people).toEqual([]);
+      expect(fresh.result.current.notices).toEqual([]);
+    });
+
+    it('two overlapping refused Admits leave both "can\'t join" notices', async () => {
+      h.getWaiting.mockResolvedValue([dana, eli]);
+      h.letIn.mockResolvedValue('blocked');
+      const result = state('c1');
+      await act(async () => { await refreshWaiting('c1'); });
+      await act(async () => { await Promise.all([admitPerson('c1', dana), admitPerson('c1', eli)]); });
+      expect(result.current.notices).toEqual(["Dana can't join", "Eli can't join"]);
+    });
+  });
+
   describe('Admit all', () => {
     beforeEach(() => h.getWaiting.mockResolvedValue([dana, eli, fay]));
 

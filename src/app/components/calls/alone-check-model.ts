@@ -62,13 +62,25 @@ export function useAloneCheck(
     setStayFailed(false);
     staying.current = null; // a new stretch (or company) cancels a Stay still on its way
     if (!alone) return;
-    void stillHereRef.current().catch(() => {});
+    // The still-here write goes from a visible tab only; a hidden one sends it when shown, if still alone (metered rule 3;
+    // /finish round 5, Codex). The server's own rule counts from when it saw the person alone either way.
+    const tell = () => void stillHereRef.current().catch(() => {});
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', onShow);
+      tell();
+    };
+    if (document.visibilityState === 'visible') tell();
+    else document.addEventListener('visibilitychange', onShow);
     const id = setTimeout(() => {
       const t = Date.now();
       setNow(t);
       setAskedAt(t);
     }, ALONE_ASK_MS);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener('visibilitychange', onShow);
+    };
   }, [alone, round]);
 
   // The 60-second countdown, then the leave.

@@ -6,7 +6,7 @@
  */
 import { FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
-import { throwDbError } from './db-error-logger';
+import { logDbError, throwDbError } from './db-error-logger';
 
 /** What the link page shows (circle_peek / circle_ask). */
 export type MeetingLinkState = 'member' | 'can_ask' | 'waiting' | 'declined' | 'full' | 'gone';
@@ -122,10 +122,19 @@ export async function cancelAsk(code: string): Promise<void> {
   if (error) fail('circle_cancel_ask', error);
 }
 
+// P1730 (decisions.md 2026-11-25): the waiting list is read on a 4 s timer, so a failure is reported once per meeting per
+// page load, counted only when logDbError really reported it (/finish round 5, Codex).
+const reportedWaitingFailures = new Set<string>();
+
 /** The host's waiting list; empty for anyone else. */
 export async function getWaiting(conversationId: string): Promise<WaitingPerson[]> {
   const { data, error } = await supabase.rpc('circle_waiting', { p_conversation: conversationId });
-  if (error) fail('circle_waiting', error);
+  if (error) {
+    if (!reportedWaitingFailures.has(conversationId) && logDbError('meeting-service.circle_waiting', error, { conversationId })) {
+      reportedWaitingFailures.add(conversationId);
+    }
+    throw new Error("Couldn't reach the meeting. Please try again.");
+  }
   return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
     profileId: String(r.profile_id),
     name: str(r.name),

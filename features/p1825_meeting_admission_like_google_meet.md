@@ -239,7 +239,7 @@ egress (about 0.5 KB headers plus at most 20 rows of about 50 bytes); one Let in
 |---|---|---|---|
 | Requests | Host: 3600 s / 4 s = 900 waiting-list reads per hosted hour of a meeting call, plus 1 read when reading starts. Admit all: 1 call per press (was 1 per waiting person). Guest: unchanged from P1748 (one read every 4 s while waiting with the tab visible) | 900 x active meeting hosts in that hour | Admission e2e: 5 users created and 5 deleted, about 7 tests x 2 to 4 browser pages, about 300 reads (5 min x 15 reads/min x 4 pages). Alone integration: 2 users created and deleted, 6 sweep calls. Admit-all integration: 2 + 3 + (cap - 2) + 2 + 3 + 2 = cap + 10 users created and deleted (case b fills a meeting to one below the cap), 4 batch calls plus the reads that check them |
 | Egress (bytes) | 900 x 1.5 KB = 1.35 MB per hosted hour | 1.35 MB x active meeting hosts | about 300 x 1.5 KB = 0.45 MB, plus page loads (unchanged from any e2e run) |
-| Log lines | None provoked; a refused Let in returns a value (`full`, `blocked`, `gone`), not an error | 0 | 0 provoked |
+| Log lines | None provoked; a refused Let in returns a value (`full`, `blocked`, `gone`), not an error. A waiting-list read that keeps failing reports once per meeting per page load (P1730 cap), not once per 4 s read | at most 1 per failing meeting per page load | 0 provoked |
 | Service unit: LiveKit participant-minutes | A host left alone in a meeting: up to 21 instead of 5 minutes before the sweep ends it, so at most 16 extra participant-minutes per unattended meeting, and 20 more for each Stay pressed | 16 x unattended meetings in that hour | Admission e2e: the host connects to the real call for the whole run (about 5 minutes) and 3 admitted guests for its last 2 or 3, so about 5 + 3 x 3 = 14 participant-minutes per run. Alone integration: no media; its synthetic connections join at the sweep's own now, so each of its 3 cases credits 1 minute to TEST's call meter (3 per run; a backdated join credited about 39 each until /finish round 2) |
 
 1. **Fits the plan limit today?** Supabase egress per month = 1.35 MB x hosted meeting hours per month + 0.45 MB x
@@ -263,9 +263,16 @@ bounded to the host of a meeting call with the floating window open, at most 900
 it (the floating window's chip then shows the count read before the tab was hidden, and refreshes when the tab
 comes back)]. Until that is decided, the open /finish finding f9fe5e42 keeps the ship blocked.
 
-**Rule 1 (bulk operations as one batch):** Admit all is one server call, `circle_let_in_all`.
+Other reads now wait for a visible tab: the meeting-info re-read after a change heard while hidden, and the alone
+check's still-here write (read or sent when the tab is shown).
 
-**Rule 6 (tests count as traffic):** counted in the table above. The browser run's minutes come out of the one LiveKit allowance the whole account shares (registry row), so it runs by name, not on every commit.
+**Rule 1 (bulk operations as one batch):** Admit all is one server call, `circle_let_in_all`. Each P1825 test lane
+deletes its users in one `deleteTestUsers` batch.
+
+**Rule 5 (error-driven control flow is counted):** none is used. A failing waiting-list read is retried by the next
+tick (bounded: one read in flight, one per 4 s), and reports once per meeting per page load (decisions.md 2026-11-25).
+
+**Rule 6 (tests count as traffic):** counted in the table above. The browser run's minutes come out of the one LiveKit allowance the whole account shares (registry row), so it runs only when asked (`P1825_LIVE=1`), never in a plain e2e run.
 
 **Non-Goals**
 - Do NOT change who may ask, the meeting's cap, blocks, the link, email invites or Add people (P1748, P1820).

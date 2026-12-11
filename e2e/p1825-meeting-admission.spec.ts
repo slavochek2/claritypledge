@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUsers, setTestSession, type TestUser } from './helpers/test-user';
 import { isTestProjectUrl } from './helpers/e2e-namespace';
 import { RUN, ok, signIn, purgeChatFor, type SignedIn } from './helpers/test-chat';
 
@@ -112,7 +112,7 @@ test.afterAll(async () => {
     await supabaseAdmin.from('chat_conversations').delete().eq('kind', 'circle').in('created_by', ids);
     await purgeChatFor(ids);
   }
-  for (const p of people) await deleteTestUser(p.id).catch(() => undefined);
+  await deleteTestUsers(people.map((p) => p.id)).catch(() => undefined); // one batch (metered rule 1)
 });
 
 test('smoke: the host opens the meeting chat and starts the call; the top row is one row', async () => {
