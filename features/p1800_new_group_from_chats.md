@@ -13,7 +13,7 @@ drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: 42c2f559ed45b1d3f53743c3b49ba9d249eb4689a9cf1f69be8fed4eb7fffe21
+spec_review_hash: 36749848e64eb482645448e28e763ca3bb1088bdb4ce6f8cec3888ea4f0b87e8
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -52,7 +52,7 @@ each with a recommendation.
 ## Invariants
 
 - **The same object as P1748's meeting chat, never a second kind** (P1748 decision 12). A group made
-  here and a meeting chat behave identically afterwards (the checks are listed in AC 8).
+  here and a meeting chat behave identically afterwards (the checks are listed in the "same object" criterion).
 - **You can add only someone you could message directly today**, checked by the server the same way
   a 1:1 is (P1751, decisions.md 2026-12-01): by the person's id where `can_message_profile` allows
   it, or by exact @handle through the handle-bound check, never by widening the id check (P1751
@@ -60,7 +60,7 @@ each with a recommendation.
   server, so a handle that changed meanwhile fails closed. Agent accounts and the admin account are
   never addable (the admin can still join by link). Blocked pairs are never addable.
 - **No way in puts two people who have blocked each other into one group**: adding, Let in, and
-  redeeming an email invite are each refused when the person and any current member, or anyone
+  redeeming an email invite never admit someone when the person and any current member, or anyone
   added in the same Create, have a block between them in either direction. The picker still offers
   such a person (hiding them would show the adder that a block exists); the refusal comes on
   Create and says only "{name} can't be added", never who blocked whom. A block made later, between
@@ -88,10 +88,10 @@ the person types a search.
 
 In the founder's order (Telegram's):
 
-1. **Name:** one field, optional, up to 60 characters. **Next**.
+1. **Name:** one field, optional, up to 60 characters, enforced by the server on Create and Rename. **Next**.
 2. **Add people:** the same search and people list as New message, the @handle search always
    available, a checkbox per person, and chosen people as removable chips. Only people the
-   invariants allow are offered. At most 7 can be chosen (8 with the creator; Open Question 2).
+   invariants allow are offered. At most the call limit minus one can be chosen (29 today; Founder Decision 2).
    **Create** shows once at least one person is chosen: a group of two is allowed, as a one-to-one
    meeting chat is in P1748.
 3. **Create** makes the chat and opens it. Anyone refused (a block, the daily limit, a changed
@@ -102,7 +102,7 @@ Unnamed, the chat shows its members' names in the list, as P1748 defines.
 
 ### 3. Inside a group chat (⋮ menu)
 
-Rename, Add people, Let in, Remove and making a new link are the creator's (Open Question 1) and
+Rename, Add people, Let in, Remove and making a new link are the host's (the creator, or once they leave the member who joined earliest; Founder Decision 1) and
 refused by the server for anyone else; every member can see and share the link and the member list.
 
 - **Rename:** up to 60 characters; clearing the name goes back to members' names, with the line
@@ -148,12 +148,39 @@ All labels are placeholders. [FOUNDER DECISION: copy] "New group", "Group name (
 
 1. **Creator only** adds people, renames, lets in, removes and makes a new link; rights pass to the
    earliest member when the creator leaves (Solution §4).
-2. **Group size follows the call limit** (`people_per_call`, 30 since P1827), the same limit P1748's
-   meeting chats already read. Every member can always join the group's call. Wherever this spec says
-   8 / "seven to choose" / "ninth member", read the call limit (30 / 29 / the 31st).
+2. **Group size follows the call limit** (`people_per_call`, 30 since P1827), which P1748's
+   meeting chats will read too (today `_circle_cap()` is a hard-coded 8; see Build Notes). Every member can
+   always join the group's call.
 3. **Yes**, the creator can remove someone.
 4. UI follows the WhatsApp/Telegram mobile pattern: full-screen picker, chosen people as chips on top,
    Create shown once one person is chosen.
+
+## Build Notes (verified against code 2026-12-11, spec review round 1)
+
+- **Reuse P1820's `circle_add_person`** (`20261209170223_p1820_add_person_review_fixes.sql`): it already checks
+  host-only, barred (agent/restricted) host and target, the admin, `can_message_profile`, prior membership
+  ('left'), the shared 20-a-day budget (DMs created plus people `added` by the adder with no DM, under
+  `chat_start_dm:<uid>`), pair locks, blocks with members, and the cap. Create and Add people run the same checks
+  per person in the order chosen; a later person with a block with an earlier-added one is refused (first chosen
+  wins). The adder can infer a block from a two-person refusal: ACCEPT, as in WhatsApp.
+- **`_circle_cap()` is a hard-coded 8** (its comment is wrong). Redefine it to read
+  `_chat_call_limits().people_per_call`; meeting chats get the same limit.
+- **Create order:** `_circle_host` breaks ties on `joined_at`, and one transaction has one `now()`, so rows added
+  in one Create get `joined_at` offset by their chosen order. A creator who leaves and returns by link counts as a
+  new member.
+- **System lines** use new `chat_messages.system_kind` values with actor and target stored as profile ids and
+  names resolved when read, so erasing an account removes the name; they are never forwarded, edited or sent to
+  Clarify.
+- **Remove** reuses `circle_leave`'s cleanup (rounds, opt-ins, `left_at`); the call-pass sweep takes a
+  non-member out of a running room on the server.
+- **Adding by @handle:** `circle_add_person` takes only an id; Create and Add people accept an optional handle per
+  person and, when given, use P1751's handle-bound check (fails closed if the handle now names someone else).
+- **Host order:** `_circle_host` orders by `joined_at` only (the creator's row is first at creation); a rejoin
+  resets `joined_at`, so a returning creator does not take the rights back.
+- **New system lines** get an Inbox preview ("{name} added {name}" etc., resolved at read) and count as unread
+  like other lines; they are excluded from the Mirror/assistant context, Clarify, forward and edit.
+- An unnamed group with no other member keeps P1748's "Meeting" fallback (same object). Rename is a new host-only RPC, at most
+  60 characters, with no line when the name is unchanged.
 
 ## Open Questions (answered above)
 
@@ -176,7 +203,7 @@ Acceptance Criteria before `/dev` starts.
 | Two people who blocked each other meet in a group | MITIGATE | Adding refuses it; a later block removes nobody and either can leave (ACCEPT for that case: WhatsApp behaves the same). |
 | An added person does not want to be there | MITIGATE | Leave is one tap away, and nobody can put them back except through the link. |
 | Two ways in at once (an add and a Let in, or an email redeem) both pass the block or cap check | MITIGATE | Every way in locks the chat first, then reads its members, then takes the P1751 lock order with pair locks in a fixed order (e.g. sorted ids). |
-| A meeting chat and a group drift apart in behaviour | MITIGATE | Same object; AC 8 runs on both. |
+| A meeting chat and a group drift apart in behaviour | MITIGATE | Same object; the "same object" criterion runs on both. |
 
 **Non-Goals**
 - Do NOT create a second kind of chat; reuse P1748's.
@@ -195,19 +222,20 @@ Acceptance Criteria before `/dev` starts.
       new name and the system line.
 - [ ] Not offered, and refused by the server (tested): a person with a block either way with the
       adder, an agent account, the admin account, and someone the adder could not message directly.
-      Offered but refused on Create with only "{name} can't be added" (tested): a person with a block
+      Offered but refused on Create with only "{name} can't be added" (tested): a restricted account (hiding it would
+      reveal the restriction), and a person with a block
       either way with any current member or with another person in the same Create.
-- [ ] A non-creator is refused by the server for Rename, Add people, Let in, Remove and making a new
+- [ ] A non-host is refused by the server for Rename, Add people, Let in, Remove and making a new
       link (tested).
-- [ ] An email invite is refused for a blocked pair, and sends someone who left or was removed to ask
-      to join (tested).
-- [ ] Two concurrent ways in for a blocked pair, or past the eighth place, never both succeed (tested
+- [ ] An email invite never lets a blocked pair in: the invitee is sent to ask to join (as P1748 does) and Let in
+      refuses them; someone who left or was removed is sent to ask to join too (tested).
+- [ ] Two concurrent ways in for a blocked pair, or past the last place, never both succeed (tested
       with two concurrent calls).
 - [ ] Add people from inside the group adds a member, who sees the earlier messages; current members
-      show as "In group"; a ninth member is refused by the server, whether added or let in by link.
+      show as "In group"; one past the call limit is refused by the server, whether added or let in by link.
 - [ ] Leave removes the member: the chat leaves their list, they cannot get a call pass (server-side
       refusal, tested) and cannot be re-added except by asking to join through the link.
-- [ ] Remove (creator) takes the person out of the chat and out of a running call.
+- [ ] Remove (host) takes the person out of the chat and out of a running call.
 - [ ] The invite link and QR open P1748's sign-in-and-ask-to-join flow; the waiting person shows in the
       group chat with Let in. When the creator leaves, the earliest member can let people in; when the
       last member leaves, the link stops working.
