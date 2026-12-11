@@ -55,12 +55,13 @@ Blast radius: normal (event time display on two components). Reversibility: git 
 
 ## Acceptance Criteria
 
-- [ ] Online event (host `Asia/Bangkok`, 2:00 PM) viewed with browser zone Europe/Berlin shows `8:00 AM your time (2:00 PM Bangkok, host time)` on the detail page and the list row
-- [ ] An online event with `meetingMode` set and no meeting link shows the same dual time in its list row (today it shows host time only)
-- [ ] When host date differs from visitor date, the host part shows its weekday
-- [ ] Viewer whose offset equals the host's sees one time, no "host time" part
-- [ ] In-person events and events with no host timezone show no "host time" part
-- [ ] Unit tests cover the cases above; browser check at 320px, 375px and desktop with an emulated non-host timezone
+- [x] Online event (host `Asia/Bangkok`, 2:00 PM) viewed with browser zone Europe/Berlin shows `8:00 AM your time (2:00 PM Bangkok, host time)` on the detail page and the list row
+- [x] An online event with `meetingMode` set and no meeting link shows the same dual time in its list row (today it shows host time only)
+- [x] When host date differs from visitor date, the host part shows its weekday
+- [x] Viewer whose offset equals the host's sees one time, no "host time" part
+- [x] In-person events and events with no host timezone show no "host time" part
+- [x] Unit tests cover the cases above; browser check at 320px, 375px and desktop with an emulated non-host timezone (detail page: Berlin visitor, Bangkok host, via patched response; scratchpad screenshots, no overflow at 320/375)
+- [ ] Browser check owed: dashboard list row (EventRowCompact) signed in, for an online event with meetingMode set — host part reads `(… Bangkok, host time)` and wraps as one unit at 320px; also confirm the detail-page wrap at 320px reads acceptably ("time)" may sit alone on its last line)
 
 ## Related
 

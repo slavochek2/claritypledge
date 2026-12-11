@@ -1085,8 +1085,8 @@ export function EventDetail() {
               )}
 
               {/* Date & Time */}
-              <div className="flex items-center gap-3 mb-3 text-muted-foreground">
-                <CalendarPlus className="w-5 h-5 flex-shrink-0" />
+              <div className="flex items-start gap-3 mb-3 text-muted-foreground">
+                <CalendarPlus className="w-5 h-5 flex-shrink-0 mt-0.5" />
                 <div>
                   {(() => {
                     // P1833: visitor time + host time for online events
@@ -1097,7 +1097,8 @@ export function EventDetail() {
                         <span className="mx-2">·</span>
                         <span>
                           {/* P1476: nowrap so "(UTC-7 …)" never breaks at its minus sign */}
-                          {t.timeStart} - {t.timeEnd} <span className="whitespace-nowrap">{t.hostPart ? t.label : `(${t.label})`}</span>
+                          {/* P1833: a time never splits from its AM/PM; the label stays with the end time */}
+                          <span className="whitespace-nowrap">{t.timeStart}</span> - <span className="whitespace-nowrap">{t.timeEnd} <span className="whitespace-nowrap">{t.hostPart ? t.label : `(${t.label})`}</span></span>
                           {t.hostPart && <> <span className="inline-block">{t.hostPart}</span></>}
                         </span>
                       </>

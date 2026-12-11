@@ -45,7 +45,6 @@ describe('EventRowCompact dual time (P1833)', () => {
 
   it('meetingMode online_cp with no location: visitor time then host time', () => {
     mockVisitorTz('Europe/Berlin');
-    renderRow(makeEvent({ meetingMode: 'online_cp' }));
     const { container } = renderRow(makeEvent({ meetingMode: 'online_cp' }));
     expect(container.textContent).toContain('Dec 12, 8:00 AM your time (2:00 PM Bangkok, host time)');
   });
