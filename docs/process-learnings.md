@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 514
+**Next ID:** 516
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5870,5 +5870,27 @@ Left after P1834's two review rounds (verdict FINISH, written down not fixed): c
 **due:** week
 
 Once the S25 shows Play build 2 (versionCode 2), run the spec's "Checked after the push" section against claritypledge.com (links from mail, chat, calendar and Chrome; the banner; sign-in; payments) plus the call checks with a second phone, ticking each in features/done/2026-06-10/p1738_android_app_with_ringing_calls.md. Also get the founder's call on the banner: overlay the top nav or push the page down. Droppable if the Android app is withdrawn from Play.
+
+---
+
+## Check Play memory metrics before the 2027-02-15 Play requirement
+
+**ID:** INBOX-514
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** month
+
+After the Android app's public launch, open Play Console > Android vitals overview and check the daily P90 memory metrics (anonymous RSS plus swap, and bitmap) against Google's thresholds. On 2026-12-12 vitals had no data (internal track, 100 or fewer installs). The DEX rule is already settled: install size is 3.88 MB, so it is exempt. Done when the metrics are under the thresholds. Drop it if the app is withdrawn from Play.
+
+---
+
+## Turn on P1810 message alerts: Mailgun plan allows only one sending domain
+
+**ID:** INBOX-515
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** week
+
+P1810 is live with alerts switched off. Adding notify.claritypledge.com in Mailgun failed because the plan's limit is 1 domain (mg.claritypledge.com uses it). Decide: upgrade the plan (spec: Basic from about $15/month) so alerts get their own sending domain, or send alerts from mg. (shared reputation with event and sign-in mail; needs the code guard changed). After that: DNS records at the DNS host, MAILGUN_DOMAIN_NOTIFY and the vault send_message_alerts_url on prod, one test alert, then the switch. Droppable if message alerts are withdrawn.
 
 ---
