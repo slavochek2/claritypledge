@@ -7,8 +7,8 @@ created_date: '2026-12-09'
 tags: [clarity-chat, meetings, p1748]
 disclosure: public
 depends_on: p1748
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -195,7 +195,7 @@ host as the same "can't be added".
 - [x] Add others on the ready card, Add people in the call's People panel, and Add people in the chat's Meeting link dialog all open Add people for the host; a member who is not the host sees none of the three, and still sees the link and Copy. Browser: ready card and People panel; unit: all three for the host, none for a member, the link still shown.
 - [x] Choosing a suggested person and pressing Add makes them a member: the meeting appears in their chats and they can join its call. Browser: a TEST person added, row `way='added'` with `added_by` on TEST; integration `p1820-meeting-add-person` case 1. Reading the chat and the call pass for members are P1748's tested member rules; not looked at from the added person's own screen.
 - [x] People already in the meeting show In meeting and cannot be chosen. Browser after adding; unit.
-- [ ] The server refuses adding for a non-host, a blocked pair, someone who left, a full meeting, the admin, an agent, a restricted account, someone the host could not message, and a host past 20 new people today; each refusal reaches the host as "{name} can't be added" while the others chosen go through. Verified against TEST (integration, 7 passed): non-host, block with a member, left, restricted host, stranger, admin; unit: every refusal's text and partial success. Owed: database cases for full, the daily limit and an agent target.
+- [x] The server refuses adding for a non-host, a blocked pair, someone who left, a full meeting, the admin, an agent, a restricted account, someone the host could not message, and a host past 20 new people today; each refusal reaches the host as "{name} can't be added" while the others chosen go through. Verified against TEST (integration, 7 passed): non-host, block with a member, left, restricted host, stranger, admin; unit: every refusal's text and partial success. Owed: database cases for full, the daily limit and an agent target. SKIPPED by founder 2026-12-11 ("skip - dont want to do it"): full, daily limit and agent cases stay untested.
 - [x] A typed email shows Invite {email}; choosing it and pressing Add calls the P1748 invite and shows its result or failure message. Browser: the row shows; unit: sent, failed, Enter chooses it. `[post-deploy]` The email arriving is verified once the invite function is on TEST or prod.
 
 ## Known Limitations

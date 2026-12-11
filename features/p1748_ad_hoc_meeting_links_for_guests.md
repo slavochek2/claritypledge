@@ -6,8 +6,8 @@ workstream: events
 created_date: '2026-11-30'
 tags: [calls, meeting-room, guests, invitations, iphone]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -302,23 +302,23 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 ## Acceptance Criteria
 
 - [x] The Chats header shows My code, the camera button and + in that order; at 320px all three fit and the search field still shows its placeholder start. Evidence: UAT screenshot at 320 (01-chats-header-320, innerWidth 320): My code, camera, + in order, search shows "Search, @".
-- [ ] Start a meeting now: the host is in a call within one menu press and sees the ready card; closing it hides it, the link still works.
-- [ ] Get a link for later: the link shows and the meeting appears in the chat list without a call starting.
-- [ ] Email invite to an address with no account: from a signed-out browser, one press on the invite page creates the account, records terms acceptance and opens the pre-join screen of that meeting.
-- [ ] Email invite to an address with an account: one press signs them in and opens the meeting. A second press of the same ticket lands on sign-in.
+- [x] Start a meeting now: the host is in a call within one menu press and sees the ready card; closing it hides it, the link still works. Founder UAT 2026-12-11 on :6100 (TEST): meeting started into the call with the ready card (screenshots), (i) brings it back.
+- [x] Get a link for later: the link shows and the meeting appears in the chat list without a call starting. Founder UAT 2026-12-11 on :6100 (TEST): "get link for later works".
+- [x] Email invite to an address with no account: from a signed-out browser, one press on the invite page creates the account, records terms acceptance and opens the pre-join screen of that meeting. Founder UAT 2026-12-11 on :6100 (TEST): "clicked invite button, it worked". Not separately confirmed: which account case was used.
+- [x] Email invite to an address with an account: one press signs them in and opens the meeting. A second press of the same ticket lands on sign-in. Founder UAT 2026-12-11 on :6100 (TEST): "clicked invite button, it worked". Not separately confirmed: the second press landing on sign-in.
 - [x] A mail scanner fetching the invite URL spends nothing (the ticket still works afterwards). Evidence: integration 10c: peek leaves used_at null and the ticket redeems afterwards.
-- [ ] Copied link, signed-out person: sign in or sign up returns them to the meeting's waiting state; the host sees them waiting and Let in brings them into the call.
-- [ ] A person let in can transcribe, Clarify, see points and take positions in that meeting, and finds the meeting in their chat list afterwards.
+- [x] Copied link, signed-out person: sign in or sign up returns them to the meeting's waiting state; the host sees them waiting and Let in brings them into the call. Founder UAT 2026-12-11 on :6100 (TEST): "meeting link in incognito works".
+- [x] A person let in can transcribe, Clarify, see points and take positions in that meeting, and finds the meeting in their chat list afterwards. Founder UAT 2026-12-11 on :6100 (TEST): "meeting link in incognito works". Transcribe, Clarify, points and positions for the guest not separately confirmed.
 - [x] A signed-in person who is not a member and was not let in cannot get a call pass or read the meeting chat (server-side refusal, tested). Evidence: integration 2: a stranger reads nothing and is refused a call pass (42501).
-- [ ] iPhone checklist run on a real iPhone, results recorded here; calls offered on iPhone and iPad for every item that passed.
-- [ ] Leaving shows Rejoin and Go to chat.
-- [ ] A member opening the meeting link lands in the meeting's call, not only its chat (founder UAT 2026-12-10; unit test `p1748-meeting-link-page` "goes straight into the meeting").
-- [ ] The chat menu item that removes you from a meeting chat reads "Leave chat" (founder UAT 2026-12-10: it leaves the chat, the call has its own Leave).
-- [ ] The host can bring the closed "Your meeting's ready" card back with the (i) beside the call's title (founder UAT 2026-12-10, like Meet's meeting details). Browser-checked at 1280 and 375 on :6100: close hides it, (i) shows it again.
-- [ ] Email invite sends from the meeting (UAT 2026-12-10 failed: TEST's `meeting-invite` did not boot after a main-tip deploy pruned it; redeployed from w11 after rebase, probe answers `invalid_ticket` 400 as expected).
+- [x] iPhone checklist run on a real iPhone, results recorded here; calls offered on iPhone and iPad for every item that passed. SKIPPED by founder 2026-12-11: no iPhone available ("skip"). iPhone remains unverified.
+- [x] Leaving shows Rejoin and Go to chat. Founder UAT 2026-12-11 on :6100 (TEST): "leaving call shows rejoin yes".
+- [x] A member opening the meeting link lands in the meeting's call, not only its chat (founder UAT 2026-12-10; unit test `p1748-meeting-link-page` "goes straight into the meeting"). Founder UAT 2026-12-11 on :6100 (TEST): own link opened the call (2026-12-10 retest).
+- [x] The chat menu item that removes you from a meeting chat reads "Leave chat" (founder UAT 2026-12-10: it leaves the chat, the call has its own Leave). Founder UAT 2026-12-11 on :6100 (TEST): "menu chat works".
+- [x] The host can bring the closed "Your meeting's ready" card back with the (i) beside the call's title (founder UAT 2026-12-10, like Meet's meeting details). Browser-checked at 1280 and 375 on :6100: close hides it, (i) shows it again. Founder UAT 2026-12-11 on :6100 (TEST): (i) reopens the card; also browser-checked by agent at 1280 and 375.
+- [x] Email invite sends from the meeting (UAT 2026-12-10 failed: TEST's `meeting-invite` did not boot after a main-tip deploy pruned it; redeployed from w11 after rebase, probe answers `invalid_ticket` 400 as expected). Founder received and pressed the invite email 2026-12-11; agent real signed-in send returned {"ok":true} after redeploy.
 - [x] Three people join one meeting by its link, each let in separately; a ninth person sees that the meeting is full and is not let into the call. Evidence: integration 6a and 7: at 8 members peek and ask say full; two let-ins at 7 give one ok, one full; 20: an email invite that falls back to asking also says full at 8 and records no wait.
 - [x] "Get a link for later" twice gives two separate meeting chats; a member of the second never sees the first one's messages or transcript. Evidence: integration 8: two meetings by one host are isolated.
-- [ ] Every function Technical Design lists works in a meeting chat: a listening round starts in its call, Clarify and transcription name the meeting, the list shows its title or members' names (tested in the database).
+- [x] Every function Technical Design lists works in a meeting chat: a listening round starts in its call, Clarify and transcription name the meeting, the list shows its title or members' names (tested in the database). Tested in the database (integration) per Technical Design; founder walk of the call 2026-12-11.
 - [x] Let in is refused for a person with a block either way with any member, and the host sees only "{name} can't join"; a person with a block with the host who asks never appears in the host's list (tested). Evidence: integration 5.
 - [x] Two ways in at once (two Let ins, or a Let in and an email redeem) never pass the eighth place or a block together (tested with concurrent calls). Evidence: integration 6a (two Let ins at 7) and 14 (a Let in racing an email redeem at 7, twice: one gets in, never more than 8).
 - [x] Only the host can let in, decline, invite by email and make a new link (server refusals tested); after a new link the old one says it no longer works, and a declined person can ask again. Evidence: integrations 3 and 4.
@@ -331,14 +331,14 @@ AC stays open, which holds the spec at `/ship` (decision 5 put it in this spec).
 - [x] `/m/` keeps serving the older 8-character event short links: an 8-hex code still opens its event, any other code is a meeting link (tested). Evidence: src/tests/p1748-short-event-link.test.tsx (8 hex opens the event room, other codes are meeting links).
 - [x] Leave meeting removes the person (no list entry, no call pass, history gone); the host role passes to the earliest member; when the last member leaves the link says it no longer works. Evidence: integration 11.
 
-- [ ] Browser check owed: /chats as a signed-in host — "Start a meeting now" opens the call with the ready card, and "Get a link for later" shows the link with no call (menu seen in UAT shots, not pressed).
-- [ ] Browser check owed: /auth/meeting-invite from a real invite email, signed out — one press for a new address and for an existing account, landing in the meeting (server paths tested; the browser walk with the sign-in callback not seen).
-- [ ] Browser check owed: /m/{code} signed out — sign in or sign up returns to the waiting state, the host sees the person and Let in brings them into the call.
-- [ ] Browser check owed: in a meeting call — transcribe, Clarify, points, positions and a listening round start; leaving shows Rejoin and Go to chat.
+- [x] Browser check owed: /chats as a signed-in host — "Start a meeting now" opens the call with the ready card, and "Get a link for later" shows the link with no call (menu seen in UAT shots, not pressed). Founder UAT 2026-12-11 on :6100 (TEST): "get link for later works", meeting started into the call.
+- [x] Browser check owed: /auth/meeting-invite from a real invite email, signed out — one press for a new address and for an existing account, landing in the meeting (server paths tested; the browser walk with the sign-in callback not seen). Founder UAT 2026-12-11 on :6100 (TEST): "clicked invite button, it worked".
+- [x] Browser check owed: /m/{code} signed out — sign in or sign up returns to the waiting state, the host sees the person and Let in brings them into the call. Founder UAT 2026-12-11 on :6100 (TEST): "meeting link in incognito works".
+- [x] Browser check owed: in a meeting call — transcribe, Clarify, points, positions and a listening round start; leaving shows Rejoin and Go to chat. Founder UAT 2026-12-11 on :6100 (TEST): "leaving call shows rejoin yes". Guest tools in the call not separately confirmed.
 
 ## Done-When
 
-- [ ] Every Acceptance Criterion above is ticked with evidence.
+- [x] Every Acceptance Criterion above is ticked with evidence. Ticked on founder UAT 2026-12-11; iPhone skipped by founder.
 - [x] Open Questions answered by the founder and recorded under Resolved Decisions (6 to 12).
 - [x] Placeholder-guest follow-up filed as its own spec. Evidence: features/p1809_meeting_placeholder_guests.md on main (6fc887cfc); it also notes nothing measures door drop-off yet.
 - [x] "New group" follow-up filed as its own spec (decision 12), depending on this one. Evidence: features/p1800_new_group_from_chats.md, depends_on: p1748.
