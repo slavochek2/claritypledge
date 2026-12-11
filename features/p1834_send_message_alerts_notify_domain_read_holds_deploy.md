@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 409
 severity: high
@@ -11,8 +11,15 @@ exec_model: opus
 exec_effort: medium
 tags: [deploy, edge-functions, secrets, email]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: reproduce
+pipeline_ran: [create-bug, reproduce]
+reproduce_artifact:
+  test_file: scripts/test-p1834-notify-domain-reads.sh
+  root_cause: "send-message-alerts/index.ts:26 tests the optional notify-domain secret with a bare Deno.env.get, which the P834 parser classes required"
+  confidence: high
+  surfaces_in_scope: [send-message-alerts]
+  surfaces_deferred: []
+  reproduced_at: 2026-12-11
 ---
 
 # P1834: send-message-alerts reads the optional notify-domain secret in a form the deploy guard holds
@@ -35,6 +42,11 @@ sender skips the whole pass, answering 503 and logging, while the secret is unse
 "Before turning alerts on" list keeps alerts off until the founder sets the domain. So the
 function is meant to be deployed without the secret. The guard reads that design as a missing
 required secret.
+
+**Reproduced 2026-12-11** with `scripts/test-p1834-notify-domain-reads.sh` on `main` at `8e8939fc8`:
+`--pin-optional exit 1` naming `required at …/send-message-alerts/index.ts:26`, and the secret
+listed on a blocking line (1 passed, 2 failed). The pin scans the whole functions tree, so this is
+the only blocking read.
 
 ## Invariants
 
