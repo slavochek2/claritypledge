@@ -25,6 +25,8 @@ export const GROUP_COPY = {
   removeFailed: "Couldn't remove them. Please try again.",
   placesFailed: "Couldn't load the group. Please try again.",
   nameLoadFailed: "Couldn't load the group name. Please try again.",
+  removeTitle: (name: string) => `Remove ${name}?`, // [FOUNDER DECISION: copy]
+  removeBody: 'They will no longer see this group or its messages.', // [FOUNDER DECISION: copy]
   eventFallback: 'Group updated',
 } as const;
 

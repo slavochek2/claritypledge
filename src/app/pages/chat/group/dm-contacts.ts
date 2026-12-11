@@ -4,13 +4,13 @@
  */
 import type { ChatPerson, ChatSummary } from '@/app/data/chat-service';
 
-/** DM partners from the chat list (list order = most recent first); erased accounts (other.id null) are skipped. */
+/** DM partners from the chat list (list order = most recent first); erased accounts (other.id null) and blocked chats (canSend false, either side) are skipped. */
 export function dmContacts(chats: ChatSummary[]): ChatPerson[] {
   const out: ChatPerson[] = [];
   const seen = new Set<string>();
   for (const c of chats) {
     const o = c.kind === 'dm' ? c.other : null;
-    if (!o || !o.id || seen.has(o.id)) continue;
+    if (!o || !o.id || !c.canSend || seen.has(o.id)) continue;
     seen.add(o.id);
     out.push({ id: o.id, name: o.name, slug: o.slug, avatarUrl: o.avatarUrl, avatarColor: o.avatarColor, shared: '', dmConversationId: c.conversationId });
   }

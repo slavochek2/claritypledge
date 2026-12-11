@@ -18,8 +18,8 @@ export function isTranscriptionAppend(event: ChatMessageEvent): boolean {
 
 /**
  * Applies one message event to the list row it belongs to. `unknown` means the row cannot be patched from the event
- * alone and the caller must refetch: the list has no such chat, or the line is a group's circle_event, whose body is
- * JSON that only get_my_chats turns into its sentence (P1800), so the live path never shows it raw.
+ * alone and the caller must refetch now: the list has no such chat. A group's circle_event line is never patched in
+ * (its body is JSON); the caller's debounced refresh shows its sentence (P1800).
  */
 export function patchRow(
   chats: ChatSummary[],
@@ -32,7 +32,10 @@ export function patchRow(
   const i = chats.findIndex((c) => c.conversationId === m.conversationId);
   if (i < 0) return { chats, unknown: true };
   const chat = chats[i] as ChatSummary;
-  if (m.systemKind === 'circle_event' && !m.isDeleted && (event.type === 'INSERT' || chat.lastMessage?.id === m.id)) return { chats, unknown: true };
+  // A group's circle_event line: its body is JSON only get_my_chats turns into a sentence (P1800). The row is left as
+  // it is and the caller's debounced refresh brings the sentence, so a batch of 28 "added" lines costs one list read,
+  // not 28 (review r2, metered-services rule 3).
+  if (m.systemKind === 'circle_event') return { chats, unknown: false };
   let next = chat;
   if (event.type === 'INSERT') {
     const isNewest = !chat.lastMessage || compareMessages(m, { id: chat.lastMessage.id, createdAt: chat.lastMessage.createdAt }) >= 0;

@@ -108,6 +108,23 @@ describe('P1800 New group', () => {
     expect(screen.getByRole('checkbox', { name: 'Ana Test' })).not.toBeChecked();
   });
 
+  it('a daily-limit refusal shows the limit line and keeps the people chosen', async () => {
+    h.create.mockResolvedValue({ conversationId: null, refused: [{ id: 'p-ana', reason: 'too_many' }] });
+    await toPeople();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Ana Test' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByTestId('group-note')).toHaveTextContent("You've reached today's limit of new chats");
+    expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeChecked();
+  });
+
+  it('a failed places load shows Retry; retrying enables picking', async () => {
+    h.places.mockRejectedValueOnce(new Error('x'));
+    await toPeople();
+    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(ana).not.toBeDisabled());
+  });
+
   it('an error keeps the chosen people and offers a retry', async () => {
     h.create.mockRejectedValue(new Error('x'));
     await toPeople();
@@ -119,7 +136,7 @@ describe('P1800 New group', () => {
 });
 
 describe('P1800 picker lists DM contacts', () => {
-  const dm = (id: string | null, name: string) => ({ conversationId: `dm-${name}`, kind: 'dm', other: { id, name, slug: null, avatarUrl: null, avatarColor: null } });
+  const dm = (id: string | null, name: string) => ({ conversationId: `dm-${name}`, kind: 'dm', canSend: true, other: { id, name, slug: null, avatarUrl: null, avatarColor: null } });
   beforeEach(() => {
     h.chats.value = [dm('p-cy', 'Cy Contact'), dm('p-ana', 'Ana Test'), dm(null, 'Erased Person')];
   });
@@ -138,6 +155,13 @@ describe('P1800 picker lists DM contacts', () => {
     expect(screen.getAllByRole('checkbox', { name: 'Ana Test' })).toHaveLength(1);
   });
 
+  it('does not list a DM that is blocked either way (canSend false)', async () => {
+    h.chats.value = [{ ...dm('p-bo', 'Blocked Bo'), canSend: false }, { ...dm('p-cy', 'Cy Contact'), canSend: true }];
+    await toPeople();
+    await screen.findByRole('checkbox', { name: 'Cy Contact' });
+    expect(screen.queryByText('Blocked Bo')).toBeNull();
+  });
+
   it('does not list an erased DM', async () => {
     await toPeople();
     await screen.findByRole('checkbox', { name: 'Cy Contact' });
@@ -151,6 +175,15 @@ describe('P1800 Add people in a group', () => {
     const box = await screen.findByRole('checkbox', { name: 'Ben Test' });
     await waitFor(() => expect(box).toBeDisabled());
     expect(box.closest('label')).toHaveTextContent('In group');
+  });
+
+  it('a failed load shows Retry; retrying enables picking', async () => {
+    h.members.mockRejectedValueOnce(new Error('x'));
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
+    expect(ana).toBeDisabled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(ana).not.toBeDisabled());
   });
 });
 
@@ -213,6 +246,41 @@ describe('P1800 review round 1', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(renameGroup).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('Enter in the Rename field saves', async () => {
+    const { RenameDialog } = await import('@/app/pages/chat/group/RenameDialog');
+    const { renameGroup } = await import('@/app/data/group-service');
+    render(<RenameDialog conversationId="g1" onClose={vi.fn()} />);
+    const input = screen.getByLabelText('Group name (optional)');
+    await waitFor(() => expect(input).toHaveValue('Trip'));
+    await userEvent.type(input, ' 2{Enter}');
+    await waitFor(() => expect(renameGroup).toHaveBeenCalledWith('g1', 'Trip 2'));
+  });
+
+  describe('Remove asks first', () => {
+    const open = async () => {
+      h.info.mockResolvedValue({ code: 'C', isHost: true, members: 2, cap: 30 });
+      h.members.mockResolvedValue(['p-ben']);
+      const helpers = await import('@/app/data/chat-ui-helpers');
+      vi.mocked(helpers.getChatAuthors).mockResolvedValue([{ id: 'p-ben', name: 'Ben Test', slug: null, avatarUrl: null, avatarColor: null }] as never);
+      const { MembersDialog } = await import('@/app/pages/chat/group/MembersDialog');
+      render(<MembersDialog conversationId="g1" onClose={vi.fn()} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove Ben Test' }));
+    };
+    it('opens a confirm and does not remove yet; confirming removes', async () => {
+      const { removeFromGroup } = await import('@/app/data/group-service');
+      await open();
+      expect(removeFromGroup).not.toHaveBeenCalled();
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(removeFromGroup).toHaveBeenCalledWith('g1', 'p-ben'));
+    });
+    it('cancelling does not remove', async () => {
+      const { removeFromGroup } = await import('@/app/data/group-service');
+      await open();
+      await userEvent.click(await screen.findByRole('button', { name: /cancel/i }));
+      expect(removeFromGroup).not.toHaveBeenCalled();
+    });
   });
 
   it('Members shows skeleton rows while loading', async () => {

@@ -195,6 +195,26 @@ Acceptance Criteria before `/dev` starts.
 3. **Can the creator remove someone?** Recommendation: yes. This is a power P1748 does not have (its
    host can only let in or decline). [FOUNDER DECISION]
 
+## Cost Budget
+
+Applies (docs/technical/metered-services.md, "When this applies"): the migration adds functions called per request
+and a trigger change, and the tests create and delete users. No timer, poll or vendor API is added.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | Create a group of N: 1 `circle_group_free_places` + 1 `circle_create_group` + 1 debounced `get_my_chats` per member client = 2 + (N+1); Add K people: 1 `circle_add_people` + 1 debounced list read per member client. A burst of K "added" lines costs 1 list read per client, not K (review r2) | Groups made per hour × (N+3); not metered separately | Integration file: 34 users made (15 single + 19 in test 9) and ~25 RPCs per test × 10 tests ≈ 250; browser file: 3 users, ~40 requests per width × 4 = ~160 |
+| Egress (bytes) | `get_my_chats` row ≈ 1 KB × (N+1) clients per create | as above | ≈ 250 × 2 KB + 160 × 5 KB ≈ 1.3 MB |
+| Log lines | Refused adds raise no error (they return in `refused`); a nothing-added Create raises 1 error line | — | ≤ 10 expected error lines (refusal tests) |
+| Realtime messages | K "added" lines × M members = K·M per add (cap 30: worst case 29 × 30 = 870 for one full Create) | Groups per hour × K·M | ≈ 10 tests × ≤ 30 lines × ≤ 5 members ≈ 1,500 |
+
+1. **Fits the plan limit today?** Fits. Realtime is the only measure near a limit: monthly = groups created per month
+   × K·M; against 2,000,000 realtime messages a month, worst-case full groups (870 each) allow ~2,300 full Creates a
+   month before the limit, far above the current group volume read from the registry row's usage source. Test users:
+   37 creates + 37 deletes per full P1800 run × runs per month, inside the 50,000 MAU limit.
+2. **At 10× users?** Fits: 10× groups per month × 870 stays inside the realtime limit while full Creates stay under
+   ~2,300 a month; re-read if group creation passes that.
+3. **What breaks first:** realtime message volume from large groups adding many people at once.
+
 ## Risks / Non-Goals
 
 | Risk | Label | Note |

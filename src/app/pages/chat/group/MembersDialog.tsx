@@ -10,6 +10,7 @@ import { useAuth } from '@/auth';
 import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { removeFromGroup } from '@/app/data/group-service';
 import { getMeetingMemberIds } from '@/app/data/meeting-people-service';
+import { ConfirmDialog } from '../ChatDialogs';
 import { InlineError, PersonMark } from '../chat-kit';
 import { meetingInfoChanged, useMeetingInfo } from '../meeting/use-meeting-info';
 import { GROUP_COPY, removeLabel } from './group-copy';
@@ -29,6 +30,8 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
     };
   }, []);
   const [removing, setRemoving] = useState<string | null>(null);
+  /** The person the host is being asked to confirm removing. */
+  const [confirming, setConfirming] = useState<ChatAuthor | null>(null);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -82,7 +85,7 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
               <PersonMark person={p} size="sm" />
               <span className="min-w-0 flex-1 truncate text-[15px] text-foreground">{p.name}</span>
               {info?.isHost && p.id !== me && (
-                <Button variant="outline" className="min-h-10" disabled={removing !== null} aria-label={removeLabel(p.name)} onClick={() => void remove(p)}>
+                <Button variant="outline" className="min-h-10" disabled={removing !== null} aria-label={removeLabel(p.name)} onClick={() => setConfirming(p)}>
                   {GROUP_COPY.remove}
                 </Button>
               )}
@@ -90,6 +93,15 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
           ))}
         </ul>
       </DialogContent>
+      {confirming && (
+        <ConfirmDialog
+          title={GROUP_COPY.removeTitle(confirming.name)}
+          description={GROUP_COPY.removeBody}
+          confirmLabel={GROUP_COPY.remove}
+          onClose={() => setConfirming(null)}
+          onConfirm={() => remove(confirming)}
+        />
+      )}
     </Dialog>
   );
 }

@@ -3,14 +3,14 @@
  * @description P1800: the host's Add people from a group's menu: the same picker as New group; current members show
  * "In group" and cannot be chosen; at most the free places can be chosen. Refused people stay named in one line.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { addGroupPeople, GroupLimitError } from '@/app/data/group-service';
 import { getMeetingMemberIds } from '@/app/data/meeting-people-service';
 import { getMeetingInfo } from '@/app/data/meeting-service';
-import { FOCUS_RING } from '../chat-kit';
+import { FOCUS_RING, InlineError } from '../chat-kit';
 import { meetingInfoChanged } from '../meeting/use-meeting-info';
 import { GroupPicker, type Chosen } from './GroupPicker';
 import { GROUP_COPY } from './group-copy';
@@ -27,15 +27,20 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<Array<{ key: string; text: string }>>([]);
 
-  useEffect(() => {
-    let live = true;
-    const failed = () => live && setLoadFailed(true);
-    getMeetingMemberIds(conversationId).then((ids) => live && setMembers(new Set(ids)), failed);
-    Promise.resolve(getMeetingInfo(conversationId)).then((i) => live && i && setCap(i.cap), failed);
-    return () => {
-      live = false;
-    };
+  const alive = useRef(true);
+  const load = useCallback(() => {
+    setLoadFailed(false);
+    const failed = () => alive.current && setLoadFailed(true);
+    getMeetingMemberIds(conversationId).then((ids) => alive.current && setMembers(new Set(ids)), failed);
+    Promise.resolve(getMeetingInfo(conversationId)).then((i) => alive.current && i && setCap(i.cap), failed);
   }, [conversationId]);
+  useEffect(() => {
+    alive.current = true;
+    load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
 
   const ready = members !== null && cap !== null;
   /** The cap minus the people already in the group; the picker takes the chosen ones off again. */
@@ -48,12 +53,14 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
     try {
       const refused = await addGroupPeople(conversationId, chosen.map((c) => ({ id: c.id, handle: c.handle })));
       meetingInfoChanged(conversationId);
+      if (!alive.current) return;
       if (refused.length === 0) return onClose();
       const refusedIds = new Set(refused.map((r) => r.id));
       setNotes(refusalNotes(refused, chosen));
       setChosen(chosen.filter((c) => refusedIds.has(c.id)));
       setMembers((cur) => new Set([...(cur ?? []), ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
     } catch (e) {
+      if (!alive.current) return;
       setNotes([{ key: 'failed', text: e instanceof GroupLimitError ? GROUP_COPY.limit : GROUP_COPY.addFailed }]);
     }
     setBusy(false);
@@ -71,7 +78,8 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
             </button>
           </DialogClose>
         </DialogHeader>
-        <GroupPicker members={members ?? NO_MEMBERS} maxChosen={free} ready={ready} busy={busy} notes={loadFailed && !ready ? [{ key: 'load', text: GROUP_COPY.placesFailed }] : notes} submitLabel={GROUP_COPY.addPeople} onSubmit={() => void add()} chosen={chosen} setChosen={setChosen} />
+        {loadFailed && !ready && <InlineError what="the group" compact onRetry={load} />}
+        <GroupPicker members={members ?? NO_MEMBERS} maxChosen={free} ready={ready} busy={busy} notes={notes} submitLabel={GROUP_COPY.addPeople} onSubmit={() => void add()} chosen={chosen} setChosen={setChosen} />
       </DialogContent>
     </Dialog>
   );

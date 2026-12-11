@@ -3,7 +3,7 @@
  * @description P1800: the host's Rename: up to 60 characters; clearing the name goes back to members' names. The field opens
  * with the group's own name (its title, never the members'-names fallback); saving it unchanged does nothing.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { getConversation } from '@/app/data/chat-service';
@@ -18,6 +18,13 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     getConversation(conversationId).then(
@@ -40,8 +47,10 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
     try {
       await renameGroup(conversationId, name);
       await chat.refresh();
+      if (!alive.current) return;
       onClose();
     } catch {
+      if (!alive.current) return;
       setError(GROUP_COPY.renameFailed);
       setBusy(false);
     }
@@ -53,6 +62,13 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
           <DialogTitle>{GROUP_COPY.rename}</DialogTitle>
           <DialogDescription className="sr-only">Change the group name. Leave it empty to show the members' names.</DialogDescription>
         </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
         <input
           type="text"
           value={name}
@@ -64,7 +80,8 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
           className="min-h-12 border-b bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-blue-700"
         />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <Button className="min-h-11 self-end px-6" disabled={busy || initial === null} onClick={() => void save()}>{GROUP_COPY.save}</Button>
+        <Button type="submit" className="min-h-11 self-end px-6" disabled={busy || initial === null}>{GROUP_COPY.save}</Button>
+        </form>
       </DialogContent>
     </Dialog>
   );

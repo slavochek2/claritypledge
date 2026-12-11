@@ -5,14 +5,14 @@
  * line to the adder; when nobody could be added the picker stays open with the people still chosen.
  * Full screen on a phone, a dialog from sm up.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { createGroup, getGroupFreePlaces, GroupLimitError } from '@/app/data/group-service';
-import { FOCUS_RING } from '../chat-kit';
+import { FOCUS_RING, InlineError } from '../chat-kit';
 import { requestComposerFocus, useChatNavigate } from '../chat-hooks';
 import { ensureChatListed } from '../ensure-chat-listed';
 import { useChat } from '../chat-state';
@@ -43,16 +43,20 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
   const [places, setPlaces] = useState<number | null>(null);
   const [placesFailed, setPlacesFailed] = useState(false);
   const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
+  const loadPlaces = useCallback(() => {
+    setPlacesFailed(false);
     getGroupFreePlaces().then(
       (n) => alive.current && setPlaces(n),
       () => alive.current && setPlacesFailed(true),
     );
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    loadPlaces();
     return () => {
       alive.current = false;
     };
-  }, []);
+  }, [loadPlaces]);
 
   const create = async () => {
     if (busy) return;
@@ -62,9 +66,14 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       const r = await createGroup(name, chosen.map((c) => ({ id: c.id, handle: c.handle })));
       if (!alive.current) return;
       if (!r.conversationId) {
-        const refusedIds = new Set(r.refused.map((x) => x.id));
-        setChosen(chosen.filter((c) => !refusedIds.has(c.id)));
-        setNotes([{ key: 'none', text: GROUP_COPY.nothingCreated }]);
+        if (r.refused.some((x) => x.reason === 'too_many')) {
+          // The daily limit is the reason, not the people: keep them chosen.
+          setNotes([{ key: 'limit', text: GROUP_COPY.limit }]);
+        } else {
+          const refusedIds = new Set(r.refused.map((x) => x.id));
+          setChosen(chosen.filter((c) => !refusedIds.has(c.id)));
+          setNotes([{ key: 'none', text: GROUP_COPY.nothingCreated }]);
+        }
         setBusy(false);
         return;
       }
@@ -122,17 +131,20 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
             <Button type="submit" className="min-h-11 self-end px-6">{GROUP_COPY.next}</Button>
           </form>
         ) : (
+          <>
+          {placesFailed && places === null && <InlineError what="the group" compact onRetry={loadPlaces} />}
           <GroupPicker
             members={NO_MEMBERS}
             maxChosen={places ?? 0}
             ready={places !== null}
             busy={busy}
-            notes={placesFailed && places === null ? [{ key: 'places', text: GROUP_COPY.placesFailed }] : notes}
+            notes={notes}
             submitLabel={GROUP_COPY.create}
             onSubmit={() => void create()}
             chosen={chosen}
             setChosen={setChosen}
           />
+          </>
         )}
       </DialogContent>
     </Dialog>

@@ -21,10 +21,10 @@ const line = (over: Record<string, unknown> = {}): ChatMessage => ({
 } as unknown as ChatMessage);
 
 describe('P1800 live Inbox preview of a group line', () => {
-  it('an INSERT never puts the JSON body into the last message and asks for a refetch', () => {
+  it('an INSERT never puts the JSON body into the last message and leaves the sentence to the debounced refresh', () => {
     const before = [row()];
     const after = patchRow(before, { type: 'INSERT', message: line() }, 'me', null, 'Ana');
-    expect(after.unknown).toBe(true);
+    expect(after.unknown).toBe(false);
     expect(JSON.stringify(after.chats)).not.toContain('"e":"added"');
     expect(after.chats[0]?.lastMessage?.body).toBe('hello');
   });
@@ -33,8 +33,20 @@ describe('P1800 live Inbox preview of a group line', () => {
     const last = row();
     (last.lastMessage as { id: string }).id = 'x';
     const after = patchRow([last], { type: 'UPDATE', message: line() }, 'me', null, null);
-    expect(after.unknown).toBe(true);
+    expect(after.unknown).toBe(false);
     expect(after.chats[0]?.lastMessage?.body).not.toBe(JSON_BODY);
+  });
+
+  it('a batch of 28 added lines never asks for an immediate list read (one debounced read instead)', () => {
+    let chats = [row()];
+    let immediate = 0;
+    for (let i = 0; i < 28; i++) {
+      const r = patchRow(chats, { type: 'INSERT', message: line({ id: `l${i}` }) }, 'me', null, 'Ana');
+      if (r.unknown) immediate++;
+      chats = r.chats;
+    }
+    expect(immediate).toBe(0);
+    expect(JSON.stringify(chats)).not.toContain('"e":"added"');
   });
 
   it('CONTROL: an ordinary message is still patched in place', () => {
