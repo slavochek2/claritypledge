@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOM_CODE_IN_URL } from '@/lib/sentry-filters';
+import { ROOM_CODE_IN_URL, redactRoomCodes } from '@/lib/sentry-filters';
 
 // P1304_INDEX_HTML lets the control run point this canary at a pre-fix index.html.
 const html = readFileSync(process.env.P1304_INDEX_HTML ?? join(__dirname, '../../index.html'), 'utf8');
@@ -53,11 +53,21 @@ describe('P1304: Mixpanel carries no room code', () => {
     expect(out).toContain('/live/[code]');
   });
 
+  it('redacts a code behind an escaped route name, and survives a stray percent (P1830 review)', () => {
+    const { redact } = loadBlock('/');
+    for (const url of [`https://claritypledge.com/%6Cive/${CODE}`, `https://claritypledge.com/%6D/${CODE}%`]) {
+      expect(JSON.stringify(redact({ event: 'x', properties: { $current_url: url } }))).not.toContain(CODE);
+      expect(redactRoomCodes(url)).not.toContain(CODE);
+    }
+    expect(redactRoomCodes('https://claritypledge.com/events/100%25')).toBe('https://claritypledge.com/events/100%25');
+  });
+
   it('turns session recording off when the page loads on a code route', () => {
     expect(loadBlock(`/live/${CODE}`).isCodeRoute).toBe(true);
     expect(loadBlock(`/transcribe/${CODE}`).isCodeRoute).toBe(true);
     expect(loadBlock(`/%6Cive/${CODE}`).isCodeRoute).toBe(true); // escaped path still routes to /live (P1830)
     expect(loadBlock('/live%').isCodeRoute).toBe(false); // malformed escape does not throw
+    expect(loadBlock(`/%6Cive/${CODE}%`).isCodeRoute).toBe(true); // stray percent after an escaped name
     expect(loadBlock('/transcribe').isCodeRoute).toBe(false);
     expect(loadBlock('/events/abc').isCodeRoute).toBe(false);
     // P1325 composed the init: recording is off on code routes OR sign-in routes, and the hook

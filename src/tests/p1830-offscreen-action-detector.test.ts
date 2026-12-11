@@ -20,6 +20,8 @@ import {
   CONFIRM_MS,
   POLL_MS,
   WATCH_MS,
+  PRIMARY_ACTION_ROUTES,
+  PRIMARY_ACTION_OVERLAYS,
 } from '@/lib/offscreen-action-detector';
 
 type Listener = () => void;
@@ -244,40 +246,12 @@ describe('P1830 offscreen primary-action detector', () => {
     expect(deviceClass('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', true)).toBe('ios-safari-touch');
   });
 
-  it('every route literal passed to usePrimaryActionWatch is a route pattern registered in App.tsx', () => {
-    const root = path.resolve(__dirname, '../..');
-    const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-    // Derived, not hand-listed: every source file that calls the hook, every call in it.
-    const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d =>
-      d.isDirectory() ? walk(path.join(dir, d.name)) : /\.tsx?$/.test(d.name) ? [path.join(dir, d.name)] : []);
-    const files = walk(path.join(root, 'src')).filter(f => !f.includes(`${path.sep}tests${path.sep}`) && !f.endsWith('offscreen-action-detector.ts'));
-    const routes: string[] = [];
-    // Every file that imports the hook must import it under its own name, so the call scan below sees it.
-    for (const f of files) {
-      const text = fs.readFileSync(f, 'utf8');
-      // Only the hook may be used outside the detector, so every watch goes through the scan below.
-      expect(text, `${f}: call usePrimaryActionWatch, not watchPrimaryAction`).not.toMatch(/\bwatchPrimaryAction\b/);
-      if (!/offscreen-action-detector['"]/.test(text)) continue;
-      expect(text, `${f}: import usePrimaryActionWatch unaliased`).not.toMatch(/usePrimaryActionWatch\s+as\s/);
-      expect(text, `${f}: import the hook by name, not the module`).not.toMatch(/import\s+\*\s+as\s+\w+\s+from '@\/lib\/offscreen-action-detector'/);
-      expect(text, `${f}: imports the detector but never calls the hook directly`).toMatch(/usePrimaryActionWatch\(/);
-    }
-    for (const f of files) {
-      const text = fs.readFileSync(f, 'utf8');
-      const calls = [...text.matchAll(/usePrimaryActionWatch\(([^;]*?)\);/gs)];
-      // every call site must be one the scanner can read (closed with ');'), or it fails here
-      expect(calls.length, `${f}: a usePrimaryActionWatch call the scan cannot parse`).toBe((text.match(/usePrimaryActionWatch\(/g) || []).length);
-      for (const m of calls) {
-        // second argument: a quoted literal, or a ternary of quoted literals; anything else fails
-        const arg = m[1].split(/,(?![^(]*\))/)[1]?.trim() ?? '';
-        const lits = [...arg.matchAll(/'([^']*)'/g)].map(x => x[1]);
-        expect(lits.length, `${f}: route must be quoted literals, got ${arg}`).toBeGreaterThan(0);
-        routes.push(...lits);
-      }
-    }
-    // known member per caller kind (page routes and the overlay), so an empty scan cannot pass
-    expect(routes).toEqual(expect.arrayContaining(['/live', '/live/:code', '/m/:code', '/chats/*', 'call-overlay']));
-    const OVERLAY_ROUTES = ['call-overlay']; // overlays render above any route; not an App.tsx path
-    for (const p of routes.filter(r => !OVERLAY_ROUTES.includes(r))) expect(app, p).toContain(`path="${p}"`);
+  it('every route a watch may report is a route pattern registered in App.tsx', () => {
+    // The route parameter is typed PrimaryActionRoute, so the compiler refuses any other value;
+    // this checks the list itself against the router.
+    const app = fs.readFileSync(path.resolve(__dirname, '../../src/App.tsx'), 'utf8');
+    expect(PRIMARY_ACTION_ROUTES.length).toBeGreaterThan(0);
+    for (const p of PRIMARY_ACTION_ROUTES) expect(app, p).toContain(`path="${p}"`);
+    for (const o of PRIMARY_ACTION_OVERLAYS) expect(o.startsWith('/'), o).toBe(false); // never a path
   });
 });

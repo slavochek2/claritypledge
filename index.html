@@ -132,13 +132,25 @@
            Same pattern as ROOM_CODE_IN_URL in src/lib/sentry-filters.ts; a test
            asserts the two stay identical. */
         var p1304RoomCode = /((?:\/|%2F)(?:live|transcribe|connect|m)(?:\/|%2F))[A-Za-z0-9_%-]+/gi;
-        // Test the decoded path too: '/%6Cive/CODE' still routes to the live page (P1830 review).
-        var p1304Path = window.location.pathname;
-        try { p1304Path = decodeURIComponent(p1304Path); } catch (e) { /* malformed escape: raw path */ }
-        var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(p1304Path) ||
-          /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(window.location.pathname);
+        // P1830 review: '/%6Cive/CODE' routes to the live page, so both checks also look at the
+        // escape-decoded text. Each %XX is decoded on its own, so a stray '%' can never throw.
+        function p1304Unescape(s) {
+          return s.replace(/%([0-9A-Fa-f]{2})/g, function (_m, h) { return String.fromCharCode(parseInt(h, 16)); });
+        }
+        var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(p1304Unescape(window.location.pathname));
+        function p1304RedactString(s) {
+          var plain = p1304Unescape(s);
+          p1304RoomCode.lastIndex = 0;
+          // An escaped route name only matches once decoded: then send the decoded text, redacted.
+          if (plain !== s && !p1304RoomCode.test(s) && (p1304RoomCode.lastIndex = 0, p1304RoomCode.test(plain))) {
+            p1304RoomCode.lastIndex = 0;
+            return plain.replace(p1304RoomCode, '$1[code]');
+          }
+          p1304RoomCode.lastIndex = 0;
+          return s.replace(p1304RoomCode, '$1[code]');
+        }
         function p1304Redact(value) {
-          if (typeof value === 'string') return value.replace(p1304RoomCode, '$1[code]');
+          if (typeof value === 'string') return p1304RedactString(value);
           if (Array.isArray(value)) return value.map(p1304Redact);
           if (value && typeof value === 'object') {
             var out = {};

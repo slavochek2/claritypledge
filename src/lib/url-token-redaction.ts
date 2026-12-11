@@ -15,8 +15,19 @@
  */
 export const ROOM_CODE_IN_URL =/((?:\/|%2F)(?:live|transcribe|connect|m)(?:\/|%2F))[A-Za-z0-9_%-]+/gi;
 
+/** Decode each %XX on its own (a stray '%' never throws). Same as p1304Unescape in index.html. */
+function unescapeEach(s: string): string {
+  return s.replace(/%([0-9A-Fa-f]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+}
+
 export function redactRoomCodes(text: string): string {
-  return text.replace(ROOM_CODE_IN_URL, "$1[code]");
+  // P1830 review: an escaped route name ('/%6Cive/CODE' still opens the live page) only matches once
+  // decoded; then the decoded text is returned, redacted. Mirrors p1304RedactString in index.html.
+  const plain = unescapeEach(text);
+  const hit = (s: string) => { ROOM_CODE_IN_URL.lastIndex = 0; return ROOM_CODE_IN_URL.test(s); };
+  const source = plain !== text && !hit(text) && hit(plain) ? plain : text;
+  ROOM_CODE_IN_URL.lastIndex = 0;
+  return source.replace(ROOM_CODE_IN_URL, "$1[code]");
 }
 
 /**

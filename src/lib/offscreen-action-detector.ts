@@ -18,13 +18,18 @@
  *   toolbar collapsing on its own (one resize) never reports.
  * - No `window.visualViewport` (some in-app browsers): no measurement, no event.
  * - At most one event per screen per page load.
- * - `route` is a literal route PATTERN from App.tsx (e.g. '/live/:code'), never the live path, so no
- *   room code or token can reach the event (P1304/P1325). A test asserts every literal exists there.
+ * - `route` is one of PRIMARY_ACTION_ROUTES: a route PATTERN from App.tsx (e.g. '/live/:code'), never the
+ *   live path, so no room code or token can reach the event (P1304/P1325). The type makes the compiler
+ *   refuse anything else; a test asserts every pattern exists in App.tsx.
  */
 import { useEffect } from 'react';
 import { analytics } from '@/lib/mixpanel';
 
 export const PRIMARY_ACTION_ATTR = 'data-primary-action';
+/** Every route a watch may report. Overlays render above any route, so they name themselves instead. */
+export const PRIMARY_ACTION_ROUTES = ['/live', '/live/:code', '/m/:code', '/chats/*'] as const;
+export const PRIMARY_ACTION_OVERLAYS = ['call-overlay'] as const;
+export type PrimaryActionRoute = (typeof PRIMARY_ACTION_ROUTES)[number] | (typeof PRIMARY_ACTION_OVERLAYS)[number];
 export const OFFSCREEN_EVENT = 'primary_action_offscreen';
 export const CONFIRM_MS = 1500;
 export const POLL_MS = 2000;
@@ -99,7 +104,7 @@ function offscreenByAction(vv: VisualViewport, actions: readonly string[]): Map<
   return out;
 }
 
-function send(screen: string, route: string, vv: VisualViewport, hit: Hit): void {
+function send(screen: string, route: PrimaryActionRoute, vv: VisualViewport, hit: Hit): void {
   if (reported.has(screen)) return;
   reported.add(screen);
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -127,7 +132,7 @@ function nextFrames(n: number): Promise<void> {
  * Start the check for one screen and the actions it owns. Returns a stop function (call on
  * unmount). Safe to call on every mount: the per-load dedupe keeps it to one event per screen.
  */
-export function watchPrimaryAction(screen: string, route: string, actions: readonly string[]): () => void {
+export function watchPrimaryAction(screen: string, route: PrimaryActionRoute, actions: readonly string[]): () => void {
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
   if (!vv || reported.has(screen) || actions.length === 0) return () => {};
 
@@ -210,6 +215,6 @@ export function watchPrimaryAction(screen: string, route: string, actions: reado
  * React wrapper: watch `actions` while `active` (pass false until the screen has rendered).
  * `actions` must be a module-level constant (its identity is a dependency).
  */
-export function usePrimaryActionWatch(screen: string, route: string, actions: readonly string[], active = true): void {
+export function usePrimaryActionWatch(screen: string, route: PrimaryActionRoute, actions: readonly string[], active = true): void {
   useEffect(() => (active ? watchPrimaryAction(screen, route, actions) : undefined), [screen, route, actions, active]);
 }
