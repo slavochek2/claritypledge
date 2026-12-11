@@ -34,6 +34,7 @@ const HANDLED = new Set([
   'charge.refunded',
   'charge.dispute.created',
   'charge.dispute.updated', // an inquiry that escalates to a chargeback arrives as an update
+  'charge.dispute.closed', // a lost dispute may first show as lost here
 ]);
 
 const json = (status: number, body: unknown) =>
@@ -61,7 +62,9 @@ async function subscriptionOfCharge(stripe: StripeApi, charge: StripeObject): Pr
 const CHARGEBACK = new Set(['needs_response', 'under_review', 'lost']);
 
 /** The subscription a chargeback is about, or none (nothing is cancelled) for an inquiry or a won dispute. */
-async function disputedSubscription(stripe: StripeApi, dispute: StripeObject): Promise<string | null> {
+async function disputedSubscription(stripe: StripeApi, event: StripeObject): Promise<string | null> {
+  // The dispute as it stands now, not the event's snapshot: a late 'needs_response' delivery after a win cancels nothing.
+  const dispute = event.id ? await mustGet(stripe, `disputes/${encodeURIComponent(event.id)}`) : event;
   if (!CHARGEBACK.has(dispute.status)) return null;
   const chargeId = idOf(dispute.charge);
   const charge = chargeId ? await mustGet(stripe, `charges/${encodeURIComponent(chargeId)}`) : null;
@@ -94,6 +97,7 @@ async function eventTarget(stripe: StripeApi, event: StripeObject):
     }
     case 'charge.dispute.created':
     case 'charge.dispute.updated':
+    case 'charge.dispute.closed':
       return { subscription: await disputedSubscription(stripe, obj), checkoutRef: null, cancel: true };
   }
   return { subscription: null, checkoutRef: null, cancel: false };

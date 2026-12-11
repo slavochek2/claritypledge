@@ -149,7 +149,7 @@ Deno.test('D10: a full refund cancels the subscription in Stripe and records it 
 Deno.test('D10: a dispute cancels the subscription; a retried event on an ended one does not cancel again', async () => {
   cancelled.length = 0;
   const applied: PlanRecordArgs[] = [];
-  const base = { 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } };
+  const base = { 'disputes/dp_1': { id: 'dp_1', charge: 'ch_1', status: 'needs_response' }, 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } };
   const ev = { id: 'evt_d', type: 'charge.dispute.created', data: { object: { id: 'dp_1', charge: 'ch_1', status: 'needs_response' } } };
   await handleStripeWebhook(await signed(ev), deps({ ...base, 'subscriptions/sub_1': sub('active') }, applied));
   assertEquals(cancelled, ['subscriptions/sub_1']);
@@ -224,6 +224,24 @@ Deno.test('a won dispute (dispute updated, status won) cancels nothing', async (
   await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.updated', data: { object: { charge: 'ch_1', status: 'won' } } }), d);
   assertEquals(cancelled.length, 0);
 });
+
+Deno.test('a late needs_response delivery after the dispute was won cancels nothing (the dispute is re-read)', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'disputes/dp_9': { id: 'dp_9', charge: 'ch_1', status: 'won' }, 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { id: 'dp_9', charge: 'ch_1', status: 'needs_response' } } }), d);
+  assertEquals(cancelled.length, 0);
+});
+
+for (const status of ['under_review', 'lost']) {
+  Deno.test(`a dispute now ${status} (closed event) cancels`, async () => {
+    cancelled.length = 0;
+    const applied: PlanRecordArgs[] = [];
+    const d = deps({ 'disputes/dp_8': { id: 'dp_8', charge: 'ch_1', status }, 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+    await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.closed', data: { object: { id: 'dp_8', charge: 'ch_1', status: 'warning_closed' } } }), d);
+    assertEquals(cancelled, ['subscriptions/sub_1']);
+  });
+}
 
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {
   const applied: PlanRecordArgs[] = [];
