@@ -107,7 +107,12 @@ test('create a group, host menu, and screenshots at four widths', async ({ page 
       await page.getByRole('menuitem', { name: 'Invite link' }).click();
       await expect(page.getByTestId('group-link-qr').locator('svg, canvas').first()).toBeVisible({ timeout: 20_000 });
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'More' }).click();
+      // Wait for the dialog's close (and focus return) before reopening the menu: clicking during it is swallowed.
+      await expect(page.getByTestId('group-link-qr')).toBeHidden();
+      await expect(async () => {
+        await page.getByRole('button', { name: 'More' }).click();
+        await expect(page.getByRole('menuitem', { name: 'Members' })).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 20_000 });
       await page.getByRole('menuitem', { name: 'Members' }).click();
       const members = page.getByTestId('group-members');
       await expect(members.getByRole('button', { name: new RegExp(`Remove ${first1}`) })).toBeVisible({ timeout: 20_000 });
