@@ -14,11 +14,12 @@ export const CONTENT_LAYOUT_ABOVE_DRAWER = "flex-1 min-h-0 flex flex-col items-c
 /** Content layout variant - vertically centered (for idle state without history). */
 export const CONTENT_LAYOUT_CENTERED = "flex-1 min-h-0 flex flex-col items-center justify-center px-6 pb-6 pt-16 space-y-8 max-w-lg mx-auto w-full overflow-y-auto live-scroll";
 
-/** The idle screen's container: two-zone ('' — laid out inline), top-aligned content (drawer-aware), or centered. */
-export function idleLayoutClass(isCleanIdle: boolean, hasScrollable: boolean, showRatingDrawer: boolean): string {
+/** The idle screen's container: two-zone ('' — laid out inline), top-aligned content (drawer-aware), or centered.
+ *  hasContent = scrollable content or rating data exists (the caller ORs the two). */
+export function idleLayoutClass(isCleanIdle: boolean, hasContent: boolean, showRatingDrawer: boolean): string {
   if (isCleanIdle) return '';
   if (showRatingDrawer) return CONTENT_LAYOUT_ABOVE_DRAWER;
-  return hasScrollable ? CONTENT_LAYOUT : CONTENT_LAYOUT_CENTERED;
+  return hasContent ? CONTENT_LAYOUT : CONTENT_LAYOUT_CENTERED;
 }
 
 /** P600/P667 two-zone idle split: the button zone (flex-[2]) over the picker/history zone (flex-[3]), keeping the

@@ -14,7 +14,7 @@
  * Symptom asserted: with the story picker open, every button of the session screen sits inside the
  * visible viewport (rect.bottom <= innerHeight), and the session screen is no taller than the viewport.
  */
-import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import { test, expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,7 +38,7 @@ function screencap(name: string): void {
 async function measure(page: Page) {
   return page.evaluate(() => {
     const probe = (h: string) => { const d = document.createElement('div'); d.style.height = h; document.body.appendChild(d); const v = d.offsetHeight; d.remove(); return v; };
-    const root = document.querySelector('[data-testid="live-session-screen"]') ?? document.querySelector('.flex.flex-col.h-screen');
+    const root = document.querySelector('[data-testid="live-session-screen"]');
     const rootRect = root?.getBoundingClientRect();
     const buttons = root ? Array.from(root.querySelectorAll('button')).filter((b) => (b as HTMLElement).offsetParent !== null) : [];
     const clipped = buttons
@@ -66,8 +66,10 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
   let cleanupSession: (() => Promise<void>) | undefined;
   let phone: Page | undefined;
   let cdp: Browser | undefined;
+  let gctx: BrowserContext | undefined;
 
   test.afterAll(async () => {
+    await gctx?.close().catch(() => {});
     if (phone && !phone.isClosed()) await phone.close().catch(() => {});
     await cdp?.close().catch(() => {}); // disconnects only; Chrome keeps running
     await cleanupSession?.().catch(() => {});
@@ -77,6 +79,7 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
   });
 
   test('story picker open, keyboard up: no session button below the visible viewport', async ({ browser, baseURL }) => {
+    expect(SUPABASE_URL, 'VITE_SUPABASE_URL must be set (the phone needs the auth storage key)').toMatch(/^https?:\/\//);
     const origin = process.env.P1831_ORIGIN ?? baseURL!;
     host = await createTestUser({ name: 'Phone Host' });
     guest = await createTestUser({ name: 'Desk Partner' });
@@ -85,7 +88,7 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     cleanupSession = s.cleanup;
 
     // Partner: local headless.
-    const gctx = await browser.newContext();
+    gctx = await browser.newContext();
     const gpage = await gctx.newPage();
     await setTestSession(gpage, guest.email);
     await gpage.goto(`${origin}/live/${s.sessionCode}?skipMicCheck=true`);
@@ -139,10 +142,11 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     console.log('[p1831] picker', JSON.stringify(pickerNoKb));
     screencap('picker');
 
-    await gctx.close();
 
+    expect(idle.rootHeight, 'session screen not found (data-testid live-session-screen)').not.toBeNull();
     expect(idle.rootHeight, 'session screen taller than the visible viewport').toBeLessThanOrEqual(idle.innerHeight + 1);
     expect(idle.clipped, 'buttons below the visible viewport (idle)').toEqual([]);
+    expect(picker.clipped, 'buttons below the visible viewport (picker open, keyboard up)').toEqual([]);
     expect(pickerNoKb.clipped, 'buttons below the visible viewport (picker open)').toEqual([]);
   });
 });

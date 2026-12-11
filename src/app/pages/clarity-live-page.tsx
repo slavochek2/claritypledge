@@ -3890,7 +3890,7 @@ export function ClarityLivePage() {
   // Grace period only applies to joiner departure; sessionEnded (creator clicked End) is immediate.
   if (gracePeriodStart && !sessionEnded && !partnerLeft) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+      <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="w-full max-w-md">
             <ReconnectingCountdown
@@ -3915,7 +3915,7 @@ export function ClarityLivePage() {
     const completedRounds = !isNaN(debugRounds) ? debugRounds : realRounds;
 
     return (
-      <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+      <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
         <div className="flex-1 flex items-center justify-center">
           <PartnerLeftScreen
             partnerName={departedPartnerName}
@@ -3977,7 +3977,7 @@ export function ClarityLivePage() {
   // (isJoinViaLink branch) before reaching the inner rejoin/ended render.
   if (sessionEndedOnLoad) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+      <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
         <div className="flex-1 container mx-auto px-4 flex flex-col justify-center">
           <SessionEndedScreen />
         </div>
@@ -3996,7 +3996,7 @@ export function ClarityLivePage() {
       const sessionRedirectUrl = `/live/${urlCode}`;
 
       return (
-        <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+        <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
           <div className="flex-1 container mx-auto px-4 max-w-md flex flex-col justify-center">
             <div className="text-center mb-8">
               {/* Prominent heading inside form area for context clarity */}
@@ -4113,7 +4113,7 @@ export function ClarityLivePage() {
     // P1586: creating a session is an operation and keeps its label; waiting on auth is the page loader.
     if (isLoading) {
       return (
-        <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+        <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
           <div className="flex-1 flex items-center justify-center">
             <div className="animate-pulse text-muted-foreground">Creating session...</div>
           </div>
@@ -4128,7 +4128,7 @@ export function ClarityLivePage() {
     if (isCheckingRejoin) return <ClarityPageLoader />;
     if (rejoinSession) {
       return (
-        <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+        <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
           <div className="flex-1 container mx-auto px-4 flex flex-col justify-center">
             <RejoinPrompt
               sessionCode={rejoinSession.code}
@@ -4148,7 +4148,7 @@ export function ClarityLivePage() {
     const guestCanProceed = isLoggedIn || !validateName(name);
 
     return (
-      <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+      <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
         <div className="flex-1 container mx-auto px-4 max-w-md md:max-w-2xl flex flex-col justify-center">
           <div className="space-y-6">
             {/* Page title - always shows "Clarity Session" */}
@@ -4412,7 +4412,7 @@ export function ClarityLivePage() {
       : 'Waiting for partner to join...';
 
     return (
-      <div className="flex flex-col min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-5rem)]">
+      <div className="flex flex-col min-h-[calc(100dvh-9rem)] lg:min-h-[calc(100dvh-5rem)]">
         <div className="flex-1 container mx-auto px-4 max-w-md flex flex-col justify-center">
           <div className="text-center space-y-6">
             {isFromEvent && partnerNameFromUrl ? (

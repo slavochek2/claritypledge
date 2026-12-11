@@ -1345,7 +1345,7 @@ function IdleScreen({
            P667: Always use justify-end and flex-[3] to prevent position jumps when
            stories load async, partner state changes, or session history appears. */
         <>
-          {/* Top zone: button area. Always justify-end to anchor button at ~40% mark. */}
+          {/* Top zone: button area, anchored at ~40% (justify-end); shrinks to the button while the picker is open. */}
           <div className={`${idleZoneSizes(showStoryPicker).top} flex flex-col items-center justify-end pb-4 px-6 max-w-lg mx-auto w-full`}>
             <div className="flex flex-col gap-1 w-full max-w-sm">
               <MobileTooltip content={isListenerDuringLocalRating ? `Mode locked, waiting for ${displayPartnerName}` : ''}>
@@ -1894,7 +1894,7 @@ function RatingScreenWithOptionalDrawer({
     <div className="flex flex-col h-full min-h-0">
       <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
 
-      <div className={CONTENT_LAYOUT_ABOVE_DRAWER}>
+      <div className={showDrawer ? CONTENT_LAYOUT_ABOVE_DRAWER : CONTENT_LAYOUT}>
         {/* Only show journey card if there's history from previous rounds */}
         {hasHistory && (
           <JourneyToUnderstanding
