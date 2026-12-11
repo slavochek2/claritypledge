@@ -48,7 +48,8 @@ export function CallPlanBanner({ conversationId, userId, active }: CallPlanBanne
   }, [active, conversationId]);
 
   const lines = state ? planBannerLines(state, userId, now) : [];
-  const ticking = lines.length > 0;
+  // Tick whenever there is a plan state, so a line appears the moment its threshold is crossed (the 10-minute warning).
+  const ticking = state !== null;
   useEffect(() => {
     if (!ticking) return;
     setNow(Date.now());

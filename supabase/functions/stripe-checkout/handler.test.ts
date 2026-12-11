@@ -61,6 +61,16 @@ Deno.test('the session carries Stripe Tax and the VAT ID field; the same price i
   assertEquals(same.status, 503);
 });
 
+Deno.test('a saved customer Stripe no longer has: one fresh session by email', async () => {
+  const posted: Record<string, string>[] = [];
+  const d = deps(posted, { existingCustomer: () => Promise.resolve('cus_gone') });
+  d.stripe = { get: () => Promise.resolve(null), del: () => Promise.resolve(null), post: (_p, f) => { posted.push(f); return Promise.resolve(f.customer ? null : { url: 'https://checkout.stripe.com/y' }); } };
+  assertEquals((await handleStripeCheckout(req({ period: 'month' }), d)).status, 200);
+  assertEquals(posted.length, 2);
+  assertEquals(posted[0]['customer_update[address]'], 'auto');
+  assertEquals(posted[1].customer, undefined);
+});
+
 Deno.test('an existing customer is reused instead of a new email', async () => {
   const posted: Record<string, string>[] = [];
   await handleStripeCheckout(req({ period: 'month' }), deps(posted, { existingCustomer: () => Promise.resolve('cus_9') }));

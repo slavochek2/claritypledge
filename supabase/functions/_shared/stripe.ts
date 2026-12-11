@@ -127,8 +127,10 @@ export function priceOf(sub: StripeObject): string | null {
  * the profile our server checkout wrote into the subscription's metadata (P1822 review: a Payment Link's
  * client_reference_id is editable by anyone, so it is never trusted on its own).
  */
-export function recordFromSubscription(sub: StripeObject, eventId: string | null, flag: string | null): PlanRecordArgs {
-  const item = sub.items?.data?.[0];
+export function recordFromSubscription(sub: StripeObject, eventId: string | null, flag: string | null, prices?: Set<string>): PlanRecordArgs {
+  // The Premium item when one is named (an add-on listed first must not supply the price, interval or period).
+  const items = (sub.items?.data ?? []) as StripeObject[];
+  const item = (prices && items.find((it) => prices.has(idOf(it.price) ?? ''))) ?? items[0];
   // Newer API versions moved the period onto the item; read either.
   const periodEnd = sub.current_period_end ?? item?.current_period_end ?? null;
   return {

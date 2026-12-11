@@ -134,12 +134,12 @@ Deno.test('a failed payment writes the reported status', async () => {
 Deno.test('D10: a full refund cancels the subscription in Stripe and records it ended; a partial refund changes nothing', async () => {
   cancelled.length = 0;
   const applied: PlanRecordArgs[] = [];
-  const d = deps({ 'subscriptions/sub_1': sub('active'), 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  const d = deps({ 'subscriptions/sub_1': sub('active'), 'invoices/in_1': { subscription: 'sub_1' }, 'charges/ch_r': { id: 'ch_r', amount: 2900, amount_refunded: 2900, invoice: 'in_1' } }, applied);
   const partial = { id: 'evt_p', type: 'charge.refunded', data: { object: { amount: 2900, amount_refunded: 500, invoice: 'in_1' } } };
   await handleStripeWebhook(await signed(partial), d);
   assertEquals(applied.length, 0);
   assertEquals(cancelled.length, 0);
-  const full = { id: 'evt_r', type: 'charge.refunded', data: { object: { amount: 2900, amount_refunded: 2900, invoice: 'in_1' } } };
+  const full = { id: 'evt_r', type: 'charge.refunded', data: { object: { id: 'ch_r', amount: 2900, amount_refunded: 2900 } } };
   await handleStripeWebhook(await signed(full), d);
   assertEquals(cancelled, ['subscriptions/sub_1']);
   assertEquals(applied[0].p_status, 'canceled');
@@ -173,6 +173,37 @@ Deno.test('an inquiry (warning) dispute cancels nothing', async () => {
   const d = deps({ 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
   await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { charge: 'ch_1', status: 'warning_needs_response' } } }), d);
   assertEquals(cancelled.length, 0);
+});
+
+Deno.test('an inquiry that escalates (dispute updated, no longer warning) cancels', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.updated', data: { object: { charge: 'ch_1', status: 'needs_response' } } }), d);
+  assertEquals(cancelled, ['subscriptions/sub_1']);
+});
+
+Deno.test('a cancel that races Stripe\'s own (DELETE fails, the re-read shows it ended) is done, not 500', async () => {
+  const applied: PlanRecordArgs[] = [];
+  let reads = 0;
+  const d = deps({ 'invoices/in_1': { subscription: 'sub_1' }, 'charges/ch_r': { id: 'ch_r', amount: 5, amount_refunded: 5, invoice: 'in_1' } }, applied);
+  d.stripe = { ...d.stripe!, get: (path) => Promise.resolve(path === 'subscriptions/sub_1' ? sub(reads++ === 0 ? 'active' : 'canceled') : (({ 'invoices/in_1': { subscription: 'sub_1' }, 'charges/ch_r': { id: 'ch_r', amount: 5, amount_refunded: 5, invoice: 'in_1' } }) as Record<string, StripeObject>)[path] ?? null), del: () => Promise.reject(new Error('timeout')) };
+  const res = await handleStripeWebhook(await signed({ id: 'e', type: 'charge.refunded', data: { object: { id: 'ch_r', amount: 5, amount_refunded: 5 } } }), d);
+  assertEquals(res.status, 200);
+  assertEquals(applied[0].p_status, 'canceled');
+});
+
+Deno.test('the record takes the Premium item, not an add-on listed first', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const two = sub('active', NOW + 86400, { items: { data: [
+    { price: { id: 'price_addon', recurring: { interval: 'month' } } },
+    { price: { id: 'price_y', recurring: { interval: 'year' } } },
+  ] } });
+  const d = deps({ 'subscriptions/sub_1': two }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }), d);
+  assertEquals(applied[0].p_price, 'price_y');
+  assertEquals(applied[0].p_interval, 'year');
+  assertEquals(applied[0].p_status, 'active');
 });
 
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {

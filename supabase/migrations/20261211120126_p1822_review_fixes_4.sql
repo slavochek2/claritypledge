@@ -1,0 +1,86 @@
+-- Migration: P1822 review fixes (round 6)
+-- Spec: features/p1822_plan_record_limits_and_upgrade_prompts.md
+-- diffed against: 20261211112212_p1822_review_fixes_3.sql (_plan_apply_subscription)
+--
+-- WHAT CHANGES
+--   _plan_apply_subscription: an ended subscription of a person never replaces their current record while that record
+--   is still billed or completing (active, trialing, past_due, unpaid, incomplete, paused). Before, the guard asked
+--   _plan_is_premium, which is false for an incomplete replacement, so the nightly reconcile could put an old cancelled
+--   subscription back over it and reopen checkout for a second purchase.
+-- client-safe: same signature and results.
+
+CREATE OR REPLACE FUNCTION public._plan_apply_subscription(
+  p_event_id text, p_ref text, p_customer text, p_subscription text, p_status text, p_price text,
+  p_interval text, p_period_end timestamptz, p_cancel_at_period_end boolean, p_flag text
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid      uuid;
+  v_existing public.user_plans;
+  v_reason   text;
+BEGIN
+  IF p_subscription IS NULL OR p_customer IS NULL OR p_status IS NULL THEN
+    RETURN 'ignored';
+  END IF;
+  SELECT * INTO v_existing FROM public.user_plans u WHERE u.stripe_subscription_id = p_subscription;
+  IF v_existing.user_id IS NOT NULL THEN
+    v_uid := v_existing.user_id;
+  ELSE
+    IF p_ref IS NULL THEN
+      v_reason := 'no reference';
+    ELSIF p_ref !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      v_reason := 'unknown profile';  -- checked on its own: the cast below never sees a non-UUID
+    ELSIF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = p_ref::uuid) THEN
+      v_reason := 'unknown profile';
+    END IF;
+    IF v_reason IS NULL THEN
+      v_uid := p_ref::uuid;
+      SELECT * INTO v_existing FROM public.user_plans u WHERE u.user_id = v_uid;
+      IF v_existing.user_id IS NOT NULL AND public._plan_is_premium(v_uid)
+         AND v_existing.stripe_customer_id <> p_customer THEN
+        v_reason := 'already paying under another customer';
+      ELSIF v_existing.user_id IS NOT NULL
+            AND v_existing.status IN ('active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused')
+            AND p_status NOT IN ('active', 'trialing', 'past_due') THEN
+        -- Another subscription that is not live never replaces one Stripe still bills or is still completing (an
+        -- incomplete replacement awaiting authentication must not be overwritten by an old, ended subscription).
+        RETURN 'ignored';
+      END IF;
+    END IF;
+    IF v_reason IS NOT NULL THEN
+      INSERT INTO public.plan_unmatched (stripe_event_id, client_reference_id, stripe_customer_id, stripe_subscription_id, reason)
+      VALUES (p_event_id, left(p_ref, 255), p_customer, p_subscription, v_reason)
+      ON CONFLICT (stripe_subscription_id) WHERE resolved_at IS NULL DO NOTHING;
+      RETURN 'unmatched';
+    END IF;
+  END IF;
+
+  INSERT INTO public.user_plans AS u (user_id, status, stripe_customer_id, stripe_subscription_id, price_id,
+                                       billing_interval, current_period_end, cancel_at_period_end, flag, last_event_id, updated_at)
+  VALUES (v_uid, left(p_status, 40), p_customer, p_subscription, p_price,
+          CASE WHEN p_interval IN ('month', 'year') THEN p_interval END, p_period_end,
+          COALESCE(p_cancel_at_period_end, false), NULLIF(p_flag, 'clear'), p_event_id, now())
+  ON CONFLICT (user_id) DO UPDATE SET
+    status = EXCLUDED.status, stripe_customer_id = EXCLUDED.stripe_customer_id,
+    stripe_subscription_id = EXCLUDED.stripe_subscription_id, price_id = EXCLUDED.price_id,
+    billing_interval = EXCLUDED.billing_interval, current_period_end = EXCLUDED.current_period_end,
+    cancel_at_period_end = EXCLUDED.cancel_at_period_end,
+    -- A flag sticks for this subscription until 'clear' (a dispute won) or a different subscription replaces it.
+    flag = CASE WHEN p_flag = 'clear' THEN (CASE WHEN u.flag = 'disputed' THEN NULL ELSE u.flag END)
+                -- A renewal (the paid period moved forward on the same subscription) ends a refund's flag: they paid again.
+                WHEN u.stripe_subscription_id = EXCLUDED.stripe_subscription_id AND EXCLUDED.flag IS NULL AND u.flag = 'refunded'
+                     AND EXCLUDED.current_period_end > u.current_period_end THEN NULL
+                WHEN u.stripe_subscription_id = EXCLUDED.stripe_subscription_id THEN COALESCE(EXCLUDED.flag, u.flag)
+                ELSE EXCLUDED.flag END,
+    last_event_id = EXCLUDED.last_event_id, updated_at = now();
+  RETURN 'applied';
+END;
+$$;
+REVOKE ALL ON FUNCTION public._plan_apply_subscription(text, text, text, text, text, text, text, timestamptz, boolean, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._plan_apply_subscription(text, text, text, text, text, text, text, timestamptz, boolean, text)
+  TO service_role;

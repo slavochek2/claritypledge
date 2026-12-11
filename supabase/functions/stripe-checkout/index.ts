@@ -38,7 +38,7 @@ Deno.serve((req) =>
       if (!data) return false;
       // Any subscription Stripe still bills or retries blocks a second one, whatever the cached period end says
       // (a failed renewal leaves the period end behind while Stripe retries the invoice).
-      return ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(data.status);
+      return ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'].includes(data.status);
     },
     existingCustomer: async (userId) => {
       const { data, error } = await service.from('user_plans').select('stripe_customer_id').eq('user_id', userId).maybeSingle();

@@ -176,10 +176,11 @@ async function stampPresence(deps: HandlerDeps, memberId: string): Promise<void>
 }
 
 /** P1822: charge one slice to the plan; true when it may be transcribed. A counter that throws fails OPEN. */
-async function planAllowsSlice(deps: HandlerDeps, roomId: string, durationMs: number): Promise<boolean> {
+async function planAllowsSlice(deps: HandlerDeps, roomId: string, durationMs: number, sequence: number): Promise<boolean> {
   if (!deps.chargePlanSlice) return true;
-  // New audio only: the slice less its 1 s lead-in (overlap with the last one), at least 1 s, at most the 13 s cadence.
-  const seconds = Math.min(13, Math.max(1, Math.ceil(durationMs / 1000 - 1)));
+  // New audio only: a later slice less its 1 s lead-in (overlap with the last one); the first slice has none. 1 to 14 s.
+  const overlap = sequence > 0 ? 1 : 0;
+  const seconds = Math.min(14, Math.max(1, Math.ceil(durationMs / 1000 - overlap)));
   try {
     return (await deps.chargePlanSlice(roomId, seconds)).allowed;
   } catch (err) {
@@ -242,7 +243,7 @@ export async function handleTranscribeSlice(req: Request, deps: HandlerDeps): Pr
   // throws fails OPEN (the wiring does the same): the counter's failure must never silence a room.
   // Presence first: a mic stopped by the plan still proves the person is in the room, so the sweep keeps them.
   await stampPresence(deps, m.memberId);
-  if (!(await planAllowsSlice(deps, parsed.roomId, parsed.wav.durationMs))) return json(402, { error: 'plan_limit', limit: 'transcription' });
+  if (!(await planAllowsSlice(deps, parsed.roomId, parsed.wav.durationMs, parsed.sequence))) return json(402, { error: 'plan_limit', limit: 'transcription' });
 
   // ── Presence (P1307 Decision 2) ──────────────────────────────────────────
   // After every gate, before Gemini: a slice that then fails to transcribe still proves the

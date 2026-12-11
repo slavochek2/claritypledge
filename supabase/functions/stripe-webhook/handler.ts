@@ -33,6 +33,7 @@ const HANDLED = new Set([
   'invoice.payment_failed',
   'charge.refunded',
   'charge.dispute.created',
+  'charge.dispute.updated', // an inquiry that escalates to a chargeback arrives as an update
 ]);
 
 const json = (status: number, body: unknown) =>
@@ -83,9 +84,13 @@ async function eventTarget(stripe: StripeApi, event: StripeObject):
     case 'charge.refunded': {
       // Only a full refund of a real charge cancels; a partial refund is a goodwill credit.
       const full = typeof obj.amount === 'number' && obj.amount > 0 && obj.amount_refunded >= obj.amount;
-      return { subscription: full ? await subscriptionOfCharge(stripe, obj) : null, checkoutRef: null, cancel: full };
+      if (!full) return { subscription: null, checkoutRef: null, cancel: false };
+      // The charge as our pinned API version reports it: the endpoint's version may omit its invoice.
+      const charge = obj.id ? await mustGet(stripe, `charges/${encodeURIComponent(obj.id)}`) : obj;
+      return { subscription: await subscriptionOfCharge(stripe, charge), checkoutRef: null, cancel: true };
     }
     case 'charge.dispute.created':
+    case 'charge.dispute.updated':
       return { subscription: await disputedSubscription(stripe, obj), checkoutRef: null, cancel: true };
   }
   return { subscription: null, checkoutRef: null, cancel: false };
@@ -108,7 +113,8 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
 async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<StripeObject | null> {
   if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
   const id = encodeURIComponent(sub.id);
-  const after = (await stripe.del(`subscriptions/${id}`)) ?? (await stripe.get(`subscriptions/${id}`));
+  // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
+  const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));
   if (!after || !ENDED.has(after.status)) return null;
   console.log('stripe-webhook: cancelled', { subscription: sub.id });
   return after;
@@ -154,7 +160,7 @@ async function handleEvent(raw: string, req: Request, d: WebhookDeps): Promise<R
     sub = await cancelPremium(d.stripe, sub, d.premiumPrices);
     if (!sub) return json(500, { error: 'stripe cancel failed' });
   }
-  const args = recordFromSubscription(sub, event.id ?? null, null);
+  const args = recordFromSubscription(sub, event.id ?? null, null, d.premiumPrices);
   // Another product on the account never grants Premium. Recorded as ended, so a Premium subscription moved to
   // another price loses Premium; for anyone without a plan record this writes a non-Premium row or nothing.
   if (!isPremium(sub, d.premiumPrices)) args.p_status = 'canceled';
@@ -182,7 +188,7 @@ async function handleReconcile(d: WebhookDeps): Promise<Response> {
       const premium = isPremium(sub, d.premiumPrices);
       const placeable = known.has(sub.id) || (premium && profileOf(sub) !== null);
       if (!placeable) { skipped++; continue; }
-      const args = recordFromSubscription(sub, 'reconcile', null);
+      const args = recordFromSubscription(sub, 'reconcile', null, d.premiumPrices);
       if (!premium) args.p_status = 'canceled';
       records.push(args);
     }
