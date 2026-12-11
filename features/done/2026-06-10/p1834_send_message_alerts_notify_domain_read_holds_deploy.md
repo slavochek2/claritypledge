@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 409
 severity: high
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: medium
 tags: [deploy, edge-functions, secrets, email]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: scripts/test-p1834-notify-domain-reads.sh
@@ -24,6 +23,7 @@ date_resolved: '2026-12-11'
 resolution: "presence test routed through domainForClass via alertDomainMissing; MESSAGE_ALERTS_TEST_RECIPIENTS added to TEST_ONLY_SECRETS (exact list pinned in --self-test); canary runs the real prod preflight and checks the 503 gate"
 spec_review_hash: 33481a924dfeb67434390121be9267cc6d25c09058a65d7477a8c8d2c0a4aa47
 spec_review_vendors: [codex, gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1834: send-message-alerts reads the optional notify-domain secret in a form the deploy guard holds
