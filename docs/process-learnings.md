@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 509
+**Next ID:** 510
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5815,5 +5815,16 @@ P1748 UAT, 2026-12-10: the agent told the founder email invites were fixed after
 **due:** week
 
 A phone user hit `auth_callback_failed` twice on 2026-12-10 in the test-call event room before Google sign-in worked. Check whether it matches P1240 (mobile session loss) or P1297 (signed-in user bounced to login on cold load), using Sentry/Mixpanel for that date. Filed 2026-12-11 during P1830 spec work.
+
+---
+
+## Run edge-function Deno tests in some automation
+
+**ID:** INBOX-509
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** month
+
+Edge-function Deno tests (supabase/functions/**/*.test.ts) are never run by any automation: pre-commit runs only `deno check`, vitest excludes supabase/functions, and no workflow or script runs `deno test`. Found in the P1832 review: reverting email-stop-link.ts's `(x ?? d) || d` to `x ?? d` passes every gate and only a hand-run `deno test` catches it. Done when pre-commit (for staged supabase/functions files) or CI runs `deno test --config supabase/functions/deno.json -A`; droppable if edge-function tests move to a runner that already executes.
 
 ---
