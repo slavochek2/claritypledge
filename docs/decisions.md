@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [product]: New group follows the call limit, the creator manages it, and adds share the direct-chat budget (P1800)
+
+**Context:** P1800 built New group (name it, pick people, Create) as the second door to the P1748 group chat, following the WhatsApp/Telegram mobile pattern.
+**Decision:** (1) Only the creator renames, adds and removes; anyone can leave. (2) The size cap is read from `people_per_call` (30 at the time), so a group is never larger than its own call. (3) Every add goes through the server's checked add path: the P1820 daily budget of new chats, pair locks and the bar list, so a group is not a way around the direct-chat limits. (4) Group events ("added", "renamed", "left") are system lines with a JSON body, resolved to text at read time.
+**Alternatives rejected:** Admins and member permissions (no demand yet). A fixed cap of 8 or 20 (a group bigger than its call cannot meet). Client-side adds outside the budget (opens a spam route).
+**Consequences:** The 20-a-day budget limits building a group of more than 20 people never messaged in one day; the invite link is the way past it. Polish items found in review and a WhatsApp/Telegram comparison are tracked in P1837.
+**References:** [p1800 spec](features/done/2026-06-10/p1800_new_group_from_chats.md), [p1837 spec](features/p1837_group_polish_after_new_group.md)
+
 ## 2026-12-11 [technical]: The P1388 shell dvh fix never worked: Tailwind emits .h-screen after .h-dvh
 
 **Context:** P1835: on a real phone (Chrome, toolbar showing: innerHeight 643, 100vh 699, 100dvh 643) the /live screen's bottom buttons sat below the visible area and could not be scrolled to. The shell in `clarity-landing-layout.tsx` used `h-screen h-dvh` as a "100vh fallback, dvh wins" pair. Tailwind 3 orders those utilities in its stylesheet with `.h-screen` after `.h-dvh`, so the later rule always won: the shell stayed 100vh on /live, /transcribe and /chats since P1388. DevTools emulation reports 100vh == 100dvh == innerHeight, so no emulated test, screenshot or e2e could ever fail on it.
