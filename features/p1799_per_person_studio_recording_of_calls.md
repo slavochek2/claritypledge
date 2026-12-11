@@ -380,11 +380,13 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       call's sent video stays at or under 640x360 and 500 kbit/s while recording
 - [ ] With the laptop's CPU throttled until the call's sent frame rate falls, the recording drops
       to 720p and the call's sent frame rate recovers
+      Not provable by emulation (machine check 6c, 2026-12-12): Chrome's 20x CPU throttle left the sent rate at 19-20 fps (640x360, no CPU limitation reported), so the 720p fallback never triggered. Needs the founder's two-laptop call or a genuinely slow machine.
 - [ ] With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and the
       video queue sends no bytes during the call (its own byte counter and the network log). On an
       unthrottled uplink estimated at 8 Mbit/s or more, its average during the call stays at or
       under a quarter of the estimate. Upload completes after leaving, with the progress screen
       shown
+      Emulation only, weaker than real hardware (machine check 6b, 2026-12-12): with Chrome's 2 Mbit/s network emulation the worst audio gap was 222 ms and no segment was sent in the call, but that emulation does not throttle WebRTC itself, so it is not ticked. Needs a real throttled uplink.
 - [ ] Every exit path listed in Solution §6 with upload pending shows the progress screen
 - [x] Closing the tab mid-upload and reopening the site as the same user in the same browser
       completes the upload. Signing in as a different user there uploads nothing
