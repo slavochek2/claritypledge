@@ -975,122 +975,25 @@ handle each):
 ## Acceptance Criteria
 
 Part 0:
-- [ ] Both shells are scored against the five Decision Criteria, the results are recorded in this
-      spec, and the choice follows the pick rule.
 
 Part A, on a build delivered by Google Play's internal track:
-- [ ] The app opens the site. With the site unreachable, it shows its retry screen.
-      Practice run 2026-12-08, apptest debug build on the S25 by USB (not yet a Play-delivered build, so not ticked): the app opened app-test signed in; with Wi-Fi off it showed "Can't reach Clarity Pledge" with Retry; Retry after Wi-Fi returned loaded the site.
-- [ ] Email sign-in, started in the app, ends signed in inside the app, using a prod-shaped email.
-- [ ] Email sign-in started in Chrome on the same phone, with the app installed, behaves as
-      designed in Solution 2.
-- [ ] Google sign-in works inside the app, or is hidden, as the founder decided.
-- [ ] An event email's "Continue as …" link, for a non-admin account, ends signed in inside the app. Verified 2026-12-02 on the TWA proof shell with a hand-minted ticket on TEST (no event mail on TEST); still to repeat from a real event email.
-- [ ] Inside the app there is no "Install as app" row, no install nudge, and no membership or
-      donation button (D7), and the pricing page goes to the home page (D15). In Chrome on the same phone, and in the home-screen web app, the site
-      looks and behaves as before, apart from the browser install offer if the founder changes it
-      (Solution 8) and, in a Chrome tab only, D19's banner (Solution 11). Links to the site tapped in
-      other apps open the app instead (D20), except the pages Solution 11 hands back.
-- [ ] Each button that downloads a generated file (share image, badge, calendar file) works in the
-      app, or its gap is listed in this spec and accepted by the founder.
-- [ ] A shell older than the site supports shows "please update" with the store link. That screen
-      never appears during a call.
-- [ ] Two accounts used in turn on one phone: only the account signed in now is registered. (That
-      only that account rings is Part B's sign-out criterion.)
-- [ ] Under Capacitor only: a page in a frame, or on any host other than the build's trusted one,
-      cannot reach any native function, including after a reload.
 
 Part B, with the screen locked, each criterion run with the app in the background **and** again
 with it swiped away (not force-stopped). The runs cover at least two named phones from different
 makers on two Android versions, one of them the newest Play requires, with each phone's model,
 Android version, notification and full-screen settings, and Do Not Disturb state recorded here:
-- [ ] A direct call rings the person's phone with the ringtone and the full call screen showing the
-      caller's name, photo and chat (D6), within 5 seconds in at least 19 of 20 tries on Wi-Fi and
-      19 of 20 on mobile data (D10), and the caller's screen moves to "Ringing…".
-- [ ] A call started in a group or event chat rings no phone.
-- [ ] With the full-screen alert or notifications turned off, the app says calls cannot ring, and
-      the caller stays on "Calling…".
-- [ ] Accept opens the chat with the call joining, and both people hear each other.
-- [ ] Decline from the lock screen ends the call as declined (the caller sees "Call declined"); no
-      answer ends it as missed at 45 seconds ("No answer" for the caller, a missed-call line in both
-      chats, "Missed call from {name}" on the phone).
-- [ ] The caller cancelling while it rings stops every connected phone of the person called within
-      5 seconds, showing "Missed call from {name}". A phone whose stop message is withheld in the
-      test stops at the deadline. Answering in a browser tab or on another phone stops this phone,
-      showing "Answered on another device".
-- [ ] A Decline token used twice, used after the ring ended, or used for another call changes
-      nothing.
-- [ ] A ring message delivered late (after its expiry, after its stop message, or after the phone
-      switched to another account) shows nothing.
-- [ ] A ring P1711 refuses (a block either way, calls off, not yet allowed in the founder-only
-      period, a fourth unanswered ring within 15 minutes, busy) sends no push, and the phone does
-      nothing.
-- [ ] After signing out on the phone, and after a sign-out of all devices from another phone,
-      ringing that account does not ring that phone.
-- [ ] After an offline sign-out on the phone and a reconnect, that phone's registration is gone on
-      the server: note the row before going offline, then read it within 5 minutes of reconnecting, still
-      signed out, before any other registration or sweep (not only the phone staying silent).
-- [ ] With the screen locked for 5 minutes, the call behaves as P1711's hidden-tab decision
-      defines for a hidden page. Part B already waits on P1711, so that decision exists before this
-      runs; if it keeps the call connected, both still hear each other.
-- [ ] Answering an incoming phone call during a Clarity call puts the Clarity call on hold, and
-      ending the phone call resumes it, with both people hearing each other again.
 
 ## Done-When
 
-- [ ] The conditional founder decisions in Open Questions are answered and recorded here if the
-      shell proof makes them apply.
 - [x] Firebase Cloud Messaging has a sourced row in the registry in
       `docs/technical/metered-services.md`, added in the same change that first calls it (the
       Part 0 proof, read 2026-11-27).
-- [ ] Every Part A and Part B Acceptance Criterion passes (Part 0 runs on a local build by design)
-      on an internal-track build pointed at a named, stable test
-      host. That host serves `assetlinks.json`, is not behind deployment protection, sends sign-in
-      mail through the release's mail setup (Decision Criteria 2), and its name is written here.
-      Whether the apex domain serves the same association correctly can only be seen after the
-      push, and is checked in Store steps 5.
 
 **Every link opens the app (D20; the banner is D19's).** Each item runs on a Play-delivered internal-track build on
 the Samsung S25, with the app signed in and Chrome signed out. Each link is tapped in a mail app
 and in a chat app. The record names which app came to the front, the page, and whether it was
 signed in. `adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE
 -d <url>` names the activity that took each link, as supporting evidence.
-- [ ] **The stuck case, before and after.** Reproduced first on a build without this change: an
-      `/events/:slug/room` link opens Chrome, signed out (the 2026-12-10 report). Then, on the new
-      build, the same tap opens the app at that room, signed in.
-- [ ] **The calendar:** a `/m/<code>` room link, tapped in the phone's calendar app from the
-      calendar file the site exports, opens the app at the room, signed in.
-- [ ] **Across the site:** `/`, an event page, a `/chats/...` link, a `/live/:code` link, a
-      `/groups/:slug/join` invite, `/about`, a `/p/...` profile and a `/letter/...` link each open
-      the app at that page. For `/live/:code`: if the app joins and the microphone starts with no
-      press and no prompt, this item stays unticked until the founder decides on auto-join inside the
-      app.
-- [ ] **Sign-in links, unchanged:** `/auth/verify`, `/auth/event-link` and `/auth/app-return` open
-      the app and sign in there.
-- [ ] **Flows started in a browser finish there:** a Google sign-in started in Chrome, and again in
-      Samsung Internet, ends signed in in that browser, and the return never stays in the app. A test
-      donation through Stripe and a newsletter sign-up, each started in Chrome, end on their
-      confirmation page in Chrome. `/events/../auth/callback` and `/events/%2e%2e/auth/callback`,
-      fired at the app with adb, go to the browser. A hand-back on a cold start leaves no app screen
-      behind.
-- [ ] **Payment links:** a `/donate` and a `/pricing` link open the app at the home page, and a
-      Stripe payment link opens in the browser.
-- [ ] **Other hosts and the off switch:** a `blog.claritypledge.com` article opens in Chrome. With
-      Android's "Open supported links" switched off for the app, every link opens in Chrome.
-- [ ] **During a call:** with a direct call running in the app, and again with an event-room call,
-      tapping an `/events/:slug/room` link brings the app forward, and the call continues with both
-      people hearing each other.
-- [ ] **The banner:** Chrome on the S25, signed out, on a typed `/events/:slug/room` shows "You're
-      signed in in the app. Open there.", and its button opens the app at that room. A `/chats/c/<id>`
-      address and `/me`, typed in Chrome signed out, show the banner on the page they forward to,
-      and its button opens the app at the address first opened. No banner shows on `/login` or
-      `/pricing` opened directly, in Chrome signed in, in the home-screen web app, on a phone without
-      the app, or on a computer. A link to the room tapped on a page already open in Chrome is
-      recorded (app or banner); it fails only if it does neither. The banner is gone after a
-      navigation inside the site from the page it showed on.
-- [ ] **The web install offer:** with the store app installed, Chrome's existing "Install as app"
-      offer is recorded before and after the association ships. If it changed, the change goes to
-      the founder as a D12 exception before Part A is released.
 - [x] **The test:** the unit test of the hand-back list and the banner's exclusions passes, and
       fails when `/auth/callback` is removed from the real hand-back list, and again when a page is
       removed from the real banner exclusions. The failing exit code is
@@ -1330,9 +1233,10 @@ Run on 2026-11-27, counted from this session's commands. Proof-page opens in the
 ## Pre-deploy Checklist
 
 ### Secrets to provision
-- [ ] The Firebase service-account credential set as a Supabase secret on the active test server
+- [x] The Firebase service-account credential set as a Supabase secret on the active test server
       and on prod. The founder provides it from the setup session (D5) by filling a placeholder,
       never through the clipboard or chat (`.claude/rules/credentials.md`).
+      2026-12-11: set on prod (founder approved); `supabase secrets list` shows FIREBASE_SERVICE_ACCOUNT_JSON.
 
 ### Deploy commands
 - [x] The migration adding the registered-phones table and the push step on P1711's ring applied to the active test server;
@@ -1490,3 +1394,112 @@ Not folded in, or left for a later `/dev`:
   B's `/dev`; D10's numbers are the founder's and are unchanged.
 - Opus: Part B on the newest Android may need a newer SDK platform than the installed 35. That is an
   install, asked when Part B starts.
+
+
+## Checked after the push
+
+Founder decision 2026-12-11: ship first, then run these on the Play-delivered build against the live
+site, ticking each as it passes. They were moved here unticked from Acceptance Criteria and
+Done-When because the store build points at claritypledge.com, which has none of this until the push
+(the test-host rehearsal is recorded under Done-When). A failure here is a `/fix` on the shipped feature.
+
+From Acceptance Criteria:
+- [ ] Both shells are scored against the five Decision Criteria, the results are recorded in this
+      spec, and the choice follows the pick rule.
+- [ ] The app opens the site. With the site unreachable, it shows its retry screen.
+      Practice run 2026-12-08, apptest debug build on the S25 by USB (not yet a Play-delivered build, so not ticked): the app opened app-test signed in; with Wi-Fi off it showed "Can't reach Clarity Pledge" with Retry; Retry after Wi-Fi returned loaded the site.
+- [ ] Email sign-in, started in the app, ends signed in inside the app, using a prod-shaped email.
+- [ ] Email sign-in started in Chrome on the same phone, with the app installed, behaves as
+      designed in Solution 2.
+- [ ] Google sign-in works inside the app, or is hidden, as the founder decided.
+- [ ] An event email's "Continue as …" link, for a non-admin account, ends signed in inside the app. Verified 2026-12-02 on the TWA proof shell with a hand-minted ticket on TEST (no event mail on TEST); still to repeat from a real event email.
+- [ ] Inside the app there is no "Install as app" row, no install nudge, and no membership or
+      donation button (D7), and the pricing page goes to the home page (D15). In Chrome on the same phone, and in the home-screen web app, the site
+      looks and behaves as before, apart from the browser install offer if the founder changes it
+      (Solution 8) and, in a Chrome tab only, D19's banner (Solution 11). Links to the site tapped in
+      other apps open the app instead (D20), except the pages Solution 11 hands back.
+- [ ] Each button that downloads a generated file (share image, badge, calendar file) works in the
+      app, or its gap is listed in this spec and accepted by the founder.
+- [ ] A shell older than the site supports shows "please update" with the store link. That screen
+      never appears during a call.
+- [ ] Two accounts used in turn on one phone: only the account signed in now is registered. (That
+      only that account rings is Part B's sign-out criterion.)
+- [ ] Under Capacitor only: a page in a frame, or on any host other than the build's trusted one,
+      cannot reach any native function, including after a reload.
+- [ ] A direct call rings the person's phone with the ringtone and the full call screen showing the
+      caller's name, photo and chat (D6), within 5 seconds in at least 19 of 20 tries on Wi-Fi and
+      19 of 20 on mobile data (D10), and the caller's screen moves to "Ringing…".
+- [ ] A call started in a group or event chat rings no phone.
+- [ ] With the full-screen alert or notifications turned off, the app says calls cannot ring, and
+      the caller stays on "Calling…".
+- [ ] Accept opens the chat with the call joining, and both people hear each other.
+- [ ] Decline from the lock screen ends the call as declined (the caller sees "Call declined"); no
+      answer ends it as missed at 45 seconds ("No answer" for the caller, a missed-call line in both
+      chats, "Missed call from {name}" on the phone).
+- [ ] The caller cancelling while it rings stops every connected phone of the person called within
+      5 seconds, showing "Missed call from {name}". A phone whose stop message is withheld in the
+      test stops at the deadline. Answering in a browser tab or on another phone stops this phone,
+      showing "Answered on another device".
+- [ ] A Decline token used twice, used after the ring ended, or used for another call changes
+      nothing.
+- [ ] A ring message delivered late (after its expiry, after its stop message, or after the phone
+      switched to another account) shows nothing.
+- [ ] A ring P1711 refuses (a block either way, calls off, not yet allowed in the founder-only
+      period, a fourth unanswered ring within 15 minutes, busy) sends no push, and the phone does
+      nothing.
+- [ ] After signing out on the phone, and after a sign-out of all devices from another phone,
+      ringing that account does not ring that phone.
+- [ ] After an offline sign-out on the phone and a reconnect, that phone's registration is gone on
+      the server: note the row before going offline, then read it within 5 minutes of reconnecting, still
+      signed out, before any other registration or sweep (not only the phone staying silent).
+- [ ] With the screen locked for 5 minutes, the call behaves as P1711's hidden-tab decision
+      defines for a hidden page. Part B already waits on P1711, so that decision exists before this
+      runs; if it keeps the call connected, both still hear each other.
+- [ ] Answering an incoming phone call during a Clarity call puts the Clarity call on hold, and
+      ending the phone call resumes it, with both people hearing each other again.
+
+From Done-When:
+- [ ] The conditional founder decisions in Open Questions are answered and recorded here if the
+      shell proof makes them apply.
+- [ ] Every Part A and Part B Acceptance Criterion passes (Part 0 runs on a local build by design)
+      on an internal-track build pointed at a named, stable test
+      host. That host serves `assetlinks.json`, is not behind deployment protection, sends sign-in
+      mail through the release's mail setup (Decision Criteria 2), and its name is written here.
+      Whether the apex domain serves the same association correctly can only be seen after the
+      push, and is checked in Store steps 5.
+- [ ] **The stuck case, before and after.** Reproduced first on a build without this change: an
+      `/events/:slug/room` link opens Chrome, signed out (the 2026-12-10 report). Then, on the new
+      build, the same tap opens the app at that room, signed in.
+- [ ] **The calendar:** a `/m/<code>` room link, tapped in the phone's calendar app from the
+      calendar file the site exports, opens the app at the room, signed in.
+- [ ] **Across the site:** `/`, an event page, a `/chats/...` link, a `/live/:code` link, a
+      `/groups/:slug/join` invite, `/about`, a `/p/...` profile and a `/letter/...` link each open
+      the app at that page. For `/live/:code`: if the app joins and the microphone starts with no
+      press and no prompt, this item stays unticked until the founder decides on auto-join inside the
+      app.
+- [ ] **Sign-in links, unchanged:** `/auth/verify`, `/auth/event-link` and `/auth/app-return` open
+      the app and sign in there.
+- [ ] **Flows started in a browser finish there:** a Google sign-in started in Chrome, and again in
+      Samsung Internet, ends signed in in that browser, and the return never stays in the app. A test
+      donation through Stripe and a newsletter sign-up, each started in Chrome, end on their
+      confirmation page in Chrome. `/events/../auth/callback` and `/events/%2e%2e/auth/callback`,
+      fired at the app with adb, go to the browser. A hand-back on a cold start leaves no app screen
+      behind.
+- [ ] **Payment links:** a `/donate` and a `/pricing` link open the app at the home page, and a
+      Stripe payment link opens in the browser.
+- [ ] **Other hosts and the off switch:** a `blog.claritypledge.com` article opens in Chrome. With
+      Android's "Open supported links" switched off for the app, every link opens in Chrome.
+- [ ] **During a call:** with a direct call running in the app, and again with an event-room call,
+      tapping an `/events/:slug/room` link brings the app forward, and the call continues with both
+      people hearing each other.
+- [ ] **The banner:** Chrome on the S25, signed out, on a typed `/events/:slug/room` shows "You're
+      signed in in the app. Open there.", and its button opens the app at that room. A `/chats/c/<id>`
+      address and `/me`, typed in Chrome signed out, show the banner on the page they forward to,
+      and its button opens the app at the address first opened. No banner shows on `/login` or
+      `/pricing` opened directly, in Chrome signed in, in the home-screen web app, on a phone without
+      the app, or on a computer. A link to the room tapped on a page already open in Chrome is
+      recorded (app or banner); it fails only if it does neither. The banner is gone after a
+      navigation inside the site from the page it showed on.
+- [ ] **The web install offer:** with the store app installed, Chrome's existing "Install as app"
+      offer is recorded before and after the association ships. If it changed, the change goes to
+      the founder as a D12 exception before Part A is released.
