@@ -22,6 +22,7 @@ const authState = vi.hoisted(() => ({
     isLoading: false,
     sessionChecked: true,
     hasSession: false,
+    isProfilePending: false,
   },
 }));
 
@@ -32,7 +33,7 @@ vi.mock('@/auth', () => ({
 vi.mock('@/lib/mixpanel', () => ({ analytics: { track: vi.fn() } }));
 
 function signedOut() {
-  authState.current = { ...authState.current, showUserMenu: false, showPublicCTAs: true, user: null, hasSession: false };
+  authState.current = { ...authState.current, showUserMenu: false, showPublicCTAs: true, user: null, hasSession: false, isProfilePending: false };
 }
 function signedIn() {
   authState.current = {
@@ -84,6 +85,21 @@ describe('P1828 — Log in in the phone header', () => {
     expect(link).toHaveTextContent('Log in');
     expect(link).toHaveAttribute('href', '/login');
     expect(link.className).toContain('min-h-10');
+  });
+
+  it('shows none while the profile is still loading (no flash of Log in)', () => {
+    authState.current = { ...authState.current, hasSession: true, isProfilePending: true };
+    renderNav();
+    expect(screen.queryByTestId('mobile-header-login')).toBeNull();
+  });
+
+  it('shows none on compact pages', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <SimpleNavigation compact />
+      </MemoryRouter>
+    );
+    expect(screen.queryByTestId('mobile-header-login')).toBeNull();
   });
 
   it('shows none signed in', () => {

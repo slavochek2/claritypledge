@@ -46,11 +46,11 @@ Blast radius: one surface (the public header and menu, all visitors). Reversibil
 
 ## Acceptance Criteria
 
-- [ ] Pricing appears under Product in the mobile menu and the desktop dropdown, signed out and signed in, and opens `/pricing`
-- [ ] Signed out at 375px and 320px, "Log in" is visible in the header without opening the menu, and opens the login page
-- [ ] The open mobile menu does not show a second Log in
-- [ ] Signed in, the mobile header shows no Log in
-- [ ] Nav tests updated (P1087 groups, P1310 mobile nav) and passing
+- [x] Pricing appears under Product in the mobile menu and the desktop dropdown, signed out and signed in, and opens `/pricing`
+- [x] Signed out at 375px and 320px, "Log in" is visible in the header without opening the menu, and opens the login page
+- [x] The open mobile menu does not show a second Log in
+- [x] Signed in, the mobile header shows no Log in
+- [x] Nav tests updated (P1087 groups, P1310 mobile nav) and passing
 
 ## Related
 

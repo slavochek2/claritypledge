@@ -5,7 +5,8 @@ export function useIsScrolled(threshold = 20): boolean {
   const [isScrolled, setIsScrolled] = useState(false);
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > threshold);
-    window.addEventListener("scroll", handleScroll);
+    handleScroll(); // a page restored mid-scroll starts in the right state
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, [threshold]);
   return isScrolled;
