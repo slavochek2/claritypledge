@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 337
 workstream: clarity-chat
@@ -7,7 +7,6 @@ created_date: '2026-12-08'
 tags: [clarity-chat, groups, p1748]
 disclosure: public
 depends_on: p1748
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -15,6 +14,7 @@ exec_effort: high
 driver: heuristic
 spec_review_hash: 36749848e64eb482645448e28e763ca3bb1088bdb4ce6f8cec3888ea4f0b87e8
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1800: New group from Chats: pick people, name it, Create
@@ -276,7 +276,7 @@ and a trigger change, and the tests create and delete users. No timer, poll or v
 
 - [P1748](p1748_ad_hoc_meeting_links_for_guests.md): builds the group chat made by people; this spec
   adds a second way to create it (P1748 decisions 11, 12). Depends on it.
-- [P1461](p1461_clarity_chat_channel_members_settings.md): members and adding people for channels;
+- [P1461](../../p1461_clarity_chat_channel_members_settings.md): members and adding people for channels;
   this spec covers people-made group chats only.
 - P1503 D4, D5: a multi-person chat outside any group lives in the inbox.
 - decisions.md 2026-11-06 (P1556): quick groups were deferred to a later spec; the personal code
