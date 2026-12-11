@@ -105,7 +105,7 @@ driver: heuristic
 - [x] Founder decisions 0, 2, 5, 6 and 9 are recorded in this spec.
 - [ ] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST.
 - [ ] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST.
-- [ ] Open payments needing a hand refund (`plan_unmatched` rows not yet resolved) appear in the founder's daily `/day` report, as item 3 promises. Not built yet: it is an edit to the `/day` skill, which needs the founder's approval.
+- [x] Open payments needing a hand refund (`plan_unmatched` rows not yet resolved) appear in the founder's daily `/day` report as check `cp.payments` (founder approved 2026-12-11: "do it all"; committed to main).
 - [ ] Replaying an older subscription event after a newer one leaves the record at the newer state (test).
 - [ ] Cancelling, a failed payment and a refund in Stripe test mode each end or flag the record as Stripe reports, verified on TEST.
 - [ ] With the emergency switch off, a free account can do everything a paid one can (regression test).
