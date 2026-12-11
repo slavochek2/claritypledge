@@ -286,7 +286,7 @@ Deno.test('D10 cancel turns collection back on for the customer\'s other open in
   d.stripe = { ...d.stripe!, post: (path) => { posted.push(path); return Promise.resolve({ id: 'x' }); } };
   await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { id: 'dp_7', charge: 'ch_1', status: 'needs_response' } } }), d);
   assertEquals(cancelled, ['subscriptions/sub_1']);
-  assertEquals(posted, ['invoices/in_other', 'invoices/in_page2'], 'every page is read');
+  assertEquals(posted, ['invoices/in_own/void', 'invoices/in_other', 'invoices/in_page2'], 'own open invoice voided; others resumed on every page');
 });
 
 Deno.test('D10 cancel waits (500, nothing cancelled) when the customer\'s open invoices cannot be listed', async () => {
@@ -307,6 +307,16 @@ Deno.test('another product\'s subscription with no person in its metadata is ign
   const res = await handleStripeWebhook(await signed({ id: 'e', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }), d);
   assertEquals(res.status, 200);
   assertEquals(applied.length, 0);
+});
+
+Deno.test('a recorded subscription moved off Premium with no person in its metadata is still applied', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const moved = sub('active', NOW + 86400, { metadata: {}, items: { data: [{ price: { id: 'price_membership', recurring: { interval: 'month' } } }] } });
+  const d = deps({ 'subscriptions/sub_1': moved }, applied, { knownSubscriptions: () => Promise.resolve(new Set(['sub_1'])) });
+  const res = await handleStripeWebhook(await signed({ id: 'e', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }), d);
+  assertEquals(res.status, 200);
+  assertEquals(applied.length, 1);
+  assertEquals(applied[0].p_status, 'canceled');
 });
 
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {

@@ -156,19 +156,32 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
  * subscription), which would pause what the customer owes for another product. These are the open invoices of the
  * customer's other subscriptions still collecting automatically, read before the cancel so it can be undone after.
  */
-async function otherCollectingInvoices(stripe: StripeApi, sub: StripeObject): Promise<string[] | null> {
+/** The customer's open invoices: this subscription's own, and other products' that collect automatically. */
+async function openInvoices(stripe: StripeApi, sub: StripeObject): Promise<{ own: string[]; others: string[] } | null> {
   const customer = idOf(sub.customer);
-  if (!customer) return [];
-  // Every page. Null when Stripe could not list them: the cancel waits (500, Stripe retries) rather than pause them unseen.
-  const ids: string[] = [];
+  const found = { own: [] as string[], others: [] as string[] };
+  if (!customer) return found;
+  // Every page. Null when Stripe could not list them: the cancel waits (500, Stripe retries) rather than act unseen.
   let after = '';
   for (;;) {
     const list = await stripe.get(`invoices?customer=${encodeURIComponent(customer)}&status=open&limit=100${after}`);
     if (!list) return null;
     const page = (list.data ?? []) as StripeObject[];
-    for (const inv of page) if (inv.auto_advance === true && invoiceSubscription(inv) !== sub.id) ids.push(inv.id as string);
-    if (!list.has_more || !page.length) return ids;
+    for (const inv of page) {
+      if (invoiceSubscription(inv) === sub.id) found.own.push(inv.id as string);
+      else if (inv.auto_advance === true) found.others.push(inv.id as string);
+    }
+    if (!list.has_more || !page.length) return found;
     after = `&starting_after=${encodeURIComponent(page[page.length - 1].id)}`;
+  }
+}
+
+/** Voids the cancelled subscription's own open invoices, so the customer cannot pay for Premium they no longer get. */
+async function voidInvoices(stripe: StripeApi, invoices: string[]): Promise<void> {
+  for (const inv of invoices) {
+    if (!(await stripe.post(`invoices/${encodeURIComponent(inv)}/void`, {}))) {
+      console.error('stripe-webhook: open invoice of a cancelled subscription not voided', { invoice: inv });
+    }
   }
 }
 
@@ -184,12 +197,13 @@ async function resumeCollection(stripe: StripeApi, invoices: string[]): Promise<
 async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<StripeObject | null> {
   if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
   const id = encodeURIComponent(sub.id);
-  const others = await otherCollectingInvoices(stripe, sub);
-  if (others === null) return null;
+  const open = await openInvoices(stripe, sub);
+  if (open === null) return null;
   // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
   const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));
   if (!after || !ENDED.has(after.status)) return null;
-  await resumeCollection(stripe, others);
+  await voidInvoices(stripe, open.own);
+  await resumeCollection(stripe, open.others);
   console.log('stripe-webhook: cancelled', { subscription: sub.id });
   return after;
 }
@@ -230,9 +244,12 @@ async function handleEvent(raw: string, req: Request, d: WebhookDeps): Promise<R
   let sub = await d.stripe.get(`subscriptions/${encodeURIComponent(target.subscription)}`);
   // Stripe could not be read: answer 500 so Stripe retries the delivery later.
   if (!sub) return json(500, { error: 'stripe read failed' });
-  // Another product's subscription (no Premium price, no person in its metadata) is not ours: ignored, so the
-  // founder's unmatched list is not filled with it on every billing cycle.
-  if (!isPremium(sub, d.premiumPrices) && profileOf(sub) === null) return json(200, { received: true, ignored: true });
+  // Another product's subscription (no Premium price, no person in its metadata, never recorded) is not ours:
+  // ignored, so the founder's unmatched list is not filled with it every billing cycle. One we hold a record for is
+  // always applied, so a Premium record can never be left standing; if the records cannot be read, it is applied too.
+  if (!isPremium(sub, d.premiumPrices) && profileOf(sub) === null && (await d.knownSubscriptions())?.has(sub.id) === false) {
+    return json(200, { received: true, ignored: true });
+  }
   if (target.cancel) {
     sub = await cancelPremium(d.stripe, sub, d.premiumPrices);
     if (!sub) return json(500, { error: 'stripe cancel failed' });
