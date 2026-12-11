@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 332
 workstream: events
 created_date: '2026-11-30'
 tags: [calls, meeting-room, guests, invitations, iphone]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -20,6 +19,7 @@ related:
   - p1777
 spec_review_hash: f00fefb4c9a1704e010802b715e30b31d0a945bc8e405b326ce4acc9f9687cb0
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1748: New meeting from Chats — invite by email or link; everyone joins with an account
