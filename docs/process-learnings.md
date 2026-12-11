@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 513
+**Next ID:** 514
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5859,5 +5859,16 @@ A whitespace-only MAILGUN_DOMAIN_NOTIFY counts as set in domainForClass (_shared
 **due:** month
 
 Left after P1834's two review rounds (verdict FINISH, written down not fixed): check 4 in scripts/test-p1834-notify-domain-reads.sh still passes when the 503 gate is wrapped in a block comment whose inner lines have no leading star; control 3b does not assert preflight.fatal is empty or that email-stop still deploys; the single-reader check interpolates the checkout path into a sed pattern. Fix all three in one pass. Droppable if the send-message-alerts handler gets a behavioural test (exported handler, 503 asserted), which makes check 4 redundant.
+
+---
+
+## Run P1738 after-push phone checks on the Play build
+
+**ID:** INBOX-513
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** week
+
+Once the S25 shows Play build 2 (versionCode 2), run the spec's "Checked after the push" section against claritypledge.com (links from mail, chat, calendar and Chrome; the banner; sign-in; payments) plus the call checks with a second phone, ticking each in features/done/2026-06-10/p1738_android_app_with_ringing_calls.md. Also get the founder's call on the banner: overlay the top nav or push the page down. Droppable if the Android app is withdrawn from Play.
 
 ---
