@@ -19,7 +19,7 @@ import { useChat } from '../chat-state';
 import { chatPath } from '../chat-view-model';
 import { GroupPicker, type Chosen } from './GroupPicker';
 import { GROUP_COPY, NAME_MAX } from './group-copy';
-import { offerInvite } from './invite-offer';
+import { offerInvite, takeInviteOffer } from './invite-offer';
 import { groupRefusalNotes, refusalNotes } from './refusal-notes';
 
 /** Full height on a phone, a centred dialog from sm up (same sheet as New message). */
@@ -91,8 +91,9 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
         : groupRefusalNotes(r.refused, chosen).map((l) => l.text);
       if (lines.length) toast.error(lines.join(' '));
       // The invite sheet (link + QR) opens once in the new chat; it takes focus, so the composer is not focused.
+      // Offered only when the chat opens now, so the sheet never pops up unprompted on a later visit.
       offerInvite(r.conversationId);
-      go(chatPath(r.conversationId));
+      if (go(chatPath(r.conversationId)) === 'none') takeInviteOffer(r.conversationId);
       onClose();
     } catch (e) {
       if (!alive.current) return;

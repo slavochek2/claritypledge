@@ -49,6 +49,7 @@ export function ConfirmDialog({
     try {
       await onConfirm();
       running.current = false; // a parent that keeps this dialog mounted can confirm again
+      setBusy(false);
       onClose();
     } catch (e) {
       setError(chatErrorText(e));
