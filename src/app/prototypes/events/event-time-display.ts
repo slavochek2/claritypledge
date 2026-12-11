@@ -36,6 +36,16 @@ function offsetAt(tz: string, at: Date): string | null {
   }
 }
 
+function validTz(tz: string | null | undefined): string | null {
+  if (!tz) return null;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return tz;
+  } catch {
+    return null;
+  }
+}
+
 function dayKey(tz: string, at: Date): string {
   return at.toLocaleDateString('en-CA', { timeZone: tz });
 }
@@ -49,11 +59,11 @@ export function getEventTimeDisplay(
   opts: { hostTz: string | null | undefined; isOnline: boolean; visitorTz?: string; end?: Date },
 ): EventTimeDisplay {
   const { isOnline, end } = opts;
-  const hostTz = opts.hostTz?.trim() || null;
-  const visitorTz = isOnline
-    ? opts.visitorTz || Intl.DateTimeFormat().resolvedOptions().timeZone || hostTz || 'UTC'
-    : hostTz || 'America/Los_Angeles';
-  const displayTz = visitorTz;
+  // An invalid zone string (bad DB value) would make every Intl call below throw and crash the page.
+  const hostTz = validTz(opts.hostTz?.trim()) || null;
+  const browserTz = validTz(opts.visitorTz) || validTz(Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
+  // In-person with no host zone keeps the pre-P1833 behaviour: browser-local time, never a made-up zone.
+  const displayTz = isOnline ? browserTz : hostTz || browserTz;
 
   const base = {
     displayTz,

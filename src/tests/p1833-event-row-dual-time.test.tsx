@@ -46,7 +46,20 @@ describe('EventRowCompact dual time (P1833)', () => {
   it('meetingMode online_cp with no location: visitor time then host time', () => {
     mockVisitorTz('Europe/Berlin');
     renderRow(makeEvent({ meetingMode: 'online_cp' }));
-    expect(screen.getByText('Dec 12, 8:00 AM your time (2:00 PM Bangkok, host time)')).toBeTruthy();
+    const { container } = renderRow(makeEvent({ meetingMode: 'online_cp' }));
+    expect(container.textContent).toContain('Dec 12, 8:00 AM your time (2:00 PM Bangkok, host time)');
+  });
+
+  it('in-person event with no host timezone shows browser-local time, not Los Angeles', () => {
+    mockVisitorTz('Europe/Berlin');
+    renderRow(makeEvent({ location: 'Some Cafe', timezone: null as unknown as string }));
+    expect(screen.getByText('Dec 12, 8:00 AM')).toBeTruthy();
+  });
+
+  it('invalid host timezone does not crash the row', () => {
+    mockVisitorTz('Europe/Berlin');
+    const { container } = renderRow(makeEvent({ meetingMode: 'online_cp', timezone: 'Not/AZone' }));
+    expect(container.textContent).toContain('Dec 12, 8:00 AM Berlin time');
   });
 
   it('in-person event shows host time with no host part', () => {

@@ -20,14 +20,21 @@ export function EventRowCompact({ event, role }: EventRowCompactProps) {
   const isCancelled = event.status === "cancelled";
   const isCompleted = event.status === "completed";
 
-  // P1833: same online predicate as EventDetail (meetingMode or meeting URL)
+  // P1833: same online predicate as EventDetail (meetingMode or meeting URL).
+  // The two booleans (isRsvpd, isHost) only affect gating, which a list row does not use.
   const isOnline = eventLocationState(event, false, false).isOnlineEvent;
 
   const formatEventDate = (datetime: string) => {
     const t = getEventTimeDisplay(new Date(datetime), { hostTz: event.timezone, isOnline });
     const base = `${t.dateShort}, ${t.timeStart}`;
     if (!isOnline) return base;
-    return t.hostPart ? `${base} ${t.label} ${t.hostPart}` : `${base} ${t.label}`;
+    return (
+      <>
+        {base} {t.label}
+        {/* host part wraps as one unit on narrow screens */}
+        {t.hostPart && <> <span className="inline-block">{t.hostPart}</span></>}
+      </>
+    );
   };
 
   return (

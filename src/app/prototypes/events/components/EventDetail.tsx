@@ -1098,7 +1098,7 @@ export function EventDetail() {
                         <span>
                           {/* P1476: nowrap so "(UTC-7 …)" never breaks at its minus sign */}
                           {t.timeStart} - {t.timeEnd} <span className="whitespace-nowrap">{t.hostPart ? t.label : `(${t.label})`}</span>
-                          {t.hostPart && <> <span className="inline-block whitespace-nowrap">{t.hostPart}</span></>}
+                          {t.hostPart && <> <span className="inline-block">{t.hostPart}</span></>}
                         </span>
                       </>
                     );
