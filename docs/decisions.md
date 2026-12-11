@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [product]: Pricing is back in the menu, and Log in sits in the phone header (P1828)
+
+**Context:** The pricing page was reachable by URL only: Pricing left the menu on 2026-10-07 while the paid offer was undecided. P1794 decided it (Free, Premium, Custom). On phones, Log in sat at the bottom of a long menu, under every content group, while desktop shows it in the header.
+**Decision:** Pricing is the last item of the Product group, for signed-in and signed-out visitors alike (one list feeds the phone menu, the desktop dropdown and the app's Me sheet). Logged-out phone visitors see a "Log in" text link in the header beside the menu button, and the menu drops its own Log In row; the blue primary CTA stays inside the menu so the 320px header stays uncrowded. Group order (Use cases, Product, Learn) is unchanged. The phone link is hidden while a session is still loading its profile, the state in which desktop shows a skeleton, so a signed-in visitor never sees Log in flash.
+**Alternatives rejected:** Moving the account actions above the content groups (Log in in the header solves the findability problem without reordering); putting the blue CTA in the phone header too (crowds 320px).
+**Consequences:** The pricing card's group-call row now reads "up to 30 people", matching P1827's per-call cap. Desktop and phone carry two separate Log in links to /login; neither keeps a return-to route (same as before).
+**Falsifier:** Phone visitors still reach /login mainly through the menu-less paths, or pricing-page visits do not rise after the link ships.
+
 ## 2026-12-10 [product]: Pricing is Free, Premium and Custom, compared row by row (P1794)
 
 **Context:** UAT of the three-plan page: the founder could not compare the plans (different rows per card, "month" on every line, two group-call numbers that needed explaining, buttons mid-card).

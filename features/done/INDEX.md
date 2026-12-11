@@ -1,7 +1,7 @@
 # Done Features Index
 
 Quick reference for past completed work. Consult when starting work on a related topic.
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ---
 
@@ -260,6 +260,7 @@ Last updated: 2026-12-10
 - **P968** (Jun 28) Prepare-letter prediction walk reuses reading components (finishes P665) — Radix `DialogOverlay` is null under `modal={false}` so a dimmed scrim needs `modal` (reverses P688 for the recipient dialog, which now overlays the draft page via compose's `location.state` contract instead of a blank `/compose` page); one primary action per view → Seal in `FixedBottomBar`, Preview demoted to outline; renaming a CTA label ("Next Story"→"Continue") breaks `getByRole` selectors — sweep E2E specs
 
 ## Navigation & Routing
+- **P1828** (Dec 26) Pricing back under Product; phone header Log in — hide it while a session loads its profile, or signed-in users see it flash
 - **P1801** (Dec 26) Chats first, Feed second for signed-in — one landing for all; empty Chats offers actions, never a dead screen
 - **P1767** (Dec 04) Listening round polish after three live tests — a call card says only what the screen does not; a round opens with no ordinary thread first; keep dots, one shared number
 - **P1765** (Dec 04) Public pages arrive filled in — keep filled text hidden until the app draws; a block list never ends, cut the list
