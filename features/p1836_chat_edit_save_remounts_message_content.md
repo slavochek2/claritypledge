@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 409
 severity: medium
@@ -69,6 +69,7 @@ Done: the test waits for the edit box to close before looking for the saved word
 
 - [x] The edit test cannot be satisfied by the edit field: it waits for the box to close, then finds the saved words. Proof: with the edit update removed from `use-conversation.ts`, it fails "Unable to find … better words"
 - [x] A photo message's grid is the same node before and after a caption edit (`P1836:` test, red without the `MessageRow` change, green with it)
+- [x] Browser check owed: /chats in a signed-in 1:1 with your own photo message, Edit then Save — box and photos look as before — founder: ship unseen, [post-deploy] look on prod
 - [x] `src/tests/p1512-chat-ui.test.tsx` passes (218/218), and the full unit suite passes (1422 files, 20211 tests, 0 failed)
 
 ## Known limitations (written down from review, not fixed)
