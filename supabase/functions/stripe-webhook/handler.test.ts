@@ -300,6 +300,15 @@ Deno.test('D10 cancel waits (500, nothing cancelled) when the customer\'s open i
   assertEquals(cancelled.length, 0);
 });
 
+Deno.test('another product\'s subscription with no person in its metadata is ignored, not written', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const membership = sub('active', NOW + 86400, { metadata: {}, items: { data: [{ price: { id: 'price_membership', recurring: { interval: 'month' } } }] } });
+  const d = deps({ 'subscriptions/sub_1': membership }, applied);
+  const res = await handleStripeWebhook(await signed({ id: 'e', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }), d);
+  assertEquals(res.status, 200);
+  assertEquals(applied.length, 0);
+});
+
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {
   const applied: PlanRecordArgs[] = [];
   const d = deps({ 'subscriptions/sub_1': sub('active'), 'invoices/in_1': { subscription: 'sub_1' } }, applied, {});

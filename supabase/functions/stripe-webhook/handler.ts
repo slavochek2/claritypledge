@@ -230,6 +230,9 @@ async function handleEvent(raw: string, req: Request, d: WebhookDeps): Promise<R
   let sub = await d.stripe.get(`subscriptions/${encodeURIComponent(target.subscription)}`);
   // Stripe could not be read: answer 500 so Stripe retries the delivery later.
   if (!sub) return json(500, { error: 'stripe read failed' });
+  // Another product's subscription (no Premium price, no person in its metadata) is not ours: ignored, so the
+  // founder's unmatched list is not filled with it on every billing cycle.
+  if (!isPremium(sub, d.premiumPrices) && profileOf(sub) === null) return json(200, { received: true, ignored: true });
   if (target.cancel) {
     sub = await cancelPremium(d.stripe, sub, d.premiumPrices);
     if (!sub) return json(500, { error: 'stripe cancel failed' });
