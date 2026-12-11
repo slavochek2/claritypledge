@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [technical]: The keychain context card sits top-right and leads with the objective and reason
+
+**Context:** The context card shown beside the macOS keychain dialog was centred at the top of the screen, and the session and reason were its last rows. The dialog covered it, so the founder had to wait and drag the dialog aside to read who was asking and why. 23 of the last 200 logged requests had no reason; the traceable ones were ad-hoc agent shell commands (e.g. a `campaing` session) and a no-longer-present `stripe-acct.sh`.
+**Decision:** The card is 440px wide and pinned to the top-right corner. Its order is key, then Objective (the session title, on its own line), Reason, Session (harness, id, tab), then repo, caller and ancestry, then the Allow reminder. A missing reason shows in red as `NONE GIVEN — caller: <caller>` and an untitled session as `(untitled session)`. The log still records `(no reason given)`.
+**Alternatives rejected:** Refusing a keyring read that has no reason when an agent is the caller. This would remove blank reasons at the source, but it changes how a security gate behaves, so it is left as a founder decision (UNTESTED; falsifier: blank-reason rows keep appearing in the log after agents are told to pass a reason).
+**Consequences:** The cached card binary must be rebuilt (`keychain.py hud-build --force`) before the new layout shows.
+**References:** `scripts/lib/keyring-hud.swift`
+
 ## 2026-12-11 [technical]: The Android app names its site with a direct web statement, and store-app guards live on the routed page (P1738)
 
 **Context:** A rehearsal on the S25 (USB test build against the test host) found three defects that every unit test had passed. Chrome's `getInstalledRelatedApps()` returned `[]` while the app's `asset_statements` used the `include` form pointing at the site's `assetlinks.json`, so the "Open the app" banner could never show. The banner shared `z-50` with the fixed top nav and painted under it. `/pricing` had moved to the new P1794 page with no store-app guard, while the store-app test still rendered the old offer page, so it stayed green. Separately, the next Play upload would have reused `versionCode 1`, which the internal track already held.

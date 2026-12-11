@@ -148,7 +148,9 @@ private func nonEmpty(_ s: String?) -> String? {
 
 private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingPanel {
     let visible = screen.visibleFrame
-    let cardWidth = min(CGFloat(560), max(CGFloat(320), visible.width - 32))
+    // Narrow card pinned top-right so it never sits under the centred macOS
+    // keychain dialog (founder report 2026-12-11: had to drag the dialog aside).
+    let cardWidth = min(CGFloat(440), max(CGFloat(320), visible.width - 32))
     let padding: CGFloat = 14
     let innerWidth = cardWidth - padding * 2
     let valueWidth = innerWidth - 74
@@ -156,8 +158,13 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
     let isApproval = payload.is_approval ?? false
     let displayKey = isApproval ? "GATE OVERRIDE APPROVAL" : (nonEmpty(payload.key) ?? "?")
 
-    let reasonText = nonEmpty(payload.reason) ?? "(no reason given)"
-    let missingReason = (reasonText == "(no reason given)")
+    let givenReason = nonEmpty(payload.reason).flatMap { $0 == "(no reason given)" ? nil : $0 }
+    let missingReason = (givenReason == nil)
+    // No stated reason: show what we can infer, clearly marked, instead of a bare dash.
+    let reasonText: String = givenReason ?? {
+        if let c = nonEmpty(payload.caller), c != "?" { return "NONE GIVEN — caller: \(c)" }
+        return "NONE GIVEN — ask the session why before allowing"
+    }()
 
     let repoLabel: String = {
         let repo = nonEmpty(payload.repo)
@@ -182,18 +189,14 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         return parts.joined(separator: " · ")
     }()
 
+    // The session's title is its objective: give it its own prominent line.
+    let objectiveText = nonEmpty(payload.title) ?? "(untitled session)"
     let sessionLabel: String = {
         var parts: [String] = []
         if let h = nonEmpty(payload.harness) { parts.append(h) }
         if let m = nonEmpty(payload.model) { parts.append(m) }
-        if let t = nonEmpty(payload.title) {
-            parts.append(t)
-        } else if let s = nonEmpty(payload.session) {
-            // Disambiguate untitled sessions sharing the same harness/model.
-            if !parts.contains(s) {
-                parts.append(s)
-            }
-        }
+        if let s = nonEmpty(payload.session), !parts.contains(s) { parts.append(s) }
+        if let t = nonEmpty(payload.agent_tty) { parts.append(t) }
         return parts.joined(separator: " · ")
     }()
 
@@ -231,10 +234,10 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
     )
 
     let reminderLabel = makeLabel(
-        "Allow (never Always Allow) in the macOS dialog only if you expect this request.",
+        "Allow (never Always Allow) only if you expect this request.",
         font: NSFont.systemFont(ofSize: 11, weight: .regular),
         color: NSColor(srgbRed: 0.95, green: 0.84, blue: 0.56, alpha: 1.0),
-        maxLines: 1,
+        maxLines: 2,
         width: innerWidth
     )
 
@@ -277,6 +280,14 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         maxLines: 1,
         width: innerWidth
     )
+    let rowObjective = makeKeyValueRow(
+        label: "Objective",
+        value: objectiveText,
+        valueColor: NSColor.white,
+        valueFont: NSFont.systemFont(ofSize: 13, weight: .bold),
+        maxLines: 2,
+        valueWidth: valueWidth
+    )
     let rowSession = makeKeyValueRow(
         label: "Session",
         value: sessionLabel,
@@ -291,8 +302,8 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         valueColor: missingReason
             ? NSColor(srgbRed: 1.0, green: 0.48, blue: 0.36, alpha: 1.0)
             : NSColor(srgbRed: 0.96, green: 0.97, blue: 1.0, alpha: 1.0),
-        valueFont: NSFont.systemFont(ofSize: 12, weight: missingReason ? .bold : .semibold),
-        maxLines: 2,
+        valueFont: NSFont.systemFont(ofSize: 13, weight: .bold),
+        maxLines: 3,
         valueWidth: valueWidth
     )
 
@@ -302,25 +313,26 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
     let stack = NSStackView(views: [
         badgeContainer,
         keyLabel,
-        reminderLabel,
+        claimedHeader,
+        rowObjective,
+        rowReason,
+        rowSession,
         div1,
         procHeader,
-        rowAncestry,
         rowRepo,
         rowCaller,
+        rowAncestry,
         div2,
-        claimedHeader,
-        rowSession,
-        rowReason,
+        reminderLabel,
     ])
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.spacing = 5
     stack.setCustomSpacing(6, after: badgeContainer)
-    stack.setCustomSpacing(4, after: keyLabel)
-    stack.setCustomSpacing(8, after: reminderLabel)
+    stack.setCustomSpacing(8, after: keyLabel)
+    stack.setCustomSpacing(8, after: rowSession)
     stack.setCustomSpacing(6, after: div1)
-    stack.setCustomSpacing(8, after: rowCaller)
+    stack.setCustomSpacing(8, after: rowAncestry)
     stack.setCustomSpacing(6, after: div2)
     stack.translatesAutoresizingMaskIntoConstraints = false
 
@@ -348,16 +360,18 @@ private func buildPanel(payload: HudPayload, screen: NSScreen) -> NonActivatingP
         rowRepo.widthAnchor.constraint(equalToConstant: innerWidth),
         rowCaller.widthAnchor.constraint(equalToConstant: innerWidth),
         rowSession.widthAnchor.constraint(equalToConstant: innerWidth),
+        rowObjective.widthAnchor.constraint(equalToConstant: innerWidth),
+        reminderLabel.widthAnchor.constraint(equalToConstant: innerWidth),
         rowReason.widthAnchor.constraint(equalToConstant: innerWidth),
     ])
 
     card.layoutSubtreeIfNeeded()
-    let maxAllowedHeight = min(CGFloat(290), max(CGFloat(150), floor(visible.height * 0.38)))
+    let maxAllowedHeight = min(CGFloat(340), max(CGFloat(150), floor(visible.height * 0.38)))
     let cardHeight = min(maxAllowedHeight, max(CGFloat(150), ceil(card.fittingSize.height)))
     let heightConstraint = card.heightAnchor.constraint(equalToConstant: cardHeight)
     heightConstraint.priority = .defaultHigh
     heightConstraint.isActive = true
-    let originX = floor(visible.midX - cardWidth / 2.0)
+    let originX = floor(visible.maxX - cardWidth - 14.0)
     let originY = floor(visible.maxY - cardHeight - 14.0)
     let frame = NSRect(x: originX, y: originY, width: cardWidth, height: cardHeight)
 
