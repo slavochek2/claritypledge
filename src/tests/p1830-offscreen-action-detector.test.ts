@@ -255,13 +255,19 @@ describe('P1830 offscreen primary-action detector', () => {
     // Every file that imports the hook must import it under its own name, so the call scan below sees it.
     for (const f of files) {
       const text = fs.readFileSync(f, 'utf8');
-      if (!/from '@\/lib\/offscreen-action-detector'/.test(text)) continue;
+      // Only the hook may be used outside the detector, so every watch goes through the scan below.
+      expect(text, `${f}: call usePrimaryActionWatch, not watchPrimaryAction`).not.toMatch(/\bwatchPrimaryAction\b/);
+      if (!/offscreen-action-detector['"]/.test(text)) continue;
       expect(text, `${f}: import usePrimaryActionWatch unaliased`).not.toMatch(/usePrimaryActionWatch\s+as\s/);
       expect(text, `${f}: import the hook by name, not the module`).not.toMatch(/import\s+\*\s+as\s+\w+\s+from '@\/lib\/offscreen-action-detector'/);
       expect(text, `${f}: imports the detector but never calls the hook directly`).toMatch(/usePrimaryActionWatch\(/);
     }
     for (const f of files) {
-      for (const m of fs.readFileSync(f, 'utf8').matchAll(/usePrimaryActionWatch\(([^;]*?)\);/gs)) {
+      const text = fs.readFileSync(f, 'utf8');
+      const calls = [...text.matchAll(/usePrimaryActionWatch\(([^;]*?)\);/gs)];
+      // every call site must be one the scanner can read (closed with ');'), or it fails here
+      expect(calls.length, `${f}: a usePrimaryActionWatch call the scan cannot parse`).toBe((text.match(/usePrimaryActionWatch\(/g) || []).length);
+      for (const m of calls) {
         // second argument: a quoted literal, or a ternary of quoted literals; anything else fails
         const arg = m[1].split(/,(?![^(]*\))/)[1]?.trim() ?? '';
         const lits = [...arg.matchAll(/'([^']*)'/g)].map(x => x[1]);

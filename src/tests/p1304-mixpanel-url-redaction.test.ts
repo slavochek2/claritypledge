@@ -56,6 +56,8 @@ describe('P1304: Mixpanel carries no room code', () => {
   it('turns session recording off when the page loads on a code route', () => {
     expect(loadBlock(`/live/${CODE}`).isCodeRoute).toBe(true);
     expect(loadBlock(`/transcribe/${CODE}`).isCodeRoute).toBe(true);
+    expect(loadBlock(`/%6Cive/${CODE}`).isCodeRoute).toBe(true); // escaped path still routes to /live (P1830)
+    expect(loadBlock('/live%').isCodeRoute).toBe(false); // malformed escape does not throw
     expect(loadBlock('/transcribe').isCodeRoute).toBe(false);
     expect(loadBlock('/events/abc').isCodeRoute).toBe(false);
     // P1325 composed the init: recording is off on code routes OR sign-in routes, and the hook

@@ -132,7 +132,11 @@
            Same pattern as ROOM_CODE_IN_URL in src/lib/sentry-filters.ts; a test
            asserts the two stay identical. */
         var p1304RoomCode = /((?:\/|%2F)(?:live|transcribe|connect|m)(?:\/|%2F))[A-Za-z0-9_%-]+/gi;
-        var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(window.location.pathname);
+        // Test the decoded path too: '/%6Cive/CODE' still routes to the live page (P1830 review).
+        var p1304Path = window.location.pathname;
+        try { p1304Path = decodeURIComponent(p1304Path); } catch (e) { /* malformed escape: raw path */ }
+        var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(p1304Path) ||
+          /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(window.location.pathname);
         function p1304Redact(value) {
           if (typeof value === 'string') return value.replace(p1304RoomCode, '$1[code]');
           if (Array.isArray(value)) return value.map(p1304Redact);
