@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import type { StoryWithPoints } from '@/app/types';
+import { useSoftKeyboardInset } from '@/hooks/use-soft-keyboard-inset';
 
 interface StorySearchPickerProps {
   stories: StoryWithPoints[];
@@ -13,6 +14,9 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // P1835: while the phone keyboard is up, mark the picker (the live idle screen moves Speak out of the way) and add
+  // the keyboard's height below the list, so every result and Cancel can be scrolled above the keyboard.
+  const keyboardInset = useSoftKeyboardInset();
 
   // Auto-focus input when picker mounts
   useEffect(() => {
@@ -43,7 +47,7 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
   }
 
   return (
-    <div ref={containerRef} className="w-full max-w-xs mx-auto">
+    <div ref={containerRef} className="w-full max-w-xs mx-auto" data-story-search data-keyboard-open={keyboardInset > 0 || undefined} style={keyboardInset > 0 ? { paddingBottom: keyboardInset } : undefined}>
       {/* Search input — prototype-style rounded with blue focus ring */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
@@ -55,7 +59,6 @@ export function StorySearchPicker({ stories, onSelectStory, disabled = false, on
           disabled={disabled}
           placeholder="Search your stories…"
           aria-label="Search your stories."
-          data-story-search
           className="w-full pl-9 pr-3 py-2.5 text-base md:text-sm border border-border rounded-xl bg-background text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus:border-blue-300 focus-visible:ring-1 focus-visible:ring-blue-100 disabled:opacity-50"
         />
       </div>

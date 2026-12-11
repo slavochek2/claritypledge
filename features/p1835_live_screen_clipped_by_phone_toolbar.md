@@ -75,12 +75,36 @@ space above the keyboard). **Founder decision:** while the story search box has 
 `interactive-widget=resizes-content` viewport setting was tried and rejected: the page shrank to 255px and the list
 got 10px.
 
+## Cost Budget (tests count as traffic, metered-services rule 6)
+
+The only new traffic is the opt-in real-phone canary (`e2e/p1835-android-viewport.spec.ts`, `P1835_ANDROID=1`); CI never
+runs it, and the unit guard makes no requests.
+
+- **Target:** the active TEST server, self-hosted today (`scripts/lib/active-test.sh` prints `selfhosted`): the
+  fixed-price Compute Engine VM in the metered-services registry. A run adds no per-request charge there; its only
+  cost is a few seconds of the VM's already-paid CPU and a few hundred KB of egress. If TEST is flipped to hosted, the
+  same counts apply against the Supabase free-plan row.
+- **Per invocation** (Playwright allows 1 local retry, so up to 2 attempts; numbers are for 2 attempts):
+  - users: 2 created + 2 deleted per attempt = up to 4 + 4;
+  - setup writes: 2 profile inserts, 6 story inserts, 1 session insert per attempt = up to 18, plus the same 18
+    deletes in cleanup;
+  - password sign-ins: the host helper tries up to 5 times and the partner helper up to 6 on rate limits, so
+    2 x 11 = up to 22; `setTestSession` profile reads: up to 5 per attempt = 10;
+  - app traffic: two live clients for about 70 seconds, the same reads and realtime messages as one two-party /live
+    e2e run (tens of requests, well under 1 MB of egress);
+  - logs: one line per failure.
+- **Runs:** manual, about 5 per change to these screens and a handful of changes a month: about 25 a month. Worst case
+  25 x 22 = 550 sign-ins, 100 users, 25 x 36 = 900 writes and deletes. 10x is 5,500 sign-ins and 1,000 users a month.
+- **Against the limits:** on hosted TEST, 1,000 users is 2% of the 50,000 MAU row, and the CLI's auth limit
+  (`supabase/config.toml` `sign_in_sign_ups = 30` per 5 minutes per IP) fits one invocation's 22, so runs are spaced
+  5 minutes apart (one takes about 2 minutes). On self-hosted TEST these are counts against a VM, not a quota.
+
 ## Done-When
 
 - [x] On the real phone with the toolbar showing, the live session screen is no taller than `innerHeight`, and no
       session button sits below the visible viewport (canary `e2e/p1835-android-viewport.spec.ts`).
 - [x] Free mode and the event meeting room size from `dvh`/parent, not `vh`.
-- [ ] Browser check owed: free mode and `/events/:slug/room` on the real phone (code changed, not yet seen on a device); /chats composer with the toolbar showing (the shell fix changes it too).
+- [ ] Browser check owed: free mode and `/events/:slug/room` on the real phone (code changed, not yet seen on a device); /chats composer and /transcribe capture controls with the toolbar showing (the shell fix changes both).
 - [x] The 280px bottom padding applies only in states that render the rating drawer.
 - [x] With the story picker open and the keyboard up, the story list keeps a usable height (162px visible above the keyboard on the phone; main 158px).
 - [x] Before and after phone screenshots, story picker open, keyboard up.

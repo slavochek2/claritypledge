@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join, resolve } from 'path';
+import { keyboardInset } from '@/hooks/use-soft-keyboard-inset';
 import { CONTENT_LAYOUT, CONTENT_LAYOUT_ABOVE_DRAWER, CONTENT_LAYOUT_CENTERED, idleLayoutClass, idleZoneSizes } from '@/app/components/partners/live-mode-layout';
 
 const SRC = resolve(__dirname, '..');
@@ -64,11 +65,20 @@ describe('P1835: viewport heights on phones', () => {
 
   it('idle split gives the open story picker the rest of the screen', () => {
     expect(idleZoneSizes(false)).toEqual({ top: 'flex-[2]', bottom: 'flex-[3]' });
-    expect(idleZoneSizes(true)).toEqual({ top: 'flex-none pt-4 group-has-[[data-story-search]:focus]/idle:hidden', bottom: 'flex-1 min-h-0' });
+    expect(idleZoneSizes(true)).toEqual({ top: 'flex-none pt-4 group-has-[[data-story-search][data-keyboard-open]:focus-within]/idle:hidden', bottom: 'flex-1 min-h-0' });
   });
 
   it('Speak steps aside while the story search has focus (founder decision)', () => {
     expect(read('app/components/partners/live-mode-view.tsx')).toMatch(/className="group\/idle flex flex-col h-full min-h-0"/);
-    expect(read('app/components/partners/story-search-picker.tsx')).toMatch(/data-story-search/);
+    expect(read('app/components/partners/story-search-picker.tsx')).toMatch(/className="w-full max-w-xs mx-auto" data-story-search data-keyboard-open=\{keyboardInset > 0 \|\| undefined\} style=\{keyboardInset > 0 \? \{ paddingBottom: keyboardInset \} : undefined\}>/);
+  });
+
+  it('keyboard inset: real keyboard counts, toolbar jitter and pinch-zoom do not; clearance is the layout below the view', () => {
+    expect(keyboardInset(643, 255, 1, 0)).toBe(388); // the S22 with the keyboard up
+    expect(keyboardInset(643, 643, 1, 0)).toBe(0); // no keyboard
+    expect(keyboardInset(643, 590, 1, 0)).toBe(0); // toolbar showing or hiding (56px)
+    expect(keyboardInset(643, 429, 1.5, 0)).toBe(0); // pinch-zoomed 1.5x, no keyboard
+    expect(keyboardInset(643, 170, 1.5, 0)).toBe(473); // zoomed and keyboard up: 473 layout px sit below the view
+    expect(keyboardInset(643, 255, 1, 100)).toBe(288); // view panned down 100px: less is hidden below it
   });
 });

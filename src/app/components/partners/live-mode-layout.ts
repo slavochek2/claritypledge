@@ -25,9 +25,12 @@ export function idleLayoutClass(isCleanIdle: boolean, hasContent: boolean, showR
 /** P600/P667 two-zone idle split: the button zone (flex-[2]) over the picker/history zone (flex-[3]), keeping the
  *  button at a stable ~40% mark. P1835: while the story picker is open, the button zone shrinks to the button and
  *  the list takes the rest; with the phone keyboard up the 2:3 split left only a sliver of list. */
-/** P1835 founder decision: while the story search box has focus (phone keyboard up), the Speak zone steps aside so
- *  the list gets the space above the keyboard; it returns on pick or blur. Needs `group/idle` on the IdleScreen root. */
-const PICKER_OPEN_TOP = 'flex-none pt-4 group-has-[[data-story-search]:focus]/idle:hidden';
+/** P1835 founder decision: while the phone keyboard is up and focus is inside the story picker, the Speak zone steps
+ *  aside so the list gets the space above the keyboard. Keyed on the keyboard actually being open (useSoftKeyboardInset
+ *  drives data-keyboard-open), so Android Back, which closes the keyboard but keeps focus, brings Speak back, and
+ *  hardware keyboards never trigger it. focus-within keeps it hidden while a story tap moves focus to the row.
+ *  Needs `group/idle` on the IdleScreen root and `data-story-search` on the picker root. */
+const PICKER_OPEN_TOP = 'flex-none pt-4 group-has-[[data-story-search][data-keyboard-open]:focus-within]/idle:hidden';
 
 export function idleZoneSizes(showStoryPicker: boolean): { top: string; bottom: string } {
   return showStoryPicker ? { top: PICKER_OPEN_TOP, bottom: 'flex-1 min-h-0' } : { top: 'flex-[2]', bottom: 'flex-[3]' };
