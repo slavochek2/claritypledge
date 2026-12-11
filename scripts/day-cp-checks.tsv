@@ -39,6 +39,7 @@ cp.gemini-batch	cp.w1	Gemini batch key	Keys	normal
 cp.cost	cp.w1	Cloud cost leak check	Cost-leak tripwire	normal	gcloud
 cp.signups	cp.w2	Unconfirmed sign-ups	Email & sessions	normal
 cp.reports	cp.w2	Reports waiting for a decision	Email & sessions	high
+cp.payments	cp.w2	Unmatched Stripe payments	Email & sessions	high
 cp.sources	cp.w2	Calendar source suggestions	Email & sessions	normal
 cp.sessions	cp.w2	Live sessions	Email & sessions	normal
 cp.transcribe	cp.w2	Transcription jobs	Transcription & video	normal

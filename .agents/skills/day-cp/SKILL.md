@@ -606,6 +606,17 @@ case "$OR_RC:$OPEN_REPORTS" in
   *) echo "CHECK cp.reports not-run the open reports count could not be read" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
 esac
 
+echo -e "\n=== UNMATCHED PAYMENTS (P1822) ==="
+# Stripe payments the webhook could not apply to a person (a second paid subscription, an unknown
+# profile). Each one is money taken with nothing granted: the founder refunds or links it in Stripe,
+# then sets resolved_at. A count only; ids stay in the table.
+UNM=$(ro "SELECT count(*) AS n FROM public.plan_unmatched WHERE resolved_at IS NULL" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r[0]['n'] if isinstance(r,list) else '?')" 2>/dev/null || echo "?")
+case "$UNM" in
+  0) echo "CHECK cp.payments ok no unmatched Stripe payments" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  ''|*[!0-9]*) echo "CHECK cp.payments not-run the unmatched payments query failed" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+  *) echo "CHECK cp.payments problem $UNM Stripe payment(s) taken but not applied to anyone: refund or link in Stripe" | tee -a "${DAY_CHECK_FILE:-/dev/null}" ;;
+esac
+
 echo -e "\n=== CALENDAR SOURCE SUGGESTIONS (P1447) ==="
 # New links visitors suggested on /cm since they were filed (status 'new'). Read-only role; the
 # links are visitor-typed text — data for the founder to judge, never opened or fetched here.
