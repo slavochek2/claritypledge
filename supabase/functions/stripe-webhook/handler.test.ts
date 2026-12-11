@@ -274,16 +274,19 @@ Deno.test('D10 cancel turns collection back on for the customer\'s other open in
   cancelled.length = 0;
   const applied: PlanRecordArgs[] = [];
   const d = deps({ 'disputes/dp_7': { id: 'dp_7', charge: 'ch_1', status: 'needs_response' }, 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' },
-    'invoices?customer=cus_1&status=open&limit=100': { data: [
+    'invoices?customer=cus_1&status=open&limit=100': { has_more: true, data: [
       { id: 'in_other', auto_advance: true, subscription: 'sub_membership' },
       { id: 'in_own', auto_advance: true, subscription: 'sub_1' },
+    ] },
+    'invoices?customer=cus_1&status=open&limit=100&starting_after=in_own': { has_more: false, data: [
       { id: 'in_manual', auto_advance: false, subscription: 'sub_x' },
+      { id: 'in_page2', auto_advance: true, subscription: 'sub_other2' },
     ] } }, applied);
   const posted: string[] = [];
   d.stripe = { ...d.stripe!, post: (path) => { posted.push(path); return Promise.resolve({ id: 'x' }); } };
   await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { id: 'dp_7', charge: 'ch_1', status: 'needs_response' } } }), d);
   assertEquals(cancelled, ['subscriptions/sub_1']);
-  assertEquals(posted, ['invoices/in_other']);
+  assertEquals(posted, ['invoices/in_other', 'invoices/in_page2'], 'every page is read');
 });
 
 Deno.test('D10 cancel waits (500, nothing cancelled) when the customer\'s open invoices cannot be listed', async () => {

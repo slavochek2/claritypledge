@@ -159,12 +159,17 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
 async function otherCollectingInvoices(stripe: StripeApi, sub: StripeObject): Promise<string[] | null> {
   const customer = idOf(sub.customer);
   if (!customer) return [];
-  // Null when Stripe could not list them: the cancel waits (500, Stripe retries) rather than pause them unseen.
-  const list = await stripe.get(`invoices?customer=${encodeURIComponent(customer)}&status=open&limit=100`);
-  if (!list) return null;
-  return ((list.data ?? []) as StripeObject[])
-    .filter((inv) => inv.auto_advance === true && invoiceSubscription(inv) !== sub.id)
-    .map((inv) => inv.id as string);
+  // Every page. Null when Stripe could not list them: the cancel waits (500, Stripe retries) rather than pause them unseen.
+  const ids: string[] = [];
+  let after = '';
+  for (;;) {
+    const list = await stripe.get(`invoices?customer=${encodeURIComponent(customer)}&status=open&limit=100${after}`);
+    if (!list) return null;
+    const page = (list.data ?? []) as StripeObject[];
+    for (const inv of page) if (inv.auto_advance === true && invoiceSubscription(inv) !== sub.id) ids.push(inv.id as string);
+    if (!list.has_more || !page.length) return ids;
+    after = `&starting_after=${encodeURIComponent(page[page.length - 1].id)}`;
+  }
 }
 
 /** Turns automatic collection back on for those invoices; a failure is logged for the founder, never retried. */
