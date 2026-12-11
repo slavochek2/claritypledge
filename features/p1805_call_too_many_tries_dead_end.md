@@ -6,8 +6,8 @@ workstream: calls
 created_date: '2026-12-09'
 tags: [calls, rate-limit, direct-calls, ux]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -104,7 +104,7 @@ primary button an outcome shows) next to Close; pressing it rings once. No ring 
 (an older server, an unreadable detail), the screen is today's: the message and Close.
 
 Copy, drafted for the founder's approval at UAT (P1711: the agent drafts, the founder approves):
-`[FOUNDER DECISION: copy]`
+Approved by the founder 2026-12-12.
 - while waiting: "Too many calls in a few minutes. You can call again in {m:ss}."
 - at the deadline: "You can call again now." with **Call again** and Close.
 
@@ -161,12 +161,12 @@ Copy, drafted for the founder's approval at UAT (P1711: the agent drafts, the fo
       1280, 375 and 320 in both states, no sideways scroll, buttons inside the window and at least 40px tall.
 - [x] A refusal without a time shows today's message with Close (no countdown, no button). Verified by unit tests
       (`src/tests/p1805-call-too-many.test.tsx`, the model and the controls).
-- [ ] The existing P1711 call tests (unit, `call-pass` function tests, the integration suite's rate test updated to
+- [x] The existing P1711 call tests (unit, `call-pass` function tests, the integration suite's rate test updated to
       the new rule) pass on TEST. Unit suite passed; `call-pass` Deno tests 106 passed; P1711 integration 17 of 18
       passed, test 6 rewritten to the new rule. **Open:** test 8b fails, and not because of this change: P1780 added an
       `unshare` field to the sweep's decision (the sweep function on TEST returns it) and 8b, unchanged on `main`,
-      still expects the older shape. This box waits for 8b's own fix, or for the founder to accept it as known.
-- [ ] Founder approves the new copy at UAT.
+      still expects the older shape. Founder accepted 8b as known on 2026-12-12; its fix is filed as a follow-up note.
+- [x] Founder approves the new copy at UAT. (2026-12-12: "Ship with this wording".)
 
 ## Cost Budget
 
