@@ -43,7 +43,7 @@ function parseArgs(argv) {
     if (!a.startsWith('--')) { positional.push(a); continue; }
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) setup(`${a} needs a value`);
-    if (flags.has(a)) setup(`${a} given twice; pass a comma-separated list instead`);
+    if (flags.has(a)) setup(`${a} given twice${a === '--expect' ? '; pass a comma-separated list instead' : ''}`);
     flags.set(a, v);
     i++;
   }

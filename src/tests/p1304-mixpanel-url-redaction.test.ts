@@ -45,6 +45,14 @@ describe('P1304: Mixpanel carries no room code', () => {
     expect(JSON.stringify(redact(item))).not.toContain(CODE);
   });
 
+  it('redacts a code written with percent-escapes (P1830 review)', () => {
+    const { redact } = loadBlock('/');
+    const escaped = `%41${CODE.slice(1)}`; // '%41' is 'A'
+    const out = JSON.stringify(redact({ event: 'x', properties: { $current_url: `https://claritypledge.com/live/${escaped}` } }));
+    expect(out).not.toContain(CODE.slice(1));
+    expect(out).toContain('/live/[code]');
+  });
+
   it('turns session recording off when the page loads on a code route', () => {
     expect(loadBlock(`/live/${CODE}`).isCodeRoute).toBe(true);
     expect(loadBlock(`/transcribe/${CODE}`).isCodeRoute).toBe(true);

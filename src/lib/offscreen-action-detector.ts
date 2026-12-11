@@ -84,18 +84,19 @@ export function deviceClass(ua: string, coarsePointer: boolean): string {
 
 type Hit = { action: string; m: OffscreenMeasurement };
 
-/** Measure this watch's own marked actions; the worst one outside, or null if all are inside. */
-function worstOffscreen(vv: VisualViewport, actions: readonly string[]): Hit | null {
-  let worst: Hit | null = null;
+/** Measure this watch's own marked actions; the worst outside per action (empty = all inside). */
+function offscreenByAction(vv: VisualViewport, actions: readonly string[]): Map<string, Hit> {
+  const out = new Map<string, Hit>();
   document.querySelectorAll<HTMLElement>(`[${PRIMARY_ACTION_ATTR}]`).forEach(el => {
     const action = el.getAttribute(PRIMARY_ACTION_ATTR) || '';
     if (!actions.includes(action)) return;
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) return; // not rendered (display:none)
     const m = measureOverflow(r, vv);
-    if (m.overflowPx > 0 && (!worst || m.overflowPx > worst.m.overflowPx)) worst = { action, m };
+    const prev = out.get(action);
+    if (m.overflowPx > 0 && (!prev || m.overflowPx > prev.m.overflowPx)) out.set(action, { action, m });
   });
-  return worst;
+  return out;
 }
 
 function send(screen: string, route: string, vv: VisualViewport, hit: Hit): void {
@@ -131,8 +132,9 @@ export function watchPrimaryAction(screen: string, route: string, actions: reado
   if (!vv || reported.has(screen) || actions.length === 0) return () => {};
 
   let stopped = false;
-  let firstOutsideAt: number | null = null;
-  let firstOutsideAction: string | null = null;
+  // When each action was first seen outside in the current run of counting checks. Tracked per
+  // action, so two clipped buttons trading places as the worst one cannot keep resetting the clock.
+  const firstSeen = new Map<string, number>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   const handles: { poll?: ReturnType<typeof setInterval> } = {};
@@ -147,24 +149,28 @@ export function watchPrimaryAction(screen: string, route: string, actions: reado
     // Not a counting check: forget any half-confirmed sighting, so confirmation always needs two
     // consecutive counting checks and the expiry branch below can still stop the watch.
     if (inputFocused() || window.scrollY > 1) {
-      firstOutsideAt = null;
+      firstSeen.clear();
       return;
     }
-    const hit = worstOffscreen(vv, actions);
-    if (!hit) {
-      firstOutsideAt = null;
-      return;
-    }
+    const hits = offscreenByAction(vv, actions);
     const now = Date.now();
-    if (firstOutsideAt === null || hit.action !== firstOutsideAction) {
-      firstOutsideAt = now;
-      firstOutsideAction = hit.action;
-      later(CONFIRM_MS); // confirm once the grace has passed even if nothing else triggers a check
-      return;
+    for (const action of [...firstSeen.keys()]) if (!hits.has(action)) firstSeen.delete(action);
+    let confirmed: Hit | null = null;
+    let fresh = false;
+    for (const [action, hit] of hits) {
+      const since = firstSeen.get(action);
+      if (since === undefined) {
+        firstSeen.set(action, now);
+        fresh = true;
+      } else if (now - since >= CONFIRM_MS && (!confirmed || hit.m.overflowPx > confirmed.m.overflowPx)) {
+        confirmed = hit;
+      }
     }
-    if (now - firstOutsideAt >= CONFIRM_MS) {
-      send(screen, route, vv, hit);
+    if (confirmed) {
+      send(screen, route, vv, confirmed);
       stop();
+    } else if (fresh) {
+      later(CONFIRM_MS); // confirm once the grace has passed even if nothing else triggers a check
     }
   }
   const onResize = () => {
@@ -187,7 +193,9 @@ export function watchPrimaryAction(screen: string, route: string, actions: reado
   document.addEventListener('focusout', onFocusOut);
   const startedAt = Date.now();
   handles.poll = setInterval(() => {
-    if (Date.now() - startedAt > WATCH_MS && firstOutsideAt === null) return stop();
+    const age = Date.now() - startedAt;
+    // Expire once nothing is pending; a pending sighting gets one confirmation window more, never longer.
+    if (age > WATCH_MS && (firstSeen.size === 0 || age > WATCH_MS + CONFIRM_MS + POLL_MS)) return stop();
     check();
   }, POLL_MS);
 

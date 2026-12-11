@@ -198,6 +198,22 @@ describe('P1830 offscreen primary-action detector', () => {
     expect(track.mock.calls[0]?.[1]).toMatchObject({ action: 'join-session' });
   });
 
+  it('two clipped actions alternating as the worst one still report, and the watch ends', async () => {
+    const vv = mockViewport(643);
+    const a = addAction('new-session', { top: 660 });
+    const b = addAction('join-session', { top: 670 });
+    watchPrimaryAction('live-practice-start', '/live', LIVE);
+    for (let i = 0; i < 6; i++) { // layout shifts every 700 ms swap which one sticks out more
+      a.box.top = i % 2 ? 680 : 660;
+      b.box.top = i % 2 ? 660 : 680;
+      vv.fire();
+      await run(700);
+    }
+    expect(track).toHaveBeenCalledTimes(1);
+    await run(WATCH_MS + CONFIRM_MS + POLL_MS * 3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('no visualViewport → no event', async () => {
     addAction('new-session', { top: 2000 });
     watchPrimaryAction('live-practice-start', '/live', LIVE);
@@ -236,6 +252,14 @@ describe('P1830 offscreen primary-action detector', () => {
       d.isDirectory() ? walk(path.join(dir, d.name)) : /\.tsx?$/.test(d.name) ? [path.join(dir, d.name)] : []);
     const files = walk(path.join(root, 'src')).filter(f => !f.includes(`${path.sep}tests${path.sep}`) && !f.endsWith('offscreen-action-detector.ts'));
     const routes: string[] = [];
+    // Every file that imports the hook must import it under its own name, so the call scan below sees it.
+    for (const f of files) {
+      const text = fs.readFileSync(f, 'utf8');
+      if (!/from '@\/lib\/offscreen-action-detector'/.test(text)) continue;
+      expect(text, `${f}: import usePrimaryActionWatch unaliased`).not.toMatch(/usePrimaryActionWatch\s+as\s/);
+      expect(text, `${f}: import the hook by name, not the module`).not.toMatch(/import\s+\*\s+as\s+\w+\s+from '@\/lib\/offscreen-action-detector'/);
+      expect(text, `${f}: imports the detector but never calls the hook directly`).toMatch(/usePrimaryActionWatch\(/);
+    }
     for (const f of files) {
       for (const m of fs.readFileSync(f, 'utf8').matchAll(/usePrimaryActionWatch\(([^;]*?)\);/gs)) {
         // second argument: a quoted literal, or a ternary of quoted literals; anything else fails
