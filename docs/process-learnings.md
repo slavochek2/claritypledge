@@ -6001,6 +6001,26 @@ After the push that carries P1840, open the installed Android app on a phone: th
 
 On 2026-12-14 two sessions claimed P1840 five minutes apart with different slugs, and both built the fix. Nothing warned either one; the clash showed up only by chance, and then the ship gates refused because two branches matched. Make claim fail, naming the slot and session, when a live lock or an unmerged feature/pN-* or fix/pN-* branch already exists.
 
+## The VPN tunnel drops long e2e runs against the self-hosted TEST server
+
+**ID:** INBOX-520
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** week
+
+Two P1799 serverwide e2e runs (20 min each) died on `fetch failed` / `ECONNABORTED` to the TEST host while the default route was the VPN tunnel (utun); the server answered between drops, and the same run passed with the VPN off. Fix: add the self-hosted TEST host to the VPN bypass list (pp infra doc on the VPN), or have the e2e lock print the route at start so the cause is named in the first line. Droppable once a full serverwide run passes with the VPN on.
+
+---
+
+## Tell the owners: a flaky P1536 test, and CallShare missing from main's exports
+
+**ID:** INBOX-545
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** week
+
+Seen during P1799's merge onto main: a P1536 test failed once and passed on rerun (flaky, not investigated), and CallShareStage imports `CallShare`, which main does not export, so `npx tsc --noEmit` reports an error on main itself (the Vite build still passes). Neither is P1799's code. Route each to its owning spec's session or file a bug spec.
+
 ---
 
 ## P1830: confirm the hidden-button report arrives in Mixpanel from the live site
