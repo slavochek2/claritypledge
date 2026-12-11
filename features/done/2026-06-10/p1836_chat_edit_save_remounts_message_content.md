@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 409
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [chat, edit, flaky-test, ci]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, fix]
+completed_at: 2026-12-11
 ---
 
 # P1836: Saving a chat edit remounts the message's content, and CI caught the test in that window
