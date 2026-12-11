@@ -255,6 +255,31 @@ describe('P1825 guest waiting screen', () => {
     expect(callMock.start).toHaveBeenCalledWith('conv-9');
   });
 
+  it('following an in-app link to another meeting starts a fresh screen: the first meeting\'s camera and mic choices never carry over', async () => {
+    const { Link } = await import('react-router-dom');
+    const CODE_B = 'B'.repeat(22);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    svc.peekMeeting.mockResolvedValueOnce(peek('waiting'));
+    view = render(
+      <MemoryRouter initialEntries={[`/m/${CODE}`]}>
+        <Link to={`/m/${CODE_B}`}>go to B</Link>
+        <Routes>
+          <Route path="/m/:code" element={<MeetingLinkPage />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText(WAIT);
+    await act(async () => {});
+    await cameraOn();
+    fireEvent.click(mic());
+    svc.peekMeeting.mockReset();
+    svc.peekMeeting.mockResolvedValue(peek('member', { conversationId: 'conv-B' }));
+    fireEvent.click(screen.getByText('go to B'));
+    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-B'));
+    expect(callMock.start).not.toHaveBeenCalledWith('conv-B', expect.anything());
+  });
+
   it('the call context changing while waiting leaves the screen alone: no new look, camera on, mic off', async () => {
     await waitingScreen();
     await cameraOn();

@@ -62,11 +62,13 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
     if (!hosting) setPopup(null);
   }, [hosting]);
 
+  // Whether an Admit for this popup's person is out: a boolean, so another person's Admit settling never restarts the timer.
+  const holding = !!popup && asking === popup.people[0]?.profileId;
   useEffect(() => {
-    if (!popup || popup.line || asking === popup.people[0]?.profileId) return;
+    if (!popup || popup.line || holding) return;
     const t = window.setTimeout(() => setPopup(null), POPUP_MS);
     return () => window.clearTimeout(t);
-  }, [popup, asking]);
+  }, [popup, holding]);
 
   const close = useCallback(() => setPopup(null), []);
   const view = useCallback(() => {

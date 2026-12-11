@@ -37,6 +37,8 @@ interface Entry {
   action: number;
   /** Reads started, so only the newest read's result is applied. */
   seq: number;
+  /** Reads in flight: a poll tick never starts another while one is out, so a slow link is never starved by newer reads. */
+  inflight: number;
   pollers: number;
   timer: ReturnType<typeof setInterval> | null;
   announced: Set<string>;
@@ -53,7 +55,7 @@ const visibleNow = () => document.visibilityState === 'visible';
 function entry(id: string): Entry {
   let e = entries.get(id);
   if (!e) {
-    e = { state: EMPTY, action: 0, seq: 0, pollers: 0, timer: null, announced: new Set() };
+    e = { state: EMPTY, action: 0, seq: 0, inflight: 0, pollers: 0, timer: null, announced: new Set() };
     entries.set(id, e);
   }
   return e;
@@ -87,10 +89,13 @@ export async function refreshWaiting(id: string): Promise<void> {
   e.seq += 1;
   const mine = e.seq;
   let people: WaitingPerson[];
+  e.inflight += 1;
   try {
     people = await getWaiting(id);
   } catch {
     return; // the next read tries again
+  } finally {
+    e.inflight -= 1;
   }
   const now = entries.get(id);
   if (!now || now !== e || now.action !== at || now.seq !== mine) return;
@@ -104,7 +109,11 @@ function startPolling(id: string) {
   e.pollers += 1;
   if (e.timer) return;
   void refreshWaiting(id);
-  e.timer = setInterval(() => void refreshWaiting(id), WAITING_POLL_MS);
+  // A tick waits while a read is out (/finish round 3, Codex): with reads slower than the tick, every result would be older than
+  // the next read started and be dropped, and the host would never see a knock.
+  e.timer = setInterval(() => {
+    if (e.inflight === 0) void refreshWaiting(id);
+  }, WAITING_POLL_MS);
 }
 
 function stopPolling(id: string) {
@@ -131,7 +140,7 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
   if (entries.get(id) !== e) return result; // hosting ended meanwhile: nothing here to update
   if (result === 'ok') {
     drop(id, person.profileId);
-    onAdmitted?.();
+    if (visibleNow()) onAdmitted?.(); // the chat list's refresh; a hidden tab's list refetches when it is shown
   } else if (result === 'blocked') {
     drop(id, person.profileId);
     set(id, { notices: [cantJoinText(person.name)] });
@@ -206,7 +215,7 @@ export async function admitEveryone(id: string, onAdmitted?: () => void): Promis
   }
   e.action += 1;
   set(id, { allBusy: false, notices });
-  if (admitted) onAdmitted?.();
+  if (admitted && visibleNow()) onAdmitted?.(); // a hidden tab's chat list refetches when it is shown
   if (visibleNow()) void refreshWaiting(id);
 }
 

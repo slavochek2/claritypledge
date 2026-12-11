@@ -224,6 +224,16 @@ describe('P1825 popup', () => {
     expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
   });
 
+  it('Dana\'s Admit settling mid-way never restarts Eli\'s newer popup timer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answer = await eliReplacesDanaMidAdmit(); // Eli's popup appears at T
+    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+    expect(screen.queryByTestId('meeting-waiting-popup')).not.toBeNull();
+    await act(async () => { answer('full'); }); // Dana's Admit settles at T+7 s
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); }); // T+8.5 s
+    expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
+  });
+
   it('Eli leaving the list while Dana\'s Admit is pending closes Eli\'s popup', async () => {
     await eliReplacesDanaMidAdmit();
     h.svc.getWaiting.mockResolvedValue([DANA]);

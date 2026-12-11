@@ -39,6 +39,16 @@ describe('P1825 waiting store', () => {
     expect(h.getWaiting.mock.calls.length).toBe(first + 1); // one read per interval, not two
   });
 
+  it('a read slower than the tick is never starved: the list shows and no second read starts while one is out', async () => {
+    vi.useFakeTimers();
+    h.getWaiting.mockImplementation(() => new Promise((r) => setTimeout(() => r([dana]), 5000)));
+    const result = renderHook(() => useMeetingWaiting('c1', true)).result;
+    await act(async () => { await vi.advanceTimersByTimeAsync(WAITING_POLL_MS + 100); }); // a tick passes while read 1 is out
+    expect(h.getWaiting).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); }); // read 1 lands at 5 s
+    expect(result.current.people).toHaveLength(1);
+  });
+
   it('a read that started before an Admit finished never puts the person back', async () => {
     let finishRead: (v: unknown[]) => void = () => undefined;
     h.letIn.mockResolvedValue('ok');
@@ -245,6 +255,41 @@ describe('P1825 waiting store', () => {
         setVisibility(vis);
         await act(async () => { finish([{ profile: 'p1', result: 'ok' }]); await press; });
         expect(h.getWaiting).toHaveBeenCalledTimes(calls);
+      }
+    });
+
+    it('onAdmitted fires for a single Admit only while the tab is visible', async () => {
+      for (const [vis, calls] of [['visible', 1], ['hidden', 0]] as const) {
+        resetMeetingWaitingStore();
+        setVisibility('visible');
+        h.letIn.mockResolvedValue('ok');
+        state('c1');
+        await act(async () => { await refreshWaiting('c1'); });
+        let finish: (v: string) => void = () => undefined;
+        h.letIn.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+        const onAdmitted = vi.fn();
+        let press: Promise<unknown> = Promise.resolve();
+        act(() => { press = admitPerson('c1', dana, onAdmitted); });
+        setVisibility(vis);
+        await act(async () => { finish('ok'); await press; });
+        expect(onAdmitted).toHaveBeenCalledTimes(calls);
+      }
+    });
+
+    it('onAdmitted fires for Admit all only while the tab is visible', async () => {
+      for (const [vis, calls] of [['visible', 1], ['hidden', 0]] as const) {
+        resetMeetingWaitingStore();
+        setVisibility('visible');
+        state('c1');
+        await act(async () => { await refreshWaiting('c1'); });
+        let finish: (v: unknown[]) => void = () => undefined;
+        h.letInAll.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+        const onAdmitted = vi.fn();
+        let press: Promise<void> = Promise.resolve();
+        act(() => { press = admitEveryone('c1', onAdmitted); });
+        setVisibility(vis);
+        await act(async () => { finish([{ profile: 'p1', result: 'ok' }]); await press; });
+        expect(onAdmitted).toHaveBeenCalledTimes(calls);
       }
     });
 

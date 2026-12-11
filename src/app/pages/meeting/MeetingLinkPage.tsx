@@ -53,7 +53,9 @@ const EVENT_SHORT_CODE_RE = /^[0-9a-f]{8}$/i;
 export function MeetingLinkPage() {
   const { code = '' } = useParams<{ code: string }>();
   if (EVENT_SHORT_CODE_RE.test(code)) return <ShortMeetingRedirect />;
-  return <MeetingLinkScreen code={code} />;
+  // Keyed by the code: another meeting's link is a fresh screen, so a camera or mic choice made while waiting for one meeting
+  // never carries into the next (/finish round 3, Codex).
+  return <MeetingLinkScreen key={code} code={code} />;
 }
 
 /** A member goes into the meeting: the chat's route first, then the call in the same tick (the call screen minimises on a route change

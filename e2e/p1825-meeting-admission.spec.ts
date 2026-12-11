@@ -6,7 +6,8 @@
  * of each state at the spec's widths go to the P1825 scratch folder for a visual review. Chromium's fake devices stand in for
  * cameras and microphones.
  *
- * Run: E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1825-meeting-admission.spec.ts
+ * Opt-in (it spends real call-engine participant-minutes from the shared allowance, about 14 a run; spec Cost Budget):
+ *   P1825_LIVE=1 E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1825-meeting-admission.spec.ts
  */
 // e2e-exclusive: the call allow list is read by every run's call checks, and the call engine is shared.
 import { mkdirSync } from 'node:fs';
@@ -28,6 +29,8 @@ test.use({
   },
 });
 test.describe.configure({ mode: 'serial', retries: 0, timeout: 240_000 });
+// Same opt-in as e2e/p1688-calls.spec.ts: a plain e2e run never spends call minutes (/finish round 3, Codex).
+test.skip(process.env.P1825_LIVE !== '1', 'opt-in: spends real call-engine participant-minutes (P1825_LIVE=1)');
 
 interface Person { u: TestUser; id: string; first: string }
 

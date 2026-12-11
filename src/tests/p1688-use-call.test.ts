@@ -687,6 +687,19 @@ describe('P1825 useCameraOnJoin: camera already on or opening', () => {
     hook.rerender({ status: 'in-call' });
     expect(toggle).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the wish when the leaving call\'s idle renders after the new join asked for the camera (/finish round 3)', () => {
+    const toggle = vi.fn(async () => undefined);
+    const hook = renderHook(
+      (p: { status: CallStatus }) => useCameraOnJoin(vi.fn(async () => undefined), p.status, toggle, false, false),
+      { initialProps: { status: 'leaving' as CallStatus } },
+    );
+    act(() => void hook.result.current('chat-2', { camera: true })); // start() left the old call, then joined
+    hook.rerender({ status: 'idle' }); // the old call's end commits late
+    hook.rerender({ status: 'joining' });
+    hook.rerender({ status: 'in-call' });
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('P1688 call hook: camera', () => {
