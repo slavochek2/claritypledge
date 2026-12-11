@@ -269,29 +269,32 @@ public log) are defined once in `/weekly` step 2.5; follow them there rather tha
 ### 2.7 Cost per user — last calendar month (P1823)
 
 **Automatically, do not ask.** What did transcription, Mirror, Clarify and calls really cost last
-month, per active user, against the pricing estimates? Skip only if
-`.private/docs/usage/cost-report-<last month>.md` already exists.
+month, per active user, against the pricing estimates? Always run it: it only reads, and a re-run
+overwrites a report written during an outage or before Google's billing export was final.
 
 1. **Calls.** Spawn one Sonnet subagent with Claude in Chrome to read the LiveKit Billing page
-   (`https://cloud.livekit.io/projects/p_/billing`) for last month's WebRTC participant minutes in
-   its Statements section. It **writes** a number, or `none` when the page does not show that month,
-   to a scratch file and returns the path (a background subagent's text does not come back). On
-   `none`, an empty file, a login wall or no browser, leave calls out: the report then says calls
-   are unknown, never zero. Never use a mid-month reading as a month's total.
-2. **Rate.** Read the ECB EUR to USD reference rate for the month's last working day:
-   `curl -sL 'https://api.frankfurter.app/<YYYY-MM-DD>?from=EUR&to=USD'`. If it fails, run without
-   `--eur-usd`, and the report names the gap.
-3. **Run:**
-   ```bash
-   python3 scripts/monthly-cost-report.py --month <YYYY-MM> --eur-usd <rate> \
-     [--livekit-minutes <N> --livekit-source "LiveKit Billing page Statements, read <date>"]
-   ```
+   (`https://cloud.livekit.io/projects/p_/billing`, the same page `/day` reads) for last month's
+   WebRTC participant minutes in its Statements section. It **writes** a plain number with no
+   commas, or `none` when the page does not show that month, to a scratch file and returns the
+   path (a background subagent's text does not come back). Pass `--livekit-minutes` only when
+   the file holds a plain number. On `none`, an empty file, a login wall or no browser, leave
+   both LiveKit flags out: the report then says calls are unknown, never zero. Never use a
+   mid-month reading as a month's total.
+2. **Rate.** Read the ECB EUR to USD reference rate for the month's last day:
+   `curl -sL --max-time 20 'https://api.frankfurter.app/<YYYY-MM-DD>?from=EUR&to=USD'` and take
+   `rates.USD` from the JSON (a weekend date answers with the previous working day's rate). If it
+   fails, leave `--eur-usd` out and the report names the gap.
+3. **Run** with only the flags whose values you have, for example:
+   `python3 scripts/monthly-cost-report.py --month 2026-11 --eur-usd 1.0957 --livekit-minutes 1234 --livekit-source "LiveKit Billing page Statements, read 2026-12-02"`
    It only reads: production through the read-only token, plus the Google billing export. It
-   writes `.private/docs/usage/cost-report-<YYYY-MM>.md`. Exit 2 means no report: say so.
-4. **Relay into the synthesis** under `### Cost per user`: the per-active-user line, the two
-   price-share lines (with any **ABOVE the 30% target** flag) and every "Not measured" line,
-   copied as written. Give figures only; a price or limit change is the founder's call (P1823
-   Non-Goals).
+   writes `.private/docs/usage/cost-report-<YYYY-MM>.md` and refuses any public repo path. Exit
+   2 means no report: say so.
+4. **Relay in the terminal only**, under `### Cost per user`: the at-least and at-most lines,
+   the two price-share lines (with any **ABOVE the 30% target** flag) and every "Not measured"
+   line, copied as written. These are account spend and usage: never write them into a commit
+   message, the completion marker or any public file. Inside `/day`, record the finding with the
+   report's path only. Give figures, not advice: a price or limit change is the founder's call
+   (P1823 Non-Goals).
 
 ---
 
@@ -331,7 +334,7 @@ Period: [SINCE] → today ([N] days)
 VERDICT: [progressive | stagnating | degenerating] — [criterion that matched]
 RECOMMENDATION: [the one action]
 
-### Cost per user (from step 2.7: figures copied as written; full report in .private/docs/usage/)
+### Cost per user (from step 2.7: terminal only, never committed; full report in .private/docs/usage/)
 
 ### Agent C: CLAUDE.md Health
 [✓/⚠️/✗ per principle — condensed, 1 line each]

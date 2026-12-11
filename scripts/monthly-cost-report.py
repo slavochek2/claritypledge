@@ -26,7 +26,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -56,6 +58,8 @@ NOT_USER_SQL = "(p.email IS NULL OR p.email NOT ILIKE '%@claritypledge.com')"
 
 
 def month_bounds(month: str) -> tuple[str, str]:
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise ValueError(month)
     y, m = (int(x) for x in month.split("-"))
     start = dt.date(y, m, 1)
     end = dt.date(y + (m == 12), m % 12 + 1, 1)
@@ -76,7 +80,7 @@ def ro_sql(sql: str):
         capture_output=True, text=True, timeout=120,
     )
     if r.returncode != 0:
-        raise RuntimeError(f"read-only SQL failed (exit {r.returncode}): {r.stdout.strip()[:200]}")
+        raise RuntimeError(f"read-only SQL failed (exit {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:200]}")
     rows = json.loads(r.stdout)
     if not isinstance(rows, list):
         raise RuntimeError(f"read-only SQL returned no rows array: {r.stdout.strip()[:200]}")
@@ -86,11 +90,11 @@ def ro_sql(sql: str):
 def read_db(start: str, end: str) -> dict:
     def w(alias: str = "") -> str:
         c = f"{alias}.created_at" if alias else "created_at"
-        return f"{c} >= '{start}' AND {c} < '{end}'"
+        return f"{c} >= '{start} 00:00:00+00' AND {c} < '{end} 00:00:00+00'"
     spend = ro_sql(
         "SELECT s.owner_id::text AS owner, s.bucket, count(*)::int AS n, "
         "sum(s.actual_usd)::float AS usd FROM public.mirror_ai_spend s "
-        f"LEFT JOIN public.profiles p ON p.id = s.owner_id WHERE s.state = 'settled' "
+        f"LEFT JOIN public.profiles p ON p.id = s.owner_id WHERE s.state = 'settled' AND s.actual_usd IS NOT NULL "
         f"AND {w('s')} AND {NOT_USER_SQL} GROUP BY 1, 2"
     )
     voice = ro_sql(
@@ -100,13 +104,12 @@ def read_db(start: str, end: str) -> dict:
         f"WHERE m.audio_duration_ms IS NOT NULL AND {w('m')} AND {NOT_USER_SQL} GROUP BY 1"
     )
     active = ro_sql(
-        "SELECT count(DISTINCT u)::int AS n FROM ("
+        "SELECT (count(DISTINCT u) + max(CASE WHEN u IS NULL THEN 1 ELSE 0 END))::int AS n FROM ("
         f"SELECT author_id AS u FROM public.chat_messages WHERE {w()} "
-        f"UNION SELECT owner_id FROM public.mirror_ai_spend WHERE {w()} "
-        f"UNION SELECT user_id FROM public.transcribe_clip_rate_limits WHERE called_at >= '{start}' AND called_at < '{end}'"
-        f") a JOIN public.profiles p ON p.id = a.u WHERE {NOT_USER_SQL}"
+        f"UNION SELECT owner_id FROM public.mirror_ai_spend WHERE {w()}"
+        f") a LEFT JOIN public.profiles p ON p.id = a.u WHERE {NOT_USER_SQL}"
     )
-    return {"spend": spend, "voice": voice, "active_users": active[0]["n"]}
+    return {"spend": spend, "voice": voice, "active_users": (active[0]["n"] if active else 0) or 0}
 
 
 def read_billing(month: str) -> dict:
@@ -121,6 +124,8 @@ def read_billing(month: str) -> dict:
                 dataset = line.split("=", 1)[1].strip().strip('"\'')
     if not dataset:
         raise RuntimeError("AI_KEYS_BILLING_DATASET not set")
+    if not ids:
+        raise RuntimeError("no product key found in the ai-keys registry")
     in_list = ",".join(f"'{p}'" for p in ids.values())
     sql = (
         f"SELECT project.id AS id, currency, SUM(cost) AS cost FROM `{dataset}` "
@@ -133,12 +138,44 @@ def read_billing(month: str) -> dict:
     if r.returncode != 0:
         raise RuntimeError(f"bq query failed (exit {r.returncode}): {(r.stderr or r.stdout).strip()[:200]}")
     rows = json.loads(r.stdout or "[]")
-    by_id = {row["id"]: row for row in rows}
+    notes: list[str] = []
+    by_id: dict[str, list] = {}
+    for row in rows:
+        by_id.setdefault(row["id"], []).append(row)
     out = {}
     for name, pid in ids.items():
-        row = by_id.get(pid)
-        out[name] = {"cost": float(row["cost"]), "currency": row["currency"]} if row else {"cost": 0.0, "currency": "EUR"}
-    return {"keys": out, "missing": missing}
+        got = by_id.get(pid)
+        if not got:  # no row is not zero: the export may not have landed
+            notes.append(f"No billing row for {name} in this invoice month (export not landed, or truly unused): shown as UNKNOWN.")
+            continue
+        if any(g["currency"] != "EUR" for g in got):
+            notes.append(f"{name} is billed in {', '.join(sorted({g['currency'] for g in got}))}, not EUR: shown as UNKNOWN.")
+            continue
+        out[name] = {"cost": sum(float(g["cost"]) for g in got), "currency": "EUR"}
+    # Is the month's export complete? Late usage keeps arriving for a few days after month end.
+    r2 = subprocess.run(
+        ["bq", "query", "--use_legacy_sql=false", "--format=json",
+         f"SELECT FORMAT_TIMESTAMP('%Y-%m-%d', MAX(export_time)) AS last FROM `{dataset}` "
+         f"WHERE invoice.month = '{month.replace('-', '')}'"],
+        capture_output=True, text=True, timeout=180,
+    )
+    last = None
+    if r2.returncode != 0:
+        notes.append("Could not check whether this month's billing export is complete; bills shown are as exported so far.")
+        return {"keys": out, "missing": missing, "notes": notes}
+    if r2.returncode == 0:
+        try:
+            last = (json.loads(r2.stdout or "[]") or [{}])[0].get("last")
+        except ValueError:
+            last = None
+    _, end = month_bounds(month)
+    settle = (dt.date.fromisoformat(end) + dt.timedelta(days=5)).isoformat()
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    if not last:
+        notes.append("The billing export holds no rows at all for this invoice month: every bill is UNKNOWN.")
+    elif today < settle:
+        notes.append(f"Run on {today}: late usage can still reach this month's bill until about {settle} (export last updated {last}). Re-run after that date.")
+    return {"keys": out, "missing": missing, "notes": notes}
 
 
 # ---------------------------------------------------------------- arithmetic
@@ -148,7 +185,7 @@ def fmt(x, digits=4):
 
 
 def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
-          lk_minutes: float | None, lk_source: str | None, errors: list[str]) -> str:
+          lk_minutes: float | None, lk_source: str | None, errors: list[str]) -> tuple[str, list[str]]:
     L: list[str] = []
     gaps = list(errors)
     to_usd = (lambda eur: None if eur is None or eur_usd is None else eur * eur_usd)
@@ -158,7 +195,7 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
     active = db["active_users"] if db else None
     L += [f"# Monthly cost report, {month} (P1823)", "",
           f"Generated {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC by scripts/monthly-cost-report.py. Private: account usage and spend.", "",
-          f"**Active users:** {active if active is not None else 'UNKNOWN'} (people who sent a chat message, used Mirror or Clarify, or transcribed a clip this month; @claritypledge.com test and agent accounts excluded). "
+          f"**Active users:** {active if active is not None else 'UNKNOWN'} (people who sent a chat message or used Mirror or Clarify this month; @claritypledge.com test and agent accounts excluded). "
           "No plan record exists yet (P1822), so every figure is all users, not split free and paying.", ""]
 
     # Mirror ledger (USD, exact per owner)
@@ -168,15 +205,21 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
         for r in db["spend"]:
             b = buckets.setdefault(r["bucket"], {"n": 0, "usd": 0.0})
             b["n"] += r["n"]; b["usd"] += r["usd"] or 0.0
-            per_owner[r["owner"] or "erased"] = per_owner.get(r["owner"] or "erased", 0.0) + (r["usd"] or 0.0)
+            o = r["owner"] or "erased accounts"
+            per_owner[o] = per_owner.get(o, 0.0) + (r["usd"] or 0.0)
 
     # Chat voice minutes
     voice_min = sum(r["minutes"] or 0.0 for r in db["voice"]) if db else None
-    voice_by = {r["owner"]: r["minutes"] or 0.0 for r in db["voice"]} if db else {}
+    voice_by: dict[str, float] = {}
+    for r in (db["voice"] if db else []):
+        o = r["owner"] or "erased accounts"
+        voice_by[o] = voice_by.get(o, 0.0) + (r["minutes"] or 0.0)
 
     keys = bill["keys"] if bill else {}
     if bill and bill["missing"]:
         gaps.append(f"Registry has no project for: {', '.join(bill['missing'])}.")
+    if bill:
+        gaps += bill.get("notes", [])
     eur = lambda k: keys[k]["cost"] if k in keys else None
 
     # Transcription
@@ -190,7 +233,10 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
              "Minutes are not recorded per user or in total, so no per-minute figure.")
     if voice_min == 0:
         gaps.append("No chat voice minutes this month: no measured transcription rate.")
-    gaps.append("Live-room transcription minutes are not recorded anywhere (no per-user or total audio length); only its bill is known.")
+    gaps.append("Live-room transcription minutes are not recorded anywhere (no per-user or total audio length); only its bill is known, and that key also pays for agent tooling, so its user share is UNKNOWN.")
+    gaps.append("Chat voice minutes count posted messages only; a clip transcribed and then discarded is billed but not counted, so the measured per-minute rate can overstate.")
+    gaps.append("Deleted accounts lose their id: all of them together count as one active user and appear as one line, \"erased accounts\".")
+    gaps.append("People who only transcribed a clip, without sending a message or using Mirror, are not counted as active (that record is deleted within an hour).")
     L.append("")
 
     # Mirror / Clarify
@@ -223,19 +269,27 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
     # Totals and per user
     L += ["## Total and per active user (USD)", ""]
     ledger_usd = sum(v["usd"] for v in buckets.values()) if db else None
-    trans_usd = to_usd((cv_eur or 0.0) + (batch_eur or 0.0)) if bill else None
-    parts = {"transcription (billed)": trans_usd, "Mirror and Clarify (ledger)": ledger_usd,
+    parts = {"chat voice transcription (billed)": to_usd(cv_eur),
+             "live transcription (user share)": None,
+             "Mirror and Clarify (ledger)": ledger_usd,
              "calls (Ship-plan rate)": calls_usd}
     known = [v for v in parts.values() if v is not None]
-    total = sum(known) if len(known) == len(parts) else None
+    total = None  # live transcription's user share is never known: only bounds exist
     for k, v in parts.items():
         L.append(f"- {k}: USD {fmt(v)}")
-    L.append(f"- **Total:** {' + '.join(fmt(v) for v in parts.values())} = USD {fmt(total)}"
-             + ("" if total is not None else " (a part is UNKNOWN)"))
     floor = None
     if total is None and known:
         floor = sum(known)
         L.append(f"- **At least:** USD {fmt(floor)} from the parts that were read; the UNKNOWN parts would add to it.")
+        b_usd = to_usd(batch_eur)
+        if b_usd is not None and len(known) == len(parts) - 1:
+            hi = floor + b_usd
+            hi_pu = hi / active if active else None
+            hi_flag = ""
+            if hi_pu is not None and hi_pu / PRICE_YEARLY_PER_MONTH > MARGIN_TARGET:
+                hi_flag = f" At most {hi_pu / PRICE_YEARLY_PER_MONTH * 100:.1f}% of the yearly price per month: **could be ABOVE the 30% target**."
+            L.append(f"- **At most:** USD {fmt(floor)} + USD {fmt(b_usd)} (the whole live transcription bill, agent tooling included) = USD {fmt(hi)}"
+                     + (f", USD {fmt(hi_pu)} per active user" if hi_pu is not None else "") + "." + hi_flag)
     basis = total if total is not None else floor
     per_user = (basis / active) if (basis is not None and active) else None
     at_least = "" if total is not None else "at least "
@@ -243,7 +297,8 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
     for label, price in (("monthly price", PRICE_MONTHLY), ("yearly price per month", PRICE_YEARLY_PER_MONTH)):
         share = (per_user / price) if per_user is not None else None
         flag = " **ABOVE the 30% target**" if share is not None and share > MARGIN_TARGET else ""
-        L.append(f"- Share of the {label} (USD {price}): {at_least}{fmt(share * 100 if share is not None else None, 1)}%{flag}")
+        L.append(f"- Share of the {label} (USD {price}): {at_least}{fmt(share * 100 if share is not None else None, 1)}%{flag}"
+                 + (" (a floor: the true share can only be higher)" if at_least else ""))
     L.append("")
 
     # Heaviest users
@@ -251,24 +306,41 @@ def build(month: str, db: dict | None, bill: dict | None, eur_usd: float | None,
           "Ledger cost plus chat voice minutes at the measured rate. Live transcription and calls cannot be attributed and are left out. Ids are truncated.", ""]
     rate_usd = to_usd(unit_eur)
     heavy = {}
+    voice_unpriced = set()
     for o in set(per_owner) | set(voice_by):
-        v = per_owner.get(o, 0.0) + (voice_by.get(o, 0.0) * rate_usd if rate_usd is not None else 0.0)
+        v = per_owner.get(o, 0.0)
+        if voice_by.get(o):
+            if rate_usd is None:
+                voice_unpriced.add(o)
+            else:
+                v += voice_by[o] * rate_usd
         heavy[o] = v
-    top = sorted(heavy.items(), key=lambda kv: -kv[1])[:3]
-    if not top:
+    ranked = sorted(heavy.items(), key=lambda kv: (-kv[1], kv[0]))
+    # Top 3, plus anyone else already above the target: a breach is never cut off by the cap.
+    top = [kv for i, kv in enumerate(ranked) if i < 3 or kv[1] / PRICE_YEARLY_PER_MONTH > MARGIN_TARGET]
+    top += [(o, heavy[o]) for o in sorted(voice_unpriced) if o not in dict(top)]
+    if not db:
+        L.append("- UNKNOWN (database not read)")
+    elif not top:
         L.append("- none")
     for o, v in top:
         share = v / PRICE_YEARLY_PER_MONTH
-        L.append(f"- {o[:8]}: USD {fmt(v)} ({share * 100:.1f}% of the yearly price per month"
+        extra = f" plus {voice_by[o]:.2f} voice min at an UNKNOWN rate" if o in voice_unpriced else ""
+        label = o if o == "erased accounts" else o[:8]
+        if extra:
+            L.append(f"- {label}: UNKNOWN (ledger USD {fmt(v)}{extra})"
+                     + (" — the ledger alone is ABOVE 30% of the yearly price per month" if share > MARGIN_TARGET else ""))
+            continue
+        L.append(f"- {label}: USD {fmt(v)} ({share * 100:.1f}% of the yearly price per month"
                  + (", ABOVE 30%" if share > MARGIN_TARGET else "") + ")")
     L.append("")
 
     L += ["## Not measured", ""] + [f"- {g}" for g in gaps] + [""]
     L += ["## Counts behind the averages", "",
-          f"- Active users: {active}; settled ledger rows: {sum(v['n'] for v in buckets.values()) if db else 'UNKNOWN'}; "
+          f"- Active users: {active if active is not None else 'UNKNOWN'}; settled ledger rows: {sum(v['n'] for v in buckets.values()) if db else 'UNKNOWN'}; "
           f"chat voice messages: {sum(r['n'] for r in db['voice']) if db else 'UNKNOWN'}.",
           "- At today's handful of users one month decides nothing (P1823 Risks).", ""]
-    return "\n".join(L)
+    return "\n".join(L), gaps
 
 
 def main(argv=None) -> int:
@@ -280,16 +352,32 @@ def main(argv=None) -> int:
     ap.add_argument("--out")
     ap.add_argument("--fixture")
     a = ap.parse_args(argv)
+    for name, v in (("--eur-usd", a.eur_usd), ("--livekit-minutes", a.livekit_minutes)):
+        if v is not None and (not math.isfinite(v) or v < 0 or (name == "--eur-usd" and v == 0)):
+            print(f"{name} must be positive", file=sys.stderr)
+            return 2
     month = a.month or prev_month(dt.datetime.now(dt.timezone.utc).date())
     try:
         start, end = month_bounds(month)
     except Exception:
         print(f"bad --month {month!r}; want YYYY-MM", file=sys.stderr)
         return 2
+    out = (Path(a.out) if a.out else ROOT / f".private/docs/usage/cost-report-{month}.md").resolve()
+    # Live figures are private: inside the repo they may only land under .private/ (gitignored).
+    if not a.fixture and out.is_relative_to(ROOT) and not out.is_relative_to(ROOT / ".private"):
+        print(f"refusing to write live figures to a public repo path: {out}", file=sys.stderr)
+        return 2
     errors: list[str] = []
     db = bill = None
     if a.fixture:
-        fx = json.loads(Path(a.fixture).read_text())
+        try:
+            fx = json.loads(Path(a.fixture).read_text())
+        except (OSError, ValueError) as e:
+            print(f"cannot read fixture {a.fixture}: {e}", file=sys.stderr)
+            return 2
+        if not isinstance(fx, dict):
+            print(f"fixture {a.fixture} is not a JSON object", file=sys.stderr)
+            return 2
         db, bill = fx.get("db"), fx.get("billing")
         errors += fx.get("errors", [])
     else:
@@ -301,16 +389,16 @@ def main(argv=None) -> int:
             bill = read_billing(month)
         except Exception as e:
             errors.append(f"Google billing not read: {e}")
-    text = build(month, db, bill, a.eur_usd, a.livekit_minutes, a.livekit_source, errors)
-    out = Path(a.out) if a.out else ROOT / f".private/docs/usage/cost-report-{month}.md"
+    text, gaps = build(month, db, bill, a.eur_usd, a.livekit_minutes, a.livekit_source, errors)
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text)
+        out.chmod(0o600)  # account spend: owner-readable only, wherever it lands
     except OSError as e:
         print(f"could not write {out}: {e}", file=sys.stderr)
         return 2
     print(f"REPORT {out}")
-    print(f"UNKNOWN_SOURCES {sum(1 for l in text.splitlines() if 'not read' in l)}")
+    print(f"GAPS {len(gaps)}")
     return 0
 
 
