@@ -257,11 +257,9 @@ egress (about 0.5 KB headers plus at most 20 rows of about 50 bytes); one Let in
 and a knock answered 4 seconds late is acceptable.
 
 **Rule 3 (a hidden tab makes no requests):** Solution 5 reads while the main tab is hidden when the floating
-window is open. Rule 3 names only two exceptions, and this is not one of them.
-[FOUNDER DECISION: keep the hidden read while the floating window is open (record a third rule-3 exception,
-bounded to the host of a meeting call with the floating window open, at most 900 reads per hosted hour), or drop
-it (the floating window's chip then shows the count read before the tab was hidden, and refreshes when the tab
-comes back)]. Until that is decided, the open /finish finding f9fe5e42 keeps the ship blocked.
+window is open. Founder decision (2026-12-11): keep it, recorded as rule 3's third exception: the host of a meeting
+call with the floating window open, at most 900 waiting-list reads per hosted hour plus one meeting-info read when
+the call goes live (decisions.md 2026-12-11 [product], P1825).
 
 Other requests now need a visible tab: the meeting-info re-read after a change heard while hidden waits until the tab
 is shown, and the alone check's still-here write is skipped in a hidden tab (sending it later would push the sweep's

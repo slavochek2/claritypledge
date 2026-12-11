@@ -85,6 +85,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** The report cannot yet say what one paying user costs for live transcription. P1822's per-person usage counters (its Solution 4: transcription minutes per microphone) close that gap. When they land, the report should read them instead of the bill. Settled ledger rows always carry a cost (every settle path writes it; prod has none without one), so the report has no null-cost handling, and a review round that kept extending it was answered by removing the code.
 **References:** [P1823](../features/done/2026-06-10/p1823_monthly_cost_per_user_report.md), [P1822](../features/p1822_plan_record_limits_and_upgrade_prompts.md), [metered-services.md](technical/metered-services.md)
 
+## 2026-12-11 [product]: A meeting host's floating call window keeps the waiting list current while the tab is hidden (P1825)
+
+**Context:** P1825 shows knocks on the host's floating call window. With the main tab hidden behind it, metered-services rule 3 (a hidden tab makes no requests) would pause the waiting-list read, so a guest who knocks while the host is in another tab waits until the host returns. /finish findings f9fe5e42 and 880a63b2 held the build on it.
+**Decision:** Founder decision: keep. Rule 3 gains a third exception: the host of a meeting call with the floating window open reads the waiting list every 4 s while the tab is hidden (at most 900 reads per hosted hour, about 1.35 MB), plus one meeting-info read when the call goes live. Nothing else runs hidden.
+**Alternatives rejected:** Drop (pause while hidden, refresh on return): no traffic, but a guest can wait unnoticed for minutes, and watching the call while doing something else is what the floating window is for.
+**Consequences:** Cost stays inside the Free plan until about 100 active hosts (about 4 GB a month at 2 hosted hours a day, half of them hidden), where the $25 Supabase Pro upgrade applies. Every other P1825 read still waits for a visible tab.
+**References:** [p1825 spec](../features/p1825_meeting_admission_like_google_meet.md) · [metered-services.md](technical/metered-services.md) rule 3
+
 ## 2026-12-11 [process]: A branch-only edge function on shared TEST is proved by a real send, right before each handoff (P1748)
 
 **Context:** During P1748's UAT the email invite failed three times for the founder. Each time `meeting-invite` had vanished from the shared self-hosted TEST server: a landing on main deploys main's tip, and once a sibling deploy replaced `_shared` without an export the function needed. One "fixed" claim rested on a probe with a made-up ticket (a 400 that proves the function boots, not that a send works). Another session (P1815) reported that `deploy-functions.sh <name>` deploys only the named functions and does not remove others; only an unnamed deploy prunes.
