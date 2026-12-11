@@ -84,8 +84,10 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       // Some people were added: one toast for the rest. When the daily limit held someone back it says how many were
       // added and points at the invite link, which the sheet below opens anyway.
       const limited = r.refused.some((x) => x.reason === 'too_many');
+      // Added = chosen people the server did not refuse ('member' means they were already in, also not "added now").
+      const added = chosen.filter((c) => !r.refused.some((x) => x.id === c.id)).length;
       const lines = limited
-        ? [GROUP_COPY.limitPartial(chosen.length - r.refused.length), ...refusalNotes(r.refused.filter((x) => x.reason !== 'too_many'), chosen).map((l) => l.text)]
+        ? [added > 0 ? GROUP_COPY.limitPartial(added) : GROUP_COPY.limit, ...refusalNotes(r.refused.filter((x) => x.reason !== 'too_many'), chosen).map((l) => l.text)]
         : groupRefusalNotes(r.refused, chosen).map((l) => l.text);
       if (lines.length) toast.error(lines.join(' '));
       // The invite sheet (link + QR) opens once in the new chat; it takes focus, so the composer is not focused.

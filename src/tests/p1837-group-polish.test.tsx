@@ -161,7 +161,8 @@ describe('P1837 3: the daily limit', () => {
     await pick('Ana Test', 'Ben Test');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(h.toast.error).toHaveBeenCalled());
-    expect(h.toast.error.mock.calls[0][0]).toMatch(/^Added 0 people\..*Ana Test can't be added$/);
+    expect(h.toast.error.mock.calls[0][0]).toMatch(/^You've reached today's limit of new chats\..*Ana Test can't be added$/); // nobody added: never "Added 0 people"
+    expect(h.toast.error.mock.calls[0][0]).not.toMatch(/Added 0/);
   });
 
   it('Add people: says how many were added and offers the invite link in place of the picker', async () => {

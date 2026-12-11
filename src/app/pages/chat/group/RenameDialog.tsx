@@ -42,9 +42,12 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
   useEffect(() => {
     loadTitle();
   }, [loadTitle]);
+  /** Synchronous guard: Enter pressed twice before the re-render must not send a second rename. */
+  const saving = useRef(false);
   const save = async () => {
-    if (busy || initial === null) return;
+    if (saving.current || busy || initial === null) return;
     if (name.trim() === initial) return onClose();
+    saving.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -54,6 +57,7 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
       onClose();
     } catch {
       if (!alive.current) return;
+      saving.current = false;
       setError(GROUP_COPY.renameFailed);
       setBusy(false);
     }
