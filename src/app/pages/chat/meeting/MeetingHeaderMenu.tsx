@@ -55,7 +55,7 @@ export function MeetingMenuItems({ conversationId, onOpen }: { conversationId: s
   );
 }
 
-export function MeetingMenuDialogs({ conversationId, open, onClose }: { conversationId: string; open: MeetingDialogKind | null; onClose: () => void }) {
+export function MeetingMenuDialogs({ conversationId, title, open, onClose }: { conversationId: string; title?: string | null; open: MeetingDialogKind | null; onClose: () => void }) {
   const chat = useChat();
   const leaveChat = useLeaveChat();
   if (open === 'link') return <MeetingLinkDialog conversationId={conversationId} onClose={onClose} />;
@@ -65,9 +65,9 @@ export function MeetingMenuDialogs({ conversationId, open, onClose }: { conversa
   if (open === 'leave') {
     return (
       <ConfirmDialog
-        title={MEETING_COPY.leaveTitle}
+        title={GROUP_COPY.leaveTitle(title?.trim() || null)}
         description={MEETING_COPY.leaveBody}
-        confirmLabel={MEETING_COPY.leaveMeeting}
+        confirmLabel={GROUP_COPY.leaveGroup}
         onClose={onClose}
         onConfirm={async () => {
           await leaveMeeting(conversationId);

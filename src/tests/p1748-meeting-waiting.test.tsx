@@ -195,8 +195,9 @@ describe('P1748 meeting chat menu', () => {
     h.svc.leaveMeeting.mockResolvedValue(undefined);
     await openMore('circle');
     await userEvent.click(await screen.findByText('Leave group'));
-    expect(await screen.findByText('Leave this chat?')).toBeTruthy();
-    await userEvent.click(screen.getAllByRole('button', { name: 'Leave chat' }).at(-1)!);
+    // P1837: a group's Leave names the group (or says "this group") and its button says Leave group.
+    expect(await screen.findByText(/^Leave ("[^"]*"|this group)\?$/)).toBeTruthy();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Leave group' }).at(-1)!);
     await waitFor(() => expect(h.svc.leaveMeeting).toHaveBeenCalledWith('c1'));
   });
 });

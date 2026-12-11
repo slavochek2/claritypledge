@@ -38,6 +38,7 @@ vi.mock('@/app/pages/chat/chat-hooks', () => ({ useChatNavigate: () => h.go, req
 vi.mock('@/auth', () => ({ useAuth: () => ({ session: null }) }));
 vi.mock('sonner', () => ({ toast: h.toast }));
 
+import { takeInviteOffer } from '@/app/pages/chat/group/invite-offer';
 import { NewGroupDialog } from '@/app/pages/chat/group/NewGroupDialog';
 import { AddGroupPeopleDialog } from '@/app/pages/chat/group/AddGroupPeopleDialog';
 import { CircleEventLine } from '@/app/pages/chat/group/CircleEventLine';
@@ -51,6 +52,7 @@ const BEN = person('p-ben', 'Ben Test');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  takeInviteOffer('g1'); // P1837: Create leaves a one-shot invite offer; drain it so it cannot open a sheet in a later test
   h.chats.value = [{ conversationId: 'g1', kind: 'group', other: null }];
   h.search.mockResolvedValue([ANA, BEN]);
   h.never.mockResolvedValue([]);
@@ -329,7 +331,9 @@ describe('P1800 review round 3', () => {
     await userEvent.click(ana);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Ben Test' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
-    expect(await screen.findByTestId('group-note')).toHaveTextContent("You've reached today's limit of new chats");
+    // P1837: someone was added, so the line says how many and offers the invite link.
+    expect(await screen.findByTestId('group-note')).toHaveTextContent("Added 1 person. Today's limit of new chats held the rest back");
+    expect(screen.getByRole('button', { name: 'Invite link' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remove Ana Test from the list' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove Ben Test from the list' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeDisabled();
@@ -344,7 +348,8 @@ describe('P1800 review round 3', () => {
     await waitFor(() => expect(ben).not.toBeDisabled());
     await userEvent.click(ben);
     await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
-    expect(await screen.findByTestId('group-note')).toHaveTextContent('Ben Test');
+    // P1837: a full refusal reads as "This group is full", not as a "can't be added" line naming the person.
+    expect(await screen.findByTestId('group-note')).toHaveTextContent('This group is full (30 of 30).');
     expect(screen.queryByRole('button', { name: 'Remove Ben Test from the list' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add people' })).toBeNull();
   });

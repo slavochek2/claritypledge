@@ -5,7 +5,8 @@
  * the organisation + General (link to the live group page); an event names itself with its date
  * (link to the live event page); the mirror always says whose mirror it is, also on a phone.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { takeInviteOffer } from './group/invite-offer';
 import { MeetingMenuDialogs, MeetingMenuItems, type MeetingDialogKind } from './meeting/MeetingHeaderMenu';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Ban, CircleDot, ExternalLink, Flag, MoreHorizontal, Pin, UserRound } from 'lucide-react';
@@ -52,7 +53,7 @@ function eventWhen(iso: string): string {
 function MeetingTitle({ title }: { title?: string | null }) {
   return (
     <div className={TITLE_BOX}>
-      <ChannelMark kind="circle" size="sm" className="hidden sm:flex" />
+      <ChannelMark kind="circle" size="sm" />
       <h1 className={NAME}>{title?.trim() || 'Meeting'}</h1>
     </div>
   );
@@ -65,7 +66,7 @@ function CircleMenuItems({ chat, onOpen }: { chat: ChatSummary; onOpen: (kind: M
 
 /** P1748: the dialogs the meeting menu items open; nothing for any other kind. */
 function CircleMenuDialogs({ chat, open, onClose }: { chat: ChatSummary; open: MeetingDialogKind | null; onClose: () => void }) {
-  return chat.kind === 'circle' ? <MeetingMenuDialogs conversationId={chat.conversationId} open={open} onClose={onClose} /> : null;
+  return chat.kind === 'circle' ? <MeetingMenuDialogs conversationId={chat.conversationId} title={chat.title} open={open} onClose={onClose} /> : null;
 }
 
 function Title({ chat, onMirrorInfo }: { chat: ChatSummary; onMirrorInfo?: () => void }) {
@@ -173,6 +174,11 @@ export function ConversationHeader({ chat, blocked, actions, cameFromElsewhere =
   const other = chat.other;
   const canBlock = chat.kind === 'dm' && !!other?.id;
   const [meetingDialog, setMeetingDialog] = useState<MeetingDialogKind | null>(null);
+  const { conversationId, kind } = chat;
+  // P1837: right after New group's Create, the invite sheet opens once (link + QR, dismissible).
+  useEffect(() => {
+    if (kind === 'circle' && takeInviteOffer(conversationId)) setMeetingDialog('link');
+  }, [conversationId, kind]);
   return (
     <header className="relative z-10 flex min-h-14 shrink-0 items-center gap-1 border-b bg-background px-2 lg:px-4">
       <button

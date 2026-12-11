@@ -26,6 +26,12 @@ export const GROUP_COPY = {
   removeTitle: (name: string) => `Remove ${name}?`, // [FOUNDER DECISION: copy]
   removeBody: 'They will no longer see this group or its messages.', // [FOUNDER DECISION: copy]
   eventFallback: 'Group updated',
+  leaveTitle: (name: string | null) => (name ? `Leave "${name}"?` : 'Leave this group?'), // [FOUNDER DECISION: copy]
+  limitPartial: (n: number) => `Added ${n} ${n === 1 ? 'person' : 'people'}. Today's limit of new chats held the rest back. Send them the invite link.`, // [FOUNDER DECISION: copy]
+  full: (cap: number) => `This group is full (${cap} of ${cap}).`, // [FOUNDER DECISION: copy]
+  alreadyIn: 'Everyone you picked is already in the group.', // [FOUNDER DECISION: copy]
+  membersCount: (n: number, cap: number) => `Members · ${n} of ${cap}`, // [FOUNDER DECISION: copy]
+  creator: 'Creator', // [FOUNDER DECISION: copy]
 } as const;
 
 export const NAME_MAX = 60;

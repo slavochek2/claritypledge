@@ -3,6 +3,7 @@
  * @description P1800: the host's Rename: up to 60 characters; clearing the name goes back to members' names. The field opens
  * with the group's own name (its title, never the members'-names fallback); saving it unchanged does nothing.
  */
+import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -83,7 +84,10 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
           className="min-h-12 border-b bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-blue-700"
         />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <Button type="submit" className="min-h-11 self-end px-6" disabled={busy || initial === null}>{GROUP_COPY.save}</Button>
+        <Button type="submit" className="min-h-11 self-end px-6" aria-busy={busy} disabled={busy || initial === null}>
+          {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {GROUP_COPY.save}
+        </Button>
         </form>
       </DialogContent>
     </Dialog>

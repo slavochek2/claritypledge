@@ -129,6 +129,14 @@ export async function circleEventTexts(bodies: string[]): Promise<Map<string, st
   return out;
 }
 
+/** P1837: who made the group (the one creator who manages it); null when unknown. Callers treat a failure as "no label". */
+export async function getGroupCreator(conversationId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('chat_conversations').select('created_by').eq('id', conversationId).maybeSingle();
+  if (error) throw error;
+  const id = (data as { created_by?: string | null } | null)?.created_by;
+  return typeof id === 'string' ? id : null;
+}
+
 export interface GroupMember {
   id: string;
   name: string;

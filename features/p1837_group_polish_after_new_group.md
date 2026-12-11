@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: story
 rank: 409
 workstream: chat
 created_date: '2026-12-11'
 tags: [chat, groups, ux, polish]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -90,7 +90,7 @@ UNVERIFIED (written from memory), so do not build from them.
 - [ ] Picking only people who already joined closes Add people, with a short note
 - [ ] Members shows "n of 30" and marks the creator
 - [ ] Group icon is not a video camera and appears in the mobile header; long chip names are readable; checkboxes show a focus ring
-- [ ] Group photo at creation: either built, or dropped with a one-line reason recorded here
+- [x] Group photo at creation: either built, or dropped with a one-line reason recorded here — dropped: the only browser-written bucket (`avatars`, P1418) lets each user write only under their own folder; chat avatars need a new bucket, RLS and moderation, a separate spec.
 - [ ] Browser check at 320px, 390px and desktop of every changed screen
 
 ## Related

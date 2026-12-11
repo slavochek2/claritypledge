@@ -3,12 +3,13 @@
  * @description P1800: the group's member list. The host also sees "Remove" beside each other person.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/auth';
 import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
-import { removeFromGroup } from '@/app/data/group-service';
+import { getGroupCreator, removeFromGroup } from '@/app/data/group-service';
 import { getMeetingMemberIds } from '@/app/data/meeting-people-service';
 import { ConfirmDialog } from '../ChatDialogs';
 import { InlineError, PersonMark } from '../chat-kit';
@@ -29,6 +30,18 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
       alive.current = false;
     };
   }, []);
+  /** Who made the group; null until known or when the read fails (then no label, no error). */
+  const [creatorId, setCreatorId] = useState<string | null>(null);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const id = await getGroupCreator(conversationId);
+        if (alive.current) setCreatorId(id);
+      } catch {
+        /* No label is better than an error for a label. */
+      }
+    })();
+  }, [conversationId]);
   const [removing, setRemoving] = useState<string | null>(null);
   /** The person the host is being asked to confirm removing. */
   const [confirming, setConfirming] = useState<ChatAuthor | null>(null);
@@ -64,7 +77,7 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
     <Dialog open onOpenChange={(o) => !o && removing === null && onClose()}>
       <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] flex-col rounded-lg sm:max-w-sm" data-testid="group-members">
         <DialogHeader className="text-left">
-          <DialogTitle>{GROUP_COPY.members}</DialogTitle>
+          <DialogTitle>{people && info?.cap ? GROUP_COPY.membersCount(people.length, info.cap) : GROUP_COPY.members}</DialogTitle>
           <DialogDescription className="sr-only">The people in this group.</DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -83,9 +96,13 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
           {(people ?? []).map((p) => (
             <li key={p.id} className="flex min-h-14 items-center gap-3" data-testid="group-member">
               <PersonMark person={p} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-[15px] text-foreground">{p.name}</span>
+              <span className="min-w-0 flex-1 truncate text-[15px] text-foreground">
+                {p.name}
+                {p.id === creatorId && <span className="ml-2 text-xs text-muted-foreground">{GROUP_COPY.creator}</span>}
+              </span>
               {info?.isHost && p.id !== me && (
-                <Button variant="outline" className="min-h-10" disabled={removing !== null} aria-label={removeLabel(p.name)} onClick={() => setConfirming(p)}>
+                <Button variant="outline" className="min-h-10" disabled={removing !== null} aria-label={removeLabel(p.name)} aria-busy={removing === p.id} onClick={() => setConfirming(p)}>
+                  {removing === p.id && <Loader2 className="animate-spin" aria-hidden="true" />}
                   {GROUP_COPY.remove}
                 </Button>
               )}

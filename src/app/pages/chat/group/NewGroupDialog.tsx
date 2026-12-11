@@ -13,13 +13,14 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { cn } from '@/lib/utils';
 import { createGroup, getGroupFreePlaces, GroupLimitError } from '@/app/data/group-service';
 import { FOCUS_RING, InlineError } from '../chat-kit';
-import { requestComposerFocus, useChatNavigate } from '../chat-hooks';
+import { useChatNavigate } from '../chat-hooks';
 import { ensureChatListed } from '../ensure-chat-listed';
 import { useChat } from '../chat-state';
 import { chatPath } from '../chat-view-model';
 import { GroupPicker, type Chosen } from './GroupPicker';
 import { GROUP_COPY, NAME_MAX } from './group-copy';
-import { groupRefusalNotes } from './refusal-notes';
+import { offerInvite } from './invite-offer';
+import { groupRefusalNotes, refusalNotes } from './refusal-notes';
 
 /** Full height on a phone, a centred dialog from sm up (same sheet as New message). */
 export const GROUP_SHEET =
@@ -80,10 +81,16 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       // page re-reads a chat missing from the list itself (P1803).
       await ensureChatListed({ chats, refresh }, r.conversationId);
       if (!alive.current) return;
-      // Some people were added: one toast for the rest — the limit line when the daily limit held someone back.
-      const lines = groupRefusalNotes(r.refused, chosen);
-      if (lines.length) toast.error(lines.map((l) => l.text).join(' '));
-      if (go(chatPath(r.conversationId)) !== 'none') requestComposerFocus(r.conversationId);
+      // Some people were added: one toast for the rest. When the daily limit held someone back it says how many were
+      // added and points at the invite link, which the sheet below opens anyway.
+      const limited = r.refused.some((x) => x.reason === 'too_many');
+      const lines = limited
+        ? [GROUP_COPY.limitPartial(chosen.length - r.refused.length), ...refusalNotes(r.refused.filter((x) => x.reason !== 'too_many'), chosen).map((l) => l.text)]
+        : groupRefusalNotes(r.refused, chosen).map((l) => l.text);
+      if (lines.length) toast.error(lines.join(' '));
+      // The invite sheet (link + QR) opens once in the new chat; it takes focus, so the composer is not focused.
+      offerInvite(r.conversationId);
+      go(chatPath(r.conversationId));
       onClose();
     } catch (e) {
       if (!alive.current) return;

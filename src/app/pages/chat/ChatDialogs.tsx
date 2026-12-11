@@ -6,7 +6,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { ShareableCard } from './ShareableCard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Forward, Search } from 'lucide-react';
+import { ArrowLeft, Forward, Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -39,7 +39,11 @@ export function ConfirmDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Synchronous guard: a second click before the re-render must not run the action again. */
+  const running = useRef(false);
   const run = async () => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -47,6 +51,7 @@ export function ConfirmDialog({
       onClose();
     } catch (e) {
       setError(chatErrorText(e));
+      running.current = false;
       setBusy(false);
     }
   };
@@ -66,7 +71,8 @@ export function ConfirmDialog({
           <Button variant="ghost" className="min-h-10 text-muted-foreground" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="destructive" className="min-h-10" onClick={() => void run()} disabled={busy}>
+          <Button variant="destructive" className="min-h-10" onClick={() => void run()} disabled={busy} aria-busy={busy}>
+            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {confirmLabel}
           </Button>
         </DialogFooter>

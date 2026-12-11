@@ -20,7 +20,7 @@ import { GROUP_COPY, removeChipLabel } from './group-copy';
 export type { Chosen } from './dm-contacts';
 import type { Chosen } from './dm-contacts';
 
-const BOX = 'h-5 w-5 shrink-0 cursor-pointer accent-blue-700 disabled:cursor-default';
+const BOX = 'h-5 w-5 shrink-0 cursor-pointer rounded accent-blue-700 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2';
 
 export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabel, onSubmit, chosen, setChosen }: {
   /** Profile ids already in the group (shown "In group"). */
@@ -30,7 +30,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
   /** False until the members and free places are known: nobody can be chosen before that. */
   ready: boolean;
   busy: boolean;
-  notes: Array<{ key: string; text: string }>;
+  notes: Array<{ key: string; text: string; action?: { label: string; onClick: () => void } }>;
   submitLabel: string;
   onSubmit: () => void;
   chosen: Chosen[];
@@ -63,8 +63,8 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
       {chosen.length > 0 && (
         <ul className="flex max-h-28 shrink-0 flex-wrap gap-2 overflow-y-auto border-b px-4 py-2" aria-label="Chosen people" data-testid="group-chips">
           {chosen.map((c) => (
-            <li key={c.id} className="flex min-h-8 items-center gap-1 rounded-full bg-blue-50 py-0.5 pl-3 pr-1 text-sm text-blue-700" data-testid="group-chip">
-              <span className="max-w-[10rem] truncate">{c.name}</span>
+            <li key={c.id} className="flex min-h-8 max-w-full items-center gap-1 rounded-full bg-blue-50 py-0.5 pl-3 pr-1 text-sm text-blue-700" data-testid="group-chip">
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]" title={c.name}>{c.name}</span>
               <button type="button" aria-label={removeChipLabel(c.name)} disabled={busy} onClick={() => setChosen(chosen.filter((x) => x.id !== c.id))} className={cn('flex h-8 w-8 items-center justify-center rounded-full', HOVER, FOCUS_RING)}>
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -122,7 +122,12 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
       </div>
       {(chosen.length > 0 || notes.length > 0) && (
         <div className="flex shrink-0 flex-col gap-2 border-t px-4 py-3">
-          {notes.map((n) => <p key={n.key} role="alert" className="text-sm text-red-700" data-testid="group-note">{n.text}</p>)}
+          {notes.map((n) => (
+            <div key={n.key} className="flex flex-col gap-2">
+              <p role="alert" className="text-sm text-red-700" data-testid="group-note">{n.text}</p>
+              {n.action && <Button variant="outline" className="min-h-11 self-start" onClick={n.action.onClick}>{n.action.label}</Button>}
+            </div>
+          ))}
           {chosen.length > 0 && (
             <Button className="min-h-11 self-end px-6" aria-busy={busy} disabled={busy} onClick={onSubmit}>
               {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
