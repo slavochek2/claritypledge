@@ -31,6 +31,7 @@ const HANDLED = new Set([
   'customer.subscription.updated',
   'customer.subscription.deleted',
   'invoice.payment_failed',
+  'invoice.paid', // a bank debit settles: the first invoice paid is what starts Premium
   'charge.refunded',
   'charge.dispute.created',
   'charge.dispute.updated', // an inquiry that escalates to a chargeback arrives as an update
@@ -61,6 +62,11 @@ async function subscriptionOfCharge(stripe: StripeApi, charge: StripeObject): Pr
 /** Dispute states that are a chargeback: open or lost. An inquiry (warning_*) and a won dispute cancel nothing. */
 const CHARGEBACK = new Set(['needs_response', 'under_review', 'lost']);
 
+/** The subscription an invoice belongs to (older API versions name it directly, newer ones under parent). */
+function invoiceSubscription(inv: StripeObject): string | null {
+  return idOf(inv.subscription) ?? idOf(inv.parent?.subscription_details?.subscription);
+}
+
 /** The subscription a chargeback is about, or none (nothing is cancelled) for an inquiry or a won dispute. */
 async function disputedSubscription(stripe: StripeApi, event: StripeObject): Promise<string | null> {
   // The dispute as it stands now, not the event's snapshot: a late 'needs_response' delivery after a win cancels nothing.
@@ -86,13 +92,15 @@ async function eventTarget(stripe: StripeApi, event: StripeObject):
     case 'customer.subscription.deleted':
       return { subscription: idOf(obj), checkoutRef: null, cancel: false };
     case 'invoice.payment_failed':
-      return { subscription: idOf(obj.subscription) ?? idOf(obj.parent?.subscription_details?.subscription), checkoutRef: null, cancel: false };
+    case 'invoice.paid':
+      return { subscription: invoiceSubscription(obj), checkoutRef: null, cancel: false };
     case 'charge.refunded': {
-      // Only a full refund of a real charge cancels; a partial refund is a goodwill credit.
-      const full = typeof obj.amount === 'number' && obj.amount > 0 && obj.amount_refunded >= obj.amount;
-      if (!full) return { subscription: null, checkoutRef: null, cancel: false };
-      // The charge as our pinned API version reports it: the endpoint's version may omit its invoice.
+      // The charge as it stands now, in our pinned API version: a late or failed refund's event snapshot does not decide,
+      // and the endpoint's version may omit the invoice. Only a full refund of a real charge cancels; a partial refund
+      // is a goodwill credit.
       const charge = obj.id ? await mustGet(stripe, `charges/${encodeURIComponent(obj.id)}`) : obj;
+      const full = typeof charge.amount === 'number' && charge.amount > 0 && charge.amount_refunded >= charge.amount;
+      if (!full) return { subscription: null, checkoutRef: null, cancel: false };
       return { subscription: await subscriptionOfCharge(stripe, charge), checkoutRef: null, cancel: true };
     }
     case 'charge.dispute.created':
@@ -115,6 +123,26 @@ function isPremium(sub: StripeObject, prices: Set<string>): boolean {
   return items.length === 0 ? prices.has(priceOf(sub) ?? '') : items.every((it) => prices.has(idOf(it.price) ?? ''));
 }
 
+/**
+ * The status to record. Another product never grants Premium: recorded as ended, so a Premium subscription moved to
+ * another price loses Premium. A new subscription whose first invoice is not paid yet is recorded as incomplete even
+ * when Stripe already shows it active: a bank debit (ACH, SEPA) activates the subscription while the money is still
+ * on its way (Stripe: do not use subscription status alone), and invoice.paid brings the real status.
+ */
+function statusFor(sub: StripeObject, prices: Set<string>, firstInvoice: StripeObject | null): string | null {
+  if (!isPremium(sub, prices)) return 'canceled';
+  const pending = firstInvoice?.billing_reason === 'subscription_create' && firstInvoice.status !== 'paid';
+  return pending && sub.status === 'active' ? 'incomplete' : (sub.status ?? null);
+}
+
+/** statusFor, reading the latest invoice when the subscription carries only its id. Undefined when that read failed. */
+async function recordedStatus(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<string | null | undefined> {
+  const li = sub.latest_invoice;
+  if (!isPremium(sub, prices) || sub.status !== 'active' || !li) return statusFor(sub, prices, null);
+  const invoice = typeof li === 'object' ? li : await stripe.get(`invoices/${encodeURIComponent(li)}`);
+  return invoice ? statusFor(sub, prices, invoice) : undefined;
+}
+
 /** Subscription states that are already over: cancelling again is not needed. */
 const ENDED = new Set(['canceled', 'incomplete_expired']);
 
@@ -123,12 +151,37 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
  * the account is not ours to end), and an ended one is not cancelled again, so a retry is harmless. Null when the cancel
  * failed; a cancel that failed because Stripe ended it meanwhile counts as done.
  */
+/**
+ * Stripe's cancel stops automatic collection of the customer's finalized invoices (API reference, Cancel a
+ * subscription), which would pause what the customer owes for another product. These are the open invoices of the
+ * customer's other subscriptions still collecting automatically, read before the cancel so it can be undone after.
+ */
+async function otherCollectingInvoices(stripe: StripeApi, sub: StripeObject): Promise<string[]> {
+  const customer = idOf(sub.customer);
+  if (!customer) return [];
+  const list = await stripe.get(`invoices?customer=${encodeURIComponent(customer)}&status=open&limit=100`);
+  return ((list?.data ?? []) as StripeObject[])
+    .filter((inv) => inv.auto_advance === true && invoiceSubscription(inv) !== sub.id)
+    .map((inv) => inv.id as string);
+}
+
+/** Turns automatic collection back on for those invoices; a failure is logged for the founder, never retried. */
+async function resumeCollection(stripe: StripeApi, invoices: string[]): Promise<void> {
+  for (const inv of invoices) {
+    if (!(await stripe.post(`invoices/${encodeURIComponent(inv)}`, { auto_advance: 'true' }))) {
+      console.error('stripe-webhook: collection not resumed on another invoice', { invoice: inv });
+    }
+  }
+}
+
 async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<StripeObject | null> {
   if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
   const id = encodeURIComponent(sub.id);
+  const others = await otherCollectingInvoices(stripe, sub);
   // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
   const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));
   if (!after || !ENDED.has(after.status)) return null;
+  await resumeCollection(stripe, others);
   console.log('stripe-webhook: cancelled', { subscription: sub.id });
   return after;
 }
@@ -174,9 +227,9 @@ async function handleEvent(raw: string, req: Request, d: WebhookDeps): Promise<R
     if (!sub) return json(500, { error: 'stripe cancel failed' });
   }
   const args = recordFromSubscription(sub, event.id ?? null, null, d.premiumPrices);
-  // Another product on the account never grants Premium. Recorded as ended, so a Premium subscription moved to
-  // another price loses Premium; for anyone without a plan record this writes a non-Premium row or nothing.
-  if (!isPremium(sub, d.premiumPrices)) args.p_status = 'canceled';
+  const status = await recordedStatus(d.stripe, sub, d.premiumPrices);
+  if (status === undefined) return json(500, { error: 'stripe read failed' });
+  args.p_status = status;
   // A checkout must name the same person our server wrote into the subscription. A mismatch (an edited Payment
   // Link) carries no person, so the record is reported unmatched, never applied to anyone.
   if (event.type === 'checkout.session.completed' && target.checkoutRef !== args.p_ref) args.p_ref = null;
@@ -195,14 +248,14 @@ async function handleReconcile(d: WebhookDeps): Promise<Response> {
   const records: PlanRecordArgs[] = [];
   let skipped = 0;
   for (;;) {
-    const list = await d.stripe.get(`subscriptions?status=all&limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ''}`);
+    const list = await d.stripe.get(`subscriptions?status=all&limit=100&expand[]=data.latest_invoice${after ? `&starting_after=${encodeURIComponent(after)}` : ''}`);
     if (!list) return json(500, { error: 'stripe read failed' });
     for (const sub of (list.data ?? []) as StripeObject[]) {
       const premium = isPremium(sub, d.premiumPrices);
       const placeable = known.has(sub.id) || (premium && profileOf(sub) !== null);
       if (!placeable) { skipped++; continue; }
       const args = recordFromSubscription(sub, 'reconcile', null, d.premiumPrices);
-      if (!premium) args.p_status = 'canceled';
+      args.p_status = statusFor(sub, d.premiumPrices, typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null);
       records.push(args);
     }
     if (!list.has_more || !list.data?.length) break;

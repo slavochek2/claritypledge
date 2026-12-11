@@ -243,6 +243,48 @@ for (const status of ['under_review', 'lost']) {
   });
 }
 
+Deno.test('a refund event whose charge is no longer fully refunded (refund failed) cancels nothing', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'charges/ch_f': { id: 'ch_f', amount: 2900, amount_refunded: 0, invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' }, 'subscriptions/sub_1': sub('active') }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'charge.refunded', data: { object: { id: 'ch_f', amount: 2900, amount_refunded: 2900 } } }), d);
+  assertEquals(cancelled.length, 0);
+});
+
+Deno.test('a new subscription active while its first invoice is unpaid (bank debit) is recorded incomplete; invoice.paid makes it active', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const store: Record<string, StripeObject> = { 'subscriptions/sub_1': sub('active', NOW + 86400, { latest_invoice: 'in_1' }), 'invoices/in_1': { id: 'in_1', subscription: 'sub_1', billing_reason: 'subscription_create', status: 'open' } };
+  const d = deps(store, applied);
+  await handleStripeWebhook(await signed({ id: 'e1', type: 'customer.subscription.created', data: { object: { id: 'sub_1' } } }), d);
+  assertEquals(applied[0].p_status, 'incomplete');
+  store['invoices/in_1'] = { ...store['invoices/in_1'], status: 'paid' };
+  await handleStripeWebhook(await signed({ id: 'e2', type: 'invoice.paid', data: { object: { id: 'in_1', subscription: 'sub_1' } } }), d);
+  assertEquals(applied[1].p_status, 'active');
+});
+
+Deno.test('a renewal invoice still open does not mark a running subscription incomplete', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'subscriptions/sub_1': sub('active', NOW + 86400, { latest_invoice: 'in_2' }), 'invoices/in_2': { id: 'in_2', billing_reason: 'subscription_cycle', status: 'open' } }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }), d);
+  assertEquals(applied[0].p_status, 'active');
+});
+
+Deno.test('D10 cancel turns collection back on for the customer\'s other open invoices', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'disputes/dp_7': { id: 'dp_7', charge: 'ch_1', status: 'needs_response' }, 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' },
+    'invoices?customer=cus_1&status=open&limit=100': { data: [
+      { id: 'in_other', auto_advance: true, subscription: 'sub_membership' },
+      { id: 'in_own', auto_advance: true, subscription: 'sub_1' },
+      { id: 'in_manual', auto_advance: false, subscription: 'sub_x' },
+    ] } }, applied);
+  const posted: string[] = [];
+  d.stripe = { ...d.stripe!, post: (path) => { posted.push(path); return Promise.resolve({ id: 'x' }); } };
+  await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { id: 'dp_7', charge: 'ch_1', status: 'needs_response' } } }), d);
+  assertEquals(cancelled, ['subscriptions/sub_1']);
+  assertEquals(posted, ['invoices/in_other']);
+});
+
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {
   const applied: PlanRecordArgs[] = [];
   const d = deps({ 'subscriptions/sub_1': sub('active'), 'invoices/in_1': { subscription: 'sub_1' } }, applied, {});
@@ -278,7 +320,7 @@ Deno.test('unhandled event types are acknowledged and ignored', async () => {
 Deno.test('reconcile needs its secret and repairs only placeable subscriptions', async () => {
   const applied: PlanRecordArgs[] = [];
   const list = { has_more: false, data: [sub('active', NOW, { metadata: {} }), sub('active', NOW, { id: 'sub_2', metadata: {} }), sub('active', NOW, { id: 'sub_3', metadata: { profile_id: PROFILE } })] };
-  const d = deps({ 'subscriptions?status=all&limit=100': list }, applied, { knownSubscriptions: () => Promise.resolve(new Set(['sub_1'])) });
+  const d = deps({ 'subscriptions?status=all&limit=100&expand[]=data.latest_invoice': list }, applied, { knownSubscriptions: () => Promise.resolve(new Set(['sub_1'])) });
   assertEquals((await handleStripeWebhook(new Request('http://x/', { method: 'POST', headers: { 'x-plan-reconcile': 'wrong' } }), d)).status, 401);
   assertEquals(applied.length, 0);
   const res = await handleStripeWebhook(new Request('http://x/', { method: 'POST', headers: { 'x-plan-reconcile': 'rec' } }), d);
