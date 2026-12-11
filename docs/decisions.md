@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [technical]: The P1388 shell dvh fix never worked: Tailwind emits .h-screen after .h-dvh
+
+**Context:** P1835: on a real phone (Chrome, toolbar showing: innerHeight 643, 100vh 699, 100dvh 643) the /live screen's bottom buttons sat below the visible area and could not be scrolled to. The shell in `clarity-landing-layout.tsx` used `h-screen h-dvh` as a "100vh fallback, dvh wins" pair. Tailwind 3 orders those utilities in its stylesheet with `.h-screen` after `.h-dvh`, so the later rule always won: the shell stayed 100vh on /live, /transcribe and /chats since P1388. DevTools emulation reports 100vh == 100dvh == innerHeight, so no emulated test, screenshot or e2e could ever fail on it.
+**Decision:** (1) Use `h-dvh` alone (every supported browser has dvh); never pair `h-screen`/`h-dvh` in one class string, and pages inside the fixed shell fill it with `h-full`/`flex-1 min-h-0`, never their own 100vh. A unit guard fails on the pair anywhere in `src`. (2) Viewport bugs are reproduced and verified only on a real phone over adb, via the opt-in canary (run on 127.0.0.1, an origin nobody browses, because its test login goes into the phone's shared Chrome profile). (3) Keyboard handling: Chrome on Android keeps the layout height and shrinks only the visual viewport, so "keyboard open" is read from `visualViewport` (`src/hooks/use-soft-keyboard-inset.ts`), never from focus (Android Back closes the keyboard but keeps focus). The story picker's Speak zone steps aside only while the keyboard is open (founder decision), and the picker pads itself by the keyboard's height so its last row and Cancel scroll above it.
+**Alternatives rejected:** `interactive-widget=resizes-content` in the viewport meta (measured on the phone: the page shrank to 255px and the list got 10px). Keying the Speak hide on `:focus` (a story tap moved focus mid-tap and shifted the list under the finger).
+**Consequences:** any new fixed-height screen uses `h-dvh`; a visual change to a phone layout owes a real-device look (the canary is the template).
+**References:** [p1835 spec](features/done/2026-06-10/p1835_live_screen_clipped_by_phone_toolbar.md)
+
 ## 2026-12-11 [technical]: The keychain context card sits top-right and leads with the objective and reason
 
 **Context:** The context card shown beside the macOS keychain dialog was centred at the top of the screen, and the session and reason were its last rows. The dialog covered it, so the founder had to wait and drag the dialog aside to read who was asking and why. 23 of the last 200 logged requests had no reason; the traceable ones were ad-hoc agent shell commands (e.g. a `campaing` session) and a no-longer-present `stripe-acct.sh`.
@@ -5280,11 +5288,12 @@ mock and reversed within the hour once seen live. PNG app icons still `#3b82f6` 
 **Decision:** proposed — fix both parsers to accept block and inline, with a gate-7c fixture (block allowed, inline allowed, block holding only `create-spec` refused). Fold into P1129, whose "nothing breaks today" is contradicted by the gate.
 **Consequences:** until fixed, every block-form spec needs a hand conversion at ship.
 
-## 2026-10-03 [technical]: Two fixed-height screens still use 100vh after the P1388 h-dvh fix (Status: proposed)
+## 2026-10-03 [technical]: Two fixed-height screens still use 100vh after the P1388 h-dvh fix
 
+**Resolved 2026-12-11 by P1835, see "The P1388 shell dvh fix never worked: Tailwind emits .h-screen after .h-dvh".**
 **Context:** P1388 moved the layout wrapper to `h-dvh`, but `src/app/pages/clarity-live-page.tsx:4654` and `src/app/pages/landing-v4.tsx:1128` keep `h-screen overflow-hidden`. The 100vh-includes-the-address-bar bug has been fixed four times; screenshot QA cannot see it (headless has no address bar).
-**Decision:** proposed — fix both sites, plus one source-grep test that fails on `h-screen` with `overflow-hidden` under `src/app`. A pre-commit lint is deferred until a third regression.
-**Consequences:** on-device behaviour still needs a phone check after the fix.
+**Decision:** the live page's site is fixed (P1835). The shell itself was the larger cause: its `h-screen h-dvh` pair always resolved to 100vh. `landing-v4.tsx` was left alone (no bottom controls behind the toolbar).
+**Consequences:** guarded by `src/tests/p1835-viewport-heights.test.ts` and the opt-in real-phone canary `e2e/p1835-android-viewport.spec.ts`.
 
 ## 2026-10-02 [product]: Recording controls are one short row — Pause · Stop together, navigation apart — and the short bar is the only form off the room page (P1388)
 

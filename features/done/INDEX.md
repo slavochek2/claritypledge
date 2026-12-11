@@ -6,6 +6,7 @@ Last updated: 2026-12-11
 ---
 
 ## Live Session / Real-time
+- **P1835** (Dec 11) Live screen clipped by phone toolbar — `h-screen h-dvh` resolves to 100vh (Tailwind order); viewport bugs need a real phone, emulation can't fail
 - **P1802** (Dec 09) Muting in a call also pauses your transcript — each recorder numbers slices from 0; a duplicate-send check must split per recorder
 - **P1777** (Dec 04) Choose mic, camera and speaker; people list; Rejoin after leaving — a panel under an overlay is hidden, not unmounted, and must not mark read
 - **P1750** (Dec 03) Calls open to everyone — read the vendor's live settings before release; a recording switch was on
