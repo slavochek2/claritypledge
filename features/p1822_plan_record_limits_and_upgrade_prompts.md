@@ -78,6 +78,8 @@ driver: heuristic
 
 - Operating rule: never edit a Premium subscription by hand in the Stripe dashboard (no added items, no switching another product's subscription to Premium or back, no mid-period billing changes). Refund or cancel only. Premium means a subscription whose every item is a Premium price (what our checkout makes); a hand-edited mixed subscription is recorded as not Premium, is never cancelled by a refund or dispute, and stops the another-customer guard from seeing it.
 - Two checkout tabs paid before the first webhook lands can make two subscriptions; the second goes to `plan_unmatched` for a refund by hand.
+- Design, not a defect: a renewal that fails keeps Premium while Stripe retries it (status past due, Stripe's retry schedule), so a customer can use part of an unpaid period; Premium ends when Stripe gives up and cancels.
+- If Stripe accepts a cancel but both its reply and the follow-up read are lost, the retried event finds the subscription ended and does not resume the other invoices; the founder turns their collection on in Stripe.
 - An invoice of another product finalized in the instant between that read and the cancel is not resumed; the founder turns its collection on in Stripe.
 - A refund or dispute cancel reads the customer's other open invoices first and turns their automatic collection back on afterwards (Stripe's cancel pauses it customer-wide). If that resume call fails it is logged, not retried: the founder turns collection on in Stripe.
 - After all of a person's subscriptions have ended, the nightly reconcile may leave the record pointing at an older ended one (no access either way).
@@ -113,6 +115,7 @@ driver: heuristic
 - [ ] TEST: a Stripe test-mode webhook endpoint pointing at TEST's function, its test signing secret set on TEST, and test-mode Payment Links or prices for the e2e checks (founder creates them in Stripe).
 - [ ] Prod: the webhook and Checkout Session edge functions deployed, the live signing secret and the Stripe API key they need set on prod (founder creates the endpoint and the key).
 - [ ] Prod: promotion codes enabled on the live Subscription checkout (founder, in Stripe).
+- [ ] Prod, at cutover: deactivate the two P1794 Premium Payment Links in Stripe (founder). A purchase through a link names the buyer only in a field the webhook does not trust, so it would take payment and grant nothing. Before deactivating, list live Premium subscriptions without `profile_id` in their metadata; for each, add the buyer's profile id to the subscription's metadata by hand, then run the reconcile so they get Premium.
 - [ ] Post-deploy: one live checkout of the cheapest price by the founder creates a plan record, then is refunded; Sentry checked for webhook errors in the first hour.
 
 ## Cost Budget
