@@ -102,15 +102,16 @@ describe('P1825 /finish round 5: the still-here write goes from a visible tab on
     expect(stillHere).toHaveBeenCalledTimes(1);
   });
 
-  it('alone while hidden: no write; one write when shown, still alone', async () => {
+  // /finish round 6 (Gemini): a write sent when the tab is shown later would move the sweep's end (21 minutes after the
+  // later of alone_since and alone_ack_at) out by up to 20 minutes, so a hidden tab never sends it, even when shown.
+  it('alone while hidden: no write, not even when the tab is shown later', async () => {
     setVisibility('hidden');
     const stillHere = vi.fn(async () => true);
     mount(stillHere, [me]);
     expect(stillHere).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(19 * 60_000); });
     show();
-    expect(stillHere).toHaveBeenCalledTimes(1);
-    show();
-    expect(stillHere).toHaveBeenCalledTimes(1);
+    expect(stillHere).not.toHaveBeenCalled();
   });
 
   it('company returns before the tab is shown: no write', async () => {

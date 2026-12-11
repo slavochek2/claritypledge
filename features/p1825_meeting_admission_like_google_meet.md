@@ -263,8 +263,9 @@ bounded to the host of a meeting call with the floating window open, at most 900
 it (the floating window's chip then shows the count read before the tab was hidden, and refreshes when the tab
 comes back)]. Until that is decided, the open /finish finding f9fe5e42 keeps the ship blocked.
 
-Other reads now wait for a visible tab: the meeting-info re-read after a change heard while hidden, and the alone
-check's still-here write (read or sent when the tab is shown).
+Other requests now need a visible tab: the meeting-info re-read after a change heard while hidden waits until the tab
+is shown, and the alone check's still-here write is skipped in a hidden tab (sending it later would push the sweep's
+end out by up to 20 minutes).
 
 **Rule 1 (bulk operations as one batch):** Admit all is one server call, `circle_let_in_all`. Each P1825 test lane
 deletes its users in one `deleteTestUsers` batch.
