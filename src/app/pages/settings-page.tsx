@@ -473,9 +473,6 @@ export function SettingsPage() {
         <h2 className="text-sm font-semibold mb-1 text-destructive">Danger zone</h2>
         <p className="text-xs text-muted-foreground mb-3">Deleting your account can&apos;t be undone.</p>
 
-        {/* P524: withdrawing the pledge sits here beside deletion, red with it (founder, P1815 UAT) */}
-        {user?.hasPledged && <WithdrawPledge slug={user.slug} refreshProfile={refreshProfile} />}
-
         {!showDeleteConfirm ? (
           <button
             onClick={() => setShowDeleteConfirm(true)}
@@ -558,6 +555,9 @@ export function SettingsPage() {
             </div>
           </div>
         )}
+
+        {/* P524: withdraw sits below deletion, so the caption above Delete stays next to it (founder, P1815 UAT) */}
+        {user?.hasPledged && <WithdrawPledge slug={user.slug} refreshProfile={refreshProfile} />}
       </div>
     </PageFrame>
   );
