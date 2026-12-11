@@ -31,10 +31,10 @@ export function useCircleEventTexts(messages: ChatMessage[]): (body: string | nu
   }, []);
 
   useEffect(() => {
-    const run = (retryFailed: boolean) => {
+    const run = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if (retryFailed) failed.current.clear();
-      // A body already read, being read, or failed this visible stretch is never requested again: lines arriving
+      // A body already read, being read, or failed is never requested again (a failed one reads the fallback until the
+      // chat is opened again): lines arriving
       // while a read is pending add only their own bodies (one read each), never the earlier ones.
       const missing = (JSON.parse(key) as string[]).filter((b) => !texts.current.has(b) && !failed.current.has(b) && !pending.current.has(b));
       if (missing.length === 0) return;
@@ -55,11 +55,10 @@ export function useCircleEventTexts(messages: ChatMessage[]): (body: string | nu
         },
       );
     };
-    run(false);
-    // Coming back to the tab reads what arrived while hidden, and tries a failed read once more.
-    const onVisible = () => run(true);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    run();
+    // Coming back to the tab reads what arrived while it was hidden.
+    document.addEventListener('visibilitychange', run);
+    return () => document.removeEventListener('visibilitychange', run);
   }, [key]);
 
   return (body) => {

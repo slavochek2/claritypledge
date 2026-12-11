@@ -65,10 +65,10 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       const limited = refused.some((r) => r.reason === 'too_many');
       const others = refused.filter((r) => r.reason !== 'too_many');
       setNotes([...(limited ? [{ key: 'limit', text: GROUP_COPY.limit }] : []), ...refusalNotes(others, chosen)]);
-      setChosen(chosen.filter((c) => refusedIds.has(c.id)));
+      // Only people held back by the daily limit stay chosen (they can be tried again tomorrow); the others are named in
+      // the note and leave the list, so no submit is offered that the server will refuse again.
+      setChosen(chosen.filter((c) => refused.some((r) => r.id === c.id && r.reason === 'too_many')));
       setMembers((cur) => new Set([...(cur ?? []), ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
-      // Another device may have taken a place meanwhile (a 'full' refusal): re-read members and places.
-      if (refused.some((r) => r.reason === 'full')) load();
     } catch (e) {
       if (!alive.current) return;
       setNotes([{ key: 'failed', text: e instanceof GroupLimitError ? GROUP_COPY.limit : GROUP_COPY.addFailed }]);

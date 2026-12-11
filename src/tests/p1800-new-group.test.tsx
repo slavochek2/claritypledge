@@ -119,6 +119,19 @@ describe('P1800 New group', () => {
     expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeChecked();
   });
 
+  it('nothing created, one refused personally and one held by the limit: both are explained, only the limited one stays', async () => {
+    h.create.mockResolvedValue({ conversationId: null, refused: [{ id: 'p-ana', reason: 'not_allowed' }, { id: 'p-ben', reason: 'too_many' }] });
+    await toPeople();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Ana Test' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Ben Test' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    const notes = await screen.findAllByTestId('group-note');
+    expect(notes.map((n) => n.textContent).join(' ')).toMatch(/today's limit/);
+    expect(notes.map((n) => n.textContent).join(' ')).toMatch(/Ana Test/);
+    expect(screen.queryByRole('button', { name: 'Remove Ana Test from the list' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove Ben Test from the list' })).toBeTruthy();
+  });
+
   it('a failed places load shows Retry; retrying enables picking', async () => {
     h.places.mockRejectedValueOnce(new Error('x'));
     await toPeople();
@@ -320,6 +333,20 @@ describe('P1800 review round 3', () => {
     expect(screen.queryByRole('button', { name: 'Remove Ana Test from the list' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove Ben Test from the list' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeDisabled();
+  });
+
+  it('Add people: a person refused because the group is full leaves the list (no repeat submit)', async () => {
+    const { addGroupPeople } = await import('@/app/data/group-service');
+    vi.mocked(addGroupPeople).mockResolvedValue([{ id: 'p-ben', reason: 'full' }] as never);
+    h.members.mockResolvedValue([]);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    const ben = await screen.findByRole('checkbox', { name: 'Ben Test' });
+    await waitFor(() => expect(ben).not.toBeDisabled());
+    await userEvent.click(ben);
+    await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
+    expect(await screen.findByTestId('group-note')).toHaveTextContent('Ben Test');
+    expect(screen.queryByRole('button', { name: 'Remove Ben Test from the list' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add people' })).toBeNull();
   });
 
   it('Add people: an old load failing after Retry does not show the failure', async () => {

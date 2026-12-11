@@ -53,11 +53,11 @@ describe('P1800 useCircleEventTexts', () => {
     expect(h.texts).toHaveBeenCalledTimes(2);
   });
 
-  it('a failed read is tried again when the tab becomes visible', async () => {
-    h.texts.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Map([[A, 'Ana added Ben']]));
+  it('a failed read is not retried on returning to the tab (no reads during an outage)', async () => {
+    h.texts.mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => useCircleEventTexts([line('1', A)]));
     await waitFor(() => expect(result.current(A)).toBe('Group updated'));
-    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-    await waitFor(() => expect(result.current(A)).toBe('Ana added Ben'));
+    for (let i = 0; i < 5; i++) act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(h.texts).toHaveBeenCalledTimes(1);
   });
 });

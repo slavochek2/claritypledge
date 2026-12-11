@@ -71,7 +71,8 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
         const personal = new Set(r.refused.filter((x) => x.reason !== 'too_many').map((x) => x.id));
         const limited = personal.size < r.refused.length;
         setChosen(chosen.filter((c) => !personal.has(c.id)));
-        setNotes([limited ? { key: 'limit', text: GROUP_COPY.limit } : { key: 'none', text: GROUP_COPY.nothingCreated }]);
+        const personalNotes = refusalNotes(r.refused.filter((x) => x.reason !== 'too_many'), chosen);
+        setNotes(limited ? [{ key: 'limit', text: GROUP_COPY.limit }, ...personalNotes] : [{ key: 'none', text: GROUP_COPY.nothingCreated }]);
         setBusy(false);
         return;
       }
@@ -80,7 +81,8 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       // page re-reads a chat missing from the list itself (P1803).
       await ensureChatListed({ chats, refresh }, r.conversationId);
       if (!alive.current) return;
-      const firstRefusal = refusalNotes(r.refused, chosen)[0];
+      // Some people were added: one toast for the rest — the limit line when the daily limit held someone back.
+      const firstRefusal = r.refused.some((x) => x.reason === 'too_many') ? { text: GROUP_COPY.limit } : refusalNotes(r.refused, chosen)[0];
       if (firstRefusal) toast.error(firstRefusal.text);
       if (go(chatPath(r.conversationId)) !== 'none') requestComposerFocus(r.conversationId);
       onClose();
