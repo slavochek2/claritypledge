@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [process]: A /day check that did not run must name why (--reason)
+
+**Context:** The cp.mixpanel journey drill kept coming back as "not run this pass". Mixpanel was reachable; the agent had skipped the step, and `day-step.sh check` accepted a bare `not-run`, so a skip read the same as a real failure and the card returned after every answer.
+**Decision:** An agent-reported `not-run` now needs `--reason` from a closed list (`unreachable`, `not-configured`, `no-input`, `needs-founder`, `tool-missing`), and the reason prefixes the recorded detail. Not getting to a step is not a reason: the check runs instead. The day-cp skill text says so.
+**Alternatives rejected:** Re-running the drill by hand each time (fixes one day). Matching skip phrases in the detail text (a reworded skip passes).
+**Consequences:** A skipped check now fails loudly at record time. Script-written `CHECK` lines are unchanged. Falsifier: if `not-run … --reason` turns up recorded for checks whose connection was fine, the list is being used as a loophole and needs a second check.
+**References:** `~/.claude/scripts/day-step.sh` (`NOT_RUN_REASONS`), `day-step.test.sh` (143 passed), `.claude/commands/slava/maintain/day-cp.md`
+
 ## 2026-12-11 [product]: New group follows the call limit, the creator manages it, and adds share the direct-chat budget (P1800)
 
 **Context:** P1800 built New group (name it, pick people, Create) as the second door to the P1748 group chat, following the WhatsApp/Telegram mobile pattern.
