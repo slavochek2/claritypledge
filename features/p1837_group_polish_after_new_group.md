@@ -82,16 +82,18 @@ UNVERIFIED (written from memory), so do not build from them.
 
 ## Acceptance Criteria
 
-- [ ] Right after Create, the creator sees the group's invite link or QR and can dismiss it
-- [ ] Leaving a group shows a confirmation that names the group, not "chat"
-- [ ] When the daily limit holds people back, the message says how many were added and offers the invite link
-- [ ] Rename and Remove show progress, and a second tap during the request does nothing extra
-- [ ] Adding to a full group says it is full; the dialog does not sit empty with no explanation
-- [ ] Picking only people who already joined closes Add people, with a short note
-- [ ] Members shows "n of 30" and marks the creator
-- [ ] Group icon is not a video camera and appears in the mobile header; long chip names are readable; checkboxes show a focus ring
+- [x] Right after Create, the creator sees the group's invite link or QR and can dismiss it
+- [x] Leaving a group shows a confirmation that names the group, not "chat"
+- [x] When the daily limit holds people back, the message says how many were added and offers the invite link
+- [x] Rename and Remove show progress, and a second tap during the request does nothing extra
+- [x] Adding to a full group says it is full; the dialog does not sit empty with no explanation
+- [x] Picking only people who already joined closes Add people, with a short note
+- [x] Members shows "n of 30" and marks the creator
+- [x] Group icon is not a video camera and appears in the mobile header; long chip names are readable; checkboxes show a focus ring
 - [x] Group photo at creation: either built, or dropped with a one-line reason recorded here — dropped: the only browser-written bucket (`avatars`, P1418) lets each user write only under their own folder; chat avatars need a new bucket, RLS and moderation, a separate spec.
 - [ ] Browser check at 320px, 390px and desktop of every changed screen
+- [ ] Browser check owed: /chats → New message → New group, signed in, desktop + 390px + 320px — after Create the Invite link sheet (link + QR) opens over the new chat and closes with X; long names in chips wrap inside the pill; Tab onto a person checkbox shows a blue ring
+- [ ] Browser check owed: a group chat's menu, signed in as its creator, 390px + 320px — the people icon shows left of the name in the header; Members reads "Members · n of 30" with "Creator" beside you; Remove shows a spinner; Rename's Save shows a spinner; Leave group says Leave "<name>"?
 
 ## Related
 
