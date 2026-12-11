@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 494
+**Next ID:** 507
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` â€” file it, don't ask the founder to
@@ -2623,6 +2623,8 @@ Still open on 2026-11-30 (/day cp.reflect).
 
 From the third P1512 review round: switching chats while a Clarify is still sending can apply its follow-up (attachment send, reload) to the newly opened chat; a stalled reload keeps Send disabled; a Clarify staged during another's send is cleared when the first lands; a failed send can overwrite a newer draft. Fix with a test per case, guarded by the submitting conversation id. Droppable if P1512 is reworked so ConversationPane remounts per conversation.
 
+Reviewed 2026-12-04 (weekly): keep - not checked beyond finding no remount key; P1512 follow-up cases unverified
+
 ---
 
 ## Finish and verify the P1522 test-user purge
@@ -2633,6 +2635,8 @@ From the third P1512 review round: switching chats while a Clarify is still send
 **due:** week
 
 P1522 shipped before its test-user purge finished (founder call, so the egress fix reached production sooner). The purge of ~19,400 leftover e2e users on the test project runs in batches. Done when the e2e-namespace user count older than 24h is near zero (dry run of scripts/sweep-e2e-test-users.ts) and one full e2e run leaves the count unchanged within the teardown batch; record both counts in the P1522 spec. Droppable never: without the check, a regression in cleanup goes unseen.
+
+Reviewed 2026-12-04 (weekly): keep - P1522 spec says the purge counts were moved here; counts not measured
 
 ---
 
@@ -2649,6 +2653,8 @@ P1522 shipped before its test-user purge finished (founder call, so the egress f
 
 Founder approved 2026-10-21. /status ends with one line, "safe to close" or "not safe: <reasons>", computed from git status of this session's worktrees, unanswered questions and unmet ACs. The same block recommends continue, compact, or a fresh session, judged on context size and whether the context is still valuable; for a fresh session it prints a paste-ready hand-off prompt (branch, spec, next step, open decisions). No separate /handoff skill. Droppable if /status already does both.
 
+Reviewed 2026-12-04 (weekly): keep - status.md has no safe-to-close or fresh-session line
+
 ---
 
 ## Delete the 9 old agent-avatar PNGs from Supabase Storage after a clean week (P1528)
@@ -2659,6 +2665,8 @@ Founder approved 2026-10-21. /status ends with one line, "safe to close" or "not
 **due:** week
 
 P1528 moved prod agent avatars to the public media host on 2026-10-21 and left the originals in the agent-avatars Supabase bucket as the rollback target. After 2026-10-28, if no rollback was needed, delete them (prod storage delete: ask the founder first). Once deleted, the P1528 script's --rollback refuses by design (old URL no longer an image). Also decide whether the agent-avatars bucket and its P1135 upload policies should be dropped.
+
+Reviewed 2026-12-04 (weekly): keep - bucket contents not checked; deletion needs founder
 
 ---
 
@@ -2684,6 +2692,8 @@ UNTESTED, from the P1528 KDD. P1528's backfill wrote 9 prod rows before /finish 
 
 Found by P1532's regression sample (2026-10-21): e2e/p402-points-tab.spec.ts fails 4 tests (three 30 s timeouts, one missing position badge) and e2e/p407-story-detail-points.spec.ts fails 3 (the Add Point button never becomes visible or enabled). Main with unchanged helpers fails the same 7, and the P1532 branch fails the same set with its user pool on and off, so the cause is not cleanup. Done when both files pass on main or their tests are repaired; droppable if either feature is retired. speak-freely-button.spec.ts failed too (7 tests, waitForDBPresence joiner_name timeouts); that is the selector drift already in this inbox.
 
+Reviewed 2026-12-04 (weekly): keep - no commits to p402 or p407 e2e since filed; not rerun
+
 ---
 
 ## /reproduce's vitest canary blocks every commit from the main checkout
@@ -2694,6 +2704,8 @@ Found by P1532's regression sample (2026-10-21): e2e/p402-points-tab.spec.ts fai
 **due:** week
 
 /reproduce leaves the deliberately failing src/tests/pN-*.test.ts canary uncommitted in main's working tree for /fix to pick up. But pre-commit-checks runs npm test against the working tree, so the next commit from main fails on that canary, including /reproduce's own spec commit (hit on P1532; worked around by moving the file out until the fix worktree existed). Proposed fix: /reproduce writes the vitest canary to the session scratchpad and /fix copies it into the claimed worktree. Done when the /reproduce and /fix skill text match that handoff; droppable if vitest canaries move into the fix branch some other way.
+
+Reviewed 2026-12-04 (weekly): keep - reproduce.md still says leave the vitest canary in the working tree
 
 ---
 
@@ -2738,6 +2750,8 @@ The branch holds 12 commits of letter-chat and letter-review prototypes. They we
 **due:** week
 
 After the P1546 migration the test project's REST API answered 503 (schema cache) for about an hour, and again after a re-apply; its schema-cache queries took up to 6.3 s against an 8 s role timeout. Measure one reload on a quiet project, then choose larger compute or a smaller reload; see decisions.md 2026-10-22 [process] "The test project's API falls over on schema reload". Drop it if the next two migrations apply without an outage. Re-run the p1512 read/write and p1520 canaries once it is healthy (they never reached an assertion during P1546).
+
+Reviewed 2026-12-04 (weekly): keep - no later decision found closing it; unverified
 
 ---
 
@@ -2863,6 +2877,7 @@ src/app/pages/landing-v4.tsx imports @/app/prototypes/shared/types and @/app/pro
 A whole-file Gemini 4 Argon read of src/app/pages/chat/mirror-provider.tsx on 2026-10-26 (an older copy, before P1564) claimed 1 HIGH and 3 MEDIUM. HIGH: switching accounts without a reload can carry the previous user's mirror state and in-flight loads across. MEDIUM: status loads requested before the availability check are dropped; loadStatuses resets the staleness clock of running jobs; New portrait releases its lock while a job is still running. None was verified against current main. Done when each is confirmed with a failing test and filed, or disproved; droppable if the provider is rewritten.
 
 ---
+
 
 ## Pre-commit privacy spend scan passes silently in a worktree that is behind main
 
@@ -3535,16 +3550,6 @@ Re-run the keyword count of founder-typed review and build-roster asks for the 3
 
 <!-- Resolved 2026-11-06: privacy scan refused branch deletes, fixed by P1641, see decisions.md 2026-11-06 -->
 
-## Spec quick WhatsApp-style groups created with a QR code
-
-**ID:** INBOX-296
-**Date:** 2026-11-05
-**Status:** proposed
-**due:** month
-
-Future placeholder: create a new multi-person chat on the spot, show a QR code, everyone scans and is in, then transcribe together. Today a group chat exists only as the channel of a Clarity Group (joining needs learning and terms), a 1:1 holds exactly two people, and adding people inside a chat is only placeholder P1461. Agreed 2026-11-05 as a future spec, separate from the /transcribe QR invite. Drop it if table tests show people do not scan and sign up, or if P1461 covers it.
-
----
 
 ## Re-check TEST edge-function drift after P1529 ships
 
@@ -5271,6 +5276,17 @@ Codex, 2026-12-04, P1765. "Watch demo video" and the manifesto's contents button
 
 After P1791 is pushed, read the next two `alert-escalator.yml` runs: no "stalled producer" mail while every producer ran within 36h (`gh run list --workflow <file> -L1`). Separately, backup-staleness.yml asserts the newest backup is under 25h old while GitHub has started db-backup up to ~12h late; check its issues for false staleness. Founder decision still open (P1791 spec): whether production checks need a trigger outside GitHub cron. Droppable once two clean escalator runs are seen and the founder has decided.
 
+## P1785 leftovers: five small fixes to /fix, /dev no-spec mode and the spec-review hash
+
+**ID:** INBOX-461
+**Date:** 2026-12-04
+**Status:** proposed
+**due:** week
+
+Found by P1785's last review round and its skill walk; all fail safe today (at worst one extra spec re-review, or a held fix whose handoff wording is wrong). (1) /fix QA gate step 7 lacks the "Cannot mark as ready" line /dev step 7 has for an ordinary unticked item, and always names a fix/ branch. (2) /fix step 0b says "No output = gate not passed" for the clean case. (3) /fix step 2 sets qa without /dev's locked_at and status guards. (4) /dev no-spec mode reaches step 7, whose texts assume a spec. (5) scripts/spec_review_stamp.py: a fenced block with a blank line under an owed box is partly hashed, a one-line triple-backtick span flips fence state, an indented heading after an owed box is skipped. Details: the Known Limitations section of the P1785 spec in features/done. Done when each is fixed or judged not worth it; drop if /fix and /dev are rewritten first.
+
+---
+
 ---
 
 ## Test lanes delete chat_voice_anon_key, which canvas drafts and mirror replies also need
@@ -5281,6 +5297,317 @@ After P1791 is pushed, read the next two `alert-escalator.yml` runs: no "stalled
 **due:** month
 
 Found in P1790 review (Codex): `VAULT_DENY_PREFIXES` in scripts/selfhosted/lanes/vm/lanectl.py deletes every `chat_voice_*` vault entry in a lane, but `chat_voice_anon_key` also authenticates canvas draft and mirror reply dispatch (migrations 20261029100000 and 20261027120700). In an e2e lane those runs stay queued or skip dispatch. Pre-existing since the deny list was written; not changed by P1790. Fix: classify `chat_voice_anon_key` as a lane secret (rotated) instead of deny, with a parity test. Also check whether `chat_call_sweep` should be unscheduled in lanes. Droppable if no e2e covers canvas or mirror in a lane.
+
+## Canvas header reads the transcription bar's height as 0 and slides under it
+
+**ID:** INBOX-462
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+use-capture-banner-height.ts looks for the room-capture-slot as a direct child of the page's main element, but since P1711 the slot sits inside the layout's top-bars block (clarity-landing-layout.tsx), so the canvas always reads the bar height as 0 and its sticky header can scroll half-hidden under a running transcription bar; P1632 decision 37 makes the phone bar two lines tall, so it shows more. Done when the hook watches the top-bars block (or finds the slot anywhere under main) with a test using the real layout nesting; droppable if the canvas header stops being sticky under the bar. Found by P1632 review round 37, verified by grep.
+
+---
+
+## Fix two stale e2e tests found during P1798 (p684 point-response fixture, p1379 overview copy)
+
+**ID:** INBOX-463
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+Both fail on TEST independent of P1798 (found 2026-12-08). (1) e2e/integration/p684-rpc-auth-guards.spec.ts "submit_point_response_by_token: authenticated caller succeeds" returns false because its letter fixture predates P1631's sealed-point check (the point must be in the letter snapshot's point_config); fix the fixture, not the function. (2) e2e/p1379-public-letter-no-prediction.spec.ts "author overview of a public letter (A4)" expects the text "Their rating", which P1545 (commit e1b1ee085) removed from src; update the assertion to the current overview copy. Route via /fix. Droppable if either test file is deleted or already fixed.
+
+---
+
+## Remove P1798's transitional letter-rating trigger once no client sends 0
+
+**ID:** INBOX-464
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** month
+
+P1798 added a before-insert trigger on story_verifications that turns a letter row's speaker_rating 0 into NULL, so clients loaded before the release keep working. Remove it (and update the e2e setups that still insert 0, plus src/tests/p1278-live-calibration-write.test.ts, which reads the old rule) once no deployed client, edge function or SQL writer sends 0: check that prod has no letter row inserted with 0 for a week after the P1798 deploy. Droppable if the trigger is judged harmless to keep forever.
+
+---
+
+## Document P1798's calibration functions and NULL letter rating in database.md
+
+**ID:** INBOX-465
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+docs/technical/database.md has no entry for _calibration_records, get_profile_calibration (Speaker numbers owner-only), the wider get_my_listener_calibration_diffs, the letter-rating trigger, or letters storing speaker_rating NULL. Add them, usually in P1798's /kdd. Droppable once database.md describes them.
+
+---
+
+## After P1798 reaches prod, check the calibration score and letter ratings there
+
+**ID:** INBOX-466
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+Once P1798 is pushed: open one profile with call rounds and one without, signed out, on prod, and confirm the calibration shows; confirm no getCalibration error reached Sentry; run a read-only prod count of letter rows in story_verifications with speaker_rating = 0 and expect 0. Droppable once those three are seen.
+
+---
+
+## Call screen: one top bar for Minimise, name and timer, people count
+
+**ID:** INBOX-467
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+In a call, Minimise, the name and timer, and the people count sit at three different heights (founder UAT during P1779). Make one top bar: Minimise left, name and timer centred, people count right, with the transcript banner sliding in below it. Belongs to the P1711 call room; mock it first and check group calls and phones. Droppable if the call header is redesigned anyway.
+
+---
+
+## Canvas round points: search that ignores spaces
+
+**ID:** INBOX-468
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+The P1779 canvas point search matches the typed text literally, so a query with different spacing misses a point. Make the match ignore spaces. Droppable if nobody searches canvas points in rounds within a month of P1779 shipping.
+
+---
+
+## Canvas round points: refresh the picker while it is open
+
+**ID:** INBOX-469
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+A canvas shared with the listener mid-call shows in the P1779 picker only after the panel is closed and reopened. Refresh the list when the picker opens or on a share. Droppable if sharing mid-call never happens in practice.
+
+---
+
+## Canvas round points: browse canvas then box
+
+**ID:** INBOX-470
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+The P1779 picker lists canvas points grouped flat; with many canvases a canvas-then-box drill-down may find points faster. Decide after watching real use. Droppable if lists stay short.
+
+---
+
+## Canvas round points: require an active call for the point list
+
+**ID:** INBOX-471
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+The canvas point listing for rounds checks the chat and opt-ins but not that a call is live. Decide whether the list should need an active call. Droppable if the round can only be drafted from a call anyway.
+
+---
+
+## Canvas round points: a public canvas exception?
+
+**ID:** INBOX-472
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+P1779 offers only canvases both players can open; a link alone never counts. Decide whether a public canvas should count for both. Droppable if no founder or user asks for it.
+
+---
+
+
+
+## Feed Points tab overflows 41 px at 320 px (tabs plus Latest plus sort row)
+
+**ID:** INBOX-475
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+Signed in, on /feed with the Points tab open at 320 px wide, the row holding "Stories (N)", "Points (N)", the P1337 "Latest" marker and the sort control is 41 px wider than the screen, so the page scrolls sideways (measured by the P1632 stories e2e, 2026-12-08). Signed out, the feed does not overflow. Older than P1632, which did not touch that row. Done when the row fits at 320 px; droppable if the row is redesigned.
+
+---
+
+## Fix the remote-tile selector in the live Android call e2e
+
+**ID:** INBOX-476
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+e2e/p1688-android.spec.ts matches the remote call tile with [data-local="false"] in 4 places, but since P1725 (commit bf1c0b5e8) call-tile.tsx sets data-local only on your own tile, so those selectors match nothing and the live Android cases fail at their first remote-tile step. Fix: match `[data-testid="call-tile"]:not([data-local="true"])`, as P1802 did in e2e/p1688-calls.spec.ts. Droppable if the Android spec is retired or the tile writes data-local="false" again.
+
+---
+
+## Mirror and chat cards: visual findings older than P1632 (visual QA 2026-12-08)
+
+**ID:** INBOX-477
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+A visual QA pass on the P1632 screenshots found these, each checked against main and older than P1632:
+(1) A point published from the Mirror keeps its grey "Draft" pill, with "Published" under the card (ClarifyDraftCard DraftBadge draws the pill whatever the state; same on main).
+(2) At 320 px a story card inside a chat runs its text in a column about 120 px wide and its "1 point" expander reads "1 po..." (story card layout, unchanged by P1632).
+(3) While a draft is being edited, the filled Save and the filled Publish under it are both on screen, two primaries (the point card since P1631; the story card copies it). Fix for both: hide or demote the Publish row while that card is in edit mode.
+(4) "+ Add a story" / "+ Add a point" pills are about 24 px tall, under the 40 px touch rule; "Details" is a white grey-bordered button.
+(5) The Mirror composer placeholder "Tell the Mirror what to change" truncates at 320 and 375.
+Done when each is fixed or explicitly accepted by the founder.
+
+---
+
+## e2e/p1366-card-footer-layout.spec.ts fails on main: 2 failed, 6 never run
+
+**ID:** INBOX-478
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+Run on main at 0cc1fa0e3 on 2026-12-08 (control for P1632), identical on feature/p1632-story-mockups:
+(1) "A, someone else's profile" fails "A @375: first footer control left 36 vs card content left 0", so its serial siblings B to G never run.
+(2) "feed Points and Stories tabs" finds no article[aria-label^="Point: "] on the anonymous feed within 20 s.
+Likely drift from later card and feed work (P1415, P1801 Home becomes Feed) or TEST data; not diagnosed.
+Done when the spec passes on main, or its checks are updated with the proof tests.md asks for.
+
+---
+
+## 320 px: point page position filter row touches the card edges; feed 'Next events' is an empty grey block
+
+**ID:** INBOX-479
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+Visual QA on 2026-12-08 (P1632 screenshots, files these code paths do not change on that branch):
+(1) Point page, Positions tab at 320 px: the "Disagree (0) Unsure (0) Agree (1)" filter row runs to the card's left and right edges with no padding (point-positions-block.tsx, unchanged by P1632).
+(2) Feed at 320 px: the "Next events" side-rail card renders as an empty grey block about half the screen tall, pushing the stories below the fold (home-side-rail.tsx, unchanged by P1632). Check whether it is a loading state that never resolves on TEST.
+Done when both are fixed or accepted.
+
+---
+
+## P1632: a story's Mirror card misses '1 point' when the point was added later from the story page (another thread)
+
+**ID:** INBOX-480
+**Date:** 2026-12-08
+**Status:** proposed
+**due:** week
+
+Review round 5 of P1632 (2026-12-09), confirmed by reading the code. The Mirror story card finds its point from the drafts of its own thread only: link_point_id when the point came first, laterPartnerPointId (clarify-story-chat.ts) when the story came first in the same thread. A point added later through "+ Add a point" on the story page is drafted in a new thread, so the first thread's story card shows no "1 point", while feed, profile, story page and point page do.
+Fix direction: return the published story's linked point from story_points in the drafts read (_clarify_draft_story_json) and drop the client-side lookup. Done when the story card in the first thread shows "1 point" in that case, with an e2e.
+
+---
+
+## P1799: fold the end-of-build review follow-ups into the next recording build
+
+**ID:** INBOX-481
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+Written down (not fixed) at the end of the P1799 foundation review, branch feature/p1799-studio-recording: (1) call_recording_start should lock the running recording it found FOR SHARE and answer not_running when its unique_violation handler finds none (LOW); (2) combine job: the due_combine re-run branch must ignore devices with no span (MEDIUM), its final update must require deleted_at IS NULL, retry running and failed combines, and purge must not race an in-flight combine or signed upload; (3) ServerClock: sample in bursts within each 60 s window and never adopt a stalled sample at rollover (spec section 9); (4) SegmentStore: skip IndexedDB deletes while degraded, set retryAt on a delete timeout, cap or batch the retried deletes; (5) nextPieceLength zero-length last piece, raw constraint errors on malformed arguments, container per span; (6) docs/technical/database.md, generated types and e2e/integration/p1799-db-schema.spec.ts (P270) are not written yet, and an IndexedDB backend unit test needs fake-indexeddb (an install, founder decision). Droppable once the P1799 session that builds the recorder, signer and combine job has taken each item in or ruled it out.
+
+---
+
+## Duplicate P-number check should not block on another session's untracked specs
+
+**ID:** INBOX-482
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** month
+
+scripts/check-duplicate-p-numbers.sh lists specs with find, so two untracked specs with the same P-number left on the shared main checkout block every commit there, even ones touching no spec (hit 2026-12-09 during P1808, cleared when the other session renumbered). Block when a colliding file is tracked or staged or the commit touches that P-number, warn otherwise, and test that a staged duplicate still blocks; separately weigh atomic reservation in next-p-number.sh. Drop it if no further false block shows up by the next monthly review.
+
+---
+
+## Check whether the Codex run budget (P1808) matches the real weekly quota
+
+**ID:** INBOX-483
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+After two weekly Codex resets under the P1808 budget, check two things. Did Codex run out before its reset, or did it end the week with quota unused? Did `codex-budget` report week-full on most days? If it ran out early, lower CODEX_REVIEW_BUDGET_WEEK and _DAY in the shared model-defaults file. If it reached the reset with quota unused, raise them. Drop this note once a week ends with Codex running out about one day before the reset.
+
+---
+
+## Decide whether the Codex budget may read Codex's own /status limits instead of our run count
+
+**ID:** INBOX-484
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+The Codex CLI's /status shows the real 5-hour and weekly limit used, which is better than P1808's run count, a proxy calibrated by hand. Today the shared routing rule forbids one harness reading another harness's quota, so this needs the founder's decision to narrow that rule for Codex. If allowed: verify /status spends no tokens and can be read without the interactive screen, then feed it to codex-budget and keep the run count as the fallback. Drop this note if the founder keeps the rule or INBOX-483 shows the run count is good enough.
+
+---
+
+## Decide on required hike preparation (P1675) after the 13 Dec hike
+
+**ID:** INBOX-485
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+Data so far: 8 Nov baseline (optional) 19 registered, 4 prepared, score 5/10; 6 Dec (required) 6 registered, 4 prepared, no score taken, two meaningful conversations both with people who prepared, founder prefers two prepared people over many unknown ones; 13 Dec 10 registered, 5 prepared as of 9 Dec. After 13 Dec: take the founder's 0-10 (before dinner), re-pull counts, apply the 2026-11-17 decisions.md rule (keep if clearly above 5/10, drop if flat, a third hike if mixed); if kept, consider P1708 to shorten preparation. Droppable if the founder decides the requirement earlier.
+
+---
+
+## Two stale assertions in the P1512 chat read canary fail on main
+
+**ID:** INBOX-486
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+Found during P1817 /dev; both fail without P1817's migration and read nothing it changed. (1) e2e/integration/p1512-chat-read-canary.spec.ts "search: an outsider finds neither A's messages nor A" (~line 177) expects a blank search_chat_people from an outsider to return an empty list, but TEST returns the admin profile with shared "Clarity Pledge" (the P1751 admin arm): decide whether that arm is meant for outsiders (then change the assertion with the tests.md proof) or is a leak (then fix the RPC). (2) "thread stats: server-side counts are exact" (~line 604) deep-equals get_thread_stats rows without the people_reply_count/people_author_ids columns P1624 added; widen the expected rows. Done when both tests pass on TEST; droppable if the canary is rewritten.
+
+---
+
+## p1576 voice-notes realtime test trips the 10-per-minute limit when the file runs fast
+
+**ID:** INBOX-487
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+e2e/integration/p1576-chat-voice-notes.spec.ts "realtime: the other person gets the note..." commits as author A, who already committed about 14 notes in tests 1 to 6; when tests 7 to 21 finish inside a minute the commit is refused with "chat: too many voice notes" (reproduced alone on TEST, 21 passed 1 failed). Fix by giving the realtime test its own author or clearing A's chat_voice_rate_limits rows first. Done when the file passes twice in a row; droppable if the test moves.
+
+---
+
+## P1748 must be rebased onto P1817 if P1817 ships first
+
+**ID:** INBOX-488
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+P1748's 20261208135956_p1748_meeting_chats.sql re-creates _chat_access_since and _chat_my_conversations. P1817 (20261209101907) renames the old _chat_access_since to _chat_joined_at, makes _chat_access_since return -infinity for members, and points _chat_my_conversations at _chat_joined_at. Prod applies by ledger difference, so if P1817 ships first and P1748 ships unchanged, its older migration overwrites both: RPC reads fall back to the join time while RLS (chat_my_access) keeps full history, which is inconsistent but never wider. Fix in P1748 before its ship: keep the circle branch inside _chat_joined_at, leave _chat_access_since as P1817's wrapper, and have _chat_my_conversations call _chat_joined_at. Droppable if P1748 ships before P1817 (P1817's rename then carries the circle branch).
+
+---
+
+## P1810 live re-check no longer re-applies the join time after P1817
+
+**ID:** INBOX-489
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+In 20261209101815_p1810_message_alerts.sql, message_alert_email_items_live (the re-check just before sending) bounds only by _chat_access_since, which P1817 makes -infinity for members; only the candidate query uses _message_alert_joined_at. A person who leaves and rejoins between the pick and the send could be emailed an item picked under the earlier membership. Fix in P1810: also require m.created_at >= _message_alert_joined_at(c.id, it.profile_id) in the live re-check. Droppable if P1810 drops the live re-check or ships with that bound.
+
+---
+
+## Purge spent and expired email stop tickets (P1815 follow-up)
+
+**ID:** INBOX-490
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** month
+
+P1815 mints one email_stop_tickets row per notification email, and nothing deletes used or expired rows (the expires_at index has no consumer yet). Add a scheduled delete of rows where used_at is set or expires_at is past, once message alerts (P1810) raise the volume. Droppable if P1810 never ships and reminder volume stays small.
 
 ---
 
@@ -5314,5 +5641,148 @@ P1814 could not reproduce the CI failure of `src/tests/p1512-chat-ui.test.tsx` â
 **due:** month
 
 Written down, not fixed, at P1814's review finish. (1) The ResizeObserver stub in `src/tests/p1512-chat-ui.test.tsx` (P1554 resize test) keeps every callback and its disconnect does nothing, so a future premature-disconnect regression in `MessageList` would not fail the test; a per-instance stub that drops targets on disconnect and fires only observers of the scroller closes it. (2) `scripts/lib-required-checks.sh` red-check guidance: the gh time bound signals gh only, not its process group (a grandchild holding the output pipe is unverified); escape stripping misses CSI parameters with ? or : (not seen in real logs); the printed fallback leaves the workflow name unquoted; the canary does not assert that every `rc_status == 2` site calls the helper; the canary's display line prints helper output unscrubbed on a regression run. Done when each is fixed or judged not worth it in one line; droppable if the files are rewritten.
+
+---
+
+## P1554 jump-down resize unit test fails under heavy machine load
+
+**ID:** INBOX-494
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+src/tests/p1512-chat-ui.test.tsx "P1554: a window resized while scrolled up re-decides the jump-down button without a scroll" failed at line 1379 (findByTestId jump-down timed out) inside a pre-commit vitest-related run at load average about 108 on 2026-12-09, while the same file passed 216 of 216 run alone minutes later; the staged change was comment-only. Likely the default findBy timeout racing a slow re-render under load. Fix: make the re-decision observable without a wall-clock wait (await the ResizeObserver callback's state update, or raise that one findBy timeout with a comment). Droppable if it does not recur in a month of pre-commit runs.
+
+---
+
+## Make two wall-clock tests robust to machine load
+
+**ID:** INBOX-495
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+Two load-sensitive tests blocked pre-commit on an unrelated branch at machine load 80-125: src/tests/p1659-audio-check-polarity.test.ts "a long transcript stays fast" (5000 ms wall-clock budget, measured 5259 and 5585 ms; passes alone) and src/tests/p1607-e2e-server-wide-detector.test.ts "on the REAL tree" (15 s vitest timeout; passes alone). Each block costs a full pre-commit rerun. Done when the first uses an operation-count or CPU-time bound and the second a timeout that holds under load; droppable if neither blocks a commit again within a month.
+
+---
+
+## P1815 follow-ups: small review findings set aside at FINISH
+
+**ID:** INBOX-496
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+Review rounds on P1815 ended FINISH with these LOWs set aside, each verified true and none a wrong-result bug in normal use. mail-health: a DNS timeout reads as no DMARC (false alert, should exit 2); the could-not-run issue reads its reason from stdout, not stderr; orgDomain assumes a one-label suffix. Settings Emails: no loading state while the two reads resolve; a partial load shows the error line above live switches; the switch label text is not clickable. Stop page: already-off kinds show pre-checked with no "already off". sendEmail: a ticket mint failure is logged as a Mailgun failure. email-stop: the ticket give-back after a failed stop ignores its own error. Also: tests for starting-soon and removal-email stop paths; /day may read an in-progress mail-health run as not-run. Done when each is fixed or explicitly dropped; drop the lot if P1815 is reworked.
+
+---
+
+## P1815 stop page: pin the router dependency the ticket fix relies on
+
+**ID:** INBOX-497
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+The /emails/stop fix keeps the ticket across the shell's remount by keying it to React Router's history.state.idx, an internal of the browser router. A router upgrade that renames it would silently bring back "every email link shows expired", and the unit test stubs history.state so it cannot catch that. Add a test that drives the real browser router, replaces the URL, and asserts idx is still a number. Also from the same review: going Back to the page after a completed stop shows "expired" (as before the fix), and promote-email.md's curl templates still show bare "Slava" and a text-only body against its own From and Format rules. Droppable if the remount itself is removed from the app shell.
+
+---
+
+## P1815 follow-ups from P1810: read the alert heartbeat in /day, and tell a refusal from a 5xx
+
+**ID:** INBOX-498
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** month
+
+P1810 (message alerts by email) depends on two P1815 changes. First, P1815's /day mail-health check should read message_alerts_health() (stale, failed_24h, unknown_24h); until it does, someone reads it by hand every day alerts are on. Second, P1815's sendEmail returns null for any non-2xx, so P1810 treats every provider error as unknown and never retries a real refusal; returning the status, or a 5xx sentinel, would let refusals be retried without risking a second copy. Droppable once P1815 does both, or if message alerts are withdrawn.
+
+---
+
+## Pre-existing src/App.tsx issues found by the P1810 review
+
+**ID:** INBOX-499
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** month
+
+A review of src/App.tsx (unchanged by P1810) raised issues in existing code, none fixed there. LetterRoute keeps resolved/notFound/offlineMiss when :id changes, so a second shortcode opened without leaving the route could redirect to the previous letter (no in-app link does this today). ChunkErrorBoundary sets originalError only in componentDidCatch; ChunkErrorFallback checks reachability once, never on reconnect, and has no rejection handler; the /chats/* stable key can leave the boundary stuck until a reload. Sentry.ErrorBoundary showDialog adds Sentry's dialog over ErrorFallback; two Refresh Page buttons are raw buttons without the design-system Button; the catch-all 404 always uses public chrome; OrgLegacyRedirect builds its target by string replace. Droppable item by item once each is checked and found not reachable.
+
+---
+
+## P1748 and P1813 both redefine get_my_chats: whichever ships second must merge both
+
+**ID:** INBOX-500
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+P1813 (photos and videos in chat) redefines get_my_chats from main, which lacks P1748's meeting-chat branch; on shared TEST it replaced P1748's version, so P1748 integration test 1 (meeting titles in the chat list) fails there until both changes are merged. Done when the second of P1748 and P1813 to ship carries one get_my_chats with both the circle branch and P1813's change, and P1748 integration test 1 passes on TEST; droppable if either spec is abandoned.
+
+---
+
+## P1351 event-day header e2e fails on the event room page, on main too
+
+**ID:** INBOX-501
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+e2e/p1351-header-contexts.spec.ts:262 ('signed in on the event day') times out waiting for the signed-in avatar on /events/<slug>/room. Reproduced 2026-12-09 on the P1794 branch twice and on a detached main checkout (control), same line, so it predates P1794. TEST's edge functions held other branches' undeployed code during the runs (P1312 'started-on-other-code'), which may be the cause; re-run after TEST is redeployed from main before diagnosing.
+
+---
+
+## Prerender js-on signed-in suite: 27 failures from TEST mirror-reply CORS
+
+**ID:** INBOX-502
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+e2e/filled (p1765-js-on 'signed in', all 9 pages x 3 widths) failed 2026-12-09: TEST's mirror-reply function answers with Access-Control-Allow-Origin https://claritypledge.com to a localhost origin, and the plain and filled builds differ only in the preflight wording of that CORS error. Signed-out and address tests passed. Likely TEST holding another branch's function code (P1312 drift); re-run after a redeploy from main.
+
+---
+
+## Pin the clock in the p1757 same-day event form test (fails just after midnight)
+
+**ID:** INBOX-503
+**Date:** 2026-12-09
+**Status:** proposed
+**due:** week
+
+src/tests/p1757-same-day-and-duplicate.test.tsx failed 2 tests ("Event must start in the future" not shown) in a pre-commit run that started at 00:04 local time; the same file passed 11/11 at 00:12 on main and on the P1787 branch. It builds a "past" time with localTime(), so it likely breaks in the minutes after local midnight. Done when the test pins the clock (vi.setSystemTime) and passes at 00:05; droppable if the test is removed.
+
+---
+
+## Fix the one-on-one call controls overflowing a 320 px screen
+
+**ID:** INBOX-504
+**Date:** 2026-12-10
+**Status:** proposed
+**due:** week
+
+On a 320 px wide phone the call screen's control row overflows: Mute sits 20 px past the left edge (e2e/p1711-chat-calls.spec.ts, the "screenshots at 1280, 375 and 320 widths" test, fails with "chat-call-mute left edge at 320, Received -20"). Reproduced on main 276c0852c with main's own code, so it predates P1793; the row likely grew with the Share (P1780) or Pop out (P1796) button. Done when /create-bug then /fix makes that test pass again; droppable if a later layout change already fixed it (re-run the test first).
+
+---
+
+## Chat list call mark can stay green after an offline spell
+
+**ID:** INBOX-505
+**Date:** 2026-12-10
+**Status:** proposed
+**due:** week
+
+The running-call map (useRunningCalls in src/app/contexts/call-provider.tsx) is fed only by live chat events, so a call that ends while this tab is offline stays in the map. The open chat's call control and (since P1793) the leave screen re-read their chat on resync, but ChatListCallMark for a chat that is not open keeps showing a running call until that chat is opened. Predates P1793. Done when a browser goes offline, the other side ends the call, and back online the chat-list mark clears without opening the chat; drop if the chat list re-reads calls on resync by then.
+
+---
+
+## Clean up unregistered held guest accounts once P1809 ships
+
+**ID:** INBOX-506
+**Date:** 2026-12-10
+**Status:** proposed
+**due:** month
+
+P1809 creates held (unregistered) accounts for meeting guests. Deferred: once held accounts exceed a few hundred, delete unregistered accounts unused for 30 days (30 is a placeholder, founder may change). Check the count monthly after P1809 ships.
 
 ---
