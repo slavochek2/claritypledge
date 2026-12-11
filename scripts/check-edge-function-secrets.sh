@@ -74,7 +74,9 @@ SUPABASE_BUILTINS="SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPA
 
 # Test-only secrets: read by function code, deliberately unset on prod, where empty means "off".
 # CANVAS_DRAFT_STUB_TOKEN (P1536): the stub is refused on prod even when set (_shared/canvas-model.ts).
-TEST_ONLY_SECRETS="CANVAS_DRAFT_STUB_TOKEN"
+# MESSAGE_ALERTS_TEST_RECIPIENTS (P1810, P1834): the TEST allowlist; production never reads it
+# (_shared/message-alerts-run.ts uses it only when not production).
+TEST_ONLY_SECRETS="CANVAS_DRAFT_STUB_TOKEN MESSAGE_ALERTS_TEST_RECIPIENTS"
 
 is_test_only() {
   case " $TEST_ONLY_SECRETS " in
@@ -227,6 +229,11 @@ TS_EOF
 
   if ! is_test_only CANVAS_DRAFT_STUB_TOKEN || is_test_only CANVAS_DRAFT_GEMINI_API_KEY; then
     _safe_echo "FAIL: the test-only list must hold the stub token and not the real key"
+    fail=1
+  fi
+  # P1834: the TEST allowlist for message alerts is test-only; the alert sender's real secrets are not.
+  if ! is_test_only MESSAGE_ALERTS_TEST_RECIPIENTS || is_test_only CRON_SECRET || is_test_only MAILGUN_DOMAIN_NOTIFY; then
+    _safe_echo "FAIL: the test-only list must hold the alerts TEST allowlist and not CRON_SECRET or the notify domain"
     fail=1
   fi
   if echo "$parsed" | grep -q 'FAKE_TEST_ONLY_P1425'; then

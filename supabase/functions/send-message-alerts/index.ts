@@ -7,6 +7,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { cronUnauthorized, jsonResponse } from './cron-auth.ts';
+import { alertDomainMissing } from './alert-domain.ts';
 import { linkBaseFor } from '../_shared/link-base.ts';
 import { isProdProject } from '../_shared/nonprod-image-guard.ts';
 import { sendMessageAlert } from '../_shared/message-alert-send.ts';
@@ -23,7 +24,7 @@ serve(async (req: Request) => {
 
   const isProd = isProdProject(Deno.env.get('SUPABASE_URL'));
   // The spec rejects sending alerts from the shared mail domain: no dedicated domain, no pass.
-  if (isProd && !Deno.env.get('MAILGUN_DOMAIN_NOTIFY')) {
+  if (alertDomainMissing(isProd)) {
     console.log('send-message-alerts: message alerts: MAILGUN_DOMAIN_NOTIFY unset, pass skipped');
     return jsonResponse({ error: 'Alert mail domain not configured' }, 503);
   }
