@@ -517,6 +517,8 @@ Run these two in parallel:
 "$DAY_STEP" check cp.sentry <ok|problem|not-run> --detail "0 new issues since the last run" --step cp.w2s
 ```
 
+**`not-run` needs `--reason`** (day-step.sh refuses it otherwise, 2026-12-11): one of `unreachable`, `not-configured`, `no-input`, `needs-founder`, `tool-missing`. Not getting to a step is not a reason: run the check. Applies to every `check … not-run` below.
+
 Clean or self-healed-and-clean is `ok`; new issues are `problem`, plus **one finding per new issue**
 (`--check cp.sentry --fault-key sentry:<the issue's short id, lowercased> --severity <high|low>`, the
 issue title as the title, users affected and event count in the body); skipped is `not-run`, and the
@@ -1243,7 +1245,7 @@ if [ -f tools/kanban/scripts/weekly-analytics.ts ]; then
   [ "$RC" -eq 0 ] && S=ok || S=problem
   "$DAY_STEP" check cp.analytics "$S" --detail "$(printf '%s' "$A" | tr -d '<>|' | cut -c1-80)" --step cp.w2b
 else
-  "$DAY_STEP" check cp.analytics not-run --detail "weekly read script not on this checkout" --step cp.w2b
+  "$DAY_STEP" check cp.analytics not-run --reason tool-missing --detail "weekly read script not on this checkout" --step cp.w2b
 fi
 ```
 
