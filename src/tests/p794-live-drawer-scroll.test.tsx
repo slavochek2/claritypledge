@@ -17,7 +17,7 @@ import { resolve } from 'path';
 const SRC_PATH = resolve(__dirname, '../app/components/partners/live-mode-view.tsx');
 const src = readFileSync(SRC_PATH, 'utf-8');
 
-// P1831: the layout constants moved to a sibling module (live-mode-view.tsx is over the size ratchet).
+// P1835: the layout constants moved to a sibling module (live-mode-view.tsx is over the size ratchet).
 const layoutSrc = readFileSync(resolve(__dirname, '../app/components/partners/live-mode-layout.ts'), 'utf-8');
 
 const FREE_PATH = resolve(__dirname, '../app/components/partners/free-mode-view.tsx');

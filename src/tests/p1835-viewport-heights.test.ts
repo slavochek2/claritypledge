@@ -1,7 +1,7 @@
 /**
- * @file p1831-viewport-heights.test.ts
- * @description P1831 CI guard. The real symptom (bottom buttons clipped while the phone toolbar shows) only
- * reproduces on a real phone (e2e/p1831-android-viewport.spec.ts, opt-in), so CI pins the causes instead:
+ * @file p1835-viewport-heights.test.ts
+ * @description P1835 CI guard. The real symptom (bottom buttons clipped while the phone toolbar shows) only
+ * reproduces on a real phone (e2e/p1835-android-viewport.spec.ts, opt-in), so CI pins the causes instead:
  *   (1) no class string pairs h-screen with h-dvh (Tailwind emits .h-screen later, so 100vh wins);
  *   (2) the /live session wrapper and the shell size from dvh/parent, never h-screen;
  *   (3) the 280px drawer padding is only on drawer states; the idle split helpers keep their branches.
@@ -22,7 +22,7 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe('P1831: viewport heights on phones', () => {
+describe('P1835: viewport heights on phones', () => {
   it('no class string pairs h-screen with h-dvh anywhere in src', () => {
     const files = sourceFiles(SRC);
     expect(files.length).toBeGreaterThan(100); // the walk found the tree
@@ -64,6 +64,11 @@ describe('P1831: viewport heights on phones', () => {
 
   it('idle split gives the open story picker the rest of the screen', () => {
     expect(idleZoneSizes(false)).toEqual({ top: 'flex-[2]', bottom: 'flex-[3]' });
-    expect(idleZoneSizes(true)).toEqual({ top: 'flex-none pt-4', bottom: 'flex-1 min-h-0' });
+    expect(idleZoneSizes(true)).toEqual({ top: 'flex-none pt-4 group-has-[[data-story-search]:focus]/idle:hidden', bottom: 'flex-1 min-h-0' });
+  });
+
+  it('Speak steps aside while the story search has focus (founder decision)', () => {
+    expect(read('app/components/partners/live-mode-view.tsx')).toMatch(/className="group\/idle flex flex-col h-full min-h-0"/);
+    expect(read('app/components/partners/story-search-picker.tsx')).toMatch(/data-story-search/);
   });
 });

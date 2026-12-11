@@ -7,7 +7,7 @@
  *  max-w-2xl matches letter reading (P777) and STORY_CARD_LAYOUT / JOURNEY_LAYOUT child widths. */
 export const CONTENT_LAYOUT = "flex-1 min-h-0 flex flex-col items-center justify-start pt-8 px-6 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-6 max-w-2xl mx-auto w-full overflow-y-auto live-scroll";
 
-/** P1831: the same, for states that render the bottom rating drawer. The 280px extends the scroll range past the
+/** P1835: the same, for states that render the bottom rating drawer. The 280px extends the scroll range past the
  *  drawer so the last item clears it at max scroll; states without a drawer must not carry it (dead space). */
 export const CONTENT_LAYOUT_ABOVE_DRAWER = "flex-1 min-h-0 flex flex-col items-center justify-start pt-8 px-6 pb-[calc(env(safe-area-inset-bottom)+280px)] space-y-6 max-w-2xl mx-auto w-full overflow-y-auto live-scroll";
 
@@ -23,8 +23,12 @@ export function idleLayoutClass(isCleanIdle: boolean, hasContent: boolean, showR
 }
 
 /** P600/P667 two-zone idle split: the button zone (flex-[2]) over the picker/history zone (flex-[3]), keeping the
- *  button at a stable ~40% mark. P1831: while the story picker is open, the button zone shrinks to the button and
+ *  button at a stable ~40% mark. P1835: while the story picker is open, the button zone shrinks to the button and
  *  the list takes the rest; with the phone keyboard up the 2:3 split left only a sliver of list. */
+/** P1835 founder decision: while the story search box has focus (phone keyboard up), the Speak zone steps aside so
+ *  the list gets the space above the keyboard; it returns on pick or blur. Needs `group/idle` on the IdleScreen root. */
+const PICKER_OPEN_TOP = 'flex-none pt-4 group-has-[[data-story-search]:focus]/idle:hidden';
+
 export function idleZoneSizes(showStoryPicker: boolean): { top: string; bottom: string } {
-  return showStoryPicker ? { top: 'flex-none pt-4', bottom: 'flex-1 min-h-0' } : { top: 'flex-[2]', bottom: 'flex-[3]' };
+  return showStoryPicker ? { top: PICKER_OPEN_TOP, bottom: 'flex-1 min-h-0' } : { top: 'flex-[2]', bottom: 'flex-[3]' };
 }

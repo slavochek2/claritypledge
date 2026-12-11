@@ -1337,7 +1337,7 @@ function IdleScreen({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="group/idle flex flex-col h-full min-h-0">
       <LiveHeader partnerName={partnerName} onExit={onExit} isPrivate={isPrivate} uploadHealth={uploadHealth} />
 
       {isCleanIdle ? (

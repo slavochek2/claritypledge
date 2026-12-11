@@ -1,8 +1,8 @@
 /**
- * @file p1831-android-viewport.spec.ts
- * @description P1831 canary, on a REAL Android phone only. OPT-IN and manual:
+ * @file p1835-android-viewport.spec.ts
+ * @description P1835 canary, on a REAL Android phone only. OPT-IN and manual:
  *
- *   P1831_ANDROID=1 P1831_SHOTS=<dir> npx playwright test --project=chromium e2e/p1831-android-viewport.spec.ts
+ *   P1835_ANDROID=1 P1835_SHOTS=<dir> npx playwright test --project=chromium e2e/p1835-android-viewport.spec.ts
  *
  * Why a phone: the bug needs 100vh > innerHeight, which happens only while Chrome's toolbar is showing.
  * DevTools/Playwright emulation reports 100vh == 100dvh == innerHeight, so it cannot fail there.
@@ -23,9 +23,9 @@ import { createTestSessionInDB } from './helpers/test-session';
 import { createTestStory, deleteTestStory } from './helpers/test-story';
 import { signIn } from './helpers/test-chat';
 
-const ON = process.env.P1831_ANDROID === '1';
-const CDP = process.env.P1831_CDP ?? 'http://127.0.0.1:9333';
-const SHOTS = process.env.P1831_SHOTS ?? '';
+const ON = process.env.P1835_ANDROID === '1';
+const CDP = process.env.P1835_CDP ?? 'http://127.0.0.1:9333';
+const SHOTS = process.env.P1835_SHOTS ?? '';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 
 function screencap(name: string): void {
@@ -50,14 +50,16 @@ async function measure(page: Page) {
       visualViewport: Math.round(window.visualViewport?.height ?? 0),
       rootBottom: rootRect ? Math.round(rootRect.bottom) : null, rootHeight: rootRect ? Math.round(rootRect.height) : null,
       pickerZoneHeight: list ? Math.round(list.getBoundingClientRect().height) : null,
+      // What the user can actually see of the list: the part above the soft keyboard (visualViewport bottom).
+      pickerVisibleHeight: list ? (() => { const r = list.getBoundingClientRect(); const vv = window.visualViewport; const top = Math.max(r.top, vv?.offsetTop ?? 0); const bottom = Math.min(r.bottom, (vv?.offsetTop ?? 0) + (vv?.height ?? window.innerHeight)); return Math.max(0, Math.round(bottom - top)); })() : null,
       clipped,
       chain: (() => { const out: string[] = []; let el: Element | null = root ?? null; while (el && out.length < 8) { out.push(`${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).slice(0, 60)}=${Math.round(el.getBoundingClientRect().height)}`); el = el.parentElement; } return out; })(),
     };
   });
 }
 
-test.describe('P1831: live session screen fits the real phone viewport', () => {
-  test.skip(!ON, 'real-device only: set P1831_ANDROID=1');
+test.describe('P1835: live session screen fits the real phone viewport', () => {
+  test.skip(!ON, 'real-device only: set P1835_ANDROID=1');
   test.setTimeout(240_000);
 
   let host: TestUser | undefined;
@@ -80,7 +82,7 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
 
   test('story picker open, keyboard up: no session button below the visible viewport', async ({ browser, baseURL }) => {
     expect(SUPABASE_URL, 'VITE_SUPABASE_URL must be set (the phone needs the auth storage key)').toMatch(/^https?:\/\//);
-    const origin = process.env.P1831_ORIGIN ?? baseURL!;
+    const origin = process.env.P1835_ORIGIN ?? baseURL!;
     host = await createTestUser({ name: 'Phone Host' });
     guest = await createTestUser({ name: 'Desk Partner' });
     storyId = (await createTestStory(host.user.id, { content: 'A story to pick on the phone', visibility: 'public' })).id;
@@ -120,7 +122,7 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     await phone.evaluate(() => window.scrollTo(0, 0));
     await phone.waitForTimeout(800);
     const idle = await measure(phone);
-    console.log('[p1831] idle', JSON.stringify(idle));
+    console.log('[p1835] idle', JSON.stringify(idle));
     screencap('idle');
 
     // Before the fix the mode switch is below the visible viewport and no tap reaches it, so it is clicked
@@ -128,18 +130,18 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     await phone.getByRole('button', { name: /guided mode/i }).evaluate((b) => (b as HTMLButtonElement).click());
     await phone.waitForTimeout(2500);
     screencap('guided');
-    console.log('[p1831] buttons after guided', JSON.stringify(await phone.evaluate(() => Array.from(document.querySelectorAll('[data-testid="live-session-screen"] button')).map((b) => (b.textContent ?? '').trim().slice(0, 30)))));
+    console.log('[p1835] buttons after guided', JSON.stringify(await phone.evaluate(() => Array.from(document.querySelectorAll('[data-testid="live-session-screen"] button')).map((b) => (b.textContent ?? '').trim().slice(0, 30)))));
     await phone.getByRole('button', { name: /select your story/i }).evaluate((b) => (b as HTMLButtonElement).click());
     const search = phone.getByPlaceholder('Search your stories…');
     await search.click(); // real tap focus brings the soft keyboard up
     await phone.waitForTimeout(1500);
     const picker = await measure(phone);
-    console.log('[p1831] picker+keyboard', JSON.stringify(picker));
+    console.log('[p1835] picker+keyboard', JSON.stringify(picker));
     screencap('picker-keyboard');
     await search.blur();
     await phone.waitForTimeout(1000);
     const pickerNoKb = await measure(phone);
-    console.log('[p1831] picker', JSON.stringify(pickerNoKb));
+    console.log('[p1835] picker', JSON.stringify(pickerNoKb));
     screencap('picker');
 
 
@@ -147,7 +149,7 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     expect(idle.rootHeight, 'session screen taller than the visible viewport').toBeLessThanOrEqual(idle.innerHeight + 1);
     expect(idle.clipped, 'buttons below the visible viewport (idle)').toEqual([]);
     expect(picker.rootHeight, 'session screen taller than the visible viewport (keyboard up)').toBeLessThanOrEqual(picker.innerHeight + 1);
-    expect(picker.pickerZoneHeight ?? 0, 'story list crushed with the keyboard up').toBeGreaterThan(120);
+    expect(picker.pickerVisibleHeight ?? 0, 'story list hidden by the keyboard (visible height above it)').toBeGreaterThan(120);
     expect(picker.clipped, 'buttons below the visible viewport (picker open, keyboard up)').toEqual([]);
     expect(pickerNoKb.clipped, 'buttons below the visible viewport (picker open)').toEqual([]);
   });
