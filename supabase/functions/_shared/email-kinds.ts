@@ -56,6 +56,7 @@ export const EMAIL_KINDS = {
   agreement_declined: { tier: 'service', sendingClass: 'service', owner: 'P488', sentBy: 'our-code' },
   agreement_terminated: { tier: 'service', sendingClass: 'service', owner: 'P488', sentBy: 'our-code' },
   agreement_sign_in: { tier: 'service', sendingClass: 'service', owner: 'P527', sentBy: 'our-code' },
+  meeting_invite: { tier: 'service', sendingClass: 'service', owner: 'P1748', sentBy: 'our-code' },
   // ── Operator mail ─────────────────────────────────────────────────────────────
   demo_login: { tier: 'service', sendingClass: 'service', owner: 'P1762', sentBy: 'our-code' },
   // ── Not sent by our functions: registered so the list is complete ─────────────

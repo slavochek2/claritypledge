@@ -61,7 +61,7 @@ Deno.serve((req: Request) =>
     },
     sendInvite: async ({ to, hostName, url }) => {
       const mail = buildMeetingInvite(hostName, url);
-      return (await sendEmail({ to, ...mail })) !== null;
+      return (await sendEmail({ to, ...mail, kind: 'meeting_invite' })) !== null;
     },
     forgetInvite: async (tokenHash) => {
       await service.from('chat_circle_invites').delete().eq('token_hash', tokenHash);
