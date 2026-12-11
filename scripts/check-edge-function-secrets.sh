@@ -17,8 +17,11 @@
 #       Run before `supabase functions deploy`.
 #
 #   ./scripts/check-edge-function-secrets.sh --self-test
-#       Hermetic regression check. Builds a fixture with a fake required var,
+#       Regression check. Builds a fixture with a fake required var,
 #       runs --parse-only, asserts the fake var is in the REQUIRED bucket.
+#       Also scans the repo's own supabase/functions (next to this script's
+#       directory) to pin that MAILGUN_DOMAIN_NOTIFY is only read as optional (P1832),
+#       so it needs a full checkout and is not hermetic.
 
 set -e
 
@@ -227,8 +230,10 @@ TS_EOF
     _safe_echo "FAIL: FAKE_TEST_ONLY_P1425 from a *.test.ts file was parsed (tests are never deployed)"
     fail=1
   fi
-  # P1832: a default that is a variable, not a literal, is a real default. The notify-domain reads
-  # below depend on this classification.
+  # P1832: `?? someVariable` is classed optional (pre-existing behaviour, pinned here because the
+  # notify-domain reads below depend on it). It is only safe when the variable is always defined,
+  # as a function parameter is; the parser cannot check that, so this is no endorsement of
+  # `?? possiblyUndefined`.
   if ! echo "$parsed" | grep -q '^optional:FAKE_OPTIONAL_IDENT_P1832:'; then
     _safe_echo "FAIL: FAKE_OPTIONAL_IDENT_P1832 (?? a variable default) not classified as optional"
     fail=1
@@ -249,7 +254,8 @@ TS_EOF
     if [ -n "$blocking" ]; then
       _safe_echo "FAIL: MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 RD9) but a read is classed blocking:"
       while IFS= read -r line; do _safe_echo "  $line"; done <<< "$blocking"
-      _safe_echo "  Write it with its real default: ?? defaultDomain, then a logical-or defaultDomain so an empty value falls back too."
+      _safe_echo "  Write each read with its real default, as domainForClass and cancelDomainFor in _shared/email-stop-link.ts do."
+      _safe_echo "  If FAKE_OPTIONAL_IDENT_P1832 also failed above, the parser regressed instead; fix the parser, not the reads."
       fail=1
     fi
     if ! echo "$real_parsed" | grep -q '^optional:MAILGUN_DOMAIN_NOTIFY:'; then

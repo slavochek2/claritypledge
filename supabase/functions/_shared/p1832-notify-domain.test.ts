@@ -38,8 +38,11 @@ Deno.test('domainForClass: a set notify secret is the notification domain', () =
   withNotify(NOTIFY, () => assertEquals(domainForClass('notification', TODAY), NOTIFY));
 });
 
-Deno.test('domainForClass: service mail always uses today\'s domain, even with the notify secret set', () => {
-  withNotify(NOTIFY, () => assertEquals(domainForClass('service', TODAY), TODAY));
+Deno.test('domainForClass: service and newsletter mail always use today\'s domain, even with the notify secret set', () => {
+  withNotify(NOTIFY, () => {
+    assertEquals(domainForClass('service', TODAY), TODAY);
+    assertEquals(domainForClass('newsletter', TODAY), TODAY);
+  });
 });
 
 Deno.test('cancelDomainFor: with the notify secret unset, every id cancels on today\'s domain', () => {

@@ -715,6 +715,7 @@ export const d = (x: string) => { const n = Deno.env.get('MAILGUN_DOMAIN_NOTIFY'
 ( cd "$M" && env PATH="$BIN:$PATH" STUB_REC="$REC" STUB_SECRETS="SECRET_A,SECRET_B" CP_PROD_PROJECT_REF_EXPECTED="$REF" bash ./scripts/deploy-prod-functions.sh ) > "$W/out" 2>&1; RC=$?
 check "control: a bare read of the unset secret holds both importers" "" "$(uploaded)"
 has "  and names it" "$W/out" "missing secret MAILGUN_DOMAIN_NOTIFY"
+check "  control exit 1" 1 "$RC"
 # The P1832 form: the importers deploy with the secret unset.
 push_set supabase/functions/_shared/util.ts "export const u = 1;
 export const d = (x: string) => (Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? x) || x;"

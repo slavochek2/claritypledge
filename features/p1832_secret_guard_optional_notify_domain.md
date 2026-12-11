@@ -66,7 +66,7 @@ Behaviour is unchanged. Verified by command on 2026-12-11: the parser classes `(
 |---|---|---|
 | A later edit reverts a read to `if (notify)` and the 12 deploys block again | MITIGATE | The tree-wide self-test check fails at commit time and names the reason |
 | A parser change stops treating `?? identifier` as optional | MITIGATE | The identifier-default fixture in `--self-test` |
-| The expression `(x ?? d) \|\| d` looks redundant and gets "simplified" to `x ?? d` | MITIGATE | The guard cannot see this. The Deno `''` case fails, and a comment states why |
+| The expression `(x ?? d) \|\| d` looks redundant and gets "simplified" to `x ?? d` | ACCEPT | The guard cannot see this, and no automation runs Deno tests (pre-commit runs only `deno check`; vitest excludes `supabase/functions`), so the Deno `''` case catches it only when run by hand. It matters only if prod's secret were set to an empty string. A code comment states why both halves are needed. The repo-wide gap is filed in the task inbox. |
 | `newsletter-subscription` stays undeployed | ACCEPT | Its `GHOST_ADMIN_API_KEY` is genuinely required and is open with the founder |
 
 **Non-Goals**
@@ -82,7 +82,7 @@ Behaviour is unchanged. Verified by command on 2026-12-11: the parser classes `(
 
 - [x] Deno tests show `domainForClass` and `cancelDomainFor` give identical results for the secret unset, set to `''`, and set to a domain. Evidence: `p1832-notify-domain.test.ts`, 7 cases, written and passed against the OLD code first (7 passed), then the new code (with the P1815 suites: 37 passed, 0 failed).
 - [x] `--self-test` passes on the real tree. Evidence: on the unmodified old code (the `if (notify)` form) it exited 1 and named both reads, `required-empty at …/email-stop-link.ts:95` and `required at …:27`; after the change it prints `self-test: PASS`, exit 0, and `--parse-only` lists the secret on the OPTIONAL line only. Its failure path is shown by temporarily mutating the real `email-stop-link.ts` back to the `if (notify)` form, with the non-zero exit and message pasted as evidence (epistemic gate 7).
-- [x] `scripts/test-p1732-prod-functions.sh` gains a case: a function whose shared module reads the secret in the new form deploys with the secret missing, while a function missing an unrelated secret is still excluded and named. Runs against the suite's fake `supabase` CLI, with no real deploy. The whole suite passes. Evidence: section 16, which includes a control where a bare read is held and named; `P1732: 234 passed, 0 failed`.
+- [x] `scripts/test-p1732-prod-functions.sh` gains a case: a function whose shared module reads the secret in the new form deploys with the secret missing, while a function missing an unrelated secret is still excluded and named. Runs against the suite's fake `supabase` CLI, with no real deploy. The whole suite passes. Evidence: section 16, which includes a control where a bare read is held and named; `P1732: 235 passed, 0 failed`.
 
 ## Deploy
 
