@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 510
+**Next ID:** 511
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5826,5 +5826,16 @@ A phone user hit `auth_callback_failed` twice on 2026-12-10 in the test-call eve
 **due:** month
 
 Edge-function Deno tests (supabase/functions/**/*.test.ts) are never run by any automation: pre-commit runs only `deno check`, vitest excludes supabase/functions, and no workflow or script runs `deno test`. Found in the P1832 review: reverting email-stop-link.ts's `(x ?? d) || d` to `x ?? d` passes every gate and only a hand-run `deno test` catches it. Done when pre-commit (for staged supabase/functions files) or CI runs `deno test --config supabase/functions/deno.json -A`; droppable if edge-function tests move to a runner that already executes.
+
+---
+
+## Deploy-secret guard parser misses reads the P834 regex does not shape-match
+
+**ID:** INBOX-510
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** month
+
+Found in P1832 review round 4 (Codex), reproduced on main's parser: scripts/check-edge-function-secrets.sh drops Deno.env.get( 'X') with whitespace inside the parens (the read is neither required nor optional, so deploy preflight never checks that secret); classes ?? undefined and ?? null as optional; and a parse_functions loop whose pipeline returns sort's status lets an unreadable file vanish from the scan. Fix: tolerate whitespace around the argument, treat ?? undefined/null as required, and propagate find/awk failures; add a fixture per case to --self-test. Droppable if no edge function ever uses those forms (grep shows none today).
 
 ---
