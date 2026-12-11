@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { hasFinePointer } from './chat-hooks';
 import { PRIMARY_CLASS } from './chat-kit';
 
-interface Props {
+export interface EditBoxProps {
   draft: string;
   saving: boolean;
   error: string | null;
@@ -16,7 +16,7 @@ interface Props {
   onCancel: () => void;
 }
 
-export function EditBox({ draft, saving, error, onChange, onSave, onCancel }: Props) {
+export function EditBox({ draft, saving, error, onChange, onSave, onCancel }: EditBoxProps) {
   return (
     <div className="mt-1" data-testid="edit-message">
       <textarea

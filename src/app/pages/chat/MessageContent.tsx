@@ -1,11 +1,12 @@
 /**
  * @file MessageContent.tsx
  * @description P1813: a message's own content under its header: its photos (if any, not a forward's), then its text. A clarify card shows
- * no text here (its body renders as the forwarded card below).
+ * no text here (its body renders as the forwarded card below). P1836: EditableContent adds the editor under it while an edit is open.
  */
 import type { ReactNode } from 'react';
 import type { ChatMessage } from '@/app/data/chat-mappers';
 import { PhotoGrid } from './PhotoGrid';
+import { EditBox, type EditBoxProps } from './EditBox';
 
 export function MessageContent({ server, note }: { server: ChatMessage | null; note: ReactNode }) {
   const media = server?.media;
@@ -15,6 +16,21 @@ export function MessageContent({ server, note }: { server: ChatMessage | null; n
     <>
       {own && media && media.length > 0 && <PhotoGrid messageId={server.id} items={media} />}
       {server?.kind !== 'clarify' && note}
+    </>
+  );
+}
+
+/**
+ * P1836: the content with its editor under it while an edit is open. MessageContent keeps the same position in both
+ * states; moving it (e.g. into a fragment only while editing) remounts it, and its photos, when the box opens or closes.
+ */
+type EditableProps = Omit<EditBoxProps, 'draft'> & { server: ChatMessage | null; note: ReactNode; draft: string | null };
+
+export function EditableContent({ server, note, draft, ...box }: EditableProps) {
+  return (
+    <>
+      <MessageContent server={server} note={draft === null ? note : null} />
+      {draft !== null && <EditBox draft={draft} {...box} />}
     </>
   );
 }

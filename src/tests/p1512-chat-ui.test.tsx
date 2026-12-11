@@ -1025,6 +1025,8 @@ describe('conversation', () => {
     fireEvent.change(field, { target: { value: 'better words' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(svc.editMessage).toHaveBeenCalledWith('mine', 'better words'));
+    // P1836: wait for the edit box to close first, or the query below can match the field's own draft text.
+    await waitFor(() => expect(screen.queryByLabelText('Edit message')).not.toBeInTheDocument());
     expect(await screen.findByText('better words')).toBeInTheDocument();
 
     await menuOn('better words');
@@ -1033,6 +1035,25 @@ describe('conversation', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(svc.deleteMessage).toHaveBeenCalledWith('mine'));
     expect(await screen.findByText('Message deleted', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('P1836: saving a caption edit keeps the same photo grid, never remounting it', async () => {
+    const mine = msg('dm1', ME.id, 'my caption', { id: 'pic', media: [{ id: 'a', width: 8, height: 6 }] });
+    renderChat('/chats/c/dm1', [mirror(), dmChat], { dm1: [mine] });
+    await screen.findByText('my caption');
+    const grid = screen.getByTestId('photo-grid');
+    await menuOn('my caption');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    svc.editMessage.mockResolvedValue({ ...mine, body: 'new caption', editedAt: iso(0) });
+    const field = await screen.findByLabelText('Edit message');
+    expect(screen.getByTestId('photo-grid')).toBe(grid); // opening the box keeps it too
+    fireEvent.change(field, { target: { value: 'new caption' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(svc.editMessage).toHaveBeenCalledWith('pic', 'new caption'));
+    await waitFor(() => expect(screen.queryByLabelText('Edit message')).not.toBeInTheDocument());
+    expect(await screen.findByText('new caption')).toBeInTheDocument();
+    expect(grid).toBeInTheDocument();
+    expect(screen.getByTestId('photo-grid')).toBe(grid);
   });
 
   it('P1813: editing the caption of a photo message keeps its photos on screen', async () => {

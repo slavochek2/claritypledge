@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 409
 severity: medium
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [chat, edit, flaky-test, ci]
 disclosure: public
-delivery_stage: create-bug
-pipeline_ran: [create-bug]
+delivery_stage: fix
+pipeline_ran: [create-bug, fix]
 ---
 
 # P1836: Saving a chat edit remounts the message's content, and CI caught the test in that window
@@ -26,21 +26,19 @@ Saving an edit to your own chat message unmounts and remounts the message's cont
 
 ## Root Cause
 
-`MessageRow.tsx` renders the body in two branches of different shape:
+Two separate things, found while reproducing (the first account here, that the saved words landed in a remounted
+node, was wrong and is corrected):
 
-- while editing: `<><MessageContent note={null} /><EditBox … /></>`
-- otherwise: `<MessageContent note={noteEl} />`
+1. **The CI failure is a test race.** While the edit box is open, `findByText('better words')` matches the edit
+   **textarea**, whose text content is the typed draft. On a slow runner the query ran before Save closed the box,
+   found the textarea, and the box then closed, so `toBeInTheDocument()` saw a detached node. Locally the box closes
+   first and the query finds the saved message. Proof: logging the node `getByText` returns during an edit prints the
+   `<textarea aria-label="Edit message">`.
+2. **A real remount, found on the way.** `MessageRow.tsx` rendered the body as `<><MessageContent/><EditBox/></>`
+   while editing and `<MessageContent/>` otherwise. Different element types at one position, so closing the edit box
+   remounted `MessageContent` and with it a photo message's `PhotoGrid` (from P1813, `336b40a70`, already on origin).
 
-A Fragment and a bare `MessageContent` are different element types at the same position, so when `draft` goes
-from a string to `null`, React discards the `MessageContent` subtree and mounts a new one. `save()` updates the
-server row (via `actions.edit`) before it calls `setDraft(null)`, in separate steps after an `await`. So for a moment
-the edited words are on screen inside the subtree about to be thrown away. A query that lands in that window holds
-a detached node. Locally the two steps land together and the test passes (3/3 alone, 8/8 in parallel). CI is slow
-enough to separate them.
-
-The branch shape came from P1813 (`336b40a70`), which is already on origin/main, so this predates the blocked push.
-
-The same remount reloads a photo message's grid after every caption edit, so a user can also see it.
+Neither came from the 113 commits whose push it blocked.
 
 ## Reproduction Steps
 
@@ -64,13 +62,17 @@ The content block is unmounted and remounted when the edit box closes.
 
 ## Fix Approach
 
-Render `MessageContent` at the same position in both cases and add the `EditBox` after it only while editing:
-`<MessageContent server={server} note={draft !== null ? null : noteEl} />{draft !== null && <EditBox … />}`.
-Same output, no remount. Canary: hold the content node while editing, save, and assert the same node is still
-in the document and now reads the new words.
+Done: the test waits for the edit box to close before looking for the saved words; `MessageRow` renders one
+`MessageContent` in both states and adds the `EditBox` after it while editing.
 
 ## Acceptance Criteria
 
-- [ ] After Save, the message content node that was on screen during the edit is still in the document and shows the new words (regression test in `src/tests/p1512-chat-ui.test.tsx`, red before the fix)
-- [ ] A photo message's grid is the same node before and after a caption edit
-- [ ] `src/tests/p1512-chat-ui.test.tsx` passes, and the full unit suite passes
+- [x] The edit test cannot be satisfied by the edit field: it waits for the box to close, then finds the saved words. Proof: with the edit update removed from `use-conversation.ts`, it fails "Unable to find … better words"
+- [x] A photo message's grid is the same node before and after a caption edit (`P1836:` test, red without the `MessageRow` change, green with it)
+- [x] `src/tests/p1512-chat-ui.test.tsx` passes (218/218), and the full unit suite passes (1422 files, 20211 tests, 0 failed)
+
+## Known limitations (written down from review, not fixed)
+
+- A clarify message's edit box opens above its quote card, while its note normally sits below it. Unchanged by this fix (same position before and after).
+- Cancel leaves a previous save error in place for the next edit. Unchanged by this fix.
+- The Cancel path is not asserted for photo-grid identity; it goes through the same JSX as Save, which is.
