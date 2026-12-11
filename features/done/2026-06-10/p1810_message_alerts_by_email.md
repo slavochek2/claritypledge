@@ -469,6 +469,13 @@ off and the scheduled tick returns before any request while it is off.
 
 ## Before turning alerts on
 
+**Turned on 2026-12-12 without a separate alert domain (founder decision).** The free Mailgun plan
+allows one sending domain and 3,000 emails a month, shared with event, letter and newsletter mail;
+617 were used by Dec 12, about 50 a day. So alerts send from the shared `mg.` domain
+(`MAILGUN_DOMAIN_NOTIFY` is set to it on prod) with the daily ceiling at 20, which keeps a month of
+capped days under the plan. The `notify.` items below are not done and no longer block; vault
+`send_message_alerts_url` exists on prod only. The live one-alert check is still owed.
+
 Not a ship gate: alerts stay off until every box here is ticked.
 
 - [x] Founder decisions above answered and recorded in this spec. (Founder, 2026-12-11: the 3-hour fast

@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-12 [technical]: Message alerts share the event mail domain with a 20-a-day cap (P1810)
+
+**Context:** Adding a separate alert sending domain failed: the free Mailgun plan allows one domain and 3,000 emails a month, already used by event, letter and newsletter mail (about 50 a day). Sign-in links go through a different provider and are unaffected.
+**Decision:** Alerts send from the shared domain, and the global daily alert ceiling is 20, so even a month of capped days stays under the plan's monthly allowance. Turned on in prod.
+**Alternatives rejected:** Paying for a second domain (no measured need yet). Sending alerts through the sign-in provider (puts alerts beside the email that must never fail, and needs a second integration). Ceiling 60 (a month at the cap would exhaust the plan and stop event email).
+**Consequences:** Raise the ceiling only after reading real daily alert counts and the monthly email count. If a complaint or bounce spike from alerts hits the shared domain, turn alerts off first. Reverses in part the 2026-12-11 entry's dedicated-domain plan.
+**References:** [P1810 spec](../features/done/2026-06-10/p1810_message_alerts_by_email.md)
+
 ## 2026-12-11 [technical]: Message alert emails send at most once, fail toward silence, and ship switched off (P1810)
 
 **Context:** P1810 sends unread-message alerts by email through P1815's shared sender. A provider error can arrive after the provider already accepted the email, and the founder asked how we know people are not spammed.
