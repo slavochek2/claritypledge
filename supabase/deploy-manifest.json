@@ -31,9 +31,11 @@
       "chat-media": "6698486a230875511947eabc2e5e5256cc0089ae2018737af31b374b05c0103d",
       "meeting-invite": "fc07e9a12816b71dd336606033b93955a06cba9e073d5b2d33b1e8d9ba4fe397",
       "email-preferences": "a53672c16efbcf285e96d8ba50684ef2470e3c5bbc04d78690bc4d625d0a9e1a",
-      "email-stop": "6d2cae370b6339e832913b2f845f9eb51be6c879f4725fb3edd1c955ce99d68b"
+      "email-stop": "6d2cae370b6339e832913b2f845f9eb51be6c879f4725fb3edd1c955ce99d68b",
+      "call-push": "0a8445365b4d6d62b79536ca92fc48a24527725197976cdf7fe785bd9e134742",
+      "send-message-alerts": "f9352dff989226d189f1a79613cc6efa3d0226db6a28279ed5553492d0074315"
     },
-    "functions_deployed_at": "2026-12-11T16:51:24Z",
+    "functions_deployed_at": "2026-12-11T16:52:30Z",
     "migrations": [
       "20250101",
       "20250117",
