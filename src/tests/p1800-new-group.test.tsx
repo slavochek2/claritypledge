@@ -16,13 +16,14 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   eventTexts: vi.fn(),
   places: vi.fn(),
+  handle: vi.fn(),
   conv: vi.fn(),
   go: vi.fn(() => 'pushed'),
   chats: { value: [] as unknown[] },
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock('@/app/data/chat-service', () => ({ searchPeople: h.search, getConversation: h.conv }));
-vi.mock('@/app/data/contact-code-service', async (orig) => ({ ...(await orig<object>()), findProfileByHandle: vi.fn(async () => null) }));
+vi.mock('@/app/data/contact-code-service', async (orig) => ({ ...(await orig<object>()), findProfileByHandle: h.handle }));
 vi.mock('@/app/data/meeting-people-service', () => ({ getNeverAddedIds: h.never, getMeetingMemberIds: h.members, addMeetingPerson: vi.fn() }));
 vi.mock('@/app/data/meeting-service', () => ({
   getMeetingInfo: h.info, leaveMeeting: vi.fn(), makeNewMeetingLink: vi.fn(), sendMeetingInvite: vi.fn(), meetingUrl: (c: string) => `https://x.test/m/${c}`,
@@ -57,6 +58,7 @@ beforeEach(() => {
   h.info.mockResolvedValue({ code: 'C', isHost: true, members: 2, cap: 30 });
   h.create.mockResolvedValue({ conversationId: 'g1', refused: [] });
   h.places.mockResolvedValue(29);
+  h.handle.mockResolvedValue(null);
   h.conv.mockResolvedValue({ id: 'g1', title: 'Trip' });
 });
 
@@ -288,5 +290,72 @@ describe('P1800 review round 1', () => {
     const { MembersDialog } = await import('@/app/pages/chat/group/MembersDialog');
     render(<MembersDialog conversationId="g1" onClose={vi.fn()} />);
     expect(await screen.findByRole('status', { name: 'Loading members' })).toBeTruthy();
+  });
+});
+
+describe('P1800 review round 3', () => {
+  it('Add people: a daily-limit refusal shows the limit line and keeps the people chosen', async () => {
+    const { addGroupPeople } = await import('@/app/data/group-service');
+    vi.mocked(addGroupPeople).mockResolvedValue([{ id: 'p-ana', reason: 'too_many' }] as never);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
+    await waitFor(() => expect(ana).not.toBeDisabled());
+    await userEvent.click(ana);
+    await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
+    expect(await screen.findByTestId('group-note')).toHaveTextContent("You've reached today's limit of new chats");
+    expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeChecked();
+  });
+
+  it('Add people: an old load failing after Retry does not show the failure', async () => {
+    let failOld: (e: Error) => void = () => {};
+    h.info.mockRejectedValueOnce(new Error('x'));
+    h.members.mockReturnValueOnce(new Promise((_, rej) => { failOld = rej; })).mockResolvedValue(['p-ben']);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    const { act } = await import('@testing-library/react');
+    await act(async () => { failOld(new Error('late')); });
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('Rename: a failed title read shows Retry, which reads it again', async () => {
+    h.conv.mockRejectedValueOnce(new Error('x'));
+    const { RenameDialog } = await import('@/app/pages/chat/group/RenameDialog');
+    render(<RenameDialog conversationId="g1" onClose={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByLabelText('Group name (optional)')).toHaveValue('Trip'));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('Members: the dialog cannot be closed while a removal is in flight', async () => {
+    const helpers = await import('@/app/data/chat-ui-helpers');
+    vi.mocked(helpers.getChatAuthors).mockResolvedValue([{ id: 'p-ben', name: 'Ben Test', slug: null, avatarUrl: null, avatarColor: null }] as never);
+    const { removeFromGroup } = await import('@/app/data/group-service');
+    vi.mocked(removeFromGroup).mockReturnValue(new Promise(() => {}) as never);
+    const { MembersDialog } = await import('@/app/pages/chat/group/MembersDialog');
+    const onClose = vi.fn();
+    render(<MemoryRouter><MembersDialog conversationId="g1" onClose={onClose} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Ben Test' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(removeFromGroup).toHaveBeenCalled());
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Picker: a failed @handle lookup shows Retry', async () => {
+    h.handle.mockRejectedValue(new Error('x'));
+    await toPeople();
+    await userEvent.type(screen.getByLabelText('Search people'), '@zed');
+    expect(await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByTestId('group-empty')).toBeNull();
+  });
+
+  it('Picker: two people with the same name show their @handle', async () => {
+    h.search.mockResolvedValue([{ ...person('p-s1', 'Sam Test'), slug: 'sam1' }, { ...person('p-s2', 'Sam Test'), slug: 'sam2' }, ANA]);
+    await toPeople();
+    const rows = await screen.findAllByTestId('group-person');
+    expect(rows[0]).toHaveTextContent('@sam1');
+    expect(rows[1]).toHaveTextContent('@sam2');
+    expect(rows[2]).not.toHaveTextContent('@');
   });
 });

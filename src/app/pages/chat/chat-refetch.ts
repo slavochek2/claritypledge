@@ -29,13 +29,13 @@ export function patchRow(
   authorName: string | null,
 ): { chats: ChatSummary[]; unknown: boolean } {
   const m = event.message;
+  // A group's circle_event line: its body is JSON only get_my_chats turns into a sentence (P1800). The row is left as
+  // it is (or not yet listed, for someone just added) and the caller's debounced refresh brings the sentence, so a batch of 28 "added" lines costs one list read,
+  // not 28 (review r2, metered-services rule 3).
+  if (m.systemKind === 'circle_event') return { chats, unknown: false };
   const i = chats.findIndex((c) => c.conversationId === m.conversationId);
   if (i < 0) return { chats, unknown: true };
   const chat = chats[i] as ChatSummary;
-  // A group's circle_event line: its body is JSON only get_my_chats turns into a sentence (P1800). The row is left as
-  // it is and the caller's debounced refresh brings the sentence, so a batch of 28 "added" lines costs one list read,
-  // not 28 (review r2, metered-services rule 3).
-  if (m.systemKind === 'circle_event') return { chats, unknown: false };
   let next = chat;
   if (event.type === 'INSERT') {
     const isNewest = !chat.lastMessage || compareMessages(m, { id: chat.lastMessage.id, createdAt: chat.lastMessage.createdAt }) >= 0;

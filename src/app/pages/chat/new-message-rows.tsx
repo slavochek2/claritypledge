@@ -3,6 +3,7 @@
  * @description P1556/P1751: the New message dialog's own rows and results body. Split out of
  * NewMessageDialog.tsx to keep both files under the quality-ratchet limits.
  */
+import { duplicateNameCounts } from './group/dm-contacts';
 import { Link } from 'react-router-dom';
 import { QrCode, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -20,15 +21,6 @@ const PAGE = 20;
 
 const ROW = 'flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-medium text-foreground';
 const ICON = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground';
-
-function duplicateNameCounts(people: ChatPerson[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const p of people) {
-    const key = p.name.trim().toLowerCase();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
-}
 
 export function NewMessageTopRows({ onMyCode, onInvite, onNewGroup }: { onMyCode: () => void; onInvite: () => void; onNewGroup: () => void }) {
   return (

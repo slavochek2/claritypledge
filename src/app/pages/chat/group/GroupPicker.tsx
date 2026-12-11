@@ -6,19 +6,19 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '../chat-state';
-import { dmContacts, filterContacts, mergePeople } from './dm-contacts';
+import { dmContacts, filterContacts, pickerRows } from './dm-contacts';
 import { Loader2, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import type { ChatPerson } from '@/app/data/chat-service';
 import { getNeverAddedIds } from '@/app/data/meeting-people-service';
 import { FOCUS_RING, HOVER, InlineError, PersonMark } from '../chat-kit';
 import { useNewMessageSearch } from '../use-new-message-search';
 import { GROUP_COPY, removeChipLabel } from './group-copy';
 
 /** A chosen person; `handle` is set for someone found by exact @handle. */
-export type Chosen = ChatPerson & { handle: string | null };
+export type { Chosen } from './dm-contacts';
+import type { Chosen } from './dm-contacts';
 
 const BOX = 'h-5 w-5 shrink-0 cursor-pointer accent-blue-700 disabled:cursor-default';
 
@@ -52,13 +52,8 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
     };
   }, []);
 
-  const handleHit = handleState.status === 'ready' ? handleState.hit : null;
   const contacts = useMemo(() => filterContacts(dmContacts(chats), q), [chats, q]);
-  const people = mergePeople(contacts, peopleState.status === 'ready' ? peopleState.people : [], hidden);
-  const rows: Chosen[] = people.map((p) => ({ ...p, handle: null }));
-  if (handleHit && !hidden.has(handleHit.id) && !people.some((p) => p.id === handleHit.id)) {
-    rows.unshift({ id: handleHit.id, name: handleHit.name, slug: handleHit.slug, avatarUrl: handleHit.avatarUrl, avatarColor: handleHit.avatarColor, shared: `@${handleHit.slug}`, dmConversationId: null, handle: handleHit.slug });
-  }
+  const { rows, subtitle, failed, loading } = pickerRows(contacts, peopleState, handleState, hidden, q);
   const isChosen = (id: string) => chosen.some((c) => c.id === id);
   const full = chosen.length >= maxChosen;
   const toggle = (p: Chosen) => setChosen(isChosen(p.id) ? chosen.filter((c) => c.id !== p.id) : full ? chosen : [...chosen, p]);
@@ -66,7 +61,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
   return (
     <>
       {chosen.length > 0 && (
-        <ul className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2" aria-label="Chosen people" data-testid="group-chips">
+        <ul className="flex max-h-28 shrink-0 flex-wrap gap-2 overflow-y-auto border-b px-4 py-2" aria-label="Chosen people" data-testid="group-chips">
           {chosen.map((c) => (
             <li key={c.id} className="flex min-h-8 items-center gap-1 rounded-full bg-blue-50 py-0.5 pl-3 pr-1 text-sm text-blue-700" data-testid="group-chip">
               <span className="max-w-[10rem] truncate">{c.name}</span>
@@ -92,8 +87,8 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-2" data-testid="group-people">
-        {peopleState.status === 'error' && <InlineError what="people" onRetry={retry} />}
-        {peopleState.status === 'loading' && (
+        {failed && <InlineError what="people" onRetry={retry} />}
+        {loading && (
           <div role="status" aria-label="Loading people" className="space-y-3 px-4 py-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-center gap-3">
@@ -114,7 +109,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
                     <PersonMark person={p} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] text-foreground">{p.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{inGroup ? GROUP_COPY.inGroup : p.shared}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{inGroup ? GROUP_COPY.inGroup : subtitle(p)}</span>
                     </span>
                     <input type="checkbox" className={BOX} aria-label={p.name} checked={inGroup || on} disabled={inGroup || busy || !ready || (full && !on)} onChange={() => toggle(p)} />
                   </label>
@@ -123,7 +118,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
             })}
           </ul>
         )}
-        {peopleState.status !== 'loading' && peopleState.status !== 'error' && rows.length === 0 && <p className="px-6 py-8 text-center text-sm text-muted-foreground" data-testid="group-empty">{GROUP_COPY.noOne}</p>}
+        {!loading && !failed && rows.length === 0 && <p className="px-6 py-8 text-center text-sm text-muted-foreground" data-testid="group-empty">{GROUP_COPY.noOne}</p>}
       </div>
       {(chosen.length > 0 || notes.length > 0) && (
         <div className="flex shrink-0 flex-col gap-2 border-t px-4 py-3">

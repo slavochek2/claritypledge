@@ -28,11 +28,15 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
   const [notes, setNotes] = useState<Array<{ key: string; text: string }>>([]);
 
   const alive = useRef(true);
+  /** Counts loads: only the latest may set the state, so a stale answer after Retry is ignored. */
+  const generation = useRef(0);
   const load = useCallback(() => {
     setLoadFailed(false);
-    const failed = () => alive.current && setLoadFailed(true);
-    getMeetingMemberIds(conversationId).then((ids) => alive.current && setMembers(new Set(ids)), failed);
-    Promise.resolve(getMeetingInfo(conversationId)).then((i) => alive.current && i && setCap(i.cap), failed);
+    const gen = ++generation.current;
+    const latest = () => alive.current && gen === generation.current;
+    const failed = () => latest() && setLoadFailed(true);
+    getMeetingMemberIds(conversationId).then((ids) => latest() && setMembers(new Set(ids)), failed);
+    Promise.resolve(getMeetingInfo(conversationId)).then((i) => latest() && i && setCap(i.cap), failed);
   }, [conversationId]);
   useEffect(() => {
     alive.current = true;
@@ -55,6 +59,12 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       meetingInfoChanged(conversationId);
       if (!alive.current) return;
       if (refused.length === 0) return onClose();
+      if (refused.some((r) => r.reason === 'too_many')) {
+        // The daily limit is the reason, not the people: keep them chosen.
+        setNotes([{ key: 'limit', text: GROUP_COPY.limit }]);
+        setBusy(false);
+        return;
+      }
       const refusedIds = new Set(refused.map((r) => r.id));
       setNotes(refusalNotes(refused, chosen));
       setChosen(chosen.filter((c) => refusedIds.has(c.id)));

@@ -3,11 +3,12 @@
  * @description P1800: the host's Rename: up to 60 characters; clearing the name goes back to members' names. The field opens
  * with the group's own name (its title, never the members'-names fallback); saving it unchanged does nothing.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { getConversation } from '@/app/data/chat-service';
 import { renameGroup } from '@/app/data/group-service';
+import { InlineError } from '../chat-kit';
 import { useChat } from '../chat-state';
 import { GROUP_COPY, NAME_MAX } from './group-copy';
 
@@ -25,20 +26,21 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
       alive.current = false;
     };
   }, []);
-  useEffect(() => {
-    let live = true;
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadTitle = useCallback(() => {
+    setLoadFailed(false);
     getConversation(conversationId).then(
       (c) => {
-        if (!live) return;
+        if (!alive.current) return;
         setInitial(c?.title?.trim() ?? '');
         setName(c?.title ?? '');
       },
-      () => live && setError(GROUP_COPY.nameLoadFailed),
+      () => alive.current && setLoadFailed(true),
     );
-    return () => {
-      live = false;
-    };
   }, [conversationId]);
+  useEffect(() => {
+    loadTitle();
+  }, [loadTitle]);
   const save = async () => {
     if (busy || initial === null) return;
     if (name.trim() === initial) return onClose();
@@ -62,6 +64,7 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
           <DialogTitle>{GROUP_COPY.rename}</DialogTitle>
           <DialogDescription className="sr-only">Change the group name. Leave it empty to show the members' names.</DialogDescription>
         </DialogHeader>
+        {loadFailed && initial === null && <InlineError what="the group name" compact onRetry={loadTitle} />}
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {

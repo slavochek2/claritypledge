@@ -49,6 +49,12 @@ describe('P1800 live Inbox preview of a group line', () => {
     expect(JSON.stringify(chats)).not.toContain('"e":"added"');
   });
 
+  it('a group not yet in the list (someone just added) gets no immediate read per line either', () => {
+    let immediate = 0;
+    for (let i = 0; i < 28; i++) if (patchRow([], { type: 'INSERT', message: line({ id: `n${i}` }) }, 'me', null, 'Ana').unknown) immediate++;
+    expect(immediate).toBe(0);
+  });
+
   it('CONTROL: an ordinary message is still patched in place', () => {
     const after = patchRow([row()], { type: 'INSERT', message: line({ systemKind: null, body: 'hi', id: 'y' }) }, 'me', null, 'Ana');
     expect(after.unknown).toBe(false);

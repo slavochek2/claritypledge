@@ -61,7 +61,7 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && removing === null && onClose()}>
       <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] flex-col rounded-lg sm:max-w-sm" data-testid="group-members">
         <DialogHeader className="text-left">
           <DialogTitle>{GROUP_COPY.members}</DialogTitle>
