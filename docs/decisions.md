@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [technical]: Every email names a registered kind, and the registry test is what catches a sibling branch that does not (P1815)
+
+**Context:** P1815 made the shared `sendEmail` require a kind from `_shared/email-kinds.ts` and throw on any other, so stop links and preferences can be checked per kind. P1748's `meeting-invite` reached main the same day calling `sendEmail` with no kind. After P1815 landed, every invite would have thrown at runtime. The full unit run after rebasing P1815 onto main failed `p1815-email-registry.test.ts` on exactly that call.
+**Decision:** A new email joins the registry in the same change that sends it (invites are `service`: the host asked to send them, so no unsubscribe). The registry test scans every `sendEmail` call in `supabase/functions` and is the guard; run the full unit suite after rebasing onto main before `/ship`, as `ship-check` advises.
+**Alternatives rejected:** Defaulting a missing kind to service (it would let unregistered mail skip the stop checks silently).
+**Consequences:** Whether repeated unwanted invites need an unsubscribe is open for the founder, as it already was for letter and agreement invitations. Open P1815 items moved to P1829 at ship.
+**References:** [P1815](../features/done/2026-06-10/p1815_email_preferences_and_mail_health.md), [P1829](../features/p1829_mail_health_and_email_setup_followup.md), [P1748](../features/done/2026-06-10/p1748_ad_hoc_meeting_links_for_guests.md)
+
 ## 2026-12-11 [technical]: The monthly cost report gives bounds, never a fake total, and names every source it could not read (P1823)
 
 **Context:** P1823 measures what users really cost so that P1822's limits rest on measurement, not on P1794's estimates. Reading what already exists showed that three of the four cost lines cannot be fully attributed. Live-room transcription records no audio length, and its Gemini key also pays for agent tooling. LiveKit gives one account total, with past months readable only from the Billing page. Chat voice records minutes only for posted messages. Review round 1 (Gemini, GLM, Codex) found the first draft turning an unread bill or a not-yet-exported month into a confident zero, and counting the shared key as user cost inside a "lower bound".
