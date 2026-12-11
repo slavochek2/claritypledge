@@ -2,7 +2,7 @@
  * @file p1810-mute-alerts.spec.ts
  * @description P1810 in a real browser on the real backend: opening Clarity records a visit (the alert gap resets), and a chat's
  * "Mute alerts" item in the conversation header and in the list row writes and removes the person's mute row, surviving a reload.
- * P1810_SHOT_DIR also takes the review screenshots (open menu at 1280, 768 and 390).
+ * P1810_SHOT_DIR also takes the review screenshots (open menu at 1280, 768, 390 and 320).
  */
 import { test, expect as baseExpect, type Page } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -88,7 +88,7 @@ test('header menu: Mute alerts writes the row, survives a reload as Unmute alert
 });
 
 test('list row menu offers the same item', async ({ page }) => {
-  for (const width of [768, 390]) {
+  for (const width of [768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await setTestSession(page, a.email);
     await page.goto('/chats');

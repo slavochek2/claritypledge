@@ -6,8 +6,8 @@ workstream: clarity-chat
 created_date: '2026-12-09'
 tags: [chat, notifications, email, hikes]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -420,8 +420,7 @@ cool-down 1 hour.
       is shown as "A member"; a web address in any name or message is not clickable, including one
       written with full-width or ideographic dots.
       *Evidence: Deno message-alert-email.test.ts (brand, look-alike and dot cases).*
-- [ ] Browser check owed: the chat "..." menu with "Mute alerts" at 320px wide (checked at 1280, 768
-      and 390 only).
+- [x] Browser check owed: the chat "..." menu with "Mute alerts" at 320px wide. (2026-12-11, e2e run with screenshots: the row menu sits fully on screen at 320, Archive / Mute alerts / Mark as unread readable, nothing clipped. Outside the menu the search placeholder and the last tab are cut at 320; that is the existing header, not P1810.)
 
 ## Cost Budget
 
@@ -455,34 +454,46 @@ bounds the delay; it does nothing when no alert is due.
 
 ## Pre-deploy Checklist
 
+Founder, 2026-12-11: ship the code with alerts switched off; everything that needs the mail setup
+moves to "Before turning alerts on" below. Switched off, nothing is emailed: the switch defaults to
+off and the scheduled tick returns before any request while it is off.
+
+- [x] P1815 shipped first, or in the same ship as this. (On main: dd253cf25; the sender now calls its
+      `sendEmail` directly, 9f749b382.)
+- [x] New edge function deployed to prod and its schedule enabled on prod. (Applied by `/push`: step
+      2.5 applies the migration, which creates the schedule; step 7 deploys stale prod functions.)
+- [x] Kill switch present and verified off on prod. (`enabled boolean NOT NULL DEFAULT false`, and
+      no statement turns it on; re-read `message_alerts_health()` on prod after the push.)
+- [x] Follow-up on P1815: its send helper should return the provider's status (or a sentinel for
+      5xx), so a real refusal can be retried here without risking a second copy. (Filed as INBOX-498.)
+
+## Before turning alerts on
+
+Not a ship gate: alerts stay off until every box here is ticked.
+
 - [ ] Founder decisions above answered and recorded in this spec.
 - [ ] Email plan in use read from the provider dashboard; the global ceiling set below its cap minus
       the peak day of event mail and newsletters.
+- [ ] The email plan allows a second sending domain in the EU region.
 - [ ] The `notify.` subdomain's DNS records added and verified with the provider (set by the
       founder), a warm-up plan agreed, and the sending key stored in the hosting secrets for test and
       prod and registered per P834.
-- [ ] New edge function deployed to prod and its schedule enabled on prod.
-- [ ] Kill switch present and verified off on prod.
-- [ ] Live placement check (needs the `notify.` domain and real mailboxes): an alert to a Gmail and an
-      Outlook address lands in Gmail Primary and in the Outlook inbox, checked again 30 minutes later;
-      results recorded on this spec and P1258. Re-check from prod after deploy.
-- [ ] Daily ceiling (`message_alert_settings.daily_ceiling`, built at 60) confirmed against the plan.
-- [ ] Privacy page updated: message text is emailed, through which provider, kept how long.
-      [FOUNDER DECISION: wording]
 - [ ] Whether `notify.` gets an inbox (MX) or a no-reply answer for replies.
-- [ ] The email plan allows a second sending domain in the EU region.
-- [ ] P1815 shipped first, or in the same ship as this (until its send helper is present, the sender
-      sends nothing).
 - [ ] `MAILGUN_DOMAIN_NOTIFY` set in prod's function secrets (without it the sender skips every pass).
 - [ ] Vault secret `send_message_alerts_url` created on test and on prod (the tick also reads the
       existing `dispatch_event_emails_cron_secret` and `dispatch_event_emails_anon_key`).
+- [ ] Daily ceiling (`message_alert_settings.daily_ceiling`, built at 60) confirmed against the plan.
+- [ ] Privacy page updated: message text is emailed, through which provider, kept how long.
+      [FOUNDER DECISION: wording]
 - [ ] Optional on TEST: `MESSAGE_ALERTS_TEST_RECIPIENTS` set to the test inboxes that may receive alerts.
+- [ ] Live placement check (needs the `notify.` domain and real mailboxes): an alert to a Gmail and an
+      Outlook address lands in Gmail Primary and in the Outlook inbox, checked again 30 minutes later;
+      results recorded on this spec and P1258.
 - [ ] Turning alerts on is a person's act: `SELECT * FROM public.message_alerts_set_enabled(true);` as
-      service role on prod, by the founder or on the founder's word.
+      service role on prod, by the founder or on the founder's word. Then the self-test: one message
+      while away, exactly one email.
 - [ ] Until P1815's `/day` check reads `message_alerts_health()`, someone reads it every day alerts are
       on and acts on `stale`, `failed_24h` or `unknown_24h`.
-- [ ] Follow-up on P1815: its send helper should return the provider's status (or a sentinel for
-      5xx), so a real refusal can be retried here without risking a second copy.
 
 ## Related
 
