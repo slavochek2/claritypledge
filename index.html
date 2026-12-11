@@ -131,26 +131,16 @@
            (in-app navigation into one stops it — see RoomCodeRecordingGuard).
            Same pattern as ROOM_CODE_IN_URL in src/lib/sentry-filters.ts; a test
            asserts the two stay identical. */
-        var p1304RoomCode = /((?:\/|%2F)(?:live|transcribe|connect|m)(?:\/|%2F))[A-Za-z0-9_%-]+/gi;
-        // P1830 review: '/%6Cive/CODE' routes to the live page, so both checks also look at the
-        // escape-decoded text. Each %XX is decoded on its own, so a stray '%' can never throw.
+        var p1304RoomCode = /((?:\/|%(?:25)*2F)(?:(?:l|%(?:25)*(?:4C|6C))(?:i|%(?:25)*(?:49|69))(?:v|%(?:25)*(?:56|76))(?:e|%(?:25)*(?:45|65))|(?:t|%(?:25)*(?:54|74))(?:r|%(?:25)*(?:52|72))(?:a|%(?:25)*(?:41|61))(?:n|%(?:25)*(?:4E|6E))(?:s|%(?:25)*(?:53|73))(?:c|%(?:25)*(?:43|63))(?:r|%(?:25)*(?:52|72))(?:i|%(?:25)*(?:49|69))(?:b|%(?:25)*(?:42|62))(?:e|%(?:25)*(?:45|65))|(?:c|%(?:25)*(?:43|63))(?:o|%(?:25)*(?:4F|6F))(?:n|%(?:25)*(?:4E|6E))(?:n|%(?:25)*(?:4E|6E))(?:e|%(?:25)*(?:45|65))(?:c|%(?:25)*(?:43|63))(?:t|%(?:25)*(?:54|74))|(?:m|%(?:25)*(?:4D|6D)))(?:\/|%(?:25)*2F))[A-Za-z0-9_%-]+/gi;
+        // P1830 review: '/%6Cive/CODE' still routes to the live page. The pattern above accepts every
+        // letter and slash plain or escaped (also double-escaped), so it redacts in place; the
+        // recording switch decodes the path one %XX at a time, so a stray '%' can never throw.
         function p1304Unescape(s) {
           return s.replace(/%([0-9A-Fa-f]{2})/g, function (_m, h) { return String.fromCharCode(parseInt(h, 16)); });
         }
         var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(p1304Unescape(window.location.pathname));
-        function p1304RedactString(s) {
-          var plain = p1304Unescape(s);
-          p1304RoomCode.lastIndex = 0;
-          // An escaped route name only matches once decoded: then send the decoded text, redacted.
-          if (plain !== s && !p1304RoomCode.test(s) && (p1304RoomCode.lastIndex = 0, p1304RoomCode.test(plain))) {
-            p1304RoomCode.lastIndex = 0;
-            return plain.replace(p1304RoomCode, '$1[code]');
-          }
-          p1304RoomCode.lastIndex = 0;
-          return s.replace(p1304RoomCode, '$1[code]');
-        }
         function p1304Redact(value) {
-          if (typeof value === 'string') return p1304RedactString(value);
+          if (typeof value === 'string') return value.replace(p1304RoomCode, '$1[code]');
           if (Array.isArray(value)) return value.map(p1304Redact);
           if (value && typeof value === 'object') {
             var out = {};

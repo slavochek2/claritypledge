@@ -60,6 +60,13 @@ describe('P1304: Mixpanel carries no room code', () => {
       expect(redactRoomCodes(url)).not.toContain(CODE);
     }
     expect(redactRoomCodes('https://claritypledge.com/events/100%25')).toBe('https://claritypledge.com/events/100%25');
+    // review round 6: mixed plain + escaped, double-escaped redirect, text around the code untouched
+    const mixed = `from https://claritypledge.com/live/${CODE} to https://claritypledge.com/%6Cive/${CODE.toLowerCase()}`;
+    expect(redactRoomCodes(mixed).toLowerCase()).not.toContain(CODE.toLowerCase());
+    expect(JSON.stringify(redact({ event: 'x', properties: { u: mixed } })).toLowerCase()).not.toContain(CODE.toLowerCase());
+    const dbl = `https://claritypledge.com/login?redirect=%2F%256Cive%2F${CODE}%3Fnext%3D%2Fx`;
+    // '%' is in the code class, so the encoded tail after the code goes too (accepted: errs toward privacy)
+    expect(redactRoomCodes(dbl)).toBe('https://claritypledge.com/login?redirect=%2F%256Cive%2F[code]');
   });
 
   it('turns session recording off when the page loads on a code route', () => {

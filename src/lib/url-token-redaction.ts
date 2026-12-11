@@ -12,22 +12,13 @@
  * (`%2Ftranscribe%2F<code>`). This REDACTS a known token shape; it never drops an event.
  * P1556 adds `/connect/<token>`: a personal contact code, which starts a chat with its owner.
  * P1748 adds `/m/<code>`: a meeting link, which lets the holder ask the host to be let in.
+ * P1830: each letter and slash may be plain or %-escaped, also double-escaped (`%256C`), because
+ * `/%6Cive/<code>` still opens the live page; matching escapes in place keeps the rest of the text intact.
  */
-export const ROOM_CODE_IN_URL =/((?:\/|%2F)(?:live|transcribe|connect|m)(?:\/|%2F))[A-Za-z0-9_%-]+/gi;
-
-/** Decode each %XX on its own (a stray '%' never throws). Same as p1304Unescape in index.html. */
-function unescapeEach(s: string): string {
-  return s.replace(/%([0-9A-Fa-f]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
-}
+export const ROOM_CODE_IN_URL =/((?:\/|%(?:25)*2F)(?:(?:l|%(?:25)*(?:4C|6C))(?:i|%(?:25)*(?:49|69))(?:v|%(?:25)*(?:56|76))(?:e|%(?:25)*(?:45|65))|(?:t|%(?:25)*(?:54|74))(?:r|%(?:25)*(?:52|72))(?:a|%(?:25)*(?:41|61))(?:n|%(?:25)*(?:4E|6E))(?:s|%(?:25)*(?:53|73))(?:c|%(?:25)*(?:43|63))(?:r|%(?:25)*(?:52|72))(?:i|%(?:25)*(?:49|69))(?:b|%(?:25)*(?:42|62))(?:e|%(?:25)*(?:45|65))|(?:c|%(?:25)*(?:43|63))(?:o|%(?:25)*(?:4F|6F))(?:n|%(?:25)*(?:4E|6E))(?:n|%(?:25)*(?:4E|6E))(?:e|%(?:25)*(?:45|65))(?:c|%(?:25)*(?:43|63))(?:t|%(?:25)*(?:54|74))|(?:m|%(?:25)*(?:4D|6D)))(?:\/|%(?:25)*2F))[A-Za-z0-9_%-]+/gi;
 
 export function redactRoomCodes(text: string): string {
-  // P1830 review: an escaped route name ('/%6Cive/CODE' still opens the live page) only matches once
-  // decoded; then the decoded text is returned, redacted. Mirrors p1304RedactString in index.html.
-  const plain = unescapeEach(text);
-  const hit = (s: string) => { ROOM_CODE_IN_URL.lastIndex = 0; return ROOM_CODE_IN_URL.test(s); };
-  const source = plain !== text && !hit(text) && hit(plain) ? plain : text;
-  ROOM_CODE_IN_URL.lastIndex = 0;
-  return source.replace(ROOM_CODE_IN_URL, "$1[code]");
+  return text.replace(ROOM_CODE_IN_URL, "$1[code]");
 }
 
 /**
