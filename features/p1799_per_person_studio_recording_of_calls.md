@@ -386,8 +386,9 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       under a quarter of the estimate. Upload completes after leaving, with the progress screen
       shown
 - [ ] Every exit path listed in Solution §6 with upload pending shows the progress screen
-- [ ] Closing the tab mid-upload and reopening the site as the same user in the same browser
+- [x] Closing the tab mid-upload and reopening the site as the same user in the same browser
       completes the upload. Signing in as a different user there uploads nothing
+      Evidence (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): A closed mid-upload, B signed in in that browser (session asserted as B) made 0 sign requests and A's device stayed unreported; reopened as A (asserted) it made 3 sign requests and the device reported.
 - [ ] Uploads continue while the tab is hidden, during and after the call
 - [ ] Reloading a recording device mid-recording keeps its tile, resumes its stored segments at
       once and continues recording after the notice
@@ -401,14 +402,16 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       same script without recording, within 5%
 - [ ] One Safari desktop participant's track arrives and combines, and Safari's slice lengths and
       missing-segment result are recorded here
-- [ ] Starting a recording with "Also transcribe" ticked starts both; unticked records with no
+- [x] Starting a recording with "Also transcribe" ticked starts both; unticked records with no
       transcript; stopping transcription leaves the recording running; stopping the recording asks
       whether to stop transcribing too
+      Evidence (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): ticked started recording and transcribing; stopping transcription kept recording; Stop asked about transcribing and stopped both; unticked recorded only.
 - [x] Someone joining a call already recording sees the notice with Join / Leave before entering (evidence 2026-12-11: p1799-recording-consent, 238 tests passed)
 - [ ] A recording past its expiry (stop time plus 90 days; the minute check run as of 91 days
       later) is gone from the bucket and its download is no longer offered, not left as a dead link
-- [ ] A person's fourth device in one recording records nothing and says "Not recorded on this
+- [x] A person's fourth device in one recording records nothing and says "Not recorded on this
       device" (founder 2026-12-09: the cap of 3 stays)
+      Evidence (machine check 3, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): devices 1-3 each added a device row (3 rows); device 4 showed "Not recorded on this device" and added none.
 - [ ] The indicator reads "Recording" and is styled like the transcription pill (founder 2026-12-09)
 - [x] The segment store is proved in a real browser's IndexedDB, not a fake
       (`e2e/offline/p1799-segment-store.spec.ts`; founder 2026-12-09: no fake-indexeddb).
@@ -422,7 +425,8 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       failed says so instead of "still arriving" (review round 1) (evidence 2026-12-11: p1799-recording-ui, 238 tests passed)
 - [x] With no IndexedDB (private browsing) or a full one, the indicator says the recording may not
       survive closing the tab (Risks, review round 1) (evidence 2026-12-11: p1799-recording-ui, p1799-recording-foundation, 238 tests passed)
-- [ ] A late-arriving track triggers a re-run, and the download updates
+- [x] A late-arriving track triggers a re-run, and the download updates
+      Evidence (machine check 4, e2e/p1799-machine-checks.spec.ts, TEST self-hosted, Chromium, 2026-12-12): B's uploads and report were blocked, the first combine ran with A's track only; B came back, reported and was verified; the re-run (reruns 1) produced the combined file plus one track per person, and the signed downloads name track-<A>-... and track-<B>-....
 - [x] After the starter deletes a recording, another participant's leftover segments are refused
       and deleted locally (evidence 2026-12-11: p1799-uploader test 7, call-recording handler sign-upload 410, 238 tests passed)
 - [x] (Part 1) On a phone, the Record panel shows the not-available message; a phone user in a
@@ -443,10 +447,12 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       Transcribing; 5 s after what they show last changed they shrink to icons, and pressing the
       icons (or hovering them with a mouse) opens Call activity with a Stop for each. A warning,
       Reconnect mic, the countdown or a note keeps them full size
+      Partial (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): order and right placement seen (Transcribing x269, Recording x523-828, stage edge 840); shrink and the hover/press list seen. Not yet seen: a warning or Reconnect mic keeping them full size.
 - [ ] (2026-12-10) While transcribing with Clarify offered, the bar shows Clarify, blue, in
       Transcribe's place, also while the labels are shrunk, and the label has no Clarify; Stop
       transcribing works from the label and from Call activity; with Clarify not offered the bar
       is as before
+      Partial (machine check 2, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): Clarify in the bar, blue, no Transcribe button. Not yet seen: Stop from the label vs Call activity separately, and the bar with Clarify not offered.
 - [x] (2026-12-10) While this person speaks unmuted (the call room's speaking signal for this
       person), the Mute button shows a moving level; muted or quiet, it does not (evidence 2026-12-11: p1799-meet-controls, 238 tests passed)
 - [ ] The privacy policy states that video may be recorded, in the founder-approved wording
@@ -460,13 +466,15 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       and stop requests answered 500 by the test: each dialog stayed open with "Couldn't start the recording. Try
       again." / "Couldn't stop the recording for everyone. Try again.", and pressing again after the fault was lifted
       started and stopped the recording; screenshots 1-start-failed.png, 1-stop-failed.png)
-- [ ] Browser check owed: the call line during a late device's re-run — the earlier downloads stay
+- [x] Browser check owed: the call line during a late device's re-run — the earlier downloads stay
       listed and each downloads its own person's track
+      Seen (machine check 4, e2e/p1799-machine-checks.spec.ts, TEST self-hosted, Chromium, 2026-12-12): during the re-run (combine_state running) the call line still listed "Download MachA ...'s track"; after it, both people's track downloads. Screenshots test-results/p1799-machine/4-call-line-*.png.
 - [x] (2026-12-11) A recording as long as a 180-minute call (1,080 segments a track) finishes; a span
       over 1,200 segments or a track over 2,400 is refused as invalid (e2e/integration/p1799-db-schema
       test 6b, 13 passed on self-hosted TEST)
-- [ ] Browser check owed: the "Sending your recording" card after a call at 320, 375, 768 and desktop
+- [x] Browser check owed: the "Sending your recording" card after a call at 320, 375, 768 and desktop
       — above the bottom navigation and the chat composer below lg, bottom-left at lg
+      Seen (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): after Back to chat, at 320/375 the card (y528 h96) sits above the composer (y638), at 768 above it (y728/y838), at 1280 bottom-left (x16 y788); no sideways scroll; nothing covers it (centre and corners). Screenshots test-results/p1799-machine/5-card-*.png. Finding for the founder: right after Leave the "You left the call" screen covers the card until Back to chat.
 
 ## Cost Budget
 
