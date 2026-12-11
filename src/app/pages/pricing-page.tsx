@@ -5,8 +5,12 @@
  */
 import { SEO } from "@/app/components/seo";
 import { PlansSection } from "@/app/components/landing/plans-section";
+import { Navigate } from "react-router-dom";
+import { isStoreApp } from "@/lib/store-app";
 
 export function PricingPage() {
+  // P1738 D7: the Android store app shows no membership offer; a /pricing link opens its home page.
+  if (isStoreApp()) return <Navigate to="/" replace />;
   return (
     <div className="bg-background text-foreground">
       <SEO

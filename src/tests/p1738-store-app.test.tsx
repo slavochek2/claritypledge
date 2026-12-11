@@ -33,7 +33,7 @@ import { MeSheet } from '@/app/components/layout/app-shell/me-sheet';
 import { NavigationMenuItems } from '@/app/components/layout/navigation-menu-items';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { DonatePage } from '@/app/pages/donate-page';
-import { OffersPage } from '@/app/pages/offers-page';
+import { PricingPage } from '@/app/pages/pricing-page';
 import { BottomNav } from '@/app/components/layout/bottom-nav';
 import { PwaInstallProvider } from '@/hooks/use-pwa-install';
 
@@ -240,7 +240,7 @@ describe('P1738 pricing page (D15)', () => {
     render(
       <MemoryRouter initialEntries={['/pricing']}>
         <Routes>
-          <Route path="/pricing" element={<OffersPage />} />
+          <Route path="/pricing" element={<PricingPage />} />
           <Route path="/" element={<div>home</div>} />
         </Routes>
       </MemoryRouter>,
@@ -249,14 +249,14 @@ describe('P1738 pricing page (D15)', () => {
   it('browser: the pricing page renders', () => {
     renderPricing();
     expect(screen.queryByText('home')).toBeNull();
-    expect(screen.getByRole('heading', { name: /join the clarity champions program/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^pricing$/i })).toBeInTheDocument();
   });
 
   it('store app: the pricing page goes to the home route', () => {
     stageTwa();
     renderPricing();
     expect(screen.getByText('home')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /join the clarity champions program/i })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^pricing$/i })).toBeNull();
   });
 });
 
