@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 507
+**Next ID:** 509
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5804,5 +5804,16 @@ Founder screenshots of /settings on a :6300 dev server (a different checkout tha
 **due:** week
 
 P1748 UAT, 2026-12-10: the agent told the founder email invites were fixed after a `peek` call with a fake ticket answered 400. That proved only that the function booted at that moment; the founder's path is `send`, signed in, from Add people, and it failed in the founder's hands. Two causes, both found only by running the real path: (1) every main-tip deploy to TEST is a full deploy that prunes functions main lacks, so a branch's new function vanishes at each landing; (2) it also replaces `_shared`, so a branch's change there (here one `export`) is reverted. Proposed: before saying "fixed" on a user flow, run that flow (the same action, same signed-in role, in a browser or the same API call) immediately before handing over, and paste its result; and either let a landing deploy keep functions that an open worktree has deployed to TEST, or have `/push` warn which branch functions it is about to prune. Done when one of the two is decided and the other filed or dropped.
+
+---
+
+## Check phone auth_callback_failed in test-call event room against P1240/P1297
+
+**ID:** INBOX-508
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** week
+
+A phone user hit `auth_callback_failed` twice on 2026-12-10 in the test-call event room before Google sign-in worked. Check whether it matches P1240 (mobile session loss) or P1297 (signed-in user bounced to login on cold load), using Sentry/Mixpanel for that date. Filed 2026-12-11 during P1830 spec work.
 
 ---
