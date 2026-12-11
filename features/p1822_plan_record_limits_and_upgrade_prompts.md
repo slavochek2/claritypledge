@@ -36,6 +36,8 @@ driver: heuristic
 
 ## Solution
 
+**Decided (founder, 2026-12-11): start now, while P1823 runs; hard limits with generous numbers.** Hitting a limit means "upgrade to go on" (the 2026-12-09 design), but the first numbers sit well above P1794's cards (for example double), so only heavy users meet a limit while the numbers are still estimates. Once P1823 reports measured costs, tighten them to the real numbers. This answers "build now or wait for P1823": build now; P1823 sets the final numbers, not the start date.
+
 0. **Decide first, before any migration:** `[FOUNDER DECISION: is the $29 Subscription a per-person account plan, or the paid membership level of P1183 inside a community (decisions.md 2026-08-19 [product])? And, if a per-person record: on membership or beside it (P1183 Solution 1 leaves this open)?]` Everything below assumes a per-person record and is re-read once this is answered.
 1. **A plan record per person.** It holds the Stripe customer and subscription ids, the plan, the period, the status, when it ends and the last Stripe event applied. Readable by its owner; written only by the webhook and the reconcile job (item 3).
 2. **Buyer identity the visitor cannot edit.** A Payment Link's `client_reference_id` comes from the address bar, so anyone can buy onto another person's account. Replace the signed-in Subscribe button's link with a Stripe Checkout Session created server-side for the signed-in person (an edge function that sets `client_reference_id` itself). Payment Links stay only as the logged-out fallback, which signs in first anyway. `[FOUNDER DECISION: accept the edge function, or keep Payment Links and have the founder confirm each new subscriber by hand?]`
