@@ -91,7 +91,7 @@ is_builtin() {
 # Where classification is one of:
 #   required       — no `?? ...` fallback (hard-fail on undefined)
 #   required-empty — `?? ''` or `?? ""` (degraded — empty string is unusable)
-#   optional       — `?? '<real-default>'` (safe fallback)
+#   optional       — `?? '<real-default>'` or `?? someVariable` (safe fallback)
 parse_functions() {
   local dir="$1"
   # Pure POSIX-awk parser. Reads each .ts file as a single buffer (multiline)
@@ -99,7 +99,7 @@ parse_functions() {
   # Classification by what follows the closing paren of Deno.env.get(NAME):
   #   nothing significant      → required
   #   ?? '' or ?? ""           → required-empty
-  #   ?? '<non-empty default>' → optional
+  #   ?? '<non-empty default>' or ?? <variable> → optional (P1832 relies on the variable form)
   local files
   # *.test.ts is never deployed (no function imports a test file), and tests legitimately read
   # local-only variables (P1425: a live Deno test reading VITE_SUPABASE_ANON_KEY blocked every
@@ -189,6 +189,7 @@ if [ "$MODE" = "self-test" ]; then
 const required = Deno.env.get('FAKE_REQUIRED_P834');
 const requiredEmpty = Deno.env.get('FAKE_REQUIRED_EMPTY_P834') ?? '';
 const optional = Deno.env.get('FAKE_OPTIONAL_P834') ?? 'default-value';
+const optionalIdent = (Deno.env.get('FAKE_OPTIONAL_IDENT_P1832') ?? fallback) || fallback;
 TS_EOF
   cat > "$TMPDIR_FIXTURE/fake-fn/index.test.ts" <<'TS_EOF'
 // A test file: never deployed, its env reads must not count as required secrets (P1425)
@@ -225,6 +226,36 @@ TS_EOF
   if echo "$parsed" | grep -q 'FAKE_TEST_ONLY_P1425'; then
     _safe_echo "FAIL: FAKE_TEST_ONLY_P1425 from a *.test.ts file was parsed (tests are never deployed)"
     fail=1
+  fi
+  # P1832: a default that is a variable, not a literal, is a real default. The notify-domain reads
+  # below depend on this classification.
+  if ! echo "$parsed" | grep -q '^optional:FAKE_OPTIONAL_IDENT_P1832:'; then
+    _safe_echo "FAIL: FAKE_OPTIONAL_IDENT_P1832 (?? a variable default) not classified as optional"
+    fail=1
+  fi
+
+  # P1832: MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 Resolved Decision 9: unset means
+  # today's sending domain). Every read of it in the real functions tree must state that default,
+  # so the guard classes it optional and never holds a deploy for it. Scanned tree-wide, not in one
+  # file, so moving the reads cannot silently skip this. No read at all also fails: the pin would
+  # then protect nothing.
+  real_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/supabase/functions"
+  if [ ! -d "$real_dir" ]; then
+    _safe_echo "FAIL: functions tree not found at $real_dir (the MAILGUN_DOMAIN_NOTIFY pin cannot run)"
+    fail=1
+  else
+    real_parsed=$(parse_functions "$real_dir")
+    blocking=$(echo "$real_parsed" | awk -F: '$2=="MAILGUN_DOMAIN_NOTIFY" && $1!="optional" {print $1 " at " $3 ":" $4}')
+    if [ -n "$blocking" ]; then
+      _safe_echo "FAIL: MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 RD9) but a read is classed blocking:"
+      while IFS= read -r line; do _safe_echo "  $line"; done <<< "$blocking"
+      _safe_echo "  Write it with its real default: ?? defaultDomain, then a logical-or defaultDomain so an empty value falls back too."
+      fail=1
+    fi
+    if ! echo "$real_parsed" | grep -q '^optional:MAILGUN_DOMAIN_NOTIFY:'; then
+      _safe_echo "FAIL: no optional read of MAILGUN_DOMAIN_NOTIFY found under $real_dir (P1815 RD9 pin)"
+      fail=1
+    fi
   fi
 
   if [ "$fail" -ne 0 ]; then

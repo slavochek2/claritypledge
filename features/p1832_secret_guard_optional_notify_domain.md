@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 407
 workstream: infrastructure
 created_date: '2026-12-11'
 tags: [deploy, edge-functions, secrets, email]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -80,9 +80,9 @@ Behaviour is unchanged. Verified by command on 2026-12-11: the parser classes `(
 
 ## Done-When
 
-- [ ] Deno tests show `domainForClass` and `cancelDomainFor` give identical results for the secret unset, set to `''`, and set to a domain.
-- [ ] `--self-test` passes on the real tree. Its failure path is shown by temporarily mutating the real `email-stop-link.ts` back to the `if (notify)` form, with the non-zero exit and message pasted as evidence (epistemic gate 7).
-- [ ] `scripts/test-p1732-prod-functions.sh` gains a case: a function whose shared module reads the secret in the new form deploys with the secret missing, while a function missing an unrelated secret is still excluded and named. Runs against the suite's fake `supabase` CLI, with no real deploy. The whole suite passes.
+- [x] Deno tests show `domainForClass` and `cancelDomainFor` give identical results for the secret unset, set to `''`, and set to a domain. Evidence: `p1832-notify-domain.test.ts`, 7 cases, written and passed against the OLD code first (7 passed), then the new code (with the P1815 suites: 37 passed, 0 failed).
+- [x] `--self-test` passes on the real tree. Evidence: on the unmodified old code (the `if (notify)` form) it exited 1 and named both reads, `required-empty at …/email-stop-link.ts:95` and `required at …:27`; after the change it prints `self-test: PASS`, exit 0, and `--parse-only` lists the secret on the OPTIONAL line only. Its failure path is shown by temporarily mutating the real `email-stop-link.ts` back to the `if (notify)` form, with the non-zero exit and message pasted as evidence (epistemic gate 7).
+- [x] `scripts/test-p1732-prod-functions.sh` gains a case: a function whose shared module reads the secret in the new form deploys with the secret missing, while a function missing an unrelated secret is still excluded and named. Runs against the suite's fake `supabase` CLI, with no real deploy. The whole suite passes. Evidence: section 16, which includes a control where a bare read is held and named; `P1732: 234 passed, 0 failed`.
 
 ## Deploy
 

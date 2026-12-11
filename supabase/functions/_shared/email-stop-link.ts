@@ -21,13 +21,12 @@ export const EMAIL_STOP_UNKNOWN = 'EMAIL_STOP_UNKNOWN' as const;
  * P1815 (Resolved Decision 9): the sending domain for a class. The notification class sends from
  * MAILGUN_DOMAIN_NOTIFY once the founder sets it, else from today's domain (`defaultDomain`).
  * Service and newsletter classes always use today's domain here (newsletters are Ghost's, not ours).
+ * P1832: the secret is read with its default written out, so the deploy guard sees it is optional
+ * and never holds a deploy for it. `??` covers unset; `||` covers an empty value. Keep both.
  */
 export function domainForClass(cls: SendingClass, defaultDomain: string): string {
-  if (cls === 'notification') {
-    const notify = Deno.env.get('MAILGUN_DOMAIN_NOTIFY');
-    if (notify) return notify;
-  }
-  return defaultDomain;
+  if (cls !== 'notification') return defaultDomain;
+  return (Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? defaultDomain) || defaultDomain;
 }
 
 /** P1815: who a notification email is for, so sendEmail can re-read their stop and mint their stop link. */
@@ -92,7 +91,8 @@ export function buildMessageForm(
  * (`<...@domain>`), so a later move between subdomains cannot strand a queued email.
  */
 export function cancelDomainFor(id: string, defaultDomain: string): string {
-  const configured = [defaultDomain, Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? ''].filter(Boolean);
+  // P1832: default written out for the deploy guard; an empty value is dropped by the filter.
+  const configured = [defaultDomain, Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? defaultDomain].filter(Boolean);
   const idDomain = id.includes('@') ? id.slice(id.lastIndexOf('@') + 1) : '';
   return configured.includes(idDomain) ? idDomain : defaultDomain;
 }

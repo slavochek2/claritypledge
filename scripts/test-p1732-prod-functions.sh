@@ -705,6 +705,31 @@ check "a co-tenant's staged file: exit 1" 1 "$RC"
 check "  only the co-tenant's file is staged afterwards" "cotenant.txt" "$(G -C "$M" diff --cached --name-only)"
 G -C "$M" reset -q -- cotenant.txt; rm -f "$M/cotenant.txt"
 
+# =================================================================================================
+echo "16. An optional-by-design secret (P1832): read with its default written out, it never holds a deploy"
+mk_world w-opt
+# Control first: the shared module reads the secret with no written default, the shape that held
+# 12 prod functions on 2026-12-11. The guard must name it, or the cases below prove nothing.
+push_set supabase/functions/_shared/util.ts "export const u = 1;
+export const d = (x: string) => { const n = Deno.env.get('MAILGUN_DOMAIN_NOTIFY'); if (n) return n; return x; };"
+( cd "$M" && env PATH="$BIN:$PATH" STUB_REC="$REC" STUB_SECRETS="SECRET_A,SECRET_B" CP_PROD_PROJECT_REF_EXPECTED="$REF" bash ./scripts/deploy-prod-functions.sh ) > "$W/out" 2>&1; RC=$?
+check "control: a bare read of the unset secret holds both importers" "" "$(uploaded)"
+has "  and names it" "$W/out" "missing secret MAILGUN_DOMAIN_NOTIFY"
+# The P1832 form: the importers deploy with the secret unset.
+push_set supabase/functions/_shared/util.ts "export const u = 1;
+export const d = (x: string) => (Deno.env.get('MAILGUN_DOMAIN_NOTIFY') ?? x) || x;"
+reset_rec
+( cd "$M" && env PATH="$BIN:$PATH" STUB_REC="$REC" STUB_SECRETS="SECRET_A,SECRET_B" CP_PROD_PROJECT_REF_EXPECTED="$REF" bash ./scripts/deploy-prod-functions.sh ) > "$W/out" 2>&1; RC=$?
+check "written default, secret unset: both importers deploy" "fn-a fn-b" "$(uploaded)"; check "  exit 0" 0 "$RC"
+# An unrelated missing secret still holds its own function, and only that one.
+push_change supabase/functions/_shared/util.ts "// v2"
+reset_rec
+( cd "$M" && env PATH="$BIN:$PATH" STUB_REC="$REC" STUB_SECRETS="SECRET_A" CP_PROD_PROJECT_REF_EXPECTED="$REF" bash ./scripts/deploy-prod-functions.sh ) > "$W/out" 2>&1; RC=$?
+check "  an unrelated missing secret still holds its function; the other deploys" "fn-a" "$(uploaded)"
+has "  names the unrelated secret" "$W/out" "fn-b: not deployed (missing secret SECRET_B)"
+if grep -qF "missing secret MAILGUN_DOMAIN_NOTIFY" "$W/out"; then bad "  the optional secret is not named as missing"; else ok "  the optional secret is not named as missing"; fi
+check "  exit 1" 1 "$RC"
+
 echo ""
 echo "P1732: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
