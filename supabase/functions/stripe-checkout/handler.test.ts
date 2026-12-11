@@ -57,6 +57,7 @@ Deno.test('the session carries Stripe Tax and the VAT ID field; the same price i
   assertEquals((await handleStripeCheckout(req({ period: 'month' }), deps(posted))).status, 200);
   assertEquals(posted[0]['automatic_tax[enabled]'], 'true');
   assertEquals(posted[0]['tax_id_collection[enabled]'], 'true');
+  assertEquals(posted[0]['payment_method_types[0]'], 'card', 'D11: cards only');
   const same = await handleStripeCheckout(req({ period: 'month' }), deps(posted, { priceYearly: 'price_m' , priceMonthly: 'price_m' }));
   assertEquals(same.status, 503);
 });

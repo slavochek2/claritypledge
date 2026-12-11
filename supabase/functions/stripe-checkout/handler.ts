@@ -31,6 +31,9 @@ function sessionForm(d: CheckoutDeps, user: { id: string; email: string | null }
     'subscription_data[metadata][profile_id]': user.id,
     allow_promotion_codes: 'true',
     // As P1794's Payment Links: Stripe Tax on the tax-exclusive prices, and a VAT ID field for EU business buyers.
+    // D11 (founder): cards only (Apple Pay and Google Pay run on cards). A card payment confirms at once, so no buyer
+    // holds Premium before paying, pays twice while a bank transfer settles, or is stuck unable to retry.
+    'payment_method_types[0]': 'card',
     'automatic_tax[enabled]': 'true',
     'tax_id_collection[enabled]': 'true',
     // The pricing page's existing thank-you note reads ?subscribed=1; its period param is 'yearly'.
