@@ -4,11 +4,12 @@
  * NewMessageDialog.tsx to keep both files under the quality-ratchet limits.
  */
 import { Link } from 'react-router-dom';
-import { QrCode, UserPlus } from 'lucide-react';
+import { QrCode, UserPlus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ChatPerson } from '@/app/data/chat-service';
 import type { HandleMatch } from '@/app/data/contact-code-service';
 import { FOCUS_RING, HOVER, InlineError, PersonMark } from './chat-kit';
+import { GROUP_COPY } from './group/group-copy';
 import { INVITE_PARTNER_PATH } from './chat-view-model';
 import type { HandleSearchState, PeopleSearchState } from './use-new-message-search';
 
@@ -29,9 +30,15 @@ function duplicateNameCounts(people: ChatPerson[]): Map<string, number> {
   return counts;
 }
 
-export function NewMessageTopRows({ onMyCode, onInvite }: { onMyCode: () => void; onInvite: () => void }) {
+export function NewMessageTopRows({ onMyCode, onInvite, onNewGroup }: { onMyCode: () => void; onInvite: () => void; onNewGroup: () => void }) {
   return (
     <div className="shrink-0 pt-1">
+      <button type="button" onClick={onNewGroup} className={cn(ROW, HOVER, FOCUS_RING)}>
+        <span className={ICON}>
+          <Users className="h-4 w-4" aria-hidden="true" />
+        </span>
+        {GROUP_COPY.newGroup}
+      </button>
       <button type="button" onClick={onMyCode} className={cn(ROW, HOVER, FOCUS_RING)}>
         <span className={ICON}>
           <QrCode className="h-4 w-4" aria-hidden="true" />

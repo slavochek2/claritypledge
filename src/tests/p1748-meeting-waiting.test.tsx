@@ -142,10 +142,10 @@ const openMore = async (kind: string) => {
 };
 
 describe('P1748 meeting chat menu', () => {
-  it('a circle chat has Meeting link and Leave chat', async () => {
+  it('a circle chat has Invite link, Members and Leave group', async () => {
     await openMore('circle');
-    expect(await screen.findByText('Meeting link')).toBeTruthy();
-    expect(screen.getByText('Leave chat')).toBeTruthy();
+    expect(await screen.findByText('Invite link')).toBeTruthy();
+    expect(screen.getByText('Leave group')).toBeTruthy();
     expect(screen.queryByText('Block')).toBeNull();
   });
 
@@ -157,14 +157,14 @@ describe('P1748 meeting chat menu', () => {
   it('a group chat has neither', async () => {
     await openMore('group');
     await screen.findByText('Mark as unread');
-    expect(screen.queryByText('Meeting link')).toBeNull();
-    expect(screen.queryByText('Leave chat')).toBeNull();
+    expect(screen.queryByText('Invite link')).toBeNull();
+    expect(screen.queryByText('Leave group')).toBeNull();
   });
 
   it('Make a new link shows for the host only', async () => {
     h.svc.getMeetingInfo.mockResolvedValue(info(true));
     await openMore('circle');
-    await userEvent.click(await screen.findByText('Meeting link'));
+    await userEvent.click(await screen.findByText('Invite link'));
     expect(await screen.findByRole('button', { name: 'Make a new link' })).toBeTruthy();
   });
 
@@ -172,7 +172,7 @@ describe('P1748 meeting chat menu', () => {
     h.svc.getMeetingInfo.mockResolvedValue(info(true));
     h.svc.makeNewMeetingLink.mockReturnValue(new Promise(() => undefined));
     await openMore('circle');
-    await userEvent.click(await screen.findByText('Meeting link'));
+    await userEvent.click(await screen.findByText('Invite link'));
     const btn = await screen.findByRole('button', { name: 'Make a new link' });
     await userEvent.dblClick(btn);
     expect(h.svc.makeNewMeetingLink).toHaveBeenCalledTimes(1);
@@ -182,7 +182,7 @@ describe('P1748 meeting chat menu', () => {
   it('not for a member who is not the host', async () => {
     h.svc.getMeetingInfo.mockResolvedValue(info(false));
     await openMore('circle');
-    await userEvent.click(await screen.findByText('Meeting link'));
+    await userEvent.click(await screen.findByText('Invite link'));
     expect(await screen.findByTestId('meeting-link')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Make a new link' })).toBeNull();
   });
@@ -190,7 +190,7 @@ describe('P1748 meeting chat menu', () => {
   it('Leave chat confirms, then leaves', async () => {
     h.svc.leaveMeeting.mockResolvedValue(undefined);
     await openMore('circle');
-    await userEvent.click(await screen.findByText('Leave chat'));
+    await userEvent.click(await screen.findByText('Leave group'));
     expect(await screen.findByText('Leave this chat?')).toBeTruthy();
     await userEvent.click(screen.getAllByRole('button', { name: 'Leave chat' }).at(-1)!);
     await waitFor(() => expect(h.svc.leaveMeeting).toHaveBeenCalledWith('c1'));

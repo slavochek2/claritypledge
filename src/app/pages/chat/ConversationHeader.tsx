@@ -60,7 +60,7 @@ function MeetingTitle({ title }: { title?: string | null }) {
 
 /** P1748: the meeting chat's menu items; nothing for any other kind. */
 function CircleMenuItems({ chat, onOpen }: { chat: ChatSummary; onOpen: (kind: MeetingDialogKind) => void }) {
-  return chat.kind === 'circle' ? <MeetingMenuItems onOpen={onOpen} /> : null;
+  return chat.kind === 'circle' ? <MeetingMenuItems conversationId={chat.conversationId} onOpen={onOpen} /> : null;
 }
 
 /** P1748: the dialogs the meeting menu items open; nothing for any other kind. */

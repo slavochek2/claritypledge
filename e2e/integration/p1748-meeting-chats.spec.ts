@@ -1,7 +1,7 @@
 /**
  * @file p1748-meeting-chats.spec.ts
  * @description P1748: a meeting is a group chat made by people (kind 'circle'), against the real TEST database.
- * Who may read it and call in it, ask / let in / decline, host-only calls, blocks at the door, the cap of 8, concurrent
+ * Who may read it and call in it, ask / let in / decline, host-only calls, blocks at the door, the cap (the call limit), concurrent
  * ways in, two meetings kept apart, the re-created chat functions, email invites (service role) and leaving.
  * Each refusal sits next to a passing control. No browser page.
  *
@@ -81,6 +81,15 @@ async function memberRow(conv: string, uid: string): Promise<{ joined_at: string
   return (data as { joined_at: string; left_at: string | null } | null) ?? null;
 }
 
+// P1800: the member cap is the call limit; read it from the meeting itself (the host's session).
+async function capOf(c: SupabaseClient, conv: string): Promise<number> {
+  const { data, error } = await c.rpc('circle_info', { p_conversation: conv });
+  expect(error, error?.message).toBeNull();
+  const cap = (data as { cap: number }).cap;
+  expect(cap, 'the call limit').toBeGreaterThan(2);
+  return cap;
+}
+
 async function activeCount(conv: string): Promise<number> {
   const { count } = await supabaseAdmin.from('chat_circle_members').select('profile_id', { count: 'exact', head: true })
     .eq('conversation_id', conv).is('left_at', null);
@@ -102,7 +111,9 @@ async function seedMessage(conv: string, authorId: string, body: string): Promis
 
 /** What a signed-in client can read of one chat's messages (RLS: a non-member sees none). */
 async function readMessages(c: SupabaseClient, conv: string): Promise<string[]> {
-  const { data, error } = await c.from('chat_messages').select('id').eq('conversation_id', conv);
+  // People's messages only: P1800's membership lines ("B left") are system lines the server writes.
+  const { data, error } = await c.from('chat_messages').select('id').eq('conversation_id', conv)
+    .or('system_kind.is.null,system_kind.neq.circle_event');
   if (error) throw new Error(`read messages: ${error.message}`);
   return ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
 }
@@ -294,12 +305,17 @@ test('5. blocks: let_in refuses a block with a member either way; the host never
   expect(await memberRow(m2.id, V1.id)).toBeNull();
 });
 
-test('6a. two let-ins at once at 7 members: one ok, one full, never more than 8', async () => {
+// P1800 founder decision 2: the member cap is the call limit (people_per_call), no longer a literal 8.
+test('6a. two let-ins at once one below the cap: one ok, one full, never more than the cap', async () => {
   const m = await create(sH);
+  const { data: info, error: ie } = await sH.client.rpc('circle_info', { p_conversation: m.id });
+  expect(ie, ie?.message).toBeNull();
+  const cap = (info as { cap: number }).cap;
+  expect(cap, 'the call limit').toBeGreaterThan(2);
   const fillers: Person[] = [];
-  for (let i = 0; i < 6; i++) fillers.push(await mk(`Fill${i}`));
+  for (let i = 0; i < cap - 2; i++) fillers.push(await mk(`Fill${i}`));
   for (const f of fillers) await addMember(m.id, f.id);
-  expect(await activeCount(m.id)).toBe(7);
+  expect(await activeCount(m.id)).toBe(cap - 1);
   const W1 = await mk('RaceW1'); const W2 = await mk('RaceW2');
   await addRequest(m.id, W1.id); await addRequest(m.id, W2.id);
 
@@ -309,7 +325,7 @@ test('6a. two let-ins at once at 7 members: one ok, one full, never more than 8'
   ]);
   for (const r of results) expect(r.error, `let_in error: ${r.error?.message}`).toBeNull();
   expect(results.map((r) => r.data as string).sort()).toEqual(['full', 'ok']);
-  expect(await activeCount(m.id)).toBe(8);
+  expect(await activeCount(m.id)).toBe(cap);
 });
 
 test('6b. let in vs block at once, 3 times: a let-in that says ok came before the block; otherwise blocked', async () => {
@@ -343,20 +359,21 @@ test('6b. let in vs block at once, 3 times: a let-in that says ok came before th
   }
 });
 
-test('7. cap: at 7 a ninth-in-waiting can ask; at 8 peek and ask say full', async () => {
+test('7. cap: one below the cap a person in waiting can ask; at the cap peek and ask say full', async () => {
   const m = await create(sH);
+  const cap = await capOf(sH.client, m.id);
   const fillers: Person[] = [];
-  for (let i = 0; i < 6; i++) fillers.push(await mk(`Cap${i}`));
+  for (let i = 0; i < cap - 2; i++) fillers.push(await mk(`Cap${i}`));
   for (const f of fillers) await addMember(m.id, f.id);
-  expect(await activeCount(m.id)).toBe(7);
+  expect(await activeCount(m.id)).toBe(cap - 1);
   // control: room left
-  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), 'peek at 7')).state).toBe('can_ask');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), `peek at ${cap - 1}`)).state).toBe('can_ask');
 
-  const eighth = await mk('Cap7');
-  await addMember(m.id, eighth.id);
-  expect(await activeCount(m.id)).toBe(8);
-  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), 'peek at 8')).state).toBe('full');
-  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), 'ask at 8')).state).toBe('full');
+  const last = await mk('CapLast');
+  await addMember(m.id, last.id);
+  expect(await activeCount(m.id)).toBe(cap);
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_peek', { p_code: m.code }), `peek at ${cap}`)).state).toBe('full');
+  expect((await ok<{ state: string }>(sN.client.rpc('circle_ask', { p_code: m.code }), `ask at ${cap}`)).state).toBe('full');
   expect(await requestStatus(m.id, N.id), 'a full ask records nothing').toBeNull();
 });
 
@@ -700,7 +717,7 @@ test('13. invite rows are deleted a day after they expire; a recent expiry stays
   expect(await left(recent), 'control: expired under a day ago stays').toBe(1);
 });
 
-test('14. an agent cannot ask or be invited in; a Let in racing an email redeem at 7 never passes 8', async () => {
+test('14. an agent cannot ask or be invited in; a Let in racing an email redeem one below the cap never passes the cap', async () => {
   const host = await mk('RaceHost');
   const sHost = await signIn(host.u);
   const m = await create(sHost);
@@ -730,11 +747,12 @@ test('14. an agent cannot ask or be invited in; a Let in racing an email redeem 
     await deleteTestAgentAccount(ag.profileId);
   }
 
-  // race: 7 members, one waiter, one fresh invitee; Let in and the redeem at once, twice
+  // race: cap - 1 members, one waiter, one fresh invitee; Let in and the redeem at once, twice
   for (let round = 0; round < 2; round++) {
     const r = await create(sHost);
-    for (let i = 0; i < 6; i++) await addMember(r.id, (await mk(`RFill${round}${i}`)).id);
-    expect(await activeCount(r.id)).toBe(7);
+    const cap = await capOf(sHost.client, r.id);
+    for (let i = 0; i < cap - 2; i++) await addMember(r.id, (await mk(`RFill${round}${i}`)).id);
+    expect(await activeCount(r.id)).toBe(cap - 1);
     const waiter = await mk(`RWait${round}`); await addRequest(r.id, waiter.id);
     const invitee = await mk(`RInv${round}`);
     const h = hash();
@@ -748,7 +766,7 @@ test('14. an agent cannot ask or be invited in; a Let in racing an email redeem 
     expect(redeemed.error, redeemed.error?.message).toBeNull();
     const pair = [letIn.data as string, (redeemed.data as { outcome: string }).outcome].join('/');
     expect(['ok/full', 'full/member'], `round ${round}: ${pair}`).toContain(pair);
-    expect(await activeCount(r.id), 'never more than 8').toBe(8);
+    expect(await activeCount(r.id), 'never more than the cap').toBe(cap);
   }
 });
 
@@ -795,12 +813,13 @@ test('15. a new link made while a new account signs in: the old link still takes
     // a meeting that filled meanwhile: the kept invite is used, the old link says it no longer works, nothing seated
     const f = await create(sHost);
     const late = await pressNew(f.id, 'RelinkLate');
-    for (let i = 0; i < 7; i++) await addMember(f.id, (await mk(`RelFill${i}`)).id);
-    expect(await activeCount(f.id)).toBe(8);
+    const fcap = await capOf(sHost.client, f.id);
+    for (let i = 0; i < fcap - 1; i++) await addMember(f.id, (await mk(`RelFill${i}`)).id);
+    expect(await activeCount(f.id)).toBe(fcap);
     await ok<string>(sHost.client.rpc('circle_new_link', { p_conversation: f.id }), 'new link f');
     expect((await ok<{ state: string }>(late.s.client.rpc('circle_peek', { p_code: f.code }), 'late old')).state).toBe('gone');
     expect(await memberRow(f.id, late.id)).toBeNull();
-    expect(await activeCount(f.id), 'never more than 8').toBe(8);
+    expect(await activeCount(f.id), 'never more than the cap').toBe(fcap);
   } finally {
     await supabaseAdmin.from('chat_circle_members').delete().in('profile_id', made);
     await deleteTestUsers(made);
@@ -1003,13 +1022,15 @@ test('20. an invite that falls back to asking says full when the meeting filled,
   const prep = await supabaseAdmin.rpc('circle_invite_prepare', { p_uid: host.id, p_conversation: m, p_email: T.u.email, p_token_hash: h });
   expect(prep.error, prep.error?.message).toBeNull();
   expect((prep.data as { outcome: string }).outcome).toBe('send');
-  const others = await Promise.all([0, 1, 2, 3, 4, 5, 6].map((i) => mk(`FullInv${i}`)));
+  const sHostFull = await signIn(host.u);
+  const cap = await capOf(sHostFull.client, m);
+  const others = await Promise.all(Array.from({ length: cap - 1 }, (_, i) => mk(`FullInv${i}`)));
   for (const o of others) await addMember(m, o.id);
-  expect(await activeCount(m), 'control: the meeting is full').toBe(8);
+  expect(await activeCount(m), 'control: the meeting is full').toBe(cap);
   const r = await supabaseAdmin.rpc('circle_invite_redeem', { p_token_hash: h, p_uid: T.id });
   expect(r.error, r.error?.message).toBeNull();
   expect((r.data as { outcome: string }).outcome, 'a left member invited back into a full meeting').toBe('full');
-  expect(await requestStatus(m, T.id), 'no wait recorded at 8 members').toBeNull();
+  expect(await requestStatus(m, T.id), 'no wait recorded at the cap').toBeNull();
 });
 
 test('21. a member name with a leading space still gives a first name in the derived title', async () => {

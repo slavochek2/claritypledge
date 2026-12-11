@@ -17,7 +17,7 @@ export type ChatKind = (typeof KNOWN_CHAT_KINDS)[number];
 export const DELETED_USER_NAME = 'Deleted user';
 
 /** P1592: the title-only root of a thread the server opens: a round table's thread, or the event's "Outside rounds" thread. */
-export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread' | 'listening_round';
+export type ChatSystemKind = 'round_thread' | 'outside_rounds' | 'call' | 'call_unread' | 'listening_round' | 'circle_event';
 
 export interface ForwardThreadEntry {
   authorName: string;

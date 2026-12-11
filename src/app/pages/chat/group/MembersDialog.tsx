@@ -1,0 +1,73 @@
+/**
+ * @file MembersDialog.tsx
+ * @description P1800: the group's member list. The host also sees "Remove" beside each other person.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAuth } from '@/auth';
+import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
+import { removeFromGroup } from '@/app/data/group-service';
+import { getMeetingMemberIds } from '@/app/data/meeting-people-service';
+import { PersonMark } from '../chat-kit';
+import { meetingInfoChanged, useMeetingInfo } from '../meeting/use-meeting-info';
+import { GROUP_COPY, removeLabel } from './group-copy';
+
+export function MembersDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  const { session } = useAuth();
+  const me = session?.user?.id ?? null;
+  const { info } = useMeetingInfo(conversationId);
+  const [people, setPeople] = useState<ChatAuthor[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setPeople(await getChatAuthors(await getMeetingMemberIds(conversationId)));
+    } catch {
+      setError(GROUP_COPY.membersFailed);
+    }
+  }, [conversationId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const remove = async (p: ChatAuthor) => {
+    if (removing) return;
+    setRemoving(p.id);
+    setError(null);
+    try {
+      await removeFromGroup(conversationId, p.id);
+      setPeople((cur) => cur?.filter((x) => x.id !== p.id) ?? cur);
+      meetingInfoChanged(conversationId);
+    } catch {
+      setError(GROUP_COPY.removeFailed);
+    }
+    setRemoving(null);
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] flex-col rounded-lg sm:max-w-sm" data-testid="group-members">
+        <DialogHeader className="text-left">
+          <DialogTitle>{GROUP_COPY.members}</DialogTitle>
+          <DialogDescription className="sr-only">The people in this group.</DialogDescription>
+        </DialogHeader>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <ul className="min-h-0 flex-1 overflow-y-auto" aria-label={GROUP_COPY.members}>
+          {(people ?? []).map((p) => (
+            <li key={p.id} className="flex min-h-14 items-center gap-3" data-testid="group-member">
+              <PersonMark person={p} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-[15px] text-foreground">{p.name}</span>
+              {info?.isHost && p.id !== me && (
+                <Button variant="outline" className="min-h-10" disabled={removing !== null} aria-label={removeLabel(p.name)} onClick={() => void remove(p)}>
+                  {GROUP_COPY.remove}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}

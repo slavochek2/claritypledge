@@ -236,6 +236,12 @@ checks this for every request, including live updates.
   `@handle` (which shows their name and photo and lets you start a chat even without a prior
   connection), with the Clarity Pledge admin, or when sharing an eligible canvas or letter.
   You can start at most 20 new direct messages in any 24 hours across all of these paths.
+- **Groups made by people** (a chat you are added to, or join through its link) are readable by
+  the people in them, from the first message, including those sent before you were added. Only
+  someone who could already message you directly can add you to a group. You can leave at any
+  time, and nobody can put you back: you return only by asking to join through the group's link.
+  A block keeps you out of groups with that person: neither of you can be added next to the
+  other. A block made later removes nobody, and either of you can leave.
 - **Group chats** (each group's General channel) are readable by current members of the group.
   A member sees messages from the moment they joined, not earlier ones. Leaving the group ends
   access.

@@ -2,13 +2,15 @@
  * @file MeetingLinkDialog.tsx
  * @description P1748 §8, P1820 §5: the meeting link with Copy for every member; the host also gets Add people and Make a new link.
  */
+import { QRCodeSVG } from 'qrcode.react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { makeNewMeetingLink } from '@/app/data/meeting-service';
+import { makeNewMeetingLink, meetingUrl } from '@/app/data/meeting-service';
 import { AddPeopleDialog } from './AddPeopleDialog';
 import { MeetingLinkRow } from './MeetingLinkRow';
+import { GROUP_COPY } from '../group/group-copy';
 import { MEETING_COPY } from './meeting-copy';
 import { meetingInfoChanged, useMeetingInfo } from './use-meeting-info';
 
@@ -47,10 +49,15 @@ export function MeetingLinkDialog({ conversationId, code, isHost, onClose }: { c
       {/* The grid's one column must be allowed to shrink, or the unbroken URL widens the dialog past a phone's edge. */}
       <DialogContent className="w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] rounded-lg sm:max-w-sm">
         <DialogHeader className="text-left">
-          <DialogTitle>{MEETING_COPY.linkTitle}</DialogTitle>
+          <DialogTitle>{GROUP_COPY.inviteLink}</DialogTitle>
         </DialogHeader>
         {link ? (
-          <MeetingLinkRow code={link} />
+          <>
+            <MeetingLinkRow code={link} />
+            <div className="flex justify-center rounded-lg bg-white p-3" data-testid="group-link-qr">
+              <QRCodeSVG value={meetingUrl(link)} size={160} aria-label="QR code for the invite link" role="img" />
+            </div>
+          </>
         ) : failed ? (
           <p className="text-sm text-muted-foreground">Couldn&apos;t load the link.</p>
         ) : (

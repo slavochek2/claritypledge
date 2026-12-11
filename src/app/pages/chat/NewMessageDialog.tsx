@@ -16,6 +16,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { cn } from '@/lib/utils';
 import { startDm, type ChatPerson } from '@/app/data/chat-service';
 import { FOCUS_RING } from './chat-kit';
+import { NewGroupDialog } from './group/NewGroupDialog';
 import { focusOpenComposer, requestComposerFocus, useChatNavigate } from './chat-hooks';
 import { ensureChatListed } from './ensure-chat-listed';
 import { useChat } from './chat-state';
@@ -48,6 +49,7 @@ export function NewMessageDialog({
   const [query, setQuery] = useState('');
   const [starting, setStarting] = useState<string | null>(null);
   const [codeOpen, setCodeOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
   const q = query.trim();
   const { peopleState, handleState, busy, retry } = useNewMessageSearch(q);
 
@@ -85,6 +87,9 @@ export function NewMessageDialog({
   // P1751: always call startDm(person.id) so a freshly blocked user or agent fails closed on the server.
   const pick = (person: ChatPerson) => void openChat(person.id, () => startDm(person.id));
   const openHandleHit = (hit: HandleMatch) => void openChat(hit.id, () => startDmByHandle(hit.slug, hit.id));
+
+  // P1800: New group replaces this picker (its own full-height sheet), closing both when done.
+  if (groupOpen) return <NewGroupDialog onClose={onClose} />;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -130,7 +135,7 @@ export function NewMessageDialog({
             />
           </label>
         </div>
-        <NewMessageTopRows onMyCode={() => setCodeOpen(true)} onInvite={onClose} />
+        <NewMessageTopRows onMyCode={() => setCodeOpen(true)} onInvite={onClose} onNewGroup={() => setGroupOpen(true)} />
         <NewMessageResults
           query={q}
           peopleState={peopleState}

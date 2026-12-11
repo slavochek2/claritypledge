@@ -175,7 +175,7 @@ All labels are placeholders. [FOUNDER DECISION: copy] "New group", "Group name (
   non-member out of a running room on the server.
 - **Adding by @handle:** `circle_add_person` takes only an id; Create and Add people accept an optional handle per
   person and, when given, use P1751's handle-bound check (fails closed if the handle now names someone else).
-- **Host order:** `_circle_host` orders by `joined_at` only (the creator's row is first at creation); a rejoin
+- **Host order:** `_circle_host` prefers the row still `way = 'host'`, then `joined_at`; a rejoin rewrites `way` and
   resets `joined_at`, so a returning creator does not take the rights back.
 - **New system lines** get an Inbox preview ("{name} added {name}" etc., resolved at read) and count as unread
   like other lines; they are excluded from the Mirror/assistant context, Clarify, forward and edit.

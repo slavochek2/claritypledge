@@ -21,10 +21,10 @@ export function useMeetingInfo(conversationId: string | null) {
   current.current = conversationId;
   const reload = useCallback(() => {
     if (!conversationId) return;
-    getMeetingInfo(conversationId).then(
+    Promise.resolve(getMeetingInfo(conversationId)).then(
       (i) => {
         if (current.current !== conversationId) return;
-        setInfo(i);
+        setInfo(i ?? null);
         setFailed(false);
       },
       () => {

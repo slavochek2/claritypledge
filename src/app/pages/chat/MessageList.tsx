@@ -24,6 +24,7 @@ import { isCallSystemKind } from './call/call-line';
 import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
 import { isRemovedRoundLine } from '@/app/data/call-listening-types';
 import { ListeningRoundLineRow } from './call/ListeningRoundLineRow';
+import { CircleEventLine } from './group/CircleEventLine';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
@@ -75,6 +76,7 @@ interface Props {
 /** P1711 / P1725: a call line or listening round line draws its own compact row; any other message draws as its row (the children). */
 function CallLineOrMessage({ m, authors, viewerId, direct, onThread, children }: { m: ChatMessage; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; onThread?: (m: ChatMessage) => void; children: ReactNode }) {
   if (isLocal(m) || m.isDeleted) return <>{children}</>;
+  if (m.systemKind === 'circle_event') return <CircleEventLine id={m.id} body={m.body} />;
   if (isListeningRoundSystemKind(m.systemKind)) {
     return (
       <ListeningRoundLineRow

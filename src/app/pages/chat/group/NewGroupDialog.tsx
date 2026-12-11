@@ -1,0 +1,127 @@
+/**
+ * @file NewGroupDialog.tsx
+ * @description P1800: New group, in Telegram's order. Step 1: an optional name (60 characters) and Next. Step 2: Add
+ * people (GroupPicker) with Create once someone is chosen. Create opens the new chat; anyone refused is named in one
+ * line to the adder; when nobody could be added the picker stays open with the people still chosen.
+ * Full screen on a phone, a dialog from sm up.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { ArrowLeft, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+import { createGroup, GroupLimitError } from '@/app/data/group-service';
+import { FOCUS_RING } from '../chat-kit';
+import { requestComposerFocus, useChatNavigate } from '../chat-hooks';
+import { ensureChatListed } from '../ensure-chat-listed';
+import { useChat } from '../chat-state';
+import { chatPath } from '../chat-view-model';
+import { GroupPicker, type Chosen } from './GroupPicker';
+import { GROUP_COPY, GROUP_MAX_CHOSEN, NAME_MAX } from './group-copy';
+import { refusalNotes } from './refusal-notes';
+
+/** Full height on a phone, a centred dialog from sm up (same sheet as New message). */
+export const GROUP_SHEET =
+  'left-0 top-0 flex h-[100dvh] max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 ' +
+  'pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0 ' +
+  'data-[state=open]:!zoom-in-100 data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 ' +
+  'data-[state=closed]:!zoom-out-100 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0 ' +
+  'sm:left-[50%] sm:top-[50%] sm:h-[min(640px,85dvh)] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-lg sm:border';
+
+const NO_MEMBERS: ReadonlySet<string> = new Set();
+
+export function NewGroupDialog({ onClose }: { onClose: () => void }) {
+  const go = useChatNavigate();
+  const { chats, refresh } = useChat();
+  const [step, setStep] = useState<'name' | 'people'>('name');
+  const [name, setName] = useState('');
+  const [chosen, setChosen] = useState<Chosen[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState<Array<{ key: string; text: string }>>([]);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotes([]);
+    try {
+      const r = await createGroup(name, chosen.map((c) => ({ id: c.id, handle: c.handle })));
+      if (!alive.current) return;
+      if (!r.conversationId) {
+        setNotes([...refusalNotes(r.refused, chosen), { key: 'none', text: GROUP_COPY.nothingCreated }]);
+        setBusy(false);
+        return;
+      }
+      const listed = await ensureChatListed({ chats, refresh }, r.conversationId);
+      if (!alive.current) return;
+      const firstRefusal = refusalNotes(r.refused, chosen)[0];
+      if (firstRefusal) toast.error(firstRefusal.text);
+      if (listed === 'listed' && go(chatPath(r.conversationId)) !== 'none') requestComposerFocus(r.conversationId);
+      onClose();
+    } catch (e) {
+      if (!alive.current) return;
+      setNotes([{ key: 'failed', text: e instanceof GroupLimitError ? GROUP_COPY.limit : GROUP_COPY.createFailed }]);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className={GROUP_SHEET} hideCloseButton data-testid="new-group" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader className="flex min-h-14 shrink-0 flex-row items-center gap-2 space-y-0 border-b px-4 py-2 text-left">
+          {step === 'people' && (
+            <button type="button" aria-label="Back" disabled={busy} onClick={() => setStep('name')} className={cn('-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-accent', FOCUS_RING)}>
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+          <DialogTitle className="min-w-0 flex-1 truncate text-base">{step === 'name' ? GROUP_COPY.newGroup : GROUP_COPY.addPeople}</DialogTitle>
+          <DialogDescription className="sr-only">Name the group, then choose the people to add.</DialogDescription>
+          <DialogClose asChild>
+            <button type="button" aria-label="Close" className={cn('-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent', FOCUS_RING)}>
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </DialogClose>
+        </DialogHeader>
+        {step === 'name' ? (
+          <form
+            className="flex flex-col gap-4 px-4 py-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setStep('people');
+            }}
+          >
+            <input
+              type="text"
+              autoFocus
+              value={name}
+              maxLength={NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={GROUP_COPY.namePlaceholder}
+              aria-label={GROUP_COPY.namePlaceholder}
+              className="min-h-12 border-b bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-blue-700"
+            />
+            <Button type="submit" className="min-h-11 self-end px-6">{GROUP_COPY.next}</Button>
+          </form>
+        ) : (
+          <GroupPicker
+            members={NO_MEMBERS}
+            maxChosen={GROUP_MAX_CHOSEN}
+            busy={busy}
+            notes={notes}
+            submitLabel={GROUP_COPY.create}
+            onSubmit={() => void create()}
+            chosen={chosen}
+            setChosen={setChosen}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
