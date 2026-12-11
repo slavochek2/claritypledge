@@ -15,7 +15,7 @@ import { meetingInfoChanged } from '../meeting/use-meeting-info';
 import { GroupPicker, type Chosen } from './GroupPicker';
 import { GROUP_COPY } from './group-copy';
 import { GROUP_SHEET } from './NewGroupDialog';
-import { refusalNotes } from './refusal-notes';
+import { groupRefusalNotes } from './refusal-notes';
 
 const NO_MEMBERS: ReadonlySet<string> = new Set();
 
@@ -61,14 +61,16 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       if (refused.length === 0) return onClose();
       // Always reconcile: whoever joined leaves the chosen list and counts as a member, even when others were refused.
       // A daily-limit refusal is the limit's fault, not the person's: it reads as the limit line, not "can't be added".
-      const refusedIds = new Set(refused.map((r) => r.id));
-      const limited = refused.some((r) => r.reason === 'too_many');
-      const others = refused.filter((r) => r.reason !== 'too_many');
-      setNotes([...(limited ? [{ key: 'limit', text: GROUP_COPY.limit }] : []), ...refusalNotes(others, chosen)]);
+      // 'member' = they joined meanwhile: that is a success, shown "In group", not a refusal.
+      const joined = new Set(refused.filter((r) => r.reason === 'member').map((r) => r.id));
+      const refusedIds = new Set(refused.filter((r) => r.reason !== 'member').map((r) => r.id));
+      setNotes(groupRefusalNotes(refused.filter((r) => r.reason !== 'member'), chosen));
+      // A 'full' refusal is the server saying no place is left: the picker shows the group full without another read.
+      if (refused.some((r) => r.reason === 'full')) setCap(0);
       // Only people held back by the daily limit stay chosen (they can be tried again tomorrow); the others are named in
       // the note and leave the list, so no submit is offered that the server will refuse again.
       setChosen(chosen.filter((c) => refused.some((r) => r.id === c.id && r.reason === 'too_many')));
-      setMembers((cur) => new Set([...(cur ?? []), ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
+      setMembers((cur) => new Set([...(cur ?? []), ...joined, ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
     } catch (e) {
       if (!alive.current) return;
       setNotes([{ key: 'failed', text: e instanceof GroupLimitError ? GROUP_COPY.limit : GROUP_COPY.addFailed }]);

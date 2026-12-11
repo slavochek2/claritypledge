@@ -349,6 +349,22 @@ describe('P1800 review round 3', () => {
     expect(screen.queryByRole('button', { name: 'Add people' })).toBeNull();
   });
 
+  it('Add people: someone who joined meanwhile shows In group, not a refusal', async () => {
+    const { addGroupPeople } = await import('@/app/data/group-service');
+    vi.mocked(addGroupPeople).mockResolvedValue([{ id: 'p-ben', reason: 'member' }, { id: 'p-ana', reason: 'not_allowed' }] as never);
+    h.members.mockResolvedValue([]);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    const ben = await screen.findByRole('checkbox', { name: 'Ben Test' });
+    await waitFor(() => expect(ben).not.toBeDisabled());
+    await userEvent.click(ben);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Ana Test' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
+    const note = await screen.findByTestId('group-note');
+    expect(note).toHaveTextContent('Ana Test');
+    expect(note).not.toHaveTextContent('Ben Test');
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Ben Test' })).toBeDisabled());
+  });
+
   it('Add people: an old load failing after Retry does not show the failure', async () => {
     let failOld: (e: Error) => void = () => {};
     h.info.mockRejectedValueOnce(new Error('x'));

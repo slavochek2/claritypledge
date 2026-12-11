@@ -19,7 +19,7 @@ import { useChat } from '../chat-state';
 import { chatPath } from '../chat-view-model';
 import { GroupPicker, type Chosen } from './GroupPicker';
 import { GROUP_COPY, NAME_MAX } from './group-copy';
-import { refusalNotes } from './refusal-notes';
+import { groupRefusalNotes } from './refusal-notes';
 
 /** Full height on a phone, a centred dialog from sm up (same sheet as New message). */
 export const GROUP_SHEET =
@@ -71,8 +71,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
         const personal = new Set(r.refused.filter((x) => x.reason !== 'too_many').map((x) => x.id));
         const limited = personal.size < r.refused.length;
         setChosen(chosen.filter((c) => !personal.has(c.id)));
-        const personalNotes = refusalNotes(r.refused.filter((x) => x.reason !== 'too_many'), chosen);
-        setNotes(limited ? [{ key: 'limit', text: GROUP_COPY.limit }, ...personalNotes] : [{ key: 'none', text: GROUP_COPY.nothingCreated }]);
+        setNotes(limited ? groupRefusalNotes(r.refused, chosen) : [{ key: 'none', text: GROUP_COPY.nothingCreated }]);
         setBusy(false);
         return;
       }
@@ -82,8 +81,8 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       await ensureChatListed({ chats, refresh }, r.conversationId);
       if (!alive.current) return;
       // Some people were added: one toast for the rest — the limit line when the daily limit held someone back.
-      const firstRefusal = r.refused.some((x) => x.reason === 'too_many') ? { text: GROUP_COPY.limit } : refusalNotes(r.refused, chosen)[0];
-      if (firstRefusal) toast.error(firstRefusal.text);
+      const lines = groupRefusalNotes(r.refused, chosen);
+      if (lines.length) toast.error(lines.map((l) => l.text).join(' '));
       if (go(chatPath(r.conversationId)) !== 'none') requestComposerFocus(r.conversationId);
       onClose();
     } catch (e) {
