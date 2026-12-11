@@ -687,6 +687,10 @@ check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('chat_call_url', 'chat_c
       'P1790: the P1711 call vault entries are deleted in a lane, like the voice-note ones (their function env is not in lanes)')
 check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('chat_media_url', 'chat_media_cron_secret', 'chat_media_anon_key')),
       'P1813: the photo-sweep vault entries are deleted in a lane (the chat-media function env is not in lanes)')
+check(all(n.startswith(L.VAULT_DENY_PREFIXES) for n in ('call_recording_url', 'call_recording_cron_secret', 'call_recording_anon_key')),
+      'P1799: the recording vault entries are deleted in a lane (their function env is not in lanes)')
+check({'CALL_RECORDING_CRON_SECRET', 'GCS_RECORDING_BUCKET', 'GCS_RECORDING_SERVICE_ACCOUNT_KEY', 'RECORDING_COMBINE_JOB'} <= L.FN_ENV_NOT_IN_LANES,
+      'P1799: the recording function env never reaches a lane (the recordings bucket is shared with main)')
 
 _co = L.cron_names_outside
 check(not _co("select net.http_post(url:='http://api-gw:8000/functions/v1/x')") and not _co("select 1")

@@ -34,7 +34,8 @@ set -euo pipefail
 
 BUCKET="${GCS_CHAT_VOICE_BUCKET:-claritypledge-chat-voice}"
 GCLOUD="${GCLOUD_BIN:-gcloud}"
-LIFECYCLE_AGE_DAYS=31
+# P1799: the recordings bucket reuses this script through scripts/gcs-recordings-bucket.sh, which sets these two.
+LIFECYCLE_AGE_DAYS="${GCS_LIFECYCLE_AGE_DAYS:-31}"
 SIGNER="${GCS_CHAT_VOICE_SIGNER:-cp-chat-voice-signer@gen-lang-client-0869694595.iam.gserviceaccount.com}"
 SIGNER_ROLE="roles/storage.objectUser"
 
@@ -59,6 +60,8 @@ ORIGINS=(
 )
 # Request headers the signed upload and playback use. Explicit names only.
 RESPONSE_HEADERS=("Content-Type" "x-goog-content-length-range" "x-goog-if-generation-match" "Range")
+# Extra names, space separated (P1799: a resumable upload sends Content-Range). Never a glob.
+for h in ${GCS_EXTRA_CORS_HEADERS:-}; do RESPONSE_HEADERS+=("$h"); done
 
 MODE=apply
 case "${1:-}" in
@@ -186,7 +189,7 @@ if drift:
     for d in drift:
         print("DRIFT: " + d)
     sys.exit(1)
-print("OK: gs://%s matches the chat voice settings" % os.environ["EXPECT_BUCKET"])
+print("OK: gs://%s matches its settings" % os.environ["EXPECT_BUCKET"])
 ' <<<"$live"
 }
 

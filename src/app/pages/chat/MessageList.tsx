@@ -98,6 +98,7 @@ function CallLineOrMessage({ m, authors, viewerId, direct, onThread, eventText, 
       body={m.body}
       authorId={m.authorId}
       authorName={m.authorId ? authors[m.authorId]?.name : null}
+      nameOf={(userId) => authors[userId]?.name ?? null}
       createdAt={m.createdAt}
       viewerId={viewerId ?? ''}
       direct={direct === true}

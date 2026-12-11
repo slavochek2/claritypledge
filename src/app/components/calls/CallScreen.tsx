@@ -2,7 +2,7 @@
  * @file CallScreen.tsx
  * @description P1711 D24 + P1725 (2026-12-02 redesign): full-window call overlay.
  */
-import { type ReactNode, type RefObject, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
@@ -32,9 +32,13 @@ import { useFocusTrap } from './use-focus-trap';
 import { useCallMirror, type CallMirror } from './use-call-mirror';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
 import { useEndSharedWithFloatingWindow } from './floating-window-store';
+import { DirectPillRow } from './CallTopRow';
 import { CallPartBoundary } from './call-part-boundary';
 import { CallChatPanel } from './CallChatPanel';
-import { CallTranscribePill } from './CallTranscribePill';
+import { CallActivityLabels } from './CallActivityLabels';
+import { CallRecordPanel } from './CallRecordPanel';
+import { closingRecord, useSidePanels } from './use-record-panel';
+import { chatPanelProps } from './call-chat-panel-props';
 import { CallPrincipleOverlay } from './CallPrincipleOverlay';
 import { gameCallKinds, hidesCallName, useCallGame } from './call-screen-game-layout';
 import { useCallListeningWiring } from './use-call-listening-wiring';
@@ -103,8 +107,9 @@ function useEscapeMinimises(minimise: () => void, callMirror: CallMirror | null,
 
 /** The one-on-one and plain group call's top: Minimise row with the pill, then the name block (P1783). */
 function DirectCallTopChrome({
-  hideName, barVisible, topHeader, model, tr, minimise, people,
+  hideName, barVisible, topHeader, model, tr, minimise, people, recording,
 }: {
+  recording: CallContextValue['recording'];
   hideName: boolean;
   barVisible: boolean;
   topHeader: string;
@@ -125,13 +130,7 @@ function DirectCallTopChrome({
     <>
       {/* Review (Opus): one row that is always there, so Minimise never moves or loses focus and the name never jumps
           when the pill comes and goes. */}
-      <div data-testid="call-direct-pill-row" className={`flex min-h-11 shrink-0 items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-3 ${topHeader}`}>
-        <div className="flex shrink-0 gap-1" data-testid="call-minimise-column"><MinimiseButton onClick={minimise} /><PopOutButton /></div>
-        <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
-          {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />}
-        </div>
-        <span aria-hidden="true" className="hidden w-24 shrink-0 sm:block" />
-      </div>
+      <DirectPillRow topHeader={topHeader} minimise={minimise} recording={recording} tr={tr} barVisible={barVisible} stopOther={stopOther} />
       <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${hideName && !tr.otherName && model.status !== CALL_SCREEN_COPY.reconnecting ? 'sr-only' : ''}`} data-testid="call-name-block">
         <span aria-hidden="true" />
         <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
@@ -147,8 +146,10 @@ function DirectCallTopChrome({
 }
 
 function CallScreenTopChrome({
-  isEventCall, hideName, barVisible, topHeader, model, tr, minimise, people,
+  isEventCall, hideName, barVisible, topHeader, model, tr, minimise, people, recording,
 }: {
+  /** P1799: this device's part in the call's studio recording. */
+  recording: CallContextValue['recording'];
   isEventCall: boolean;
   /**
    * P1776 (founder, phone): the name-and-timer block goes while a round is open under the tiles (kept for screen readers);
@@ -165,8 +166,8 @@ function CallScreenTopChrome({
   people: ReactNode;
 }) {
   // P1825 §6: a meeting call's top bar is one row; every other call keeps the bars below unchanged.
-  if (!isEventCall && model.chat?.kind === 'circle') return <MeetingTopRow topHeader={topHeader} model={model} barVisible={barVisible} tr={tr} minimise={minimise} people={people} />;
-  if (!isEventCall) return <DirectCallTopChrome hideName={hideName} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} people={people} />;
+  if (!isEventCall && model.chat?.kind === 'circle') return <MeetingTopRow topHeader={topHeader} model={model} barVisible={barVisible} tr={tr} minimise={minimise} people={people} recording={recording} />;
+  if (!isEventCall) return <DirectCallTopChrome hideName={hideName} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} people={people} recording={recording} />;
   return (
     <>
       <LiveSessionAnnouncer name={tr.otherName} />
@@ -178,8 +179,8 @@ function CallScreenTopChrome({
           <MinimiseButton onClick={minimise} />
           <PopOutButton />
         </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end sm:justify-center">
-          {barVisible && <CallTranscribePill onOpenRoom={minimise} onStop={tr.transcribe?.on ? tr.transcribe.stop : undefined} />}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1">
+          <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : undefined} />
           {!barVisible && tr.otherName && (
             <div className="pointer-events-auto rounded-full bg-neutral-800/90 px-3 py-0.5 shadow backdrop-blur">
               <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />
@@ -194,8 +195,9 @@ function CallScreenTopChrome({
 
 function CallScreenMainColumn({
   barVisible, topHeader, model, tr, minimise, isEventCall, inCall, ctx, userId,
-  game, panel, mobileDrawer, panelProps, listeningBar, onChat, onEnd, goToChat, people, isDesktop,
+  game, panel, mobileDrawer, panelProps, listeningBar, onChat, onEnd, goToChat, people, isDesktop, onRecord,
 }: {
+  onRecord: () => void;
   barVisible: boolean;
   topHeader: string;
   model: ScreenModel;
@@ -223,7 +225,7 @@ function CallScreenMainColumn({
     : `relative min-h-0 flex-1 overflow-hidden ${mainPad}`;
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <CallScreenTopChrome isEventCall={isEventCall} hideName={hidesCallName(isEventCall, mobileDrawer)} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} people={inCall ? <CallPeopleButton count={people.list.length} open={people.open} onClick={people.toggle} /> : null} />
+      <CallScreenTopChrome isEventCall={isEventCall} hideName={hidesCallName(isEventCall, mobileDrawer)} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} recording={ctx.recording} people={inCall ? <CallPeopleButton count={people.list.length} open={people.open} onClick={people.toggle} /> : null} />
       <main className={mainClass}>
         <CallStage
           model={model}
@@ -263,6 +265,7 @@ function CallScreenMainColumn({
           onEnd={onEnd}
           transcribe={tr.transcribe ?? null}
           listeningBar={listeningBar}
+          onRecord={onRecord}
         />
       </div>
     </div>
@@ -304,8 +307,10 @@ function buildChatToggleHandler(opts: {
 }
 
 function ScreenSideOverlays({
-  inCall, model, callCount, callStatus, onTranscribeAction, panel, panelProps, isEventCall, isGameCall, game, userId, people, isDesktop,
+  inCall, model, callCount, callStatus, onTranscribeAction, panel, panelProps, isEventCall, isGameCall, game, userId, people, isDesktop, recordPanel,
 }: {
+  /** P1799: the Record panel, in the chat panel's place on desktop (a dialog below). */
+  recordPanel: ReactNode;
   inCall: boolean;
   model: ScreenModel;
   callCount: number;
@@ -321,7 +326,7 @@ function ScreenSideOverlays({
   isDesktop: boolean;
 }) {
   // P1777 D2: the list takes the chat panel's place while open; the panel is only hidden, so a round keeps its state behind it.
-  const peopleSide = inCall && isDesktop && people.open;
+  const peopleSide = inCall && isDesktop && (people.open || recordPanel !== null);
   return (
     <>
       {inCall && model.chat && callStatus !== 'leaving' && (
@@ -329,7 +334,8 @@ function ScreenSideOverlays({
           <Suspense fallback={null}><ChatTranscribeAction chat={model.chat} onAction={onTranscribeAction} /></Suspense>
         </CallPartBoundary>
       )}
-      {peopleSide && <MeetingPeoplePanel people={people.list} onClose={people.close} conversationId={model.conversationId} chat={model.chat} />}
+      {peopleSide && people.open && <MeetingPeoplePanel people={people.list} onClose={people.close} conversationId={model.conversationId} chat={model.chat} />}
+      {recordPanel}
       {panel && <div className={peopleSide ? 'hidden' : 'contents'}><CallChatPanel {...panelProps} covered={peopleSide} /></div>}
       {isGameCall && <CallPrincipleOverlay isEventCall={isEventCall} model={model} game={game} userId={userId} />}
     </>
@@ -342,13 +348,6 @@ function useRecalledChatOpen(ctx: CallContextValue, conversationId: string) {
   const [chatOpen, setChatOpen] = useState(() => recallCallPanel(panelKey)?.chatOpen ?? false);
   const openPanel = useCallback(() => setChatOpen(true), []);
   return { panelKey, chatOpen, setChatOpen, openPanel };
-}
-
-/** Close the side panel and its round, and give focus back to the Chat control. */
-function closeSidePanel(root: RefObject<HTMLDivElement | null>, setChatOpen: (open: boolean) => void, setActiveThreadId: (id: string | null) => void) {
-  setChatOpen(false);
-  setActiveThreadId(null);
-  root.current?.querySelector<HTMLElement>('[data-testid="call-chat"]')?.focus();
 }
 
 function Screen({ ctx, model, userId, authors, goToChat }: {
@@ -379,14 +378,10 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
     isDesktop, isEventCall, chatOpen, openRoundThreadId: game.openRoundThreadId, conversationId: model.conversationId,
     minimise, goToChat, setActiveThreadId: game.setActiveThreadId, setChatOpen,
   });
-  const people = usePeopleWiring(ctx.call.tiles, inCall, authors, root);
+  const { record, people } = useSidePanels(isDesktop, usePeopleWiring(ctx.call.tiles, inCall, authors, root), setChatOpen, root);
   const handleEnd = useEndSharedWithFloatingWindow(useBoundedCallLeave(ctx, model.conversationId, game.listening, true));
   const top = offline ? SCREEN_TOP.offline : SCREEN_TOP.online;
-  const panelProps = {
-    model, callCount, mirror, isEventCall: isGameCall, userId, listening: game.listening, tiles: ctx.call.tiles,
-    authorNames: game.authorNames, activeThreadId: game.activeThreadId,
-    onOpenRoundThread: game.openThreadInCall, onCloseThread: () => game.setActiveThreadId(null), onClose: () => closeSidePanel(root, setChatOpen, game.setActiveThreadId),
-  };
+  const panelProps = chatPanelProps({ model, callCount, mirror, isGameCall, userId, game, tiles: ctx.call.tiles, root, setChatOpen });
 
   return (
     <ListeningGameContext.Provider value={game.listeningCtxValue}>
@@ -396,9 +391,10 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
           barVisible={barVisible} topHeader={top.header} model={model} tr={tr} minimise={minimise}
           isEventCall={isEventCall} inCall={inCall} ctx={ctx} userId={userId} game={game}
           panel={panel} mobileDrawer={mobileDrawer} panelProps={panelProps}
-          listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={chatOrBack(people, chatOpen, onChat)} onEnd={handleEnd} goToChat={goToChat} people={people} isDesktop={isDesktop}
+          listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={closingRecord(record, chatOrBack(people, chatOpen, onChat))} onRecord={record.show} onEnd={handleEnd} goToChat={goToChat} people={people} isDesktop={isDesktop}
         />
-        <ScreenSideOverlays inCall={inCall} model={model} callCount={callCount} callStatus={ctx.call.status} onTranscribeAction={tr.onAction} panel={panel} panelProps={panelProps} isEventCall={isEventCall} isGameCall={isGameCall} game={game} userId={userId} people={people} isDesktop={isDesktop} />
+        <ScreenSideOverlays inCall={inCall} model={model} callCount={callCount} callStatus={ctx.call.status} onTranscribeAction={tr.onAction} panel={panel} panelProps={panelProps} isEventCall={isEventCall} isGameCall={isGameCall} game={game} userId={userId} people={people} isDesktop={isDesktop}
+          recordPanel={inCall && record.open && ctx.recording ? <CallRecordPanel recording={ctx.recording} transcribe={tr.transcribe ?? null} onClose={record.close} asDialog={!isDesktop} /> : null} />
       </div>
     </ListeningGameContext.Provider>
   );

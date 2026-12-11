@@ -180,6 +180,20 @@ describe('P1777 useAfterLeave', () => {
     expect(toggleCamera).not.toHaveBeenCalled();
   });
 
+  // P1799 review r4 (Codex 4): Rejoin answered Leave in the recording notice starts nothing, and the next call made later
+  // must not turn the camera on by itself.
+  it('a rejoin answered Leave in the recording notice forgets the camera wish', async () => {
+    const toggleCamera = vi.fn().mockResolvedValue(undefined);
+    const m = mount({ call: fakeCall({ status: 'idle', toggleCamera }) });
+    const { hook, base, startRoom } = m;
+    startRoom.mockResolvedValueOnce(false);
+    await leaveWith(m, false, true);
+    await act(async () => { await hook.result.current.rejoin(); });
+    hook.rerender({ ...base, call: fakeCall({ status: 'joining', toggleCamera }) });
+    hook.rerender({ ...base, call: fakeCall({ status: 'in-call', toggleCamera }) });
+    expect(toggleCamera).not.toHaveBeenCalled();
+  });
+
   it('left.ended follows the chat\'s live call state: ended once the call is not running', async () => {
     const m = mount();
     const { hook, base } = m;

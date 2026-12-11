@@ -1,6 +1,6 @@
 /**
  * P1725 live UAT round 3 (founder, 2026-12-02): call chrome.
- * - the transcribe pill: quiet grey waveform, blue filled Clarify, order Clarify, Stop, Open room, hover hints
+ * - the transcribe pill: quiet grey waveform, order Stop, Open room, hover hints (P1799: Clarify moved to the bottom bar)
  * - the bottom bar's Transcribe is filled blue while nobody transcribes
  * - the principle overlay's green strip is the call bar's own (timer, Mute, Leave)
  */
@@ -34,19 +34,18 @@ import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 afterEach(() => { cleanup(); h.meterProps.length = 0; h.ctx.value = null; });
 
 describe('transcribe pill', () => {
-  it('quiet waveform, blue Clarify, order Clarify then Stop then Open room, each with a hover hint', () => {
+  // P1799 (founder 2026-12-10): Clarify moved from the pill to the bottom bar (it stays visible when the labels shrink).
+  it('quiet waveform, order Stop then Open room, each with a hover hint, and no Clarify in the pill', () => {
     render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
     expect(h.meterProps.every((p) => p.quiet === true)).toBe(true);
-    const ids = ['call-transcribe-clarify', 'call-transcribe-stop', 'call-transcribe-open-room'];
+    const ids = ['call-transcribe-stop', 'call-transcribe-open-room'];
     const els = ids.map((id) => screen.getByTestId(id));
     els.forEach((el) => expect(el.getAttribute('title')).toBeTruthy());
-    // The hint is a title only: Clarify's accessible name stays its visible label (label-in-name).
-    expect(screen.getByRole('button', { name: 'Clarify' })).toBe(els[0]);
-    els.slice(1).forEach((el) => expect(el.getAttribute('aria-label')).toBeTruthy());
+    els.forEach((el) => expect(el.getAttribute('aria-label')).toBeTruthy());
     els.forEach((el) => expect(el.className).toMatch(/min-h-10|h-10/));
-    els.slice(1).forEach((el, i) => expect(els[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
-    expect(els[0]!.className).toContain('bg-blue-600');
-    expect(els[1]!.className).not.toContain('bg-blue');
+    expect(els[0]!.compareDocumentPosition(els[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(els[0]!.className).not.toContain('bg-blue');
+    expect(screen.queryByRole('button', { name: 'Clarify' })).toBeNull();
   });
 });
 

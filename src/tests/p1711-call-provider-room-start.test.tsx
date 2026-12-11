@@ -45,10 +45,16 @@ vi.mock('@/app/contexts/use-direct-call-flow', () => ({
   },
 }));
 vi.mock('@/app/contexts/use-ring-signals', () => ({ useRingSignals: () => undefined }));
+vi.mock('@/app/data/call-recordings', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/call-recordings')>()),
+  getLiveRecording: vi.fn().mockResolvedValue(null),
+}));
 
 import { CallProvider } from '@/app/contexts/call-provider';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
 import { whileSigningOut } from '@/app/data/before-sign-out';
+import { getLiveRecording } from '@/app/data/call-recordings';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 let ctx: CallContextValue | null = null;
 function Probe() {
@@ -184,5 +190,29 @@ describe('P1711 CallProvider: a new call in the same chat', () => {
     await at('in-call', view);
     act(() => ctx?.ring('dm-1', false));
     expect(ringSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('P1799 x P1793: Leave in the recording notice of a direct call', () => {
+  // Review r4 (Opus 1): the notice shows only for a call someone is recording, so Leave there must not end it for them.
+  it('leaves the direct call (it goes on for the other person) and never hangs it up', async () => {
+    vi.mocked(getLiveRecording).mockResolvedValueOnce({ id: 'rec-1' } as never);
+    render(<CallProvider><Probe /></CallProvider>);
+    let done: Promise<void> = Promise.resolve();
+    act(() => { done = h.deps!.connect('dm-1'); });
+    fireEvent.click(await screen.findByTestId('record-join-leave'));
+    await act(async () => { await done; });
+    expect(h.order).toEqual(['leaveDirect']);
+    await waitFor(() => expect(screen.queryByTestId('record-join-notice')).toBeNull());
+  });
+
+  it('Join goes ahead and joins (the control)', async () => {
+    vi.mocked(getLiveRecording).mockResolvedValueOnce({ id: 'rec-1' } as never);
+    render(<CallProvider><Probe /></CallProvider>);
+    let done: Promise<void> = Promise.resolve();
+    act(() => { done = h.deps!.connect('dm-1'); });
+    fireEvent.click(await screen.findByTestId('record-join-join'));
+    await act(async () => { await done; });
+    expect(h.order).toEqual(['join']);
   });
 });

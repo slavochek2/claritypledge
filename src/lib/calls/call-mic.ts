@@ -5,7 +5,17 @@
  */
 import { Track, type LocalAudioTrack } from 'livekit-client';
 import { RELEASE_TIMEOUT_MS, tilesOf, type CallRoom, type CallTile, type UseCallDeps } from './call-engine';
-import { attempt, boundedBy, type Session } from './call-session';
+import { attempt, boundedBy, publishCamera, releaseCamera, tellTap, type Session } from './call-session';
+import { CALL_CAMERA_CONSTRAINTS } from './call-config';
+
+/**
+ * P1799 review r1 (GLM 2): the copy the call sends keeps the call's own size (640x360) whatever a recording does to the
+ * camera it was copied from. Chrome already holds a copy to the constraints it was made with; this says so to every
+ * engine. A browser that refuses it keeps sending what it sends.
+ */
+async function holdAtCallSize(sent: MediaStreamTrack): Promise<void> {
+  await sent.applyConstraints?.(CALL_CAMERA_CONSTRAINTS).catch(() => undefined);
+}
 
 /** What the steps need from the hook. `depsRef` is read at each use, never captured earlier. */
 export interface MicCtx {
@@ -58,6 +68,7 @@ async function acquireAndRetire(c: MicCtx): Promise<{ spare: Spare; retiring: Pr
   // The dead track goes first: publishing a second microphone beside it is not what we want.
   const old = s.clone;
   const oldStream = s.micStream;
+  if (old) tellTap(s, (t) => t.mic(null)); // P1799: the recording's copy of it goes in the same step
   old?.stop();
   oldStream?.getTracks().forEach((t) => t.stop());
   const retiring = old ? boundedBy(attempt(() => room.localParticipant.unpublishTrack(old, false)), RELEASE_TIMEOUT_MS) : null;
@@ -100,6 +111,7 @@ async function promoteReplacement(c: MicCtx, p: Spare, engineTrack: LocalAudioTr
   s.clone = fresh;
   s.micStream = stream;
   s.spare = null;
+  tellTap(s, (t) => t.mic(fresh));
   c.watchMic(s, fresh);
   // The person may have pressed Mute or Unmute while the publish was pending: bring the engine in line.
   if (s.muted !== mutedAtPublish) {
@@ -174,6 +186,7 @@ export async function switchMicSteps(c: MicCtx, take: () => MediaStream): Promis
   const oldStream = s.micStream;
   s.clone = fresh;
   s.micStream = stream;
+  tellTap(s, (t) => t.mic(fresh)); // P1799: the recording moves to the new microphone before the old one stops
   old?.stop();
   oldStream?.getTracks().forEach((t) => t.stop());
   c.watchMic(s, fresh);
@@ -190,22 +203,37 @@ export async function switchMicSteps(c: MicCtx, take: () => MediaStream): Promis
  */
 export async function switchCameraSteps(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean = () => true): Promise<boolean> {
   const published = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-  if (!published) {
-    track.stop();
-    return false;
-  }
+  // P1799: the call sends a copy of the camera, so a recording can raise the source without changing the call's data.
+  let sent: MediaStreamTrack;
   try {
-    await published.replaceTrack(track, true);
+    sent = track.clone();
   } catch {
     track.stop();
     return false;
   }
-  if (!live()) {
-    track.stop(); // left while the swap was pending: teardown already stopped the session's cameras
+  await holdAtCallSize(sent);
+  const dropNew = () => {
+    sent.stop();
+    track.stop();
+  };
+  if (!published) {
+    dropNew();
     return false;
   }
-  for (const old of s.videoTracks.splice(0)) if (old !== track) old.stop();
-  s.videoTracks.push(track);
+  try {
+    await published.replaceTrack(sent, true);
+  } catch {
+    dropNew();
+    return false;
+  }
+  if (!live()) {
+    dropNew(); // left while the swap was pending: teardown already stopped the session's cameras
+    return false;
+  }
+  s.cameraSource = track;
+  tellTap(s, (t) => t.camera(track)); // the recording's copy of the old camera stops before the old camera does
+  for (const old of s.videoTracks.splice(0)) if (old !== track && old !== sent) old.stop();
+  s.videoTracks.push(track, sent);
   return true;
 }
 
@@ -259,6 +287,7 @@ export async function muteSteps(s: Session, clone: MediaStreamTrack, live: () =>
   const track = s.room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
   const target = !s.muted;
   s.muted = target;
+  tellTap(s, (t) => t.muted(target)); // P1799: muted means not recorded, from this step
   if (target) {
     clone.enabled = false;
     if (s.spare) s.spare.clone.enabled = false;
@@ -272,9 +301,77 @@ export async function muteSteps(s: Session, clone: MediaStreamTrack, live: () =>
   }
   if (!live()) return;
   const latest = s.muted;
+  tellTap(s, (t) => t.muted(latest));
   if (s.clone === clone) clone.enabled = !latest;
   // A replacement being published follows the person's choice at once, not only when it is promoted.
   if (s.spare) s.spare.clone.enabled = !latest;
   setMuted(latest);
   if (s.room) setTiles(tilesOf(s.room, latest));
+}
+
+// --- Turning the camera on (moved out of use-call.ts unchanged, P1799's copy added): open the camera, make the copy the
+// call sends, publish it. P1799: the call sends a copy of the camera held at the call's size; the opening itself is the
+// source a recording raises and copies. Both are the session's, so every release stops both.
+
+/** What the call screen shows of the camera; the steps set it only while their call is still the live one. */
+export interface CameraView {
+  setCameraError: (v: boolean) => void;
+  setCameraSendFailed: (v: boolean) => void;
+  setCameraOn: (v: boolean) => void;
+  setTiles: (t: CallTile[]) => void;
+}
+
+function sendFailed(live: () => boolean, view: CameraView): void {
+  if (!live()) return;
+  // The camera opened; it is the sending that failed, whatever the reason.
+  view.setCameraError(true);
+  view.setCameraSendFailed(true);
+}
+
+/** Opens the camera; null (and the error shown) when it cannot open, or the call moved on meanwhile. */
+async function openTrack(openCamera: () => Promise<MediaStream>, live: () => boolean, view: CameraView): Promise<{ stream: MediaStream; track: MediaStreamTrack } | null> {
+  let stream: MediaStream;
+  try {
+    stream = await openCamera();
+  } catch {
+    if (live()) view.setCameraError(true);
+    return null;
+  }
+  const track = stream.getVideoTracks()[0];
+  if (!track || !live()) {
+    stream.getTracks().forEach((t) => t.stop());
+    if (!track && live()) view.setCameraError(true);
+    return null;
+  }
+  return { stream, track };
+}
+
+export async function cameraOnSteps(s: Session, room: CallRoom, openCamera: () => Promise<MediaStream>, live: () => boolean, view: CameraView): Promise<void> {
+  const opened = await openTrack(openCamera, live, view);
+  if (!opened) return;
+  const { stream, track } = opened;
+  let sent: MediaStreamTrack;
+  try {
+    sent = track.clone();
+  } catch {
+    stream.getTracks().forEach((t) => t.stop());
+    sendFailed(live, view); // no copy to send
+    return;
+  }
+  await holdAtCallSize(sent);
+  s.videoTracks.push(track, sent);
+  s.cameraSource = track;
+  if (!(await publishCamera(s, room, sent, live))) {
+    stream.getTracks().forEach((t) => t.stop());
+    await releaseCamera(s, room);
+    sendFailed(live, view);
+    return;
+  }
+  if (!live()) {
+    await releaseCamera(s, room);
+    return;
+  }
+  if (s.cameraSource === track) s.tap?.camera(track);
+  view.setCameraOn(true);
+  view.setTiles(tilesOf(room, s.muted));
 }

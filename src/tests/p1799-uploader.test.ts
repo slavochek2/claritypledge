@@ -1,0 +1,351 @@
+/**
+ * @file p1799-uploader.test.ts
+ * @description P1799: the browser upload queue (uploader.ts) against a real memory-only SegmentStore with faked network.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  FinishLedger,
+  LEDGER_STALE_MS,
+  RecordingUploader,
+  SignRefusedError,
+  committedOffset,
+  type LedgerSpan,
+  type UploaderDeps,
+} from '../lib/recording/uploader';
+import { SegmentStore, type SegmentMeta } from '../lib/recording/segment-store';
+import type { PacingInput } from '../lib/recording/upload-pacing';
+
+const USER = 'user-1234';
+const REC_A = '11111111-1111-4111-8111-111111111111';
+const REC_B = '22222222-2222-4222-8222-222222222222';
+const DEV = 'device-abc1';
+const KIB = 1024;
+
+type PutResult = { status: number; range: string | null };
+
+function fakeStorage() {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => (m.has(k) ? (m.get(k) as string) : null),
+    setItem: (k: string, v: string) => void m.set(k, v),
+  };
+}
+
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+async function flush(n = 10) {
+  for (let i = 0; i < n; i++) await tick();
+}
+async function waitFor(cond: () => boolean | Promise<boolean>, what: string) {
+  for (let i = 0; i < 200; i++) {
+    if (await cond()) return;
+    await tick();
+  }
+  throw new Error(`condition never held: ${what}`);
+}
+
+describe('P1799 uploader', () => {
+  let store: SegmentStore;
+  let storedAt: number;
+  let pacingInput: PacingInput;
+  let putQueue: PutResult[];
+  let sleeps: number[];
+  let clock: number;
+  let storage: ReturnType<typeof fakeStorage>;
+  let ledger: FinishLedger;
+  let sign: ReturnType<typeof vi.fn>;
+  let put: ReturnType<typeof vi.fn>;
+  let reportFinish: ReturnType<typeof vi.fn>;
+  let uploader: RecordingUploader;
+  let signCount: number;
+
+  const save = (o: { recordingId?: string; deviceId?: string; span?: number; seq: number; bytes: number }) =>
+    store.save(
+      {
+        userId: USER,
+        recordingId: o.recordingId ?? REC_A,
+        deviceId: o.deviceId ?? DEV,
+        track: 'av',
+        span: o.span ?? 0,
+        seq: o.seq,
+        mime: 'video/webm',
+        arrivedServerMs: null,
+        storedAt: ++storedAt,
+      },
+      new Blob([new Uint8Array(o.bytes)]),
+    );
+  const pending = () => store.pending(USER);
+  const putCalls = () => put.mock.calls.map((c) => ({ url: c[0] as string, size: (c[1] as Blob | null)?.size ?? null, range: c[2] as string }));
+
+  beforeEach(() => {
+    store = new SegmentStore(null);
+    storedAt = 0;
+    pacingInput = { phase: 'after-call' };
+    putQueue = [];
+    sleeps = [];
+    clock = 1_000_000;
+    signCount = 0;
+    storage = fakeStorage();
+    ledger = new FinishLedger(USER, storage, () => clock);
+    sign = vi.fn(async (_m: SegmentMeta) => ({ uploadUrl: `https://upload.test/session-${++signCount}` }));
+    put = vi.fn(async (_u: string, _b: Blob | null, _r: string): Promise<PutResult> => putQueue.shift() ?? { status: 200, range: null });
+    reportFinish = vi.fn(async (_r: string, _d: string, _s: LedgerSpan[]) => 'ok' as const);
+    uploader = makeUploader();
+  });
+
+  afterEach(async () => {
+    uploader.stop();
+    await flush(3);
+  });
+
+  function makeUploader(over: Partial<UploaderDeps> = {}, l: FinishLedger = ledger) {
+    return new RecordingUploader({
+      store,
+      userId: USER,
+      sign: sign as unknown as UploaderDeps['sign'],
+      put: put as unknown as UploaderDeps['put'],
+      pacing: () => pacingInput,
+      reportFinish: reportFinish as unknown as UploaderDeps['reportFinish'],
+      ledger: l,
+      now: () => clock,
+      // A real macrotask, so a loop that only ever sleeps cannot starve the test's own polling.
+      sleep: async (ms: number) => {
+        sleeps.push(ms);
+        await tick();
+      },
+      ...over,
+    });
+  }
+
+  it('1. committedOffset parses the Range header', () => {
+    expect(committedOffset('bytes=0-262143')).toBe(262144);
+    expect(committedOffset(null)).toBe(0);
+    expect(committedOffset('garbage')).toBe(0);
+  });
+
+  it('2. after-call happy path: one sign, one PUT with the full range, then removed', async () => {
+    await save({ seq: 0, bytes: 20 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'segment removed');
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(sign.mock.calls[0][0]).toMatchObject({ userId: USER, recordingId: REC_A, deviceId: DEV, track: 'av', span: 0, seq: 0, bytes: 20 });
+    expect(putCalls()).toEqual([{ url: 'https://upload.test/session-1', size: 20, range: 'bytes 0-19/20' }]);
+  });
+
+  it('3. the header segment (seq 0) of a span is signed before a segment stored earlier', async () => {
+    await save({ seq: 1, bytes: 5 });
+    await save({ seq: 0, bytes: 5 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'both uploaded');
+    expect(sign.mock.calls.map((c) => (c[0] as SegmentMeta).seq)).toEqual([0, 1]);
+  });
+
+  it('4. in-call pacing with a poor connection sends nothing and does not escalate backoff; after-call uploads', async () => {
+    pacingInput = { phase: 'in-call', quality: 'poor', estimateBps: 40e6 };
+    await save({ seq: 0, bytes: 30 });
+    uploader.start();
+    await flush(30);
+    expect(sign).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+    expect((await pending()).length).toBe(1);
+    expect(sleeps.length).toBeGreaterThan(0);
+    expect(sleeps.every((ms) => ms < 4000)).toBe(true);
+
+    pacingInput = { phase: 'after-call' };
+    uploader.poke();
+    await waitFor(async () => (await pending()).length === 0, 'uploaded after switching');
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it('5. multi-piece: 256 KiB + 10 bytes in-call is two PUTs with open then closed total', async () => {
+    pacingInput = { phase: 'in-call', quality: 'good', estimateBps: 40e6 };
+    putQueue = [{ status: 308, range: 'bytes=0-262143' }, { status: 200, range: null }];
+    await save({ seq: 0, bytes: 256 * KIB + 10 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'removed');
+    expect(putCalls().map((c) => c.range)).toEqual(['bytes 0-262143/*', 'bytes 262144-262153/262154']);
+    expect(putCalls().map((c) => c.size)).toEqual([256 * KIB, 10]);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it('6. a 308 with a shorter committed range resends from the committed offset', async () => {
+    pacingInput = { phase: 'in-call', quality: 'excellent', estimateBps: 40e6 };
+    putQueue = [{ status: 308, range: 'bytes=0-131071' }, { status: 200, range: null }];
+    await save({ seq: 0, bytes: 512 * KIB });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'removed');
+    const ranges = putCalls().map((c) => c.range);
+    expect(ranges[0]).toBe('bytes 0-262143/*');
+    expect(ranges[1]).toBe('bytes 131072-393215/*');
+  });
+
+  it("7. signer refusal 'gone' removes every segment of that recording and forgets its ledger entry", async () => {
+    sign.mockImplementation(async (m: SegmentMeta) => {
+      if (m.recordingId === REC_A) throw new SignRefusedError('gone');
+      throw new Error('network down');
+    });
+    await save({ recordingId: REC_A, seq: 0, bytes: 5 });
+    await save({ recordingId: REC_B, seq: 0, bytes: 5 });
+    await save({ recordingId: REC_A, seq: 1, bytes: 5 });
+    ledger.openSpan(REC_A, DEV, 'av', 0, 1);
+    ledger.counted(REC_A, DEV, 'av', 0, 1);
+    ledger.closeSpan(REC_A, DEV, 'av', 0);
+    expect(ledger.owed().some((d) => d.recordingId === REC_A)).toBe(true);
+    uploader.start();
+    await waitFor(async () => (await pending()).every((m) => m.recordingId === REC_B), 'rec A removed');
+    const left = await pending();
+    expect(left.map((m) => `${m.recordingId}/${m.seq}`)).toEqual([`${REC_B}/0`]);
+    expect(ledger.owed().some((d) => d.recordingId === REC_A)).toBe(false);
+    expect(reportFinish).not.toHaveBeenCalled();
+  });
+
+  it("8. refusal 'not_yours' drops only that segment", async () => {
+    sign.mockImplementation(async (m: SegmentMeta) => {
+      if (m.seq === 0) throw new SignRefusedError('not_yours');
+      throw new Error('network down');
+    });
+    await save({ seq: 0, bytes: 5 });
+    await save({ seq: 1, bytes: 5 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 1, 'seq 0 dropped');
+    await flush(5);
+    expect((await pending()).map((m) => m.seq)).toEqual([1]);
+  });
+
+  it('9. a transient sign failure keeps the segment and retries', async () => {
+    sign.mockRejectedValueOnce(new Error('boom'));
+    await save({ seq: 0, bytes: 5 });
+    uploader.start();
+    await waitFor(() => sign.mock.calls.length >= 2, 'sign retried');
+    await waitFor(async () => (await pending()).length === 0, 'uploaded on retry');
+    expect(sign.mock.calls.length).toBe(2);
+  });
+
+  it('10. a 412 from storage counts as done', async () => {
+    putQueue = [{ status: 412, range: null }];
+    await save({ seq: 0, bytes: 5 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'removed');
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it("10b. (review r2, GLM 2) a sign refused as 'exists' counts as sent: removed once, never retried or uploaded", async () => {
+    sign.mockImplementation(async () => { throw new SignRefusedError('exists'); });
+    await save({ seq: 0, bytes: 5 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'removed');
+    await flush(5);
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('11. a zero-byte segment is removed without sign or put', async () => {
+    await save({ seq: 0, bytes: 0 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'removed');
+    expect(sign).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  describe('finish report', () => {
+    it('12. sent once when spans are closed and nothing is pending; retried on retry; not while a segment is pending', async () => {
+      ledger.openSpan(REC_A, DEV, 'av', 0, 123);
+      ledger.counted(REC_A, DEV, 'av', 0, 0);
+      ledger.counted(REC_A, DEV, 'av', 0, 1);
+      uploader.start();
+      await flush(15);
+      expect(reportFinish).not.toHaveBeenCalled(); // span still open
+
+      reportFinish.mockResolvedValueOnce('retry');
+      ledger.closeSpan(REC_A, DEV, 'av', 0);
+      await waitFor(() => reportFinish.mock.calls.length >= 1, 'sent once closed');
+      // Review r1: a failed report waits (5 s first), never every idle tick.
+      await flush(15);
+      expect(reportFinish).toHaveBeenCalledTimes(1);
+      clock += 5000;
+      await waitFor(() => reportFinish.mock.calls.length >= 2, 'retried after its wait');
+      expect(reportFinish.mock.calls[0]).toEqual([REC_A, DEV, [{ track: 'av', span: 0, segments: 2, started_server_ms: 123 }]]);
+      await waitFor(() => ledger.owed().length === 0, 'ledger forgot it on ok');
+      await flush(10);
+      expect(reportFinish).toHaveBeenCalledTimes(2);
+    });
+
+    it('12c (review r1). failed reports back off 5 s doubling, per device', async () => {
+      reportFinish.mockResolvedValue('retry');
+      ledger.openSpan(REC_A, DEV, 'av', 0, 1);
+      ledger.counted(REC_A, DEV, 'av', 0, 0);
+      ledger.closeSpan(REC_A, DEV, 'av', 0);
+      uploader.start();
+      await waitFor(() => reportFinish.mock.calls.length >= 1, 'first try');
+      clock += 5000;
+      await waitFor(() => reportFinish.mock.calls.length >= 2, 'second try after 5 s');
+      clock += 9999; // the next wait is 10 s
+      await flush(15);
+      expect(reportFinish).toHaveBeenCalledTimes(2);
+      clock += 1;
+      await waitFor(() => reportFinish.mock.calls.length >= 3, 'third try after 10 s');
+    });
+
+    it("12d (review r1). a report the server calls 'invalid' is logged and forgotten, never retried", async () => {
+      const log = vi.fn();
+      uploader = makeUploader({ log });
+      reportFinish.mockResolvedValue('invalid');
+      ledger.openSpan(REC_A, DEV, 'av', 0, 1);
+      ledger.counted(REC_A, DEV, 'av', 0, 0);
+      ledger.closeSpan(REC_A, DEV, 'av', 0);
+      uploader.start();
+      await waitFor(() => ledger.owed().length === 0, 'forgotten');
+      clock += 10 * 60_000;
+      await flush(15);
+      expect(reportFinish).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls.flat().join(' ')).toMatch(/invalid/);
+    });
+
+    it('12b. not sent while a segment of that device is still pending', async () => {
+      sign.mockRejectedValue(new Error('network down'));
+      await save({ seq: 0, bytes: 5 });
+      ledger.openSpan(REC_A, DEV, 'av', 0, 123);
+      ledger.counted(REC_A, DEV, 'av', 0, 0);
+      ledger.closeSpan(REC_A, DEV, 'av', 0);
+      uploader.start();
+      await waitFor(() => sign.mock.calls.length >= 2, 'looped at least twice');
+      expect(reportFinish).not.toHaveBeenCalled();
+      expect(ledger.owed().length).toBe(1);
+    });
+
+    it("13. another tab's open span is owed only once its beat is stale", async () => {
+      const other = new FinishLedger(USER, storage, () => clock);
+      other.openSpan(REC_A, DEV, 'av', 0, 7);
+      other.counted(REC_A, DEV, 'av', 0, 0);
+      const beat = clock;
+      uploader.start();
+
+      clock = beat + LEDGER_STALE_MS - 1;
+      await flush(15);
+      expect(ledger.owed()).toEqual([]);
+      expect(reportFinish).not.toHaveBeenCalled();
+
+      clock = beat + LEDGER_STALE_MS;
+      await waitFor(() => reportFinish.mock.calls.length === 1, 'reported once stale');
+      expect(reportFinish.mock.calls[0]).toEqual([REC_A, DEV, [{ track: 'av', span: 0, segments: 1, started_server_ms: 7 }]]);
+    });
+
+    it('14. a device whose spans all have 0 segments is forgotten without a report', async () => {
+      ledger.openSpan(REC_A, DEV, 'av', 0, 1);
+      ledger.closeSpan(REC_A, DEV, 'av', 0);
+      expect(ledger.owed().length).toBe(1);
+      uploader.start();
+      await waitFor(() => ledger.owed().length === 0, 'forgotten');
+      expect(reportFinish).not.toHaveBeenCalled();
+    });
+  });
+
+  it('14 (review r1, spec §7). at start, segments stored more than 14 days ago are deleted; newer ones stay', async () => {
+    pacingInput = { phase: 'in-call', quality: 'poor', estimateBps: 40e6 }; // nothing is sent meanwhile
+    await save({ seq: 0, bytes: 5 }); // storedAt 1
+    await save({ seq: 1, bytes: 5 }); // storedAt 2
+    clock = 2 + 14 * 24 * 3600_000; // the first is older than 14 days, the second exactly 14 days
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 1, 'the old one purged');
+    expect((await pending())[0].seq).toBe(1);
+  });
+});

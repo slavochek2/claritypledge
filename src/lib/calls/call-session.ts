@@ -11,6 +11,16 @@ import { stopShare } from './call-share';
 // P1749: the session's shape and its empty value live in call-config.ts, which the app shell can load without the engine.
 export { emptySession, type Session } from './call-config';
 
+/** P1799: tells the recording about a track change. A recording that throws never stops the call's own step. */
+export function tellTap(s: Session, fn: (tap: NonNullable<Session['tap']>) => void): void {
+  if (!s.tap) return;
+  try {
+    fn(s.tap);
+  } catch {
+    // the recording handles its own failures; the call goes on
+  }
+}
+
 /** Runs `fn`, turning a throw into a rejection, so a step that throws cannot stop the steps after it. */
 export function attempt(fn: () => unknown): Promise<unknown> {
   try {
@@ -67,6 +77,11 @@ function freshCopy(t: MediaStreamTrack): MediaStreamTrack | null {
 
 /** Stops every video track this call opened or published, then unpublishes them. Never throws, never waits for ever. */
 export async function releaseCamera(s: Session, room: CallRoom | null = s.room): Promise<void> {
+  // P1799: a recording's copy of the camera stops in this same step, before the call's own.
+  if (s.cameraSource) {
+    s.cameraSource = null;
+    tellTap(s, (t) => t.camera(null));
+  }
   const all = new Set<MediaStreamTrack>(s.videoTracks.splice(0));
   if (room) {
     for (const pub of room.localParticipant.getTrackPublications()) {
@@ -82,6 +97,17 @@ export async function releaseCamera(s: Session, room: CallRoom | null = s.room):
 
 /** The synchronous half of a teardown: safe to run again, so a stream that arrives late is still stopped. */
 function stopLocal(s: Session): void {
+  // P1799: the recording's copies stop first, in the same step as the call's tracks below.
+  if (s.tap) {
+    const tap = s.tap;
+    s.tap = null;
+    s.cameraSource = null;
+    try {
+      tap.ended();
+    } catch {
+      // the call's own teardown goes on whatever the recording does
+    }
+  }
   s.abort.abort();
   for (const t of s.timers.splice(0)) clearTimeout(t);
   for (const d of s.detach.splice(0)) d();

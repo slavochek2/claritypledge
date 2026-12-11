@@ -1,0 +1,153 @@
+/**
+ * @file CallRecordPanel.tsx
+ * @description P1799 (founder 2026-12-10, as Google Meet's recording panel, in our own picture and words): the ⋮ menu's
+ * Record opens this panel. A side panel on desktop (it takes the chat panel's place, as People does); a dialog below
+ * 1024 px. It holds a picture, one line on what is recorded and where it goes, "Also transcribe" (ticked by default, on
+ * and locked while transcription runs), and Start recording, which asks "Make sure everyone is ready" first. While a
+ * recording runs it says so and holds Stop recording.
+ */
+import { useEffect, useId, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import type { CallRecording } from '@/app/contexts/use-call-recording';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import type { TranscribeAction } from './CallControls';
+import { RECORDING_COPY } from './recording-copy';
+import { startBoth, stopBoth } from './recording-actions';
+import { ReadyToRecordDialog, StopRecordingDialog } from './RecordingDialogs';
+
+const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+/** Our own picture of a recorded call: two people in frames, a record mark and a sound wave. */
+function RecordPicture() {
+  return (
+    <svg viewBox="0 0 240 140" role="img" aria-hidden="true" data-testid="record-panel-picture" className="mx-auto h-32 w-auto">
+      <rect x="20" y="16" width="96" height="72" rx="10" className="fill-blue-100" />
+      <circle cx="68" cy="44" r="14" className="fill-blue-500" />
+      <path d="M44 88c4-16 14-24 24-24s20 8 24 24z" className="fill-blue-500" />
+      <rect x="124" y="16" width="96" height="72" rx="10" className="fill-slate-200" />
+      <circle cx="172" cy="44" r="14" className="fill-slate-500" />
+      <path d="M148 88c4-16 14-24 24-24s20 8 24 24z" className="fill-slate-500" />
+      <circle cx="34" cy="116" r="9" className="fill-none stroke-red-500" strokeWidth="3" />
+      <circle cx="34" cy="116" r="4" className="fill-red-500" />
+      <path
+        d="M56 116h10l6-12 8 24 8-20 8 16 8-12 8 8 8-14 8 20 8-16 8 10 8-6h44"
+        className="fill-none stroke-blue-500"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function StartPart({ recording, transcribe, onStarted }: { recording: CallRecording; transcribe: TranscribeAction | null; onStarted?: () => void }) {
+  const [also, setAlso] = useState(true);
+  const [asking, setAsking] = useState(false);
+  const boxId = useId();
+  const transcribing = !!transcribe?.on;
+  return (
+    <>
+      <label htmlFor={boxId} className="flex min-h-10 items-center gap-3 text-sm">
+        <Checkbox
+          id={boxId}
+          checked={transcribing || also}
+          disabled={transcribing}
+          onCheckedChange={(v) => setAlso(v === true)}
+          data-testid="record-also-transcribe"
+        />
+        {RECORDING_COPY.alsoTranscribe}
+      </label>
+      <Button className="min-h-11 w-full rounded-full" data-testid="record-panel-start" onClick={() => setAsking(true)}>
+        {RECORDING_COPY.startRecording}
+      </Button>
+      <ReadyToRecordDialog open={asking} onOpenChange={setAsking} onStart={async () => {
+        const ok = await startBoth(recording, transcribe, !transcribing && also);
+        if (ok) onStarted?.();
+        return ok;
+      }} />
+    </>
+  );
+}
+
+function LivePart({ recording, transcribe }: { recording: CallRecording; transcribe: TranscribeAction | null }) {
+  const [asking, setAsking] = useState(false);
+  // During this device's 3 s countdown Stop cancels at once with no question (spec §1), as on the label.
+  const counting = recording.snapshot.mine.kind === 'countdown';
+  return (
+    <>
+      <p className="text-center text-sm font-medium" role="status" data-testid="record-panel-live">{RECORDING_COPY.panelLive}</p>
+      <Button variant="outline" className="min-h-11 w-full rounded-full" data-testid="record-panel-stop" onClick={() => (counting ? void recording.stop().catch(() => false) : setAsking(true))}>
+        {RECORDING_COPY.stopRecording}
+      </Button>
+      <StopRecordingDialog
+        open={asking}
+        onOpenChange={setAsking}
+        transcribing={!!transcribe?.on}
+        onStop={(alsoStop) => stopBoth(recording, transcribe, alsoStop)}
+      />
+    </>
+  );
+}
+
+function PanelBody({ recording, transcribe, onStarted }: { recording: CallRecording; transcribe: TranscribeAction | null; onStarted?: () => void }) {
+  const live = recording.snapshot.live !== null || recording.snapshot.mine.kind === 'countdown';
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
+      <RecordPicture />
+      <p className="text-center text-sm text-muted-foreground" data-testid="record-panel-body">{RECORDING_COPY.panelBody}</p>
+      <div className="mt-auto flex flex-col gap-3">
+        {live ? <LivePart recording={recording} transcribe={transcribe} /> : <StartPart recording={recording} transcribe={transcribe} onStarted={onStarted} />}
+      </div>
+    </div>
+  );
+}
+
+export function CallRecordPanel({ recording, transcribe, onClose, asDialog }: {
+  recording: CallRecording;
+  transcribe: TranscribeAction | null;
+  onClose: () => void;
+  /** Below 1024 px there is no side panel: the same content opens as a dialog. */
+  asDialog: boolean;
+}) {
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => { if (!asDialog) root.current?.focus(); }, [asDialog]);
+  if (asDialog) {
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+        <DialogContent className="flex max-h-[90dvh] flex-col p-0 sm:max-w-md" data-testid="record-panel" aria-describedby={undefined}>
+          <DialogTitle className="px-5 pt-5 text-base">{RECORDING_COPY.panelTitle}</DialogTitle>
+          {/* Review r2: below 1024 px the dialog covers the call, so it closes once the recording starts. */}
+          <PanelBody recording={recording} transcribe={transcribe} onStarted={onClose} />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  return (
+    // Escape handling only; the focusable controls inside are the interactive elements (as CallPeoplePanel).
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <aside
+      ref={root}
+      aria-label={RECORDING_COPY.panelTitle}
+      tabIndex={-1}
+      data-testid="record-panel"
+      className="flex h-full w-[360px] shrink-0 flex-col border-l border-white/10 bg-background text-foreground outline-none xl:w-[440px]"
+      onKeyDown={(e) => {
+        // A Stop or Start question is drawn outside the panel but bubbles through it in React: it closes itself only.
+        if (e.key !== 'Escape' || !(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{RECORDING_COPY.panelTitle}</h2>
+        <button type="button" aria-label={RECORDING_COPY.closePanel} title={RECORDING_COPY.closePanel} data-testid="record-panel-close" onClick={onClose} className={HEAD_BTN}>
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+      <PanelBody recording={recording} transcribe={transcribe} />
+    </aside>
+  );
+}

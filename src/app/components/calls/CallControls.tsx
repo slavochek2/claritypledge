@@ -4,7 +4,7 @@
  * of the call screen.
  * - ringing (caller): Mute, Camera, Cancel
  * - connecting / connected: Mute, Camera, Transcribe (event calls: only while off, the top
- *   banner stops it), Chat, Leave/End call. Ring and Review principle live on the tiles (P1725 UAT 2).
+ *   banner stops it; while on and Clarify is offered, Clarify in its place, P1799), Chat, ⋮ (Record), Leave/End call. Ring and Review principle live on the tiles (P1725 UAT 2).
  * - outcomes: Call again and Close; refusal: Close.
  */
 import type { ReactNode } from 'react';
@@ -19,6 +19,9 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CallChatNotice } from './CallChatNotice';
+import { CallMoreMenu } from './CallMoreMenu';
+import { ClarifyOrElse } from './CallClarifyControl';
+import { MuteIcon } from './MuteIcon';
 import { RoundButton } from './RoundButton';
 import { usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
@@ -58,6 +61,8 @@ interface Props {
   onEnd: () => void;
   transcribe: TranscribeAction | null;
   listeningBar?: ListeningBarActions | null;
+  /** P1799 (2026-12-10): the ⋮ menu's Record opens the Record panel. */
+  onRecord?: () => void;
 }
 
 /**
@@ -207,7 +212,14 @@ function callActions(call: CallContextValue['call']): DeviceActions | null {
   };
 }
 
-function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe, listeningBar }: Props) {
+/** P1799 (founder 2026-12-10): while this call transcribes and Clarify is offered, Clarify takes Transcribe's place (it
+ *  stays visible when the top labels shrink); Stop transcribing is on the label. Otherwise the slot is as before. */
+function TranscribeSlot({ transcribe, listeningBar }: Pick<Props, 'transcribe' | 'listeningBar'>) {
+  const usual = !(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />;
+  return transcribe?.on ? <ClarifyOrElse fallback={usual} /> : usual;
+}
+
+function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcribe, listeningBar, onRecord }: Props) {
   const { call } = ctx;
   const leaving = call.status === 'leaving';
   const actions = callActions(call);
@@ -219,7 +231,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
       {/* P1777: with the microphone lost the mute button hides, and the list stays reachable from the arrow. */}
       <WithArrow section="mic" actions={actions}>
         {!call.micLost && (
-          <RoundButton testId="chat-call-mute" narrow showLabel="sm" label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={call.muted ? <MicOff className={ICON} /> : <Mic className={ICON} />} onClick={() => void call.toggleMute()} />
+          <RoundButton testId="chat-call-mute" narrow showLabel="sm" label={call.muted ? ROOM_CALL_COPY.unmute : ROOM_CALL_COPY.mute} tone={call.muted ? 'active' : 'neutral'} icon={<MuteIcon muted={call.muted} speaking={!call.muted && call.tiles.some((t) => t.isLocal && t.isSpeaking)} className={ICON} />} onClick={() => void call.toggleMute()} />
         )}
       </WithArrow>
       <WithArrow section="cam" actions={actions}>
@@ -236,8 +248,10 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
       </WithArrow>
       <PhoneDevices actions={actions} />
       <ShareControl call={call} />
-      {!(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />}
+      <TranscribeSlot transcribe={transcribe} listeningBar={listeningBar} />
       <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
+      {/* P1799 (founder 2026-12-10, as Meet): Record lives in the ⋮ menu, not on the bar. */}
+      {onRecord && <CallMoreMenu recording={ctx.recording} onRecord={onRecord} />}
       <Gap />
       <RoundButton testId="chat-call-leave" primaryAction="leave" narrow showLabel="sm" label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </div>

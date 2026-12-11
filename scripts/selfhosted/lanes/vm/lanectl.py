@@ -81,7 +81,8 @@ VAULT_SECRET = {'canvas_draft_internal_secret', 'dispatch_event_emails_cron_secr
 # P1790: chat_call_* (P1711 room calls) joins them: its function env (CALL_CRON_SECRET, LIVEKIT_*) is already
 # FN_ENV_NOT_IN_LANES, so a lane has no call function to point the vault at. Lanes since P1711 refused to provision.
 # P1813: chat_media_* (photo sweep) likewise: the chat-media function's storage credentials are not in FN_ENV_ALLOW.
-VAULT_DENY_PREFIXES = ('chat_voice_', 'chat_call_', 'chat_media_', 'enqueue_room_transcription_', 'transcription_webhook_')
+# P1799: call_recording_* (studio recordings) likewise: its function env is FN_ENV_NOT_IN_LANES (the recordings bucket).
+VAULT_DENY_PREFIXES = ('chat_voice_', 'chat_call_', 'chat_media_', 'call_recording_', 'enqueue_room_transcription_', 'transcription_webhook_')
 
 # Function env is DENY BY DEFAULT: a lane gets only the names listed here. An unlisted name may be a
 # credential for a resource the lane would share with the main lane (the storage bucket behind
@@ -572,7 +573,8 @@ OVERRIDE_CLASSIFIED = {
 # credentials for resources a lane would share with main, and features stage 1 leaves out. Lanes get
 # their own MAILGUN_* from mail.env.
 FN_ENV_NOT_IN_LANES = {
-    'CALL_CRON_SECRET', 'CALL_ENV', 'CHAT_VOICE_CRON_SECRET', 'GCP_ENQUEUER_SA_KEY', 'GCS_CHAT_VOICE_BUCKET',
+    'CALL_CRON_SECRET', 'CALL_ENV', 'CALL_RECORDING_CRON_SECRET', 'CHAT_VOICE_CRON_SECRET', 'GCS_RECORDING_BUCKET',
+    'GCS_RECORDING_SERVICE_ACCOUNT_KEY', 'RECORDING_COMBINE_JOB', 'GCP_ENQUEUER_SA_KEY', 'GCS_CHAT_VOICE_BUCKET',
     'GCS_CHAT_VOICE_SERVICE_ACCOUNT_KEY', 'GCS_UPLOAD_SECRET', 'GEMINI_CHAT_VOICE_API_KEY', 'LIVEKIT_API_KEY',
     'LIVEKIT_API_SECRET', 'LIVEKIT_URL', 'MAILGUN_API_KEY', 'MAILGUN_DOMAIN', 'MAILGUN_REGION',
     'TRANSCRIBE_ROOM_BATCH_URL', 'TRANSCRIBE_ROOM_INVOKER_SA', 'TRANSCRIBE_ROOM_QUEUE',

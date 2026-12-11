@@ -495,7 +495,9 @@ describe('P1777 use-call: switching the camera', () => {
     await act(async () => { ok = await hook.result.current.switchCamera('cam-2'); });
     expect(ok).toBe(true);
     expect(getUserMedia).toHaveBeenCalledWith({ video: { ...CALL_CAMERA_CONSTRAINTS, deviceId: { exact: 'cam-2' } } });
-    expect(rig.fake.camPub.track.replaceTrack).toHaveBeenCalledWith(next, true);
+    // P1799 §2: the call sends a copy of the new camera, held at the call's size.
+    expect(next.clones).toHaveLength(1);
+    expect(rig.fake.camPub.track.replaceTrack).toHaveBeenCalledWith(next.clones[0], true);
     expect(oldCam.readyState).toBe('ended');
     expect(next.readyState).toBe('live');
     expect(hook.result.current.cameraOn).toBe(true);

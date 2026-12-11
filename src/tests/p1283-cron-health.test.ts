@@ -47,6 +47,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     // P1822: 20261211101351 adds plan_reconcile, the daily Stripe plan reconcile.
     // P1813: 20261209102654 adds chat_media_sweep, the 10-minute photo sweep (stale uploads, purge queue).
     expect(Object.keys(jobs).sort()).toEqual([
+      'call_recording_tick',
       'canvas_draft_material_expire',
       'chat_call_sweep',
       'chat_media_sweep',
@@ -85,6 +86,8 @@ describe('P1283 — expected jobs derived from migrations', () => {
     expect(jobs.reports_daily).toBe('23 3 * * *');
     // P1738: 20261208022100 adds push_registrations_sweep, the nightly removal of dead phone registrations.
     expect(jobs.push_registrations_sweep).toBe('41 3 * * *');
+    // P1799: 20261209093802 adds call_recording_tick, the studio-recording minute check (gated in SQL: no work, no call).
+    expect(jobs.call_recording_tick).toBe('* * * * *');
   });
 
   // P1283's repair migration is the one file in the tree that both unschedules and
@@ -400,6 +403,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
     // P1307 (2026-09-15): was "the same three jobs"; transcribe_room_sweep is the fourth.
     // P1225 (2026-10-14): cleanup_mail_rate_limits is the fifth.
     expect(Object.keys(jobs).sort()).toEqual([
+      'call_recording_tick',
       'canvas_draft_material_expire',
       'chat_call_sweep',
       'chat_media_sweep',
@@ -511,6 +515,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
     // P1225 (2026-10-14): cleanup_mail_rate_limits added by 20261014130000.
     // P1536 (Design v6): canvas_draft_material_expire added by 20261030080000.
     expect(parseMigrationsForCronJobs(MIGRATIONS_DIR)).toEqual({
+      call_recording_tick: '* * * * *',
       canvas_draft_material_expire: '5 * * * *',
       chat_call_sweep: '* * * * *',
       chat_media_sweep: '*/10 * * * *',

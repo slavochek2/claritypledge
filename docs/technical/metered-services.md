@@ -112,6 +112,15 @@ Then three lines:
    Fourth (founder decision 2026-12-14, P1847): the join of a one-on-one call the person just placed or accepted
    goes ahead while the tab is hidden: at most 3 `call-pass` requests for that one join, with backoff. A Rejoin, a
    group call and every background read still wait until the tab is shown.
+   Fifth (founder decision 2026-12-08, P1799): a call recording keeps working while its tab is
+   hidden, during the call and after it, until that recording's segments are sent. Covered: uploading
+   its segments (sound and picture), signing each segment (again only after a failed try), one clock
+   reading a minute while it records (three quick samples, of which the fastest is kept), and one
+   finish report per device. A recording lasts at most its call's 180 minutes, so its segments are a
+   finite set. Retries are bounded: a failed segment waits 2 s doubling to 60 s, a failed finish
+   report 5 s doubling to 5 minutes; a segment left in the browser 14 days is deleted, and the signer
+   refuses (and the device deletes its copy) once the recording is deleted, expired or discarded.
+   With nothing to send the queue only checks its own storage every 2 s, with no request.
 4. **Retries are bounded, with backoff and jitter.** Retry and reconnect code carries a request-volume
    assertion (decisions.md 2026-10-01 [process]).
 5. **Error-driven control flow is counted:** a design that learns by provoking failures pays a log line,

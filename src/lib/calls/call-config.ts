@@ -16,6 +16,8 @@ import type {
   VideoTrack,
 } from 'livekit-client';
 import type { CallPassResult, PassRefusal } from './call-pass';
+import type { RecordingTap } from '@/lib/recording/recording-tap';
+import type { CallQuality } from '@/lib/recording/upload-pacing';
 
 /** Leave after this long in a call (spec part 6). */
 export const CALL_MAX_MS = 30 * 60 * 1000;
@@ -221,6 +223,17 @@ export interface UseCallOptions extends Partial<UseCallDeps> {
   /** null: the call stays connected while the page is hidden (P1711 D7, room calls only). */
   hiddenMaxMs?: number | null;
   forceRelay?: boolean;
+  /** P1799: told of every change to this call's microphone, mute and camera, in the same step as the call makes it. */
+  recordingTap?: RecordingTap | null;
+}
+
+/** P1799: what the video upload queue reads to decide whether it may send during the call. */
+export interface CallUplink {
+  quality: CallQuality;
+  /** The call connection's `availableOutgoingBitrate`, or null when the browser does not report one. */
+  estimateBps: number | null;
+  /** P1799 §2: the call's own sent video is held back by this laptop's CPU (`qualityLimitationReason` 'cpu'). */
+  cpuLimited: boolean;
 }
 
 export interface UseCall {
@@ -275,6 +288,9 @@ export interface UseCall {
   setSpeaker: (deviceId: string) => Promise<boolean>;
   /** P1777: the device this call reads from now, when the browser says (for the menu's check mark). */
   deviceInUse: (kind: 'mic' | 'cam') => string | null;
+  /** P1799: the joined call's room (null when not joined), for the recording nudge (call-signal.ts) and the uplink the
+   *  uploads are paced by (call-uplink.ts readUplink). */
+  room: () => CallRoom | null;
 }
 
 /** Everything one attempt has opened, so one function can release it all, safely more than once. */
@@ -314,6 +330,13 @@ export interface Session {
   shareAllowed: boolean;
   /** P1787: the pass's event-meeting latest end (ms), or null for any other call. */
   meetingLatestEndMs: number | null;
+  /**
+   * P1799: the camera's one opening. The call publishes a copy of it held at the call's size; a recording raises the
+   * source and takes its own copy. Both the source and the call's copy are in `videoTracks`, so every release stops both.
+   */
+  cameraSource: MediaStreamTrack | null;
+  /** P1799: the recording this attempt reports its tracks to, or null. */
+  tap: RecordingTap | null;
 }
 
 export function emptySession(): Session {
@@ -322,6 +345,7 @@ export function emptySession(): Session {
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
     shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
     meetingLatestEndMs: null,
+    cameraSource: null, tap: null,
   };
 }
 

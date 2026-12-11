@@ -67,7 +67,7 @@ export function useAfterLeave(
   call: UseCall,
   running: ReadonlyMap<string, ChatCall>,
   readChat: (conversationId: string) => void,
-  startRoom: (conversationId: string, opts?: JoinOptions) => Promise<void>,
+  startRoom: (conversationId: string, opts?: JoinOptions) => Promise<boolean | undefined>,
   screenOpen: boolean,
   account: string | null,
   /** This tab's call's chat while it holds the microphone. */
@@ -90,6 +90,11 @@ export function useAfterLeave(
   const wantCamera = useRef(false);
   /** The rejoin's join got under way (left idle): an idle after that means it ended without the call. */
   const joinStarted = useRef(false);
+  /** P1799 review r4 (Codex 4): a Rejoin that started nothing (Leave in the recording notice) forgets the camera wish. */
+  const forgetWish = useCallback(() => {
+    wantCamera.current = false;
+    joinStarted.current = false;
+  }, []);
 
   useEffect(() => {
     setLeaving(null);
@@ -158,11 +163,12 @@ export function useAfterLeave(
     try {
       // P1793: a direct call goes back through the direct flow, which joins only that call and never hangs it up.
       if (l.directCallId) rejoinDirect(l.directCallId, l.conversationId, l.muted);
-      else await startRoom(l.conversationId, { muted: l.muted });
+      // P1799 review r4 (Codex 4): a Rejoin answered Leave in the recording notice starts nothing; the camera wish goes.
+      else if ((await startRoom(l.conversationId, { muted: l.muted })) === false) forgetWish();
     } finally {
       rejoining.current = false;
     }
-  }, [leaving, startRoom, rejoinDirect]);
+  }, [leaving, startRoom, rejoinDirect, forgetWish]);
 
   const closeLeft = useCallback(() => setLeaving(null), []);
 
@@ -201,5 +207,5 @@ export function useAfterLeave(
     await leaveCall();
   }, [attempt, conversationId, status, muted, cameraOn, setLeft, closeOutgoing, directCallId, leaveDirect, leaveCall]);
 
-  return { left, rejoin, closeLeft, leave };
+  return { left, rejoin, closeLeft, leave, forgetWish };
 }

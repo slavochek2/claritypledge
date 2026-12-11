@@ -60,7 +60,9 @@ export async function mintCallToken(input: PassInput): Promise<string> {
       canSubscribe: true,
       canPublish: true,
       canPublishSources: publishSources(!!input.share),
-      canPublishData: false,
+      // P1799 Solution §1: the device that starts a recording tells the call at once. A data message only makes the
+      // others re-read the recording from the server (rate-limited), so what it says is never trusted.
+      canPublishData: true,
       // Stated, not left to the engine's default: a person must not rewrite the name the database gave them, nor the
       // session attribute the sweep reads.
       canUpdateOwnMetadata: false,

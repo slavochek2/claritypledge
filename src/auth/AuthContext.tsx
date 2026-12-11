@@ -16,6 +16,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback, us
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { signOut as apiSignOut, patchClaritySessionLiveState, clearSessionJoiner } from '@/app/data/api';
+import { signOutAgreed } from '@/app/data/before-sign-out';
 import { analytics } from '@/lib/mixpanel';
 import { clearActiveSessionFromStorage } from '@/app/contexts/live-session-context';
 import type { Profile } from '@/app/types';
@@ -343,6 +344,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // P537: useCallback keeps signOut reference stable across renders
   const signOut = useCallback(async (options: { scope?: 'global' | 'local' } = {}) => {
+    // P1799 §6: a recording still sending from this tab asks first. Declined, nothing happens: the person stays signed in
+    // and the call sites carry on as after a sign-out that failed quietly (none of them needs to know).
+    if (!(await signOutAgreed())) return;
     // Fix B: Clean up active live session before signing out
     const sessionId = sessionStorage.getItem('clarity_live_session_id');
     // P1058: release_joiner_seat needs the room code to authorize an ANONYMOUS release. This

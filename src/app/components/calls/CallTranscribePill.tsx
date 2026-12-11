@@ -2,8 +2,9 @@
  * @file CallTranscribePill.tsx
  * @description P1725 (UAT round 2): compact transcription banner at the top of an expanded event
  * CallScreen, shown only while transcribing. It sits in the background of the call: no outline,
- * a moving waveform (the same one as the room transcription bar) instead of a red dot, a plain
- * Clarify button, an icon-only Open room, and the Stop control (the bottom bar no longer has one).
+ * a moving waveform (the same one as the room transcription bar) instead of a red dot, an icon-only Open room, and the
+ * Stop control. P1799 (founder 2026-12-10): Clarify moved to the bottom bar (CallClarifyControl.tsx), so it stays visible
+ * when the labels shrink to icons.
  */
 import { ArrowUpRight, Mic, Square } from 'lucide-react';
 import { SHORT, useCaptureStatus } from '@/app/components/session/capture-status';
@@ -11,38 +12,16 @@ import { liveSessionLine } from '@/app/components/session/capture-copy';
 import { LiveSessionText } from '@/app/components/session/LiveSessionText';
 import { useAutoJoinedBy } from '@/app/contexts/call-auto-transcribe';
 import { useRoomCapture } from '@/app/contexts/room-capture-context';
-import { useClarifyDraftAvailability } from '@/app/pages/chat/use-clarify-availability';
-import { useClarifyRecording } from '@/app/pages/chat/use-clarify-recording';
 import { CaptureLevelMeter } from '@/app/components/session/capture-level-meter';
 import { LISTENING_GAME_UI } from '@/app/pages/chat/call/call-listening-copy';
 import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
 import { useStopQuestion } from '@/app/components/session/confirm-stop';
 
-const CLARIFY_PHASES = new Set(['capturing', 'paused']);
 /** The blue bar's words for the same button (capture-controls.tsx / room-capture-bar.tsx). */
 const RECONNECT_MIC = 'Reconnect mic';
-/** Desktop hover hint for Clarify (title only: the accessible name stays the visible "Clarify"). */
-const CLARIFY_HINT = 'Clarify what was just said';
-const CLARIFY_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
+const ACTION_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
 const PILL_BTN = 'inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-white/15 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50';
-
-function PillClarifyPress({ roomId, conversationId }: { roomId: string; conversationId: string }) {
-  const { press, pending } = useClarifyRecording(roomId, conversationId);
-  return (
-    <button type="button" onClick={press} disabled={pending} data-testid="call-transcribe-clarify" title={CLARIFY_HINT} className={CLARIFY_BTN}>
-      {LISTENING_GAME_UI.clarify}
-    </button>
-  );
-}
-
-function PillClarifySlot() {
-  const { phase, roomId, conversationId } = useRoomCapture();
-  const eligible = !!roomId && !!conversationId && CLARIFY_PHASES.has(phase);
-  const available = useClarifyDraftAvailability(eligible);
-  if (!eligible || available !== true) return null;
-  return <PillClarifyPress roomId={roomId} conversationId={conversationId} />;
-}
 
 /** P1783 (founder, 2026-12-04): the pill says what the blue bar says, in the bar's short words. All is well: "Transcribing",
  *  on wide screens only. A warning (mic lost, no sound, not recording, audio not reaching us, live text stalled) shows on
@@ -94,7 +73,7 @@ function PillReconnect() {
   return (
     // Review round 2 (Gemini): on a phone the words would push Stop and Open off a 320 px pill, so there the button is the
     // mic icon alone (40 px), named for assistive tech; from sm up it says "Reconnect mic".
-    <button type="button" disabled={stopping} onClick={() => void reconnectMic()} aria-label={RECONNECT_MIC} title={RECONNECT_MIC} data-testid="call-transcribe-reconnect" className={`${CLARIFY_BTN} gap-1 max-sm:w-10 max-sm:px-0`}>
+    <button type="button" disabled={stopping} onClick={() => void reconnectMic()} aria-label={RECONNECT_MIC} title={RECONNECT_MIC} data-testid="call-transcribe-reconnect" className={`${ACTION_BTN} gap-1 max-sm:w-10 max-sm:px-0`}>
       <Mic className="h-3.5 w-3.5" aria-hidden="true" />
       <span className="max-sm:hidden">{RECONNECT_MIC}</span>
     </button>
@@ -116,7 +95,6 @@ export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => v
     >
       <PillStatus phase={phase} />
       <PillReconnect />
-      <PillClarifySlot />
       {onStop && (
         <button
           type="button"

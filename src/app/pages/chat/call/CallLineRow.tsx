@@ -11,6 +11,7 @@ import { isIOSDevice } from '@/lib/device/is-ios';
 import { messageTime } from '../chat-view-model';
 import { callLineText, isMissedForReader, parseCallLine } from './call-line';
 import { CALL_LINE_COPY } from './call-line-copy';
+import { CallLineRecordings } from './CallLineRecordings';
 
 interface Props {
   id: string;
@@ -22,9 +23,11 @@ interface Props {
   viewerId: string;
   /** A direct chat: the line calls back. */
   direct: boolean;
+  /** P1799: a person's name, for the recording downloads under the line. */
+  nameOf?: (userId: string) => string | null;
 }
 
-export function CallLineRow({ id, conversationId, body, authorId, authorName, createdAt, viewerId, direct }: Props) {
+export function CallLineRow({ id, conversationId, body, authorId, authorName, createdAt, viewerId, direct, nameOf = () => null }: Props) {
   const ctx = useRoomCall();
   const line = parseCallLine(body);
   const viewerIsAuthor = !!authorId && authorId === viewerId;
@@ -42,7 +45,7 @@ export function CallLineRow({ id, conversationId, body, authorId, authorName, cr
   );
   const pill = 'inline-flex min-h-8 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[13px] text-foreground';
   return (
-    <li data-msg={id} data-testid="call-line" className="flex justify-center px-2 py-1">
+    <li data-msg={id} data-testid="call-line" className="flex flex-col items-center px-2 py-1">
       {direct && line && ring ? (
         <button
           type="button"
@@ -55,6 +58,7 @@ export function CallLineRow({ id, conversationId, body, authorId, authorName, cr
       ) : (
         <div className={pill}>{content}</div>
       )}
+      <CallLineRecordings conversationId={conversationId} callId={line?.callId ?? null} nameOf={nameOf} />
     </li>
   );
 }

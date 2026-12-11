@@ -1,0 +1,138 @@
+/**
+ * @file CallActivityLabels.tsx
+ * @description P1799 (founder 2026-12-10, as Google Meet): the call's "Transcribing" and "Recording" labels, on the right
+ * of the top row, Recording after Transcribing (the founder's arrow). They show in full when something starts or changes,
+ * then shrink to icons after 5 s; pressing the icons opens "Call activity", the same labels one per row, each with its
+ * Stop; with a mouse, hovering them opens it too and leaving closes it, unless it was pressed. A label keeps its full size while it has something to say: a transcription warning (Reconnect mic among them), the
+ * recording's 3 s countdown, or its note ("Not recorded on this device").
+ *
+ * The labels stay mounted in one place whether shrunk or not, so a Stop question open in one of them survives the shrink.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AudioLines, ChevronDown } from 'lucide-react';
+import type { CallRecording } from '@/app/contexts/use-call-recording';
+import { useCaptureStatus } from '@/app/components/session/capture-status';
+import type { TranscribeAction } from './CallControls';
+import { CallRecordingPill } from './CallRecordingControls';
+import { CallTranscribePill } from './CallTranscribePill';
+import { RECORDING_COPY } from './recording-copy';
+import { recordingNeedsFull, recordingShown } from './recording-actions';
+import { HOVER_CLOSE_MS, useShrinkAfter } from './use-shrink-after';
+
+const OPEN_DIALOG = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]';
+
+/** Closes the open list on Escape or a press outside it. A press inside a dialog (a Stop question) is not outside.
+ *  Escape gives focus back to the icons when it was inside the list. */
+function useCloseOutside(open: boolean, root: React.RefObject<HTMLDivElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      if (root.current?.contains(t) || t.closest('[role="dialog"],[role="alertdialog"]')) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector(OPEN_DIALOG)) return;
+      e.stopPropagation();
+      if (root.current?.contains(document.activeElement)) root.current.querySelector<HTMLElement>('[data-testid="call-activity-toggle"]')?.focus();
+      close();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [open, root, close]);
+}
+
+function ShrunkToggle({ transcribing, recording, open, onToggle }: { transcribing: boolean; recording: boolean; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="call-activity-toggle"
+      aria-label={RECORDING_COPY.showActivity}
+      title={RECORDING_COPY.showActivity}
+      aria-expanded={open}
+      onClick={onToggle}
+      className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-black/40 px-3 text-white backdrop-blur transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    >
+      {transcribing && <AudioLines className="h-4 w-4" aria-hidden="true" data-testid="call-activity-icon-transcribing" />}
+      {recording && <span aria-hidden="true" data-testid="call-activity-icon-recording" className="h-3 w-3 rounded-full bg-red-500" />}
+      <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+const LIST = 'pointer-events-auto absolute right-0 top-full z-40 mt-2 flex w-max max-w-[calc(100vw-1rem)] flex-col items-stretch gap-2 rounded-2xl bg-neutral-800 p-3 shadow-xl ring-1 ring-white/10';
+
+/** One element in both states, the title's slot always there, so the labels are never remounted by a shrink. */
+function Labels({ shrunk, open, children }: { shrunk: boolean; open: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-testid={shrunk ? 'call-activity-list' : 'call-activity-labels'}
+      role="group"
+      aria-label={RECORDING_COPY.callActivity}
+      className={!shrunk ? 'flex min-w-0 flex-wrap items-center justify-end gap-1' : open ? LIST : 'hidden'}
+    >
+      {shrunk && <p className="px-1 text-sm font-semibold text-white">{RECORDING_COPY.callActivity}</p>}
+      {children}
+    </div>
+  );
+}
+
+export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRoom, onStopTranscribing }: {
+  recording: CallRecording | undefined;
+  transcribe: TranscribeAction | null;
+  /** The transcription label is on show (this call's, or one running in another chat). */
+  barVisible: boolean;
+  onOpenRoom: () => void;
+  onStopTranscribing: (() => unknown) | undefined;
+}) {
+  const status = useCaptureStatus();
+  const [open, setOpen] = useState(false);
+  // Opened by hovering (closes when the pointer leaves) rather than pressed (stays until pressed again or Escape).
+  const [byHover, setByHover] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const recShown = recordingShown(recording);
+  const live = recording?.snapshot.live;
+  const signature = `${barVisible}|${barVisible ? status.kind : ''}|${live?.recordingId ?? ''}|${recording?.snapshot.mine.kind ?? ''}`;
+  const hold = (barVisible && status.warn) || recordingNeedsFull(recording);
+  const shrunk = useShrinkAfter(signature, hold) && (barVisible || recShown);
+  // Review r1: the list closes when the labels grow again, so the next shrink does not open it by itself.
+  if (!shrunk && open) setOpen(false);
+  const close = () => setOpen(false);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (leaving.current) clearTimeout(leaving.current); }, []);
+  const hover = (e: React.PointerEvent, entering: boolean) => {
+    if (e.pointerType !== 'mouse' || !shrunk) return;
+    if (leaving.current) { clearTimeout(leaving.current); leaving.current = null; }
+    if (entering && !open) { setOpen(true); setByHover(true); }
+    // Review r2: not at once (the gap to the list), and never behind a Stop question the list opened.
+    if (!entering && byHover) {
+      leaving.current = setTimeout(() => {
+        leaving.current = null;
+        if (!document.querySelector(OPEN_DIALOG)) setOpen(false);
+      }, HOVER_CLOSE_MS);
+    }
+  };
+  const toggle = () => {
+    // Pressing a list that hovering opened keeps it open (pinned); otherwise pressing opens or closes it.
+    if (open && byHover) { setByHover(false); return; }
+    setByHover(false);
+    setOpen((o) => !o);
+  };
+  useCloseOutside(open && shrunk, root, close);
+  if (!barVisible && !recShown) return null;
+  return (
+    <div ref={root} className="pointer-events-auto relative flex min-w-0 justify-end" data-testid="call-activity" data-shrunk={shrunk}
+      onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
+      {shrunk && <ShrunkToggle transcribing={barVisible} recording={recShown} open={open} onToggle={toggle} />}
+      <Labels shrunk={shrunk} open={open}>
+        {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} />}
+        <CallRecordingPill recording={recording} transcribe={transcribe} />
+      </Labels>
+    </div>
+  );
+}

@@ -318,13 +318,13 @@ describe('P1725 AC gaps: bell and tile order (AC 237, 249)', () => {
 
 describe('P1725 AC gaps: call chrome (AC 238)', () => {
   // AC 238: no red dot, Clarify has no agent picture, Open room is an icon with no visible text label.
-  it('the transcribe pill has no red dot, Clarify has no image, and Open room is an icon-only button', () => {
+  it('the transcribe pill has no red dot, no Clarify (P1799: it is on the bar), and Open room is an icon-only button', () => {
     const { container } = render(<CallTranscribePill onOpenRoom={vi.fn()} onStop={vi.fn()} />);
     const pill = screen.getByTestId('call-transcribe-pill');
     expect(pill.querySelector('[class*="bg-red"], [class*="text-red"]')).toBeNull();
     expect(pill.textContent).not.toContain('🔴');
-    const clarify = screen.getByTestId('call-transcribe-clarify');
-    expect(clarify.querySelector('img, [data-testid*="avatar"], [class*="avatar"]')).toBeNull();
+    // P1799 (founder 2026-12-10): Clarify left the pill for the bottom bar, so it stays visible when the labels shrink.
+    expect(screen.queryByTestId('call-transcribe-clarify')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
     const open = screen.getByTestId('call-transcribe-open-room');
     expect(open.querySelector('svg')).not.toBeNull();
@@ -350,8 +350,10 @@ describe('P1725 AC gaps: call chrome (AC 238)', () => {
     const off = bar(false, true);
     expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
     off.unmount();
+    // P1799 (founder 2026-12-10): while on with Clarify offered, Clarify takes the slot either way; Stop is on the label.
     bar(true, false);
-    expect(screen.getByTestId('call-transcribe')).toBeInTheDocument();
+    expect(screen.queryByTestId('call-transcribe')).not.toBeInTheDocument();
+    expect(screen.getByTestId('call-clarify')).toBeInTheDocument();
   });
 });
 

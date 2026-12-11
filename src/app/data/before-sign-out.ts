@@ -70,3 +70,25 @@ export async function runBeforeSignOut(boundMs: number): Promise<void> {
   await Promise.race([all, bound]);
   clearTimeout(timer);
 }
+
+/** P1799 §6: a question asked before a sign-out from this tab; resolves false to keep the person signed in. */
+type Question = () => Promise<boolean>;
+const questions = new Set<Question>();
+
+/** Registers a question; the returned function removes it. */
+export function askBeforeSignOut(question: Question): () => void {
+  questions.add(question);
+  return () => {
+    questions.delete(question);
+  };
+}
+
+/** Asks every registered question in turn; true when none was answered no (or none is registered). A question that
+ *  throws counts as no: the person stays signed in, which loses nothing. */
+export async function signOutAgreed(): Promise<boolean> {
+  for (const question of [...questions]) {
+    const yes = await question().catch(() => false);
+    if (!yes) return false;
+  }
+  return true;
+}

@@ -1,18 +1,18 @@
 ---
-status: backlog
+status: in-progress
 type: story
 rank: 336
 workstream: live
 created_date: '2026-12-08'
 tags: [recording, calls, video, upload]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev, dev.2]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
-spec_review_hash: e4f28d015555ed9c6cce4023e5562e08b59e39f5c0666953a9669692011183fd
+spec_review_hash: 177bc9afea731adef09d5f4aecef685e0825a9c187f85ccb33d64b01dd2e7870
 spec_review_vendors: [gemini, openrouter]
 ---
 
@@ -27,7 +27,9 @@ call, one person can start transcription for everyone: each device records its o
 `uploadQueue`). A closed tab loses whatever has not uploaded yet. Only a small record of the
 running capture is persisted (`room-capture-storage.ts`). The IndexedDB chunk store
 (`src/lib/chunk-store.ts`, P566) is used only by the `/live` session page, and its keys carry no
-user id. **Video is recorded nowhere.**
+user id. **Video is recorded nowhere,** and the call's camera is opened at 640x360 at most
+(`src/lib/calls/call-config.ts`, P1711 D5), so even a copy of the call's own camera would not be
+studio quality.
 
 **Complication:** The founder wants recordings of calls they can reuse and publish, without
 buying separate screen-recording software. LiveKit's own recording (Egress) is metered. The free
@@ -47,75 +49,194 @@ live call?
 
 ## Appetite
 
-- **Blast radius: high.** It adds a video `MediaRecorder` beside the call's camera and mic on every
-  recorded call. Call plus capture already failed an Android proof once (decisions.md 2026-11-17
-  [product]). It also adds the first multi-GB upload path from browsers.
+- **Blast radius: high.** It adds the app's first `MediaRecorder` beside the call's camera and mic
+  on every recorded call, raises the camera's capture size while recording, and adds the first
+  multi-GB upload path from browsers.
 - **Reversibility: medium.** The feature can be switched off. Already-uploaded recordings need the
   retention rule below.
 - **Decision density: several.** See the founder decisions in Solution.
 
 ## Solution
 
-Riverside's model: **each participant's browser records its own camera and mic locally**, at the
-camera's capture resolution, rather than the scaled layers the call sends. It uploads that
-recording in the background, finishing after the call if needed. A post-call job combines the
-people into one file.
+Riverside's model: **each participant's browser records its own camera and mic locally**, at a
+higher resolution than the call sends. It uploads that recording in the background, finishing
+after the call if needed. A post-call job combines the people into one file.
 
 **Two parts, one spec (founder, 2026-12-08):**
-- **Part 1: laptops and desktops.** Everything below. It ships on its own. On a phone (website,
-  installed web app or Android app, which all share the browser engine), the Record panel says
+- **Part 1: laptops and desktops.** Everything below. It ships on its own. On a phone or tablet
+  (any Android browser or the Android app; iPhone and iPad cannot join calls at all,
+  `CallControl.tsx` `isIOSDevice`), the Record panel says
   [FOUNDER DECISION: copy, e.g. "Recording isn't available on phones yet"]. Phone users can still
-  join a recorded call, see the indicator and press Stop.
+  join a recorded call, see the indicator and press Stop. **Their phone records nothing: their face
+  and voice are absent from the file, which shows a name card for them, and their notices say so**
+  (founder, 2026-12-08: "Leave them out, tell them"). A device counts as a phone or tablet when
+  `navigator.userAgentData` reports `mobile` or the Android platform (Chrome on an Android tablet
+  reports `mobile: false`), or its user agent names Android, Mobile, iPhone or iPad. An Android
+  device in "Desktop site" mode still counts. One shared helper decides it everywhere.
 - **Part 2: phones, straight after Part 1 ships, proof first.** Run the pre-registered phone proof
-  in Decision Criteria below on a real Android phone. Pass: build phone recording (same design) and
-  remove the message. Fail: phones keep the message, and the result is recorded here. Either way
-  Part 2 closes this spec.
+  in Decision Criteria below. Pass: turn phone recording on (same design) and remove the message.
+  Fail: phones keep the message, and the result is recorded here. Either way Part 2 closes this
+  spec; a later fix and re-run is a new spec that cites this result.
 
 1. **Starting and stopping follow call transcription's model** (P1711, founder 2026-11-27) but
    with its own Record button: one person starts it for the call after a confirm, every desktop
-   device in the call joins automatically, and anyone pressing Stop stops it for all.
-2. **Local recording, persisted.** Each desktop device records camera and mic into segments that
-   can be decoded on their own, so a lost segment or a reload never makes the rest unreadable.
-   Segments are written to a **new IndexedDB store** (not P566's, whose keys carry no user id),
-   keyed by user id, call, device and recording part, before upload. This is new persistence;
-   call capture has none today. Each segment carries its own header (for example fragmented MP4,
-   or WebM with the header written to every segment), or two recorders overlap at the boundaries.
-   Stopping and restarting one recorder every 30 s is ruled out because it drops media at every
-   boundary. The combine job normalizes Chrome and Safari output. The mic comes from the existing single owner (P1688);
-   the camera from the call's camera track (one camera opening).
-3. **Mute and camera-off are honoured.** While a person is muted, their recording carries silence.
-   While their camera is off, it carries a black or placeholder frame. If the call releases the
-   camera (light off), the recorder keeps running on a synthetic frame rather than ending. `/dev`
-   proves this toggle sequence first. This deliberately differs
-   from transcription's rule that muting the call never silences capture.
-4. **A separate video upload queue that never delays audio.** Video does not join the in-memory
-   audio queue. It is paced by sending small parts with gaps (a browser cannot throttle one
-   upload), sized to a share of measured upstream bandwidth, and **pauses while the call's connection is poor**. The call's connection-quality signal
-   is not read anywhere in `src` today; this spec wires it up. On a poor connection, video uploads
-   only after the call.
-5. **Leaving.** Every exit (Leave, host ends for all, removed, the last other person leaving,
-   navigating elsewhere in the app) with video still uploading leads to a progress screen: "keep
-   this tab open" plus a progress bar. Closing the tab triggers the browser's leave warning. Leftover
-   segments resume uploading next time the same user opens the site **in the same browser**. A
-   different user signing in on that browser never uploads them.
-6. **Combining.** A server job (a Cloud Run **job**, not an HTTP service, with its timeout raised
-   above the longest call, inputs streamed from the bucket rather than held in its in-memory disk;
-   memory and speed measured on a 4-person hour in `/dev`) builds the combined MP4: side by side for 2, a grid for 3 or more, black or a
-   name card while a person is absent. Per-person tracks are kept. Tracks are aligned with a
-   server-clock offset measured repeatedly during the call, so drift is corrected as well. Client wall clocks alone are not trusted (they can
-   differ by seconds). The job runs when every expected track has arrived, or after a timeout, and
-   **re-runs if a late track arrives**, unless the recording was deleted. The timeout is 24 h. "Expected" means every device that joined the recording.
-7. **Session History.** The call's entry shows "Recording: still arriving (n of m people)", then
-   downloads through short-lived signed URLs. UNVERIFIED: whether call sessions appear in Session
-   History today (`my-sessions-page.tsx`); if not, the download lives on the chat's call entry,
-   to be settled in `/dev` against P1797.
-8. **Disclosure.** While recording, everyone in the call sees a "Recording" indicator next to the
-   existing transcription bar. The privacy policy's voice-recording paragraph is extended to video.
+   device in the call joins automatically, and anyone pressing Stop stops it for all. The server
+   holds the truth (data model below); the starter's device also tells the call at once over the
+   call's own data channel, so others see the notice within a second rather than at the next 15 s
+   read, which remains the fallback. **Each device's 3 s countdown starts when that device shows the
+   notice**, and it records only after its own countdown, so nobody records before seeing it.
+   Stop pressed during the countdown cancels at once, with no confirm, and ends the recording for
+   everyone; a recording in which no device recorded anything is discarded and never listed. A
+   device keeps one id per browser profile, so a device that reloads during a recording rejoins
+   the same recording under the same device row as a new span of the same tile, and its stored
+   segments resume uploading through the same queue at once.
+2. **The camera is opened larger while recording; the call's data does not change.** The tab keeps
+   **one camera opening** (the source). From now on the call publishes a **copy** of it held at
+   640x360 and at most 500 kbit/s, exactly as P1711 D5 estimates, so the call's data and LiveKit
+   usage are unchanged whatever the source does. While this device records, the source's size is
+   raised in place (a constraint change on the same opening, not a re-open) to up to 1920x1080, or
+   1280x720 when the laptop cannot keep up (the call's sent frame rate falls or the browser reports
+   CPU pressure). The recording takes a second copy at the source's size. When recording ends the
+   source returns to 640x360. A camera that cannot reach 1280x720 records at its own maximum.
+   Proved in /dev so far: a copy keeps its own size when the source is raised and stays live after
+   the source stops (Chromium, fake camera, 2026-12-08). Still to prove in /dev on a real 1080p
+   webcam: the raise causes no visible stall in the call's video.
+3. **Two recorders per device, no drawing stage.**
+   - **A sound recorder** runs for the whole recording, from its own copy of the microphone (the
+     single owner, P1688) through an audio graph (source, then a gain set to zero while the call is
+     muted, then a destination track the recorders read). A microphone switch (P1777) reconnects
+     the graph's source, so the recorders never see a track change. If the audio graph cannot run
+     (suspended and not resumable), this device does not record and says so.
+   - **A picture-and-sound recorder** runs while the camera is on, from the recording's own copy of
+     the camera plus the same gated sound, so lip sync is inside one file. Each camera-on period is
+     a new span. When the camera goes off, is switched or the call releases it, the recording's
+     copy is stopped **in the same step as the call's** (the light goes off) and the span ends; a
+     new span starts when the camera is back.
+   - No canvas or frame-drawing stage, so nothing freezes when the tab is hidden. The combine job
+     fills camera-off time with a black frame or name card and uses the sound recorder there.
+   - Format: the first the browser offers of WebM VP9, WebM VP8 (Firefox), each with Opus, and
+     MP4 (H.264 with AAC; Safari). Picture at 4 Mbit/s (1080p) or 2.5 Mbit/s (720p), sound at
+     128 kbit/s. The sound recorder writes sound only (Opus or AAC).
+4. **Segments, persisted before upload.** Each recorder hands over a segment every 10 s. The
+   segments of one span are consecutive pieces of one file, with the container header in the
+   first. Each is written to a **new IndexedDB store** (not P566's), keyed by user id, recording,
+   device, span and segment number, before it is queued. A crash loses at most the last 10 s. A
+   missing middle segment costs that segment plus the picture up to the next keyframe, and the rest
+   decodes (proved in /dev: WebM, 7 segments of 2 s, one removed from the middle, 203 of 250 frames
+   decode). The first segment carries the header, so it is uploaded before any other segment of its
+   span and retried first. An MP4 recorder that ignores the 10 s slice (Chromium did, 2026-12-08)
+   is not offered where WebM is available. **Safari offers MP4 only:** /dev measures its slice
+   lengths and whether a missing middle segment still decodes. If either fails, Safari spans are
+   cut every 10 minutes (a new recorder, accepting a short gap at each cut) and the loss bound
+   for Safari is stated as that span. Stopping and restarting a recorder every 10 s is ruled out
+   because it drops media at every boundary. Where IndexedDB is missing or full, segments wait in
+   memory up to 500 MB; beyond that this device stops recording and says so, so the call never runs
+   out of memory.
+5. **A separate video upload queue that never delays audio.** Video does not join the in-memory
+   audio queue. Each segment is one object, sent as a resumable upload in pieces of 256 KiB (the
+   storage service's smallest piece) up to 8 MiB. **During the call** the queue uploads only while
+   the call's connection quality is good **and** the call connection's estimate of available
+   outgoing bitrate (`availableOutgoingBitrate` in its statistics) is at least 8 Mbit/s, so one
+   256 KiB piece occupies the uplink for at most a quarter of a second. It then sends one 256 KiB
+   piece and waits so its average stays at a quarter of that estimate; every wait is at least 1 s,
+   so a hidden tab's slowed timers do not change the rate. A missing estimate (it can vanish while
+   the camera is off) counts as too low. The connection-quality signal is not read anywhere in
+   `src` today; this spec wires it up. On a slow uplink, nothing uploads during the call. **After
+   the call** there is no call to protect, so it sends at full speed in 8 MiB pieces, each starting
+   when the last finishes, with no timers between them. Uploads continue while the tab is hidden:
+   founder exception to metered-services rule 3, 2026-12-08 (bounded below).
+6. **Leaving.** Every exit with video still uploading leads to a progress screen: "keep this tab
+   open" plus a progress bar. The exits are: Leave, the host ending the call for all, being
+   removed, the last other person leaving, navigating elsewhere in the app, the server's
+   180-minute end (P1787), the tab's own call limits, reconnecting giving up, and **sign-out** (sign-out
+   with uploads pending first asks, and the segments wait for the same person to sign in again).
+   Founder 2026-12-11: after the call the progress card sits in the bottom-left corner on wider screens
+   (full width at the bottom on a phone), not centred over the page.
+   Closing the tab asks the browser to show its leave warning; browsers may skip it, so the
+   guarantee is the next point. Leftover segments resume uploading next time the same user opens
+   the site **in the same browser**. A different user signing in on that browser never uploads
+   them.
+7. **What stays on the device.** A segment is deleted locally once the server confirms it. All of a
+   recording's segments are deleted when the server says the recording was deleted or has expired.
+   Anything still local after 14 days is deleted.
+8. **Server data model.** A recording row per start (the chat and call, who started it, server
+   start and stop times, who pressed Stop, deleted and expiry times, combine state). A row per
+   device that recorded (its person, a label such as "laptop" when one person has two, whether it
+   has finished, its spans with server start times and segment counts). A row per person who was
+   in the call while it recorded, phones included. Row-level security lets people read the
+   recordings they were present for.
+   - **At most 3 recording devices per person per recording** (founder, 2026-12-09). The call
+     admits one device per person at a time (its identity is the account, `call-pass/handler.ts`;
+     a second device ends the first with `DUPLICATE_IDENTITY`), so a second or third device comes
+     only from switching computers mid-recording. A 4th is refused when it joins
+     (`too_many_devices`) and that device records nothing and says so, like any device that
+     cannot record; the recording goes on for everyone else.
+   - A **new upload signer** (edge function) issues a resumable upload for one named segment only
+     to the device row's own person, and refuses once the recording is deleted or expired, telling
+     the device to delete its local copy.
+   - **Finishing:** once its last segment has uploaded, a device sends one finish report with its
+     segment counts per span. The combine trigger lists the device's objects in the bucket and
+     marks the device finished only when every reported segment is there. Nothing is reported per
+     segment.
+   - A **download signer** issues a signed link valid for six hours (a slow download of a 2 GB file
+     takes about two) only to someone present while it recorded; pressing Download again signs a
+     new one.
+   - Delete is allowed to the starter only.
+   - The existing transcribe-room signer is not changed: a recording without transcription has
+     its own rows.
+9. **Clock.** Each device measures its offset from the database server's clock with a small
+   function returning the server time: on joining a recording and every 60 s, keeping the sample
+   with the shortest round trip in each window. Each segment records, in server time, when its data
+   arrived. The combine job fits each span's media time to those arrival times: the fit gives the
+   span's start (so the recorder's start delay does not matter) and its drift, and the job stretches
+   the span's sound and picture when the drift exceeds 20 ms over the span. Client wall clocks are
+   never used.
+10. **Combining.** A Cloud Run **job** builds the combined MP4: side by side for 2, a grid for 3 or
+    more, a name card while a person is absent or on a phone, black while a camera is off. One tile
+    per recording device, named for its person (two devices of one person are two tiles, the second
+    labelled with its device). The per-device tracks (picture and sound, gaps filled) are kept too.
+    Tracks are placed as Solution §9 says. The job reads its inputs through a mount of the bucket
+    rather than its in-memory disk, writes its outputs as fragmented MP4 to its output stream, which
+    is uploaded to the bucket as it is produced (never through the mount), and has a 12 h timeout
+    (calls run up to 180 minutes since P1787; three encodes of a 180-minute call at the assumed
+    0.5x realtime take about 4.5 h). vCPU, memory and speed are measured on a 4-person
+    hour in /dev before the budget's assumption is trusted. Raw segments are kept until expiry, so
+    a re-run can rebuild.
+    - **When it runs:** when the recording has stopped and every expected device has finished, or
+      24 h after the recording stopped, and again if a late device finishes after that, unless the
+      recording was deleted. Late finishes within the same hour are combined in one re-run.
+      "Expected" is every device that recorded; a phone never is. A recording with no recording
+      device is discarded.
+    - **What starts it:** a scheduled database job checks once a minute, through the pattern the
+      call sweep uses (pg_cron, then a SQL gate, then pg_net to an edge function), and that edge
+      function starts the job. The check is local to the database and costs no request when there
+      is nothing to do.
+11. **Where the download lives.** On the chat's call line, the line shows "Recording: still
+    arriving (n of m)" (devices) and then a download list (combined file and each device's track,
+    named for its person). Session History is
+    P1797's to shape. Today it lists a call only when it was transcribed (through its transcribe
+    room); P1797 decides whether recordings join it.
+12. **Retention.** Each recording's expiry is its stop time plus 90 days (set on the recording row,
+    so it never depends on the call's end being recorded). The minute check deletes its objects at
+    expiry and marks it purged, so the call line no longer offers it, and drops its rows 8 days
+    later (after any upload session still open has expired). The check takes the current time as an
+    argument (off production only), so tests run it as of a later date. A bucket
+    lifecycle rule at 120 days is only a backstop. The signer refuses uploads for an expired
+    recording.
+13. **Disclosure.** While recording, everyone in the call sees the "Recording" pill (the indicator,
+    with its own Stop, as in the 2026-12-08 pairing decision) next to the existing transcription
+    bar, styled the same (founder, 2026-12-09). The privacy policy's voice-recording paragraph is extended to video.
 
 **Founder decisions, 2026-12-08:**
 - **Own Record button**, separate from transcription: notes without being filmed.
-- **Everyone in the call can download** the combined file and all per-person tracks.
+- **Everyone in the call can download** the combined file and all per-person tracks. "In the
+  call" means present at any point while it recorded.
 - **Kept 90 days, then deleted.** The person who started a recording can delete it earlier.
+- **Uploads continue in a background tab** (metered-services rule 3, third exception), during the
+  call and after it, until that recording's segments are sent. The exception also covers what the
+  recording needs to keep working while hidden: signing each segment, the clock sample once a
+  minute while it records, and the finish report.
+- **Phone callers are left out of the file in Part 1 and told so.**
 
 - **Consent works like Google Meet plus our transcription rule:** (a) starting asks "Make sure
   everyone is ready" first; (b) someone joining a call that is already recording sees "This call is
@@ -123,7 +244,8 @@ people into one file.
   everyone already in the call sees "<name> started recording" with Stop, and recording begins
   3 s later; (c) **anyone in the call can stop the
   recording for everyone**, as with transcription, behind a one-tap confirm so a misclick does not
-  end it. No per-person "don't record me".
+  end it. No per-person "don't record me". On a phone each notice adds that the phone itself is not
+  recorded.
 - **Recording and transcription are separate but paired** (founder, 2026-12-08, modelled on Meet's
   "Also start a transcript"):
   - The Record start panel has "Also transcribe", ticked by default. Shown as already on, and
@@ -133,93 +255,245 @@ people into one file.
     each with its own Stop.
   - Stopping the recording asks "Also stop transcribing?" (default: keep transcribing). Stopping
     transcription never stops the recording.
-  - Starting again after a stop makes a new recording; Session History lists the parts in order.
+  - Starting again after a stop makes a new recording; the call line lists the parts in order.
 
-[FOUNDER DECISION: exit-screen copy, indicator label, privacy policy wording.]
+**Founder decisions, 2026-12-09:**
+- **The indicator label is "Recording"**, next to the transcription bar and styled the same. The
+  phone notice, the exit screen and the privacy policy line stay just as minimal; their wording is
+  shown to the founder as short drafts before it is used.
+- **No fake-indexeddb install.** The IndexedDB segment store is tested in a real browser with
+  Playwright, as `e2e/offline/p1369-regressions.spec.ts` does.
+- **The cap of 3 recording devices per person per recording stays** (as built in the foundation's
+  join function; behaviour in Solution §8). A call already allows one device per person at a time,
+  so extra devices come only from switching computers mid-recording.
+- **The storage bucket and the Cloud Run combine job are created on the TEST setup only.** Prod
+  spend (the Cost Budget's $10 to $25 a month at 10 recorded hours) needs the founder's OK at deploy.
+- **Still to confirm when reached:** on account erasure, delete that person's own files at once and
+  rebuild the shared video without them (recommended over today's: files stay until the 90-day
+  expiry).
+
+**Founder decisions, 2026-12-10 (UAT, Google Meet side by side: "reflect on Meet"; approved
+recommendation "Clarify in the bar, the rest as Meet"):**
+- **Record leaves the bottom bar** for a "More options" (⋮) button there, from sm up, whose menu
+  holds Record. Record opens a **Record panel** at the side (desktop; a dialog below 1024 px):
+  our own illustration, one line on what is recorded and where it goes, "Also transcribe", and
+  "Start recording". Start recording asks "Make sure everyone is ready" with Cancel / Start; the
+  recording starts on Start. While recording, the panel says so and holds Stop recording. On a
+  phone or tablet the menu's Record opens the not-available message, as before. Below the sm width
+  (a phone held upright) the bar has no ⋮, as it had no Record button before: such a phone cannot
+  record, and sees the indicator and its Stop like everyone else.
+- **The status labels shrink, as in Meet.** "Transcribing" and "Recording" sit on the right of
+  the top row, Recording to the right of Transcribing (founder's arrow, 2026-12-10). The group
+  shows in full whenever what it shows changes (a label starts or stops, a warning or note comes or
+  goes), then 5 s later shrinks to icons. Pressing the icons opens "Call activity": one row each,
+  with its Stop; with a mouse, hovering opens it and leaving closes it unless it was pressed. The
+  group never shrinks while it has something to say: a transcription warning, Reconnect mic, the
+  3 s countdown, or a note ("Not recorded on this device").
+- **Clarify must stay visible, so it moves to the bottom bar.** While transcribing and Clarify is
+  available, the bar's Transcribe button becomes Clarify (blue, the call's one primary action);
+  Stop transcribing lives in the label and in Call activity, as Meet's does. This replaces P1711's
+  "Stop transcribing" in the bar while Clarify is offered; when Clarify is not offered the bar
+  keeps its Transcribe or Stop transcribing as before. The label no longer carries Clarify.
+- **Speaking shows on the Mute button** (Meet's moving bars): while this person speaks and is not
+  muted, the button shows a small moving level.
+- Google's illustration and words are theirs: we draw our own (the panel's picture is drawn in
+  code, approved with the copy below) and write our own (drafts below).
+- **What this replaces**, where the earlier bullets differ: the "own Record button" is now the
+  menu's Record, the "Record start panel" is the Record panel, the pills read Transcribing then
+  Recording (not Recording first), and each label's Stop is also in Call activity.
+
+[FOUNDER DECISION: Record panel and confirm copy (2026-12-10), shown as drafts in
+`recording-copy.ts`: menu "More options"; panel title "Record this call"; panel line "Each
+person is recorded on their own computer and the recording is put together after the call.
+Everyone in the call can download it for 90 days."; confirm line "Everyone in the call is told it
+is being recorded. Ask them before you start."; "Call activity" as the shrunk labels' list title.]
+
+[FOUNDER DECISION: exit-screen copy, phone notice wording (including the Record panel's phone
+message in "Two parts" above), privacy policy wording — drafts shown before use (2026-12-09).]
+[FOUNDER DECISION: account erasure — delete that person's own files at once and rebuild the shared
+video without them, or keep today's behaviour (files stay until the 90-day expiry). Until
+answered, erasure removes the person's rows (as built) and their files follow the recording's
+expiry; no erasure-specific code is built.]
 
 ## Invariants
 
-- **Audio upload and the live call never wait on video.** Video has its own queue, rate-limited
-  and paused on a poor connection.
-- **One microphone and one camera opening per tab.** Recording takes copies from the existing
-  owners (P1688 Invariants).
-- **Capture's existing rules hold:** re-check the world after every await, never reopen a lost mic
-  on its own (decisions.md 2026-10-02 [technical], P1388).
+- **Audio upload and the live call never wait on video.** Video has its own queue, capped at a
+  share of the call's measured outgoing bitrate and paused on a poor connection.
+- **One microphone and one camera opening per tab.** The recording takes copies of the call's
+  tracks (the microphone through P1688's owner) and **stops its copies in the same step as the
+  call stops its own**, so muting, switching off or switching a device is never outlived by the
+  recording.
 - **Muted means not recorded.** A muted mic or switched-off camera is never captured into the
-  video recording.
-- **Nobody is recorded without seeing it.** Every participant sees the indicator for the whole
-  time their device records.
-- **Recordings are private.** No public URL or bucket. Downloads only through short-lived signed
-  URLs to authorized people (P1385 rule: no new public media buckets in Supabase Storage).
+  video recording. This rule is the recording's own; transcription keeps P1688's rule that muting
+  the call never silences its capture.
+- **Capture's other rules hold:** re-check the world after every await, never reopen a lost mic
+  on its own (decisions.md 2026-10-02 [technical], P1388).
+- **Nobody is recorded without being told.** Whenever the page is visible during a recording,
+  everyone in the call sees the indicator; nobody's device records before they have seen the
+  start or join notice.
+- **Recordings are private.** No public URL or bucket. Downloads only through signed links valid
+  for six hours, to people present while it recorded (P1385 rule: no new public media buckets in
+  Supabase Storage).
 - **Stored segments belong to one user.** A segment is uploaded only under the account that
-  recorded it.
+  recorded it, and is deleted locally once confirmed, deleted or expired.
 
 ## Risks / Non-Goals
 
 | Risk | Label | Note |
 |---|---|---|
-| A second `MediaRecorder` breaks call plus capture on Android (decisions.md 2026-11-17; 2026-09-03 "`MediaRecorder` starves `SpeechRecognition` on Android") | MITIGATE | Part 1 is desktop only. Part 2 tests phones with a pre-registered proof before building |
-| Encoding the call and a local recording at once overloads slow laptops and hurts the call | MITIGATE | Measure CPU on a low-end laptop. Lower the recording resolution before the call suffers |
-| An upload saturates a slow uplink before the quality signal reacts | MITIGATE | A bandwidth-share cap and small parts, not pause alone. AC below throttles to a fixed uplink |
-| IndexedDB quota, or Safari evicting or lacking it (private browsing falls back to memory) | MITIGATE | Upload during the call when possible. On a quota error or no IndexedDB, say "recording may not survive closing this tab", never silently |
-| Someone never returns, so a track never arrives | ACCEPT | Combine after timeout with what exists; re-run if it arrives later |
-| Phones record nothing, so they appear only as a name card while still seeing the indicator and able to Stop | ACCEPT | Until Part 2 passes. Join notice says so |
+| On a phone, a second video encoder (call plus recorder), the audio tap and the recorder share one microphone and a limited hardware encoder | MITIGATE | Part 1 is desktop only. Part 2's proof runs exactly this load before phones get it |
+| Encoding the call and a 1080p recording at once overloads slow laptops and hurts the call | MITIGATE | Fall back to 720p when the call's sent frame rate falls or CPU pressure is reported; measure on a low-end laptop |
+| An upload saturates a slow uplink before the quality signal reacts | MITIGATE | During the call, upload only on an uplink estimated at 8 Mbit/s or more, one 256 KiB piece at a time, averaging a quarter of the estimate; otherwise wait for the call to end |
+| IndexedDB quota, or Safari evicting or lacking it (private browsing) | MITIGATE | Upload during the call when possible. On a quota error or no IndexedDB, say "recording may not survive closing this tab", never silently |
+| Someone never returns, so a device never finishes | ACCEPT | Combine after 24 h with what exists; re-run if it arrives later |
+| Phones record nothing, so a phone caller's face and voice are absent while they see the indicator and can Stop | ACCEPT | Founder ruling 2026-12-08; their notices say so; until Part 2 passes |
 | Only the starter can delete early, so someone who pressed Stop cannot remove what was captured of them | ACCEPT | Founder ruling 2026-12-08; privacy policy says so |
-| Late joiners and leavers make the layout complex | MITIGATE | Layout rules in Solution §6 |
+| The browser may skip the leave warning when the tab is closed | ACCEPT | The resume-on-return path is the guarantee |
+| Late joiners and leavers make the layout complex | MITIGATE | Layout rules in Solution §10 |
+| The combine job's Python tests (the real-bytes gap test and its mutants) run only by hand: no CI workflow, pre-commit step or npm script runs `services/recording-combine/tests` | DEFER | Follow-up: run them in pre-commit when a file under `services/recording-combine/` is staged, as P1626 does for `transcribe-room-batch`. Done when a staged combine change with a failing test is blocked |
 
 **Non-Goals**
 - Do NOT use LiveKit Egress or any paid recording service (founder ruling above).
 - Do NOT publish anywhere. Publishing other people needs the release in **P1022**.
 - Do NOT restructure Session History; its shape is P1797's.
 - Do NOT change how audio transcription records or uploads (video gets its own queue).
+- Do NOT record a shared screen (P1780) in Part 1.
+- Firefox desktop runs the same code but is not separately tested.
 
 ## Acceptance Criteria
 
+Measurement rules for every criterion below: "audio has no dropout" means the receiving side's
+inbound audio energy (connection statistics) keeps growing in every 1 s window while the sender
+speaks; every browser proof asserts zero console and page errors (decisions.md 2026-11-17
+[process]).
+
 - [ ] In a two-person desktop call, starting recording on one device starts it on both. Both see
-      the indicator for the whole call, and Stop on either stops both
+      the indicator whenever the page is visible, and Stop on either stops both
 - [ ] After the call, every participant can download a combined MP4 (both people side by side)
       and per-person tracks
-- [ ] Each per-person track's resolution is at least that of the camera's capture setting and
-      higher than the video the other person received in the call (stats from both, attached)
-- [ ] With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and video
-      upload pauses or slows. Upload completes after leaving, with the progress screen shown
-- [ ] Every exit path listed in Solution §5 with upload pending shows the progress screen. Closing
-      the tab shows the browser's leave warning
+- [ ] On a camera that supports 1280x720, each per-device track is at least 1280x720 and larger
+      than the 640x360 the other person received in the call (stats from both, attached), and the
+      call's sent video stays at or under 640x360 and 500 kbit/s while recording
+- [ ] With the laptop's CPU throttled until the call's sent frame rate falls, the recording drops
+      to 720p and the call's sent frame rate recovers
+- [ ] With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and the
+      video queue sends no bytes during the call (its own byte counter and the network log). On an
+      unthrottled uplink estimated at 8 Mbit/s or more, its average during the call stays at or
+      under a quarter of the estimate. Upload completes after leaving, with the progress screen
+      shown
+- [ ] Every exit path listed in Solution §6 with upload pending shows the progress screen
 - [ ] Closing the tab mid-upload and reopening the site as the same user in the same browser
       completes the upload. Signing in as a different user there uploads nothing
-- [ ] A clap recorded on two laptops whose clocks are set 2 s apart lines up within 100 ms in the
-      combined file
+- [ ] Uploads continue while the tab is hidden, during and after the call
+- [ ] Reloading a recording device mid-recording keeps its tile, resumes its stored segments at
+      once and continues recording after the notice
+- [x] Stop pressed during the 3 s countdown cancels with no confirm, nothing is recorded and
+      nothing is listed (evidence 2026-12-11: p1799-recording-controller, p1799-recording-ui, p1799-recording-migration, 238 tests passed)
+- [ ] A clap recorded on two physical laptops whose clocks are set 2 s apart lines up within
+      100 ms in the combined file, at the start and again at the end of a 30-minute call
 - [ ] Muting the mic or switching off the camera during recording leaves silence or a blank frame
-      in that person's track for that span
-- [ ] Transcription of the same call is complete and unaffected
-- [ ] One Safari desktop participant's track arrives and combines
+      in that person's track for that span, and switching the camera off turns its light off
+- [ ] Transcription of the same call is unaffected: its word count matches a control call of the
+      same script without recording, within 5%
+- [ ] One Safari desktop participant's track arrives and combines, and Safari's slice lengths and
+      missing-segment result are recorded here
 - [ ] Starting a recording with "Also transcribe" ticked starts both; unticked records with no
       transcript; stopping transcription leaves the recording running; stopping the recording asks
       whether to stop transcribing too
-- [ ] Someone joining a call already recording sees the notice with Join / Leave before entering
-- [ ] A recording older than 90 days (from the call's end) is gone from the bucket and its Session
-      History entry is removed, not left as a dead link
+- [x] Someone joining a call already recording sees the notice with Join / Leave before entering (evidence 2026-12-11: p1799-recording-consent, 238 tests passed)
+- [ ] A recording past its expiry (stop time plus 90 days; the minute check run as of 91 days
+      later) is gone from the bucket and its download is no longer offered, not left as a dead link
+- [ ] A person's fourth device in one recording records nothing and says "Not recorded on this
+      device" (founder 2026-12-09: the cap of 3 stays)
+- [ ] The indicator reads "Recording" and is styled like the transcription pill (founder 2026-12-09)
+- [x] The segment store is proved in a real browser's IndexedDB, not a fake
+      (`e2e/offline/p1799-segment-store.spec.ts`; founder 2026-12-09: no fake-indexeddb).
+      Evidence: 8 passed in Chromium at dd49b7a15; with the IndexedDB backend's `get` returning
+      nothing, tests 1 and 2 fail (2 failed, 6 passed)
+- [x] A device whose tab is hidden when a recording starts does not count down or record until
+      the tab is shown and the notice is on screen (review round 1) (evidence 2026-12-11: p1799-recording-controller test 1b, 238 tests passed)
+- [x] Accepting a direct (ring) call that is already recording shows the Join / Leave notice
+      first; Leave hangs up (review round 1) (evidence 2026-12-11: p1799-direct-connect, 238 tests passed)
+- [x] The starter can delete a recording from the call line, after a confirm; a combine that
+      failed says so instead of "still arriving" (review round 1) (evidence 2026-12-11: p1799-recording-ui, 238 tests passed)
+- [x] With no IndexedDB (private browsing) or a full one, the indicator says the recording may not
+      survive closing the tab (Risks, review round 1) (evidence 2026-12-11: p1799-recording-ui, p1799-recording-foundation, 238 tests passed)
 - [ ] A late-arriving track triggers a re-run, and the download updates
+- [x] After the starter deletes a recording, another participant's leftover segments are refused
+      and deleted locally (evidence 2026-12-11: p1799-uploader test 7, call-recording handler sign-upload 410, 238 tests passed)
 - [ ] (Part 1) On a phone, the Record panel shows the not-available message; a phone user in a
-      recorded call sees the indicator and can Stop
-- [ ] (Part 2) The phone proof ran and its result is recorded here; on pass, phone recording
-      meets the same criteria as desktop, on fail the message stays
+      recorded call sees the indicator and can Stop, and is told their phone is not recorded
+- [ ] (Part 2) The phone proof ran and its result is recorded here. On pass, a phone records into
+      the combined file and the message is gone; on fail, the message stays
+- [x] (2026-12-10) The bottom bar has no Record button; its ⋮ More options menu holds Record,
+      which opens the Record panel (at the side on desktop, a dialog below 1024 px) with the
+      picture, its line and "Also transcribe"; Start recording asks "Make sure everyone is
+      ready", Cancel starts nothing and Start starts the recording; while recording the panel
+      offers Stop recording (evidence 2026-12-11: p1799-meet-controls, p1799-recording-ui, 238 tests passed)
+- [ ] (2026-12-10) The Transcribing and Recording labels sit on the right, Recording after
+      Transcribing; 5 s after what they show last changed they shrink to icons, and pressing the
+      icons (or hovering them with a mouse) opens Call activity with a Stop for each. A warning,
+      Reconnect mic, the countdown or a note keeps them full size
+- [ ] (2026-12-10) While transcribing with Clarify offered, the bar shows Clarify, blue, in
+      Transcribe's place, also while the labels are shrunk, and the label has no Clarify; Stop
+      transcribing works from the label and from Call activity; with Clarify not offered the bar
+      is as before
+- [x] (2026-12-10) While this person speaks unmuted (the call room's speaking signal for this
+      person), the Mute button shows a moving level; muted or quiet, it does not (evidence 2026-12-11: p1799-meet-controls, 238 tests passed)
 - [ ] The privacy policy states that video may be recorded, in the founder-approved wording
+- [ ] Browser check owed: a call on a phone, Record pressed — the not-available message, and the
+      phone notice a phone user sees in a recorded call
+- [ ] Browser check owed: a call with the start or stop request failing — the dialog stays open
+      and shows its failure line (`record-start-failed`, `record-stop-failed`)
+- [ ] Browser check owed: the call line during a late device's re-run — the earlier downloads stay
+      listed and each downloads its own person's track
+- [x] (2026-12-11) A recording as long as a 180-minute call (1,080 segments a track) finishes; a span
+      over 1,200 segments or a track over 2,400 is refused as invalid (e2e/integration/p1799-db-schema
+      test 6b, 13 passed on self-hosted TEST)
+- [ ] Browser check owed: the "Sending your recording" card after a call at 320, 375, 768 and desktop
+      — above the bottom navigation and the chat composer below lg, bottom-left at lg
 
 ## Cost Budget
 
-Bitrate, GCS prices and ffmpeg speed are UNVERIFIED assumptions, to be checked in `/dev` against
-the registry in `docs/technical/metered-services.md`. Assumed volume: 10 recorded hours a month,
-2 people each.
+Prices from the registry in `docs/technical/metered-services.md` (GCS and Cloud Run rows carry
+their own provenance caveat; re-read the pages before relying on them). Bitrates and ffmpeg speed
+are UNVERIFIED until measured in /dev. Assumed volume: 10 recorded hours a month, 2 people each.
+Recording adds no LiveKit minutes or data: the call would run anyway, and its sent video is
+unchanged (Solution §2).
 
-| Measure | Per recorded hour (2 people) | Per month (10 h) |
-|---|---|---|
-| Upload requests | paced in parts of about 0.5 MB: 1.125 GB / 0.5 MB = about 2,250 PUTs per person x 2 = about 4,500, plus signing; retries add more | 4,500 x 10 = about 45,000 |
-| Stored bytes | 2.5 Mbit/s: 2.5e6 / 8 x 3600 = 1.125 GB per person x 2 = 2.25 GB, plus combined about 2 GB = about 4.3 GB | steady state 3 months x 43 GB = about 129 GB under the 90-day rule |
-| Storage cost | 4.3 GB x about $0.02/GB-month = about $0.09 a month | 129 GB x $0.02 = about $2.60 a month at steady state |
-| Combine job (Cloud Run job) | assumed 1x realtime, 2 vCPU, 8 GiB: 3600 s x 2 = 7,200 vCPU-s; 3600 s x 8 = 28,800 GiB-s | 72,000 vCPU-s (40% of 180,000 free); 288,000 GiB-s (80% of 360,000 free) |
-| Download egress | 2 GB per combined download x about $0.12/GB = about $0.24 | depends on downloads |
-| LiveKit | 0 (no Egress) | 0 |
+**Recording length (founder 2026-12-11):** a recording runs for the whole call, up to the
+180-minute call limit P1787 brought in. Every number below is per recorded hour, so the monthly
+figures depend on the hours recorded, not on how long one call may run. A single 3-hour recording
+costs three times the hour column (about 28 GB stored, 4,320 signing calls, 86,400 vCPU-s), well
+inside each limit. The finish report accepts 1,200 segments a span and 2,400 a device per track
+(a 180-minute call is 1,080 segments of 10 s), migration `20261211100000`.
+
+| Measure | Per recorded hour (2 people) | Per month (10 h) | Per test run |
+|---|---|---|---|
+| Bytes stored | raw, both recorders: (4.0 + 0.128 + 0.128) Mbit/s / 8 x 3600 = 1.9 GB per person x 2 = 3.8 GB (kept until expiry for re-runs); per-device tracks re-encoded at 4 Mbit/s: 1.8 GB x 2 = 3.6 GB; combined 1.8 GB; total 9.2 GB | 92 GB new; steady state under 90 days: 3 x 92 = 276 GB | e2e: 2 people x 2 min, all outputs = about 0.3 GB, deleted after |
+| Storage cost | 9.2 GB x $0.020 = $0.18 a month | 276 GB x $0.020 = $5.52 a month | under $0.01 |
+| Upload writes (Class A) | objects: 2 recorders x 360 segments x 2 people = 1,440. If each resumable piece counts as one operation (UNVERIFIED), worst case all pieces 256 KiB: 1.9 GB / 0.25 MB = 7,600 x 2 = 15,200; x $0.05/1,000 = $0.76; if one operation per object: 1,440 x $0.05/1,000 = $0.07 | worst 152,000 x $0.05/1,000 = $7.60; best 14,400 = $0.72 | about 2,000 = $0.10 worst |
+| Signing | one edge call per segment: 1,440, plus a finish report per device and a few per recording | 14,400 a month projected, against the plan's 500,000 limit | about 60 |
+| Combine job (Cloud Run job) | three 1080p encodes (combined plus two per-device tracks), assumed 0.5x realtime on 4 vCPU, 8 GiB: 7,200 s x 4 = 28,800 vCPU-s; 7,200 x 8 = 57,600 GiB-s. A late device adds at most one re-run per hour of lateness window, budgeted as one re-run per recording at worst | 288,000 vCPU-s and 576,000 GiB-s; worst case with one re-run each 576,000 and 1,152,000 | 2 min: 4 min x 4 = 960 vCPU-s, 1,920 GiB-s |
+| Download egress | 1.8 GB x $0.12 = $0.22 per combined download | depends on downloads; 10 downloads = $2.20 | 0 (test downloads stay in region or are skipped) |
+| Database checks | once a minute, local SQL: 43,200 a month, no request when idle | same | none |
+| Log lines | one per failed upload try (bounded retries), one per combine run | tens | a few |
+| LiveKit | 0 added | 0 added | proof: 3 x 20 min x 2 = 120 participant-minutes; throttle AC 10 min x 2 = 20 |
+
+1. **Fits the plan limit today?** Supabase edge invocations: 14,400 a month added to the current
+   count (Supabase row, 500,000) fits. Cloud Run: 288,000 vCPU-s a month is over the 180,000 free
+   tier on its own (Cloud Run unit-price row), before any other workload on the billing account:
+   (288,000 - 180,000) x $0.000024 = $2.59 plus (576,000 - 360,000) x $0.0000025 = $0.54, about
+   $3.13 a month; worst case with a re-run per recording (576,000 - 180,000) x $0.000024 = $9.50
+   plus (1,152,000 - 360,000) x $0.0000025 = $1.98, about $11.48. GCS has no cap: storage $5.52
+   plus writes $0.72 to $7.60 plus downloads. LiveKit: nothing added. Verdict: does not fit the
+   free tiers; it bills as used, about $10 to $25 a month at 10 recorded hours.
+2. **Fits at 10x?** No: storage 2,760 GB x $0.020 = $55.20; writes up to $76; Cloud Run
+   (2,880,000 - 180,000) x $0.000024 = $64.80 plus (5,760,000 - 360,000) x $0.0000025 = $13.50;
+   about $210 a month plus downloads.
+3. **Upgrade:** none to buy; GCS and Cloud Run bill as used at the registry prices. The founder
+   accepts this spend at deploy (Pre-deploy Checklist), and at 10x volume decides whether about
+   $210 a month is accepted or per-device tracks become optional.
 
 ## Alternatives Considered
 
@@ -227,34 +501,57 @@ the registry in `docs/technical/metered-services.md`. Assumed volume: 10 recorde
   a month, then a paid plan plus per-minute video (livekit.com/pricing, read 2026-12-08).
 - **One browser composites everyone's received video into one recording.** Rejected: it records
   only the compressed stream received in the call (not studio quality) and fails with that one tab.
+- **A drawing stage (canvas) feeding one recorder, to keep one file across camera toggles.**
+  Rejected: frames are drawn by timers that browsers slow or stop in a hidden tab, and people
+  routinely look at another tab during a call.
+- **Two overlapping recorders per segment boundary.** Rejected: doubles the video encoding on the
+  laptop already encoding the call.
 - **Self-hosted LiveKit Egress.** Not pursued: as far as I know (UNVERIFIED) it needs our own
   LiveKit server, which decisions.md rejected for calls.
 
 ## Pre-deploy Checklist
 
-- [ ] Private recordings bucket (or prefix) exists, CORS includes prod and preview origins
-- [ ] Combine job deployed as a Cloud Run job, service account limited to the recordings bucket
-- [ ] Any new signer or edge function deployed to prod and stamped
-- [ ] Retention rule (bucket lifecycle) deletes recordings after 90 days
+Founder decision 2026-12-09: the bucket and the job are created on TEST only; prod needs the
+founder's OK at deploy.
+
+- [x] TEST: bucket `claritypledge-recordings-test` with CORS (Range, Content-Range) and a 120-day
+      lifecycle rule; Cloud Run job `recording-combine-test`; migrations applied; the minute check
+      scheduled (its vault entries wait for the lane install after ship)
+- [ ] Prod (founder OK first): private recordings bucket, CORS for prod and preview origins, the
+      120-day lifecycle rule as a backstop
+- [ ] Prod: combine job deployed as a Cloud Run job, service account limited to the recordings bucket
+- [ ] Prod: the `call-recording` and `call-pass` edge functions deployed and stamped
+- [ ] Prod: migrations (recording tables, the minute check with its expiry) applied
+- [x] metered-services.md rule 3 carries the third exception (this branch's docs change)
+- [ ] Founder accepts the projected GCS and Cloud Run spend (Cost Budget, line 1)
 
 ## Decision Criteria
 
-**Part 2 phone proof (pre-registered).** On one real Android phone (the store app) against a desktop
-peer, a 20-minute call with recording and transcription on, including switching to another app for
-30 s and back twice. Run 3 times in fresh sessions. **Pass** = all 3 runs give (a) a complete phone
-track whose only gaps are the two app switches, (b) a complete phone transcript, (c) no call drop
-and no audio dropout over 1 s while the app is open. **Fail** = any run misses any of these. No
-re-running a failed proof until a named fix is in place. An iPhone run follows the same rule if
-one is available; if not, iPhone stays on the message and that is stated.
-
-## Open Questions
-
-1. Are call sessions listed in Session History today? Decides where the download lives.
+**Part 2 phone proof (pre-registered; founder approved the 90% bar, 2026-12-08).**
+- **What runs it:** a flagged test build with the Part 1 recorder switched on for phones. Running
+  that build is the proof, not building phone recording.
+- **Where:** one real Android phone in Chrome (and the store app too, once P1738 ships), against a
+  desktop peer.
+- **Each run:** a 20-minute call with recording and transcription on. A fixed script is read aloud
+  throughout. The run switches to another app for 30 s and back, twice, and stops and starts the
+  recording once in the same tab without reloading (the same-tab second run is where the
+  2026-11-17 failure appeared). Run 3 times.
+- **Pass** = all 3 runs give, outside the two 30 s switch windows and the following 20 s for the
+  camera to return:
+  - (a) the phone's combined track has sound energy above the silence floor in every 10 s window,
+    and a non-black picture whenever the camera was on;
+  - (b) the phone's transcript holds at least 90% of the script's words;
+  - (c) the desktop's inbound audio energy from the phone never stops growing for more than 1 s;
+  - (d) no call drop, and zero console and page errors on the phone;
+  - (e) the phone's track is at least 1280x720, or the phone camera's own maximum when lower.
+- **Fail** = any run misses any of these. No re-running a failed proof until a named fix is in
+  place, in a new spec.
 
 ## Related
 
 - P1022 (recording and publishing release): needed before publishing anything
+- P1738 (Android app): the proof also runs there once it ships
 - P1797 (Session History shape)
 - P1684 (chunks carry their recording time)
-- P1688, P1711, P1750 (calls; mic owner; open to all)
+- P1688, P1711, P1750, P1777, P1780 (calls; mic owner; open to all; device switch; screen share)
 - P566 (IndexedDB chunk store, `/live` only)

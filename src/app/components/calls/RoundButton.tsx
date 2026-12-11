@@ -33,6 +33,11 @@ function NewMark({ dot, count }: { dot: boolean; count: number }) {
   return dot ? <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-neutral-900" /> : null;
 }
 
+/** A control that opens a menu is announced as one, with whether it is open. */
+function menuAria(menuOpen: boolean | undefined) {
+  return menuOpen === undefined ? {} : { 'aria-haspopup': 'menu' as const, 'aria-expanded': menuOpen };
+}
+
 /** A round call control: an icon in a 56 px circle (44 px on the strip), its label under it (or for screen readers only). */
 export function RoundButton({
   label,
@@ -49,6 +54,7 @@ export function RoundButton({
   autoFocus,
   narrow = false,
   primaryAction,
+  menuOpen,
 }: {
   label: string;
   icon: ReactNode;
@@ -68,6 +74,8 @@ export function RoundButton({
   narrow?: boolean;
   /** P1830: marks this as the screen's primary action for the offscreen detector. */
   primaryAction?: string;
+  /** The control opens a menu: announced as one, with whether it is open. */
+  menuOpen?: boolean;
 }) {
   const name = (dot || count > 0) && dotLabel ? `${label} (${dotLabel})` : label;
   return (
@@ -81,6 +89,7 @@ export function RoundButton({
         // (review round 18, Gemini 4), the unread dot's meaning included (round 19, Gemini 1).
         title={showLabel === true ? undefined : name}
         aria-busy={busy || undefined}
+        {...menuAria(menuOpen)}
         // Busy does nothing on a press, so it says so, as the call screen's Join does (review round 3, Gemini 7, GLM 4). The
         // button itself ignores the press, not each caller (review round 4, Gemini 7).
         aria-disabled={busy || undefined}

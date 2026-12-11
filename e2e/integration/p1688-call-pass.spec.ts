@@ -200,7 +200,7 @@ test('4. switch ON by the service role: member gets a correctly scoped pass', as
   expect(c.video.canPublish).toBe(true);
   expect(c.video.canSubscribe).toBe(true);
   expect(c.video.canPublishSources).toEqual(['microphone', 'camera']);
-  expect(c.video.canPublishData).toBe(false);
+  expect(c.video.canPublishData).toBe(true); // P1799 §1: the recording nudge
   expect(c.video.canUpdateOwnMetadata).toBe(false);
   expect(c.video.roomAdmin).toBeUndefined();
   expect(c.video.roomRecord).toBeUndefined();

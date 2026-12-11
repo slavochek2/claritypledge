@@ -1,0 +1,47 @@
+/**
+ * @file use-start-room.ts
+ * @description How Call, Join and Rejoin start or join a chat's call from outside the direct-call flow (moved out of
+ * call-provider.tsx unchanged, plus P1799's join notice).
+ * - Review round 1 (Codex 9): a group or event call started by the person leaves their own direct call and withdraws a
+ *   ring still going out (the engine-only leave inside start would leave the direct flow holding the call, or ringing
+ *   on). The direct flow's own connect goes through start, never through this.
+ * - P1793: the direct call is left as Leave leaves it (it goes on for the other person, unless nobody else is in it).
+ * - Review round 5n (Opus 3): nor during a sign-out from this tab, as Call and Accept: its pass would be issued in a
+ *   login about to be deleted.
+ * - P1799 (b): a call already recording asks Join / Leave first. Only a chat with a running call can be recording, so
+ *   no other start waits on the read. Review r4 (Codex 2): a newer press while the question or its read is out wins, and a
+ *   sign-out begun meanwhile stops it. `tryStartRoom` resolves false when nothing was started (Leave, or overtaken).
+ */
+import { useCallback, useRef } from 'react';
+import { signOutUnderWay } from '@/app/data/before-sign-out';
+import type { JoinOptions } from '@/lib/calls/use-call';
+import type { ChatCall } from '@/app/data/chat-calls';
+import { useRecordingJoinNotice, type RecordingJoinNoticeState } from './use-recording-join-notice';
+
+export function useStartRoom(
+  account: string | null,
+  running: ReadonlyMap<string, ChatCall>,
+  closeOutgoing: () => void,
+  leaveDirect: () => void,
+  start: (id: string, opts?: JoinOptions) => Promise<void>,
+): {
+  startRoom: (id: string, opts?: JoinOptions) => Promise<void>;
+  tryStartRoom: (id: string, opts?: JoinOptions) => Promise<boolean>;
+  joinNotice: RecordingJoinNoticeState;
+} {
+  const joinNotice = useRecordingJoinNotice();
+  const { confirm } = joinNotice;
+  const press = useRef(0);
+  const tryStartRoom = useCallback(async (id: string, opts?: JoinOptions) => {
+    if (!account || signOutUnderWay()) return false;
+    const mine = ++press.current;
+    if (running.has(id) && !(await confirm(id))) return false;
+    if (press.current !== mine || signOutUnderWay()) return false;
+    closeOutgoing();
+    leaveDirect();
+    await start(id, opts);
+    return true;
+  }, [account, closeOutgoing, confirm, leaveDirect, running, start]);
+  const startRoom = useCallback(async (id: string, opts?: JoinOptions) => { await tryStartRoom(id, opts); }, [tryStartRoom]);
+  return { startRoom, tryStartRoom, joinNotice };
+}

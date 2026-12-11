@@ -36,12 +36,17 @@ class FakeTrack {
   readyState: 'live' | 'ended' = 'live';
   stops = 0;
   clones: FakeTrack[] = [];
+  applied: MediaTrackConstraints[] = [];
   private listeners = new Map<string, Set<() => void>>();
   constructor(readonly kind: 'audio' | 'video', readonly isClone = false) {}
   clone() {
     const c = new FakeTrack(this.kind, true);
     this.clones.push(c);
     return c;
+  }
+  applyConstraints(c: MediaTrackConstraints) {
+    this.applied.push(c);
+    return Promise.resolve();
   }
   stop() {
     this.stops += 1;
@@ -760,6 +765,16 @@ describe('P1688 call hook: camera', () => {
     expect(rig.fake.local.publishTrack).toHaveBeenCalledTimes(2);
   });
 
+  it('P1799 review r1 (GLM 2): the copy the call sends is held at the call size; the source is not', async () => {
+    const rig = makeRig();
+    const hook = await joined(rig);
+    await act(async () => hook.result.current.toggleCamera());
+    const source = rig.cameras[0];
+    expect(source.clones).toHaveLength(1);
+    expect(source.clones[0].applied).toEqual([CALL_CAMERA_CONSTRAINTS]);
+    expect(source.applied).toEqual([]);
+  });
+
   it('turning the camera off stops and unpublishes every video track', async () => {
     const rig = makeRig();
     const hook = await joined(rig);
@@ -851,7 +866,9 @@ describe('P1688 call hook: camera', () => {
     expect(calls).toHaveLength(2);
     const [first, second] = calls.map((c) => c[0] as FakeTrack) as [FakeTrack, FakeTrack];
     expect(second).not.toBe(first);
-    expect(rig.cameras[0]!.clones).toContain(second);
+    // P1799 §2: the call sends a copy of the camera, and a retry copies that copy (so it keeps the call's size).
+    expect(rig.cameras[0]!.clones).toContain(first);
+    expect(first.clones).toContain(second);
     expect(first.readyState).toBe('ended'); // the dropped copy is stopped
     expect(second.readyState).toBe('live');
     expect(hook.result.current.cameraOn).toBe(true);
@@ -904,7 +921,13 @@ describe('P1688 call hook: camera', () => {
     rig.fake.local.publishTrack.mockRejectedValueOnce(publishTimeout());
     rig.openCamera.mockImplementationOnce(async () => {
       const cam = new FakeTrack('video');
-      cam.clone = () => { throw new Error('InvalidStateError'); };
+      // P1799 §2: the call sends a copy of the camera; it is that copy which cannot be copied again after the timeout.
+      cam.clone = () => {
+        const sent = new FakeTrack('video', true);
+        sent.clone = () => { throw new Error('InvalidStateError'); };
+        cam.clones.push(sent);
+        return sent;
+      };
       rig.cameras.push(cam);
       return streamOf(cam);
     });
@@ -925,7 +948,9 @@ describe('P1688 call hook: camera', () => {
     });
     await act(async () => hook.result.current.toggleCamera());
     expect(cameraCalls(rig)).toHaveLength(1);
-    expect(rig.cameras[0]!.clones).toHaveLength(0);
+    // P1799 §2: the one copy is the call's own (it is what was sent); no fresh copy of it was made.
+    expect(rig.cameras[0]!.clones).toHaveLength(1);
+    expect(rig.cameras[0]!.clones[0]!.clones).toHaveLength(0);
     expect(hook.result.current.cameraSendFailed).toBe(true);
     expect(hook.result.current.cameraPending).toBe(false);
   });

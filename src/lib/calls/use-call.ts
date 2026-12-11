@@ -49,6 +49,7 @@ import {
 } from './call-config';
 
 import { loadCallRuntime, passWithEngine, releaseAny, releaseLateAny, runtime } from './call-loader';
+import { tellTapJoined, useRecordingSide } from './use-recording-tap';
 
 export {
   CALL_CAMERA_CONSTRAINTS,
@@ -107,6 +108,23 @@ function useAlive(muteKey: symbol) {
   return alive;
 }
 
+/** The camera's on, pending, error and send-failed flags (split from useCall, quality ratchet). */
+function useCameraFlags() {
+  const [cameraOn, setCameraOn] = useState(false);
+  const [cameraPending, setCameraPending] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+  const [cameraSendFailed, setCameraSendFailed] = useState(false);
+  return { cameraOn, setCameraOn, cameraPending, setCameraPending, cameraError, setCameraError, cameraSendFailed, setCameraSendFailed };
+}
+
+/** A mute chosen before the call connects lives on the session from the start (split from join, quality ratchet). P1802: a
+ *  call that starts muted holds the transcript from its first moment. */
+function beginMuted(mine: Session, muted: boolean, setMuted: (m: boolean) => void, muteKey: symbol) {
+  mine.muted = muted;
+  if (muted) setMuted(true);
+  setCallMuted(muteKey, muted);
+}
+
 export function useCall(options: UseCallOptions): UseCall {
   const { signedIn, maxCallMs = CALL_MAX_MS, hiddenMaxMs = HIDDEN_MAX_MS, forceRelay = false } = options;
   const depsRef = useRef<UseCallDeps>({ ...defaultDeps });
@@ -114,10 +132,7 @@ export function useCall(options: UseCallOptions): UseCall {
   const [status, setStatus] = useState<CallStatus>('idle');
   const [failure, setFailure] = useState<CallFailure | null>(null);
   const [muted, setMuted] = useState(false);
-  const [cameraOn, setCameraOn] = useState(false);
-  const [cameraPending, setCameraPending] = useState(false);
-  const [cameraError, setCameraError] = useState(false);
-  const [cameraSendFailed, setCameraSendFailed] = useState(false);
+  const { cameraOn, setCameraOn, cameraPending, setCameraPending, cameraError, setCameraError, cameraSendFailed, setCameraSendFailed } = useCameraFlags();
   const { micLost, micLostRef, setLost } = useMicLost();
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [deviceError, setDeviceError] = useState<UseCall['deviceError']>(null);
@@ -136,6 +151,8 @@ export function useCall(options: UseCallOptions): UseCall {
   const { setShare, resetShare, onJoined } = shareState;
   const limits = useRef({ maxCallMs, hiddenMaxMs, forceRelay });
   limits.current = { maxCallMs, hiddenMaxMs, forceRelay };
+  // P1799: the recording this call reports its tracks to, and the joined room it reads (use-recording-tap.ts).
+  const { tapRef, room } = useRecordingSide(options.recordingTap ?? null, session);
 
   const move = useCallback((next: CallStatus) => {
     statusRef.current = next;
@@ -156,7 +173,7 @@ export function useCall(options: UseCallOptions): UseCall {
     setAudioBlocked(false);
     setDeviceError(null);
     setLost(false);
-  }, [resetShare, setLost, muteKey]);
+  }, [resetShare, setLost, muteKey, setCameraOn, setCameraPending, setCameraError, setCameraSendFailed]);
 
   /** Marks the microphone lost when this clone's source ends (unplugged). Never reopens it. */
   const watchMic = useCallback((s: Session, clone: MediaStreamTrack) => {
@@ -209,6 +226,7 @@ export function useCall(options: UseCallOptions): UseCall {
     // commit that unmounts it, before the passive cleanup moves `gen` on.
     const stale = () => gen.current !== myGen || !alive.current;
     const mine = emptySession();
+    mine.tap = tapRef.current;
     session.current = mine;
     const endMine = (to: 'idle' | CallFailure) => {
       if (session.current === mine) void end(to);
@@ -216,9 +234,7 @@ export function useCall(options: UseCallOptions): UseCall {
     resetFlags();
     // A mute chosen while a direct call rang, or pressed while this call connects (review round 2, Codex 12), lives on
     // the session from the start; the publish below reads it then.
-    mine.muted = !!opts?.muted;
-    if (mine.muted) setMuted(true);
-    setCallMuted(muteKey, mine.muted);   // P1802: a call that starts muted holds the transcript from its first moment
+    beginMuted(mine, !!opts?.muted, setMuted, muteKey);
     setFailure(null);
     move('joining');
     const deps = depsRef.current;
@@ -265,6 +281,7 @@ export function useCall(options: UseCallOptions): UseCall {
       // Review round 4 (quality ratchet): the publish and its mute steps live in call-mic.ts (publishMic).
       if (!(await rt.publishMic(room, clone, mine, deps.wrapMicTrack, stale))) return await rt.releaseLate(mine);
       setMuted(mine.muted);
+      tellTapJoined(mine, clone); // P1799
 
       setEventMeeting(rt.startCallLimits(mine, endMine, limits, result.pass.meetingLatestEnd));
 
@@ -278,7 +295,7 @@ export function useCall(options: UseCallOptions): UseCall {
       if (stale()) return await releaseLateAny(mine);
       await end('failed');
     }
-  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive]);
+  }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive, tapRef]);
 
   const { leave, endedByServer } = useCallEnds(session, statusRef, end);
 
@@ -292,6 +309,7 @@ export function useCall(options: UseCallOptions): UseCall {
       s.muted = !s.muted;
       setCallMuted(muteKey, s.muted);   // P1802: at the press
       if (clone) clone.enabled = !s.muted;
+      s.tap?.muted(s.muted);
       setMuted(s.muted);
       return;
     }
@@ -308,7 +326,7 @@ export function useCall(options: UseCallOptions): UseCall {
     const room = s.room;
     if (!room || s.cameraBusy) return;
     // A session with a room joined through the engine, so it is loaded (P1749).
-    const { publishCamera, releaseCamera, tilesOf } = runtime();
+    const { cameraOnSteps, releaseCamera, tilesOf } = runtime();
     const myGen = gen.current;
     const live = () => gen.current === myGen && session.current === s;
     if (s.videoTracks.length > 0) {
@@ -333,41 +351,13 @@ export function useCall(options: UseCallOptions): UseCall {
     setCameraError(false);
     setCameraSendFailed(false);
     try {
-      let stream: MediaStream;
-      try {
-        stream = await depsRef.current.openCamera();
-      } catch {
-        if (live()) setCameraError(true);
-        return;
-      }
-      const track = stream.getVideoTracks()[0];
-      if (!track || !live()) {
-        stream.getTracks().forEach((t) => t.stop());
-        if (!track && live()) setCameraError(true);
-        return;
-      }
-      s.videoTracks.push(track);
-      if (!(await publishCamera(s, room, track, live))) {
-        stream.getTracks().forEach((t) => t.stop());
-        await releaseCamera(s, room);
-        if (live()) {
-          // The camera opened; it is the sending that failed, whatever the reason.
-          setCameraError(true);
-          setCameraSendFailed(true);
-        }
-        return;
-      }
-      if (!live()) {
-        await releaseCamera(s, room);
-        return;
-      }
-      setCameraOn(true);
-      setTiles(tilesOf(room, s.muted));
+      // Open, copy for sending (P1799) and publish: call-camera.ts.
+      await cameraOnSteps(s, room, depsRef.current.openCamera, live, { setCameraError, setCameraSendFailed, setCameraOn, setTiles });
     } finally {
       s.cameraBusy = false;
       if (live()) setCameraPending(false);
     }
-  }, []);
+  }, [setCameraOn, setCameraPending, setCameraError, setCameraSendFailed]);
 
   const reacquireMic = useCallback(async () => {
     const s = session.current;
@@ -411,5 +401,6 @@ export function useCall(options: UseCallOptions): UseCall {
     status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, remoteGone,
     ...shareState.view,
     join: joinWithCamera, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
+    room,
   };
 }

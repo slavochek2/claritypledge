@@ -106,7 +106,7 @@ Deno.test('success: returns token, url, callId, endsAt; every claim is as specif
   assertEquals(v.canSubscribe, true);
   assertEquals(v.canPublish, true);
   assertEquals(v.canPublishSources, ['microphone', 'camera']);
-  assertEquals(v.canPublishData, false);
+  assertEquals(v.canPublishData, true); // P1799 §1: the recording nudge
   for (const k of ['roomAdmin', 'roomRecord', 'roomCreate', 'roomList', 'ingressAdmin', 'hidden', 'recorder', 'canUpdateOwnMetadata']) {
     assert(!v[k], `grant ${k} must be absent or false`);
   }

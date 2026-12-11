@@ -155,6 +155,12 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 405, expectCors: false },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1799: the recording signer, finish report and tick. JWT-verified at the gateway like call-pass (the tick sends the
+  // anon key and its own x-cron-secret).
+  'call-recording': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
   'check-login-email': {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },

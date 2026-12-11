@@ -8,7 +8,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useAuth } from '@/auth';
 import { announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
 import { EVEN_HIDDEN, requestCallPass } from '@/lib/calls/call-pass';
-import { signOutUnderWay } from '@/app/data/before-sign-out';
 import { ROOM_CALL_MAX_MS, useCall, type JoinOptions, type UseCall, type UseCallDeps } from '@/lib/calls/use-call';
 import { startVisiblePoll } from '@/lib/visible-poll';
 import { oneReadAtATime } from '@/lib/one-read-at-a-time';
@@ -18,25 +17,19 @@ import { primeCallSound } from '@/lib/calls/call-sounds';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { CallContext, callBusy, type CallContextValue } from './call-context';
 import { useReportCallPresent } from './call-presence';
-import { useDirectCallFlow } from './use-direct-call-flow';
 import { useServerEndReason } from './use-server-end-reason';
 import { ringLive } from './direct-call-shared';
-import { useRingSignals } from './use-ring-signals';
-import { useStoreAppCallFor } from './use-store-app-call';
+import { useCallSignals, useDirectWiring } from './use-direct-wiring';
 import { useAfterLeave } from './use-after-leave';
 import { useReportJoinFailure } from './use-report-join-failure';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
+import { useCallRecording, useRecordingUploads } from './use-call-recording';
+import type { RecordingTap } from '@/lib/recording/recording-tap';
+import { CallRecordingLayer } from '@/app/components/calls/CallRecordingLayer';
+import { useStartRoom } from './use-start-room';
 
 /** How often the call bar's transcribing line re-reads while visible (D10: the chat's own poll stops off screen). */
 const LIVE_POLL_MS = 15_000;
-
-/** D16-D23: the direct flow turns the camera on for a video call once connected (split from CallProvider, quality ratchet). */
-function useTurnCameraOn(call: UseCall) {
-  const { cameraOn, toggleCamera } = call;
-  return useCallback(async () => {
-    if (!cameraOn) await toggleCamera();
-  }, [cameraOn, toggleCamera]);
-}
 
 /** The running calls this tab knows of, kept current from chat-open reads and the chat channel's events. Cleared whenever the
  *  account changes, signed out or another account signed in (review round 14, Opus M1). */
@@ -173,19 +166,84 @@ function useForgetOnAccountChange(account: string | null, leaveCall: () => Promi
   }, [account, leaveCall]);
 }
 
-/**
- * The ring's sound and title (useRingSignals), and P1738: inside the store app, a connected call (direct, group, or an
- * event room, which runs on this engine through useRoomCall) starts the app's ongoing-call service, so a tapped link
- * only brings the app forward (Solution 11).
- */
-function useCallSignals(
-  direct: ReturnType<typeof useDirectCallFlow>,
-  call: ReturnType<typeof useCall>,
-  conversationId: string | null,
-  leaveCall: () => unknown,
+/** Call pressed in a direct chat: returns to a call or ring already open, otherwise rings (D16-D24). */
+function useRing(
+  busy: boolean, conversationId: string | null, status: UseCall['status'], outgoing: Parameters<typeof ringLive>[0],
+  ringDirect: (id: string, video: boolean, onStart?: () => void) => void, setScreenOpen: (open: boolean) => void,
 ) {
-  useRingSignals(direct.incoming, direct.outgoing);
-  useStoreAppCallFor(direct, call, conversationId, leaveCall);
+  return useCallback((id: string, video: boolean) => {
+    // Review round 1 (Codex 12): every way to ring meets the same device rule as the header (D21: notice only on iOS).
+    if (isIOSDevice()) return;
+    // Review round 2 (Codex 6): Call pressed in the chat this tab is already in a call with (an old call line, the call
+    // minimised) returns to that call: no microphone or camera is opened and no ring is sent.
+    // Review round 3 (Opus 2): a call still leaving (End call just pressed) is not returned to: Call rings again.
+    if (busy && conversationId === id && status !== 'leaving') {
+      setScreenOpen(true);
+      return;
+    }
+    // A ring of mine still going out (perhaps minimised) is returned to, as a call in it is above. Review round 5i (Opus
+    // F2): in another chat too: a new ring waits until that one is cancelled, so Switch shows it, with its Cancel.
+    if (ringLive(outgoing)) {
+      setScreenOpen(true);
+      return;
+    }
+    // D2: a dictation or voice note recording stops first, and D24: the call opens on the call screen. Review round 5g
+    // (Gemini 5), round 5h (Gemini 3, Codex): both only once the ring goes ahead, so a press while an Accept waits on the
+    // server stops nothing and does not reopen a minimised call's screen.
+    ringDirect(id, video, () => {
+      setScreenOpen(true);
+      announceCallStarting();
+    });
+  }, [busy, status, conversationId, ringDirect, outgoing, setScreenOpen]);
+}
+
+/** D2: the call holds the microphone while `holding`, and lets go when the provider goes. */
+function useMicHold(holding: boolean) {
+  useEffect(() => () => setCallHoldsMic(false), []);
+  useEffect(() => {
+    setCallHoldsMic(holding);
+  }, [holding]);
+}
+
+/** The screen closes once nothing is open any more (`open` false). */
+function useCloseScreenWhenShut(open: boolean, setScreenOpen: (open: boolean) => void) {
+  useEffect(() => {
+    if (!open) setScreenOpen(false);
+  }, [open, setScreenOpen]);
+}
+
+/** D10: the call bar's transcribing line while the call is `up`. A call event for this call's chat re-reads it. Review round
+ *  11 (Codex 4): while the call's chat shows its own panel the bar is hidden and the chat reads the same line itself, so
+ *  the provider does not read it too; it reads once the panel goes. */
+function useBarLive(conversationId: string | null, up: boolean, panelShown: string | null) {
+  const [bump, setBump] = useState(0);
+  useEffect(() => onChatCall((c) => {
+    if (c.conversationId === conversationId) setBump((b) => b + 1);
+  }), [conversationId]);
+  return useCallLive(conversationId, up && panelShown !== conversationId, bump);
+}
+
+/** The call pass request, noting the call each pass is for (the server's end reason is read for it). */
+function usePassRequest() {
+  const callIdRef = useRef<string | null>(null);
+  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden) => {
+    const result = await requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) });
+    if (result.ok) callIdRef.current = result.pass.callId ?? null;
+    return result;
+  }, []);
+  return { callIdRef, requestPass };
+}
+
+/** The chat the last Call press was for. Signed out or another account: it is forgotten, so the next person never sees the
+ *  previous person's end message (review round 14, Opus M1: an account change need not pass through signed out). */
+function useTargetForAccount(account: string | null): [string | null, (id: string | null) => void] {
+  const [target, setTarget] = useState<string | null>(null);
+  const [targetAccount, setTargetAccount] = useState(account);
+  if (account !== targetAccount) {
+    setTargetAccount(account);
+    if (target !== null) setTarget(null);
+  }
+  return [target, setTarget];
 }
 
 export function CallProvider({ children }: { children: ReactNode }) {
@@ -194,41 +252,26 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const account = session?.user?.id ?? null;
   const signedIn = account !== null;
-  const callIdRef = useRef<string | null>(null);
+  const { callIdRef, requestPass } = usePassRequest();
   /** The direct call the last start was for (null for a group or event call): told apart from a new call in the same chat. */
   const targetCallRef = useRef<string | null>(null);
-  const requestPass = useCallback<UseCallDeps['requestPass']>(async (id, signal, evenHidden) => {
-    const result = await requestCallPass(id, { signal, ...(evenHidden && EVEN_HIDDEN) });
-    if (result.ok) callIdRef.current = result.pass.callId ?? null;
-    return result;
-  }, []);
-  const call = useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass }));
+  // P1799: the recording tap is this device's recording controller while a call has one (useCallRecording sets it).
+  const [recordingTap, setRecordingTap] = useState<RecordingTap | null>(null);
+  const call = useReportJoinFailure(useCall({ signedIn, maxCallMs: ROOM_CALL_MAX_MS, hiddenMaxMs: null, requestPass, recordingTap }));
   // The chat the last Call press was for. Read as "this call's chat" only while the call holds the microphone.
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useTargetForAccount(account);
   const [endReason, setEndReason] = useState<ChatCallEndReason | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const [liveBump, setLiveBump] = useState(0);
   const { panelShown, showPanel, barSlots, registerBarSlot } = usePanelAndBarSlots();
   const { running, put, readChat } = useRunningCalls(account);
   const busy = useReportCallPresent(callBusy(call.status));   // also keeps the chat list on over full-screen pages
   const conversationId = busy ? target : null;
-  // Signed out or another account: the last call's chat is forgotten, so the next person never sees the previous person's
-  // end message (review round 14, Opus M1: an account change need not pass through signed out).
-  const [targetAccount, setTargetAccount] = useState(account);
-  if (account !== targetAccount) {
-    setTargetAccount(account);
-    if (target !== null) setTarget(null);
-  }
+  const uploads = useRecordingUploads(account);
+  const recording = useCallRecording({ account, conversationId, call, uploads, setTap: setRecordingTap });
 
   // D24: the call screen covers the window while a call is open; Minimise (or any navigation) shrinks it to the strip.
   const [screenOpen, setScreenOpen] = useState(false);
 
-  useEffect(() => () => setCallHoldsMic(false), []);
-
-  // A call event for this call's chat re-reads the transcribing line (D10).
-  useEffect(() => onChatCall((c) => {
-    if (c.conversationId === conversationId) setLiveBump((b) => b + 1);
-  }), [conversationId]);
 
   const { join, leave: leaveCall } = call;
   // Review round 12 (Codex 8): two switches pressed while the old call is still leaving both wait on that leave. Only the
@@ -269,100 +312,51 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setTarget(id);
     setScreenOpen(true); // D24: a call opens on the call screen
     await join(id, opts);
-  }, [account, busy, call.status, conversationId, join, leaveCall]);
+  }, [account, busy, call.status, conversationId, join, leaveCall, callIdRef, setTarget]);
 
   // D8: why the server ended the call, for the end message, and its dismissal (review rounds 67 and 69).
   const { endedByServer, quietEnd, dismiss } = useServerEndReason({ call, callIdRef, targetCallRef, account, setEndReason, setDismissed, put });
 
   // D16-D23: a direct call rings first and connects only after the answer.
-  const turnCameraOn = useTurnCameraOn(call);
-  const connect = useCallback(async (id: string, opts?: JoinOptions) => {
-    setScreenOpen(true);
-    await start(id, opts);
-  }, [start]);
-  const direct = useDirectCallFlow({
-    account,
-    accessToken: session?.access_token ?? null,
-    busy,
-    connect,
-    leaveEngine: leaveCall,
-    endedByServer,
-    engineStatus: call.status,
-    engineFailure: call.failure,
-    othersHere: call.tiles.some((t) => !t.isLocal),
-    turnCameraOn,
-    cameraOn: call.cameraOn,
-    muted: call.muted,
-    toggleMute: call.toggleMute,
-    quietEnd,
-  });
-  useCallSignals(direct, call, conversationId, leaveCall);
+  const { direct, askJoin, declineJoin } = useDirectWiring(call, start, setScreenOpen, { account, accessToken: session?.access_token ?? null, busy, endedByServer, quietEnd });
+  useCallSignals(direct, call, conversationId, call.leave);
   const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
-  const ring = useCallback((id: string, video: boolean) => {
-    // Review round 1 (Codex 12): every way to ring meets the same device rule as the header (D21: notice only on iOS).
-    if (isIOSDevice()) return;
-    // Review round 2 (Codex 6): Call pressed in the chat this tab is already in a call with (an old call line, the call
-    // minimised) returns to that call: no microphone or camera is opened and no ring is sent.
-    // Review round 3 (Opus 2): a call still leaving (End call just pressed) is not returned to: Call rings again.
-    if (busy && conversationId === id && call.status !== 'leaving') {
-      setScreenOpen(true);
-      return;
-    }
-    // A ring of mine still going out (perhaps minimised) is returned to, as a call in it is above. Review round 5i (Opus
-    // F2): in another chat too: a new ring waits until that one is cancelled, so Switch shows it, with its Cancel.
-    if (ringLive(direct.outgoing)) {
-      setScreenOpen(true);
-      return;
-    }
-    // D2: a dictation or voice note recording stops first, and D24: the call opens on the call screen. Review round 5g
-    // (Gemini 5), round 5h (Gemini 3, Codex): both only once the ring goes ahead, so a press while an Accept waits on the
-    // server stops nothing and does not reopen a minimised call's screen.
-    ringDirect(id, video, () => {
-      setScreenOpen(true);
-      announceCallStarting();
-    });
-  }, [busy, call.status, conversationId, ringDirect, direct.outgoing]);
+  const ring = useRing(busy, conversationId, call.status, direct.outgoing, ringDirect, setScreenOpen);
 
   const ringingOut = direct.outgoing !== null;
   // D2: the microphone is the call's from the press of Call (or Accept) until the call has let go of it.
-  const holding = busy || ringingOut || direct.incoming?.answering === true;
-  useEffect(() => {
-    setCallHoldsMic(holding);
-  }, [holding]);
+  useMicHold(busy || ringingOut || direct.incoming?.answering === true);
 
   usePrimeSoundOnFirstPress();
 
-  // Review round 1 (Codex 9): a group or event call started by the person leaves their own direct call and withdraws a
-  // ring still going out (the engine-only leave inside start would leave the direct flow holding the call, or ringing
-  // on). The direct flow's own connect goes through start, never through this.
-  // Review round 5n (Opus 3): nor during a sign-out from this tab, as Call and Accept: its pass would be issued in a login
-  // about to be deleted.
-  // P1793: the direct call is left as Leave leaves it (it goes on for the other person, unless nobody else is in it).
-  const startRoom = useCallback(async (id: string, opts?: JoinOptions) => {
-    if (!account || signOutUnderWay()) return;
-    closeOutgoing();
-    leaveDirect();
-    await start(id, opts);
-  }, [account, closeOutgoing, leaveDirect, start]);
+  // Call, Join and Rejoin: leaves a direct call first (P1793), refuses during sign-out, asks before joining a recording (use-start-room.ts).
+  // Leave in the recording notice of a direct call (Accept, Call or Rejoin into a call already recording) leaves it as
+  // Leave does (P1793): the notice shows only for a call someone is recording, so it goes on for them.
+  const forgetWishRef = useRef<() => void>(() => {});
+  const { startRoom, tryStartRoom, joinNotice } = useStartRoom(account, running, closeOutgoing, leaveDirect, start);
+  useEffect(() => {
+    askJoin.current = joinNotice.confirm;
+    declineJoin.current = () => { forgetWishRef.current(); leaveDirect(); };
+  }, [joinNotice.confirm, leaveDirect, askJoin, declineJoin]);
 
   // P1777 D3: a Leave pressed on the call screen keeps the screen, with Rejoin (use-after-leave.ts).
-  const { left: leftCall, rejoin, closeLeft, leave } = useAfterLeave(call, running, readChat, startRoom, screenOpen, account, conversationId, attempt, closeOutgoing, direct, dismiss);
+  const { left: leftCall, rejoin, closeLeft, leave, forgetWish } = useAfterLeave(call, running, readChat, tryStartRoom, screenOpen, account, conversationId, attempt, closeOutgoing, direct, dismiss);
+  useEffect(() => { forgetWishRef.current = forgetWish; }, [forgetWish]);
 
   // The screen closes once nothing is open any more (ended, left, declined and closed).
   // D24: an abnormal end shows on the call screen with OK, so the screen stays open until it is dismissed.
-  const open = busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null;
-  useEffect(() => {
-    if (!open) setScreenOpen(false);
-  }, [open]);
-
-  // Review round 11 (Codex 4): while the call's chat shows its own panel the bar is hidden and the chat reads the same
-  // line itself, so the provider does not read it too. It reads once the panel goes.
-  const barShown = panelShown !== conversationId;
-  const live = useCallLive(conversationId, (call.status === 'in-call' || call.status === 'reconnecting') && barShown, liveBump);
+  useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
+  const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
   const value = useMemo<CallContextValue>(
-    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen }),
-    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen],
+    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress }),
+    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress],
   );
-  return <CallContext.Provider value={value}>{children}<AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} /></CallContext.Provider>;
+  return (
+    <CallContext.Provider value={value}>
+      {children}
+      <CallRecordingLayer uploads={uploads.progress} inCall={busy} joinNotice={joinNotice} onPhone={recording.onPhone} />
+      <AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} />
+    </CallContext.Provider>
+  );
 }
