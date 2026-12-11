@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: in-progress
 type: story
 rank: 337
 workstream: clarity-chat
@@ -7,8 +7,8 @@ created_date: '2026-12-08'
 tags: [clarity-chat, groups, p1748]
 disclosure: public
 depends_on: p1748
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -144,7 +144,18 @@ All labels are placeholders. [FOUNDER DECISION: copy] "New group", "Group name (
 "Add people", "Create", "In group", "Rename", "Members", "Remove", "Leave group", "Invite link",
 "{name} can't be added", and the system lines in Solution §3.
 
-## Open Questions
+## Founder Decisions (2026-12-11)
+
+1. **Creator only** adds people, renames, lets in, removes and makes a new link; rights pass to the
+   earliest member when the creator leaves (Solution §4).
+2. **Group size follows the call limit** (`people_per_call`, 30 since P1827), the same limit P1748's
+   meeting chats already read. Every member can always join the group's call. Wherever this spec says
+   8 / "seven to choose" / "ninth member", read the call limit (30 / 29 / the 31st).
+3. **Yes**, the creator can remove someone.
+4. UI follows the WhatsApp/Telegram mobile pattern: full-screen picker, chosen people as chips on top,
+   Create shown once one person is chosen.
+
+## Open Questions (answered above)
 
 The Solution is written with each recommendation; a different answer changes the Solution and the
 Acceptance Criteria before `/dev` starts.
@@ -210,7 +221,7 @@ Acceptance Criteria before `/dev` starts.
 
 ## Done-When
 
-- [ ] Open Questions 1 to 3 answered by the founder and recorded in this spec.
+- [x] Open Questions 1 to 3 answered by the founder and recorded in this spec.
 - [ ] Every Acceptance Criterion ticked, with the server-side refusals covered by tests.
 
 ## Related
