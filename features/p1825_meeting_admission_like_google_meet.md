@@ -8,8 +8,8 @@ tags: [clarity-chat, meetings, calls, p1748]
 disclosure: public
 depends_on: [p1748, p1820, p1787, p1793]
 related: [p1748, p1820, p1787, p1793, p1826, p1827]
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
