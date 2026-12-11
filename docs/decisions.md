@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [product]: Online event times show the visitor's time first and the host's time beside it (P1833)
+
+**Context:** Two event surfaces decided "online" differently (the list row only recognised a meeting-host URL; the detail page also read `meetingMode`), so an online event with no link yet showed host time in lists. A viewer in the host's own zone saw no change and could not tell whether the time had been localized.
+**Decision:** One online test everywhere (`eventLocationState().isOnlineEvent`). One helper, `src/app/prototypes/events/event-time-display.ts`, formats event times. Online events show `8:00 AM your time (2:00 PM Bangkok, host time)` when the visitor's UTC offset at the event instant differs from the host's. The comparison uses offsets, never IANA names. The host part carries its weekday when the host's date differs. It falls back to one time when the offsets match or the host zone is missing, and the code never invents a host zone. The visitor zone comes from the browser, never from IP. In-person events keep host time, and one with no host zone stays browser-local as before.
+**Alternatives rejected:** IP geolocation and a timezone picker (founder: browser timezone is enough). Widening `classifyLocation` text matching to detect online events, which would break Maps links and RSVP gating.
+**Consequences:** Every new surface that prints an event time should call `getEventTimeDisplay`, not format with `Intl` inline. Emails, calendar invites and promo copy still print host time unlabeled-for-visitor. They can only label, not localize, and are deferred per the spec. A bad zone string falls back silently instead of crashing the page.
+**References:** [features/p1833_online_event_dual_timezone_display.md](../features/p1833_online_event_dual_timezone_display.md)
+
 ## 2026-12-12 [technical]: A chat's menu dialogs are keyed by conversation, so they start over when the chat changes (P1837)
 
 **Context:** The conversation header stays mounted when a person moves between chats, for example with browser Back. An open group dialog (Rename, Members, Add people, Invite link) therefore kept the previous group's data while its actions were already pointed at the new group.
