@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 363
 created_date: '2026-11-26'
@@ -9,7 +9,6 @@ tags:
   - app
   - notifications
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev, ship, dev.2]
 drafted_by: opus
 exec_model: opus
@@ -23,6 +22,7 @@ related:
   - p1380
 spec_review_hash: b3f6ecf745dc181f4d4a76a14b16e9cd8d0b85440bbc357d840ef0bac777b35e
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-11
 ---
 
 # P1738: An Android app in Google Play whose calls ring
