@@ -76,8 +76,9 @@ driver: heuristic
 
 ### Known limitations (accepted in review, P1822)
 
-- Operating rule: never add an item to a Premium subscription in the Stripe dashboard. Premium means a subscription whose every item is a Premium price (what our checkout makes); a hand-edited mixed subscription is recorded as not Premium, is never cancelled by a refund or dispute, and stops the another-customer guard from seeing it.
+- Operating rule: never edit a Premium subscription by hand in the Stripe dashboard (no added items, no switching another product's subscription to Premium or back, no mid-period billing changes). Refund or cancel only. Premium means a subscription whose every item is a Premium price (what our checkout makes); a hand-edited mixed subscription is recorded as not Premium, is never cancelled by a refund or dispute, and stops the another-customer guard from seeing it.
 - Two checkout tabs paid before the first webhook lands can make two subscriptions; the second goes to `plan_unmatched` for a refund by hand.
+- An invoice of another product finalized in the instant between that read and the cancel is not resumed; the founder turns its collection on in Stripe.
 - A refund or dispute cancel reads the customer's other open invoices first and turns their automatic collection back on afterwards (Stripe's cancel pauses it customer-wide). If that resume call fails it is logged, not retried: the founder turns collection on in Stripe.
 - After all of a person's subscriptions have ended, the nightly reconcile may leave the record pointing at an older ended one (no access either way).
 - Webhook deliveries that interleave can apply an older state until the next event or the nightly reconcile.
