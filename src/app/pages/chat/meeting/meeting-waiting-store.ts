@@ -265,7 +265,9 @@ export function clearMeetingWaiting(id: string): void {
   const e = entries.get(id);
   if (!e) return;
   e.announced.clear();
-  if (e.pollers > 0 || e.timer) return; // another reader (the chat's own bar) still shows this list: it goes when that reader unmounts
+  // Another mounted reader (the chat's own bar, polling or paused in a hidden tab) still shows this list: it goes when the
+  // last reader unmounts (dropReader). /finish round 7, Gemini: a paused bar's notices survive a call that ends while hidden.
+  if (e.readers > 0 || e.pollers > 0 || e.timer) return;
   entries.delete(id); // reads and presses in flight hold the old entry and drop their results
   emit();
 }

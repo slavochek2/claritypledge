@@ -275,21 +275,36 @@ describe('P1825 waiting store', () => {
     expect(fresh.current.notices).toEqual([]);
   });
 
+  // /finish round 7: a mounted reader keeps the list (see the paused-bar test below), so "no other reader" here means the
+  // last one unmounts with the call before the clear.
   it('clearing a meeting with no other reader forgets its list, and a read in flight is dropped', async () => {
-    const result = state('c1');
+    const view = renderHook(() => useMeetingWaiting('c1', false));
     await act(async () => { await refreshWaiting('c1'); });
     expect(takeUnannounced('c1')).toHaveLength(1);
     let finish: (v: unknown[]) => void = () => undefined;
     h.getWaiting.mockReturnValueOnce(new Promise((r) => { finish = r; }));
     let slow: Promise<void> = Promise.resolve();
     act(() => { slow = refreshWaiting('c1'); });
+    view.unmount();
     act(() => clearMeetingWaiting('c1'));
+    const result = state('c1');
     expect(result.current.people).toHaveLength(0);
     await act(async () => { finish([dana]); await slow; });
     expect(result.current.people).toHaveLength(0); // the stale read did not bring the knock back
     h.getWaiting.mockResolvedValue([dana]);
     await act(async () => { await refreshWaiting('c1'); });
     expect(takeUnannounced('c1')).toHaveLength(1); // announced was forgotten: the next call pops up once
+  });
+
+  it('a call that ends while the chat bar is paused in a hidden tab keeps the bar\'s people and notices (/finish round 7)', async () => {
+    h.letIn.mockResolvedValue('full');
+    const bar = renderHook((p: { poll: boolean }) => useMeetingWaiting('c1', p.poll), { initialProps: { poll: true } });
+    await act(async () => {});
+    await act(async () => { await admitPerson('c1', dana); });
+    bar.rerender({ poll: false }); // the tab is hidden: the bar stops polling but stays mounted
+    act(() => clearMeetingWaiting('c1')); // the hosted call ends meanwhile
+    expect(bar.result.current.people).toHaveLength(1);
+    expect(bar.result.current.notices).toHaveLength(1);
   });
 
   describe('press follow-up reads and a press outliving its entry', () => {
@@ -362,12 +377,13 @@ describe('P1825 waiting store', () => {
     });
 
     it('an Admit all that outlives its entry writes nothing into a newer entry', async () => {
-      state('c1');
+      const view = renderHook(() => useMeetingWaiting('c1', false));
       await act(async () => { await refreshWaiting('c1'); });
       let finishOld: (v: unknown[]) => void = () => undefined;
       h.letInAll.mockReturnValueOnce(new Promise((r) => { finishOld = r; }));
       let old: Promise<void> = Promise.resolve();
       act(() => { old = admitEveryone('c1'); });
+      view.unmount(); // the last reader goes with the call
       act(() => clearMeetingWaiting('c1')); // no other reader: the entry is deleted
       const result = state('c1');
       await act(async () => { await refreshWaiting('c1'); }); // a new entry for the next call
