@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 516
+**Next ID:** 517
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5892,5 +5892,16 @@ After the Android app's public launch, open Play Console > Android vitals overvi
 **due:** week
 
 P1810 is live with alerts switched off. Adding notify.claritypledge.com in Mailgun failed because the plan's limit is 1 domain (mg.claritypledge.com uses it). Decide: upgrade the plan (spec: Basic from about $15/month) so alerts get their own sending domain, or send alerts from mg. (shared reputation with event and sign-in mail; needs the code guard changed). After that: DNS records at the DNS host, MAILGUN_DOMAIN_NOTIFY and the vault send_message_alerts_url on prod, one test alert, then the switch. Droppable if message alerts are withdrawn.
+
+---
+
+## Make p1757 past-start tests clock-independent (fail just after midnight)
+
+**ID:** INBOX-516
+**Date:** 2026-12-11
+**Status:** proposed
+**due:** week
+
+Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx ("rejects a start 10 minutes ago", "moving the start into the past is rejected") fail when run just after local midnight: a start 10 minutes ago falls on the previous day. Reproduced on main, so it predates P1837. Done when the tests pin the clock with vi.setSystemTime and pass at 00:05.
 
 ---
