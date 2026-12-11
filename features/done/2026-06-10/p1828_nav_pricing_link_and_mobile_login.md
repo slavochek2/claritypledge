@@ -1,16 +1,16 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 405
 workstream: growth
 created_date: '2026-12-11'
 tags: [navigation, pricing, mobile, login]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
+completed_at: 2026-12-11
 ---
 
 # P1828: Pricing back in the menu, and Log in visible in the mobile header
