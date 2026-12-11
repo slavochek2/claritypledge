@@ -14,19 +14,19 @@ import { CONTENT_LAYOUT, CONTENT_LAYOUT_ABOVE_DRAWER, CONTENT_LAYOUT_CENTERED, i
 const SRC = resolve(__dirname, '..');
 const read = (rel: string) => readFileSync(join(SRC, rel), 'utf-8');
 
-function tsxFiles(dir: string): string[] {
+function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) return name === 'tests' ? [] : tsxFiles(full);
-    return /\.tsx$/.test(name) ? [full] : [];
+    if (statSync(full).isDirectory()) return name === 'tests' ? [] : sourceFiles(full);
+    return /\.tsx?$/.test(name) ? [full] : [];
   });
 }
 
 describe('P1831: viewport heights on phones', () => {
   it('no class string pairs h-screen with h-dvh anywhere in src', () => {
-    const files = tsxFiles(SRC);
+    const files = sourceFiles(SRC);
     expect(files.length).toBeGreaterThan(100); // the walk found the tree
-    const offenders = files.filter((f) => /['"`][^'"`\n]*\bh-screen\b[^'"`\n]*\bh-dvh\b|['"`][^'"`\n]*\bh-dvh\b[^'"`\n]*\bh-screen\b/.test(readFileSync(f, 'utf-8')));
+    const offenders = files.filter((f) => /['"`](?:[^'"`\n]*\s)?h-screen\s(?:[^'"`\n]*\s)?h-dvh\b|['"`](?:[^'"`\n]*\s)?h-dvh\s(?:[^'"`\n]*\s)?h-screen\b/.test(readFileSync(f, 'utf-8')));
     expect(offenders).toEqual([]);
   });
 

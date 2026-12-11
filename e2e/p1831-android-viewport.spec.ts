@@ -97,7 +97,7 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     const sa = await signIn(host);
     const { data } = await sa.client.auth.getSession();
     const u = data.session!.user;
-    const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
+    const storageKey = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
     const value = JSON.stringify({
       access_token: data.session!.access_token, refresh_token: data.session!.refresh_token,
       expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, token_type: 'bearer',
@@ -146,6 +146,8 @@ test.describe('P1831: live session screen fits the real phone viewport', () => {
     expect(idle.rootHeight, 'session screen not found (data-testid live-session-screen)').not.toBeNull();
     expect(idle.rootHeight, 'session screen taller than the visible viewport').toBeLessThanOrEqual(idle.innerHeight + 1);
     expect(idle.clipped, 'buttons below the visible viewport (idle)').toEqual([]);
+    expect(picker.rootHeight, 'session screen taller than the visible viewport (keyboard up)').toBeLessThanOrEqual(picker.innerHeight + 1);
+    expect(picker.pickerZoneHeight ?? 0, 'story list crushed with the keyboard up').toBeGreaterThan(120);
     expect(picker.clipped, 'buttons below the visible viewport (picker open, keyboard up)').toEqual([]);
     expect(pickerNoKb.clipped, 'buttons below the visible viewport (picker open)').toEqual([]);
   });
