@@ -44,6 +44,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
     // P1536 (Design v6): 20261030080000 adds canvas_draft_material_expire, the hourly deletion of kept material.
     // P1810: 20261209101815 adds send_message_alerts, the 5-minute message-alert pass (no request while alerts are off).
     // P1762: 20261204073304 adds p1762_demo_daily_wipe, the daily clean-up of the reviewer demo accounts; 20261204100704 adds p1762_demo_off_sweep, the every-minute sign-out while the demo switch is off.
+    // P1822: 20261211101351 adds plan_reconcile, the daily Stripe plan reconcile.
     // P1813: 20261209102654 adds chat_media_sweep, the 10-minute photo sweep (stale uploads, purge queue).
     expect(Object.keys(jobs).sort()).toEqual([
       'canvas_draft_material_expire',
@@ -58,6 +59,7 @@ describe('P1283 — expected jobs derived from migrations', () => {
       'dispatch_event_emails',
       'p1762_demo_daily_wipe',
       'p1762_demo_off_sweep',
+      'plan_reconcile',
       'push_registrations_sweep',
       'reports_daily',
       'send_message_alerts',
@@ -410,6 +412,7 @@ describe('P1283 — defects found by adversarial review (codex, 2026-09-09)', ()
       'dispatch_event_emails',
       'p1762_demo_daily_wipe',
       'p1762_demo_off_sweep',
+      'plan_reconcile',
       'push_registrations_sweep',
       'reports_daily',
       'send_message_alerts',
@@ -523,6 +526,7 @@ describe('P1283 — non-executable SQL must never create an expectation', () => 
       send_message_alerts: '*/5 * * * *',
       p1762_demo_daily_wipe: '17 3 * * *',
       p1762_demo_off_sweep: '* * * * *',
+      plan_reconcile: '17 3 * * *',
       transcribe_room_sweep: '*/2 * * * *',
       transcribe_round_clean: '* * * * *',
     });

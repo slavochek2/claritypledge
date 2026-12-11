@@ -86,7 +86,10 @@ Deno.serve((req: Request) =>
       // P1787: an event meeting's latest possible end; absent (null) for every other call.
       const latest = Date.parse(String((data as { meeting_latest_end?: unknown } | null)?.meeting_latest_end ?? ''));
       const meetingLatestEnd = Number.isFinite(latest) ? Math.floor(latest / 1000) : undefined;
-      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000), roomCap, meetingLatestEnd };
+      // P1822: the end of this person's grace in a Free host's call; null for everyone else.
+      const grace = Date.parse(String((data as { grace_until?: unknown } | null)?.grace_until ?? ''));
+      const graceUntil = Number.isFinite(grace) ? Math.floor(grace / 1000) : undefined;
+      return { kind: 'ok', passId, callId, endsAt: Math.floor(endsAt / 1000), roomCap, meetingLatestEnd, graceUntil };
     },
 
     refundPass: async (passId, userId) => {

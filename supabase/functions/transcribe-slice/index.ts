@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders } from '../_shared/cors.ts';
 import { activeRoomsQuery } from './active-rooms.ts';
+import { planChargeAllowed } from './plan-charge.ts';
 import { handleTranscribeSlice, ROOM_MAX_DURATION_MINUTES } from './handler.ts';
 
 // ── Entry point ──────────────────────────────────────────────────────────────
@@ -145,6 +146,17 @@ Deno.serve((req: Request) =>
         .update({ last_seen_at: new Date().toISOString(), paused_since: null })
         .eq('id', memberId);
       if (error) throw new Error(error.message);
+    },
+
+    // P1822: each slice's new audio (the handler's seconds: length less the 1 s lead-in), charged to the host's plan. Fail OPEN on any error.
+    chargePlanSlice: async (roomId, seconds) => {
+      const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { data, error } = await serviceClient.rpc('plan_transcribe_charge', { p_room: roomId, p_seconds: seconds });
+      if (error) {
+        console.error('[transcribe-slice] plan_transcribe_charge failed:', error.code ?? 'error');
+        return { allowed: true };
+      }
+      return planChargeAllowed(data);
     },
 
     transcribe: async (audio) => {

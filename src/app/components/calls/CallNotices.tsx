@@ -3,6 +3,7 @@
  * @description P1711 D8, kept on the D24 call screen: the microphone was lost (ask again), the camera could not be opened
  * or sent, and the browser blocks the call's sound (Turn on sound).
  */
+import { CallPlanBanner } from './CallPlanBanner';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { UseCall } from '@/lib/calls/use-call';
@@ -30,7 +31,17 @@ function MicAgain({ call }: { call: UseCall }) {
   );
 }
 
-export function CallNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
+/** P1822: the plan banner (call ending, a guest's 5 minutes) sits above the device notices. */
+export function CallNotices({ call, extra, planConversationId, planUserId = null }: { call: UseCall; extra?: string | null; planConversationId?: string | null; planUserId?: string | null }) {
+  return (
+    <>
+      {planConversationId && <CallPlanBanner conversationId={planConversationId} userId={planUserId} active />}
+      <CallDeviceNotices call={call} extra={extra} />
+    </>
+  );
+}
+
+function CallDeviceNotices({ call, extra }: { call: UseCall; extra?: string | null }) {
   // P1777: a device chosen by hand that could not be used says so here; the old one stays on.
   const camera = call.cameraError ? (call.cameraSendFailed ? ROOM_CALL_COPY.cameraSendFailed : ROOM_CALL_COPY.cameraError) : call.deviceError ? DEVICE_MENU_COPY.failed : null;
   if (!call.micLost && !camera && !call.shareRefused && !call.audioBlocked && !extra) return null;

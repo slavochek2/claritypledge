@@ -250,6 +250,16 @@ export const EDGE_FUNCTION_EXPECTATIONS = {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },
   },
+  // P1822: expected, not yet recorded from prod (the functions ship with P1822). Checkout keeps JWT verification;
+  // the webhook is no-verify-jwt and refuses an unsigned request before anything else.
+  'stripe-checkout': {
+    options: { status: 200, expectCors: true },
+    deny: { status: 401, bodyIncludes: 'Missing authorization header' },
+  },
+  'stripe-webhook': {
+    options: { status: 405, expectCors: false },
+    deny: { status: 400, bodyIncludes: 'bad signature' },
+  },
   'transcribe-slice': {
     options: { status: 200, expectCors: true },
     deny: { status: 401, bodyIncludes: 'Missing authorization header' },

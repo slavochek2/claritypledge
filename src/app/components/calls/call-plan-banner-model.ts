@@ -1,0 +1,58 @@
+/**
+ * @file call-plan-banner-model.ts
+ * @description P1822 D6: what the in-call plan banner says. Pure: the server's plan state and the clock in, lines out.
+ * Plain wording, never "kicked out" or "because you didn't pay"; each line says what ends, when, and (for the host)
+ * offers the one Upgrade action.
+ */
+import type { CallPlanState } from '@/app/data/plan-service';
+
+/** How often the plan state is read while in a call. */
+export const CALL_PLAN_POLL_MS = 15_000;
+/** The free call-length notice appears this long before the call ends. */
+export const CALL_END_NOTICE_MS = 10 * 60_000;
+
+export interface PlanBannerLine {
+  key: string;
+  message: string;
+  /** The host's lines carry the Upgrade button; the graced person's line does not. */
+  showUpgrade: boolean;
+}
+
+/** m:ss, never below 0:00. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function planBannerLines(state: CallPlanState, userId: string | null, nowMs: number): PlanBannerLine[] {
+  if (!state.host_limited) return [];
+  const lines: PlanBannerLine[] = [];
+  for (const g of state.grace ?? []) {
+    const left = Date.parse(g.until) - nowMs;
+    if (!Number.isFinite(left) || left <= 0) continue;
+    if (state.is_host) {
+      lines.push({
+        key: `grace-${g.user_id}`,
+        message: `The call will end for ${g.name} in ${formatCountdown(left)}. To keep them in group calls, upgrade to Premium.`,
+        showUpgrade: true,
+      });
+    } else if (g.user_id === userId) {
+      lines.push({
+        key: `grace-${g.user_id}`,
+        message: `Your time in this call ends in ${formatCountdown(left)}. The host's free plan allows one-on-one calls.`,
+        showUpgrade: false,
+      });
+    }
+  }
+  if (state.is_host && state.ends_at) {
+    const left = Date.parse(state.ends_at) - nowMs;
+    if (Number.isFinite(left) && left > 0 && left <= CALL_END_NOTICE_MS) {
+      lines.push({
+        key: 'call-end',
+        message: `Free calls end after 90 minutes. This call ends in ${formatCountdown(left)}.`,
+        showUpgrade: true,
+      });
+    }
+  }
+  return lines;
+}

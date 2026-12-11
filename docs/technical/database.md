@@ -1343,6 +1343,13 @@ The slug conflict resolution runs in the browser, not in a database function. Th
 
 ---
 
+## Plans and limits (P1822)
+
+- `user_plans`: one row per paying person (owner may read). Written only by `_plan_apply_subscription` (service role: the `stripe-webhook` function and its daily reconcile), always to the state Stripe reports now. The person comes only from `metadata.profile_id` that `stripe-checkout` writes; a Payment Link's `client_reference_id` alone is never trusted.
+- `plan_unmatched`: checkouts that could not be placed, reported, never applied. `plan_settings.enforce`: the emergency off for every limit (default on). `plan_exempt`: the only exception list, rows added by hand per environment.
+- `plan_usage` (transcription seconds per person per UTC month) and `plan_call_grace` (a third person's 5 minutes in a Free host's call). Mirror replies are counted from `mirror_jobs`.
+- Limits live in `_plan_limits()`; every check asks `_plan_limited(uid)`. Client reads: `my_plan()`, `chat_call_plan_state(conversation)`.
+
 ## No Database Trigger
 
 **Important:** There is NO database trigger for profile creation.

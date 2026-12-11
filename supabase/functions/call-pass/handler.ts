@@ -43,11 +43,15 @@ export type PassRefusal =
   | 'answered_elsewhere'
   // P1746: online_cp event meeting rooms.
   | 'meeting_cancelled'
-  | 'meeting_not_open';
+  | 'meeting_not_open'
+  // P1822: a Free host's call holds two; the third person's grace has run out.
+  | 'upgrade_needed';
 
 export type IssuedPass =
   /** `meetingLatestEnd` (P1787, unix seconds): an event meeting's latest possible end; absent for any other call. */
-  | { kind: 'ok'; passId: number; callId: string; endsAt: number; roomCap?: number; meetingLatestEnd?: number }
+  | { kind: 'ok'; passId: number; callId: string; endsAt: number; roomCap?: number; meetingLatestEnd?: number;
+      /** P1822 (unix seconds): the end of this person's 5-minute grace in a Free host's call; absent when none applies. */
+      graceUntil?: number }
   | { kind: 'refused'; reason: PassRefusal };
 
 export interface HandlerDeps {
@@ -88,6 +92,7 @@ const REFUSALS: Record<string, PassRefusal> = {
   CC013: 'answered_elsewhere',
   CC014: 'meeting_cancelled',
   CC015: 'meeting_not_open',
+  CC030: 'upgrade_needed',
 };
 
 /**
@@ -238,7 +243,8 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
       name,
       room,
       now: deps.now(),
-      notAfter: pass.endsAt,
+      // P1822: never past the end of this person's grace either.
+      notAfter: pass.graceUntil !== undefined ? Math.min(pass.endsAt, pass.graceUntil) : pass.endsAt,
       attributes: { session: sessionId },
       share,
     });
@@ -255,6 +261,7 @@ async function handlePass(req: Request, deps: HandlerDeps, config: CallConfig, r
   return reply(200, {
     token, url: config.url, callId: pass.callId, endsAt: pass.endsAt, share,
     ...(pass.meetingLatestEnd !== undefined ? { meetingLatestEnd: pass.meetingLatestEnd } : {}),
+    ...(pass.graceUntil !== undefined ? { graceUntil: pass.graceUntil } : {}),
   });
 }
 

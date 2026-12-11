@@ -178,6 +178,11 @@ const gateFixtures = [
     description: 'Reference pattern for gate fixtures, with a URL-driven phase switch'
   },
   {
+    path: '/tree/_gate/plan-prompts',
+    label: 'Gate fixture: plan prompts',
+    description: 'Every P1822 upgrade prompt: call host and graced-person lines, Mirror limit, transcription notice'
+  },
+  {
     path: '/tree/_gate/terms-update',
     label: 'Gate fixture: terms update',
     description: 'The terms-update popup, or the notice banner with ?phase=notice'

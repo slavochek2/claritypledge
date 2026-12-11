@@ -4,6 +4,7 @@
  * about it (thinking, could not answer, capped, terms, or a voice note it cannot transcribe).
  */
 import { Button } from '@/components/ui/button';
+import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
 import { MirrorMark } from './chat-kit';
 import { useMirror } from './mirror-state';
 
@@ -35,6 +36,9 @@ export function MirrorReplyState({ messageId, name }: { messageId: string; name:
         Couldn't transcribe this voice message, so I can't answer it. Type it or record again.
       </p>
     );
+  }
+  if (status === 'plan_limit') {
+    return <UpgradePrompt testId="mirror-plan-limit" align="start" className="mt-1" message="You've used this month's Mirror messages." />;
   }
   if (status === 'capped') {
     return (

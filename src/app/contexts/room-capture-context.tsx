@@ -51,6 +51,7 @@ import {
   prewarmSlicePath,
   sendAudioSlice,
 } from '@/app/data/transcribe-service';
+import { stoppedFor } from './room-capture-plan-limit';
 import { SliceRefusedError, type MovedTo, type SliceDestination } from '@/app/data/transcribe-slice-destination';
 import { STOPPED_ELSEWHERE_NOTICE } from '@/app/components/session/capture-copy';
 import { useRefusalFollow, useRoomMove } from './room-capture-move';
@@ -64,7 +65,6 @@ import { callMuted as mutedNow, holdIfMuted, useCallMutePause } from './room-cap
 import { useCaptureStorageSync, useRoomCaptureTimers } from './room-capture-timers';
 import {
   clearStoredCapture,
-  isHardStopError,
   buildCaptureRecord,
   readStoredCapture,
   writeStoredCapture,
@@ -298,10 +298,8 @@ export function RoomCaptureProvider({ children }: { children: ReactNode }) {
             void moveRef.current(err.movedTo);
             return;
           }
-          if (isHardStopError(err)) {
-            hardStopRef.current('slice refused');
-            return;
-          }
+          // A refusal, or (P1822) the month's transcription used up: stop, and say why.
+          if (stoppedFor(err, hardStopRef.current)) return;
           console.error(`[room-capture] slice ${sequence} failed:`, err);
           dispatch({ type: 'SLICE_FAILED' });
         },

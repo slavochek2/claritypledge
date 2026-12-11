@@ -41,6 +41,7 @@ driver: heuristic
 - **D5 — limits are ON from ship.** Founder, verbatim: *"after we ship it, they turn on ... what are we waiting for?"* The 2026-12-05 "treat everyone as paid" rule is superseded by the 2026-12-11 "hard limits, generous numbers" decision. The switch stays only as an emergency off, default ON. This replaces invariant 1 and item 5's "off by default".
 - **D6 — prompt wording:** plain, Meet/Zoom-style, never "kicked out" or "because you didn't pay". Draft for the third person: *"The call will end for {name} in 5:00. To keep them in group calls, upgrade to Premium."* Other limits follow the same shape: what ends, when, one Upgrade action.
 - **D9 — no organizer exemption.** Every user hits the limits; the only exception is an explicit exempt list (today: the founder only). Replaces item 9's organizer clause; the paying-host guest rule (P1794) stays.
+- **D10 — a full refund or a bank dispute cancels the subscription in Stripe** (founder, in /dev after review round 4: "Cancel it"). Billing stops and Premium ends; Stripe's status stays the only truth, so no refunded/disputed flag is kept beside it. To come back the person subscribes again; a won dispute does not restore Premium automatically. Replaces "end or flag" in item 3 and Done-When: a refund now ends the record by cancelling.
 
 ## Solution
 
@@ -101,7 +102,10 @@ driver: heuristic
 
 - Webhook and Checkout Session functions: a few invocations per subscriber per month, inside the edge-function plan's included invocations ($0 at today's volume, estimate).
 - The re-read of Stripe's subscription on each event and the daily reconcile are Stripe API calls, which Stripe does not charge for.
-- Usage counters add one database write per transcription minute batch and per Mirror reply: rows, not metered calls.
+- Transcription is charged per slice, not per minute batch: one `plan_transcribe_charge` RPC inside each transcribe-slice invocation (no extra edge invocation). each slice carries 13 s of new audio (P1307 D5), so 3,600 ÷ 13 ≈ 277 RPCs per microphone-hour, about 554 for a two-mic hour, and the meter charges each slice's new audio (its length less the 1 s lead-in, at most 13 s). Failure path (rule 5): a failing charge RPC lets the slice through and logs one error line per slice, about 277 log lines per microphone-hour while it fails; edge logs are kept 1 day and not billed per line on self-hosted. Self-hosted TEST and prod Postgres do not bill per query; the slice function already makes several database calls per slice, so this adds one row update to each.
+- Mirror replies: the allowance check reads `mirror_jobs` once per reply request (no new request).
+- The daily reconcile reads Stripe (unbilled) and writes once: one batch RPC (`_plan_apply_subscriptions`) per day, whatever the number of subscribers (metered rule 1).
+- The in-call plan banner reads `chat_call_plan_state` every 15 seconds only while the call tab is visible (rule 3): 240 reads per visible call-hour per person, PostgREST requests on self-hosted, unbilled. Written reason for polling (rule 2): the grace countdown and call cap change on the server's clock with no client event to push; a 15 s read keeps a 5-minute countdown honest without a realtime channel.
 - Test runs use Stripe test mode (no charge).
 
 ## Related

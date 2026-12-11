@@ -250,6 +250,8 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
     // P1746: online_cp event meeting refusals.
     ['CC014', 'meeting_cancelled'],
     ['CC015', 'meeting_not_open'],
+    // P1822: the third person's grace ran out.
+    ['CC030', 'upgrade_needed'],
   ];
   for (const [code, reason] of table) assertEquals(refusalFromError({ code }), reason);
   for (const err of [{ code: '' }, { code: 'PGRST202' }, {}, { code: '42P01' }, { code: 'CC009' }, { code: 'cc001' }]) {
@@ -265,7 +267,7 @@ Deno.test('refusalFromError: known codes map; unknown code and no code throw', (
 
 Deno.test('every PassRefusal -> 403 {error:refused, reason}, nothing minted (control: ok succeeds)', async () => {
   await success();
-  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open'];
+  const reasons: PassRefusal[] = ['refused', 'not_open', 'month_used', 'sweep_down', 'call_full', 'busy', 'share_used', 'too_many', 'call_over', 'not_answered', 'answered_elsewhere', 'meeting_cancelled', 'meeting_not_open', 'upgrade_needed'];
   const ensure = counter();
   for (const reason of reasons) {
     const res = await handleCallPass(post({ conversationId: CONV }), deps({
@@ -638,4 +640,24 @@ Deno.test('P1780: share refused, check failing, or no check -> no screen_share, 
     assertEquals(out.share, false);
     assertEquals(decode(out.token.split('.')[1]).video.canPublishSources, ['microphone', 'camera']);
   }
+});
+
+Deno.test('P1822: a grace caps the token exp below the call end and is forwarded; no grace leaves exp alone', async () => {
+  const grace = NOW + 120;
+  const res = await handleCallPass(post({ conversationId: CONV }), deps({
+    issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: ENDS_AT, graceUntil: grace }),
+  }));
+  assertEquals(res.status, 200);
+  const out = await res.json() as { token: string; graceUntil?: number };
+  assertEquals(out.graceUntil, grace);
+  assertEquals(decode(out.token.split('.')[1]).exp, grace);
+  // control: no grace -> the 5-minute pass, no graceUntil in the answer
+  const plain = await success() as { token: string; graceUntil?: number };
+  assertEquals(decode(plain.token.split('.')[1]).exp, NOW + 300);
+  assertEquals(plain.graceUntil, undefined);
+  // a grace beyond the call end never extends it
+  const late = await handleCallPass(post({ conversationId: CONV }), deps({
+    issuePass: () => Promise.resolve({ kind: 'ok', passId: 7, callId: CALL, endsAt: NOW + 60, graceUntil: NOW + 500 }),
+  }));
+  assertEquals(decode((await late.json()).token.split('.')[1]).exp, NOW + 60);
 });

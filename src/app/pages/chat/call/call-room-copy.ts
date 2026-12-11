@@ -62,6 +62,7 @@ export const ROOM_CALL_COPY = {
     call_over: 'This call has ended.',
     not_answered: 'The call has not been answered.', // [copy]
     answered_elsewhere: 'Answered on another device.', // [copy]
+    upgrade_needed: "This call is one-on-one on the host's free plan.",
     unavailable: 'The call cannot start right now.',
     failed: 'The call could not start.',
     mic_refused: 'The microphone was refused, so the call did not start.',

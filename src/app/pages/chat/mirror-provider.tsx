@@ -206,6 +206,9 @@ function MirrorEngine({ chat, onValue }: { chat: ChatContextValue; onValue: (v: 
             case 'transcript_failed':
               setStatus(id, 'transcript_failed');
               break;
+            case 'plan_limit': // P1822: no job exists, so nothing to recheck or poll
+              setStatus(id, 'plan_limit');
+              break;
             case 'disabled':
               setEnabled(false);
               setStatus(id, undefined);

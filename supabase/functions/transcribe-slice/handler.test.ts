@@ -734,3 +734,39 @@ Deno.test('P1592: no row id or no reader means destination: null, still 200', as
   assertEquals(r.status, 200);
   assertEquals(r.body.destination, null);
 });
+
+// ── P1822: the plan's monthly transcription limit ───────────────────────────
+
+Deno.test('P1822: 402 plan_limit when the plan refuses; nothing reaches Gemini or the store', async () => {
+  const deps = makeDeps({ chargePlanSlice: () => Promise.resolve({ allowed: false }) } as Partial<HandlerDeps>);
+  const r = await call(deps, 'alice', SLICE);
+  assertEquals(r.status, 402);
+  assertEquals(r.body, { error: 'plan_limit', limit: 'transcription' });
+  assertEquals(deps.transcribed.length, 0);
+  assertEquals(deps.inserted.length, 0);
+});
+
+Deno.test('P1822: allowed charges once and proceeds; a warmup is never charged; a throwing counter fails open', async () => {
+  let charges = 0;
+  let charged = 0;
+  const charge = (_room: string, seconds: number) => { charges++; charged = seconds; return Promise.resolve({ allowed: true }); };
+  const deps = makeDeps({ chargePlanSlice: charge } as Partial<HandlerDeps>);
+  assertEquals((await call(deps, 'alice', SLICE)).status, 200);
+  assertEquals(charges, 1);
+  assert(charged >= 1 && charged <= 13, `charged ${charged} s: the slice's new audio, between 1 and 13 s`);
+  await call(deps, 'alice', { roomId: ROOM_ID, warmup: true });
+  assertEquals(charges, 1, 'warmup must not be charged');
+  const open = makeDeps({ chargePlanSlice: () => Promise.reject(new Error('down')) } as Partial<HandlerDeps>);
+  assertEquals((await call(open, 'alice', SLICE)).status, 200);
+  assertEquals(open.transcribed.length, 1);
+});
+
+Deno.test('P1822: the real RPC shape {allowed:false,payer} refuses with 402; {allowed:true} and odd shapes allow', async () => {
+  const { planChargeAllowed } = await import('./plan-charge.ts');
+  assertEquals(planChargeAllowed({ allowed: false, payer: 'x' }), { allowed: false });
+  assertEquals(planChargeAllowed({ allowed: true, payer: null }), { allowed: true });
+  assertEquals(planChargeAllowed(null), { allowed: true });
+  assertEquals(planChargeAllowed(false), { allowed: true });
+  const deps = makeDeps({ chargePlanSlice: () => Promise.resolve(planChargeAllowed({ allowed: false, payer: 'x' })) } as Partial<HandlerDeps>);
+  assertEquals((await call(deps, 'alice', SLICE)).status, 402);
+});

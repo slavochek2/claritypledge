@@ -11,6 +11,7 @@
  * lives here, and the recorder must see it is paused); an automatic pause (/live, letters) still
  * renders nothing, as D3/D13 asked.
  */
+import { TranscriptionLimitNotice } from '@/app/components/plans/TranscriptionLimitNotice';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Mic, Pause, Play, Square } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
@@ -397,8 +398,9 @@ export function RoomCaptureBarFallback() {
       <RoomCaptureBar />
     </div>
   );
-  // Mounted once at the app level next to the bar: the "Transcript ready" toast (it needs the router, the provider and no slot).
-  return <><TranscriptReadyWatcher />{bar}</>;
+  // Mounted once at the app level next to the bar: the "Transcript ready" toast (it needs the router, the provider and
+  // no slot), and P1822's transcription-limit notice, which outlives the bar when the capture stops for the plan.
+  return <><TranscriptReadyWatcher /><TranscriptionLimitNotice />{bar}</>;
 }
 
 /**

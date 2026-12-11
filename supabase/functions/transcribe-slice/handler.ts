@@ -116,6 +116,11 @@ export interface HandlerDeps {
   /** P1592: service-role read of where the stored line was (or will be, on retry) posted.
    *  Optional so older callers keep working; a throw or null never fails the slice. */
   getDestination?: (messageId: string) => Promise<SliceDestination | null>;
+  /**
+   * P1822: charge this slice's new audio (its length less the 1 s lead-in; 13 s at the steady cadence) to the host's plan. `allowed: false` means the month's
+   * transcription is used up. Optional so older callers keep working; the wiring fails OPEN on a counter error.
+   */
+  chargePlanSlice?: (roomId: string, seconds: number) => Promise<{ allowed: boolean }>;
   /** Injected so the room hard-stop is testable without waiting three hours. */
   now: () => Date;
 }
@@ -159,6 +164,28 @@ async function endedRefusal(
   }
   const ageMs = deps.now().getTime() - new Date(m.roomCreatedAt).getTime();
   return ageMs > ROOM_MAX_DURATION_MINUTES * 60_000 ? { error: ERR.roomTooLong } : null;
+}
+
+/** P1307 Decision 2: a failed presence stamp is logged, never fatal. */
+async function stampPresence(deps: HandlerDeps, memberId: string): Promise<void> {
+  try {
+    await deps.touchLastSeen(memberId);
+  } catch (err) {
+    console.error('[transcribe-slice] last_seen_at stamp failed:', err);
+  }
+}
+
+/** P1822: charge one slice to the plan; true when it may be transcribed. A counter that throws fails OPEN. */
+async function planAllowsSlice(deps: HandlerDeps, roomId: string, durationMs: number): Promise<boolean> {
+  if (!deps.chargePlanSlice) return true;
+  // New audio only: the slice less its 1 s lead-in (overlap with the last one), at least 1 s, at most the 13 s cadence.
+  const seconds = Math.min(13, Math.max(1, Math.ceil(durationMs / 1000 - 1)));
+  try {
+    return (await deps.chargePlanSlice(roomId, seconds)).allowed;
+  } catch (err) {
+    console.error('[transcribe-slice] plan charge failed:', err);
+    return true;
+  }
 }
 
 export async function handleTranscribeSlice(req: Request, deps: HandlerDeps): Promise<Response> {
@@ -210,15 +237,17 @@ export async function handleTranscribeSlice(req: Request, deps: HandlerDeps): Pr
   // an optimisation, not a mitigation — there is no ~30 s GPU cold start to hide any more.
   if (parsed.kind === 'warmup') return json(200, { warmed: true });
 
+  // ── Plan limit (P1822) ───────────────────────────────────────────────────
+  // After every gate and the warmup, before presence and Gemini: a refused slice costs no transcription. A counter that
+  // throws fails OPEN (the wiring does the same): the counter's failure must never silence a room.
+  // Presence first: a mic stopped by the plan still proves the person is in the room, so the sweep keeps them.
+  await stampPresence(deps, m.memberId);
+  if (!(await planAllowsSlice(deps, parsed.roomId, parsed.wav.durationMs))) return json(402, { error: 'plan_limit', limit: 'transcription' });
+
   // ── Presence (P1307 Decision 2) ──────────────────────────────────────────
   // After every gate, before Gemini: a slice that then fails to transcribe still proves the
   // device is sending. A failed stamp must not cost the speaker their live text, so it is
   // logged and the slice proceeds — the sweep's 10-minute window absorbs a missed stamp.
-  try {
-    await deps.touchLastSeen(m.memberId);
-  } catch (err) {
-    console.error('[transcribe-slice] last_seen_at stamp failed:', err);
-  }
 
   // ── Gemini: exactly one slice, no interpolated variables ─────────────────
   let candidate: string;

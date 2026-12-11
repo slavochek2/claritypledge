@@ -2,7 +2,7 @@
  * Three-plan pricing cards (P1794): Free, Premium, Custom.
  * The subscription button is the page's only filled primary; the others are blue-bordered.
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import * as Sentry from "@sentry/react";
 import { CheckIcon, MinusIcon } from "lucide-react";
@@ -10,6 +10,7 @@ import { useAuth } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { analytics } from "@/lib/mixpanel";
 import { isStripeLink } from "@/lib/stripe-links";
+import { createCheckoutUrl } from "@/app/data/checkout-service";
 import {
   CUSTOM_PLAN,
   CUSTOMER_PORTAL_URL,
@@ -21,7 +22,6 @@ import {
   SUBSCRIPTION_MONTHLY_URL,
   SUBSCRIPTION_PLAN,
   SUBSCRIPTION_YEARLY_URL,
-  checkoutHref,
   periodFromSearch,
   signInHref,
   type BillingPeriod,
@@ -127,10 +127,53 @@ function PeriodToggle({ period, onChange }: { period: BillingPeriod; onChange: (
   );
 }
 
+/**
+ * P1822 D2: a signed-in buyer's checkout is created on the server for their own account, so the buyer cannot be
+ * changed from the address bar. No fallback to the Payment Link: that is the weakness this replaces.
+ */
+function SignedInCheckout({ period, label }: { period: BillingPeriod; label: string }) {
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<"failed" | "already_premium" | null>(null);
+  const start = async () => {
+    trackPlanClick("subscription", "stripe", period);
+    setBusy(true);
+    setOutcome(null);
+    const result = await createCheckoutUrl(period === "yearly" ? "year" : "month");
+    if (result.kind === "url") {
+      window.location.assign(result.url);
+      return;
+    }
+    setBusy(false);
+    setOutcome(result.kind);
+  };
+  return (
+    <div className="w-full">
+      <Button className={BTN} onClick={start} disabled={busy} data-testid="plan-subscription-cta">
+        {busy ? "Opening checkout…" : label}
+      </Button>
+      {outcome === "failed" && (
+        <p role="alert" className="mt-2 text-sm text-destructive" data-testid="plan-checkout-error">
+          Checkout didn't open. Please try again.
+        </p>
+      )}
+      {outcome === "already_premium" && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground" data-testid="plan-already-premium">
+          You're already on Premium.{" "}
+          <a href={CUSTOMER_PORTAL_URL} className="text-blue-700 underline" rel="noopener noreferrer">Manage your subscription</a>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SubscriptionCta({ period }: { period: BillingPeriod }) {
   const { user } = useAuth();
   const url = URLS[period];
   const label = `Subscribe for ${SUBSCRIPTION_PLAN.prices[period].amount}${SUBSCRIPTION_PLAN.prices[period].unit}`;
+  // Signed in: the server creates the checkout (D2), so the legacy link's state is irrelevant here.
+  if (user) {
+    return <SignedInCheckout period={period} label={label} />;
+  }
   if (!isStripeLink(url)) {
     return (
       <span
@@ -140,20 +183,6 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
       >
         Checkout temporarily unavailable
       </span>
-    );
-  }
-  if (user) {
-    return (
-      <Button asChild className={BTN}>
-        <a
-          href={checkoutHref(url, user.id)}
-          rel="noopener noreferrer"
-          data-testid="plan-subscription-cta"
-          onClick={() => trackPlanClick("subscription", "stripe", period)}
-        >
-          {label}
-        </a>
-      </Button>
     );
   }
   return (

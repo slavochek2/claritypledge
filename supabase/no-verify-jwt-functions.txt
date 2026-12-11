@@ -15,7 +15,10 @@
 # email-stop: P1815, opened from an email's "Unsubscribe or choose emails" link with no session; its
 #   ticket is the credential (hashed, single use, 90 days). It can only stop notification
 #   preferences: never turns anything on, signs no one in, and refuses service mail.
+# stripe-webhook: P1822, called by Stripe (no JWT). Every request is authenticated by Stripe's
+#   HMAC signature (or, for the daily reconcile, PLAN_RECONCILE_SECRET) before anything is written.
 create-and-sign
 email-stop
 event-email-link
 meeting-invite
+stripe-webhook

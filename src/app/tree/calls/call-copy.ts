@@ -51,6 +51,7 @@ export const CALL_COPY = {
     call_over: '[copy] This call has ended.',
     not_answered: '[copy] The call has not been answered.',
     answered_elsewhere: '[copy] Answered on another device.',
+    upgrade_needed: "[copy] This call is one-on-one on the host's free plan.",
     taken_over: '[copy] You joined this call from another device.',
     removed: '[copy] You were removed from the call.',
     ended: '[copy] The call ended.',

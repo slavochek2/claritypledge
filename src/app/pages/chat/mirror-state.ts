@@ -11,7 +11,7 @@ import type { MirrorGender, MirrorProfile } from '@/app/data/mirror-service';
  * What the mirror is doing about one of its owner's messages. Absent = nothing to show (answered, or
  * never asked). `unavailable`: the mirror cannot answer on this project.
  */
-export type MirrorReplyStatus = 'thinking' | 'failed' | 'capped' | 'terms' | 'transcribing' | 'transcript_failed';
+export type MirrorReplyStatus = 'thinking' | 'failed' | 'capped' | 'terms' | 'transcribing' | 'transcript_failed' | 'plan_limit';
 
 export type PortraitStatus = 'idle' | 'painting' | 'failed' | 'capped' | 'terms';
 

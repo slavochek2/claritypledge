@@ -12,6 +12,9 @@ vi.mock('@sentry/react', () => ({ captureMessage: (...a: unknown[]) => captureMe
 
 let mockUser: { id: string } | null = null;
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
+// P1822 D2: a signed-in checkout is created on the server for the logged-in account.
+const createCheckoutUrl = vi.fn();
+vi.mock('@/app/data/checkout-service', () => ({ createCheckoutUrl: (...a: unknown[]) => createCheckoutUrl(...a) }));
 
 const MONTHLY = 'https://buy.stripe.com/test_monthly123';
 const YEARLY = 'https://buy.stripe.com/test_yearly123';
@@ -73,12 +76,15 @@ describe('PlansSection (P1794)', () => {
     expect(screen.getByRole('button', { name: 'Monthly' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('signed in: links to Stripe with client_reference_id in the same tab', async () => {
+  it('signed in (P1822 D2): opens a server-created checkout for the logged-in account, never a Payment Link', async () => {
     mockUser = { id: 'user-id-1234' };
+    createCheckoutUrl.mockResolvedValueOnce({ kind: 'failed' });
     await renderPlans();
     const cta = screen.getByTestId('plan-subscription-cta');
-    expect(cta).toHaveAttribute('href', `${MONTHLY}?client_reference_id=user-id-1234`);
-    expect(cta).not.toHaveAttribute('target');
+    expect(cta).not.toHaveAttribute('href');
+    fireEvent.click(cta);
+    expect(createCheckoutUrl).toHaveBeenCalledWith('month');
+    expect(await screen.findByTestId('plan-checkout-error')).toHaveTextContent("Checkout didn't open");
   });
 
   it('signed out: links to sign-in that returns to /pricing', async () => {
@@ -128,12 +134,12 @@ describe('PlansSection (P1794)', () => {
     expect(captureMessage).toHaveBeenCalled();
   });
 
-  it('signed in on yearly: links to the yearly Stripe link with client_reference_id', async () => {
+  it('signed in on yearly (P1822 D2): asks the server for the yearly checkout', async () => {
     mockUser = { id: 'user-id-1234' };
+    createCheckoutUrl.mockResolvedValueOnce({ kind: 'failed' });
     await renderPlans({ url: '/pricing?period=yearly' });
-    const href = screen.getByTestId('plan-subscription-cta').getAttribute('href') ?? '';
-    expect(href.startsWith(YEARLY)).toBe(true);
-    expect(new URL(href).searchParams.get('client_reference_id')).toBe('user-id-1234');
+    fireEvent.click(screen.getByTestId('plan-subscription-cta'));
+    expect(createCheckoutUrl).toHaveBeenCalledWith('year');
   });
 
   it('keeps the chosen period in the URL', async () => {

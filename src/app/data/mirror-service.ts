@@ -29,8 +29,9 @@ export interface MirrorProfile {
  * `terms`: the server refused because the caller has not accepted the current terms (P1544).
  * `transcribing` (202): the voice note's transcript is still pending, no job exists yet. `transcript_failed`
  * (409 TRANSCRIPT_FAILED): the transcription failed, so the note cannot be answered.
+ * `plan_limit` (P1822): this month's Mirror messages on the plan are used; no job exists.
  */
-export type MirrorReplyState = 'done' | 'running' | 'capped' | 'failed' | 'cancelled' | 'disabled' | 'terms' | 'transcribing' | 'transcript_failed';
+export type MirrorReplyState = 'done' | 'running' | 'capped' | 'failed' | 'cancelled' | 'disabled' | 'terms' | 'transcribing' | 'transcript_failed' | 'plan_limit';
 
 export type MirrorJobState = 'queued' | 'running' | 'done' | 'failed' | 'capped' | 'cancelled';
 
@@ -138,7 +139,7 @@ function replyState(status: number, data: Record<string, unknown>): MirrorReplyS
   // P1536: the server made no job for this message (a change request in a published canvas thread, answered by the client): nothing to show.
   if (status === 404 && data.code === 'NOT_AVAILABLE') return 'cancelled';
   const s = data.state;
-  if (s === 'transcribing' || s === 'transcript_failed') return s;
+  if (s === 'transcribing' || s === 'transcript_failed' || s === 'plan_limit') return s;
   if (s === 'done' || s === 'running' || s === 'capped' || s === 'failed' || s === 'cancelled') return s;
   if (status === 429) return 'capped';
   return 'failed';

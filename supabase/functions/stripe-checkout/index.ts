@@ -1,0 +1,49 @@
+/**
+ * P1822 D2: creates the signed-in person's Stripe Checkout Session. Logic in handler.ts.
+ * Secrets: STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY (price ids, not secret but per environment).
+ */
+
+import { createClient } from '@supabase/supabase-js';
+import { buildCorsHeaders, resolveAllowedOrigin } from '../_shared/cors.ts';
+import { stripeApi } from '../_shared/stripe.ts';
+import { handleStripeCheckout } from './handler.ts';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const KEY_OFF = 'not-configured';
+const STRIPE_SECRET_KEY = Deno.env.get('STRIPE_SECRET_KEY') ?? KEY_OFF;
+const STRIPE_PRICE_MONTHLY = Deno.env.get('STRIPE_PRICE_MONTHLY') ?? '';
+const STRIPE_PRICE_YEARLY = Deno.env.get('STRIPE_PRICE_YEARLY') ?? '';
+
+const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+const service = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+Deno.serve((req) =>
+  handleStripeCheckout(req, {
+    stripe: STRIPE_SECRET_KEY === KEY_OFF ? null : stripeApi(STRIPE_SECRET_KEY),
+    priceMonthly: STRIPE_PRICE_MONTHLY,
+    priceYearly: STRIPE_PRICE_YEARLY,
+    origin: resolveAllowedOrigin(req),
+    cors: buildCorsHeaders(req),
+    getUser: async (token) => {
+      const { data, error } = await anon.auth.getUser(token);
+      if (error || !data.user) return null;
+      return { id: data.user.id, email: data.user.email ?? null };
+    },
+    alreadyPremium: async (userId) => {
+      const { data, error } = await service.from('user_plans').select('status, flag, current_period_end').eq('user_id', userId).maybeSingle();
+      // Unknown is not "not Premium": a failed read refuses the checkout (the handler answers 500), never risks a double bill.
+      if (error) throw new Error('plan read failed');
+      if (!data) return false;
+      // Any subscription Stripe still bills or retries blocks a second one, whatever the cached period end says
+      // (a failed renewal leaves the period end behind while Stripe retries the invoice).
+      return ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(data.status);
+    },
+    existingCustomer: async (userId) => {
+      const { data, error } = await service.from('user_plans').select('stripe_customer_id').eq('user_id', userId).maybeSingle();
+      if (error) throw new Error('customer read failed'); // never a second Stripe customer on a failed read
+      return data?.stripe_customer_id ?? null;
+    },
+  })
+);

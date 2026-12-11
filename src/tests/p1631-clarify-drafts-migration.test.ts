@@ -75,8 +75,13 @@ describe('P1631 migration: header and file', () => {
       const defs = all.filter((f) => re(name).test(stripComments(read(f))));
       // the review-fix migration (20261110170000) restates both again, keyed on the thread marker: it is the newest definition now
       // P1722 restates mirror_request_reply once more (the transcription quiet rule); _mirror_voice_start_reply is untouched by it
-      const P1722 = ['20261125104835_p1722_solo_clarify_in_the_mirror.sql', '20261125110523_p1722_mirror_reply_rule_order.sql'];
-      expect(defs.slice(defs.indexOf(FILE))).toEqual(name === 'mirror_request_reply' ? [FILE, FIX, ...P1722] : [FILE, FIX]);
+      const P1722 = ['20261125104835_p1722_solo_clarify_in_the_mirror.sql', '20261125110523_p1722_mirror_reply_rule_order.sql',
+        // P1822 restates mirror_request_reply with the monthly plan_limit rule
+        '20261211100651_p1822_plans_and_limits.sql'];
+      // P1822's review fixes restate _mirror_voice_start_reply with the same monthly limit (the voice-note path)
+      // (round 1), then once more with the check written into the insert (round 3)
+      const P1822_VOICE = ['20261211105113_p1822_review_fixes.sql', '20261211111504_p1822_mirror_voice_allowance.sql'];
+      expect(defs.slice(defs.indexOf(FILE))).toEqual(name === 'mirror_request_reply' ? [FILE, FIX, ...P1722] : [FILE, FIX, ...P1822_VOICE]);
     }
   });
 });
