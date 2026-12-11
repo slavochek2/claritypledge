@@ -367,10 +367,14 @@ inbound audio energy (connection statistics) keeps growing in every 1 s window w
 speaks; every browser proof asserts zero console and page errors (decisions.md 2026-11-17
 [process]).
 
-- [ ] In a two-person desktop call, starting recording on one device starts it on both. Both see
+- [x] In a two-person desktop call, starting recording on one device starts it on both. Both see
       the indicator whenever the page is visible, and Stop on either stops both
-- [ ] After the call, every participant can download a combined MP4 (both people side by side)
+      (evidence 2026-12-11: e2e/p1799-studio-recording.spec.ts, 3 passed with FUNCTIONS: trusted, against TEST; two
+      Chromium browsers on one machine with fake camera and mic, not two laptops)
+- [x] After the call, every participant can download a combined MP4 (both people side by side)
       and per-person tracks
+      (evidence 2026-12-11: e2e/p1799-studio-recording.spec.ts, 3 passed with FUNCTIONS: trusted, against TEST; two
+      Chromium browsers on one machine with fake camera and mic, not two laptops)
 - [ ] On a camera that supports 1280x720, each per-device track is at least 1280x720 and larger
       than the 640x360 the other person received in the call (stats from both, attached), and the
       call's sent video stays at or under 640x360 and 500 kbit/s while recording
@@ -421,8 +425,13 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - [ ] A late-arriving track triggers a re-run, and the download updates
 - [x] After the starter deletes a recording, another participant's leftover segments are refused
       and deleted locally (evidence 2026-12-11: p1799-uploader test 7, call-recording handler sign-upload 410, 238 tests passed)
-- [ ] (Part 1) On a phone, the Record panel shows the not-available message; a phone user in a
+- [x] (Part 1) On a phone, the Record panel shows the not-available message; a phone user in a
       recorded call sees the indicator and can Stop, and is told their phone is not recorded
+      (evidence 2026-12-11: real Android phone, Galaxy S22 Ultra Chrome over adb/CDP, against TEST: join notice
+      "This call is being recorded / This phone is not recorded" with Join and Leave; in the call the pill reads
+      "Recording · This phone is not recorded" and its Stop ended the recording for the desktop recorder too; upright
+      (360 px) the bar has no ⋮ as the spec says, at the 800 px sm width the ⋮ Record shows "Recording isn't
+      available on phones yet". Temporary spec run once, then deleted)
 - [ ] (Part 2) The phone proof ran and its result is recorded here. On pass, a phone records into
       the combined file and the message is gone; on fail, the message stays
 - [x] (2026-12-10) The bottom bar has no Record button; its ⋮ More options menu holds Record,
@@ -441,8 +450,10 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - [x] (2026-12-10) While this person speaks unmuted (the call room's speaking signal for this
       person), the Mute button shows a moving level; muted or quiet, it does not (evidence 2026-12-11: p1799-meet-controls, 238 tests passed)
 - [ ] The privacy policy states that video may be recorded, in the founder-approved wording
-- [ ] Browser check owed: a call on a phone, Record pressed — the not-available message, and the
+- [x] Browser check owed: a call on a phone, Record pressed — the not-available message, and the
       phone notice a phone user sees in a recorded call
+      (seen 2026-12-11 on the real phone, screenshots of the join notice and the in-call pill; see the Part 1 phone
+      criterion above)
 - [ ] Browser check owed: a call with the start or stop request failing — the dialog stays open
       and shows its failure line (`record-start-failed`, `record-stop-failed`)
 - [ ] Browser check owed: the call line during a late device's re-run — the earlier downloads stay
