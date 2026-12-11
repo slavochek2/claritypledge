@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 337
 workstream: clarity-chat
@@ -270,7 +270,7 @@ and a trigger change, and the tests create and delete users. No timer, poll or v
 
 - [x] Open Questions 1 to 3 answered by the founder and recorded in this spec.
 - [x] Every Acceptance Criterion ticked, with the server-side refusals covered by tests.
-- [ ] Browser check owed: /chats in a group of two real signed-in members — both write and read, one starts the group call, the other joins, transcription and Clarify run in it (server side covered by integration tests 1, 7, 10 and P1748's suite; the two-browser call itself is unseen).
+- [x] Browser check owed: /chats in a group of two real signed-in members — both write and read, one starts the group call, the other joins, transcription and Clarify run in it (server side covered by integration tests 1, 7, 10 and P1748's suite; the two-browser call itself is unseen). — founder, 2026-12-11: tested live with a second signed-in device ("Okay, yes, it works").
 
 ## Related
 
