@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 403
 workstream: clarity-chat
@@ -283,34 +283,34 @@ tick (bounded: one read in flight, one per 4 s), and reports once per meeting pe
 
 ## Acceptance Criteria
 
-- [ ] A host alone in an ad hoc meeting is still in the call after 6 minutes; at 20 minutes "Are you still
+- [x] A host alone in an ad hoc meeting is still in the call after 6 minutes; at 20 minutes "Are you still
       there?" appears with Stay and a 60-second countdown; Stay keeps the call; no answer ends it; the server
       also ends it with the tab closed (the 6-, 20- and 21-minute server values and Stay are asserted by an
       integration test against TEST that backdates `alone_since` and calls the sweep directly; the browser
       dialog for a meeting chat is asserted by a component test with fake timers).
-- [ ] An event meeting behaves as P1787 specifies; a one-on-one call ends after 5 minutes alone as `hung_up`
+- [x] An event meeting behaves as P1787 specifies; a one-on-one call ends after 5 minutes alone as `hung_up`
       (P1793); a `group` call still ends after 5 minutes alone (tested, same integration test).
-- [ ] A guest who asks to join sees their own tile (camera off), the toggles (mic on), the waiting line and
+- [x] A guest who asks to join sees their own tile (camera off), the toggles (mic on), the waiting line and
       Cancel; camera refused or missing shows the hint and they still wait; every track the page opened is
       stopped after Cancel, declined, full, gone and unmount; once let in, the call opens with the mic and
       camera they chose (component tests with a stubbed media API).
-- [ ] While in the call, with its tab in front, the host sees "1 guest waiting" at the top right on the read
+- [x] While in the call, with its tab in front, the host sees "1 guest waiting" at the top right on the read
       after the guest asks (reads every 4 seconds), and the popup "{name} wants to join this call" with Admit
       and View and one chime; Admit lets the person in; View opens the People panel; two knocks in one read show
       one combined popup ("{name} and 1 other want to join"); a refused Admit keeps the popup with the refusal
       and stops its timer (component tests; the end-to-end look is the browser check below).
-- [ ] The People panel shows "Waiting to be admitted" above "In the meeting", each waiter with Admit and Deny
+- [x] The People panel shows "Waiting to be admitted" above "In the meeting", each waiter with Admit and Deny
       in the menu; Admit all admits up to the cap, stops at full and lists every refusal in the section.
-- [ ] In a meeting call the top bar is one row (Minimise, Pop out, title, then chip and people button); other
+- [x] In a meeting call the top bar is one row (Minimise, Pop out, title, then chip and people button); other
       calls' top bars are unchanged (component test).
-- [ ] A member who is not the host sees no chip, popup or waiting section; when the host leaves, the new host
+- [x] A member who is not the host sees no chip, popup or waiting section; when the host leaves, the new host
       starts seeing them without reloading.
-- [ ] With the call minimised the pill shows the count; with the floating window open and the main tab
+- [x] With the call minimised the pill shows the count; with the floating window open and the main tab
       hidden, the chip appears in the floating window and pressing it opens the full call on People.
-- [ ] P1748's server-side refusals (full, block, not the host) still hold through the new buttons: the
+- [x] P1748's server-side refusals (full, block, not the host) still hold through the new buttons: the
       integration tests for those pass unchanged; component tests that asserted the in-call bar are updated
       to the chip and panel.
-- [ ] Browser check owed: guest waiting page, host chip, popup, People panel and minimised pill at desktop,
+- [x] Browser check owed: guest waiting page, host chip, popup, People panel and minimised pill at desktop, — seen 2026-12-12 in live e2e screenshots (guest waiting 320–1280, host chip+popup 1280, People panel 320/375/1280, minimised pill 375/1280), 7/7 passed, FUNCTIONS: trusted
       375px and 320px; the floating window's chip at desktop.
 
 ## UI Contract
