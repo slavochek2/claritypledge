@@ -77,6 +77,8 @@ Last updated: 2026-12-11
 - **P609** (Mar 30) Free Mode Slider Sync — `confirmedLiveStateRef` not updated during in-flight Realtime merges; partner slider values overwrote on next optimistic write. Also shipped: P612 header CTA reload, P613 toast top-center, P614 mode switcher prop forwarding
 
 ## Clarity Chat
+- **P1748** (Dec 26) New meeting from Chats: invite by email or link, everyone joins with an account — a branch-only edge function vanishes from shared TEST on any main landing; re-probe with a real send before each handoff.
+- **P1820** (Dec 26) Meetings start and fill like Google Meet — shipped on P1748's branch; its stamp commit had to be added by hand to close it.
 
 - **P1786** (Dec 04) Search-jump test flake: jumpTo now waits up to 30 frames for a paged-in row; a supersede token plus a StrictMode-safe mounted flag
 - **P1774** (Dec 03) Cancelled listening round leaves nothing in chat — hiding a live row also changes the newest message; test scroll and count

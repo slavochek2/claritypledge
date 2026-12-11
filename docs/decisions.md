@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-11 [process]: A branch-only edge function on shared TEST is proved by a real send, right before each handoff (P1748)
+
+**Context:** During P1748's UAT the email invite failed three times for the founder. Each time `meeting-invite` had vanished from the shared self-hosted TEST server: a landing on main deploys main's tip, and once a sibling deploy replaced `_shared` without an export the function needed. One "fixed" claim rested on a probe with a made-up ticket (a 400 that proves the function boots, not that a send works). Another session (P1815) reported that `deploy-functions.sh <name>` deploys only the named functions and does not remove others; only an unnamed deploy prunes.
+**Decision:** Before telling the founder a branch-only function works, run a real signed-in send through it, in the same turn as the handoff, and deploy branch functions by name only. The structural fix is shipping: once on main, a main-tip deploy keeps the function.
+**Alternatives rejected:** Treating a fake-ticket 4xx as proof (it proved boot only, and the founder found the break). Re-deploying the whole branch tip (it prunes other sessions' branch functions, as P1815's were).
+**Consequences:** Long UATs of a feature with new functions stay fragile until ship; keep the time between the last real send and the founder's test short. Shipping co-dependent specs (P1820 on P1748) from one branch works, but the second spec needs its own `ready for QA` stamp commit before `git-ops ship` will close it.
+**References:** [P1748](../features/done/2026-06-10/p1748_ad_hoc_meeting_links_for_guests.md), INBOX-505 to 507 in docs/process-learnings.md
+
 ## 2026-12-11 [product]: Pricing is back in the menu, and Log in sits in the phone header (P1828)
 
 **Context:** The pricing page was reachable by URL only: Pricing left the menu on 2026-10-07 while the paid offer was undecided. P1794 decided it (Free, Premium, Custom). On phones, Log in sat at the bottom of a long menu, under every content group, while desktop shows it in the header.
