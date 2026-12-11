@@ -45,8 +45,8 @@ import { arrivalLeadMinutes, calendarWindow } from '../event-doors';
 import { useMyRegistrationArrival } from '../use-my-arrival';
 import { useNavAuthState } from '@/hooks/use-nav-auth-state';
 import { extractBannerKeywords } from '../banner-utils';
-import { formatTime, downloadICSFile, getGoogleCalendarUrl, getOutlookUrl, getOffice365Url, getTimezoneLabel } from '../utils';
-import { formatLocalDate, formatLocalTime } from '@/app/utils/format-time';
+import { formatTime, downloadICSFile, getGoogleCalendarUrl, getOutlookUrl, getOffice365Url } from '../utils';
+import { getEventTimeDisplay } from '../event-time-display';
 import type { EventWithHost, PersonRef, SeriesContent } from '@/app/types';
 import { isHikeLayout, parseHikeDetails, splitAfterRouteSection, splitAfterFirstSection } from '../hike/hike-utils';
 import { HikeOrganizerLine, HikeStatsStrip, PastHikePhotos, SeriesReviews, HikeRouteMap } from '../hike/HikeSections';
@@ -1089,21 +1089,16 @@ export function EventDetail() {
                 <CalendarPlus className="w-5 h-5 flex-shrink-0" />
                 <div>
                   {(() => {
-                    const displayTz = isOnlineEvent
-                      ? (Intl.DateTimeFormat().resolvedOptions().timeZone || event.timezone)
-                      : event.timezone;
-                    const tzLabel = isOnlineEvent
-                      ? (displayTz.split("/").pop()?.replace(/_/g, " ") ?? "local") + " time"
-                      : getTimezoneLabel(event.timezone || 'America/Los_Angeles', eventDate);
+                    // P1833: visitor time + host time for online events
+                    const t = getEventTimeDisplay(eventDate, { hostTz: event.timezone, isOnline: isOnlineEvent, end: endDate });
                     return (
                       <>
-                        <span className="font-medium text-foreground">
-                          {formatLocalDate(eventDate, { showYear: true, timeZone: displayTz })}
-                        </span>
+                        <span className="font-medium text-foreground">{t.dateLong}</span>
                         <span className="mx-2">·</span>
                         <span>
                           {/* P1476: nowrap so "(UTC-7 …)" never breaks at its minus sign */}
-                          {formatLocalTime(eventDate, { timeZone: displayTz })} - {formatLocalTime(endDate, { timeZone: displayTz })} <span className="whitespace-nowrap">({tzLabel})</span>
+                          {t.timeStart} - {t.timeEnd} <span className="whitespace-nowrap">{t.hostPart ? t.label : `(${t.label})`}</span>
+                          {t.hostPart && <> <span className="inline-block whitespace-nowrap">{t.hostPart}</span></>}
                         </span>
                       </>
                     );
