@@ -28,9 +28,10 @@
       "clarify-draft": "ddb99c448af3959a408c9c2404a48489181f8cb777b36552af93f1538640eed6",
       "call-pass": "1844a8bac9de672ff6f3ee72e3dd4b332ecc295dcd6d64b16a50115a84cfbe5a",
       "demo-login": "866727168c0ef27e297fb20441e8c253be20d6ba4790ab569c25a59b0c6795d1",
-      "chat-media": "6ac2d2f6e79c8d9d737fdbaac95f3e7e19fa812252154bd1e46dfff515e75177"
+      "chat-media": "6ac2d2f6e79c8d9d737fdbaac95f3e7e19fa812252154bd1e46dfff515e75177",
+      "meeting-invite": "b966c7f0522758500f4a8f6aefd8585e00a863e65adb42c0325e9d6261511960"
     },
-    "functions_deployed_at": "2026-12-10T17:57:33Z",
+    "functions_deployed_at": "2026-12-11T09:42:49Z",
     "migrations": [
       "20250101",
       "20250117",
