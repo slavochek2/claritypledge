@@ -177,6 +177,7 @@ Last updated: 2026-12-11
 - **P1167** (Aug 26) Gate 0 accepts one-way interviews (`turn-verified`) — measure the RAW .vtt, never vtt-clean's output: it drops turn boundaries and flips the verdict (66.7% REJECT vs 82.3% ADMIT on the same source)
 
 ## Database / RLS / Migrations
+- **P1810** (Dec 26) Message alerts by email — at most one alert per message; uncertain sends never retried; shipped with the switch off
 
 - **P1798** (Dec 08) Calibration counts call rounds — one SQL rule feeds score and breakdown so they cannot drift; RLS-filtered client aggregates gave visitors a different score
 - **P1703** (Nov 26) Host removal also marks the person out of the event room — insert via SELECT so no room row means no write; ON CONFLICT DO UPDATE WHERE is the only clause that sees a concurrent write
