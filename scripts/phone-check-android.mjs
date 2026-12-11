@@ -21,7 +21,7 @@
  *   6. reads visualViewport, innerHeight, 100vh and every [data-primary-action] rect (all four edges)
  *   7. screencap to --out, closes its own tab
  * Prints one JSON line; exits 0 = every expected action is rendered and inside the visible area,
- * 1 = one is outside or missing, 2 = setup problem (no phone, bad arguments, page did not load...).
+ * 1 = an expected action is missing or any marked action is outside, 2 = setup problem (no phone, bad arguments, page did not load...).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -43,6 +43,7 @@ function parseArgs(argv) {
     if (!a.startsWith('--')) { positional.push(a); continue; }
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) setup(`${a} needs a value`);
+    if (flags.has(a)) setup(`${a} given twice; pass a comma-separated list instead`);
     flags.set(a, v);
     i++;
   }
@@ -103,14 +104,19 @@ async function main() {
   } catch (e) {
     setup(`cannot reach the phone's Chrome over CDP (is Chrome open and the screen unlocked?): ${String(e).split('\n')[0]}`);
   }
-  const page = await browser.contexts()[0].newPage();
+  let page;
   try {
+    const ctx = browser.contexts()[0];
+    if (!ctx) setup("the phone's Chrome has no browser context yet; open Chrome once and retry");
+    page = await ctx.newPage();
     await page.bringToFront(); // a background tab can stall its load
+    let res;
     try {
-      await page.goto(u.href, { waitUntil: 'domcontentloaded', timeout: 90000 });
+      res = await page.goto(u.href, { waitUntil: 'domcontentloaded', timeout: 90000 });
     } catch (e) {
       setup(`page did not load on the phone (screen on and unlocked?): ${String(e).split('\n')[0]}`);
     }
+    if (res && res.status() >= 400) setup(`page answered HTTP ${res.status()}; not measuring an error page`);
     await page.waitForTimeout(waitMs);
     if (!focused().includes(CHROME_PKG)) setup('Chrome is not the app in front on the phone; the measurement would be from a hidden tab');
     if (!(await page.evaluate(() => document.visibilityState === 'visible'))) setup('the check tab is not the visible tab in Chrome');
@@ -146,12 +152,14 @@ async function main() {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
     const missing = expect.filter(e => !m.actions.some(a => a.action === e));
-    const outside = m.actions.filter(a => expect.includes(a.action) && !a.inside).map(a => a.action);
+    // Any marked action outside fails, expected or not: the in-app detector reports every one.
+    const outside = m.actions.filter(a => !a.inside).map(a => a.action);
     const ok = missing.length === 0 && outside.length === 0;
     console.log(JSON.stringify({ path: shownPath(new URL(page.url()).pathname), expect, missing, outside, ...m, ok, screenshot: out }));
     process.exitCode = ok ? 0 : 1;
   } finally {
-    await page.close().catch(() => {}); // our own tab only
+    // our own tab only; a failed close leaves a tab on the phone, so say so (does not change the verdict)
+    if (page) await page.close().catch(e => console.error(`phone-check: warning: could not close the check tab: ${String(e).split('\n')[0]}`));
     await browser.close().catch(() => {}); // disconnects CDP; does not close the phone's Chrome
   }
 }

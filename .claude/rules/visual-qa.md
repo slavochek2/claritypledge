@@ -31,6 +31,8 @@ VISUAL QA CHECKLIST (per screenshot):
 
 Take screenshots at 375px, 320px, AND desktop before reporting any visual work as ready. "Looks good at desktop" is not verification. Click interactive states (dropdowns, buttons) and screenshot those too. Mobile-narrow (320px) is the most common overflow surface.
 
+**Emulation is not a phone check for anything anchored to the bottom of the screen (P1830).** DevTools emulation does not model mobile browser toolbars: on a real Galaxy S22 Ultra the visible area is 643 px against 699 px for `100vh`, while emulation reports 643 against 643, so a bottom button passes every emulated screenshot and hides under the toolbar on the phone. Call, meeting and practice screens get a real-device check before ship: `node scripts/phone-check-android.mjs <path> --expect <action>` on Android, or the iOS Simulator. Setup and exit codes are in [browser-tools.md](../../docs/technical/browser-tools.md).
+
 Verify the resize actually took effect before trusting a narrow-viewport screenshot — `resize_window` can silently no-op (see `.claude/rules/browser.md` — Viewport Resize).
 
 ## Annotated screenshots — restate before editing

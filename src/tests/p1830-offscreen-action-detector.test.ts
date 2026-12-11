@@ -168,6 +168,36 @@ describe('P1830 offscreen primary-action detector', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('a sighting before the keyboard opened does not confirm a single sighting after it closes', async () => {
+    mockViewport(643);
+    const { box } = addAction('new-session', { top: 660 });
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    watchPrimaryAction('live-practice-start', '/live', LIVE);
+    await run(100); // first sighting
+    input.focus();
+    await run(WATCH_MS + POLL_MS * 2); // keyboard open well past the watch window
+    expect(vi.getTimerCount()).toBe(0); // watch expired while the keyboard was open, nothing polling
+    box.top = 560; // layout fixed meanwhile
+    input.blur();
+    await run(POLL_MS * 3);
+    expect(track).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0); // watch expired, nothing left polling
+  });
+
+  it('a different action does not inherit the first one\'s confirmation time', async () => {
+    mockViewport(643);
+    const a = addAction('new-session', { top: 660 });
+    watchPrimaryAction('live-practice-start', '/live', LIVE);
+    await run(1000); // new-session seen outside at settle (~32 ms), not yet confirmed
+    a.el.remove();
+    addAction('join-session', { top: 700 });
+    await run(600); // confirmation timer for new-session fires here: sees join-session for the first time
+    expect(track).not.toHaveBeenCalled();
+    await run(CONFIRM_MS + POLL_MS);
+    expect(track.mock.calls[0]?.[1]).toMatchObject({ action: 'join-session' });
+  });
+
   it('no visualViewport → no event', async () => {
     addAction('new-session', { top: 2000 });
     watchPrimaryAction('live-practice-start', '/live', LIVE);
@@ -201,17 +231,23 @@ describe('P1830 offscreen primary-action detector', () => {
   it('every route literal passed to usePrimaryActionWatch is a route pattern registered in App.tsx', () => {
     const root = path.resolve(__dirname, '../..');
     const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-    const callers = [
-      'src/app/pages/use-live-practice-action-watch.ts',
-      'src/app/pages/chat/call/CallControl.tsx',
-      'src/app/pages/meeting/MeetingLinkPage.tsx',
-    ];
-    const literals = callers.flatMap(f => {
-      const text = fs.readFileSync(path.join(root, f), 'utf8');
-      const call = text.slice(text.indexOf('usePrimaryActionWatch('));
-      return [...call.slice(0, call.indexOf(';')).matchAll(/'(\/[^']*)'/g)].map(m => m[1]);
-    });
-    expect(literals.sort()).toEqual(['/chats/*', '/live', '/live/:code', '/m/:code']); // scan found them all
-    for (const p of literals) expect(app, p).toContain(`path="${p}"`);
+    // Derived, not hand-listed: every source file that calls the hook, every call in it.
+    const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d =>
+      d.isDirectory() ? walk(path.join(dir, d.name)) : /\.tsx?$/.test(d.name) ? [path.join(dir, d.name)] : []);
+    const files = walk(path.join(root, 'src')).filter(f => !f.includes(`${path.sep}tests${path.sep}`) && !f.endsWith('offscreen-action-detector.ts'));
+    const routes: string[] = [];
+    for (const f of files) {
+      for (const m of fs.readFileSync(f, 'utf8').matchAll(/usePrimaryActionWatch\(([^;]*?)\);/gs)) {
+        // second argument: a quoted literal, or a ternary of quoted literals; anything else fails
+        const arg = m[1].split(/,(?![^(]*\))/)[1]?.trim() ?? '';
+        const lits = [...arg.matchAll(/'([^']*)'/g)].map(x => x[1]);
+        expect(lits.length, `${f}: route must be quoted literals, got ${arg}`).toBeGreaterThan(0);
+        routes.push(...lits);
+      }
+    }
+    // known member per caller kind (page routes and the overlay), so an empty scan cannot pass
+    expect(routes).toEqual(expect.arrayContaining(['/live', '/live/:code', '/m/:code', '/chats/*', 'call-overlay']));
+    const OVERLAY_ROUTES = ['call-overlay']; // overlays render above any route; not an App.tsx path
+    for (const p of routes.filter(r => !OVERLAY_ROUTES.includes(r))) expect(app, p).toContain(`path="${p}"`);
   });
 });

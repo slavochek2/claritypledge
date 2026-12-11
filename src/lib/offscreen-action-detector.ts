@@ -132,6 +132,7 @@ export function watchPrimaryAction(screen: string, route: string, actions: reado
 
   let stopped = false;
   let firstOutsideAt: number | null = null;
+  let firstOutsideAction: string | null = null;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   const handles: { poll?: ReturnType<typeof setInterval> } = {};
@@ -142,15 +143,22 @@ export function watchPrimaryAction(screen: string, route: string, actions: reado
 
   function check(): void {
     if (stopped || reported.has(screen)) return stop();
-    if (!vv || inputFocused() || window.scrollY > 1) return; // not a counting check; keep watching
+    if (!vv) return;
+    // Not a counting check: forget any half-confirmed sighting, so confirmation always needs two
+    // consecutive counting checks and the expiry branch below can still stop the watch.
+    if (inputFocused() || window.scrollY > 1) {
+      firstOutsideAt = null;
+      return;
+    }
     const hit = worstOffscreen(vv, actions);
     if (!hit) {
       firstOutsideAt = null;
       return;
     }
     const now = Date.now();
-    if (firstOutsideAt === null) {
+    if (firstOutsideAt === null || hit.action !== firstOutsideAction) {
       firstOutsideAt = now;
+      firstOutsideAction = hit.action;
       later(CONFIRM_MS); // confirm once the grace has passed even if nothing else triggers a check
       return;
     }
