@@ -31,7 +31,7 @@ function Toggle({ on, label, hint, onClick, disabled, children }: {
         aria-pressed={on}
         aria-disabled={disabled || undefined}
         onClick={onClick}
-        className={cn('h-12 w-12 rounded-full p-0', !on && 'bg-muted')}
+        className={cn('h-12 w-12 rounded-full p-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50', !on && 'bg-muted')}
       >
         {children}
       </Button>

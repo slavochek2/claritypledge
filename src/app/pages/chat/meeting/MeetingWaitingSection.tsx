@@ -48,7 +48,7 @@ export function MeetingWaitingSection() {
           <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" disabled={allBusy || busy.size > 0} onClick={() => void admitAll(onAdmitted)}>{MEETING_COPY.admitAll}</Button>
         )}
       </div>
-      {notices.map((n) => <p key={n} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
+      {notices.map((n, i) => <p key={`${i}-${n}`} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
       {people.length > 0 && (
         <ul aria-label="Waiting to join">
           {people.map((p) => (

@@ -28,6 +28,8 @@ import {
   tilesOf,
 } from '@/lib/calls/call-engine';
 import { endFromDisconnect } from '@/lib/calls/call-join';
+import { useCameraOnJoin } from '@/lib/calls/use-camera-on-join';
+import type { CallStatus } from '@/lib/calls/call-config';
 
 class FakeTrack {
   enabled = true;
@@ -657,6 +659,33 @@ describe('P1825 call hook: JoinOptions.camera', () => {
     expect(hook.result.current.status).toBe('in-call');
     expect(rig.openCamera).not.toHaveBeenCalled();
     expect(hook.result.current.cameraOn).toBe(false);
+  });
+});
+
+describe('P1825 useCameraOnJoin: camera already on or opening', () => {
+  it.each([[true, false], [false, true]])('does not toggle when cameraOn=%s cameraPending=%s at in-call, and clears the wish', (on, pending) => {
+    const toggle = vi.fn(async () => undefined);
+    const join = vi.fn(async () => undefined);
+    const hook = renderHook(
+      (p: { status: CallStatus }) => useCameraOnJoin(join, p.status, toggle, on, pending),
+      { initialProps: { status: 'connecting' as CallStatus } },
+    );
+    act(() => void hook.result.current('chat-1', { camera: true }));
+    hook.rerender({ status: 'in-call' });
+    expect(toggle).not.toHaveBeenCalled();
+    hook.rerender({ status: 'in-call' });
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
+  it('toggles once when the camera is off', () => {
+    const toggle = vi.fn(async () => undefined);
+    const hook = renderHook(
+      (p: { status: CallStatus }) => useCameraOnJoin(vi.fn(async () => undefined), p.status, toggle, false, false),
+      { initialProps: { status: 'connecting' as CallStatus } },
+    );
+    act(() => void hook.result.current('chat-1', { camera: true }));
+    hook.rerender({ status: 'in-call' });
+    expect(toggle).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -47,6 +47,9 @@ const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
+/** A hidden tab makes no requests: press follow-up reads wait for polling to resume. */
+const visibleNow = () => document.visibilityState === 'visible';
+
 function entry(id: string): Entry {
   let e = entries.get(id);
   if (!e) {
@@ -125,6 +128,7 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
   } catch {
     result = 'failed';
   }
+  if (entries.get(id) !== e) return result; // hosting ended meanwhile: nothing here to update
   if (result === 'ok') {
     drop(id, person.profileId);
     onAdmitted?.();
@@ -138,9 +142,9 @@ export async function admitPerson(id: string, person: WaitingPerson, onAdmitted?
   } else {
     set(id, { notices: [MEETING_COPY.letInFailed] });
   }
-  entry(id).action += 1;
+  e.action += 1;
   setBusy(id, person.profileId, false);
-  if (result === 'gone') void refreshWaiting(id);
+  if (result === 'gone' && visibleNow()) void refreshWaiting(id);
   return result;
 }
 
@@ -154,12 +158,14 @@ export async function denyPerson(id: string, person: WaitingPerson): Promise<'ok
   let ok = true;
   try {
     await declineAsk(id, person.profileId);
+    if (entries.get(id) !== e) return 'ok';
     drop(id, person.profileId);
   } catch {
+    if (entries.get(id) !== e) return 'failed';
     ok = false;
     set(id, { notices: [MEETING_COPY.letInFailed] });
   }
-  entry(id).action += 1;
+  e.action += 1;
   setBusy(id, person.profileId, false);
   return ok ? 'ok' : 'failed';
 }
@@ -179,6 +185,7 @@ export async function admitEveryone(id: string, onAdmitted?: () => void): Promis
   let admitted = false;
   try {
     const results = await letInAll(id, people.map((p) => p.profileId));
+    if (entries.get(id) !== e) return;
     for (const { profile, result } of results) {
       const person = people.find((p) => p.profileId === profile);
       if (result === 'ok') {
@@ -194,12 +201,13 @@ export async function admitEveryone(id: string, onAdmitted?: () => void): Promis
       }
     }
   } catch {
+    if (entries.get(id) !== e) return;
     notices.push(MEETING_COPY.letInFailed);
   }
-  entry(id).action += 1;
+  e.action += 1;
   set(id, { allBusy: false, notices });
   if (admitted) onAdmitted?.();
-  void refreshWaiting(id);
+  if (visibleNow()) void refreshWaiting(id);
 }
 
 export function clearWaitingNotices(id: string): void {
@@ -216,16 +224,16 @@ export function takeUnannounced(id: string): WaitingPerson[] {
 }
 
 /**
- * The host's meeting call ended: forget its list, notices and announced people, so a stale knock never pops up or chimes in
- * the next call. Reads still in flight are dropped. Not for a paused poll (a hidden tab): that keeps its list.
+ * The host's meeting call ended: forget the announced people, so a stale knock never pops up or chimes in the next call.
+ * With no other reader left it also forgets the list and notices (reads in flight are dropped); while another reader (the
+ * chat's own bar) still polls, the list and notices stay, since both read the same list. Not for a paused poll (a hidden tab): that keeps its list.
  */
 export function clearMeetingWaiting(id: string): void {
   const e = entries.get(id);
   if (!e) return;
-  e.action += 1;
   e.announced.clear();
-  e.state = EMPTY;
-  if (e.pollers === 0 && !e.timer) entries.delete(id);
+  if (e.pollers > 0 || e.timer) return; // another reader (the chat's own bar) still shows this list: leave it be
+  entries.delete(id); // reads and presses in flight hold the old entry and drop their results
   emit();
 }
 

@@ -161,9 +161,9 @@ describe('P1825 waiting store', () => {
     let newer: Promise<void> = Promise.resolve();
     act(() => { older = refreshWaiting('c1'); });
     act(() => { newer = refreshWaiting('c1'); });
-    await act(async () => { pending[1]([dana]); await newer; }); // the newer read answers first with a knock
+    await act(async () => { pending[1]!([dana]); await newer; }); // the newer read answers first with a knock
     expect(result.current.people).toHaveLength(1);
-    await act(async () => { pending[0]([]); await older; }); // the older, slower read says empty: it must not roll back
+    await act(async () => { pending[0]!([]); await older; }); // the older, slower read says empty: it must not roll back
     expect(result.current.people).toHaveLength(1);
     expect(takeUnannounced('c1')).toHaveLength(1);
   });
@@ -176,9 +176,9 @@ describe('P1825 waiting store', () => {
     let newer: Promise<void> = Promise.resolve();
     act(() => { older = refreshWaiting('c1'); });
     act(() => { newer = refreshWaiting('c1'); });
-    await act(async () => { pending[0]([dana]); await older; }); // the older answers first: dropped, a newer read is in flight
+    await act(async () => { pending[0]!([dana]); await older; }); // the older answers first: dropped, a newer read is in flight
     expect(result.current.people).toHaveLength(0);
-    await act(async () => { pending[1]([]); await newer; });
+    await act(async () => { pending[1]!([]); await newer; });
     expect(result.current.people).toHaveLength(0);
   });
 
@@ -192,10 +192,24 @@ describe('P1825 waiting store', () => {
     expect(result.current.notices).toEqual(["Couldn't update the list. Please try again."]);
   });
 
-  it('clearing a meeting that is still being read forgets its list and announced people, and drops a read in flight', async () => {
-    const { result } = renderHook(() => useMeetingWaiting('c1', true)); // a live reader keeps the entry, as a hosted call does
+  it('clearing a meeting another reader still polls keeps its list and notices but forgets announced people', async () => {
+    // The old rule wiped the list here; the chat's own bar reads the same list, so ending the call must not empty it.
+    h.letIn.mockResolvedValue('full');
+    const { result } = renderHook(() => useMeetingWaiting('c1', true)); // a live reader, as the chat's bar is
     await act(async () => {});
-    expect(result.current.people).toHaveLength(1);
+    expect(takeUnannounced('c1')).toHaveLength(1);
+    expect(takeUnannounced('c1')).toHaveLength(0);
+    await act(async () => { await admitPerson('c1', dana); });
+    expect(result.current.notices).toHaveLength(1);
+    act(() => clearMeetingWaiting('c1'));
+    expect(result.current.people.map((x) => x.profileId)).toEqual(['p1']);
+    expect(result.current.notices).toHaveLength(1);
+    expect(takeUnannounced('c1')).toHaveLength(1); // announced was reset: the next call pops up once
+  });
+
+  it('clearing a meeting with no other reader forgets its list, and a read in flight is dropped', async () => {
+    const result = state('c1');
+    await act(async () => { await refreshWaiting('c1'); });
     expect(takeUnannounced('c1')).toHaveLength(1);
     let finish: (v: unknown[]) => void = () => undefined;
     h.getWaiting.mockReturnValueOnce(new Promise((r) => { finish = r; }));
@@ -208,6 +222,59 @@ describe('P1825 waiting store', () => {
     h.getWaiting.mockResolvedValue([dana]);
     await act(async () => { await refreshWaiting('c1'); });
     expect(takeUnannounced('c1')).toHaveLength(1); // announced was forgotten: the next call pops up once
+  });
+
+  describe('press follow-up reads and a press outliving its entry', () => {
+    const setVisibility = (v: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+    afterEach(() => setVisibility('visible'));
+
+    it('Admit all re-reads once when the tab is visible and not at all when it was hidden meanwhile', async () => {
+      for (const [vis, calls] of [['visible', 1], ['hidden', 0]] as const) {
+        vi.clearAllMocks();
+        resetMeetingWaitingStore();
+        setVisibility('visible');
+        h.getWaiting.mockResolvedValue([dana]);
+        h.letInAll.mockResolvedValue([{ profile: 'p1', result: 'ok' }]);
+        state('c1');
+        await act(async () => { await refreshWaiting('c1'); });
+        h.getWaiting.mockClear();
+        let finish: (v: unknown[]) => void = () => undefined;
+        h.letInAll.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+        let press: Promise<void> = Promise.resolve();
+        act(() => { press = admitEveryone('c1'); });
+        setVisibility(vis);
+        await act(async () => { finish([{ profile: 'p1', result: 'ok' }]); await press; });
+        expect(h.getWaiting).toHaveBeenCalledTimes(calls);
+      }
+    });
+
+    it('a hidden tab makes no read after an Admit that came back gone', async () => {
+      h.letIn.mockResolvedValue('gone');
+      state('c1');
+      await act(async () => { await refreshWaiting('c1'); });
+      h.getWaiting.mockClear();
+      setVisibility('hidden');
+      await act(async () => { await admitPerson('c1', dana); });
+      expect(h.getWaiting).not.toHaveBeenCalled();
+    });
+
+    it('an Admit all that outlives its entry writes nothing into a newer entry', async () => {
+      state('c1');
+      await act(async () => { await refreshWaiting('c1'); });
+      let finishOld: (v: unknown[]) => void = () => undefined;
+      h.letInAll.mockReturnValueOnce(new Promise((r) => { finishOld = r; }));
+      let old: Promise<void> = Promise.resolve();
+      act(() => { old = admitEveryone('c1'); });
+      act(() => clearMeetingWaiting('c1')); // no other reader: the entry is deleted
+      const result = state('c1');
+      await act(async () => { await refreshWaiting('c1'); }); // a new entry for the next call
+      h.letInAll.mockReturnValueOnce(new Promise(() => undefined));
+      act(() => { void admitEveryone('c1'); });
+      expect(result.current.allBusy).toBe(true);
+      await act(async () => { finishOld([{ profile: 'p1', result: 'blocked' }]); await old; });
+      expect(result.current.allBusy).toBe(true); // the old batch did not clear the newer one's busy flag
+      expect(result.current.notices).toEqual([]);
+    });
   });
 
   it('takeUnannounced returns each person once, and again after they leave and come back', async () => {

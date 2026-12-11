@@ -404,7 +404,7 @@ export function useCall(options: UseCallOptions): UseCall {
     };
   }, [resetFlags]);
 
-  const joinWithCamera = useCameraOnJoin(join, status, toggleCamera); // P1825: JoinOptions.camera
+  const joinWithCamera = useCameraOnJoin(join, status, toggleCamera, cameraOn, cameraPending); // P1825: JoinOptions.camera
   return {
     status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, remoteGone,
     ...shareState.view,

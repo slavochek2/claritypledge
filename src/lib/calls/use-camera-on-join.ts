@@ -11,6 +11,8 @@ export function useCameraOnJoin(
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>,
   status: CallStatus,
   toggleCamera: () => Promise<void>,
+  cameraOn = false,
+  cameraPending = false,
 ) {
   const want = useRef(false);
   const joinWithCamera = useCallback(
@@ -23,10 +25,10 @@ export function useCameraOnJoin(
   useEffect(() => {
     if (status === 'in-call' && want.current) {
       want.current = false;
-      void toggleCamera();
+      if (!cameraOn && !cameraPending) void toggleCamera(); // already on or opening: the toggle would turn it off
     } else if (status === 'idle' || status === 'failed') {
       want.current = false;
     }
-  }, [status, toggleCamera]);
+  }, [status, toggleCamera, cameraOn, cameraPending]);
   return joinWithCamera;
 }

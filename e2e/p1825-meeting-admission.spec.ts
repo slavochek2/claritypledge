@@ -122,6 +122,13 @@ test('smoke: the host opens the meeting chat and starts the call; the top row is
 
 test('guest 1 asks to join and sees the waiting screen: line, own tile, mic on, camera off, Cancel', async () => {
   await guestAsks(0);
+  // The host's popup lasts 8 seconds, so it is checked right after the knock, before any screenshot (/finish round 2).
+  const popup = pageH.getByTestId('meeting-waiting-popup');
+  await expect(popup).toBeVisible({ timeout: 15_000 });
+  await expect(popup).toContainText(new RegExp(`${G[0].first}.* wants to join this call`));
+  await expect(popup.getByRole('button', { name: 'Admit' })).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'View' })).toBeVisible();
+  await shot(pageH, 'host-chip-popup', 1280, 800);
   const g = pageG[0];
   await expect(g.getByTestId('guest-tile')).toBeVisible();
   const mic = g.getByRole('button', { name: 'Turn off microphone' });
@@ -136,31 +143,28 @@ test('guest 1 asks to join and sees the waiting screen: line, own tile, mic on, 
   await g.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('host sees the chip "1 guest waiting" and the popup with Admit and View', async () => {
+test('host sees the chip "1 guest waiting" in the top row', async () => {
   const chip = pageH.getByTestId('call-meeting-top-row').getByTestId('meeting-waiting-chip');
   await expect(chip).toBeVisible({ timeout: 20_000 });
   await expect(chip).toHaveAttribute('aria-label', '1 guest waiting');
   await expect(chip).toContainText('1 guest waiting');
-  const popup = pageH.getByTestId('meeting-waiting-popup');
-  await expect(popup).toBeVisible({ timeout: 10_000 });
-  await expect(popup).toContainText(new RegExp(`${G[0].first}.* wants to join this call`));
-  await expect(popup.getByRole('button', { name: 'Admit' })).toBeVisible();
-  await expect(popup.getByRole('button', { name: 'View' })).toBeVisible();
-  await shot(pageH, 'host-chip-popup', 1280, 800);
-  await shot(pageH, 'host-chip-popup', 375, 812);
-  await shot(pageH, 'host-chip-popup', 320, 700);
-  await expect(popup).toBeVisible();
+  await shot(pageH, 'host-chip', 375, 812);
+  await shot(pageH, 'host-chip', 320, 700);
   await pageH.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('guests 2 and 3 ask; the chip says "3 guests waiting"; View opens People with the waiting section', async () => {
+test('guest 2 asks; the popup\'s View opens People; guest 3 asks with People open: no popup, the chip says 3', async () => {
   await guestAsks(1);
+  const popup = pageH.getByTestId('meeting-waiting-popup');
+  await expect(popup).toContainText(new RegExp(`${G[1].first}.* wants to join this call`), { timeout: 15_000 });
   await expect(pageH.getByTestId('meeting-waiting-chip')).toHaveAttribute('aria-label', '2 guests waiting', { timeout: 20_000 });
-  await guestAsks(2);
-  await expect(pageH.getByTestId('meeting-waiting-chip')).toHaveAttribute('aria-label', '3 guests waiting', { timeout: 20_000 });
-  await pageH.getByTestId('meeting-waiting-chip').click();
+  await popup.getByRole('button', { name: 'View' }).click();
   const panel = pageH.getByTestId('call-people-panel');
   await expect(panel).toBeVisible({ timeout: 10_000 });
+  await expect(popup).toBeHidden();
+  await guestAsks(2);
+  await expect(pageH.getByTestId('meeting-waiting-chip')).toHaveAttribute('aria-label', '3 guests waiting', { timeout: 20_000 });
+  await expect(popup).toBeHidden();
   await expect(panel.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
   const section = pageH.getByTestId('call-waiting-section');
   await expect(section.getByRole('heading', { name: /Waiting to be admitted/ })).toBeVisible();

@@ -217,6 +217,20 @@ describe('P1825 popup', () => {
     expect(within(screen.getByTestId('meeting-waiting-popup')).getByText('Eli wants to join this call')).toBeTruthy();
   });
 
+  it('a slow Admit for Dana does not pause the 8 second timer of Eli\'s newer popup', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await eliReplacesDanaMidAdmit();
+    await act(async () => { await vi.advanceTimersByTimeAsync(POPUP_MS + 100); });
+    expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
+  });
+
+  it('Eli leaving the list while Dana\'s Admit is pending closes Eli\'s popup', async () => {
+    await eliReplacesDanaMidAdmit();
+    h.svc.getWaiting.mockResolvedValue([DANA]);
+    await act(async () => { await refreshWaiting('c1'); });
+    expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
+  });
+
   it('closes when everyone in it has left the list (no 8 second wait), but not while it carries a refusal line', async () => {
     await seedHost([DANA]);
     await showScreen(circle);
@@ -325,7 +339,7 @@ describe('P1825 People panel', () => {
     const panel = await openPeople([DANA, ELI]);
     const all = within(panel).getByRole('button', { name: 'Admit all' });
     expect(all.hasAttribute('disabled')).toBe(false);
-    await act(async () => { fireEvent.click(within(panel).getAllByRole('button', { name: 'Admit' })[0]); });
+    await act(async () => { fireEvent.click(within(panel).getAllByRole('button', { name: 'Admit' })[0]!); });
     expect(all.hasAttribute('disabled')).toBe(true);
   });
 

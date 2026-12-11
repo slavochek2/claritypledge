@@ -33,7 +33,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   const hosting = meeting !== null && waiting.conversationId === meeting;
   const [popup, setPopup] = useState<WaitingPopup | null>(null);
   /** An Admit is waiting for its answer: the 8 s timer waits too, so a refusal that comes late is still shown. */
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
 
   useEffect(() => {
     if (!hosting || !meeting) return;
@@ -63,7 +63,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   }, [hosting]);
 
   useEffect(() => {
-    if (!popup || popup.line || asking) return;
+    if (!popup || popup.line || asking === popup.people[0]?.profileId) return;
     const t = window.setTimeout(() => setPopup(null), POPUP_MS);
     return () => window.clearTimeout(t);
   }, [popup, asking]);
@@ -77,7 +77,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   const admitFirst = useCallback(async () => {
     const person = popup?.people[0];
     if (!person) return;
-    setAsking(true);
+    setAsking(person.profileId);
     const result = await admit(person, () => void refreshChats?.());
     // A slow answer belongs to the person it was asked for: a newer popup for someone else is left alone.
     const forThem = (p: WaitingPopup | null) => p?.people[0]?.profileId === person.profileId;
@@ -86,7 +86,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
     else if (result === 'blocked') withLine(cantJoinText(person.name));
     else if (result === 'full') withLine(MEETING_COPY.full);
     else if (result === 'failed') withLine(MEETING_COPY.letInFailed);
-    setAsking(false); // same batch as the line above, so the popup is never seen without it
+    setAsking((a) => (a === person.profileId ? null : a)); // same batch as the line above, so the popup is never seen without it
   }, [popup, admit, refreshChats]);
 
   const stillWaiting = !!popup && popup.people.some((p) => waiting.people.some((w) => w.profileId === p.profileId));
@@ -94,7 +94,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   // Everyone in the popup has left the list (cancelled, let in or denied elsewhere): nothing to admit, so it goes now,
   // unless it carries a refusal line, which stays until dismissed.
   useEffect(() => {
-    if (popup && !popup.line && !asking && !stillWaiting) setPopup(null);
+    if (popup && !popup.line && asking !== popup.people[0]?.profileId && !stillWaiting) setPopup(null);
   }, [popup, asking, stillWaiting]);
   const first = popup?.people[0];
   const busy = !!first && (waiting.allBusy || waiting.busy.has(first.profileId));

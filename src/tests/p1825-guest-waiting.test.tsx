@@ -113,6 +113,25 @@ describe('P1825 guest waiting screen', () => {
     expect(camera().getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('a second camera press while the first is still opening cancels it: no preview, toggle off, late stream stopped', async () => {
+    let resolveMedia: (s: MediaStream) => void = () => undefined;
+    getUserMedia.mockImplementationOnce(() => new Promise<MediaStream>((r) => { resolveMedia = r; }));
+    await waitingScreen();
+    fireEvent.click(camera());
+    fireEvent.click(camera());
+    await act(async () => { resolveMedia(fakeStream()); });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('guest-preview')).toBeNull();
+    expect(camera().getAttribute('aria-pressed')).toBe('false');
+    expect(stopped()).toBe(1);
+  });
+
+  it('the blocked microphone toggle is marked aria-disabled', async () => {
+    setNav('permissions', { query: async () => ({ state: 'denied' }) });
+    await waitingScreen();
+    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBe('true'));
+  });
+
   it('camera refused shows Blocked and the toggle stays off', async () => {
     getUserMedia.mockRejectedValue(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
     await waitingScreen();

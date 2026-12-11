@@ -79,9 +79,12 @@ async function startCall(user: TestUser, conversation: string): Promise<string> 
   return call;
 }
 
-/** One sweep with `user` as the only person in the room, and a way to backdate the alone clock and the last Stay. */
+/** One sweep with `user` as the only person in the room, and a way to backdate the alone clock and the last Stay.
+ *  joined_at is now, not backdated: the alone rule reads alone_since only, and the sweep credits whole minutes from
+ *  joined_at to TEST's monthly call meter, so a backdated join spent about 39 minutes of TEST's allowance per case
+ *  (/finish round 2, Codex). Each case now credits 1 minute. */
 function sweeper(call: string, user: TestUser, session: string, lease: string) {
-  const me = [{ sid: `PA_p1825_${call.slice(0, 6)}`, identity: user.user.id, joined_at: Math.floor((Date.now() - 39 * MIN) / 1000), camera: false, session }];
+  const me = [{ sid: `PA_p1825_${call.slice(0, 6)}`, identity: user.user.id, joined_at: Math.floor(Date.now() / 1000), camera: false, session }];
   return {
     sweep: async () => must('sweep', supabaseAdmin.rpc('chat_call_sweep_call', {
       p_lease: lease, p_call: call, p_room_exists: true, p_participants: me,

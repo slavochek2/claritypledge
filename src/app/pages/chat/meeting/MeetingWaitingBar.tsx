@@ -56,7 +56,7 @@ export function MeetingWaitingBar({ conversationId, className }: { conversationI
           ))}
         </ul>
       )}
-      {notices.map((n) => <p key={n} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
+      {notices.map((n, i) => <p key={`${i}-${n}`} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}
     </div>
   );
 }

@@ -237,10 +237,10 @@ egress (about 0.5 KB headers plus at most 20 rows of about 50 bytes); one Let in
 
 | Measure | Per user | Per hour | Per test run |
 |---|---|---|---|
-| Requests | Host: 3600 s / 4 s = 900 waiting-list reads per hosted hour of a meeting call, plus 1 read when reading starts. Admit all: 1 call per press (was 1 per waiting person). Guest: unchanged from P1748 (one read every 4 s while waiting with the tab visible) | 900 x active meeting hosts in that hour | Admission e2e: 5 users created and 5 deleted, about 7 tests x 2 to 4 browser pages, about 300 reads (5 min x 15 reads/min x 4 pages). Alone integration: 2 users created and deleted, 4 sweep calls. Admit-all integration: its own users (counted in its spec header) |
+| Requests | Host: 3600 s / 4 s = 900 waiting-list reads per hosted hour of a meeting call, plus 1 read when reading starts. Admit all: 1 call per press (was 1 per waiting person). Guest: unchanged from P1748 (one read every 4 s while waiting with the tab visible) | 900 x active meeting hosts in that hour | Admission e2e: 5 users created and 5 deleted, about 7 tests x 2 to 4 browser pages, about 300 reads (5 min x 15 reads/min x 4 pages). Alone integration: 2 users created and deleted, 6 sweep calls. Admit-all integration: 2 + 3 + (cap - 2) + 2 + 3 + 2 = cap + 10 users created and deleted (case b fills a meeting to one below the cap), 4 batch calls plus the reads that check them |
 | Egress (bytes) | 900 x 1.5 KB = 1.35 MB per hosted hour | 1.35 MB x active meeting hosts | about 300 x 1.5 KB = 0.45 MB, plus page loads (unchanged from any e2e run) |
 | Log lines | None provoked; a refused Let in returns a value (`full`, `blocked`, `gone`), not an error | 0 | 0 provoked |
-| Service unit: LiveKit participant-minutes | A host left alone in a meeting: up to 21 instead of 5 minutes before the sweep ends it, so at most 16 extra participant-minutes per unattended meeting, and 20 more for each Stay pressed | 16 x unattended meetings in that hour | 0 (the integration test backdates the alone time; the e2e connects no media for the alone rule) |
+| Service unit: LiveKit participant-minutes | A host left alone in a meeting: up to 21 instead of 5 minutes before the sweep ends it, so at most 16 extra participant-minutes per unattended meeting, and 20 more for each Stay pressed | 16 x unattended meetings in that hour | Admission e2e: the host connects to the real call for the whole run (about 5 minutes) and 3 admitted guests for its last 2 or 3, so about 5 + 3 x 3 = 14 participant-minutes per run. Alone integration: no media; its synthetic connections join at the sweep's own now, so each of its 3 cases credits 1 minute to TEST's call meter (3 per run; a backdated join credited about 39 each until /finish round 2) |
 
 1. **Fits the plan limit today?** Supabase egress per month = 1.35 MB x hosted meeting hours per month + 0.45 MB x
    e2e runs per month, against the 5 GB Free-plan egress on the organisation's own row (prod's and TEST's are
@@ -265,7 +265,7 @@ comes back)]. Until that is decided, the open /finish finding f9fe5e42 keeps the
 
 **Rule 1 (bulk operations as one batch):** Admit all is one server call, `circle_let_in_all`.
 
-**Rule 6 (tests count as traffic):** counted in the table above.
+**Rule 6 (tests count as traffic):** counted in the table above. The browser run's minutes come out of the one LiveKit allowance the whole account shares (registry row), so it runs by name, not on every commit.
 
 **Non-Goals**
 - Do NOT change who may ask, the meeting's cap, blocks, the link, email invites or Add people (P1748, P1820).

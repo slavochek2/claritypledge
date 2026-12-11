@@ -50,9 +50,12 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
   const alive = useRef(true); // false only between the effect's cleanup and its next run
   /** Bumped by every turn-on, turn-off and stop, so a getUserMedia that resolves late knows it is stale. */
   const seq = useRef(0);
+  /** A first camera request is waiting for its answer. */
+  const pending = useRef(false);
 
   const release = useCallback(() => {
     seq.current += 1;
+    pending.current = false;
     stopTracks(streamRef.current);
     streamRef.current = null;
     choicesRef.current.camOn = false;
@@ -97,17 +100,25 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
 
   const toggleCamera = useCallback(async () => {
     if (streamRef.current) return stopAll();
+    if (pending.current) { // a second press while the first is opening cancels it
+      pending.current = false;
+      seq.current += 1;
+      return;
+    }
     const mine = ++seq.current;
+    pending.current = true;
     setCamHint(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('no devices', 'NotFoundError');
       const s = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return stopTracks(s); // turned off, or the page is gone, meanwhile
       streamRef.current = s;
       choicesRef.current.camOn = true;
       setStream(s);
       setCamOn(true);
     } catch (e) {
+      if (mine === seq.current) pending.current = false;
       if (!alive.current || mine !== seq.current) return;
       setCamHint(REFUSED.has((e as { name?: string })?.name ?? '') ? HINT_BLOCKED : HINT_NO_CAMERA);
     }
