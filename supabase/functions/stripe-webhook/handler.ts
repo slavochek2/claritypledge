@@ -156,11 +156,13 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
  * subscription), which would pause what the customer owes for another product. These are the open invoices of the
  * customer's other subscriptions still collecting automatically, read before the cancel so it can be undone after.
  */
-async function otherCollectingInvoices(stripe: StripeApi, sub: StripeObject): Promise<string[]> {
+async function otherCollectingInvoices(stripe: StripeApi, sub: StripeObject): Promise<string[] | null> {
   const customer = idOf(sub.customer);
   if (!customer) return [];
+  // Null when Stripe could not list them: the cancel waits (500, Stripe retries) rather than pause them unseen.
   const list = await stripe.get(`invoices?customer=${encodeURIComponent(customer)}&status=open&limit=100`);
-  return ((list?.data ?? []) as StripeObject[])
+  if (!list) return null;
+  return ((list.data ?? []) as StripeObject[])
     .filter((inv) => inv.auto_advance === true && invoiceSubscription(inv) !== sub.id)
     .map((inv) => inv.id as string);
 }
@@ -178,6 +180,7 @@ async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<s
   if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
   const id = encodeURIComponent(sub.id);
   const others = await otherCollectingInvoices(stripe, sub);
+  if (others === null) return null;
   // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
   const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));
   if (!after || !ENDED.has(after.status)) return null;

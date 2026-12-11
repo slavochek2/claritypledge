@@ -22,7 +22,8 @@ function deps(api: Record<string, StripeObject | null>, applied: PlanRecordArgs[
     reconcileSecret: 'rec',
     premiumPrices: new Set(['price_m', 'price_y']),
     stripe: {
-      get: (path) => Promise.resolve(path in api ? api[path] : null),
+      // A customer's open-invoice list is empty unless a test names one, as Stripe answers for a customer owing nothing.
+      get: (path) => Promise.resolve(path in api ? api[path] : path.startsWith('invoices?customer=') ? { data: [] } : null),
       post: () => Promise.resolve(null),
       // Cancelling answers the subscription as ended; the call is recorded under its path.
       del: (path) => { cancelled.push(path); const s = api[path]; return Promise.resolve(s ? { ...s, status: 'canceled' } : null); },
@@ -187,7 +188,7 @@ Deno.test('a cancel that races Stripe\'s own (DELETE fails, the re-read shows it
   const applied: PlanRecordArgs[] = [];
   let reads = 0;
   const d = deps({ 'invoices/in_1': { subscription: 'sub_1' }, 'charges/ch_r': { id: 'ch_r', amount: 5, amount_refunded: 5, invoice: 'in_1' } }, applied);
-  d.stripe = { ...d.stripe!, get: (path) => Promise.resolve(path === 'subscriptions/sub_1' ? sub(reads++ === 0 ? 'active' : 'canceled') : (({ 'invoices/in_1': { subscription: 'sub_1' }, 'charges/ch_r': { id: 'ch_r', amount: 5, amount_refunded: 5, invoice: 'in_1' } }) as Record<string, StripeObject>)[path] ?? null), del: () => Promise.reject(new Error('timeout')) };
+  d.stripe = { ...d.stripe!, get: (path) => Promise.resolve(path === 'subscriptions/sub_1' ? sub(reads++ === 0 ? 'active' : 'canceled') : path.startsWith('invoices?customer=') ? { data: [] } : (({ 'invoices/in_1': { subscription: 'sub_1' }, 'charges/ch_r': { id: 'ch_r', amount: 5, amount_refunded: 5, invoice: 'in_1' } }) as Record<string, StripeObject>)[path] ?? null), del: () => Promise.reject(new Error('timeout')) };
   const res = await handleStripeWebhook(await signed({ id: 'e', type: 'charge.refunded', data: { object: { id: 'ch_r', amount: 5, amount_refunded: 5 } } }), d);
   assertEquals(res.status, 200);
   assertEquals(applied[0].p_status, 'canceled');
@@ -283,6 +284,17 @@ Deno.test('D10 cancel turns collection back on for the customer\'s other open in
   await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { id: 'dp_7', charge: 'ch_1', status: 'needs_response' } } }), d);
   assertEquals(cancelled, ['subscriptions/sub_1']);
   assertEquals(posted, ['invoices/in_other']);
+});
+
+Deno.test('D10 cancel waits (500, nothing cancelled) when the customer\'s open invoices cannot be listed', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'disputes/dp_6': { id: 'dp_6', charge: 'ch_1', status: 'needs_response' }, 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  const base = d.stripe!;
+  d.stripe = { ...base, get: (path) => path.startsWith('invoices?customer=') ? Promise.resolve(null) : base.get(path) };
+  const res = await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { id: 'dp_6', charge: 'ch_1', status: 'needs_response' } } }), d);
+  assertEquals(res.status, 500);
+  assertEquals(cancelled.length, 0);
 });
 
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {
