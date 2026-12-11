@@ -102,6 +102,8 @@ export function callConnectOptions(forceRelay: boolean): RoomConnectOptions {
 export interface JoinOptions {
   muted?: boolean;
   callId?: string;
+  /** P1825: turn the camera on once this join reaches 'in-call' (a guest's choice made while waiting). */
+  camera?: boolean;
 }
 
 export type CallFailure =

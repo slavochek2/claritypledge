@@ -226,7 +226,46 @@ layout proposed in Open Question 4.
 | A chime sounds during a live conversation | ACCEPT | Founder asked to copy Meet, which chimes; limited to one per popup, none while People is open |
 | Copying Meet's layout too closely reads as imitating Google | MITIGATE | Our design system draws everything; no Google art or colours |
 | Copying Meet's short UI phrases word for word | ACCEPT | Generic interface phrases the founder asked to copy; no logos or artwork |
-| Admit all passes the meeting's cap (the call cap, 30 since P1827) | MITIGATE | One Let in at a time through the server's locks; stops at the first "full" |
+| Admit all passes the meeting's cap (the call cap, 30 since P1827) | MITIGATE | One server call (`circle_let_in_all`, /finish round 1) that runs P1748's Let in for each person in order under its locks and stops at the first "full" |
+
+## Cost Budget
+
+Added at /finish round 1 (Opus and Codex, HIGH: the design reads Supabase from a timer, lengthens alone calls and
+adds e2e users, and had no budget). Services: Supabase (registry row "Supabase, Free plan") and LiveKit (registry row
+"LiveKit Cloud, Build plan"). One read of the waiting list (`circle_waiting`, at most 20 rows) is taken as 1.5 KB
+egress (about 0.5 KB headers plus at most 20 rows of about 50 bytes); one Let in call as 0.5 KB.
+
+| Measure | Per user | Per hour | Per test run |
+|---|---|---|---|
+| Requests | Host: 3600 s / 4 s = 900 waiting-list reads per hosted hour of a meeting call, plus 1 read when reading starts. Admit all: 1 call per press (was 1 per waiting person). Guest: unchanged from P1748 (one read every 4 s while waiting with the tab visible) | 900 x active meeting hosts in that hour | Admission e2e: 5 users created and 5 deleted, about 7 tests x 2 to 4 browser pages, about 300 reads (5 min x 15 reads/min x 4 pages). Alone integration: 2 users created and deleted, 4 sweep calls. Admit-all integration: its own users (counted in its spec header) |
+| Egress (bytes) | 900 x 1.5 KB = 1.35 MB per hosted hour | 1.35 MB x active meeting hosts | about 300 x 1.5 KB = 0.45 MB, plus page loads (unchanged from any e2e run) |
+| Log lines | None provoked; a refused Let in returns a value (`full`, `blocked`, `gone`), not an error | 0 | 0 provoked |
+| Service unit: LiveKit participant-minutes | A host left alone in a meeting: up to 21 instead of 5 minutes before the sweep ends it, so at most 16 extra participant-minutes per unattended meeting, and 20 more for each Stay pressed | 16 x unattended meetings in that hour | 0 (the integration test backdates the alone time; the e2e connects no media for the alone rule) |
+
+1. **Fits the plan limit today?** Supabase egress per month = 1.35 MB x hosted meeting hours per month + 0.45 MB x
+   e2e runs per month, against the 5 GB Free-plan egress on the organisation's own row (prod's and TEST's are
+   separate since P1538). LiveKit = 16 x unattended meetings per month, against the 5,000 participant-minutes on
+   the Build plan row, which P1711's pass refusal at 90% already guards. Verdict: **fits**. The current values come
+   from each row's "Where usage is read" and stay out of this file.
+2. **Fits at 10x?** Yes for Supabase egress (13.5 MB per hosted hour at 10x the hosts). LiveKit at 10x depends on
+   the minutes calls already spend, which P1750 owns. P1825 adds at most 16 minutes per unattended meeting, and
+   the P1711 refusal holds the cap.
+3. **Upgrade if not:** Supabase Pro ($25/month) and LiveKit Ship ($50/month), as their registry rows give.
+
+**Rule 2 (polling needs a written reason):** P1748 chose polling over push for the waiting list. Realtime on
+`chat_circle_requests` would need a host-only filtered channel with RLS. Open Question 1 keeps push out of scope,
+and a knock answered 4 seconds late is acceptable.
+
+**Rule 3 (a hidden tab makes no requests):** Solution 5 reads while the main tab is hidden when the floating
+window is open. Rule 3 names only two exceptions, and this is not one of them.
+[FOUNDER DECISION: keep the hidden read while the floating window is open (record a third rule-3 exception,
+bounded to the host of a meeting call with the floating window open, at most 900 reads per hosted hour), or drop
+it (the floating window's chip then shows the count read before the tab was hidden, and refreshes when the tab
+comes back)]. Until that is decided, the open /finish finding f9fe5e42 keeps the ship blocked.
+
+**Rule 1 (bulk operations as one batch):** Admit all is one server call, `circle_let_in_all`.
+
+**Rule 6 (tests count as traffic):** counted in the table above.
 
 **Non-Goals**
 - Do NOT change who may ask, the meeting's cap, blocks, the link, email invites or Add people (P1748, P1820).

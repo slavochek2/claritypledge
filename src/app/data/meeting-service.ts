@@ -142,6 +142,13 @@ export async function letIn(conversationId: string, profileId: string): Promise<
   return data as LetInResult;
 }
 
+/** Admit all as one server batch, in the order given; it stops at the first 'full'. Any error rolls the whole batch back. */
+export async function letInAll(conversationId: string, profileIds: string[]): Promise<Array<{ profile: string; result: LetInResult }>> {
+  const { data, error } = await supabase.rpc('circle_let_in_all', { p_conversation: conversationId, p_profiles: profileIds });
+  if (error) fail('circle_let_in_all', error);
+  return (data ?? []) as Array<{ profile: string; result: LetInResult }>;
+}
+
 export async function declineAsk(conversationId: string, profileId: string): Promise<void> {
   const { error } = await supabase.rpc('circle_decline', { p_conversation: conversationId, p_profile: profileId });
   if (error) fail('circle_decline', error);

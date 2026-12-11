@@ -6,7 +6,7 @@
  * Stay (chat_call_sweep_call), so a closed laptop is ended too; this browser side only asks first.
  *
  * Covered: online event meetings and meeting chats (chat kind `circle`, P1825, founder decision 2026-12-10). Other chat
- * calls are not (a group call ends after 5 minutes alone, a direct call after 60 seconds).
+ * calls are not (a group or direct call ends after 5 minutes alone).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UseCall } from '@/lib/calls/use-call';

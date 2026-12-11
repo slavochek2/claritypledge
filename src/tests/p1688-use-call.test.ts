@@ -610,6 +610,56 @@ describe('P1688 call hook: mute', () => {
   });
 });
 
+describe('P1825 call hook: JoinOptions.camera', () => {
+  it('a join with camera: true opens the camera once, after in-call', async () => {
+    const rig = makeRig();
+    const hook = mount(rig);
+    await act(async () => {
+      await hook.result.current.join('chat-1', { camera: true });
+    });
+    await tick();
+    expect(hook.result.current.status).toBe('in-call');
+    expect(rig.openCamera).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.cameraOn).toBe(true);
+    await tick(); // a later render of the same call does not open it again
+    expect(rig.openCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it('a join without camera leaves the camera off', async () => {
+    const rig = makeRig();
+    const hook = mount(rig);
+    await act(async () => {
+      await hook.result.current.join('chat-1', { muted: false });
+    });
+    await tick();
+    expect(rig.openCamera).not.toHaveBeenCalled();
+    expect(hook.result.current.cameraOn).toBe(false);
+  });
+
+  it('a join with camera that was superseded by a join without camera never turns the camera on in the second', async () => {
+    const rig = makeRig();
+    const g = gate<unknown>();
+    rig.requestPass.mockReturnValueOnce(g.promise);
+    const hook = mount(rig);
+    let first!: Promise<void>;
+    act(() => {
+      first = hook.result.current.join('chat-1', { camera: true });
+    });
+    await act(async () => {
+      await hook.result.current.leave();
+    });
+    g.resolve(PASS);
+    await act(async () => {
+      await first;
+      await hook.result.current.join('chat-1');
+    });
+    await tick();
+    expect(hook.result.current.status).toBe('in-call');
+    expect(rig.openCamera).not.toHaveBeenCalled();
+    expect(hook.result.current.cameraOn).toBe(false);
+  });
+});
+
 describe('P1688 call hook: camera', () => {
   it('asks for the camera only when first turned on, then publishes it', async () => {
     const rig = makeRig();

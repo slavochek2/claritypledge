@@ -1,0 +1,32 @@
+/**
+ * @file use-camera-on-join.ts
+ * @description P1825: `JoinOptions.camera`. The join that asked for the camera gets it turned on (through the call's own
+ * toggle) once it reaches 'in-call'. A later join without the option resets the wish, so a superseded join never turns the
+ * camera on in the one that replaced it. Split from useCall (quality ratchet).
+ */
+import { useCallback, useEffect, useRef } from 'react';
+import type { CallStatus, JoinOptions } from './call-config';
+
+export function useCameraOnJoin(
+  join: (conversationId: string, opts?: JoinOptions) => Promise<void>,
+  status: CallStatus,
+  toggleCamera: () => Promise<void>,
+) {
+  const want = useRef(false);
+  const joinWithCamera = useCallback(
+    (conversationId: string, opts?: JoinOptions) => {
+      want.current = !!opts?.camera;
+      return join(conversationId, opts);
+    },
+    [join],
+  );
+  useEffect(() => {
+    if (status === 'in-call' && want.current) {
+      want.current = false;
+      void toggleCamera();
+    } else if (status === 'idle' || status === 'failed') {
+      want.current = false;
+    }
+  }, [status, toggleCamera]);
+  return joinWithCamera;
+}

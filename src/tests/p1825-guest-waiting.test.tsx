@@ -16,9 +16,9 @@ vi.mock('@/lib/supabase', () => ({ supabase: {} }));
 vi.mock('@/lib/mixpanel', () => ({ analytics: { stopSessionRecording: vi.fn() } }));
 const callMock = vi.hoisted(() => ({
   start: vi.fn((..._a: unknown[]) => Promise.resolve()),
-  call: { toggleCamera: vi.fn(() => Promise.resolve()) },
 }));
-vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => callMock }));
+// A NEW context object on every call, as the real provider hands out on every render.
+vi.mock('@/app/contexts/call-context', async (orig) => ({ ...(await orig<object>()), useRoomCall: () => ({ ...callMock }) }));
 vi.mock('@/app/components/layout/focus-header', () => ({ FocusHeader: () => <div data-testid="focus-header" /> }));
 
 import { MeetingLinkPage } from '@/app/pages/meeting/MeetingLinkPage';
@@ -31,15 +31,16 @@ const peek = (state: string, extra: Record<string, unknown> = {}) => ({ state, c
 function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;
 }
+const tree = () => (
+  <MemoryRouter initialEntries={[`/m/${CODE}`]}>
+    <Routes>
+      <Route path="/m/:code" element={<MeetingLinkPage />} />
+      <Route path="*" element={<Where />} />
+    </Routes>
+  </MemoryRouter>
+);
 function renderAt() {
-  return render(
-    <MemoryRouter initialEntries={[`/m/${CODE}`]}>
-      <Routes>
-        <Route path="/m/:code" element={<MeetingLinkPage />} />
-        <Route path="*" element={<Where />} />
-      </Routes>
-    </MemoryRouter>,
-  );
+  return render(tree());
 }
 
 let view: ReturnType<typeof render> | null = null;
@@ -64,7 +65,6 @@ beforeEach(() => {
   Object.values(svc).forEach((m) => m.mockReset());
   callMock.start.mockReset();
   callMock.start.mockResolvedValue(undefined);
-  callMock.call.toggleCamera.mockClear();
   stops.length = 0;
   auth.value = { user: { id: 'u1', name: 'Grace Hopper' }, isLoading: false, sessionChecked: true };
   getUserMedia.mockImplementation(async () => fakeStream());
@@ -205,18 +205,48 @@ describe('P1825 guest waiting screen', () => {
     await poll(peek('member', { conversationId: 'conv-9' }));
     await waitFor(() => expect(callMock.start).toHaveBeenCalled());
     expect(stoppedAtStart).toBe(1);
-    expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: false });
-    // The camera choice: turned on through the call's own toggle once the join is done.
-    await waitFor(() => expect(callMock.call.toggleCamera).toHaveBeenCalledTimes(1));
+    expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: false, camera: true });
   });
 
   it('let in with the mic turned off joins muted, camera off', async () => {
     await waitingScreen();
     fireEvent.click(mic());
     await poll(peek('member', { conversationId: 'conv-9' }));
-    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true }));
-    await act(async () => undefined);
-    expect(callMock.call.toggleCamera).not.toHaveBeenCalled();
+    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false }));
+  });
+
+  it('Cancel racing the admit: the follow-up look says member, and the guest still joins with the mic off', async () => {
+    svc.cancelAsk.mockResolvedValue(undefined);
+    await waitingScreen();
+    fireEvent.click(mic());
+    let answer!: (p: unknown) => void;
+    svc.peekMeeting.mockImplementation(() => new Promise((r) => (answer = r))); // the follow-up look, answered late
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: 'Ask to join' }); // the waiting screen is gone
+    await act(async () => {});
+    expect(callMock.start).not.toHaveBeenCalled();
+    await act(async () => answer(peek('member', { conversationId: 'conv-9' })));
+    await waitFor(() => expect(callMock.start).toHaveBeenCalledWith('conv-9', { muted: true, camera: false }));
+  });
+
+  it('a guest who never waited joins with a plain start', async () => {
+    svc.peekMeeting.mockResolvedValueOnce(peek('member', { conversationId: 'conv-9' }));
+    renderAt();
+    await waitFor(() => expect(callMock.start).toHaveBeenCalled());
+    expect(callMock.start).toHaveBeenCalledWith('conv-9');
+  });
+
+  it('the call context changing while waiting leaves the screen alone: no new look, camera on, mic off', async () => {
+    await waitingScreen();
+    await cameraOn();
+    fireEvent.click(mic());
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
+    await act(async () => view!.rerender(tree())); // the mocked useRoomCall now returns a new object
+    await act(async () => {});
+    expect(svc.peekMeeting).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('guest-preview')).toBeTruthy();
+    expect(camera().getAttribute('aria-pressed')).toBe('true');
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
   });
 });
 

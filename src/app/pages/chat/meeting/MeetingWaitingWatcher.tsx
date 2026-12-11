@@ -10,7 +10,8 @@ import { useRoomCall } from '@/app/contexts/call-context';
 import { useFloatingWindowOpen } from '@/app/components/calls/floating-window-store';
 import { ChatContext } from '../chat-state';
 import { usePageVisible } from '../chat-hooks';
-import { useMeetingWaiting } from './meeting-waiting-store';
+import { clearPeopleOpen } from '@/app/components/calls/call-people-intent';
+import { clearMeetingWaiting, useMeetingWaiting } from './meeting-waiting-store';
 import { setHostCall, useHostRecheck } from './use-host-waiting';
 import { useMeetingInfo } from './use-meeting-info';
 
@@ -29,8 +30,15 @@ export function MeetingWaitingWatcher() {
   const floating = useFloatingWindowOpen();
   useMeetingWaiting(host ? meeting : null, host && (visible || floating));
   useEffect(() => {
-    setHostCall(host ? meeting : null);
-    return () => setHostCall(null);
+    const hosted = host ? meeting : null;
+    setHostCall(hosted);
+    return () => {
+      setHostCall(null);
+      if (hosted) {
+        clearMeetingWaiting(hosted); // the hosted call ended: no stale list, popup or People request carries over
+        clearPeopleOpen();
+      }
+    };
   }, [host, meeting]);
   return null;
 }

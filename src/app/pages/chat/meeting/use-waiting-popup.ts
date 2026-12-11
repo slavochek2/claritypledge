@@ -78,14 +78,24 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
     const person = popup?.people[0];
     if (!person) return;
     setAsking(true);
-    const result = await admit(person, () => void refreshChats?.()).finally(() => setAsking(false));
-    if (result === 'ok' || result === 'gone') setPopup(null);
-    else if (result === 'blocked') setPopup((p) => p && { ...p, line: cantJoinText(person.name) });
-    else if (result === 'full') setPopup((p) => p && { ...p, line: MEETING_COPY.full });
-    else if (result === 'failed') setPopup((p) => p && { ...p, line: MEETING_COPY.letInFailed });
+    const result = await admit(person, () => void refreshChats?.());
+    // A slow answer belongs to the person it was asked for: a newer popup for someone else is left alone.
+    const forThem = (p: WaitingPopup | null) => p?.people[0]?.profileId === person.profileId;
+    const withLine = (line: string) => setPopup((p) => (p && forThem(p) ? { ...p, line } : p));
+    if (result === 'ok' || result === 'gone') setPopup((p) => (forThem(p) ? null : p));
+    else if (result === 'blocked') withLine(cantJoinText(person.name));
+    else if (result === 'full') withLine(MEETING_COPY.full);
+    else if (result === 'failed') withLine(MEETING_COPY.letInFailed);
+    setAsking(false); // same batch as the line above, so the popup is never seen without it
   }, [popup, admit, refreshChats]);
 
   const stillWaiting = !!popup && popup.people.some((p) => waiting.people.some((w) => w.profileId === p.profileId));
+
+  // Everyone in the popup has left the list (cancelled, let in or denied elsewhere): nothing to admit, so it goes now,
+  // unless it carries a refusal line, which stays until dismissed.
+  useEffect(() => {
+    if (popup && !popup.line && !asking && !stillWaiting) setPopup(null);
+  }, [popup, asking, stillWaiting]);
   const first = popup?.people[0];
   const busy = !!first && (waiting.allBusy || waiting.busy.has(first.profileId));
   return { popup, shown: popup !== null, close, view, admitFirst, stillWaiting, busy };

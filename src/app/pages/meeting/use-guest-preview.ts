@@ -68,7 +68,8 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
 
   useEffect(() => {
     alive.current = true;
-    handle.current = { choices: () => ({ ...choicesRef.current }), stopAll };
+    const latest = () => ({ ...choicesRef.current });
+    handle.current = { choices: latest, stopAll };
     let live = true;
     void micHintNow().then((hint) => {
       if (!live || !hint) return;
@@ -79,8 +80,10 @@ export function useGuestPreview(handle: MutableRefObject<GuestHandle | null>) {
     return () => {
       live = false;
       alive.current = false;
+      // The choices outlive the screen (a Cancel that races an admit still joins as chosen); the tracks do not.
+      const last = latest();
       release();
-      handle.current = null;
+      handle.current = { choices: () => ({ ...last }), stopAll: () => undefined };
     };
   }, [handle, release, stopAll]);
 

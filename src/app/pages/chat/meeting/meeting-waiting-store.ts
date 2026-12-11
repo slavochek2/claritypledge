@@ -15,7 +15,7 @@
  * In memory only; nothing persists past the page.
  */
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
-import { declineAsk, getWaiting, letIn, type LetInResult, type WaitingPerson } from '@/app/data/meeting-service';
+import { declineAsk, getWaiting, letIn, letInAll, type LetInResult, type WaitingPerson } from '@/app/data/meeting-service';
 import { MEETING_COPY, cantJoinText } from './meeting-copy';
 
 export const WAITING_POLL_MS = 4000;
@@ -35,6 +35,8 @@ export type PressResult = LetInResult | 'failed' | 'busy';
 interface Entry {
   state: WaitingState;
   action: number;
+  /** Reads started, so only the newest read's result is applied. */
+  seq: number;
   pollers: number;
   timer: ReturnType<typeof setInterval> | null;
   announced: Set<string>;
@@ -48,7 +50,7 @@ const emit = () => listeners.forEach((l) => l());
 function entry(id: string): Entry {
   let e = entries.get(id);
   if (!e) {
-    e = { state: EMPTY, action: 0, pollers: 0, timer: null, announced: new Set() };
+    e = { state: EMPTY, action: 0, seq: 0, pollers: 0, timer: null, announced: new Set() };
     entries.set(id, e);
   }
   return e;
@@ -72,17 +74,23 @@ function setBusy(id: string, profileId: string, on: boolean) {
   set(id, { busy });
 }
 
-/** Reads the list now. A read that started before a press finished is dropped; a failed read keeps what is shown. */
+/**
+ * Reads the list now. A read is applied only if it is the newest read started for the meeting and no press happened since
+ * it started (an older, slower read never rolls the list back); a failed read keeps what is shown.
+ */
 export async function refreshWaiting(id: string): Promise<void> {
   const e = entry(id);
   const at = e.action;
+  e.seq += 1;
+  const mine = e.seq;
   let people: WaitingPerson[];
   try {
     people = await getWaiting(id);
   } catch {
     return; // the next read tries again
   }
-  if (entry(id).action !== at) return;
+  const now = entries.get(id);
+  if (!now || now !== e || now.action !== at || now.seq !== mine) return;
   const present = new Set(people.map((p) => p.profileId));
   for (const pid of e.announced) if (!present.has(pid)) e.announced.delete(pid);
   set(id, { people });
@@ -157,38 +165,36 @@ export async function denyPerson(id: string, person: WaitingPerson): Promise<'ok
 }
 
 /**
- * Admit all: one Let in at a time through the server's locks and cap. Stops at the first 'full' ("This meeting is full",
- * once) and at the first request failure; every other refusal is collected, one line each.
+ * Admit all: one server batch (`circle_let_in_all`) in list order, through the server's locks and cap. The server stops at
+ * the first 'full' ("This meeting is full", once); a failed request rolls the batch back and says so once; every other
+ * refusal is collected, one line each.
  */
 export async function admitEveryone(id: string, onAdmitted?: () => void): Promise<void> {
   const e = entry(id);
   if (e.state.allBusy || e.state.busy.size > 0) return;
   e.action += 1;
   set(id, { allBusy: true, notices: [] });
+  const people = [...e.state.people];
   const notices: string[] = [];
   let admitted = false;
-  for (const person of [...e.state.people]) {
-    let result: LetInResult | 'failed';
-    try {
-      result = await letIn(id, person.profileId);
-    } catch {
-      result = 'failed';
+  try {
+    const results = await letInAll(id, people.map((p) => p.profileId));
+    for (const { profile, result } of results) {
+      const person = people.find((p) => p.profileId === profile);
+      if (result === 'ok') {
+        admitted = true;
+        drop(id, profile);
+      } else if (result === 'blocked') {
+        drop(id, profile);
+        notices.push(cantJoinText(person?.name ?? null));
+      } else if (result === 'gone') {
+        drop(id, profile);
+      } else if (result === 'full') {
+        notices.push(MEETING_COPY.full);
+      }
     }
-    if (result === 'ok') {
-      admitted = true;
-      drop(id, person.profileId);
-    } else if (result === 'blocked') {
-      drop(id, person.profileId);
-      notices.push(cantJoinText(person.name));
-    } else if (result === 'gone') {
-      drop(id, person.profileId);
-    } else if (result === 'full') {
-      notices.push(MEETING_COPY.full);
-      break;
-    } else {
-      notices.push(MEETING_COPY.letInFailed);
-      break;
-    }
+  } catch {
+    notices.push(MEETING_COPY.letInFailed);
   }
   entry(id).action += 1;
   set(id, { allBusy: false, notices });
@@ -209,6 +215,20 @@ export function takeUnannounced(id: string): WaitingPerson[] {
   return fresh;
 }
 
+/**
+ * The host's meeting call ended: forget its list, notices and announced people, so a stale knock never pops up or chimes in
+ * the next call. Reads still in flight are dropped. Not for a paused poll (a hidden tab): that keeps its list.
+ */
+export function clearMeetingWaiting(id: string): void {
+  const e = entries.get(id);
+  if (!e) return;
+  e.action += 1;
+  e.announced.clear();
+  e.state = EMPTY;
+  if (e.pollers === 0 && !e.timer) entries.delete(id);
+  emit();
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
@@ -219,7 +239,7 @@ const subscribe = (l: () => void) => {
  * and that it may read). Several readers with `poll` share one interval.
  */
 export function useMeetingWaiting(conversationId: string | null, poll: boolean) {
-  const state = useSyncExternalStore(subscribe, () => (conversationId ? entry(conversationId).state : EMPTY), () => EMPTY);
+  const state = useSyncExternalStore(subscribe, () => (conversationId ? entries.get(conversationId)?.state ?? EMPTY : EMPTY), () => EMPTY);
   useEffect(() => {
     if (!conversationId || !poll) return;
     startPolling(conversationId);

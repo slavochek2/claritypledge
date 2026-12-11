@@ -22,6 +22,8 @@ import { setCallMuted } from '@/lib/audio/call-mute-signal';
 import { openWithWish } from './call-devices';
 import { useCallDevices } from './use-call-devices';
 import { useCallShare } from './use-call-share';
+import { useCameraOnJoin } from './use-camera-on-join';
+import { useCallEnds } from './use-call-ends';
 import { requestCallPass } from './call-pass';
 // P1749: this hook is in the app shell (ChatLayer -> CallProvider). It imports only call-config.ts, which needs no
 // engine value; the engine and everything that uses it load through call-runtime.ts when a call joins.
@@ -276,23 +278,7 @@ export function useCall(options: UseCallOptions): UseCall {
     }
   }, [end, move, onJoined, resetFlags, setShare, watchMic, muteKey, alive]);
 
-  const leave = useCallback(async () => {
-    const s = session.current;
-    if (statusRef.current === 'idle' && !s.room && !s.micStream) return;
-    await end('idle');
-  }, [end]);
-
-  /** P1711 review round 2 (Codex 5): the server ended this call (the hour, the month's limit), and the page learned it
-   *  first: leave as ended, so the end message shows with OK. Nothing open: nothing to end. */
-  const endedByServer = useCallback(async () => {
-    const s = session.current;
-    if (statusRef.current === 'idle' && !s.room && !s.micStream) return;
-    // Review round 73 (Codex 1): the server ends a call by removing its people before it deletes the room, so a release
-    // already under way may be heading for "removed" or a lost connection. That end was this one, so it lands as ended;
-    // a person's own Leave (idle) and any other failure keep where they were going.
-    if (s.ending && (s.target === 'removed' || s.target === 'connection_lost')) s.target = 'ended';
-    await end('ended');
-  }, [end]);
+  const { leave, endedByServer } = useCallEnds(session, statusRef, end);
 
   const toggleMute = useCallback(async () => {
     const s = session.current;
@@ -418,9 +404,10 @@ export function useCall(options: UseCallOptions): UseCall {
     };
   }, [resetFlags]);
 
+  const joinWithCamera = useCameraOnJoin(join, status, toggleCamera); // P1825: JoinOptions.camera
   return {
     status, failure, muted, cameraOn, cameraPending, cameraError, cameraSendFailed, micLost, audioBlocked, deviceError, tiles, eventMeeting, remoteGone,
     ...shareState.view,
-    join, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
+    join: joinWithCamera, leave, endedByServer, toggleMute, toggleCamera, reacquireMic, startAudio, switchMic, switchCamera, setSpeaker, deviceInUse,
   };
 }

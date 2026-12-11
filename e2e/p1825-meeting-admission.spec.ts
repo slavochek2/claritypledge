@@ -9,6 +9,7 @@
  * Run: E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1825-meeting-admission.spec.ts
  */
 // e2e-exclusive: the call allow list is read by every run's call checks, and the call engine is shared.
+import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -17,7 +18,6 @@ import { RUN, ok, signIn, purgeChatFor, type SignedIn } from './helpers/test-cha
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 const PROD_REF = 'besjtuodziykmjidubzw';
-const SHOTS = '/private/tmp/claude-501/s/935496444932/scratchpad/p1825-shots';
 
 test.use({
   trace: 'off',
@@ -64,7 +64,10 @@ async function shot(p: Page, name: string, w: number, h: number) {
   await p.setViewportSize({ width: w, height: h });
   await expect.poll(() => p.evaluate(() => window.innerWidth)).toBe(w);
   await p.waitForTimeout(400);
-  await p.screenshot({ path: `${SHOTS}/${name}-${w}x${h}.png` });
+  // Playwright's own output folder, unless P1825_SHOTS_DIR names another.
+  const dir = process.env.P1825_SHOTS_DIR ?? test.info().outputPath('p1825-shots');
+  mkdirSync(dir, { recursive: true });
+  await p.screenshot({ path: `${dir}/${name}-${w}x${h}.png` });
 }
 
 const SIZES: Array<[number, number]> = [[1280, 800], [768, 1024], [390, 844], [375, 812], [320, 700]];

@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
+import { ChatContext } from '@/app/pages/chat/chat-state';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 import { ALONE_ASK_MS } from '@/app/components/calls/alone-check-model';
 import type { CallTile } from '@/lib/calls/use-call';
@@ -47,5 +48,35 @@ describe('P1825: the alone check in a meeting chat', () => {
     setup(true, false);
     await advance(ALONE_ASK_MS);
     expect(screen.getByText('Are you still there?')).toBeTruthy();
+  });
+});
+
+/** Production mounts the dialog WITHOUT `meetingChat`: it reads the chat list from ChatContext (use-meeting-chat.ts). */
+function setupFromContext(kind: string) {
+  const call = { status: 'in-call' as const, eventMeeting: false, tiles: [me] };
+  const chat = { chats: [{ conversationId: 'conv-1', kind }] } as never;
+  render(
+    <ChatContext.Provider value={chat}>
+      <AloneCheckDialog call={call} conversationId="conv-1" onLeave={vi.fn(async () => {})} stillHereOverride={vi.fn(async () => true)} />
+    </ChatContext.Provider>,
+  );
+}
+
+describe('P1825: the alone check reads the chat kind from ChatContext when no prop is given', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('a circle chat in the context asks after 20 minutes alone', async () => {
+    setupFromContext('circle');
+    await advance(ALONE_ASK_MS - 1000);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
+    await advance(1000);
+    expect(screen.getByText('Are you still there?')).toBeTruthy();
+  });
+
+  it('a group chat in the context never asks', async () => {
+    setupFromContext('group');
+    await advance(ALONE_ASK_MS * 2);
+    expect(screen.queryByTestId('alone-check')).toBeNull();
   });
 });

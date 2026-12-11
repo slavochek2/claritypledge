@@ -61,20 +61,25 @@ export function MeetingLinkPage() {
 function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject<GuestHandle | null>) {
   const navigate = useNavigate();
   const call = useRoomCall();
+  // The call context is a new object on every provider render; apply must not change with it (a changed apply re-runs the
+  // first look, which would wipe the waiting screen).
+  const callRef = useRef(call);
+  callRef.current = call;
   return useCallback(
     (p: MeetingPeek) => {
       if (p.state !== 'member' || !p.conversationId) return setPeek(p);
-      // P1825: a guest who waited joins with their two choices, after the page has stopped its own tracks.
+      // P1825: a guest who waited joins with their two choices, after the page has stopped its own tracks. The choices
+      // survive the waiting screen going away (a Cancel racing the admit).
       const g = guest.current;
       const choices = g?.choices();
       g?.stopAll();
+      guest.current = null;
       navigate(chatPath(p.conversationId), { replace: true });
-      const joined = choices ? call?.start(p.conversationId, { muted: !choices.micOn }) : call?.start(p.conversationId);
-      // The camera choice: start() resolves once the join is done; the call's own toggle opens the camera (a failed join has
-      // no room and the toggle does nothing; a refused camera shows the call's own camera notice).
-      joined?.then(() => (choices?.camOn ? call?.call.toggleCamera() : undefined)).catch(() => undefined); // Join call stays the retry
+      const c = callRef.current;
+      const joined = choices ? c?.start(p.conversationId, { muted: !choices.micOn, camera: choices.camOn }) : c?.start(p.conversationId);
+      joined?.catch(() => undefined); // Join call stays the retry
     },
-    [navigate, call, setPeek, guest],
+    [navigate, setPeek, guest],
   );
 }
 

@@ -23,6 +23,11 @@ export function consumePeopleOpen(): boolean {
   return was;
 }
 
+/** The hosted call ended: a request no call screen took must not open People in a later, unrelated call. */
+export function clearPeopleOpen(): void {
+  pending = false;
+}
+
 export function subscribePeopleOpen(l: () => void): () => void {
   listeners.add(l);
   return () => void listeners.delete(l);

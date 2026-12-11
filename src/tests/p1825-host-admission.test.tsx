@@ -14,7 +14,7 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 const h = vi.hoisted(() => ({
   ctx: { value: null as unknown },
   desktop: { value: true },
-  svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), declineAsk: vi.fn() },
+  svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), letInAll: vi.fn(), declineAsk: vi.fn() },
   knock: vi.fn(),
 }));
 vi.mock('@/app/data/meeting-service', () => ({ ...h.svc, meetingUrl: (c: string) => `https://x.test/m/${c}`, sendMeetingInvite: vi.fn(), makeNewMeetingLink: vi.fn() }));
@@ -190,6 +190,53 @@ describe('P1825 popup', () => {
     expect(within(screen.getByTestId('meeting-waiting-popup')).getByText('This meeting is full')).toBeTruthy();
   });
 
+  /** Dana's Admit is in flight; Eli knocks and his popup replaces Dana's. Returns the way to answer Dana's Admit. */
+  async function eliReplacesDanaMidAdmit() {
+    let answer: (r: string) => void = () => undefined;
+    h.svc.letIn.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await seedHost([DANA]);
+    await showScreen(circle);
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Admit' })); });
+    h.svc.getWaiting.mockResolvedValue([DANA, ELI]);
+    await act(async () => { await refreshWaiting('c1'); });
+    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText('Eli wants to join this call')).toBeTruthy();
+    return answer;
+  }
+
+  it('a slow Admit for Dana that is refused does not put its line on Eli\'s newer popup', async () => {
+    const answer = await eliReplacesDanaMidAdmit();
+    await act(async () => { answer('full'); });
+    const popup = screen.getByTestId('meeting-waiting-popup');
+    expect(within(popup).getByText('Eli wants to join this call')).toBeTruthy();
+    expect(within(popup).queryByText('This meeting is full')).toBeNull();
+  });
+
+  it('a slow Admit for Dana that succeeds does not close Eli\'s newer popup', async () => {
+    const answer = await eliReplacesDanaMidAdmit();
+    await act(async () => { answer('ok'); });
+    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText('Eli wants to join this call')).toBeTruthy();
+  });
+
+  it('closes when everyone in it has left the list (no 8 second wait), but not while it carries a refusal line', async () => {
+    await seedHost([DANA]);
+    await showScreen(circle);
+    expect(screen.getByTestId('meeting-waiting-popup')).toBeTruthy();
+    h.svc.getWaiting.mockResolvedValue([]); // Dana cancelled
+    await act(async () => { await refreshWaiting('c1'); });
+    expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
+  });
+
+  it('a popup with a refusal line stays after its person has left the list', async () => {
+    h.svc.letIn.mockResolvedValue('blocked'); // the server declined the ask: Dana is no longer waiting
+    await seedHost([DANA]);
+    await showScreen(circle);
+    fireEvent.click(await screen.findByRole('button', { name: 'Admit' }));
+    expect(await within(screen.getByTestId('meeting-waiting-popup')).findByText("Dana can't join")).toBeTruthy();
+    h.svc.getWaiting.mockResolvedValue([]);
+    await act(async () => { await refreshWaiting('c1'); });
+    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText("Dana can't join")).toBeTruthy();
+  });
+
   it('blocked says "{name} can\'t join" and also stays', async () => {
     h.svc.letIn.mockResolvedValue('blocked');
     await seedHost([DANA]);
@@ -271,6 +318,23 @@ describe('P1825 People panel', () => {
     await waitFor(() => expect(h.svc.declineAsk).toHaveBeenCalledWith('c1', 'p1'));
     await userEvent.click(await within(panel).findByRole('button', { name: 'Admit' }));
     await waitFor(() => expect(h.svc.letIn).toHaveBeenCalledWith('c1', 'p2'));
+  });
+
+  it('Admit all is disabled while one row\'s Admit is in flight', async () => {
+    h.svc.letIn.mockReturnValue(new Promise(() => undefined));
+    const panel = await openPeople([DANA, ELI]);
+    const all = within(panel).getByRole('button', { name: 'Admit all' });
+    expect(all.hasAttribute('disabled')).toBe(false);
+    await act(async () => { fireEvent.click(within(panel).getAllByRole('button', { name: 'Admit' })[0]); });
+    expect(all.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('Admit all sends one batch for everyone waiting', async () => {
+    h.svc.letInAll.mockResolvedValue([{ profile: 'p1', result: 'ok' }, { profile: 'p2', result: 'ok' }]);
+    const panel = await openPeople([DANA, ELI]);
+    await userEvent.click(within(panel).getByRole('button', { name: 'Admit all' }));
+    await waitFor(() => expect(h.svc.letInAll).toHaveBeenCalledWith('c1', ['p1', 'p2']));
+    expect(h.svc.letIn).not.toHaveBeenCalled();
   });
 
   it('one waiter has no Admit all', async () => {

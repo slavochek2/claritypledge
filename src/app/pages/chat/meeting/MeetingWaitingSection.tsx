@@ -45,7 +45,7 @@ export function MeetingWaitingSection() {
       <div className="flex min-h-10 items-center gap-2">
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{MEETING_COPY.waitingHeading} ({people.length})</h3>
         {people.length >= 2 && (
-          <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" disabled={allBusy} onClick={() => void admitAll(onAdmitted)}>{MEETING_COPY.admitAll}</Button>
+          <Button type="button" variant="link" className="min-h-10 px-2 text-blue-700" disabled={allBusy || busy.size > 0} onClick={() => void admitAll(onAdmitted)}>{MEETING_COPY.admitAll}</Button>
         )}
       </div>
       {notices.map((n) => <p key={n} role="alert" className="py-1 text-sm text-red-700" data-testid="waiting-notice">{n}</p>)}

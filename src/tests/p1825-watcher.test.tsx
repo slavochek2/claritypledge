@@ -10,7 +10,7 @@ import type { CallContextValue } from '@/app/contexts/call-context';
 
 const h = vi.hoisted(() => ({
   ctx: { value: null as unknown },
-  svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), declineAsk: vi.fn() },
+  svc: { getMeetingInfo: vi.fn(), getWaiting: vi.fn(), letIn: vi.fn(), letInAll: vi.fn(), declineAsk: vi.fn() },
 }));
 vi.mock('@/app/data/meeting-service', () => ({ ...h.svc, meetingUrl: (c: string) => `https://x.test/m/${c}`, sendMeetingInvite: vi.fn(), makeNewMeetingLink: vi.fn() }));
 vi.mock('@/app/contexts/call-context', async (importActual) => ({
@@ -19,13 +19,13 @@ vi.mock('@/app/contexts/call-context', async (importActual) => ({
 }));
 
 import { openFloatingWindow, setFloatingWindowOpen } from '@/app/components/calls/floating-window-store';
-import { consumePeopleOpen, peekPeopleOpen, subscribePeopleOpen } from '@/app/components/calls/call-people-intent';
+import { consumePeopleOpen, peekPeopleOpen, requestPeopleOpen, subscribePeopleOpen } from '@/app/components/calls/call-people-intent';
 import { FloatingCallView } from '@/app/components/calls/CallFloatingWindow';
 import { CallFloatingWindowHost } from '@/app/components/calls/CallFloatingWindowHost';
 import { WaitingChip } from '@/app/components/calls/WaitingChip';
 import { ChatContext, type ChatContextValue } from '@/app/pages/chat/chat-state';
 import { MeetingWaitingWatcher } from '@/app/pages/chat/meeting/MeetingWaitingWatcher';
-import { WAITING_POLL_MS, resetMeetingWaitingStore } from '@/app/pages/chat/meeting/meeting-waiting-store';
+import { WAITING_POLL_MS, resetMeetingWaitingStore, takeUnannounced } from '@/app/pages/chat/meeting/meeting-waiting-store';
 import { HOST_RECHECK_MS, setHostCall, useHostWaiting } from '@/app/pages/chat/meeting/use-host-waiting';
 import { fakeCall, fakeCtx } from './helpers/p1711-call-fakes';
 
@@ -126,6 +126,47 @@ describe('P1825 watcher polling', () => {
     await advance(HOST_RECHECK_MS);
     expect(h.svc.getWaiting).toHaveBeenCalledWith('c1');
     expect(screen.getByRole('button', { name: '1 guest waiting' })).toBeTruthy();
+  });
+});
+
+describe('P1825 when the hosted call ends', () => {
+  const endCall = async (view: ReturnType<typeof render>) => {
+    h.ctx.value = live('connecting');
+    view.rerender(tree(circle));
+    await act(async () => {});
+  };
+
+  it('the meeting\'s list and announced people are forgotten, so a stale knock never pops up in the next call', async () => {
+    h.svc.getWaiting.mockResolvedValue([DANA]);
+    const view = render(tree(circle));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: '1 guest waiting' })).toBeTruthy();
+    await endCall(view);
+    expect(takeUnannounced('c1')).toEqual([]); // the entry is gone, not merely hidden
+  });
+
+  it('a pause for a hidden tab keeps the list, so a knock read while away still gets its popup on return', async () => {
+    h.svc.getWaiting.mockResolvedValue([DANA]);
+    await mount(tree(circle));
+    setVisibility('hidden');
+    await advance(WAITING_POLL_MS);
+    expect(takeUnannounced('c1').map((p) => p.profileId)).toEqual(['p1']);
+  });
+
+  it('a People-open request no call screen took does not survive into a later call', async () => {
+    const view = render(tree(circle));
+    await act(async () => {});
+    requestPeopleOpen();
+    await endCall(view);
+    expect(peekPeopleOpen()).toBe(false);
+  });
+
+  it('a People-open request survives a hidden-tab pause', async () => {
+    await mount(tree(circle));
+    requestPeopleOpen();
+    setVisibility('hidden');
+    await advance(WAITING_POLL_MS);
+    expect(peekPeopleOpen()).toBe(true);
   });
 });
 
