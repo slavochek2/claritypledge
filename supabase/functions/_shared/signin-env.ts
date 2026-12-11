@@ -34,6 +34,7 @@ export function serveSignin(
   build: (env: SigninEnv) => (req: Request) => Promise<Response>,
   req: Request,
 ): Promise<Response> | Response {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   const env = signinEnvOrError(fn, userMessage, corsHeaders, mailConfigured);
   return env instanceof Response ? env : build(env)(req);
 }

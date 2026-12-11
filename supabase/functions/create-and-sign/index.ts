@@ -54,10 +54,6 @@ async function sendSignInEmail(email: AgreementSignInEmail): Promise<void> {
 
 serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req);
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
-  }
-
   return serveSignin('create-and-sign', 'Something went wrong. Please try again.', corsHeaders, Boolean(MAILGUN_API_KEY && MAILGUN_DOMAIN), (env) =>
     createHandler({ supabase: createClient(env.supabaseUrl, env.serviceRoleKey), appUrl: linkBaseFor(req), sendSignInEmail, ipHashSecret: env.ipHashSecret }), req);
 });
