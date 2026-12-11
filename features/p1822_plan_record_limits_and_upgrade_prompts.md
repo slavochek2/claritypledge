@@ -1,13 +1,13 @@
 ---
-status: backlog
+status: in-progress
 type: story
 rank: 341
 workstream: growth
 created_date: '2026-12-09'
 tags: [pricing, stripe, limits, upgrade]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -33,6 +33,14 @@ driver: heuristic
 - **Blast radius:** high. Every call, transcription and Mirror reply path gains a plan check; a wrong check throttles a paying customer.
 - **Reversibility:** medium. The plan record and webhook are additive; enforcement can be switched off; money taken is undone only by refund.
 - **Decision density:** several founder decisions, marked below.
+
+## Founder Decisions (2026-12-11, in /dev)
+
+- **D0 — per-person plan, its own record** (not a membership level, not on membership rows). The 2026-08-19 community-rung ruling is not changed by this; Premium here is a personal account plan.
+- **D2 — server-created Checkout Session** for signed-in buyers (the edge function in item 2).
+- **D5 — limits are ON from ship.** Founder, verbatim: *"after we ship it, they turn on ... what are we waiting for?"* The 2026-12-05 "treat everyone as paid" rule is superseded by the 2026-12-11 "hard limits, generous numbers" decision. The switch stays only as an emergency off, default ON. This replaces invariant 1 and item 5's "off by default".
+- **D6 — prompt wording:** plain, Meet/Zoom-style, never "kicked out" or "because you didn't pay". Draft for the third person: *"The call will end for {name} in 5:00. To keep them in group calls, upgrade to Premium."* Other limits follow the same shape: what ends, when, one Upgrade action.
+- **D9 — no organizer exemption.** Every user hits the limits; the only exception is an explicit exempt list (today: the founder only). Replaces item 9's organizer clause; the paying-host guest rule (P1794) stays.
 
 ## Solution
 
@@ -67,19 +75,19 @@ driver: heuristic
 
 ## Invariants
 
-- No limit is enforced while the enforcement switch is off (founder rule 2026-12-05).
+- No limit is enforced while the emergency switch is off; the switch defaults ON (D5).
 - The webhook verifies Stripe's signature before writing anything; an unverified request writes nothing.
 - A record changes only to the state Stripe reports now, never to the state an old event carried.
 - A guest in a paying host's call is never charged or prompted (P1794).
 
 ## Done-When
 
-- [ ] Founder decisions 0, 2, 5, 6 and 9 are recorded in this spec.
+- [x] Founder decisions 0, 2, 5, 6 and 9 are recorded in this spec.
 - [ ] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST.
 - [ ] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST.
 - [ ] Replaying an older subscription event after a newer one leaves the record at the newer state (test).
 - [ ] Cancelling, a failed payment and a refund in Stripe test mode each end or flag the record as Stripe reports, verified on TEST.
-- [ ] With the switch off, a free account can do everything a paid one can (regression test).
+- [ ] With the emergency switch off, a free account can do everything a paid one can (regression test).
 - [ ] With the switch on, each limit in item 6 shows its upgrade prompt instead of a refusal, and the third person is disconnected after 5 minutes by the server, rejoining included (e2e).
 
 ## Pre-deploy Checklist
