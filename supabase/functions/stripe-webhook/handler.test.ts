@@ -150,7 +150,7 @@ Deno.test('D10: a dispute cancels the subscription; a retried event on an ended 
   cancelled.length = 0;
   const applied: PlanRecordArgs[] = [];
   const base = { 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } };
-  const ev = { id: 'evt_d', type: 'charge.dispute.created', data: { object: { id: 'dp_1', charge: 'ch_1' } } };
+  const ev = { id: 'evt_d', type: 'charge.dispute.created', data: { object: { id: 'dp_1', charge: 'ch_1', status: 'needs_response' } } };
   await handleStripeWebhook(await signed(ev), deps({ ...base, 'subscriptions/sub_1': sub('active') }, applied));
   assertEquals(cancelled, ['subscriptions/sub_1']);
   assertEquals(applied[0].p_status, 'canceled');
@@ -193,20 +193,7 @@ Deno.test('a cancel that races Stripe\'s own (DELETE fails, the re-read shows it
   assertEquals(applied[0].p_status, 'canceled');
 });
 
-Deno.test('the record takes the Premium item, not an add-on listed first', async () => {
-  const applied: PlanRecordArgs[] = [];
-  const two = sub('active', NOW + 86400, { items: { data: [
-    { price: { id: 'price_addon', recurring: { interval: 'month' } } },
-    { price: { id: 'price_y', recurring: { interval: 'year' } } },
-  ] } });
-  const d = deps({ 'subscriptions/sub_1': two }, applied);
-  await handleStripeWebhook(await signed({ id: 'e', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }), d);
-  assertEquals(applied[0].p_price, 'price_y');
-  assertEquals(applied[0].p_interval, 'year');
-  assertEquals(applied[0].p_status, 'active');
-});
-
-Deno.test('a disputed subscription carrying another product is not cancelled (cancel would end both)', async () => {
+Deno.test('a disputed subscription carrying another product is not cancelled and never grants Premium', async () => {
   cancelled.length = 0;
   const applied: PlanRecordArgs[] = [];
   const mixed = sub('active', NOW + 86400, { items: { data: [
@@ -216,6 +203,25 @@ Deno.test('a disputed subscription carrying another product is not cancelled (ca
   const d = deps({ 'subscriptions/sub_1': mixed, 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
   const res = await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { charge: 'ch_1', status: 'needs_response' } } }), d);
   assertEquals(res.status, 200);
+  assertEquals(cancelled.length, 0);
+  assertEquals(applied[0].p_status, 'canceled', 'a mixed subscription is recorded as not Premium');
+});
+
+Deno.test('a truncated item list (has_more) is not Premium and is not cancelled', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const long = sub('active', NOW + 86400, { items: { has_more: true, data: [{ price: { id: 'price_m', recurring: { interval: 'month' } } }] } });
+  const d = deps({ 'subscriptions/sub_1': long, 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.created', data: { object: { charge: 'ch_1', status: 'needs_response' } } }), d);
+  assertEquals(cancelled.length, 0);
+  assertEquals(applied[0].p_status, 'canceled');
+});
+
+Deno.test('a won dispute (dispute updated, status won) cancels nothing', async () => {
+  cancelled.length = 0;
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'subscriptions/sub_1': sub('active'), 'charges/ch_1': { invoice: 'in_1' }, 'invoices/in_1': { subscription: 'sub_1' } }, applied);
+  await handleStripeWebhook(await signed({ id: 'e', type: 'charge.dispute.updated', data: { object: { charge: 'ch_1', status: 'won' } } }), d);
   assertEquals(cancelled.length, 0);
 });
 

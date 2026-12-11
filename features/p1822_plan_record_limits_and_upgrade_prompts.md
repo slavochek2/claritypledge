@@ -74,6 +74,19 @@ driver: heuristic
 - Do NOT build Android Play billing (P1738).
 - Do NOT build our own code system; Stripe promotion codes only.
 
+### Known limitations (accepted in review, P1822)
+
+- Operating rule: never add an item to a Premium subscription in the Stripe dashboard. Premium means a subscription whose every item is a Premium price (what our checkout makes); a hand-edited mixed subscription is recorded as not Premium, is never cancelled by a refund or dispute, and stops the another-customer guard from seeing it.
+- Two checkout tabs paid before the first webhook lands can make two subscriptions; the second goes to `plan_unmatched` for a refund by hand.
+- Webhook deliveries that interleave can apply an older state until the next event or the nightly reconcile.
+- A retried transcription slice is charged twice (a few seconds).
+- A voice note past the Mirror allowance shows "failed"; Try again then shows the upgrade prompt.
+- A refund or dispute event Stripe never delivers (it retries 3 days) leaves the subscription until reconcile or a manual cancel.
+- Two graced guests can be removed in the same sweep.
+- A Free event host arriving after two RSVP guests already started can leave three people seated until the call ends at the Free length.
+- A saved Stripe customer deleted in Stripe makes checkout answer 502 until the row's customer id is cleared.
+- A paused subscriber who tries to buy sees "You're already on Premium" with the portal link (wording is a founder decision).
+
 ## Invariants
 
 - No limit is enforced while the emergency switch is off; the switch defaults ON (D5).

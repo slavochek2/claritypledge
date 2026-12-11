@@ -57,9 +57,12 @@ async function subscriptionOfCharge(stripe: StripeApi, charge: StripeObject): Pr
   return idOf(inv.subscription) ?? idOf(inv.parent?.subscription_details?.subscription);
 }
 
-/** The subscription a dispute is about. An inquiry (warning_*) is not a chargeback yet: none, so nothing is cancelled. */
+/** Dispute states that are a chargeback: open or lost. An inquiry (warning_*) and a won dispute cancel nothing. */
+const CHARGEBACK = new Set(['needs_response', 'under_review', 'lost']);
+
+/** The subscription a chargeback is about, or none (nothing is cancelled) for an inquiry or a won dispute. */
 async function disputedSubscription(stripe: StripeApi, dispute: StripeObject): Promise<string | null> {
-  if (typeof dispute.status === 'string' && dispute.status.startsWith('warning_')) return null;
+  if (!CHARGEBACK.has(dispute.status)) return null;
   const chargeId = idOf(dispute.charge);
   const charge = chargeId ? await mustGet(stripe, `charges/${encodeURIComponent(chargeId)}`) : null;
   return charge ? await subscriptionOfCharge(stripe, charge) : null;
@@ -96,15 +99,15 @@ async function eventTarget(stripe: StripeApi, event: StripeObject):
   return { subscription: null, checkoutRef: null, cancel: false };
 }
 
-/** A subscription is Premium when any of its items is on a Premium price (an add-on item listed first does not hide it). */
+/**
+ * A subscription is Premium only when every item is on a Premium price and Stripe sent the whole item list. Our checkout
+ * makes exactly one item; a mixed subscription (edited in Stripe) never grants Premium, so it is never ours to cancel and
+ * a refund or dispute on it cannot leave Premium running.
+ */
 function isPremium(sub: StripeObject, prices: Set<string>): boolean {
-  const items = (sub.items?.data ?? []) as StripeObject[];
-  return items.some((it) => prices.has(idOf(it.price) ?? '')) || prices.has(priceOf(sub) ?? '');
-}
-
-/** Every item is on a Premium price (our checkout makes exactly one). */
-function onlyPremium(sub: StripeObject, prices: Set<string>): boolean {
-  const items = (sub.items?.data ?? []) as StripeObject[];
+  const list = sub.items as StripeObject | undefined;
+  const items = (list?.data ?? []) as StripeObject[];
+  if (list?.has_more === true) return false;
   return items.length === 0 ? prices.has(priceOf(sub) ?? '') : items.every((it) => prices.has(idOf(it.price) ?? ''));
 }
 
@@ -117,13 +120,7 @@ const ENDED = new Set(['canceled', 'incomplete_expired']);
  * failed; a cancel that failed because Stripe ended it meanwhile counts as done.
  */
 async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<StripeObject | null> {
-  // Cancelling ends every item, so only a subscription that is Premium alone is ours to end; one carrying other products
-  // is left to the founder (logged), the record still follows Stripe.
   if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
-  if (!onlyPremium(sub, prices)) {
-    console.error('stripe-webhook: not cancelled, other products on the subscription', { subscription: sub.id });
-    return sub;
-  }
   const id = encodeURIComponent(sub.id);
   // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
   const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));
