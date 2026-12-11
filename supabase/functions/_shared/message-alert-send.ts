@@ -1,9 +1,8 @@
 /**
- * P1810: adapter to P1815's sendEmail. Fails closed: until P1815's helper (which appends the
- * unsubscribe link and re-reads the person's stop) is present on this branch, nothing is sent.
+ * P1810: adapter to P1815's sendEmail, which re-reads the person's stop and adds the unsubscribe
+ * link before handing the email to the provider.
  */
-import * as helpers from './email-helpers.ts';
-import type { SupabaseClient } from './email-helpers.ts';
+import { EMAIL_STOP_UNKNOWN, EMAIL_STOPPED, sendEmail, type SupabaseClient } from './email-helpers.ts';
 
 export type AlertSendOutcome =
   | { outcome: 'sent'; providerId: string }
@@ -22,7 +21,12 @@ export interface AlertSendInput {
   chatIds: string[];
 }
 
-/** Maps the P1815 helper's answer. Only a definite "not sent" is 'rejected' (retried); a null may follow a 5xx the provider accepted. */
+/**
+ * Maps the P1815 helper's answer. 'rejected' (retried) only when nothing reached the provider:
+ * an unreadable stop is checked before any send. A null is 'unknown' (never retried): it may follow
+ * a 5xx the provider accepted, and P1815 also returns null when the unsubscribe ticket could not be
+ * written, so that one alert is dropped rather than risk a second copy.
+ */
 export function mapSendResult(r: unknown, sentinels: { stopped: unknown; stopUnknown: unknown }): AlertSendOutcome {
   if (r === sentinels.stopped) return { outcome: 'stopped' };
   if (r === sentinels.stopUnknown) return { outcome: 'rejected', error: 'stop state unknown' };
@@ -32,13 +36,8 @@ export function mapSendResult(r: unknown, sentinels: { stopped: unknown; stopUnk
 }
 
 export async function sendMessageAlert(input: AlertSendInput): Promise<AlertSendOutcome> {
-  if (!('EMAIL_STOPPED' in helpers)) {
-    return { outcome: 'rejected', error: 'P1815 send helper not present' };
-  }
-  const h = helpers as unknown as Record<string, unknown>;
-  const send = h.sendEmail as unknown as (o: unknown) => Promise<unknown>;
   try {
-    const r = await send({
+    const r = await sendEmail({
       kind: 'message_alert',
       to: input.to,
       subject: input.subject,
@@ -48,7 +47,7 @@ export async function sendMessageAlert(input: AlertSendInput): Promise<AlertSend
       fromLocalPart: 'messages',
       stopCheck: { supabase: input.supabase, profileId: input.profileId, chatIds: input.chatIds },
     });
-    return mapSendResult(r, { stopped: h.EMAIL_STOPPED, stopUnknown: h.EMAIL_STOP_UNKNOWN });
+    return mapSendResult(r, { stopped: EMAIL_STOPPED, stopUnknown: EMAIL_STOP_UNKNOWN });
   } catch (err) {
     // The request may have reached the provider: never retried.
     return { outcome: 'unknown', error: err instanceof Error ? err.message : 'send threw' };
