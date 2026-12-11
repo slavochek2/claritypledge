@@ -40,7 +40,9 @@ async function measure(page: Page) {
     const probe = (h: string) => { const d = document.createElement('div'); d.style.height = h; document.body.appendChild(d); const v = d.offsetHeight; d.remove(); return v; };
     const root = document.querySelector('[data-testid="live-session-screen"]');
     const rootRect = root?.getBoundingClientRect();
-    const buttons = root ? Array.from(root.querySelectorAll('button')).filter((b) => (b as HTMLElement).offsetParent !== null) : [];
+    // Buttons inside the story list's own scroll area are reached by scrolling it; the last-row check below proves that.
+    const zone = document.querySelector('input[placeholder="Search your stories…"]')?.closest('div.overflow-y-auto');
+    const buttons = root ? Array.from(root.querySelectorAll('button')).filter((b) => (b as HTMLElement).offsetParent !== null && !(zone && zone.contains(b))) : [];
     // A button counts as clipped when its centre is below what the user sees (the visual viewport, so a keyboard
     // counts), or when another element sits on its centre (P1387: hit-test, do not trust geometry alone).
     const visibleBottom = (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? window.innerHeight);
@@ -158,7 +160,9 @@ test.describe('P1835: live session screen fits the real phone viewport', () => {
     screencap('picker-keyboard');
     // The last row must scroll fully above the keyboard (the picker pads itself by the keyboard's height).
     const lastRowBottomGap = await phone.evaluate(() => {
-      const rows = Array.from(document.querySelectorAll('[data-story-search] button'));
+      // Every button of the story list's scroll area, Cancel included: the last one must scroll above the keyboard.
+      const zone = document.querySelector('input[placeholder="Search your stories…"]')?.closest('div.overflow-y-auto');
+      const rows = zone ? Array.from(zone.querySelectorAll('button')) : [];
       const last = rows[rows.length - 1] as HTMLElement | undefined;
       if (!last) return null;
       // Scroll every scrollable ancestor to its end: scrollIntoView would stop at the container's own bottom edge,
@@ -212,8 +216,8 @@ test.describe('P1835: live session screen fits the real phone viewport', () => {
     expect(afterBack.focused, 'Android Back should keep focus in the search box (the case this guards)').toBe('Search your stories…');
     expect(afterBack.vv, 'keyboard should be closed after Android Back').toBeGreaterThan(afterBack.ih - 150);
     expect(speakBackAfterAndroidBack, 'Speak should return when Android Back closes the keyboard').toBe(true);
-    expect(lastRowBottomGap, 'last story row cannot be scrolled above the keyboard').not.toBeNull();
-    expect(lastRowBottomGap!, 'last story row cannot be scrolled above the keyboard').toBeGreaterThanOrEqual(0);
+    expect(lastRowBottomGap, 'last button of the story list (Cancel) cannot be scrolled above the keyboard').not.toBeNull();
+    expect(lastRowBottomGap!, 'last button of the story list (Cancel) cannot be scrolled above the keyboard').toBeGreaterThanOrEqual(0);
     expect(speakHiddenWithKeyboard, 'Speak should step aside while searching').toBe(true);
     expect(speakBackAfterBlur, 'Speak should return when the keyboard closes').toBe(true);
     expect(pickerNoKb.clipped, 'buttons below the visible viewport (picker open)').toEqual([]);

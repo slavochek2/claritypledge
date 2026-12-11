@@ -6,8 +6,8 @@ workstream: live
 created_date: '2026-12-11'
 tags: [live, mobile, layout, viewport]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -104,7 +104,7 @@ runs it, and the unit guard makes no requests.
 - [x] On the real phone with the toolbar showing, the live session screen is no taller than `innerHeight`, and no
       session button sits below the visible viewport (canary `e2e/p1835-android-viewport.spec.ts`).
 - [x] Free mode and the event meeting room size from `dvh`/parent, not `vh`.
-- [ ] Browser check owed: free mode and `/events/:slug/room` on the real phone (code changed, not yet seen on a device); /chats composer and /transcribe capture controls with the toolbar showing (the shell fix changes both).
+- [x] Browser check owed: seen on the real phone (S22 Ultra, Chrome, toolbar showing: innerHeight 643, 100vh 699, 100dvh 643), every button and input hit-tested reachable, screenshots read: free mode (slider and Speak freely visible); `/events/:slug/room` online room (Join meeting and Back to event visible, page scrolls); `/chats` list and a conversation (composer at y=630 of 643); `/transcribe` join page and the joined room (Pause and Stop visible, recording).
 - [x] The 280px bottom padding applies only in states that render the rating drawer.
 - [x] With the story picker open and the keyboard up, the story list keeps a usable height (162px visible above the keyboard on the phone; main 158px).
 - [x] Before and after phone screenshots, story picker open, keyboard up.
