@@ -13,6 +13,7 @@ import {
   UsersRoundIcon,
   HeartPulseIcon,
   FlagIcon,
+  TagIcon,
 } from "lucide-react";
 
 /**
@@ -155,9 +156,8 @@ export const PUBLIC_NAV_GROUPS = [
       { to: EVENTS_LIST_TO, label: "Events", Icon: CalendarDaysIcon },
       { to: EVENTS_NAV_TO, label: "Groups", Icon: LandmarkIcon },
       { to: "/pledgers", label: "Pledgers", Icon: AwardIcon },
-      // 2026-10-07 (founder): Pricing removed from the menu. The individual €295 membership no
-      // longer matches the direction (institutions pay); /pricing stays reachable by URL until
-      // the paid offer is re-decided.
+      // P1828: Pricing is back in the menu, after P1794 re-decided the paid offer.
+      { to: "/pricing", label: "Pricing", Icon: TagIcon },
     ],
   },
   {

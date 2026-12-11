@@ -122,7 +122,8 @@ describe('KISS Navigation', () => {
       // pattern), no longer a desktop dropdown item.
       it('shows Log in as a visible header link, not in the dropdown', async () => {
         render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
-        expect(screen.getByRole('link', { name: /log in/i })).toBeInTheDocument();
+        // P1828: desktop and phone headers each render a Log in link (one is CSS-hidden per width)
+        expect(screen.getAllByRole('link', { name: /log in/i })).toHaveLength(2);
         await openDesktopMenu();
         expect(screen.queryByRole('menuitem', { name: /log in/i })).not.toBeInTheDocument();
       });
@@ -307,7 +308,8 @@ describe('KISS Navigation', () => {
 
       it('shows Log in visible header link (same as anonymous)', async () => {
         render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
-        expect(screen.getByRole('link', { name: /log in/i })).toBeInTheDocument();
+        // P1828: desktop and phone headers each render a Log in link (one is CSS-hidden per width)
+        expect(screen.getAllByRole('link', { name: /log in/i })).toHaveLength(2);
         await openDesktopMenu();
         expect(screen.queryByRole('menuitem', { name: /log in/i })).not.toBeInTheDocument();
       });
@@ -354,12 +356,12 @@ describe('KISS Navigation', () => {
         });
       });
 
-      it('shows Log In in mobile menu', async () => {
+      it('shows Log in in the phone header, not in the mobile menu (P1828)', async () => {
         render(<BrowserRouter><SimpleNavigation /></BrowserRouter>);
+        expect(screen.getByTestId('mobile-header-login')).toHaveAttribute('href', '/login');
         await openMobileMenu();
-        // P856: scope to the menu — the desktop header Log in link also renders (CSS-hidden)
         const mobileMenu = document.getElementById('mobile-navigation-menu')!;
-        expect(within(mobileMenu).getByRole('link', { name: /log in/i })).toBeInTheDocument();
+        expect(within(mobileMenu).queryByRole('link', { name: /log in/i })).not.toBeInTheDocument();
       });
     });
 
@@ -461,8 +463,9 @@ describe('KISS Navigation', () => {
         await openDesktopMenu();
 
         expect(screen.getAllByRole('menuitem', { name: /take the pledge/i })).toHaveLength(1);
-        // P856: Log in is a visible header link, not a dropdown item — exactly one in the document
-        expect(screen.getAllByRole('link', { name: /log in/i })).toHaveLength(1);
+        // P856 + P1828: Log in is a header link (desktop + phone), never a dropdown item
+        expect(screen.getAllByRole('link', { name: /log in/i })).toHaveLength(2);
+        expect(screen.queryByRole('menuitem', { name: /log in/i })).not.toBeInTheDocument();
         expect(screen.getAllByRole('menuitem', { name: /create account/i })).toHaveLength(1);
       });
 
@@ -479,10 +482,9 @@ describe('KISS Navigation', () => {
         await openMobileMenu();
 
         expect(screen.getAllByRole('link', { name: /take the pledge/i })).toHaveLength(1);
-        // P856: the desktop header Log in link also renders (hidden via CSS),
-        // so scope the mobile-menu check to the menu container
+        // Scope to the menu container; Log in lives in the headers (P856, P1828)
         const mobileMenu = document.getElementById('mobile-navigation-menu')!;
-        expect(within(mobileMenu).getAllByRole('link', { name: /log in/i })).toHaveLength(1);
+        expect(within(mobileMenu).queryAllByRole('link', { name: /log in/i })).toHaveLength(0); // P1828: moved to the phone header
         expect(screen.getAllByRole('link', { name: /create account/i })).toHaveLength(1);
       });
     });

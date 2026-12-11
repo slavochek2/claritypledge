@@ -9,7 +9,7 @@
  */
 import { Skeleton } from "@/components/ui/skeleton";
 import { isCanvasPathname } from '@/lib/canvas-boxes';
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   DropdownMenu,
@@ -32,6 +32,9 @@ import { useUnreadLetterCount } from "@/app/hooks/useUnreadLetterCount";
 import { useOpenLiveInvite } from "@/app/hooks/useOpenLiveInvite";
 import { usePendingPartnerInvitationCount } from "@/app/hooks/usePendingPartnerInvitationCount";
 import { NavigationMenuItems } from "./navigation-menu-items";
+import { MobileHeaderLogin } from "./mobile-header-login";
+import { useIsScrolled } from "@/app/hooks/useIsScrolled";
+import { useCloseOnRouteChange } from "@/app/hooks/useCloseOnRouteChange";
 import { AUDIENCE_LINKS, EVENTS_NAV_TO, PRICING_PATHS, isEventsNavActive } from "./nav-links";
 import { WEBINAR_REGISTER_URL, WEBINAR_CTA_LABEL } from "@/app/content/webinar";
 import { useNextWebinar } from "@/app/hooks/useNextWebinar";
@@ -288,10 +291,15 @@ function isEventDetailPath(pathname: string): boolean {
  * The nav is the visitor's nav, except that the right side offers "Log out" and "Open app" instead of
  * the discovery-call CTA, Tools and "Log in", and the menu carries no app account block.
  */
+/** P1828: logged-out phone visitors see Log in in the header bar (not while the profile loads, not on compact pages). */
+function loginInPhoneHeader(showUserMenu: boolean, isProfilePending: boolean, compact?: boolean): boolean {
+  return !showUserMenu && !isProfilePending && !compact;
+}
+
 export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { compact?: boolean; logoOnly?: boolean; publicSite?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [isScrolled, setIsScrolled] = useState(false);
+  const isScrolled = useIsScrolled();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // P1369: the offline strip sits above the nav and carries the iOS status-bar inset itself,
   // so while it shows the fixed nav starts below it instead of at the top.
@@ -369,18 +377,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
   // P1351: `hideSessionCta` is retired with the session button itself. The header's only
   // signed-in primary is now TonightsEventCta, which hides itself on its own event's pages.
 
-  // Close mobile menu on route change (e.g., bottom nav, back button, page links)
-  useEffect(() => {
-    setIsMobileMenuOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  useCloseOnRouteChange(setIsMobileMenuOpen);
 
   const handleSignOut = async () => {
     try {
@@ -801,6 +798,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
               {showTodaysEvent && <TonightsEventCta device="mobile" event={todaysEvent} />}
               {/* P1179: Links — sibling of the avatar, same slot at every width */}
               {!publicSiteSignedIn && <EventLinksButton />}
+              <MobileHeaderLogin show={loginInPhoneHeader(showUserMenu, isProfilePending, compact)} />
               {/* P1512: the public website, signed in: Open app beside the hamburger (Log out is in the menu). */}
               {publicSiteSignedIn && <OpenAppCta className="h-10 px-4" />}
               {/* Avatar (logged in) or hamburger (logged out) — hide hamburger in compact mode */}
@@ -893,6 +891,7 @@ export function SimpleNavigation({ compact, logoOnly, publicSite = false }: { co
                 onSignOut={handleSignOut}
                 onItemClick={closeMobileMenu}
                 omitAccountGroup={publicSite}
+                hideLoginItem={loginInPhoneHeader(showUserMenu, isProfilePending, compact)}
               />
               {publicSiteSignedIn && (
                 <div className="border-t border-border pt-3">

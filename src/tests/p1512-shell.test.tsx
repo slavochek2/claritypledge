@@ -444,7 +444,7 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     for (const heading of ['Product', 'Learn', 'Your account']) expect(within(sheet).queryByText(heading)).toBeNull();
     const rows = Array.from(sheet.querySelectorAll('nav[aria-label="Account"] a, nav[aria-label="Account"] button')).filter(el => !el.hasAttribute('data-badge'));
     const names = rows.map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim());
-    expect(names).toEqual(['My Profile', 'Partners', 'Tools', 'Groups', 'Use cases', 'Session History', 'Settings', 'Log Out']);
+    expect(names).toEqual(['My Profile', 'Partners', 'Tools', 'Groups', 'Pricing', 'Use cases', 'Session History', 'Settings', 'Log Out']);
   });
 
   it('the Me sheet derives what it omits from the bottom bar: no destination appears in both', () => {
@@ -519,7 +519,7 @@ describe('P1512 shell — menus do not repeat the nav beside them', () => {
     await user.click(within(sidebar(container) as HTMLElement).getByRole('button', { name: 'Menu' }));
     const menu = await screen.findByRole('menu');
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map(el => el.textContent?.trim());
-    expect(items).toEqual(['Partners', 'Groups', 'Use cases', 'Session History', 'Settings', 'Log Out']);
+    expect(items).toEqual(['Partners', 'Groups', 'Pricing', 'Use cases', 'Session History', 'Settings', 'Log Out']);
     const website = within(menu).getByRole('menuitem', { name: 'Use cases' });
     const account = within(menu).getByText('Your account');
     expect(website.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -692,7 +692,10 @@ describe('P1512 — the public website, signed in', () => {
     mockUseAuth.mockReturnValue(signedOut);
     const { container } = renderLayout('/about', { surface: 'public' });
     const nav = within(topNav(container) as HTMLElement);
-    expect(nav.getByRole('link', { name: /^log in$/i })).toHaveAttribute('href', '/login');
+    // P1828: desktop and phone headers each carry a Log in; every one goes to /login.
+    const logins = nav.getAllByRole('link', { name: /^log in$/i });
+    expect(logins.length).toBeGreaterThan(0);
+    for (const l of logins) expect(l).toHaveAttribute('href', '/login');
     expect(nav.getByRole('link', { name: /discovery call/i })).toBeInTheDocument();
     expect(nav.queryByRole('link', { name: 'Open app' })).toBeNull();
     expect(nav.queryByRole('button', { name: 'Log out' })).toBeNull();
