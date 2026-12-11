@@ -2,14 +2,15 @@
  * @file MembersDialog.tsx
  * @description P1800: the group's member list. The host also sees "Remove" beside each other person.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/auth';
 import { getChatAuthors, type ChatAuthor } from '@/app/data/chat-ui-helpers';
 import { removeFromGroup } from '@/app/data/group-service';
 import { getMeetingMemberIds } from '@/app/data/meeting-people-service';
-import { PersonMark } from '../chat-kit';
+import { InlineError, PersonMark } from '../chat-kit';
 import { meetingInfoChanged, useMeetingInfo } from '../meeting/use-meeting-info';
 import { GROUP_COPY, removeLabel } from './group-copy';
 
@@ -18,14 +19,24 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
   const me = session?.user?.id ?? null;
   const { info } = useMeetingInfo(conversationId);
   const [people, setPeople] = useState<ChatAuthor[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadFailed(false);
     try {
-      setPeople(await getChatAuthors(await getMeetingMemberIds(conversationId)));
+      const loaded = await getChatAuthors(await getMeetingMemberIds(conversationId));
+      if (alive.current) setPeople(loaded);
     } catch {
-      setError(GROUP_COPY.membersFailed);
+      if (alive.current) setLoadFailed(true);
     }
   }, [conversationId]);
   useEffect(() => {
@@ -38,12 +49,12 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
     setError(null);
     try {
       await removeFromGroup(conversationId, p.id);
-      setPeople((cur) => cur?.filter((x) => x.id !== p.id) ?? cur);
       meetingInfoChanged(conversationId);
+      if (alive.current) setPeople((cur) => cur?.filter((x) => x.id !== p.id) ?? cur);
     } catch {
-      setError(GROUP_COPY.removeFailed);
+      if (alive.current) setError(GROUP_COPY.removeFailed);
     }
-    setRemoving(null);
+    if (alive.current) setRemoving(null);
   };
 
   return (
@@ -54,6 +65,17 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
           <DialogDescription className="sr-only">The people in this group.</DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {loadFailed && <InlineError what="members" compact onRetry={() => void load()} />}
+        {people === null && !loadFailed && (
+          <div role="status" aria-label="Loading members" className="space-y-3 py-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Skeleton className="h-10 w-10 rounded-full" />
+                <Skeleton className="h-4 w-40" />
+              </div>
+            ))}
+          </div>
+        )}
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-label={GROUP_COPY.members}>
           {(people ?? []).map((p) => (
             <li key={p.id} className="flex min-h-14 items-center gap-3" data-testid="group-member">

@@ -11,14 +11,14 @@ import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { createGroup, GroupLimitError } from '@/app/data/group-service';
+import { createGroup, getGroupFreePlaces, GroupLimitError } from '@/app/data/group-service';
 import { FOCUS_RING } from '../chat-kit';
 import { requestComposerFocus, useChatNavigate } from '../chat-hooks';
 import { ensureChatListed } from '../ensure-chat-listed';
 import { useChat } from '../chat-state';
 import { chatPath } from '../chat-view-model';
 import { GroupPicker, type Chosen } from './GroupPicker';
-import { GROUP_COPY, GROUP_MAX_CHOSEN, NAME_MAX } from './group-copy';
+import { GROUP_COPY, NAME_MAX } from './group-copy';
 import { refusalNotes } from './refusal-notes';
 
 /** Full height on a phone, a centred dialog from sm up (same sheet as New message). */
@@ -39,9 +39,16 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<Array<{ key: string; text: string }>>([]);
+  /** The people one can choose (the call limit minus the creator), from the server; null until loaded. */
+  const [places, setPlaces] = useState<number | null>(null);
+  const [placesFailed, setPlacesFailed] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    getGroupFreePlaces().then(
+      (n) => alive.current && setPlaces(n),
+      () => alive.current && setPlacesFailed(true),
+    );
     return () => {
       alive.current = false;
     };
@@ -55,15 +62,20 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       const r = await createGroup(name, chosen.map((c) => ({ id: c.id, handle: c.handle })));
       if (!alive.current) return;
       if (!r.conversationId) {
-        setNotes([...refusalNotes(r.refused, chosen), { key: 'none', text: GROUP_COPY.nothingCreated }]);
+        const refusedIds = new Set(r.refused.map((x) => x.id));
+        setChosen(chosen.filter((c) => !refusedIds.has(c.id)));
+        setNotes([{ key: 'none', text: GROUP_COPY.nothingCreated }]);
         setBusy(false);
         return;
       }
-      const listed = await ensureChatListed({ chats, refresh }, r.conversationId);
+      // The server just made this chat, so it is opened whatever the list read says: the "added" lines' live update
+      // starts its own list refresh, which supersedes this one (refresh() then answers null), and the conversation
+      // page re-reads a chat missing from the list itself (P1803).
+      await ensureChatListed({ chats, refresh }, r.conversationId);
       if (!alive.current) return;
       const firstRefusal = refusalNotes(r.refused, chosen)[0];
       if (firstRefusal) toast.error(firstRefusal.text);
-      if (listed === 'listed' && go(chatPath(r.conversationId)) !== 'none') requestComposerFocus(r.conversationId);
+      if (go(chatPath(r.conversationId)) !== 'none') requestComposerFocus(r.conversationId);
       onClose();
     } catch (e) {
       if (!alive.current) return;
@@ -112,9 +124,10 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <GroupPicker
             members={NO_MEMBERS}
-            maxChosen={GROUP_MAX_CHOSEN}
+            maxChosen={places ?? 0}
+            ready={places !== null}
             busy={busy}
-            notes={notes}
+            notes={placesFailed && places === null ? [{ key: 'places', text: GROUP_COPY.placesFailed }] : notes}
             submitLabel={GROUP_COPY.create}
             onSubmit={() => void create()}
             chosen={chosen}

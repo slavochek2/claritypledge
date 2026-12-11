@@ -59,7 +59,7 @@ export function MeetingMenuDialogs({ conversationId, open, onClose }: { conversa
   const chat = useChat();
   const leaveChat = useLeaveChat();
   if (open === 'link') return <MeetingLinkDialog conversationId={conversationId} onClose={onClose} />;
-  if (open === 'rename') return <RenameDialog conversationId={conversationId} current="" onClose={onClose} />;
+  if (open === 'rename') return <RenameDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'add') return <AddGroupPeopleDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'members') return <MembersDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'leave') {

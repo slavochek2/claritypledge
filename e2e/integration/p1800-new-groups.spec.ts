@@ -306,10 +306,10 @@ test('9. adding someone with no direct chat counts toward the 20 a day; one with
   const Hb = await mk('Budget'); const sHb = await signIn(Hb.u);
   // Known starts the direct chat: one Hb started would itself count toward Hb's 20 (P1751).
   const S1 = await mk('BudS1'); const S2 = await mk('BudS2'); const Known = await mk('BudKnown'); await dm(Known, Hb);
-  // 19 people already added by Hb (no direct chat with any), seeded into another chat
-  const { data: profs } = await supabaseAdmin.from('profiles').select('id').not('id', 'in', `(${[Hb, S1, S2, Known].map((p) => p.id).join(',')})`).limit(19);
-  const seeds = ((profs ?? []) as Array<{ id: string }>).map((p) => p.id);
-  expect(seeds.length, 'TEST has at least 19 other profiles').toBe(19);
+  // 19 people already added by Hb (no direct chat with any), seeded into another chat: made here, so the test does
+  // not depend on what else lives on TEST.
+  const seeds: string[] = [];
+  for (let i = 0; i < 19; i++) seeds.push((await mk(`BudSeed${i}`)).id);
   const { data: seedChat, error } = await supabaseAdmin.from('chat_conversations').insert({ kind: 'circle', created_by: Hb.id }).select('id').single();
   if (error || !seedChat) throw new Error(`seed chat: ${error?.message}`);
   made.push((seedChat as { id: string }).id);
@@ -325,4 +325,44 @@ test('9. adding someone with no direct chat counts toward the 20 a day; one with
   // a person with a direct chat still goes in at the limit
   const Known2 = await mk('BudKnown2'); await dm(Known2, Hb);
   expect((await ok<{ refused: unknown[] }>(addPeople(sHb, conv, [ref(Known2)]), 'add known')).refused, 'control: a direct chat counts nothing').toEqual([]);
+});
+
+test('10. a removed member is taken out of a running call by the sweep; a member is kept (control)', async () => {
+  const Q = await mk('SwQ'); await dm(H, Q);
+  const sQ = await signIn(Q.u);
+  const conv = (await createGroup(sH, null, [ref(Q)])).conversation_id!;
+  const issued = await pass(Q.id, conv);
+  expect(issued.error, 'a member gets a pass, which starts the call').toBeNull();
+  const callId = (issued.data as { call_id: string }).call_id;
+  const { data: tok } = await sQ.client.auth.getSession();
+  const session = JSON.parse(Buffer.from(tok.session!.access_token.split('.')[1]!, 'base64url').toString('utf8')).session_id as string;
+  const sid = 'PA_removed_0';
+  const here = [{ sid, identity: Q.id, joined_at: Math.floor(Date.now() / 1000), camera: false, session }];
+
+  // Take the sweep's lease so no scheduled run acts meanwhile (as p1711-room-calls and p1787-call-limits do).
+  const lease = randomUUID();
+  const state = () => supabaseAdmin.from('chat_call_sweep_state');
+  const deadline = Date.now() + 70_000;
+  for (;;) {
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const { data, error } = await state().update({ lease_id: lease, lease_until: iso(Date.now() + 300_000) })
+      .eq('id', true).or(`lease_until.is.null,lease_until.lt.${iso(Date.now() - 5_000)}`).select('id');
+    if (error) throw new Error(`sweep lease: ${error.message}`);
+    if (data && data.length) break;
+    if (Date.now() > deadline) throw new Error('sweep lease: a sweep run held it for over 70 s');
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+  try {
+    const sweep = () => ok<{ remove: string[] }>(supabaseAdmin.rpc('chat_call_sweep_call', {
+      p_lease: lease, p_call: callId, p_room_exists: true, p_participants: here,
+    }), 'sweep');
+    expect((await sweep()).remove, 'control: a member in the call is kept').toEqual([]);
+    expect(await ok<string>(sH.client.rpc('circle_remove', { p_conversation: conv, p_profile: Q.id }), 'remove Q')).toBe('ok');
+    expect((await sweep()).remove, 'the removed member is taken out of the running call').toEqual([sid]);
+  } finally {
+    await state().update({ lease_id: null, lease_until: null }).eq('id', true).eq('lease_id', lease);
+    await supabaseAdmin.from('chat_call_seen').delete().eq('call_id', callId);
+    await supabaseAdmin.from('chat_call_passes').delete().eq('call_id', callId);
+    await supabaseAdmin.from('chat_calls').delete().eq('id', callId);
+  }
 });

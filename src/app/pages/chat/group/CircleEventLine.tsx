@@ -1,21 +1,10 @@
 /**
  * @file CircleEventLine.tsx
  * @description P1800: a group's system line ("Ana added Ben", "Ana left"...): centred grey text, never a bubble, with no
- * avatar, toolbar or menu (so nothing to forward, edit, delete or clarify). The sentence comes from the server
- * (circle_event_text), which resolves names when read.
+ * avatar, toolbar or menu (so nothing to forward, edit, delete or clarify). The sentence is resolved for the whole
+ * list at once (use-circle-event-texts) and passed in; nothing is drawn until it is known.
  */
-import { useEffect, useState } from 'react';
-import { circleEventText } from '@/app/data/group-service';
-
-export function CircleEventLine({ id, body }: { id: string; body: string | null }) {
-  const [text, setText] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    if (body) circleEventText(body).then((t) => live && setText(t), () => live && setText(null));
-    return () => {
-      live = false;
-    };
-  }, [body]);
+export function CircleEventLine({ id, text }: { id: string; text: string | null }) {
   if (!text) return null;
   return (
     <li data-msg={id} data-testid="circle-event-line" className="flex justify-center px-4 py-1">

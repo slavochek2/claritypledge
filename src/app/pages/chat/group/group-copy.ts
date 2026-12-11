@@ -23,7 +23,9 @@ export const GROUP_COPY = {
   nothingCreated: "Nobody could be added, so the group wasn't created. Choose someone else or try again.",
   renameFailed: "Couldn't rename the group. Please try again.",
   removeFailed: "Couldn't remove them. Please try again.",
-  membersFailed: "Couldn't load the members. Please try again.",
+  placesFailed: "Couldn't load the group. Please try again.",
+  nameLoadFailed: "Couldn't load the group name. Please try again.",
+  eventFallback: 'Group updated',
 } as const;
 
 export const NAME_MAX = 60;
@@ -32,6 +34,3 @@ export const NAME_MAX = 60;
 export const cantBeAddedLine = (names: string[]): string => `${names.join(', ')} can't be added`;
 export const removeLabel = (name: string) => `Remove ${name}`;
 export const removeChipLabel = (name: string) => `Remove ${name} from the list`;
-
-/** The call limit (30, people_per_call) minus the creator; the server enforces it. */
-export const GROUP_MAX_CHOSEN = 29;

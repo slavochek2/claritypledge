@@ -16,7 +16,11 @@ export function isTranscriptionAppend(event: ChatMessageEvent): boolean {
   return event.type === 'UPDATE' && event.message.isTranscription === true && event.message.threadRootId === null && !event.message.isDeleted;
 }
 
-/** Applies one message event to the list row it belongs to. `unknown` means the list has no such chat. */
+/**
+ * Applies one message event to the list row it belongs to. `unknown` means the row cannot be patched from the event
+ * alone and the caller must refetch: the list has no such chat, or the line is a group's circle_event, whose body is
+ * JSON that only get_my_chats turns into its sentence (P1800), so the live path never shows it raw.
+ */
 export function patchRow(
   chats: ChatSummary[],
   event: ChatMessageEvent,
@@ -28,6 +32,7 @@ export function patchRow(
   const i = chats.findIndex((c) => c.conversationId === m.conversationId);
   if (i < 0) return { chats, unknown: true };
   const chat = chats[i] as ChatSummary;
+  if (m.systemKind === 'circle_event' && !m.isDeleted && (event.type === 'INSERT' || chat.lastMessage?.id === m.id)) return { chats, unknown: true };
   let next = chat;
   if (event.type === 'INSERT') {
     const isNewest = !chat.lastMessage || compareMessages(m, { id: chat.lastMessage.id, createdAt: chat.lastMessage.createdAt }) >= 0;

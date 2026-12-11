@@ -47,8 +47,9 @@ $$;
 REVOKE ALL ON FUNCTION public._circle_cap() FROM PUBLIC, anon, authenticated;
 
 -- The host: the member who joined earliest among the current members; people added in one Create are offset by
--- their chosen order (_circle_add_checked). NULL when nobody is left. P1800: the creator is no longer preferred; a
--- rejoin resets joined_at, so a returning creator does not take the rights back.
+-- their chosen order (_circle_add_checked). NULL when nobody is left. P1800: the member whose row is still
+-- way = 'host' (the creator) comes first while they stay; a rejoin rewrites way to 'link' or 'email' (_circle_add),
+-- so a creator who left and came back does not take the rights back.
 CREATE OR REPLACE FUNCTION public._circle_host(p_conversation uuid)
 RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''

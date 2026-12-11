@@ -1,7 +1,7 @@
 /**
  * @file group-service.ts
  * @description P1800: groups made by people (the P1748 chat kind 'circle'): create with people, add people, rename,
- * remove, and the sentence of a system line. Every call goes through a server function that decides who may do
+ * remove, and the sentences of system lines. Every call goes through a server function that decides who may do
  * what; nothing here decides access.
  */
 import type { PostgrestError } from '@supabase/supabase-js';
@@ -68,21 +68,65 @@ export async function removeFromGroup(conversationId: string, profileId: string)
   if (error) fail('circle_remove', error);
 }
 
-const textCache = new Map<string, Promise<string>>();
+/** How many people can be chosen before a group exists: the call limit minus the creator (the server's cap). */
+export async function getGroupFreePlaces(): Promise<number> {
+  const { data, error } = await supabase.rpc('circle_group_free_places');
+  if (error) fail('circle_group_free_places', error);
+  return typeof data === 'number' ? data : 0;
+}
 
-/** The sentence of a circle_event system line (the server resolves names when read). Cached per body. */
-export function circleEventText(body: string): Promise<string> {
-  let hit = textCache.get(body);
-  if (!hit) {
-    hit = (async () => {
-      const { data, error } = await supabase.rpc('circle_event_text', { p_body: body });
-      if (error) fail('circle_event_text', error);
-      return typeof data === 'string' ? data : '';
-    })();
-    hit.catch(() => textCache.delete(body));
-    textCache.set(body, hit);
+interface CircleEventBody {
+  e?: string;
+  actor?: string;
+  target?: string;
+  title?: string | null;
+}
+
+function parseCircleEvent(body: string): CircleEventBody | null {
+  try {
+    const j: unknown = JSON.parse(body);
+    return j && typeof j === 'object' && !Array.isArray(j) ? (j as CircleEventBody) : null;
+  } catch {
+    return null;
   }
-  return hit;
+}
+
+/**
+ * The sentences of many circle_event lines in ONE profiles read (mirrors circle_event_text on the server). Names are
+ * read now, so an erased or missing profile reads "Someone". A body that is not a known event is left out.
+ */
+export async function circleEventTexts(bodies: string[]): Promise<Map<string, string>> {
+  const parsed = new Map<string, CircleEventBody>();
+  const ids = new Set<string>();
+  for (const body of new Set(bodies)) {
+    const j = parseCircleEvent(body);
+    if (!j) continue;
+    parsed.set(body, j);
+    for (const id of [j.actor, j.target]) if (typeof id === 'string') ids.add(id);
+  }
+  const names = new Map<string, string>();
+  if (ids.size > 0) {
+    const { data, error } = await supabase.from('profiles').select('id, name').in('id', [...ids]);
+    if (error) fail('circle_event_names', error);
+    for (const r of (data ?? []) as Array<{ id: string; name: string | null }>) {
+      const n = r.name?.trim();
+      if (n) names.set(r.id, n);
+    }
+  }
+  const nameOf = (id: string | undefined) => (id && names.get(id)) || 'Someone';
+  const out = new Map<string, string>();
+  for (const [body, j] of parsed) {
+    const actor = nameOf(j.actor);
+    const text =
+      j.e === 'added' ? `${actor} added ${nameOf(j.target)}`
+      : j.e === 'left' ? `${actor} left`
+      : j.e === 'removed' ? `${actor} removed ${nameOf(j.target)}`
+      : j.e === 'renamed' ? `${actor} renamed the group to ${j.title ?? ''}`
+      : j.e === 'unnamed' ? `${actor} removed the group name`
+      : null;
+    if (text) out.set(body, text);
+  }
+  return out;
 }
 
 export interface GroupMember {

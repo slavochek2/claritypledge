@@ -13,25 +13,33 @@ import { getMeetingInfo } from '@/app/data/meeting-service';
 import { FOCUS_RING } from '../chat-kit';
 import { meetingInfoChanged } from '../meeting/use-meeting-info';
 import { GroupPicker, type Chosen } from './GroupPicker';
-import { GROUP_COPY, GROUP_MAX_CHOSEN } from './group-copy';
+import { GROUP_COPY } from './group-copy';
 import { GROUP_SHEET } from './NewGroupDialog';
 import { refusalNotes } from './refusal-notes';
 
+const NO_MEMBERS: ReadonlySet<string> = new Set();
+
 export function AddGroupPeopleDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
-  const [members, setMembers] = useState<ReadonlySet<string>>(new Set());
-  const [free, setFree] = useState(GROUP_MAX_CHOSEN);
+  const [members, setMembers] = useState<ReadonlySet<string> | null>(null);
+  const [cap, setCap] = useState<number | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<Array<{ key: string; text: string }>>([]);
 
   useEffect(() => {
     let live = true;
-    getMeetingMemberIds(conversationId).then((ids) => live && setMembers(new Set(ids)), () => {});
-    Promise.resolve(getMeetingInfo(conversationId)).then((i) => live && i && setFree(Math.max(0, i.cap - i.members)), () => {});
+    const failed = () => live && setLoadFailed(true);
+    getMeetingMemberIds(conversationId).then((ids) => live && setMembers(new Set(ids)), failed);
+    Promise.resolve(getMeetingInfo(conversationId)).then((i) => live && i && setCap(i.cap), failed);
     return () => {
       live = false;
     };
   }, [conversationId]);
+
+  const ready = members !== null && cap !== null;
+  /** The cap minus the people already in the group; the picker takes the chosen ones off again. */
+  const free = ready ? Math.max(0, cap - members.size) : 0;
 
   const add = async () => {
     if (busy) return;
@@ -44,7 +52,7 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       const refusedIds = new Set(refused.map((r) => r.id));
       setNotes(refusalNotes(refused, chosen));
       setChosen(chosen.filter((c) => refusedIds.has(c.id)));
-      setMembers((cur) => new Set([...cur, ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
+      setMembers((cur) => new Set([...(cur ?? []), ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
     } catch (e) {
       setNotes([{ key: 'failed', text: e instanceof GroupLimitError ? GROUP_COPY.limit : GROUP_COPY.addFailed }]);
     }
@@ -63,7 +71,7 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
             </button>
           </DialogClose>
         </DialogHeader>
-        <GroupPicker members={members} maxChosen={free} busy={busy} notes={notes} submitLabel={GROUP_COPY.addPeople} onSubmit={() => void add()} chosen={chosen} setChosen={setChosen} />
+        <GroupPicker members={members ?? NO_MEMBERS} maxChosen={free} ready={ready} busy={busy} notes={loadFailed && !ready ? [{ key: 'load', text: GROUP_COPY.placesFailed }] : notes} submitLabel={GROUP_COPY.addPeople} onSubmit={() => void add()} chosen={chosen} setChosen={setChosen} />
       </DialogContent>
     </Dialog>
   );

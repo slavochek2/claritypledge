@@ -25,6 +25,7 @@ import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
 import { isRemovedRoundLine } from '@/app/data/call-listening-types';
 import { ListeningRoundLineRow } from './call/ListeningRoundLineRow';
 import { CircleEventLine } from './group/CircleEventLine';
+import { useCircleEventTexts } from './group/use-circle-event-texts';
 import { compareMessages, describeGrouping, dayLabel } from './chat-view-model';
 import { isLocal, type useConversationMessages } from './use-conversation';
 import { continuesTranscription } from './transcription-run';
@@ -74,9 +75,9 @@ interface Props {
 }
 
 /** P1711 / P1725: a call line or listening round line draws its own compact row; any other message draws as its row (the children). */
-function CallLineOrMessage({ m, authors, viewerId, direct, onThread, children }: { m: ChatMessage; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; onThread?: (m: ChatMessage) => void; children: ReactNode }) {
+function CallLineOrMessage({ m, authors, viewerId, direct, onThread, eventText, children }: { m: ChatMessage; eventText: (body: string | null) => string | null; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; onThread?: (m: ChatMessage) => void; children: ReactNode }) {
   if (isLocal(m) || m.isDeleted) return <>{children}</>;
-  if (m.systemKind === 'circle_event') return <CircleEventLine id={m.id} body={m.body} />;
+  if (m.systemKind === 'circle_event') return <CircleEventLine id={m.id} text={eventText(m.body)} />;
   if (isListeningRoundSystemKind(m.systemKind)) {
     return (
       <ListeningRoundLineRow
@@ -138,6 +139,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
     return [...[...loaded, ...extra].sort(compareMessages), ...locals];
   }, [listed, privateRows, hasMore]);
   const messages = useMemo(() => merged.filter((m) => m.id !== hideId && (isLocal(m) || !isRemovedRoundLine(m))), [merged, hideId]);
+  const eventText = useCircleEventTexts(messages);
   const placement = leadPlacement(!!lead, hasMore, leadAfterId, messages);
   const privateIds = useMemo(() => new Set((privateRows ?? []).map((m) => m.id)), [privateRows]);
 
@@ -325,7 +327,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
                       <Divider>{dayLabel(m.createdAt)}</Divider>
                     </li>
                   )}
-                  <CallLineOrMessage m={m} authors={authors} viewerId={viewerId} direct={direct} onThread={actions.onThread}>
+                  <CallLineOrMessage m={m} eventText={eventText} authors={authors} viewerId={viewerId} direct={direct} onThread={actions.onThread}>
                   <MessageRow
                     msg={m}
                     mine={m.authorId === viewerId}

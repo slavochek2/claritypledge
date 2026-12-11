@@ -4,7 +4,9 @@
  * (people list + exact @handle), a checkbox per person, chosen people as removable chips on top, and a submit button
  * that exists only while someone is chosen. People already in the group show "In group" and cannot be chosen.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useChat } from '../chat-state';
+import { dmContacts, filterContacts, mergePeople } from './dm-contacts';
 import { Loader2, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -20,11 +22,13 @@ export type Chosen = ChatPerson & { handle: string | null };
 
 const BOX = 'h-5 w-5 shrink-0 cursor-pointer accent-blue-700 disabled:cursor-default';
 
-export function GroupPicker({ members, maxChosen, busy, notes, submitLabel, onSubmit, chosen, setChosen }: {
+export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabel, onSubmit, chosen, setChosen }: {
   /** Profile ids already in the group (shown "In group"). */
   members: ReadonlySet<string>;
   /** At most this many people can be chosen. */
   maxChosen: number;
+  /** False until the members and free places are known: nobody can be chosen before that. */
+  ready: boolean;
   busy: boolean;
   notes: Array<{ key: string; text: string }>;
   submitLabel: string;
@@ -36,6 +40,7 @@ export function GroupPicker({ members, maxChosen, busy, notes, submitLabel, onSu
   const [query, setQuery] = useState('');
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const q = query.trim();
+  const { chats } = useChat();
   const { peopleState, handleState, retry } = useNewMessageSearch(q);
 
   useEffect(() => {
@@ -48,7 +53,8 @@ export function GroupPicker({ members, maxChosen, busy, notes, submitLabel, onSu
   }, []);
 
   const handleHit = handleState.status === 'ready' ? handleState.hit : null;
-  const people = (peopleState.status === 'ready' ? peopleState.people : []).filter((p) => !hidden.has(p.id));
+  const contacts = useMemo(() => filterContacts(dmContacts(chats), q), [chats, q]);
+  const people = mergePeople(contacts, peopleState.status === 'ready' ? peopleState.people : [], hidden);
   const rows: Chosen[] = people.map((p) => ({ ...p, handle: null }));
   if (handleHit && !hidden.has(handleHit.id) && !people.some((p) => p.id === handleHit.id)) {
     rows.unshift({ id: handleHit.id, name: handleHit.name, slug: handleHit.slug, avatarUrl: handleHit.avatarUrl, avatarColor: handleHit.avatarColor, shared: `@${handleHit.slug}`, dmConversationId: null, handle: handleHit.slug });
@@ -110,14 +116,14 @@ export function GroupPicker({ members, maxChosen, busy, notes, submitLabel, onSu
                       <span className="block truncate text-[15px] text-foreground">{p.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">{inGroup ? GROUP_COPY.inGroup : p.shared}</span>
                     </span>
-                    <input type="checkbox" className={BOX} aria-label={p.name} checked={inGroup || on} disabled={inGroup || busy || (full && !on)} onChange={() => toggle(p)} />
+                    <input type="checkbox" className={BOX} aria-label={p.name} checked={inGroup || on} disabled={inGroup || busy || !ready || (full && !on)} onChange={() => toggle(p)} />
                   </label>
                 </li>
               );
             })}
           </ul>
         )}
-        {peopleState.status === 'ready' && rows.length === 0 && <p className="px-6 py-8 text-center text-sm text-muted-foreground" data-testid="group-empty">{GROUP_COPY.noOne}</p>}
+        {peopleState.status !== 'loading' && peopleState.status !== 'error' && rows.length === 0 && <p className="px-6 py-8 text-center text-sm text-muted-foreground" data-testid="group-empty">{GROUP_COPY.noOne}</p>}
       </div>
       {(chosen.length > 0 || notes.length > 0) && (
         <div className="flex shrink-0 flex-col gap-2 border-t px-4 py-3">
