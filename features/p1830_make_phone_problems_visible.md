@@ -1,13 +1,13 @@
 ---
-status: week
+status: in-progress
 type: task
 rank: 406
 workstream: infrastructure
 created_date: '2026-12-11'
 tags: [mobile, analytics, session-recording, qa]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: opus
 exec_effort: high

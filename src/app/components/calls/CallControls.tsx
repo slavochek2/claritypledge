@@ -20,6 +20,7 @@ import { CALL_SCREEN_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { CallChatNotice } from './CallChatNotice';
 import { RoundButton } from './RoundButton';
+import { usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { ConfirmStopDialog } from '@/app/components/session/confirm-stop-dialog';
 import { useStopQuestion } from '@/app/components/session/confirm-stop';
 import type { ScreenModel } from './call-screen-model';
@@ -208,6 +209,8 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
   const { call } = ctx;
   const leaving = call.status === 'leaving';
   const actions = callActions(call);
+  // P1830: the in-call screen is a portal over any route, so the route field is a fixed label, never a path.
+  usePrimaryActionWatch('call-in-call', 'call-overlay');
   return (
     <div className={IN_CALL_ROW} data-testid="call-controls-bar">
       <CallChatNotice chat={model.chat} chatOpen={chatOpen} onOpen={onChat} />
@@ -234,7 +237,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
       {!(listeningBar?.hideTranscribeWhileOn && transcribe?.on) && <TranscribeControl transcribe={transcribe} />}
       <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
       <Gap />
-      <RoundButton testId="chat-call-leave" narrow showLabel="sm" label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
+      <RoundButton testId="chat-call-leave" primaryAction="leave" narrow showLabel="sm" label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </div>
   );
 }

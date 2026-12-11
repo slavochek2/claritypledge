@@ -95,13 +95,15 @@ import { MicrophonePermissionDialog } from '@/app/components/live-meeting/microp
 import { SessionEventsCollector } from '@/lib/session-events-collector';
 import { GuestOrAccountJoin } from '@/app/components/auth/guest-or-account-join';
 import { toast } from 'sonner';
-import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { RemovePositionDialog, useRemovePositionGuard } from '@/app/components/shared/remove-position-dialog';
 import { useLiveSession, getActiveSessionFromStorage, clearActiveSessionFromStorage } from '@/app/contexts/live-session-context';
 import { useSessionHeartbeat } from '@/hooks/use-session-heartbeat';
 import { useGuestSeatPresence } from '@/hooks/use-guest-seat-presence';
 import { createChunkStore, type ChunkStore, type ChunkMetadata } from '@/lib/chunk-store';
 import { ChunkUploadQueue } from '@/lib/chunk-upload-queue';
+import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
+import { raceWithTimeout } from '@/lib/race-with-timeout';
+import { useLiveViewState } from './use-live-practice-action-watch';
 import { useUploadHealth } from '@/hooks/use-upload-health';
 import { useTerminateSession } from '@/hooks/use-terminate-session';
 
@@ -123,18 +125,8 @@ const POLL_INTERVAL_MS = 1000;
 /** P525: Timeout constant for updateLiveState DB calls */
 const UPDATE_TIMEOUT_MS = 5000;
 
-/**
- * P525: Race a promise against a timeout. Rejects with a descriptive error if the promise
- * doesn't resolve within `ms` milliseconds. Cleans up the timer on success to prevent leaks.
- */
 // eslint-disable-next-line react-refresh/only-export-components
-export function raceWithTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout>;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(() => reject(new Error(`Live state update timed out after ${ms}ms`)), ms);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timeoutId));
-}
+export { raceWithTimeout } from '@/lib/race-with-timeout';
 
 /**
  * P525+: Determines whether a live state write should use full overwrite or JSONB merge (patch).
@@ -377,7 +369,7 @@ export function ClarityLivePage() {
   const { user, session: authSession, isLoading: isAuthLoading } = useAuth();
 
   // Session state
-  const [view, setView] = useState<ViewState>('start');
+  const [view, setView] = useLiveViewState(isJoinViaLink);
 
   const [name, setName] = useState('');
   const [roomCode, setRoomCode] = useState(urlCode?.toUpperCase() || '');
@@ -3691,7 +3683,7 @@ export function ClarityLivePage() {
     setLiveState(DEFAULT_LIVE_STATE);
     setView('start');
     setError(GUEST_SEAT_LOST_MESSAGE);
-  }, [guestSeatLost, clearActiveSession]);
+  }, [guestSeatLost, clearActiveSession, setView]);
 
   const handleStartNewAfterPartnerLeft = useCallback(async () => {
     // P28.1: Stop recording and upload before starting new session
@@ -3723,7 +3715,7 @@ export function ClarityLivePage() {
     gracePeriodStartRef.current = null;
     setGracePeriodStart(null);
     navigate(returnTo ?? '/live', { replace: true });
-  }, [session, isFromEvent, returnTo, navigate, stopAndUploadRecording, clearActiveSession]);
+  }, [session, isFromEvent, returnTo, navigate, stopAndUploadRecording, clearActiveSession, setView]);
 
   // P40: Handle mic permission dialog retry
   // If we have pending join info, complete the join after mic is granted
@@ -3776,7 +3768,7 @@ export function ClarityLivePage() {
       // Recording will start automatically via the useEffect when micStatus becomes 'granted'
       // Note: Do NOT call resetMic() here - it would clear the 'granted' status
     }
-  }, [requestMicPermission, setActiveSession, user, clearActiveSession]);
+  }, [requestMicPermission, setActiveSession, user, clearActiveSession, setView]);
 
   // P40: Handle mic permission dialog cancel
   // B48: Cancel returns user to start view (they can't join without mic permission)
@@ -3816,7 +3808,7 @@ export function ClarityLivePage() {
       return;
     }
     void confirmExitMeeting();
-  }, [resetMic, session, isCreator, confirmExitMeeting]);
+  }, [resetMic, session, isCreator, confirmExitMeeting, setView]);
 
   // B48: Gate transition to live view behind mic permission check
   // This ensures users grant microphone access BEFORE seeing the live meeting UI
@@ -3847,7 +3839,7 @@ export function ClarityLivePage() {
       setShowMicDialog(true);
       return false;
     }
-  }, [isPrivate, micStatus, requestMicPermission]);
+  }, [isPrivate, micStatus, requestMicPermission, setView]);
 
   // B48: Effect to handle pending live transitions (from session restoration, subscription, polling)
   // This decouples the async mic permission check from synchronous state updates
@@ -4041,7 +4033,7 @@ export function ClarityLivePage() {
                       onClick={handleJoin}
                       disabled={isLoading || consentLoading}
                       className="w-full"
-                      size="lg"
+                      size="lg" data-primary-action="join-session"
                     >
                       Join Session
                     </Button>
@@ -4223,7 +4215,7 @@ export function ClarityLivePage() {
                       <Button
                         onClick={handleCreate}
                         disabled={isLoading || !guestCanProceed}
-                        className="rounded-full h-11 px-5"
+                        className="rounded-full h-11 px-5" data-primary-action="new-session"
                       >
                         <Mic className="h-[18px] w-[18px]" />
                         <span className="text-sm">{isLoading ? 'Creating...' : 'New session'}</span>
@@ -4455,7 +4447,7 @@ export function ClarityLivePage() {
                 <Button
                   onClick={handleShare}
                   size="sm"
-                  className="flex-shrink-0"
+                  className="flex-shrink-0" data-primary-action="share-link"
                 >
                   {copied ? (
                     <Check className="h-4 w-4 mr-1" />

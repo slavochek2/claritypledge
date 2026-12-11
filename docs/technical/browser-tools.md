@@ -294,6 +294,20 @@ effect. Postponed — not a sign anything is misconfigured.
 - `page.unroute()` must be given the same pattern object `page.route()` got, or the block silently stays on.
 - The phone is the founder's: list `adb reverse --list` first, open new tabs rather than reusing existing ones, never force-stop Chrome (another session may be running a test in it), and stop if another app is in front.
 
+**DevTools emulation is not a phone check for anything anchored to the bottom of the screen (P1830).** Emulation does not model the browser's toolbars. On a real Galaxy S22 Ultra the visible area is **643 px against 699 px for `100vh`**; emulation reports **643 against 643**. A button at the bottom of a `100vh` layout passes every emulated screenshot and sits under the toolbar on the phone. Call, meeting and practice screens get a real-device check before ship.
+
+**Android: `node scripts/phone-check-android.mjs <path-or-url> [--out <png>] [--wait-ms <n>]`.** A path like `/live` resolves to this worktree's dev server. The script checks there is exactly one phone, sets up `adb reverse` and the CDP forward, brings Chrome to the front only when the launcher is showing (another app in front: exit 2), opens a new tab, reads `visualViewport.height`, `innerHeight`, `100vh` and every `[data-primary-action]` rect, then screencaps. Exit 0 = every marked action is inside the visible area; 1 = one is outside or none is marked; 2 = setup problem. It refuses to measure a hidden tab, because a tab behind the launcher reports a meaningless viewport (seen: 319 px on a 643 px screen). Screens mark their main button with `data-primary-action` and call `usePrimaryActionWatch` (`src/lib/offscreen-action-detector.ts`), which also reports `primary_action_offscreen` to Mixpanel from users' phones.
+
+**iPhone: Xcode's iOS Simulator** runs real Mobile Safari with its toolbars. One-time setup (the founder runs the `sudo` steps; the runtime download needs the founder's OK as an install):
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept && sudo xcodebuild -runFirstLaunch
+xcodebuild -downloadPlatform iOS                     # the simulator runtime, several GB
+xcrun simctl list devicetypes | grep -i iphone       # pick one
+xcrun simctl create p1830-iphone "iPhone 16" && xcrun simctl boot p1830-iphone
+```
+Then per check: `xcrun simctl openurl booted http://localhost:<port>/<path>` (the simulator shares the Mac's `localhost`) and `xcrun simctl io booted screenshot <file.png>`.
+
 ---
 
 ## Related Docs

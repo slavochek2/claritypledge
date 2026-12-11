@@ -18,6 +18,7 @@ import { FocusHeader } from '@/app/components/layout/focus-header';
 import { askToJoin, cancelAsk, MEETING_CODE_RE, peekMeeting, type MeetingHost, type MeetingPeek } from '@/app/data/meeting-service';
 import { chatPath } from '@/app/pages/chat/chat-view-model';
 import { useRoomCall } from '@/app/contexts/call-context';
+import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMeetingRedirect';
 
 const POLL_MS = 4000;
@@ -85,6 +86,37 @@ function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject
   );
 }
 
+function SignedOut({ onGo }: { onGo: (to: 'login' | 'signup') => void }) {
+  return (
+    <Shell testId="meeting-link-signed-out">
+      <h1 className="text-2xl font-bold text-foreground">Sign in to join this meeting</h1>
+      <div className="flex w-full flex-col gap-3">
+        <Button size="lg" className="w-full" onClick={() => onGo('login')}>
+          Sign in
+        </Button>
+        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')}>
+          Create an account
+        </Button>
+      </div>
+    </Shell>
+  );
+}
+
+/** While waiting: look again every few seconds, only while the tab is visible. */
+function useWaitingPoll(waiting: boolean, code: string, apply: (p: MeetingPeek) => void, action: { current: number }) {
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const at = action.current;
+      peekMeeting(code)
+        .then((p) => at === action.current && apply(p)) // a read that started before a press never undoes it
+        .catch(() => undefined);
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [waiting, code, apply, action]);
+}
+
 function MeetingLinkScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const { user, isLoading, sessionChecked } = useAuth();
@@ -117,6 +149,8 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const apply = useCallback((p: MeetingPeek) => {
     if (mounted.current) applyPeek(p);
   }, [applyPeek]);
+  // P1830: '/m/:code' is this page's route pattern in App.tsx (never the live path); active while "Ask to join" shows.
+  usePrimaryActionWatch('meeting-link', '/m/:code', peek?.state === 'can_ask');
 
   // First look, once signed in.
   useEffect(() => {
@@ -134,38 +168,13 @@ function MeetingLinkScreen({ code }: { code: string }) {
   }, [code, valid, signedIn, apply, reload]);
 
   // While waiting: look again every few seconds, only while the tab is visible.
-  const waiting = peek?.state === 'waiting';
-  useEffect(() => {
-    if (!waiting) return;
-    const t = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      const at = action.current;
-      peekMeeting(code)
-        .then((p) => at === action.current && apply(p)) // a read that started before a press never undoes it
-        .catch(() => undefined);
-    }, POLL_MS);
-    return () => clearInterval(t);
-  }, [waiting, code, apply]);
+  useWaitingPoll(peek?.state === 'waiting', code, apply, action);
 
   if (!valid) return <Gone />;
 
   if (!authReady) return <LoadingSkeleton />;
 
-  if (!signedIn) {
-    return (
-      <Shell testId="meeting-link-signed-out">
-        <h1 className="text-2xl font-bold text-foreground">Sign in to join this meeting</h1>
-        <div className="flex w-full flex-col gap-3">
-          <Button size="lg" className="w-full" onClick={() => navigate(`/login?redirect=${redirect}`)}>
-            Sign in
-          </Button>
-          <Button size="lg" variant="outline" className="w-full" onClick={() => navigate(`/signup?redirect=${redirect}`)}>
-            Create an account
-          </Button>
-        </div>
-      </Shell>
-    );
-  }
+  if (!signedIn) return <SignedOut onGo={(to) => navigate(`/${to}?redirect=${redirect}`)} />;
 
   if (failed && !peek) {
     return (
@@ -227,7 +236,7 @@ function MeetingLinkScreen({ code }: { code: string }) {
         <Shell testId="meeting-link-can-ask">
           <HostAvatar host={peek.host} />
           <h1 className="text-xl font-semibold text-foreground">{host} invited you to a meeting</h1>
-          <Button size="lg" className="w-full" onClick={ask} disabled={busy}>
+          <Button size="lg" className="w-full" onClick={ask} disabled={busy} {...{ [PRIMARY_ACTION_ATTR]: 'ask-to-join' }}>
             Ask to join
           </Button>
           {error}

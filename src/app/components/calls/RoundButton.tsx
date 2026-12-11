@@ -48,6 +48,7 @@ export function RoundButton({
   dotLabel,
   autoFocus,
   narrow = false,
+  primaryAction,
 }: {
   label: string;
   icon: ReactNode;
@@ -65,6 +66,8 @@ export function RoundButton({
   autoFocus?: boolean;
   /** P1711: a 48 px circle below the sm width, so the five in-call controls fit at 320 px; 56 px from sm up. */
   narrow?: boolean;
+  /** P1830: marks this as the screen's primary action for the offscreen detector. */
+  primaryAction?: string;
 }) {
   const name = (dot || count > 0) && dotLabel ? `${label} (${dotLabel})` : label;
   return (
@@ -72,6 +75,7 @@ export function RoundButton({
       <button
         type="button"
         data-testid={testId}
+        data-primary-action={primaryAction}
         aria-label={name}
         // Where the label under the button can be hidden (under 640 px), a pointer still finds the name, as on Minimise
         // (review round 18, Gemini 4), the unread dot's meaning included (round 19, Gemini 1).

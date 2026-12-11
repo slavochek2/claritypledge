@@ -11,6 +11,7 @@ import { callBusy, useRoomCall, type CallContextValue } from '@/app/contexts/cal
 import type { ChatSummary } from '@/app/data/chat-service';
 import { isIOSDevice } from '@/lib/device/is-ios';
 import { whenVisible } from '@/lib/visible-poll';
+import { PRIMARY_ACTION_ATTR, usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { FOCUS_RING, HOVER } from '../chat-kit';
 import { useChat } from '../chat-state';
 import { cachedOffer, offerNoExpiresIn, readOffer, retryOffer } from './call-offer-reads';
@@ -86,12 +87,19 @@ export function CallControl({ chat, paused = false }: { chat: ChatSummary; pause
   return ctx ? <CallControlButton chat={chat} ctx={ctx} paused={paused} /> : null;
 }
 
+/** P1830: the Call / Join call / Switch button renders (not the return-to-call or ringing state). */
+function callControlShown(ctx: CallContextValue, id: string): boolean {
+  return !(ctx.conversationId === id && callBusy(ctx.call.status)) && ctx.direct.outgoing?.conversationId !== id;
+}
+
 function CallControlButton({ chat, ctx, paused }: { chat: ChatSummary; ctx: CallContextValue; paused: boolean }) {
   const { subscribe } = useChat();
   const id = chat.conversationId;
   const readChat = ctx.readChat;
   const eligible = chat.kind !== 'mirror' && !isIOSDevice();
   const offered = useCallOffered(id, ctx.account, eligible, paused, subscribe);
+  // P1830: '/chats/*' is the chat home's route pattern in App.tsx, never the live path.
+  usePrimaryActionWatch('chat-call-control', '/chats/*', eligible && offered && callControlShown(ctx, id));
 
   // The running-call read waits for a visible tab too (review round 12, Codex 4); repeated resyncs while hidden make one read.
   // Round 14 (GLM 3): nothing is read until the call is offered here, since without the offer there is no control.
@@ -178,6 +186,7 @@ function HeaderButton({ testId, kind, label, showLabel = false, onClick, childre
       type="button"
       data-testid={testId}
       data-label={kind}
+      {...(testId === 'chat-call-control' ? { [PRIMARY_ACTION_ATTR]: 'call-control' } : {})}
       aria-label={label}
       title={label}
       onClick={onClick}
