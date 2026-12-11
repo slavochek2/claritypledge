@@ -1,17 +1,23 @@
 ---
-status: today
+status: in-progress
 type: bug
 rank: 1
 workstream: live
 created_date: '2026-12-11'
 tags: [live, mobile, layout, viewport]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: anomaly
+reproduce_artifact:
+  test_file: e2e/p1831-android-viewport.spec.ts
+  root_cause: "shell class 'h-screen h-dvh': Tailwind emits .h-screen after .h-dvh, so the shell stayed 100vh; the session wrapper's own h-screen did the same"
+  confidence: high
+  surfaces_in_scope: [live-session, live-free-mode, event-meeting-room, chats-shell]
+  reproduced_at: 2026-12-11
 ---
 
 # P1831: On phones, the live session screen hides its bottom buttons behind the browser toolbar
@@ -43,14 +49,35 @@ with content and scroll the page, so they do not trap controls.
 
 ## Root Cause
 
-Hypothesis (confirmed by measurement on the device, above): fixed `100vh` heights inside a `100dvh` frame with
-`overflow: hidden`. The fix is to size from the parent (`h-full` / `flex-1 min-h-0`) or from `dvh`, never from `vh`.
+Two layers, both measured on the phone through the canary's ancestor-height probe:
+
+1. **The shell was never `dvh`.** `clarity-landing-layout.tsx` gives /live and /chats `h-screen h-dvh`, meant as a vh
+   fallback followed by dvh. Class order in markup decides nothing: the stylesheet decides, and Tailwind emits
+   `.h-screen` after `.h-dvh`, so `height: 100vh` won. The shell, `main`, `body` and `html` all measured 699px in a
+   643px viewport. P1388's dvh fix has therefore never taken effect, on /live **and** on /chats.
+2. **The session wrapper also used `h-screen`**, so fixing only the shell would still leave it 699px.
+
+Fix: shell `h-dvh` alone; session wrapper `h-full`; free mode `flex-1 min-h-0`; event room `calc(100dvh-…)`.
+
+## Evidence (real phone, Chrome 158, toolbar showing)
+
+| | main (before) | this branch (after) |
+|---|---|---|
+| session screen height / innerHeight | 699 / 643 | 643 / 643 |
+| buttons below the visible viewport | Open mode, Guided mode (y=679) | none |
+| story list zone, picker open | 314px | 398px |
+| canary | **fails** ("Expected <= 644, Received 699") | **passes** |
+
+Before screenshots: the mode switch is missing entirely from the idle screen. After screenshots were not captured:
+another app came to the front of the phone during the after run (the DOM measurements came from the test's own tab and
+are valid).
 
 ## Done-When
 
-- [ ] On the real phone with the toolbar showing, the live session screen is no taller than `innerHeight`, and no
+- [x] On the real phone with the toolbar showing, the live session screen is no taller than `innerHeight`, and no
       session button sits below the visible viewport (canary `e2e/p1831-android-viewport.spec.ts`).
-- [ ] Free mode and the event meeting room size from `dvh`/parent, not `vh`.
-- [ ] The 280px bottom padding applies only in states that render the rating drawer.
-- [ ] With the story picker open and the keyboard up, the story list keeps a usable height.
-- [ ] Before and after phone screenshots, story picker open, keyboard up.
+- [x] Free mode and the event meeting room size from `dvh`/parent, not `vh`.
+- [ ] Browser check owed: free mode and `/events/:slug/room` on the real phone (code changed, not yet seen on a device); /chats composer with the toolbar showing (the shell fix changes it too).
+- [x] The 280px bottom padding applies only in states that render the rating drawer.
+- [x] With the story picker open and the keyboard up, the story list keeps a usable height (314px to 398px on the phone).
+- [ ] Before and after phone screenshots, story picker open, keyboard up. (Before: done. After: owed, phone was taken by another app.)
