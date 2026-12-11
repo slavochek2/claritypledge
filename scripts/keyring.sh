@@ -126,9 +126,14 @@ keyring_require() {
 }
 
 _keyring_require_impl() {
-  local key val
+  local key val _kr_get_rc
   for key in "$@"; do
-    if ! val="$(keyring_get "$key")"; then
+    val="$(keyring_get "$key")"; _kr_get_rc=$?
+    if [ "$_kr_get_rc" -eq 4 ]; then
+      # keychain.py already printed the retry line: no reason, no dialog shown.
+      return 1
+    fi
+    if [ "$_kr_get_rc" -ne 0 ]; then
       cat >&2 <<MSG
 FATAL: could not read the critical credential ${key}.
 

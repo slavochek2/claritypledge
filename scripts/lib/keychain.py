@@ -2039,6 +2039,34 @@ def cmd_delete(service):
     return 0 if _signed(sec.SecKeychainItemDelete(item)) == 0 else 3
 
 
+AGENT_ENV_MARKERS = ("CLAUDE_CODE_SESSION_ID", "PASEO_AGENT_ID", "PI_SESSION_FILE",
+                     "CODEX_THREAD_ID", "GEMINI_CLI")
+
+
+def _agent_without_reason(service, reason, env=None):
+    """An AI agent asking for a key must say why: the founder approves the dialog
+    on that reason. Refused before any dialog, with the exact retry, so the agent
+    is never stuck and the founder never approves blind (decisions.md 2026-12-11)."""
+    env = os.environ if env is None else env
+    if (reason or "").strip() or env.get("KEYRING_REASON", "").strip():
+        return False
+    if not any(env.get(k) for k in AGENT_ENV_MARKERS):
+        return False
+    # A missing item keeps its own answer ("no such item"), so callers that
+    # probe for absence behave as before.
+    return cmd_exists(service) == 0
+
+
+def _refuse_no_reason(key):
+    sys.stderr.write(
+        "keychain: REFUSED %s, no reason given. The founder approves this request\n"
+        "  on its reason, so an agent must state one. Retry the same command with:\n"
+        "    KEYRING_REASON=\"what this key is for, in one line\" followed by the same command\n"
+        "  No dialog was shown; nothing was read.\n" % key
+    )
+    return 4
+
+
 def main(argv):
     if len(argv) < 2:
         sys.stderr.write(__doc__)
@@ -2047,7 +2075,10 @@ def main(argv):
     if verb == "add" and len(args) == 1:
         return cmd_add(args[0])
     if verb == "get" and len(args) in (1, 2):
-        return cmd_get(args[0], args[1] if len(args) == 2 else None)
+        reason = args[1] if len(args) == 2 else None
+        if _agent_without_reason(args[0], reason):
+            return _refuse_no_reason(args[0])
+        return cmd_get(args[0], reason)
     if verb == "exists" and len(args) == 1:
         return cmd_exists(args[0])
     if verb == "acl" and args:
@@ -2059,7 +2090,10 @@ def main(argv):
     if verb == "approval-acl" and not args:
         return cmd_acl([APPROVAL_SERVICE])
     if verb == "approval-get" and len(args) in (0, 1):
-        return cmd_approval_get(args[0] if args else None)
+        reason = args[0] if args else None
+        if _agent_without_reason(APPROVAL_SERVICE, reason):
+            return _refuse_no_reason("the override approval")
+        return cmd_approval_get(reason)
     if verb == "hud-build" and (not args or args == ["--force"]):
         return cmd_hud_build(force=("--force" in args))
     sys.stderr.write(__doc__)
