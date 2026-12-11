@@ -1398,6 +1398,12 @@ Not folded in, or left for a later `/dev`:
 
 ## Checked after the push
 
+
+After the push, 2026-12-11: `call-push` had never been deployed to prod, and the pre-deploy checklist above missed two
+settings it needs: the function secret CALL_PUSH_SECRET, and the vault entries `chat_call_push_secret` (the same value)
+and `chat_call_push_url`. All three were set and the function deployed; an unauthenticated call now gets
+`{"error":"secret"}` 401 instead of 404. The manifest stamp for it lands with the next `/push`.
+
 Founder decision 2026-12-11: ship first, then run these on the Play-delivered build against the live
 site, ticking each as it passes. They were moved here unticked from Acceptance Criteria and
 Done-When because the store build points at claritypledge.com, which has none of this until the push
