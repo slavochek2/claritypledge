@@ -8,12 +8,12 @@ export function buildMeetingInvite(hostName: string, url: string): { subject: st
   const subject = `${host} invited you to a meeting`;
   const body = `
     <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#111827;">
-      ${escapeHtml(host)}, a Clarity Pledge member, invited you to a meeting on Clarity Pledge.
+      ${escapeHtml(host)} invites you to join a meeting where you can achieve shared understanding more easily.
     </p>
     <div style="margin:24px 0;">${emailButton('Open the invite', url)}</div>
     <p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280;">
       The button works once and for 7 days. If you weren't expecting this, you can ignore this email.
     </p>`;
-  const text = `${host}, a Clarity Pledge member, invited you to a meeting on Clarity Pledge.\n\nOpen the invite: ${url}\n\nThe link works once and for 7 days. If you weren't expecting this, you can ignore this email.\n\nClarity Pledge`;
+  const text = `${host} invites you to join a meeting where you can achieve shared understanding more easily.\n\nOpen the invite: ${url}\n\nThe link works once and for 7 days. If you weren't expecting this, you can ignore this email.\n\nClarity Pledge`;
   return { subject, html: htmlEmail(subject, body, { preheader: `${host} invited you to a meeting` }), text };
 }

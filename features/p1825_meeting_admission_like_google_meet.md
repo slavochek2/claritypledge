@@ -265,6 +265,10 @@ paused when the tab is hidden and no floating window is open, as today. Push (Re
    Proposed method: a screen-by-screen copy, adapt or skip table built from Meet screenshots.
 3. Meeting names. Every meeting chat is titled "Meeting" today. Options: "{host}'s meeting" with rename, Meet's
    code (`abc-defg-hij`), or keep "Meeting". [FOUNDER DECISION: naming] Raised in UAT 2026-12-10.
+4. Call top bar layout (founder, UAT 2026-12-11: "a bit cluttered", and it gets worse once more is running). The
+   title with (i) sits centred and the people count floats alone top-right. Proposed: title and (i) on the left beside
+   Minimise and Pop out, with the people button in the same row. Folded in here because §3 reworks the same bar for
+   Let in. Host only: guests get no (i) and no Add people (unchanged).
 
 **Founder UAT of P1748, 2026-12-10 (confirms this spec's direction):** Let in sitting in the chat rather than in the
 call "is weird" — §3 moves it into the call. Who is in a meeting, group or channel is not visible from the chat header;
