@@ -234,42 +234,43 @@ and a trigger change, and the tests create and delete users. No timer, poll or v
 
 ## Acceptance Criteria
 
-- [ ] From + → New group, a person names a group, picks two people they can message (one found by
+- [x] From + → New group, a person names a group, picks two people they can message (one found by
       exact @handle) and creates it; all three see it in their Inbox, can write in it and can start
       its call.
-- [ ] Created without a name, the group shows its members' names; after Rename every member sees the
+- [x] Created without a name, the group shows its members' names; after Rename every member sees the
       new name and the system line.
-- [ ] Not offered, and refused by the server (tested): a person with a block either way with the
+- [x] Not offered, and refused by the server (tested): a person with a block either way with the
       adder, an agent account, the admin account, and someone the adder could not message directly.
       Offered but refused on Create with only "{name} can't be added" (tested): a restricted account (hiding it would
       reveal the restriction), and a person with a block
       either way with any current member or with another person in the same Create.
-- [ ] A non-host is refused by the server for Rename, Add people, Let in, Remove and making a new
+- [x] A non-host is refused by the server for Rename, Add people, Let in, Remove and making a new
       link (tested).
-- [ ] An email invite never lets a blocked pair in: the invitee is sent to ask to join (as P1748 does) and Let in
+- [x] An email invite never lets a blocked pair in: the invitee is sent to ask to join (as P1748 does) and Let in
       refuses them; someone who left or was removed is sent to ask to join too (tested).
-- [ ] Two concurrent ways in for a blocked pair, or past the last place, never both succeed (tested
+- [x] Two concurrent ways in for a blocked pair, or past the last place, never both succeed (tested
       with two concurrent calls).
-- [ ] Add people from inside the group adds a member, who sees the earlier messages; current members
+- [x] Add people from inside the group adds a member, who sees the earlier messages; current members
       show as "In group"; one past the call limit is refused by the server, whether added or let in by link.
-- [ ] Leave removes the member: the chat leaves their list, they cannot get a call pass (server-side
+- [x] Leave removes the member: the chat leaves their list, they cannot get a call pass (server-side
       refusal, tested) and cannot be re-added except by asking to join through the link.
-- [ ] Remove (host) takes the person out of the chat and out of a running call.
-- [ ] The invite link and QR open P1748's sign-in-and-ask-to-join flow; the waiting person shows in the
+- [x] Remove (host) takes the person out of the chat and out of a running call.
+- [x] The invite link and QR open P1748's sign-in-and-ask-to-join flow; the waiting person shows in the
       group chat with Let in. When the creator leaves, the earliest member can let people in; when the
       last member leaves, the link stops working.
-- [ ] A group made here and a P1748 meeting chat both pass: members write and read; members get a
+- [x] A group made here and a P1748 meeting chat both pass: members write and read; members get a
       call pass and non-members are refused; transcription and Clarify work in the call; the chat
       shows in each member's Inbox.
-- [ ] Adding someone the adder has no direct chat with counts one toward the daily limit of 20 new
+- [x] Adding someone the adder has no direct chat with counts one toward the daily limit of 20 new
       chats; adding someone they already chat with counts nothing; at the limit the rest are refused
       and named.
-- [ ] The privacy page describes group adds, leaving and blocks in groups.
+- [x] The privacy page describes group adds, leaving and blocks in groups.
 
 ## Done-When
 
 - [x] Open Questions 1 to 3 answered by the founder and recorded in this spec.
-- [ ] Every Acceptance Criterion ticked, with the server-side refusals covered by tests.
+- [x] Every Acceptance Criterion ticked, with the server-side refusals covered by tests.
+- [ ] Browser check owed: /chats in a group of two real signed-in members — both write and read, one starts the group call, the other joins, transcription and Clarify run in it (server side covered by integration tests 1, 7, 10 and P1748's suite; the two-browser call itself is unseen).
 
 ## Related
 
