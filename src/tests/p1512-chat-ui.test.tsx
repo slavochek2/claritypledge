@@ -293,6 +293,8 @@ describe('chat view model', () => {
   it('builds preview lines: You:, first name in channels, Message deleted', () => {
     expect(previewLine(dm('a', 'Ada', { lastMessage: last('hello', 1, 'me', 'Mia Maker') }), 'me')).toEqual({ prefix: 'You: ', text: 'hello' });
     expect(previewLine(group('g', 'Org', { lastMessage: last('hello', 1, 'p-grace', 'Grace Hopper') }), 'me')).toEqual({ prefix: 'Grace: ', text: 'hello' });
+    // P1800: a group line is a whole sentence naming its actor, so no author prefix.
+    expect(previewLine(group('g', 'Org', { lastMessage: { ...last('Grace added Ben', 1, 'p-grace', 'Grace Hopper'), systemKind: 'circle_event' } }), 'me')).toEqual({ prefix: '', text: 'Grace added Ben' });
     expect(previewLine(dm('a', 'Ada', { lastMessage: { ...last('x', 1, 'p-a', 'Ada'), isDeleted: true } }), 'me')).toEqual({ prefix: '', text: 'Message deleted' });
   });
 

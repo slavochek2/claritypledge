@@ -54,12 +54,13 @@ export function duplicateNameCounts(people: ChatPerson[]): Map<string, number> {
 export function pickerRows(contacts: ChatPerson[], peopleState: PeopleSearchState, handleState: HandleSearchState, hidden: ReadonlySet<string>, q: string) {
   const handleHit = handleState.status === 'ready' ? handleState.hit : null;
   const people = mergePeople(contacts, peopleState.status === 'ready' ? peopleState.people : [], hidden);
-  const rows: Chosen[] = people.map((p) => ({ ...p, handle: null }));
+  // An exact @handle hit keeps its handle even when search also found that person (the handle-bound add, P1751).
+  const rows: Chosen[] = people.map((p) => ({ ...p, handle: handleHit && handleHit.id === p.id ? handleHit.slug : null }));
   if (handleHit && !hidden.has(handleHit.id) && !people.some((p) => p.id === handleHit.id)) {
     rows.unshift({ id: handleHit.id, name: handleHit.name, slug: handleHit.slug, avatarUrl: handleHit.avatarUrl, avatarColor: handleHit.avatarColor, shared: `@${handleHit.slug}`, dmConversationId: null, handle: handleHit.slug });
   }
   const counts = duplicateNameCounts(rows);
-  const subtitle = (p: Chosen) => ((counts.get(p.name.trim().toLowerCase()) ?? 0) > 1 && p.slug && !p.shared.includes(`@${p.slug}`) ? `${p.shared} · @${p.slug}` : p.shared);
+  const subtitle = (p: Chosen) => ((counts.get(p.name.trim().toLowerCase()) ?? 0) > 1 && p.slug && !p.shared.includes(`@${p.slug}`) ? [p.shared, `@${p.slug}`].filter(Boolean).join(' · ') : p.shared);
   const failed = peopleState.status === 'error' || (handleState.status === 'error' && handleState.forQuery === q);
   const loading = peopleState.status === 'loading' || handleState.status === 'loading';
   return { rows, subtitle, failed, loading };

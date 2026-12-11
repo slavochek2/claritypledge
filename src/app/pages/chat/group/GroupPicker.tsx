@@ -41,7 +41,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const q = query.trim();
   const { chats } = useChat();
-  const { peopleState, handleState, retry } = useNewMessageSearch(q);
+  const { peopleState, handleState, retry, busy: searching } = useNewMessageSearch(q);
 
   useEffect(() => {
     let live = true;
@@ -111,7 +111,7 @@ export function GroupPicker({ members, maxChosen, ready, busy, notes, submitLabe
                       <span className="block truncate text-[15px] text-foreground">{p.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">{inGroup ? GROUP_COPY.inGroup : subtitle(p)}</span>
                     </span>
-                    <input type="checkbox" className={BOX} aria-label={p.name} checked={inGroup || on} disabled={inGroup || busy || !ready || (full && !on)} onChange={() => toggle(p)} />
+                    <input type="checkbox" className={BOX} aria-label={p.name} checked={inGroup || on} disabled={inGroup || busy || !ready || (searching && !on) || (full && !on)} onChange={() => toggle(p)} />
                   </label>
                 </li>
               );

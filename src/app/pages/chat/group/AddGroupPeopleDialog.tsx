@@ -59,14 +59,12 @@ export function AddGroupPeopleDialog({ conversationId, onClose }: { conversation
       meetingInfoChanged(conversationId);
       if (!alive.current) return;
       if (refused.length === 0) return onClose();
-      if (refused.some((r) => r.reason === 'too_many')) {
-        // The daily limit is the reason, not the people: keep them chosen.
-        setNotes([{ key: 'limit', text: GROUP_COPY.limit }]);
-        setBusy(false);
-        return;
-      }
+      // Always reconcile: whoever joined leaves the chosen list and counts as a member, even when others were refused.
+      // A daily-limit refusal is the limit's fault, not the person's: it reads as the limit line, not "can't be added".
       const refusedIds = new Set(refused.map((r) => r.id));
-      setNotes(refusalNotes(refused, chosen));
+      const limited = refused.some((r) => r.reason === 'too_many');
+      const others = refused.filter((r) => r.reason !== 'too_many');
+      setNotes([...(limited ? [{ key: 'limit', text: GROUP_COPY.limit }] : []), ...refusalNotes(others, chosen)]);
       setChosen(chosen.filter((c) => refusedIds.has(c.id)));
       setMembers((cur) => new Set([...(cur ?? []), ...chosen.filter((c) => !refusedIds.has(c.id)).map((c) => c.id)]));
     } catch (e) {

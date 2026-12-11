@@ -268,7 +268,8 @@ export function previewLine(chat: ChatSummary, viewerId: string | null): { prefi
     return words ? { prefix: 'Clarify: ', text: words } : { prefix: '', text: 'Clarify' };
   }
   const text = last.isDeleted ? 'Message deleted' : last.body || (last.kind === 'forward' ? 'Forwarded message' : 'Attachment');
-  if (last.isDeleted) return { prefix: '', text };
+  // A deleted line, or a group line (a whole sentence naming its actor, "Ana added Ben", P1800), has no author prefix.
+  if (last.isDeleted || last.systemKind === 'circle_event') return { prefix: '', text };
   if (viewerId && last.authorId === viewerId) return { prefix: 'You: ', text };
   if ((isChannel(chat) || chat.kind === 'circle') && last.authorName?.trim()) return { prefix: `${last.authorName.trim().split(' ')[0]}: `, text };
   return { prefix: '', text };

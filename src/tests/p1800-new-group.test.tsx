@@ -306,6 +306,22 @@ describe('P1800 review round 3', () => {
     expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeChecked();
   });
 
+  it('Add people: one joins and one hits the daily limit: the joiner leaves the list, the limited one stays chosen', async () => {
+    const { addGroupPeople } = await import('@/app/data/group-service');
+    vi.mocked(addGroupPeople).mockResolvedValue([{ id: 'p-ben', reason: 'too_many' }] as never);
+    h.members.mockResolvedValue([]);
+    render(<MemoryRouter><AddGroupPeopleDialog conversationId="g1" onClose={vi.fn()} /></MemoryRouter>);
+    const ana = await screen.findByRole('checkbox', { name: 'Ana Test' });
+    await waitFor(() => expect(ana).not.toBeDisabled());
+    await userEvent.click(ana);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Ben Test' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add people' }));
+    expect(await screen.findByTestId('group-note')).toHaveTextContent("You've reached today's limit of new chats");
+    expect(screen.queryByRole('button', { name: 'Remove Ana Test from the list' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove Ben Test from the list' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Ana Test' })).toBeDisabled();
+  });
+
   it('Add people: an old load failing after Retry does not show the failure', async () => {
     let failOld: (e: Error) => void = () => {};
     h.info.mockRejectedValueOnce(new Error('x'));
