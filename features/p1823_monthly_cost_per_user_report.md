@@ -1,13 +1,13 @@
 ---
-status: backlog
+status: in-progress
 type: task
 rank: 342
 workstream: growth
 created_date: '2026-12-09'
 tags: [pricing, costs, metered, report]
 disclosure: public
-delivery_stage: create-spec
-pipeline_ran: [create-spec]
+delivery_stage: dev
+pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
@@ -37,7 +37,7 @@ driver: heuristic
 1. **A monthly run** (a Sonnet subagent, as P1794 says) that reads usage it can already reach: transcription and Mirror usage from the app's own records, Gemini spend per key through `/slava:util:ai-keys`, and LiveKit minutes through the existing `/day` reader (`scripts/livekit-usage-parse.py`; no API exists on the free plan, decisions.md 2026-12-01).
 2. **Per-user figures:** total cost divided by active users, and the heaviest users' cost, split free and paying once P1822's plan record exists (all users before then).
 3. **Comparison with P1794's Cost Budget:** each estimated unit cost against the actual one, and the paying user's cost as a share of the monthly price and of the yearly price per month (P1794 Cost Budget), flagging any share above 30%.
-4. **Output:** `[FOUNDER DECISION: where the report goes: the private usage folder, the /day report, or an email]`. Figures stay private (account usage and spend never go in a public file).
+4. **Output:** a file in the private usage folder (`.private/docs/usage/cost-report-YYYY-MM.md`), run and relayed by `/monthly` step 2.7. Founder decision 2026-12-11 (chose the recommended option over the /day report and an email). Figures stay private (account usage and spend never go in a public file).
 
 ## Risks / Non-Goals
 
@@ -52,10 +52,17 @@ driver: heuristic
 
 ## Done-When
 
-- [ ] One month's report exists with total and per-active-user cost for transcription, Mirror replies and calls, each figure showing its arithmetic.
-- [ ] The report compares each of P1794's estimated unit costs with the measured one.
-- [ ] Any data the report could not read is named in the report, not left out.
-- [ ] The founder decision on where it goes is recorded here.
+- [x] One month's report exists with total and per-active-user cost for transcription, Mirror replies and calls, each figure showing its arithmetic. Evidence: November 2026 report written 2026-12-11 by `scripts/monthly-cost-report.py` to the private usage folder; calls were unreadable for November, so total and per-user print as a labelled floor ("at least"), per the next items.
+- [x] The report compares each of P1794's estimated unit costs with the measured one. Evidence: transcription per minute (chat voice bill / recorded minutes), Mirror reply each, calls at the Ship rate; Clarify drafts measured for the first time (P1794 had it UNVERIFIED). `scripts/test-p1823-cost-report.sh` 16/16.
+- [x] Any data the report could not read is named in the report, not left out. Evidence: a live run with a broken query printed "Database not read: ..." and UNKNOWN figures; the test proves an unread source never prints as zero.
+- [x] The founder decision on where it goes is recorded here (Solution 4).
+
+## Gaps found (read what exists, name the gap)
+
+- Live-room transcription records no audio length, per user or in total: only its bill is known, so it has no measured per-minute rate and cannot be split per user.
+- The live transcription key is also used by agent tooling, so its bill overstates.
+- LiveKit gives one account total, no split per user; past months can be read only if the Billing page's Statements show them.
+- Credits currently cover the Gemini bills; the report uses gross cost (what is owed once credits end).
 
 ## Cost Budget
 
