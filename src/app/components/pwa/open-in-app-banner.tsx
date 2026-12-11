@@ -101,11 +101,12 @@ export function OpenInAppBanner() {
     }
   };
 
+  // Above the site's fixed top nav (z-50, later in the page), which otherwise paints over it.
   return (
     <div
       role="region"
       aria-label="Open in the app"
-      className="fixed inset-x-0 top-0 z-50 border-b border-blue-200 bg-blue-50 px-4 py-3 shadow-sm"
+      className="fixed inset-x-0 top-0 z-[60] border-b border-blue-200 bg-blue-50 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] shadow-sm"
     >
       <div className="mx-auto flex max-w-2xl items-center gap-3">
         <p className="min-w-0 flex-1 text-sm text-gray-900">You're signed in in the app. Open there.</p>

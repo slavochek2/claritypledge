@@ -38,7 +38,7 @@ android {
             buildConfigField "String", "API_ORIGIN", '"https://besjtuodziykmjidubzw.supabase.co"'
             manifestPlaceholders = [trustedHost: "claritypledge.com"]
             // P1738 Solution 11: the app names its site back (asset_statements), for Chrome's getInstalledRelatedApps().
-            resValue "string", "asset_statements", '[{\\"include\\": \\"https://claritypledge.com/.well-known/assetlinks.json\\"}]'
+            resValue "string", "asset_statements", '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://claritypledge.com\\"}}]'
         }
         apptest {
             dimension "host"
@@ -47,7 +47,7 @@ android {
             buildConfigField "String", "API_ORIGIN", '"https://136-85-1-126.sslip.io"'
             manifestPlaceholders = [trustedHost: "app-test.claritypledge.com"]
             // P1738 Solution 11: the app names its site back (asset_statements), for Chrome's getInstalledRelatedApps().
-            resValue "string", "asset_statements", '[{\\"include\\": \\"https://app-test.claritypledge.com/.well-known/assetlinks.json\\"}]'
+            resValue "string", "asset_statements", '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://app-test.claritypledge.com\\"}}]'
         }
     }
     // P1738: the Google Play upload key. Both values come from the environment only when a release is built
