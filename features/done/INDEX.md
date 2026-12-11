@@ -504,6 +504,7 @@ Last updated: 2026-12-11
 
 ## Infrastructure / Process
 
+- **P1823** (Dec 26) Monthly cost-per-user report — report bounds not a total: a shared key or unread source must print UNKNOWN, never zero; `/monthly` step 2.7
 - **P1759** (Dec 26) Unified kanban shows cloud devbox worktrees read-only — treat remote worktree data as hostile; show it, never write to it.
 - **P1766** (Dec 03) Review rounds stop by evidence — two clean rounds in a row finish; a counted HIGH stays open until `resolve`; remove before redesign; founder asked only at a round-10 HOLD
 - **P1753** (Dec 02) Tiered builder-aware review roster, freshness-round diet, and hard round-5 stop — `review_receipt.py plan` owns Tier×Round×Builder routing + fail-closed P1630 symlink/repo GLM check; `snapshot` exits 3 with zero writes at round 5 under session+repo `flock`; `By builder` yield split + 30-day falsifier (`INBOX-445`)
