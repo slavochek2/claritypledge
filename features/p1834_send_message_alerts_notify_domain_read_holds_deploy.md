@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [deploy, edge-functions, secrets, email]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: scripts/test-p1834-notify-domain-reads.sh
   root_cause: "send-message-alerts/index.ts:26 tests the optional notify-domain secret with a bare Deno.env.get, which the P834 parser classes required"
