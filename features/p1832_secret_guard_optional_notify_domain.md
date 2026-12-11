@@ -49,9 +49,9 @@ Behaviour is unchanged. Verified by command on 2026-12-11: the parser classes `(
 
 **What protects what.** The guard's check logic is unchanged. Before this change it already classed `?? <identifier>` as `optional`, so nothing new passes. The guard cannot see the `|| defaultDomain` half. That half is protected by Deno tests on both functions (unset, `''`, set) and by a one-line comment. The comment must not contain the literal `Deno.env.get('MAILGUN_DOMAIN_NOTIFY')`, because the parser does not skip comments.
 
-**Pin it so a later edit cannot regress it silently.** `--self-test` runs in pre-commit whenever any `supabase/functions/**/*.ts` file is staged. It gains two checks:
-- An identifier-default fixture (`?? someVar`) must be classed `optional`, because this fix depends on that parser behaviour.
-- A scan of the repo's real `supabase/functions` tree, found from the script's own location: no read of `MAILGUN_DOMAIN_NOTIFY` anywhere may be classed `required` or `required-empty`, and at least one `optional` read must exist. The scan does not depend on which file holds the reads. It fails if the reads are moved into a form the guard blocks or vanish from its view, and the failure names P1815 RD9.
+**Pin it so a later edit cannot regress it silently.** Pre-commit section 4.8 runs whenever any `supabase/functions/**/*.ts` file or the guard is staged. It gains two checks:
+- `--self-test` gains an identifier-default fixture (`?? someVar`) that must be classed `optional`, because this fix depends on that parser behaviour. `--self-test` stays hermetic (P834, 2026-04-22).
+- A new `--pin-optional` mode scans the repo's real `supabase/functions` tree (or `--scan-dir`): no read of `MAILGUN_DOMAIN_NOTIFY` anywhere may be classed `required` or `required-empty`, and at least one `optional` read must exist. The scan does not depend on which file holds the reads. It fails if the reads are moved into a form the guard blocks or vanish from its view, and the failure names P1815 RD9. It was first written inside `--self-test`; review round 2 moved it out because that broke P834's hermetic canary.
 
 ## Alternatives Considered
 
@@ -64,7 +64,7 @@ Behaviour is unchanged. Verified by command on 2026-12-11: the parser classes `(
 
 | Risk | Label | Note |
 |---|---|---|
-| A later edit reverts a read to `if (notify)` and the 12 deploys block again | MITIGATE | The tree-wide self-test check fails at commit time and names the reason |
+| A later edit reverts a read to `if (notify)` and the 12 deploys block again | MITIGATE | `--pin-optional` in pre-commit fails at commit time and names the reason |
 | A parser change stops treating `?? identifier` as optional | MITIGATE | The identifier-default fixture in `--self-test` |
 | The expression `(x ?? d) \|\| d` looks redundant and gets "simplified" to `x ?? d` | ACCEPT | The guard cannot see this, and no automation runs Deno tests (pre-commit runs only `deno check`; vitest excludes `supabase/functions`), so the Deno `''` case catches it only when run by hand. It matters only if prod's secret were set to an empty string. A code comment states why both halves are needed. The repo-wide gap is filed in the task inbox. |
 | `newsletter-subscription` stays undeployed | ACCEPT | Its `GHOST_ADMIN_API_KEY` is genuinely required and is open with the founder |
@@ -81,7 +81,7 @@ Behaviour is unchanged. Verified by command on 2026-12-11: the parser classes `(
 ## Done-When
 
 - [x] Deno tests show `domainForClass` and `cancelDomainFor` give identical results for the secret unset, set to `''`, and set to a domain. Evidence: `p1832-notify-domain.test.ts`, 7 cases, written and passed against the OLD code first (7 passed), then the new code (with the P1815 suites: 37 passed, 0 failed).
-- [x] `--self-test` passes on the real tree. Evidence: on the unmodified old code (the `if (notify)` form) it exited 1 and named both reads, `required-empty at …/email-stop-link.ts:95` and `required at …:27`; after the change it prints `self-test: PASS`, exit 0, and `--parse-only` lists the secret on the OPTIONAL line only. Its failure path is shown by temporarily mutating the real `email-stop-link.ts` back to the `if (notify)` form, with the non-zero exit and message pasted as evidence (epistemic gate 7).
+- [x] `--self-test` (hermetic) and `--pin-optional` pass on the real tree. Evidence: on the unmodified old code (the `if (notify)` form) it exited 1 and named both reads, `required-empty at …/email-stop-link.ts:95` and `required at …:27` (re-shown on `--pin-optional` against a copy of main's file after the move: exit 1, same two lines). After the change `--pin-optional` prints `pin-optional: PASS`, exit 0; `--self-test` passes with the script copied alone to an empty directory; and `--parse-only` lists the secret on the OPTIONAL line only. Its failure path is shown by temporarily mutating the real `email-stop-link.ts` back to the `if (notify)` form, with the non-zero exit and message pasted as evidence (epistemic gate 7).
 - [x] `scripts/test-p1732-prod-functions.sh` gains a case: a function whose shared module reads the secret in the new form deploys with the secret missing, while a function missing an unrelated secret is still excluded and named. Runs against the suite's fake `supabase` CLI, with no real deploy. The whole suite passes. Evidence: section 16, which includes a control where a bare read is held and named; `P1732: 235 passed, 0 failed`.
 
 ## Deploy

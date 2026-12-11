@@ -17,11 +17,13 @@
 #       Run before `supabase functions deploy`.
 #
 #   ./scripts/check-edge-function-secrets.sh --self-test
-#       Regression check. Builds a fixture with a fake required var,
+#       Hermetic regression check. Builds a fixture with a fake required var,
 #       runs --parse-only, asserts the fake var is in the REQUIRED bucket.
-#       Also scans the repo's own supabase/functions (next to this script's
-#       directory) to pin that MAILGUN_DOMAIN_NOTIFY is only read as optional (P1832),
-#       so it needs a full checkout and is not hermetic.
+#
+#   ./scripts/check-edge-function-secrets.sh --pin-optional [--scan-dir DIR]
+#       P1832: fails unless every read of MAILGUN_DOMAIN_NOTIFY under DIR (default:
+#       the repo's supabase/functions) is classed optional, and at least one exists.
+#       Wired into pre-commit next to --self-test.
 
 set -e
 
@@ -39,7 +41,7 @@ _safe_echo() {
 }
 
 SCAN_DIR=""
-MODE="check"   # check | parse-only | self-test
+MODE="check"   # check | parse-only | self-test | pin-optional
 ENV_NAME=""
 PROJECT_REF=""
 
@@ -47,6 +49,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --parse-only) MODE="parse-only"; shift ;;
     --self-test)  MODE="self-test"; shift ;;
+    --pin-optional) MODE="pin-optional"; shift ;;
     --scan-dir)   SCAN_DIR="$2"; shift 2 ;;
     --scan-dir=*) SCAN_DIR="${1#--scan-dir=}"; shift ;;
     --env)        ENV_NAME="$2"; shift 2 ;;
@@ -239,36 +242,46 @@ TS_EOF
     fail=1
   fi
 
-  # P1832: MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 Resolved Decision 9: unset means
-  # today's sending domain). Every read of it in the real functions tree must state that default,
-  # so the guard classes it optional and never holds a deploy for it. Scanned tree-wide, not in one
-  # file, so moving the reads cannot silently skip this. No read at all also fails: the pin would
-  # then protect nothing.
-  real_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/supabase/functions"
-  if [ ! -d "$real_dir" ]; then
-    _safe_echo "FAIL: functions tree not found at $real_dir (the MAILGUN_DOMAIN_NOTIFY pin cannot run)"
-    fail=1
-  else
-    real_parsed=$(parse_functions "$real_dir")
-    blocking=$(echo "$real_parsed" | awk -F: '$2=="MAILGUN_DOMAIN_NOTIFY" && $1!="optional" {print $1 " at " $3 ":" $4}')
-    if [ -n "$blocking" ]; then
-      _safe_echo "FAIL: MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 RD9) but a read is classed blocking:"
-      while IFS= read -r line; do _safe_echo "  $line"; done <<< "$blocking"
-      _safe_echo "  Write each read with its real default, as domainForClass and cancelDomainFor in _shared/email-stop-link.ts do."
-      _safe_echo "  If FAKE_OPTIONAL_IDENT_P1832 also failed above, the parser regressed instead; fix the parser, not the reads."
-      fail=1
-    fi
-    if ! echo "$real_parsed" | grep -q '^optional:MAILGUN_DOMAIN_NOTIFY:'; then
-      _safe_echo "FAIL: no optional read of MAILGUN_DOMAIN_NOTIFY found under $real_dir (P1815 RD9 pin)"
-      fail=1
-    fi
-  fi
-
   if [ "$fail" -ne 0 ]; then
     _safe_echo "self-test: FAILED"
     exit 1
   fi
   _safe_echo "self-test: PASS"
+  exit 0
+fi
+
+# --- pin-optional mode (P1832) ---
+# MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 Resolved Decision 9: unset means today's
+# sending domain). Every read of it in the functions tree must state that default, so the guard
+# classes it optional and never holds a deploy for it. Scanned tree-wide, not in one file, so
+# moving the reads cannot silently skip this. No read at all also fails: the pin would then
+# protect nothing. Kept out of --self-test, which stays a hermetic parser canary (P834).
+if [ "$MODE" = "pin-optional" ]; then
+  pin_dir="${SCAN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/supabase/functions}"
+  if [ ! -d "$pin_dir" ]; then
+    _safe_echo "FAIL: functions tree not found at $pin_dir (the MAILGUN_DOMAIN_NOTIFY pin cannot run)"
+    exit 1
+  fi
+  fail=0
+  pin_parsed=$(parse_functions "$pin_dir")
+  # Fields are cls:name:path:line; the path may itself hold a colon, so keep everything after name.
+  blocking=$(echo "$pin_parsed" | awk -F: '$2=="MAILGUN_DOMAIN_NOTIFY" && $1!="optional" {loc=$3; for (i=4; i<=NF; i++) loc=loc ":" $i; print $1 " at " loc}')
+  if [ -n "$blocking" ]; then
+    _safe_echo "FAIL: MAILGUN_DOMAIN_NOTIFY is optional by design (P1815 RD9) but a read is classed blocking:"
+    while IFS= read -r line; do _safe_echo "  $line"; done <<< "$blocking"
+    _safe_echo "  Write each read with its real default, as domainForClass and cancelDomainFor in _shared/email-stop-link.ts do."
+    _safe_echo "  If --self-test fails on FAKE_OPTIONAL_IDENT_P1832, the parser regressed instead; fix the parser, not the reads."
+    fail=1
+  fi
+  if ! echo "$pin_parsed" | grep -q '^optional:MAILGUN_DOMAIN_NOTIFY:'; then
+    _safe_echo "FAIL: no optional read of MAILGUN_DOMAIN_NOTIFY found under $pin_dir (P1815 RD9 pin)"
+    fail=1
+  fi
+  if [ "$fail" -ne 0 ]; then
+    _safe_echo "pin-optional: FAILED"
+    exit 1
+  fi
+  _safe_echo "pin-optional: PASS"
   exit 0
 fi
 

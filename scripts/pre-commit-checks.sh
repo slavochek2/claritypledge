@@ -1068,6 +1068,10 @@ if [ -n "$EDGE_FN_STAGED" ]; then
     if ! run_quiet "Edge function secrets parse-only scan (P834)" bash scripts/check-edge-function-secrets.sh --parse-only; then
         ERRORS=$((ERRORS + 1))
     fi
+    # P1832: the optional-by-design notify-domain secret must never be read in a form that holds a deploy.
+    if ! run_quiet "Edge function optional-secret pin (P1832)" bash scripts/check-edge-function-secrets.sh --pin-optional; then
+        ERRORS=$((ERRORS + 1))
+    fi
 else
     echo ">>> Edge function secrets parser canary skipped (no edge function files staged)"
 fi
