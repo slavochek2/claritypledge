@@ -75,6 +75,7 @@ describe('P1304: Mixpanel carries no room code', () => {
     expect(loadBlock(`/%6Cive/${CODE}`).isCodeRoute).toBe(true); // escaped path still routes to /live (P1830)
     expect(loadBlock('/live%').isCodeRoute).toBe(false); // malformed escape does not throw
     expect(loadBlock(`/%6Cive/${CODE}%`).isCodeRoute).toBe(true); // stray percent after an escaped name
+    expect(loadBlock(`/%256Cive/${CODE}`).isCodeRoute).toBe(true); // double-escaped (review round 7)
     expect(loadBlock('/transcribe').isCodeRoute).toBe(false);
     expect(loadBlock('/events/abc').isCodeRoute).toBe(false);
     // P1325 composed the init: recording is off on code routes OR sign-in routes, and the hook

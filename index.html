@@ -138,7 +138,14 @@
         function p1304Unescape(s) {
           return s.replace(/%([0-9A-Fa-f]{2})/g, function (_m, h) { return String.fromCharCode(parseInt(h, 16)); });
         }
-        var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(p1304Unescape(window.location.pathname));
+        // Decode until stable (bounded), so a double-escaped path ('/%256Cive/CODE') is seen too.
+        var p1304Path = window.location.pathname;
+        for (var p1304I = 0; p1304I < 5; p1304I++) {
+          var p1304Next = p1304Unescape(p1304Path);
+          if (p1304Next === p1304Path) break;
+          p1304Path = p1304Next;
+        }
+        var p1304IsCodeRoute = /^\/(?:live|transcribe|connect|m)\/[^/]+/i.test(p1304Path);
         function p1304Redact(value) {
           if (typeof value === 'string') return value.replace(p1304RoomCode, '$1[code]');
           if (Array.isArray(value)) return value.map(p1304Redact);
