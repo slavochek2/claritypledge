@@ -106,6 +106,28 @@ export interface JoinOptions {
   camera?: boolean;
 }
 
+/** The mic and camera choices the last start() in a chat joined with (P1825). */
+export interface LastJoinChoice {
+  id: string;
+  muted?: boolean;
+  camera?: boolean;
+}
+
+/** P1825 (/finish round 4, Codex): a join that failed is retried with the same mic and camera choices. Join call passes no
+ *  options, so a guest who chose mic off in the lobby would otherwise join with the mic open on the retry. Only right after
+ *  a failure in the same chat; any other start uses what it was given. Records what this start joins with. */
+export function withLastChoice(
+  last: { current: LastJoinChoice | null },
+  id: string,
+  opts: JoinOptions | undefined,
+  status: CallStatus,
+): JoinOptions | undefined {
+  const prev = last.current;
+  const use = !opts && status === 'failed' && prev?.id === id ? { muted: prev.muted, camera: prev.camera } : opts;
+  last.current = { id, muted: use?.muted, camera: use?.camera };
+  return use;
+}
+
 export type CallFailure =
   | 'signed_out'
   | PassRefusal

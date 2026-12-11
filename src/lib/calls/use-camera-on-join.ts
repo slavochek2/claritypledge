@@ -2,10 +2,11 @@
  * @file use-camera-on-join.ts
  * @description P1825: `JoinOptions.camera`. The join that asked for the camera gets it turned on (through the call's own
  * toggle) once it reaches 'in-call'. A later join without the option resets the wish, so a superseded join never turns the
- * camera on in the one that replaced it. Split from useCall (quality ratchet).
+ * camera on in the one that replaced it. A join retried right after a failure in the same chat keeps the failed join's mic
+ * and camera choices (`withLastChoice`). Split from useCall (quality ratchet).
  */
 import { useCallback, useEffect, useRef } from 'react';
-import type { CallStatus, JoinOptions } from './call-config';
+import { withLastChoice, type CallStatus, type JoinOptions, type LastJoinChoice } from './call-config';
 
 export function useCameraOnJoin(
   join: (conversationId: string, opts?: JoinOptions) => Promise<void>,
@@ -15,10 +16,14 @@ export function useCameraOnJoin(
   cameraPending = false,
 ) {
   const want = useRef(false);
+  const last = useRef<LastJoinChoice | null>(null);
+  const statusNow = useRef(status);
+  statusNow.current = status;
   const joinWithCamera = useCallback(
     (conversationId: string, opts?: JoinOptions) => {
-      want.current = !!opts?.camera;
-      return join(conversationId, opts);
+      const use = withLastChoice(last, conversationId, opts, statusNow.current);
+      want.current = !!use?.camera;
+      return join(conversationId, use);
     },
     [join],
   );

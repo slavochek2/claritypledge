@@ -280,6 +280,37 @@ describe('P1825 guest waiting screen', () => {
     expect(callMock.start).not.toHaveBeenCalledWith('conv-B', expect.anything());
   });
 
+  it('a look at meeting A answered after the guest followed a link to B is ignored: A is never started and the page stays on B', async () => {
+    const { Link } = await import('react-router-dom');
+    const CODE_B = 'B'.repeat(22);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    svc.peekMeeting.mockResolvedValueOnce(peek('waiting'));
+    view = render(
+      <MemoryRouter initialEntries={[`/m/${CODE}`]}>
+        <Link to={`/m/${CODE_B}`}>go to B</Link>
+        <Routes>
+          <Route path="/m/:code" element={<MeetingLinkPage />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText(WAIT);
+    await act(async () => {});
+    let answerA!: (p: unknown) => void;
+    svc.peekMeeting.mockImplementationOnce(() => new Promise((r) => (answerA = r))); // A's poll, in flight
+    await act(async () => { await vi.advanceTimersByTimeAsync(4100); });
+    svc.peekMeeting.mockResolvedValue(peek('waiting')); // B: waiting too
+    fireEvent.click(screen.getByText('go to B'));
+    await act(async () => {});
+    await screen.findByText(WAIT);
+    await act(async () => answerA(peek('member', { conversationId: 'conv-A' })));
+    await act(async () => {});
+    expect(callMock.start).not.toHaveBeenCalledWith('conv-A', expect.anything());
+    expect(callMock.start).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('where')).toBeNull();
+    expect(screen.getByText(WAIT)).toBeTruthy();
+  });
+
   it('the call context changing while waiting leaves the screen alone: no new look, camera on, mic off', async () => {
     await waitingScreen();
     await cameraOn();

@@ -22,6 +22,8 @@ export const POPUP_MS = 8000;
 
 export interface WaitingPopup {
   people: WaitingPerson[];
+  /** When it closes by itself (Date.now() ms); kept when people who left are taken out, so pruning never restarts it. */
+  until: number;
   /** A refusal or failure; while set, the popup stays until dismissed. */
   line: string | null;
 }
@@ -36,15 +38,14 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   const [asking, setAsking] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!hosting || !meeting) return;
+    if (!hosting || !meeting || !visible) return; // People open in a hidden tab is not seen either (/finish round 4, Codex)
     if (peopleOpen) {
       takeUnannounced(meeting); // the list is in front of the host: these people never pop up later
       return;
     }
-    if (!visible) return;
     const fresh = takeUnannounced(meeting);
     if (fresh.length === 0) return;
-    setPopup({ people: fresh, line: null });
+    setPopup({ people: fresh, line: null, until: Date.now() + POPUP_MS });
     if (document.visibilityState === 'hidden') return;
     try {
       playKnockTone();
@@ -66,7 +67,7 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
   const holding = !!popup && asking === popup.people[0]?.profileId;
   useEffect(() => {
     if (!popup || popup.line || holding) return;
-    const t = window.setTimeout(() => setPopup(null), POPUP_MS);
+    const t = window.setTimeout(() => setPopup((p) => (p?.until === popup.until ? null : p)), Math.max(0, popup.until - Date.now()));
     return () => window.clearTimeout(t);
   }, [popup, holding]);
 
@@ -93,11 +94,15 @@ export function useWaitingPopup(meeting: string | null, peopleOpen: boolean) {
 
   const stillWaiting = !!popup && popup.people.some((p) => waiting.people.some((w) => w.profileId === p.profileId));
 
-  // Everyone in the popup has left the list (cancelled, let in or denied elsewhere): nothing to admit, so it goes now,
-  // unless it carries a refusal line, which stays until dismissed.
+  // People who left the list (cancelled, let in or denied elsewhere) leave the popup; when nobody is left it goes, unless it
+  // carries a refusal line, which stays until dismissed. The update names the popup it saw, so a newer popup set in the same
+  // commit (someone knocked in the same read) is never closed by it (/finish round 4, Codex and Gemini).
   useEffect(() => {
-    if (popup && !popup.line && asking !== popup.people[0]?.profileId && !stillWaiting) setPopup(null);
-  }, [popup, asking, stillWaiting]);
+    if (!popup || popup.line || holding) return;
+    const left = popup.people.filter((p) => waiting.people.some((w) => w.profileId === p.profileId));
+    if (left.length === popup.people.length) return;
+    setPopup((p) => (p !== popup ? p : left.length === 0 ? null : { ...p, people: left }));
+  }, [popup, holding, waiting.people]);
   const first = popup?.people[0];
   const busy = !!first && (waiting.allBusy || waiting.busy.has(first.profileId));
   return { popup, shown: popup !== null, close, view, admitFirst, stillWaiting, busy };

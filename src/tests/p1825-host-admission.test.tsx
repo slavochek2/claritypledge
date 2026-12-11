@@ -250,6 +250,47 @@ describe('P1825 popup', () => {
     expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
   });
 
+  it('Dana leaving while Eli knocks in the same read: Eli\'s popup shows and is not closed by Dana\'s pruning', async () => {
+    await seedHost([DANA]);
+    await showScreen(circle);
+    expect(screen.getByText('Dana wants to join this call')).toBeTruthy();
+    h.svc.getWaiting.mockResolvedValue([ELI]);
+    await act(async () => { await refreshWaiting('c1'); });
+    expect(within(screen.getByTestId('meeting-waiting-popup')).getByText('Eli wants to join this call')).toBeTruthy();
+  });
+
+  it('when one of two leaves, the popup shrinks to the one still waiting, with Admit, and keeps its original 8 second deadline', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await seedHost([DANA, ELI]);
+    await showScreen(circle);
+    expect(screen.getByText('Dana and 1 other want to join')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    h.svc.getWaiting.mockResolvedValue([ELI]); // Dana left
+    await act(async () => { await refreshWaiting('c1'); });
+    const popup = screen.getByTestId('meeting-waiting-popup');
+    expect(within(popup).getByText('Eli wants to join this call')).toBeTruthy();
+    expect(within(popup).getByRole('button', { name: 'Admit' })).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); }); // 8.1 s from the first show
+    expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
+  });
+
+  it('a knock read while People is open in a hidden tab still pops up once People is closed and the tab is back', async () => {
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    requestPeopleOpen();
+    await seedHost([]);
+    await showScreen(circle);
+    expect(screen.getByTestId('call-people-panel')).toBeTruthy();
+    h.svc.getWaiting.mockResolvedValue([DANA]);
+    await act(async () => { await refreshWaiting('c1'); }); // a guest knocks; nobody can see it
+    fireEvent.click(screen.getByTestId('call-people-close'));
+    await act(async () => {});
+    expect(screen.queryByTestId('meeting-waiting-popup')).toBeNull();
+    state.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await screen.findByTestId('meeting-waiting-popup')).toBeTruthy();
+    state.mockRestore();
+  });
+
   it('a popup with a refusal line stays after its person has left the list', async () => {
     h.svc.letIn.mockResolvedValue('blocked'); // the server declined the ask: Dana is no longer waiting
     await seedHost([DANA]);

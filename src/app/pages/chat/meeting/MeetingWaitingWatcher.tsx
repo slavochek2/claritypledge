@@ -5,7 +5,7 @@
  * section, minimised pill and floating window. It reads while the tab is in front, or while the floating window is open
  * (the page is then often hidden); with the tab hidden and no floating window it pauses, as P1748 did.
  */
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { useFloatingWindowOpen } from '@/app/components/calls/floating-window-store';
 import { ChatContext } from '../chat-state';
@@ -23,11 +23,18 @@ export function MeetingWaitingWatcher() {
   const id = room?.conversationId ?? null;
   const isMeeting = live && !!id && chat?.chats.find((c) => c.conversationId === id)?.kind === 'circle';
   const meeting = isMeeting ? id : null;
-  const { info, reload } = useMeetingInfo(meeting);
-  const host = meeting !== null && info?.isHost === true;
-  useHostRecheck(host, reload);
   const visible = usePageVisible();
   const floating = useFloatingWindowOpen();
+  // The meeting's info is first read once the host can see something (/finish round 4, Codex): a call that goes live while
+  // the tab is hidden reads nothing until the tab, or the floating window, is shown (metered rule 3).
+  const [armed, setArmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!meeting) setArmed(null);
+    else if (visible || floating) setArmed(meeting);
+  }, [meeting, visible, floating]);
+  const { info, reload } = useMeetingInfo(armed !== null && armed === meeting ? meeting : null);
+  const host = meeting !== null && info?.isHost === true;
+  useHostRecheck(host, reload);
   useMeetingWaiting(host ? meeting : null, host && (visible || floating));
   useEffect(() => {
     const hosted = host ? meeting : null;

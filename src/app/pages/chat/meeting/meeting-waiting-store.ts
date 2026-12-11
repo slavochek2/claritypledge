@@ -40,6 +40,8 @@ interface Entry {
   /** Reads in flight: a poll tick never starts another while one is out, so a slow link is never starved by newer reads. */
   inflight: number;
   pollers: number;
+  /** The hosted call ended while another reader still polled: the entry goes when that reader stops. */
+  cleared: boolean;
   timer: ReturnType<typeof setInterval> | null;
   announced: Set<string>;
 }
@@ -55,7 +57,7 @@ const visibleNow = () => document.visibilityState === 'visible';
 function entry(id: string): Entry {
   let e = entries.get(id);
   if (!e) {
-    e = { state: EMPTY, action: 0, seq: 0, inflight: 0, pollers: 0, timer: null, announced: new Set() };
+    e = { state: EMPTY, action: 0, seq: 0, inflight: 0, pollers: 0, cleared: false, timer: null, announced: new Set() };
     entries.set(id, e);
   }
   return e;
@@ -106,6 +108,7 @@ export async function refreshWaiting(id: string): Promise<void> {
 
 function startPolling(id: string) {
   const e = entry(id);
+  e.cleared = false;
   e.pollers += 1;
   if (e.timer) return;
   void refreshWaiting(id);
@@ -122,6 +125,12 @@ function stopPolling(id: string) {
   if (e.pollers > 0 || !e.timer) return;
   clearInterval(e.timer);
   e.timer = null;
+  // The last reader of a list whose call already ended (/finish round 4, Gemini): drop it, so the next open never flashes
+  // the old people and notices before its first read.
+  if (e.cleared && entries.get(id) === e) {
+    entries.delete(id);
+    emit();
+  }
 }
 
 /** One person's Admit (P1748's Let in). `onAdmitted` runs after an 'ok' (the meeting's derived title changes). */
@@ -241,7 +250,10 @@ export function clearMeetingWaiting(id: string): void {
   const e = entries.get(id);
   if (!e) return;
   e.announced.clear();
-  if (e.pollers > 0 || e.timer) return; // another reader (the chat's own bar) still shows this list: leave it be
+  if (e.pollers > 0 || e.timer) {
+    e.cleared = true; // another reader (the chat's own bar) still shows this list: it goes when that reader stops
+    return;
+  }
   entries.delete(id); // reads and presses in flight hold the old entry and drop their results
   emit();
 }

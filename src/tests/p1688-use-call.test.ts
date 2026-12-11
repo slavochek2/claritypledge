@@ -688,6 +688,21 @@ describe('P1825 useCameraOnJoin: camera already on or opening', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 
+  it('a join retried after a failure in the same chat keeps the mic and camera choices (/finish round 4)', () => {
+    const join = vi.fn(async () => undefined);
+    const hook = renderHook(
+      (p: { status: CallStatus }) => useCameraOnJoin(join, p.status, vi.fn(async () => undefined), false, false),
+      { initialProps: { status: 'idle' as CallStatus } },
+    );
+    act(() => void hook.result.current('c1', { muted: true, camera: true }));
+    hook.rerender({ status: 'failed' });
+    act(() => void hook.result.current('c1')); // Join call passes no options
+    expect(join).toHaveBeenLastCalledWith('c1', { muted: true, camera: true });
+    hook.rerender({ status: 'idle' });
+    act(() => void hook.result.current('c2'));
+    expect(join).toHaveBeenLastCalledWith('c2', undefined);
+  });
+
   it('keeps the wish when the leaving call\'s idle renders after the new join asked for the camera (/finish round 3)', () => {
     const toggle = vi.fn(async () => undefined);
     const hook = renderHook(

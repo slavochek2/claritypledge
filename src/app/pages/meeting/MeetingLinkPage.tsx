@@ -104,7 +104,19 @@ function MeetingLinkScreen({ code }: { code: string }) {
   const redirect = encodeURIComponent(`/m/${code}`);
 
   const guest = useRef<GuestHandle | null>(null); // the waiting screen's choices and its stop (P1825)
-  const apply = useApplyPeek(setPeek, guest);
+  const applyPeek = useApplyPeek(setPeek, guest);
+  // A read or press answered after this screen went (another meeting's link, or the guest left) is ignored: it would
+  // otherwise navigate back and start the old meeting (/finish round 4, Codex).
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const apply = useCallback((p: MeetingPeek) => {
+    if (mounted.current) applyPeek(p);
+  }, [applyPeek]);
 
   // First look, once signed in.
   useEffect(() => {

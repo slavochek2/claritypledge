@@ -102,6 +102,22 @@ describe('P1825 watcher polling', () => {
     expect(h.svc.getWaiting.mock.calls.length).toBeGreaterThanOrEqual(before + 2);
   });
 
+  it('a call that goes live in a hidden tab with no floating window reads no meeting info until the tab is shown', async () => {
+    h.ctx.value = live('connecting');
+    const view = render(tree(circle));
+    await act(async () => {});
+    setVisibility('hidden');
+    h.ctx.value = live('in-call');
+    view.rerender(tree(circle));
+    await advance(WAITING_POLL_MS);
+    expect(h.svc.getMeetingInfo).not.toHaveBeenCalled();
+    expect(h.svc.getWaiting).not.toHaveBeenCalled();
+    setVisibility('visible');
+    await act(async () => {});
+    expect(h.svc.getMeetingInfo).toHaveBeenCalledWith('c1');
+    expect(h.svc.getWaiting).toHaveBeenCalledWith('c1');
+  });
+
   it.each([
     ['not the host', () => h.svc.getMeetingInfo.mockResolvedValue({ code: 'CODE', isHost: false, members: 2, cap: 8 }), circle],
     ['not a meeting chat', () => {}, group],

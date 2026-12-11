@@ -217,6 +217,23 @@ describe('P1825 waiting store', () => {
     expect(takeUnannounced('c1')).toHaveLength(1); // announced was reset: the next call pops up once
   });
 
+  it('a list cleared while two readers poll goes when the last one stops: a fresh reader sees nothing before its first read', async () => {
+    h.letIn.mockResolvedValue('full');
+    const first = renderHook(() => useMeetingWaiting('c1', true));
+    const second = renderHook(() => useMeetingWaiting('c1', true));
+    await act(async () => {});
+    await act(async () => { await admitPerson('c1', dana); }); // leaves a "full" notice next to Dana
+    expect(first.result.current.people).toHaveLength(1);
+    expect(first.result.current.notices).toHaveLength(1);
+    act(() => clearMeetingWaiting('c1')); // the hosted call ended; readers remain
+    first.unmount();
+    expect(second.result.current.people).toHaveLength(1); // one reader left: the list stays for it
+    second.unmount(); // the last reader stops
+    const fresh = state('c1'); // not polling, so no read can fill it in
+    expect(fresh.current.people).toEqual([]);
+    expect(fresh.current.notices).toEqual([]);
+  });
+
   it('clearing a meeting with no other reader forgets its list, and a read in flight is dropped', async () => {
     const result = state('c1');
     await act(async () => { await refreshWaiting('c1'); });
