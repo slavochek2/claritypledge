@@ -319,6 +319,16 @@ Deno.test('a recorded subscription moved off Premium with no person in its metad
   assertEquals(applied[0].p_status, 'canceled');
 });
 
+Deno.test('a refund replay on an already cancelled subscription voids its open invoices again', async () => {
+  const applied: PlanRecordArgs[] = [];
+  const d = deps({ 'charges/ch_1': { id: 'ch_1', amount: 2900, amount_refunded: 2900, invoice: 'in_1' }, 'invoices/in_1': { id: 'in_1', subscription: 'sub_1' }, 'subscriptions/sub_1': sub('canceled', NOW), 'invoices?customer=cus_1&status=open&limit=100': { has_more: false, data: [{ id: 'in_left', auto_advance: false, subscription: 'sub_1' }] } }, applied);
+  const posted: string[] = [];
+  d.stripe = { ...d.stripe!, post: (path) => { posted.push(path); return Promise.resolve({ id: 'x' }); } };
+  const res = await handleStripeWebhook(await signed({ id: 'e', type: 'charge.refunded', data: { object: { id: 'ch_1' } } }), d);
+  assertEquals(res.status, 200);
+  assertEquals(posted, ['invoices/in_left/void']);
+});
+
 Deno.test('a cancel that fails answers 500 so Stripe retries', async () => {
   const applied: PlanRecordArgs[] = [];
   const d = deps({ 'subscriptions/sub_1': sub('active'), 'invoices/in_1': { subscription: 'sub_1' } }, applied, {});

@@ -195,10 +195,15 @@ async function resumeCollection(stripe: StripeApi, invoices: string[]): Promise<
 }
 
 async function cancelPremium(stripe: StripeApi, sub: StripeObject, prices: Set<string>): Promise<StripeObject | null> {
-  if (!isPremium(sub, prices) || ENDED.has(sub.status)) return sub;
-  const id = encodeURIComponent(sub.id);
+  if (!isPremium(sub, prices)) return sub;
   const open = await openInvoices(stripe, sub);
   if (open === null) return null;
+  // Already cancelled (a replay, or a void that failed last time): void its open invoices again, nothing more.
+  if (ENDED.has(sub.status)) {
+    await voidInvoices(stripe, open.own);
+    return sub;
+  }
+  const id = encodeURIComponent(sub.id);
   // A timeout rejects rather than answering null: either way, re-read what Stripe holds now.
   const after = (await stripe.del(`subscriptions/${id}`).catch(() => null)) ?? (await stripe.get(`subscriptions/${id}`).catch(() => null));
   if (!after || !ENDED.has(after.status)) return null;

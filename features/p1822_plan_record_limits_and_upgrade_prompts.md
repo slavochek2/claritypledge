@@ -76,6 +76,8 @@ driver: heuristic
 - Do NOT build our own code system; Stripe promotion codes only.
 
 ### Known limitations (accepted in review, P1822)
+- Unmatched entries are closed only by the founder (set `resolved_at` after refunding or deciding not to); nothing closes them automatically. An account erased while subscribed appears there the same day for the founder to cancel in Stripe.
+- If the founder cancels another product's subscription in the seconds while a Premium refund cancel runs, that product's open invoice can be switched back to automatic collection.
 
 - Operating rule: never edit a Premium subscription by hand in the Stripe dashboard (no added items, no switching another product's subscription to Premium or back, no mid-period billing changes). Refund or cancel only. Premium means a subscription whose every item is a Premium price (what our checkout makes); a hand-edited mixed subscription is recorded as not Premium, is never cancelled by a refund or dispute, and stops the another-customer guard from seeing it.
 - Two checkout tabs paid before the first webhook lands can make two subscriptions; the second goes to `plan_unmatched` for a refund by hand.
