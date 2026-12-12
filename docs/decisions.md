@@ -24,7 +24,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 ## 2026-12-12 [technical]: Message alerts share the event mail domain with a 20-a-day cap (P1810)
 
-**Context:** Adding a separate alert sending domain failed: the free Mailgun plan allows one domain and 3,000 emails a month, already used by event, letter and newsletter mail (about 50 a day). Sign-in links go through a different provider and are unaffected.
+**Context:** Adding a separate alert sending domain failed: the free Mailgun plan allows one domain and 3,000 emails a month, already used by event, letter and newsletter mail. Sign-in links go through a different provider and are unaffected.
 **Decision:** Alerts send from the shared domain, and the global daily alert ceiling is 20, so even a month of capped days stays under the plan's monthly allowance. Turned on in prod.
 **Alternatives rejected:** Paying for a second domain (no measured need yet). Sending alerts through the sign-in provider (puts alerts beside the email that must never fail, and needs a second integration). Ceiling 60 (a month at the cap would exhaust the plan and stop event email).
 **Consequences:** Raise the ceiling only after reading real daily alert counts and the monthly email count. If a complaint or bounce spike from alerts hits the shared domain, turn alerts off first. Reverses in part the 2026-12-11 entry's dedicated-domain plan.
