@@ -47,6 +47,13 @@ async function open(browser: import('@playwright/test').Browser, user: TestUser)
   return page;
 }
 
+/** Parses the first m:ss in a text into seconds. */
+function secs(text: string | null, re: RegExp): number {
+  const m = re.exec(text ?? '');
+  if (!m) throw new Error(`no m:ss in: ${text}`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 async function shoot(page: Page, who: string) {
   for (const [w, h] of WIDTHS) {
     await page.setViewportSize({ width: w, height: h });
@@ -79,28 +86,40 @@ test.beforeAll(async () => {
   const { error: e3 } = await supabaseAdmin.from('chat_call_allow').insert([H, A, B].map((u) => ({ user_id: u.user.id })));
   if (e3) throw new Error(`allow: ${e3.message}`);
   // The host is Free: no plan row, not exempt.
-  const { data: pl } = await supabaseAdmin.from('user_plans').select('user_id').eq('user_id', H.user.id);
-  const { data: ex } = await supabaseAdmin.from('plan_exempt').select('user_id').eq('user_id', H.user.id);
+  const { data: pl, error: ple } = await supabaseAdmin.from('user_plans').select('user_id').eq('user_id', H.user.id);
+  if (ple) throw new Error(`user_plans: ${ple.message}`);
+  const { data: ex, error: exe } = await supabaseAdmin.from('plan_exempt').select('user_id').eq('user_id', H.user.id);
+  if (exe) throw new Error(`plan_exempt: ${exe.message}`);
   expect((pl ?? []).length + (ex ?? []).length, 'host is Free').toBe(0);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
 
 test.afterAll(async () => {
   test.setTimeout(180_000);
+  const failures: string[] = [];
+  const step = async (label: string, run: () => PromiseLike<{ error: { message: string } | null }>) => {
+    try {
+      const { error } = await run();
+      if (error) failures.push(`${label}: ${error.message}`);
+    } catch (e) {
+      failures.push(`${label}: ${(e as Error).message}`);
+    }
+  };
   for (const c of contexts) await c.close().catch(() => undefined);
   const users = [H, A, B].filter(Boolean);
   const ids = users.map((u) => u.user.id);
   if (conv) {
-    await supabaseAdmin.from('chat_calls').update({ ended_at: new Date().toISOString(), end_reason: 'empty' }).eq('conversation_id', conv).is('ended_at', null);
-    await supabaseAdmin.from('chat_calls').delete().eq('conversation_id', conv);
-    await purgeChatFor([], [conv]);
+    await step('end calls', () => supabaseAdmin.from('chat_calls').update({ ended_at: new Date().toISOString(), end_reason: 'empty' }).eq('conversation_id', conv).is('ended_at', null));
+    await step('delete calls', () => supabaseAdmin.from('chat_calls').delete().eq('conversation_id', conv));
+    await step('purge conv', async () => { await purgeChatFor([], [conv]); return { error: null }; });
   }
   if (ids.length) {
-    await supabaseAdmin.from('chat_call_allow').delete().in('user_id', ids);
-    await supabaseAdmin.from('chat_conversations').delete().eq('kind', 'circle').in('created_by', ids);
-    await purgeChatFor(ids);
-    await deleteTestUsers(ids).catch(() => undefined);
+    await step('allow', () => supabaseAdmin.from('chat_call_allow').delete().in('user_id', ids));
+    await step('circles', () => supabaseAdmin.from('chat_conversations').delete().eq('kind', 'circle').in('created_by', ids));
+    await step('purge users', async () => { await purgeChatFor(ids); return { error: null }; });
+    await step('delete users', async () => { await deleteTestUsers(ids); return { error: null }; });
   }
+  if (failures.length) throw new Error(`p1822-call-prompts cleanup failed: ${failures.join('; ')}`);
 });
 
 test('host and A are in the call; B joins as the third person and is admitted with a grace line', async ({ browser }) => {
@@ -113,6 +132,9 @@ test('host and A are in the call; B joins as the third person and is admitted wi
   await expect(pageA.getByTestId('chat-call-control')).toBeVisible({ timeout: 30_000 });
   await pageA.getByTestId('chat-call-control').click();
   await expect(pageA.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
+  // H and A are really connected (in the call), not just showing a screen.
+  await expect(pageH.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
+  await expect(pageA.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
 
   pageB = await open(browser, B);
   await expect(pageB.getByTestId('chat-call-control')).toBeVisible({ timeout: 30_000 });
@@ -120,23 +142,35 @@ test('host and A are in the call; B joins as the third person and is admitted wi
   // Admitted, not refused.
   await expect(pageB.getByTestId('call-screen')).toBeVisible({ timeout: 45_000 });
   await expect(pageB.getByTestId('call-screen')).not.toHaveAttribute('data-mode', 'refused');
+  await expect(pageB.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group', { timeout: 60_000 });
 });
 
 test('B sees their own grace line counting down, with no Upgrade link', async () => {
   const line = pageB.getByTestId(`call-plan-grace-${B.user.id}`);
   await expect(line).toBeVisible({ timeout: 45_000 });
-  await expect(line).toContainText(/^Your time in this call ends in [0-4]:\d{2}\. The host's free plan allows one-on-one calls\.$/);
+  await expect(line).toContainText(/^Your time in this call ends in [0-5]:\d{2}\. The host's free plan allows one-on-one calls\.$/);
   await expect(line.getByRole('link')).toHaveCount(0);
-  const first = await line.textContent();
-  await expect(line).not.toHaveText(first ?? '', { timeout: 10_000 });
+  const re = /ends in (\d):(\d{2})\./;
+  await expect(pageB.getByTestId(`${'call-plan-grace-'}${B.user.id}-upgrade`)).toHaveCount(0);
+  await expect(pageB.getByTestId('call-screen').getByRole('link', { name: /upgrade/i })).toHaveCount(0);
+  await expect(pageB.getByRole('link', { name: /upgrade/i })).toHaveCount(0);
+  await expect(pageB.getByRole('button', { name: /upgrade/i })).toHaveCount(0);
+  const before = secs(await line.textContent(), re);
+  await expect.poll(async () => secs(await line.textContent(), re), { timeout: 15_000 }).toBeLessThan(before);
+  await expect(line).toContainText(/^Your time in this call ends in [0-5]:\d{2}\. The host's free plan allows one-on-one calls\.$/);
   await shoot(pageB, 'person-b');
 });
 
 test('the host sees B listed as graced, with Upgrade to Premium linking to /pricing', async () => {
   const line = pageH.getByTestId(`call-plan-grace-${B.user.id}`);
   await expect(line).toBeVisible({ timeout: 45_000 });
-  await expect(line).toContainText(/^The call will end for Bobby .+ in [0-4]:\d{2}\. To keep them in group calls, upgrade to Premium\./);
+  await expect(line).toContainText(/^The call will end for Bobby .+ in [0-5]:\d{2}\. To keep them in group calls, upgrade to Premium\./);
+  const hre = /in (\d):(\d{2})\. To keep/;
+  const hBefore = secs(await line.textContent(), hre);
+  await expect.poll(async () => secs(await line.textContent(), hre), { timeout: 15_000 }).toBeLessThan(hBefore);
+  await expect(line).toContainText(/^The call will end for Bobby .+ in [0-5]:\d{2}\. To keep them in group calls, upgrade to Premium\./);
   const link = pageH.getByTestId(`call-plan-grace-${B.user.id}-upgrade`);
+  await expect(link).toBeVisible();
   await expect(link).toHaveText('Upgrade to Premium');
   await expect(link).toHaveAttribute('href', '/pricing');
   await shoot(pageH, 'host');
@@ -144,16 +178,40 @@ test('the host sees B listed as graced, with Upgrade to Premium linking to /pric
 
 test('A sees no grace line', async () => {
   await expect(pageA.getByTestId('call-screen')).toBeVisible();
+  // Wait until A has really fetched its plan state after B was graced (host already shows B's grace line in the previous test),
+  // so "nothing shown" is not just "nothing fetched yet". A polls every 15 s; allow one full period plus margin.
+  await expect(pageH.getByTestId(`call-plan-grace-${B.user.id}`)).toBeVisible();
+  const resp = await pageA.waitForResponse(
+    (r) => r.url().includes('chat_call_plan_state') && r.status() === 200,
+    { timeout: 25_000 },
+  );
+  expect(resp.ok()).toBe(true);
+  await expect(pageA.getByTestId('call-screen')).toHaveAttribute('data-mode', 'group');
   await expect(pageA.getByTestId(`call-plan-grace-${B.user.id}`)).toHaveCount(0);
   await expect(pageA.getByTestId(`call-plan-grace-${A.user.id}`)).toHaveCount(0);
+  // No plan prompt of any kind is visible to A.
+  const visiblePrompts = await pageA.locator('[data-testid^="call-plan-"]').evaluateAll(
+    (els) => els.filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => e.getAttribute('data-testid')),
+  );
+  expect(visiblePrompts, 'A sees no call-plan element').toEqual([]);
 });
 
 test('the host sees the 90-minute notice once the call ends within 10 minutes', async () => {
-  const soon = new Date(Date.now() + 9 * 60_000).toISOString();
-  const { error } = await supabaseAdmin.from('chat_calls').update({ ends_at: soon }).eq('conversation_id', conv).is('ended_at', null);
-  expect(error).toBeNull();
   const notice = pageH.getByTestId('call-plan-call-end');
-  await expect(notice).toBeVisible({ timeout: 45_000 });
-  await expect(notice).toContainText(/^Free calls end after 90 minutes\. This call ends in \d+:\d{2}\./);
-  await expect(pageH.getByTestId('call-plan-call-end-upgrade')).toHaveAttribute('href', '/pricing');
+  await expect(notice, 'no 90-minute notice before the deadline is near').not.toBeVisible();
+  // The server's sweep can rewrite ends_at, so seed again on every pass until the banner's own poll shows the notice.
+  await expect.poll(async () => {
+    const soon = new Date(Date.now() + 9 * 60_000).toISOString();
+    const { data, error } = await supabaseAdmin.from('chat_calls').update({ ends_at: soon })
+      .eq('conversation_id', conv).is('ended_at', null).select('id');
+    expect(error).toBeNull();
+    expect(data ?? []).toHaveLength(1);
+    return notice.isVisible();
+  }, { timeout: 60_000, intervals: [2_000, 5_000] }).toBe(true);
+  const text = (await notice.textContent()) ?? '';
+  expect(text).toMatch(/^Free calls end after 90 minutes\. This call ends in \d+:\d{2}\./);
+  expect(secs(text, /ends in (\d+):(\d{2})\./), 'within 10 minutes').toBeLessThanOrEqual(10 * 60);
+  const up = pageH.getByTestId('call-plan-call-end-upgrade');
+  await expect(up).toBeVisible();
+  await expect(up).toHaveAttribute('href', '/pricing');
 });
