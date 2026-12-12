@@ -497,6 +497,16 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - A video segment being written at the moment of the account deletion can stay in that browser for up to 14 days if the
   tab is closed within that instant. Nothing uploads or shows it.
 - Not shown to happen: a combine job that runs although its start was reported failed could write a deleted person back.
+- On a stalled connection, Record or Stop waits for the routine read and one more; the others learn it from their own
+  read, 15 s at most.
+- Deleting the account during a recorded call can show "storage full" for a moment before the sign-out.
+- Signing out in another tab while a direct call's recording question is open: the hang-up may not be sent; the server's
+  sweep ends that call.
+- In a desktop window about 320 px wide the control bar is wider than the window, so Mute and Leave are cut at the edges.
+  Main has the same seven buttons; phones have no Share screen.
+- The stop question's close button sits tight against its title (polish).
+- For the two-laptop test the second laptop must open the site as `localhost`, through an SSH forward of the worktree's
+  port: TEST's functions and the recordings bucket accept only listed dev addresses, so a Tailscale web address is refused.
 
 ## Cost Budget
 
