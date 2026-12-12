@@ -181,6 +181,8 @@ test('A sees no grace line', async () => {
   // Wait until A has really fetched its plan state after B was graced (host already shows B's grace line in the previous test),
   // so "nothing shown" is not just "nothing fetched yet". A polls every 15 s; allow one full period plus margin.
   await expect(pageH.getByTestId(`call-plan-grace-${B.user.id}`)).toBeVisible();
+  // The server's own count of people in the media room (set by the sweep from the engine): all three are there.
+  await expect(pageH.getByTestId('call-people')).toContainText('3', { timeout: 60_000 });
   const resp = await pageA.waitForResponse(
     (r) => r.url().includes('chat_call_plan_state') && r.status() === 200,
     { timeout: 25_000 },
@@ -194,6 +196,9 @@ test('A sees no grace line', async () => {
     (els) => els.filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => e.getAttribute('data-testid')),
   );
   expect(visiblePrompts, 'A sees no call-plan element').toEqual([]);
+  // A late render must not bring one in either: still none 3 s later.
+  await pageA.waitForTimeout(3_000);
+  await expect(pageA.locator('[data-testid^="call-plan-"]:visible')).toHaveCount(0);
 });
 
 test('the host sees the 90-minute notice once the call ends within 10 minutes', async () => {
@@ -213,5 +218,9 @@ test('the host sees the 90-minute notice once the call ends within 10 minutes', 
   expect(secs(text, /ends in (\d+):(\d{2})\./), 'within 10 minutes').toBeLessThanOrEqual(10 * 60);
   const up = pageH.getByTestId('call-plan-call-end-upgrade');
   await expect(up).toBeVisible();
+  await expect(up).toHaveText(/Upgrade/);
+  // The notice is the host's: neither guest sees it.
+  await expect(pageA.getByTestId('call-plan-call-end')).toHaveCount(0);
+  await expect(pageB.getByTestId('call-plan-call-end')).toHaveCount(0);
   await expect(up).toHaveAttribute('href', '/pricing');
 });
