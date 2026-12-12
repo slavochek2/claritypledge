@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 408
 workstream: events
@@ -61,7 +61,9 @@ Blast radius: normal (event time display on two components). Reversibility: git 
 - [x] Viewer whose offset equals the host's sees one time, no "host time" part
 - [x] In-person events and events with no host timezone show no "host time" part
 - [x] Unit tests cover the cases above; browser check at 320px, 375px and desktop with an emulated non-host timezone (detail page: Berlin visitor, Bangkok host, via patched response; scratchpad screenshots, no overflow at 320/375)
-- [ ] Browser check owed: dashboard list row (EventRowCompact) signed in, for an online event with meetingMode set — host part reads `(… Bangkok, host time)` and wraps as one unit at 320px; also confirm the detail-page wrap at 320px reads acceptably ("time)" may sit alone on its last line)
+- [x] Browser check owed: event detail page of an online event whose host zone differs from the visitor's, desktop and 320px. Seen 2026-12-12: a real online TEST event (Berlin host, Bangkok visitor; deleted afterwards) read `4:00 PM - 5:00 PM your time (10:00 AM Berlin, host time)` at desktop; at 320px (patched response) no horizontal overflow and the host part on its own line
+
+**Correction 2026-12-12:** "list row" in this spec means `EventRowCompact`, which no page renders (only tests import it), so its criteria are proven by component tests only and no user sees them. The cards on `/events` are `EventCard`, untouched here; filed as P1839.
 
 ## Related
 
