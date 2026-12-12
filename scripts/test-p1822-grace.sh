@@ -131,6 +131,9 @@ INSERT INTO public.chat_calls (id, conversation_id, started_at, ends_at, started
   SELECT c2.call, ctx.conv, now() - interval '90 minutes 10 seconds', now() - interval '10 seconds', ctx.host FROM ctx, c2;
 INSERT INTO public.chat_call_watch (call_id) SELECT call FROM c2;
 INSERT INTO public.plan_exempt (user_id) SELECT host FROM ctx;
+-- The plan change itself moves the deadline, before any sweep (the sweep start-up and a reconnect read it).
+INSERT INTO r SELECT 'upgrade_moves_deadline_before_sweep_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text
+  FROM public.chat_calls x, c2 WHERE x.id = c2.call;
 CREATE TEMP TABLE sw6 ON COMMIT DROP AS
   SELECT public.chat_call_sweep_call(c.lease, c2.call, true, jsonb_build_array(
     jsonb_build_object('sid','h2','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')),
@@ -139,6 +142,7 @@ INSERT INTO r SELECT 'upgraded_after_deadline_end', COALESCE(res ->> 'end', 'non
 INSERT INTO r SELECT 'upgraded_after_deadline_ends_in_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text
   FROM public.chat_calls x, c2 WHERE x.id = c2.call;
 DELETE FROM public.plan_exempt e USING ctx WHERE e.user_id = ctx.host;
+INSERT INTO r SELECT 'downgrade_moves_deadline_back_before_sweep', (x.ends_at < now())::text FROM public.chat_calls x, c2 WHERE x.id = c2.call;
 CREATE TEMP TABLE sw7 ON COMMIT DROP AS
   SELECT public.chat_call_sweep_call(c.lease, c2.call, true, jsonb_build_array(
     jsonb_build_object('sid','h2','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')),
@@ -160,6 +164,8 @@ want = {
     'upgraded_after_deadline_end': 'none',
     'upgraded_after_deadline_ends_in_min': '90',
     'free_again_end': 'hour',
+    'upgrade_moves_deadline_before_sweep_min': '90',
+    'downgrade_moves_deadline_back_before_sweep': 'true',
     # 5. P1825 through the merge: circle host alone 6 min stays; 22 min ends
     'circle_alone_6min_end': 'none',
     'circle_alone_22min_end': 'alone',
