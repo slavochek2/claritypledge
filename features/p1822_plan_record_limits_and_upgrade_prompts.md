@@ -117,9 +117,15 @@ driver: heuristic
 
 - [x] TEST: a Stripe test-mode webhook endpoint pointing at TEST's function, its test signing secret set on TEST, and test-mode Payment Links or prices for the e2e checks (founder creates them in Stripe). Done 2026-12-12: test product with $29/$290 prices, webhook endpoint on TEST with the six handled events, secrets in TEST functions.env.
 - [ ] Prod: the webhook and Checkout Session edge functions deployed, the live signing secret and the Stripe API key they need set on prod (founder creates the endpoint and the key).
-- [ ] Prod: promotion codes enabled on the live Subscription checkout (founder, in Stripe).
-- [ ] Prod, at cutover, in this order (founder, in Stripe): (1) deactivate the two P1794 Premium Payment Links, so no new purchase can come through them (a link names the buyer only in a field the webhook does not trust, so it would take payment and grant nothing); (2) then list live Premium subscriptions without `profile_id` in their metadata and add each buyer's profile id to that metadata by hand; (3) then run the reconcile so they get Premium.
-- [ ] Post-deploy: one live checkout of the cheapest price by the founder creates a plan record, then is refunded; Sentry checked for webhook errors in the first hour.
+- [x] Prod: promotion codes are accepted at checkout. The checkout function sets `allow_promotion_codes` itself (handler test), so no Stripe setting is needed; the founder creates a code when one is wanted.
+- [x] Prod: existing Premium subscribers to carry over: none. Read from live Stripe 2026-12-12: no subscription uses either Premium price, so no metadata edits are needed.
+
+## After deploy (cannot run before it)
+
+1. Founder, in Stripe: deactivate the two P1794 Premium Payment Links. They grant nothing once this is live, because the webhook does not trust the buyer named in a link.
+2. Claude: list live subscriptions on the Premium prices again. Anyone who bought through a link in between gets their profile id added to the subscription's metadata, then the reconcile runs.
+3. Founder: one live checkout of the cheapest price. Claude checks that the plan record appears. Founder then refunds it and cancels the subscription (D10).
+4. Claude: check the webhook's errors in the first hour.
 
 ## Cost Budget
 
