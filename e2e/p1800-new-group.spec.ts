@@ -93,6 +93,10 @@ test('create a group, host menu, and screenshots at four widths', async ({ page 
     await expect(page.getByTestId('group-chip')).toHaveCount(2);
     await shot(page, 'add-people', w);
     await dlg.getByRole('button', { name: 'Create' }).click();
+    // P1837: the invite sheet opens by itself over the new chat; close it to reach the chat and its menu.
+    await expect(page.getByTestId('group-link-qr')).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByTestId('group-link-qr')).toBeHidden();
     await expect(page.getByTestId('conversation')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { name })).toBeVisible();
     await expect(page.getByTestId('circle-event-line').filter({ hasText: /added/ }).first()).toBeVisible();

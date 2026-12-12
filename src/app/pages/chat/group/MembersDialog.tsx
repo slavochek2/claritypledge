@@ -96,9 +96,10 @@ export function MembersDialog({ conversationId, onClose }: { conversationId: str
           {(people ?? []).map((p) => (
             <li key={p.id} className="flex min-h-14 items-center gap-3" data-testid="group-member">
               <PersonMark person={p} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-[15px] text-foreground">
-                {p.name}
-                {p.id === creatorId && <span className="ml-2 text-xs text-muted-foreground">{GROUP_COPY.creator}</span>}
+              {/* Only the name truncates: the label stays whole on a narrow phone. */}
+              <span className="flex min-w-0 flex-1 items-baseline gap-2 text-[15px] text-foreground">
+                <span className="min-w-0 truncate" title={p.name}>{p.name}</span>
+                {p.id === creatorId && <span className="shrink-0 text-xs text-muted-foreground">{GROUP_COPY.creator}</span>}
               </span>
               {info?.isHost && p.id !== me && (
                 <Button variant="outline" className="min-h-10" disabled={removing !== null} aria-label={removeLabel(p.name)} aria-busy={removing === p.id} onClick={() => setConfirming(p)}>

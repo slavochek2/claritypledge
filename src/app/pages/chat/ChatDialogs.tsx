@@ -61,7 +61,8 @@ export function ConfirmDialog({
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className={DIALOG}>
         <DialogHeader className="text-left">
-          <DialogTitle>{title}</DialogTitle>
+          {/* Room for the X, and a long unbroken name wraps. */}
+          <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {error && (
