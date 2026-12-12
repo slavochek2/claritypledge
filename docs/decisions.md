@@ -13,7 +13,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** IP geolocation and a timezone picker (founder: browser timezone is enough). Widening `classifyLocation` text matching to detect online events, which would break Maps links and RSVP gating.
 **Consequences:** Every new surface that prints an event time should call `getEventTimeDisplay`, not format with `Intl` inline. Emails, calendar invites and promo copy still print host time unlabeled-for-visitor. They can only label, not localize, and are deferred per the spec. A bad zone string falls back silently instead of crashing the page.
 **Correction (2026-12-12, before ship):** `EventRowCompact`, the "list row" above, is rendered by no page; only tests import it. The cards users see on `/events` are `EventCard`, which still prints the visitor's browser time unlabeled, for in-person events too. The spec, its review and five code-review rounds all missed it; it surfaced when a real event was opened for the founder's look. Before building on a component a spec names, grep that a page renders it. Follow-up: P1839.
-**References:** [features/p1833_online_event_dual_timezone_display.md](../features/p1833_online_event_dual_timezone_display.md)
+**References:** [P1833](../features/done/2026-06-10/p1833_online_event_dual_timezone_display.md)
 
 ## 2026-12-12 [technical]: A chat's menu dialogs are keyed by conversation, so they start over when the chat changes (P1837)
 
