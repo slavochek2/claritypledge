@@ -14,6 +14,22 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** A new dialog opened from the conversation header belongs under that key. Falsifier: a dialog showing or changing a group other than the one behind it. Unit test: "moving to another group with Rename open" in `src/tests/p1837-group-polish.test.tsx`, which fails without the key.
 **References:** [P1837](../features/done/2026-06-10/p1837_group_polish_after_new_group.md)
 
+## 2026-12-12 [product]: Premium is a per-person plan, cards only, and the founder ends it by hand after a refund (P1822)
+
+**Context:** P1794's pricing page stated limits that applied to nobody, and nothing recorded who pays. P1822 adds the plan record, the Stripe webhook and the limits.
+**Decision:** (1) Premium belongs to a person, in its own record, separate from community membership levels. (2) Limits are on from ship; the switch is only an emergency off. This supersedes the 2026-12-05 rule of treating everyone as paid. (3) Checkout takes cards only (card, Apple Pay, Google Pay). (4) After a refund or dispute the founder cancels the subscription in Stripe; the webhook records the cancellation. (5) No organizer exemption, only an explicit exempt list.
+**Alternatives rejected:** Bank transfer and direct debit (a payment that settles days later needs rules for Premium before payment, paying twice and retrying). Cancelling automatically on a refund or dispute (most late review findings came from that path, for an event that should be rare). A membership level as the plan record (ties a personal plan to a community).
+**Consequences:** People who pay only by bank transfer cannot buy. A refund without a cancellation leaves Premium running. Payments that match no account are listed in the daily report for a manual refund. Falsifier for (4): if refunds or disputes become frequent enough that a cancellation is missed, automate it. Not live yet: the launch steps are in the spec.
+**References:** [P1822](../features/p1822_plan_record_limits_and_upgrade_prompts.md) · [P1794](../features/done/2026-06-10/p1794_three_plan_pricing_page.md)
+
+## 2026-12-12 [technical]: A call's end time is stored, so a plan change must move it at once (P1822)
+
+**Context:** The client countdown and the call pass expiry both read `chat_calls.ends_at`. When only the periodic sweep recalculated it, a host who upgraded near the deadline could still lose the call.
+**Decision:** Triggers on the plan record, the exempt list and the limits switch recalculate the end time of that person's running calls, under the same advisory lock the call pass takes. The plan that counts is the host's; a meeting without a host follows whoever started the call, never the person joining.
+**Alternatives rejected:** Leaving it to the sweep (late by up to one sweep, and it could end the call first). Calculating the limit on every read (the countdown, the pass and the sweep could then disagree).
+**Consequences:** Anything new that changes a person's limits must refresh the same way. `scripts/test-p1822-grace.sh` covers upgrade, downgrade, exemption, the switch, event meetings and meetings without a host. P1805's re-created pass function had also dropped P1822's grace on TEST; the merge rule is the P1805 entry below.
+**References:** [P1822](../features/p1822_plan_record_limits_and_upgrade_prompts.md) · `supabase/migrations/20261212024740_p1822_plan_change_deadlines_locked.sql`
+
 ## 2026-12-12 [process]: The server-wide e2e "small minority" check is a share of all specs, not a fixed count (P1825)
 
 **Context:** `p1607-e2e-server-wide-detector.test.ts` asserted fewer than 25 server-wide e2e specs. Shipping P1825 added the 25th, a spec that correctly declares `e2e-exclusive` (it holds the call sweep's lease), and the full suite blocked the cherry-pick on the shared main checkout.
