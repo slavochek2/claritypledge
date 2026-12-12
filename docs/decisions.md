@@ -62,6 +62,15 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Correction (2026-12-12, before ship):** `EventRowCompact`, the "list row" above, is rendered by no page; only tests import it. The cards users see on `/events` are `EventCard`, which still prints the visitor's browser time unlabeled, for in-person events too. The spec, its review and five code-review rounds all missed it; it surfaced when a real event was opened for the founder's look. Before building on a component a spec names, grep that a page renders it. Follow-up: P1839.
 **References:** [P1833](../features/done/2026-06-10/p1833_online_event_dual_timezone_display.md)
 
+## 2026-12-12 [product]: Phone-problem work covers meetings and calls; the code-free /live address is dropped (P1830)
+
+**Context:** P1830 built three things: a detector for main buttons hidden off screen, a real-phone check before ship, and a code-free `/live` address (a nickname in the address bar, a knock, a participant's Let in) so practice sessions could be recorded without leaking the room code. The third part was built and tested on TEST, then not shipped.
+**Decision:** The focus is meeting rooms and calls, not `/live` (founder, 2026-12-12). Events (2026-12-02, P1746) and Listening Game calls (2026-12-04, P1776) had already moved to the meeting room. P1830 ships the detector, the phone check and the stronger room-code redaction. `/live` keeps its address, its join path and recording off, as before. 2026-09-14 "A join credential is never telemetry" (P1304) stands with no exception.
+**Alternatives rejected:** Shipping the `/live` part because it was already built: it changes how every practice session is joined and needs founder testing, for a surface that is not the focus.
+**Consequences:** Replays of `/live` do not exist. Replays of meetings are investigated separately, in a new spec. The dropped work is kept on the local branch `archive/p1830-live-part2`. Its three migrations (20261211111701, 20261211160720, 20261211161952) stay applied on TEST with no file in the tree; they only add two tables and seven functions, nothing calls them, and the daily grant checks list them as report-only. Dropping them needs the founder's OK.
+**Finding from the dropped work (behavior unchanged):** a `/live` code does not join after its session ends. `claim_joiner_seat` refuses an ended seat and the client shows the ended screen (P921).
+**References:** [P1830](../features/p1830_make_phone_problems_visible.md)
+
 ## 2026-12-12 [technical]: A chat's menu dialogs are keyed by conversation, so they start over when the chat changes (P1837)
 
 **Context:** The conversation header stays mounted when a person moves between chats, for example with browser Back. An open group dialog (Rename, Members, Add people, Invite link) therefore kept the previous group's data while its actions were already pointed at the new group.

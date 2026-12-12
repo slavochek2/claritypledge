@@ -308,6 +308,10 @@ xcrun simctl create p1830-iphone "iPhone 16" && xcrun simctl boot p1830-iphone
 ```
 Then per check: `xcrun simctl openurl booted http://localhost:<port>/<path>` (the simulator shares the Mac's `localhost`) and `xcrun simctl io booted screenshot <file.png>`.
 
+Two things this setup does not make obvious (seen on Xcode 27.2, iOS 27.2 runtime):
+- `simctl boot` returns before the phone is ready, and `openurl` then fails with *Operation timed out*. Wait first: `xcrun simctl bootstatus <udid> -b`.
+- No window is needed. Screenshots of the booted device work headless, so a missing Simulator app (`open -a Simulator` reported none here) does not block the check.
+
 ---
 
 ## Related Docs
