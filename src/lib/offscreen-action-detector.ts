@@ -12,7 +12,8 @@
  * - While a watch is active it re-checks: after fonts are ready plus two animation frames, on every
  *   `visualViewport` resize (debounced), when focus leaves a text field, and every POLL_MS for
  *   WATCH_MS (a button that mounts after a loader, a toolbar that expands later).
- * - A check counts only when nothing editable is focused (the keyboard shrinks the viewport) and the
+ * - A check counts only when the tab is visible and not pinch-zoomed (Android reports a squashed viewport
+ *   for a tab in the background), nothing editable is focused (the keyboard shrinks the viewport) and the
  *   page is scrolled to the top (a restored scroll position is not a layout bug). A call overlay is
  *   fixed on screen, so for it the page's scroll position does not matter.
  * - The event goes when an action is outside on two counting checks at least CONFIRM_MS apart, so a
@@ -156,7 +157,7 @@ export function watchPrimaryAction(screen: string, route: PrimaryActionRoute, ac
     if (!vv) return;
     // Not a counting check: forget any half-confirmed sighting, so confirmation always needs two
     // consecutive counting checks and the expiry branch below can still stop the watch.
-    if (inputFocused() || (!overlay && window.scrollY > 1)) {
+    if (document.visibilityState !== 'visible' || (vv.scale ?? 1) > 1.01 || inputFocused() || (!overlay && window.scrollY > 1)) {
       firstSeen.clear();
       return;
     }

@@ -105,7 +105,7 @@ describe('P1830 screens wired to the offscreen detector', () => {
   });
 
   it('in a call: Leave', async () => {
-    render(<CallControls model={{ mode: 'connected', direct: false } as never} ctx={fakeCtx({ call: fakeCall({ status: 'in-call' } as Partial<UseCall>) })} chatOpen={false} chatDot={false} onChat={vi.fn()} onEnd={vi.fn()} />);
+    render(<CallControls model={{ mode: 'connected', direct: false } as never} ctx={fakeCtx({ call: fakeCall({ status: 'in-call' } as Partial<UseCall>) })} chatOpen={false} chatDot={false} transcribe={null} onChat={vi.fn()} onEnd={vi.fn()} />);
     await settle();
     expect(reports()).toEqual([['call-in-call', 'leave', 'call-overlay']]);
   });

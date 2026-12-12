@@ -148,6 +148,23 @@ describe('P1830 offscreen primary-action detector', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('a tab in the background or a pinch-zoomed page is not measured; back to normal, it is', async () => {
+    const vv = mockViewport(319); // Android Chrome behind the launcher was seen at 319 px on a 643 px screen
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { box } = addAction('ask-to-join', { top: 560 });
+    watchPrimaryAction('meeting-link', '/m/:code', ['ask-to-join']);
+    await run(CONFIRM_MS + POLL_MS * 2);
+    expect(track).not.toHaveBeenCalled();
+    visibility.mockRestore();
+    Object.assign(vv, { scale: 1.6 });
+    await run(CONFIRM_MS + POLL_MS * 2);
+    expect(track).not.toHaveBeenCalled();
+    Object.assign(vv, { scale: 1, height: 643 });
+    box.top = 660;
+    await run(CONFIRM_MS + POLL_MS * 2);
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
   it('a call screen is fixed over the page: a scrolled page behind it does not stop the check', async () => {
     mockViewport(643);
     addAction('accept-call', { top: 660 });
