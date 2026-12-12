@@ -1,12 +1,11 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 1
 workstream: calls
 created_date: '2026-12-09'
 tags: [calls, rate-limit, direct-calls, ux]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -14,6 +13,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: bba180c994028ef7533b8311b25a81013cd1ce6adbfd86e3446e2e1283689405
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-12
 ---
 
 # P1805: "Too many tries" stops normal one-on-one calling, and the screen is a dead end
