@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-12 [process]: The server-wide e2e "small minority" check is a share of all specs, not a fixed count (P1825)
+
+**Context:** `p1607-e2e-server-wide-detector.test.ts` asserted fewer than 25 server-wide e2e specs. Shipping P1825 added the 25th, a spec that correctly declares `e2e-exclusive` (it holds the call sweep's lease), and the full suite blocked the cherry-pick on the shared main checkout.
+**Decision:** The check is now `flagged / all specs < 10%` (25 of 724 at the change). Proof: a detector mutated to flag every spec fails it (1 ≥ 0.1).
+**Alternatives rejected:** Raising the fixed cap (fails again with the next correct exclusive spec); dropping P1825's `e2e-exclusive` lines (they describe real shared state).
+**Consequences:** The change rode inside commit `1c920bc43` (a P1825 fix commit) because it was resolved mid-ship. If exclusive specs pass 10%, look at why before raising the share.
+**References:** [p1607 detector test](../src/tests/p1607-e2e-server-wide-detector.test.ts) · [tests.md](../.claude/rules/tests.md)
+
 ## 2026-12-12 [technical]: A branch migration that re-creates a function landed since its base must start from main's body (P1805)
 
 **Context:** P1805 (call rate limits) was built on a base without P1787. Its migration re-created `chat_call_issue_pass` from the pre-P1787 body. P1787 had since landed on main and prod and changed the same function (share exemption, `meeting_latest_end`). `git-ops.sh ship-check` reported only text clashes, in other files. Prod applies a branch's missing migrations after the ones it already has, so P1805's older-dated file would have run last and silently dropped P1787's changes. It was caught at ship by diffing both versions against their common base.
