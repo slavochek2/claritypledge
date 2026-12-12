@@ -50,6 +50,7 @@ vi.mock('sonner', () => ({ toast: h.toast }));
 import { NewGroupDialog } from '@/app/pages/chat/group/NewGroupDialog';
 import { AddGroupPeopleDialog } from '@/app/pages/chat/group/AddGroupPeopleDialog';
 import { MembersDialog } from '@/app/pages/chat/group/MembersDialog';
+import { MeetingMenuDialogs } from '@/app/pages/chat/meeting/MeetingHeaderMenu';
 import { RenameDialog } from '@/app/pages/chat/group/RenameDialog';
 import { offerInvite, takeInviteOffer } from '@/app/pages/chat/group/invite-offer';
 import { ChannelMark } from '@/app/pages/chat/chat-kit';
@@ -320,12 +321,15 @@ describe('P1837 browser-check fixes', () => {
     expect(input).toHaveValue('Trip 2');
   });
 
-  it('Rename: moving to another group loads that group\'s name', async () => {
-    const { rerender } = render(<RenameDialog conversationId="g1" onClose={vi.fn()} />);
-    const input = screen.getByLabelText('Group name (optional)');
-    await waitFor(() => expect(input).toHaveValue('Trip'));
+  it('Rename: moving to another group starts over with that group\'s name, even when the first read lands late', async () => {
+    let first: (c: unknown) => void = () => {};
+    h.conv.mockReturnValueOnce(new Promise((r) => { first = r; }));
+    const menu = (id: string) => <MemoryRouter><MeetingMenuDialogs conversationId={id} open="rename" onClose={vi.fn()} /></MemoryRouter>;
+    const { rerender } = render(menu('g1'));
     h.conv.mockResolvedValue({ id: 'g2', title: 'Choir' });
-    rerender(<RenameDialog conversationId="g2" onClose={vi.fn()} />);
-    await waitFor(() => expect(input).toHaveValue('Choir'));
+    rerender(menu('g2'));
+    await waitFor(() => expect(screen.getByLabelText('Group name (optional)')).toHaveValue('Choir'));
+    await act(async () => first({ id: 'g1', title: 'Trip' }));
+    expect(screen.getByLabelText('Group name (optional)')).toHaveValue('Choir');
   });
 });

@@ -59,7 +59,8 @@ export function MeetingMenuDialogs({ conversationId, title, open, onClose }: { c
   const chat = useChat();
   const leaveChat = useLeaveChat();
   if (open === 'link') return <MeetingLinkDialog conversationId={conversationId} onClose={onClose} />;
-  if (open === 'rename') return <RenameDialog conversationId={conversationId} onClose={onClose} />;
+  // Keyed: browser Back to another group must start a fresh dialog, never keep the last group's name.
+  if (open === 'rename') return <RenameDialog key={conversationId} conversationId={conversationId} onClose={onClose} />;
   if (open === 'add') return <AddGroupPeopleDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'members') return <MembersDialog conversationId={conversationId} onClose={onClose} />;
   if (open === 'leave') {
