@@ -1,17 +1,17 @@
 ---
-status: in-progress
+status: all-done
 type: story
 rank: 341
 workstream: growth
 created_date: '2026-12-09'
 tags: [pricing, stripe, limits, upgrade]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
 driver: heuristic
+completed_at: 2026-12-12
 ---
 
 # P1822: Know who pays, and turn the pricing page's limits into upgrade prompts
