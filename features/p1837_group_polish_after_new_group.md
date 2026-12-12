@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: story
 rank: 409
 workstream: chat
@@ -91,9 +91,9 @@ UNVERIFIED (written from memory), so do not build from them.
 - [x] Members shows "n of 30" and marks the creator
 - [x] Group icon is not a video camera and appears in the mobile header; long chip names are readable; checkboxes show a focus ring
 - [x] Group photo at creation: either built, or dropped with a one-line reason recorded here — dropped: the only browser-written bucket (`avatars`, P1418) lets each user write only under their own folder; chat avatars need a new bucket, RLS and moderation, a separate spec.
-- [ ] Browser check at 320px, 390px and desktop of every changed screen
-- [ ] Browser check owed: /chats → New message → New group, signed in, desktop + 390px + 320px — after Create the Invite link sheet (link + QR) opens over the new chat and closes with X; long names in chips wrap inside the pill; Tab onto a person checkbox shows a blue ring
-- [ ] Browser check owed: a group chat's menu, signed in as its creator, 390px + 320px — the people icon shows left of the name in the header; Members reads "Members · n of 30" with "Creator" beside you; Remove shows a spinner; Rename's Save shows a spinner; Leave group says Leave "<name>"?
+- [x] Browser check at 320px, 390px and desktop of every changed screen — Seen 2026-12-12 by the agent in Playwright (Chromium, local site, TEST data), `e2e/p1837-group-polish.spec.ts` screenshots at 1280, 390 and 320px. The daily-limit, full-group and already-in notes were not rendered in a browser; unit tests cover them.
+- [x] Browser check owed: /chats → New message → New group, signed in, desktop + 390px + 320px — after Create the Invite link sheet (link + QR) opens over the new chat and closes with X; long names in chips wrap inside the pill; Tab onto a person checkbox shows a blue ring — Seen 2026-12-12 by the agent in Playwright (Chromium, local site, TEST data), `e2e/p1837-group-polish.spec.ts` screenshots at 1280, 390 and 320px: sheet, X, wrapped chips and blue ring all as described.
+- [x] Browser check owed: a group chat's menu, signed in as its creator, 390px + 320px — the people icon shows left of the name in the header; Members reads "Members · n of 30" with "Creator" beside you; Remove shows a spinner; Rename's Save shows a spinner; Leave group says Leave "<name>"? — Seen 2026-12-12 by the agent in Playwright (Chromium, local site, TEST data), `e2e/p1837-group-polish.spec.ts` screenshots at 1280, 390 and 320px: all as described, after fixing two defects the look found ("Creator" cut off at 320px, confirm title under the X).
 
 ## Related
 
