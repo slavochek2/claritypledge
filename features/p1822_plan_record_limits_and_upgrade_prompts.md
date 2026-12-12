@@ -6,8 +6,8 @@ workstream: growth
 created_date: '2026-12-09'
 tags: [pricing, stripe, limits, upgrade]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -116,7 +116,7 @@ driver: heuristic
 ## Pre-deploy Checklist
 
 - [x] TEST: a Stripe test-mode webhook endpoint pointing at TEST's function, its test signing secret set on TEST, and test-mode Payment Links or prices for the e2e checks (founder creates them in Stripe). Done 2026-12-12: test product with $29/$290 prices, webhook endpoint on TEST with the six handled events, secrets in TEST functions.env.
-- [ ] Prod: the webhook and Checkout Session edge functions deployed, the live signing secret and the Stripe API key they need set on prod (founder creates the endpoint and the key).
+- [x] Prod: live Stripe webhook endpoint created with the six handled events; the live key, signing secret, two price ids and reconcile secret set on prod, and the reconcile's vault entries written (names confirmed on prod 2026-12-12). `[post-deploy]` the two functions deploy with the push, then an unsigned webhook call must answer 400.
 - [x] Prod: promotion codes are accepted at checkout. The checkout function sets `allow_promotion_codes` itself (handler test), so no Stripe setting is needed; the founder creates a code when one is wanted.
 - [x] Prod: existing Premium subscribers to carry over: none. Read from live Stripe 2026-12-12: no subscription uses either Premium price, so no metadata edits are needed.
 
