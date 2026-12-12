@@ -1,17 +1,17 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 409
 workstream: chat
 created_date: '2026-12-11'
 tags: [chat, groups, ux, polish]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: sonnet
 exec_effort: medium
 driver: heuristic
+completed_at: 2026-12-12
 ---
 
 # P1837: Group polish after New group (P1800)
