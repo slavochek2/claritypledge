@@ -107,7 +107,7 @@ driver: heuristic
 - [x] Replaying an older subscription event after a newer one leaves the record at the newer state (test). Covered by the webhook test 'an older event replayed after a newer one still writes what Stripe reports now' (every event re-reads the subscription from Stripe).
 - [x] Cancelling and a failed payment in Stripe test mode each end or flag the record as Stripe reports, verified on TEST. Verified on TEST 2026-12-12: buy recorded active, cancel recorded canceled, a declined card recorded incomplete (no Premium).
 - [x] With the emergency switch off, a free account can do everything a paid one can (regression test). `scripts/test-p1822-switch-off.sh` on TEST, rolled back: switch on limits a free account (call cap, Mirror), switch off lifts every limit. PASS 2026-12-12.
-- [ ] With the switch on, each limit in item 6 shows its upgrade prompt instead of a refusal, and the third person is disconnected after 5 minutes by the server, rejoining included (e2e).
+- [ ] With the switch on, each limit in item 6 shows its upgrade prompt instead of a refusal, and the third person is disconnected after 5 minutes by the server, rejoining included (e2e). Server half verified on TEST 2026-12-12 by `scripts/test-p1822-grace.sh` (grace 300 s, sweep removes after it, pass refused CC030, rejoin does not reset, switch off removes nobody); it found and 20261212021101 fixed P1805's re-created pass function dropping the grace. Open: the browser prompts end to end.
 
 ## Pre-deploy Checklist
 

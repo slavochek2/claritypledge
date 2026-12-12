@@ -1,0 +1,148 @@
+#!/bin/bash
+# scripts/test-p1822-grace.sh — P1822 item 6: in a call hosted by a Free person (switch on), a third person gets a
+# 5 minute grace, the server removes them once it runs out (sweep) or refuses their pass (issue_pass), leaving and
+# rejoining does not reset the 5 minutes, and with the switch off the third person is never removed.
+# Runs on the active TEST server inside ONE transaction that always ends in ROLLBACK. Exit 0 = pass.
+# Output contract: status lines use colons only, never the redirect characters (shell-safety rule).
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+OUT=$("$ROOT/scripts/selfhosted/run-test-sql.sh" <<'SQL'
+BEGIN;
+CREATE TEMP TABLE r(k text, v text) ON COMMIT DROP;
+-- Three free people: profiles with no plan record, not exempt, not premium.
+CREATE TEMP TABLE ppl ON COMMIT DROP AS
+  SELECT p.id, row_number() OVER (ORDER BY p.id) AS n
+    FROM public.profiles p
+   WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.id)
+     AND NOT EXISTS (SELECT 1 FROM public.user_plans x WHERE x.user_id = p.id)
+     AND NOT EXISTS (SELECT 1 FROM public.plan_exempt e WHERE e.user_id = p.id)
+   ORDER BY p.id LIMIT 3;
+CREATE TEMP TABLE ctx(host uuid, a uuid, b uuid, conv uuid, call uuid, sa uuid, sb uuid, sh uuid, lease uuid) ON COMMIT DROP;
+INSERT INTO ctx(host, a, b, conv, call, sh, sa, sb, lease)
+  SELECT (SELECT id FROM ppl WHERE n = 1), (SELECT id FROM ppl WHERE n = 2), (SELECT id FROM ppl WHERE n = 3),
+         gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid();
+INSERT INTO r SELECT 'people_found', (SELECT count(*) FROM ppl)::text;
+
+UPDATE public.plan_settings SET enforce = true;
+UPDATE public.chat_call_settings SET founder_only = false;
+UPDATE public.chat_call_sweep_state SET lease_id = (SELECT lease FROM ctx), lease_until = now() + interval '1 hour',
+       last_run_at = now(), last_ok_at = now();
+
+-- A circle chat with the three, a running call started by the host 30 minutes ago, one login session each.
+INSERT INTO public.chat_conversations (id, kind, created_by, title, calls_enabled)
+  SELECT conv, 'circle', host, 'p1822 grace test', true FROM ctx;
+INSERT INTO public.chat_circle_members (conversation_id, profile_id, way)
+  SELECT conv, x, 'host' FROM ctx, LATERAL (VALUES (host), (a), (b)) v(x);
+INSERT INTO public.chat_calls (id, conversation_id, started_at, ends_at, started_by)
+  SELECT call, conv, now() - interval '30 minutes', now() + interval '30 minutes', host FROM ctx;
+INSERT INTO public.chat_call_watch (call_id) SELECT call FROM ctx;
+INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
+  SELECT sh, host, now(), now() FROM ctx UNION ALL SELECT sa, a, now(), now() FROM ctx UNION ALL SELECT sb, b, now(), now() FROM ctx;
+-- Host and A are in the room (the two Free seats).
+INSERT INTO public.chat_call_seen (call_id, sid, user_id, joined_at, last_seen)
+  SELECT call, 'sid-host', host, now() - interval '29 minutes', now() FROM ctx
+  UNION ALL SELECT call, 'sid-a', a, now() - interval '28 minutes', now() FROM ctx;
+
+INSERT INTO r SELECT 'host_limited', public._plan_limited(host)::text FROM ctx;
+
+-- 1. The third person asks to join: a grace, about 5 minutes ahead.
+INSERT INTO r SELECT 'grace_until_secs', round(extract(epoch FROM (public._plan_pass_grace(call, host, b, 2) - now())))::text FROM ctx;
+INSERT INTO r SELECT 'grace_rows', count(*)::text FROM public.plan_call_grace g, ctx WHERE g.call_id = ctx.call AND g.user_id = ctx.b;
+-- B is now in the room.
+INSERT INTO public.chat_call_passes (call_id, user_id, session_id) SELECT call, b, sb FROM ctx;
+INSERT INTO public.chat_call_seen (call_id, sid, user_id, joined_at, last_seen) SELECT call, 'sid-b', b, now(), now() FROM ctx;
+
+-- Sweep while the grace runs: nobody is removed.
+CREATE TEMP TABLE sw1 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c.call, true, jsonb_build_array(
+    jsonb_build_object('sid','sid-host','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '29 minutes')),
+    jsonb_build_object('sid','sid-a','identity',c.a::text,'session',c.sa::text,'joined_at',extract(epoch FROM now()-interval '28 minutes')),
+    jsonb_build_object('sid','sid-b','identity',c.b::text,'session',c.sb::text,'joined_at',extract(epoch FROM now())))) AS res FROM ctx c;
+INSERT INTO r SELECT 'sweep_during_grace_remove', (res -> 'remove')::text FROM sw1;
+
+-- 3a. Leave and rejoin inside the grace: the original start is kept (not reset to now).
+CREATE TEMP TABLE orig ON COMMIT DROP AS SELECT g.started_at FROM public.plan_call_grace g, ctx WHERE g.call_id = ctx.call AND g.user_id = ctx.b;
+UPDATE public.chat_call_seen s SET gone_at = now() FROM ctx WHERE s.call_id = ctx.call AND s.user_id = ctx.b;
+DELETE FROM public.chat_call_passes p USING ctx WHERE p.call_id = ctx.call AND p.user_id = ctx.b;
+INSERT INTO r SELECT 'rejoin_in_grace_returns_original', (public._plan_pass_grace(call, host, b, 2) = (SELECT started_at FROM orig) + interval '5 minutes')::text FROM ctx;
+INSERT INTO r SELECT 'rejoin_in_grace_start_unchanged', ((SELECT g.started_at FROM public.plan_call_grace g, ctx WHERE g.call_id = ctx.call AND g.user_id = ctx.b) = (SELECT started_at FROM orig))::text;
+
+-- Time passes: the grace began 6 minutes ago.
+UPDATE public.plan_call_grace g SET started_at = now() - interval '6 minutes' FROM ctx WHERE g.call_id = ctx.call AND g.user_id = ctx.b;
+-- B is still connected in the engine (gone_at cleared again by the next sweep).
+CREATE TEMP TABLE sw2 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c.call, true, jsonb_build_array(
+    jsonb_build_object('sid','sid-host','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '29 minutes')),
+    jsonb_build_object('sid','sid-a','identity',c.a::text,'session',c.sa::text,'joined_at',extract(epoch FROM now()-interval '28 minutes')),
+    jsonb_build_object('sid','sid-b','identity',c.b::text,'session',c.sb::text,'joined_at',extract(epoch FROM now()-interval '6 minutes')))) AS res FROM ctx c;
+INSERT INTO r SELECT 'sweep_after_grace_remove', (res -> 'remove')::text FROM sw2;
+INSERT INTO r SELECT 'sweep_after_grace_call_ended', (res ->> 'end') IS NOT NULL AS v FROM sw2;
+
+-- 3b. Leave and rejoin after the 5 minutes: refused, and the clock is not reset.
+UPDATE public.chat_call_seen s SET gone_at = now() FROM ctx WHERE s.call_id = ctx.call AND s.user_id = ctx.b;
+DO $$
+DECLARE c record; v_state text := 'no_error';
+BEGIN
+  SELECT * INTO c FROM ctx;
+  BEGIN
+    PERFORM public._plan_pass_grace(c.call, c.host, c.b, 2);
+  EXCEPTION WHEN OTHERS THEN v_state := SQLSTATE;
+  END;
+  INSERT INTO r VALUES ('rejoin_after_grace_sqlstate', v_state);
+  -- The pass function itself refuses the third person once the grace is spent (the server, not the browser).
+  v_state := 'no_error';
+  BEGIN
+    PERFORM public.chat_call_issue_pass(c.b, c.conv, c.sb);
+  EXCEPTION WHEN OTHERS THEN v_state := SQLSTATE;
+  END;
+  INSERT INTO r VALUES ('issue_pass_after_grace_sqlstate', v_state);
+END $$;
+INSERT INTO r SELECT 'rejoin_after_grace_start_not_reset', ((SELECT g.started_at FROM public.plan_call_grace g, ctx WHERE g.call_id = ctx.call AND g.user_id = ctx.b) < now() - interval '5 minutes')::text;
+
+-- 4. Control: switch off, the same expired third person is not removed and gets no refusal.
+UPDATE public.plan_settings SET enforce = false;
+CREATE TEMP TABLE sw3 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c.call, true, jsonb_build_array(
+    jsonb_build_object('sid','sid-host','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '29 minutes')),
+    jsonb_build_object('sid','sid-a','identity',c.a::text,'session',c.sa::text,'joined_at',extract(epoch FROM now()-interval '28 minutes')),
+    jsonb_build_object('sid','sid-b','identity',c.b::text,'session',c.sb::text,'joined_at',extract(epoch FROM now()-interval '6 minutes')))) AS res FROM ctx c;
+INSERT INTO r SELECT 'off_sweep_remove', (res -> 'remove')::text FROM sw3;
+INSERT INTO r SELECT 'off_pass_grace_is_null', (public._plan_pass_grace(call, host, b, 2) IS NULL)::text FROM ctx;
+
+SELECT json_object_agg(k, v) AS res FROM r;
+ROLLBACK;
+SQL
+)
+echo "$OUT"
+python3 - "$OUT" <<'PY'
+import json, sys
+res = json.loads(sys.argv[1])[0]['res']
+sid_b = '["sid-b"]'
+want = {
+    'people_found': '3',
+    'host_limited': 'true',
+    # 1. a third person gets about 5 minutes, one grace row
+    'grace_rows': '1',
+    'sweep_during_grace_remove': '[]',
+    # 3a. rejoin inside the grace keeps the original clock
+    'rejoin_in_grace_returns_original': 'true',
+    'rejoin_in_grace_start_unchanged': 'true',
+    # 2. after 5 minutes the sweep removes exactly the third person
+    'sweep_after_grace_remove': sid_b,
+    'sweep_after_grace_call_ended': 'false',
+    # 3b. rejoin after expiry is refused (CC030) and does not reset the clock
+    'rejoin_after_grace_sqlstate': 'CC030',
+    'issue_pass_after_grace_sqlstate': 'CC030',
+    'rejoin_after_grace_start_not_reset': 'true',
+    # 4. control: switch off
+    'off_sweep_remove': '[]',
+    'off_pass_grace_is_null': 'true',
+}
+bad = {k: (res.get(k), v) for k, v in want.items() if res.get(k) != v}
+secs = int(float(res.get('grace_until_secs', '-1')))
+if not 295 <= secs <= 300:
+    bad['grace_until_secs'] = (res.get('grace_until_secs'), 'between 295 and 300')
+if bad:
+    print('FAIL:', json.dumps(bad)); sys.exit(1)
+print('PASS: third person gets a 5 minute grace; sweep and pass refuse them after it; rejoin does not reset it; switch off removes nobody')
+PY
