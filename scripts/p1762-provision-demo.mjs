@@ -97,8 +97,13 @@ for (const a of ACCOUNTS) {
   }
   ids[a.n] = u.id;
   const { error: pe } = await db.from('profiles').upsert(
-    { id: u.id, email: a.email, name: a.name, slug: a.slug, has_pledged: true }, { onConflict: 'id', ignoreDuplicates: true });
+    { id: u.id, email: a.email, name: a.name, slug: a.slug, has_pledged: true, is_verified: true }, { onConflict: 'id', ignoreDuplicates: true });
   if (pe) die(`profile for ${a.email}: ${pe.message}`);
+  // is_verified is set again for a profile that already existed (the upsert above skips it):
+  // demo accounts sign in through /demo-login and never pass the magic-link callback that sets
+  // it, so without it their own profile shows "Verify Your Email" to a reviewer.
+  const { error: ve } = await db.from('profiles').update({ is_verified: true }).eq('id', u.id);
+  if (ve) die(`verifying the profile for ${a.email}: ${ve.message}`);
 }
 
 // 4. Their direct chat, with calls on.
