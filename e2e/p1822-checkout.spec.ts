@@ -1,8 +1,8 @@
 /**
  * @file p1822-checkout.spec.ts
  * P1822: a signed-in person buys Premium through /pricing and Stripe's hosted checkout in TEST mode (Stripe's published
- * test card 4242), and the webhook writes their plan record. Needs the TEST server's Stripe test-mode secrets; skipped
- * when the checkout function answers that billing is not set up.
+ * test card 4242), and the webhook writes their plan record. Needs the TEST server's Stripe test-mode secrets and fails
+ * without them (never skips: a 503 from a misconfigured checkout must not read as a pass).
  */
 import { test, expect } from '@playwright/test';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -27,7 +27,6 @@ test.describe('P1822 checkout', () => {
     const reply = page.waitForResponse((r) => r.url().includes('/functions/v1/stripe-checkout') && r.request().method() === 'POST');
     await page.getByTestId('plan-subscription-cta').click();
     const res = await reply;
-    test.skip(res.status() === 503, 'Stripe test mode is not configured on this TEST server');
     expect(res.status(), `checkout function answered: ${await res.text().catch(() => '')}`).toBe(200);
     await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
 
