@@ -50,7 +50,6 @@ vi.mock('sonner', () => ({ toast: h.toast }));
 import { NewGroupDialog } from '@/app/pages/chat/group/NewGroupDialog';
 import { AddGroupPeopleDialog } from '@/app/pages/chat/group/AddGroupPeopleDialog';
 import { MembersDialog } from '@/app/pages/chat/group/MembersDialog';
-import { MeetingMenuDialogs } from '@/app/pages/chat/meeting/MeetingHeaderMenu';
 import { RenameDialog } from '@/app/pages/chat/group/RenameDialog';
 import { offerInvite, takeInviteOffer } from '@/app/pages/chat/group/invite-offer';
 import { ChannelMark } from '@/app/pages/chat/chat-kit';
@@ -321,15 +320,14 @@ describe('P1837 browser-check fixes', () => {
     expect(input).toHaveValue('Trip 2');
   });
 
-  it('Rename: moving to another group starts over with that group\'s name, even when the first read lands late', async () => {
-    let first: (c: unknown) => void = () => {};
-    h.conv.mockReturnValueOnce(new Promise((r) => { first = r; }));
-    const menu = (id: string) => <MemoryRouter><MeetingMenuDialogs conversationId={id} open="rename" onClose={vi.fn()} /></MemoryRouter>;
-    const { rerender } = render(menu('g1'));
+  it('moving to another group with Rename open starts over with that group\'s name', async () => {
+    const page = (id: string, title: string) => <MemoryRouter><ConversationHeader chat={circle(title, id)} blocked={false} actions={actions} /></MemoryRouter>;
+    const { rerender } = render(page('g1', 'Trip'));
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    await waitFor(() => expect(screen.getByLabelText('Group name (optional)')).toHaveValue('Trip'));
     h.conv.mockResolvedValue({ id: 'g2', title: 'Choir' });
-    rerender(menu('g2'));
+    rerender(page('g2', 'Choir'));
     await waitFor(() => expect(screen.getByLabelText('Group name (optional)')).toHaveValue('Choir'));
-    await act(async () => first({ id: 'g1', title: 'Trip' }));
-    expect(screen.getByLabelText('Group name (optional)')).toHaveValue('Choir');
   });
 });

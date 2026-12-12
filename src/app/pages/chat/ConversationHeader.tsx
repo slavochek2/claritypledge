@@ -66,7 +66,8 @@ function CircleMenuItems({ chat, onOpen }: { chat: ChatSummary; onOpen: (kind: M
 
 /** P1748: the dialogs the meeting menu items open; nothing for any other kind. */
 function CircleMenuDialogs({ chat, open, onClose }: { chat: ChatSummary; open: MeetingDialogKind | null; onClose: () => void }) {
-  return chat.kind === 'circle' ? <MeetingMenuDialogs conversationId={chat.conversationId} title={chat.title} open={open} onClose={onClose} /> : null;
+  // Keyed: browser Back to another group starts the dialog over, so it never shows or acts on the last group's data.
+  return chat.kind === 'circle' ? <MeetingMenuDialogs key={chat.conversationId} conversationId={chat.conversationId} title={chat.title} open={open} onClose={onClose} /> : null;
 }
 
 function Title({ chat, onMirrorInfo }: { chat: ChatSummary; onMirrorInfo?: () => void }) {
