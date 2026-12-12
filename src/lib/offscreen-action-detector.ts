@@ -13,7 +13,8 @@
  *   `visualViewport` resize (debounced), when focus leaves a text field, and every POLL_MS for
  *   WATCH_MS (a button that mounts after a loader, a toolbar that expands later).
  * - A check counts only when nothing editable is focused (the keyboard shrinks the viewport) and the
- *   page is scrolled to the top (a restored scroll position is not a layout bug).
+ *   page is scrolled to the top (a restored scroll position is not a layout bug). A call overlay is
+ *   fixed on screen, so for it the page's scroll position does not matter.
  * - The event goes when an action is outside on two counting checks at least CONFIRM_MS apart, so a
  *   toolbar collapsing on its own (one resize) never reports.
  * - No `window.visualViewport` (some in-app browsers): no measurement, no event.
@@ -136,6 +137,8 @@ export function watchPrimaryAction(screen: string, route: PrimaryActionRoute, ac
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
   if (!vv || reported.has(screen) || actions.length === 0) return () => {};
 
+  // An overlay is fixed on screen, so the scroll position of the page behind it says nothing about it.
+  const overlay = (PRIMARY_ACTION_OVERLAYS as readonly string[]).includes(route);
   let stopped = false;
   // When each action was first seen outside in the current run of counting checks. Tracked per
   // action, so two clipped buttons trading places as the worst one cannot keep resetting the clock.
@@ -153,7 +156,7 @@ export function watchPrimaryAction(screen: string, route: PrimaryActionRoute, ac
     if (!vv) return;
     // Not a counting check: forget any half-confirmed sighting, so confirmation always needs two
     // consecutive counting checks and the expiry branch below can still stop the watch.
-    if (inputFocused() || window.scrollY > 1) {
+    if (inputFocused() || (!overlay && window.scrollY > 1)) {
       firstSeen.clear();
       return;
     }

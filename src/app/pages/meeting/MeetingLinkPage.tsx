@@ -23,7 +23,7 @@ import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMe
 
 const POLL_MS = 4000;
 const MEETING_ACTIONS = ['ask-to-join'] as const;
-const SIGNED_OUT_ACTIONS = ['meeting-sign-in'] as const;
+const SIGNED_OUT_ACTIONS = ['meeting-sign-in', 'meeting-create-account'] as const;
 
 function Shell({ children, testId }: { children: ReactNode; testId: string }) {
   return (
@@ -98,7 +98,7 @@ function SignedOut({ onGo }: { onGo: (to: 'login' | 'signup') => void }) {
         <Button size="lg" className="w-full" onClick={() => onGo('login')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
           Sign in
         </Button>
-        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')}>
+        <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-create-account' }}>
           Create an account
         </Button>
       </div>

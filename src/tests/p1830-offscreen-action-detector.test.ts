@@ -148,6 +148,15 @@ describe('P1830 offscreen primary-action detector', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('a call screen is fixed over the page: a scrolled page behind it does not stop the check', async () => {
+    mockViewport(643);
+    addAction('accept-call', { top: 660 });
+    window.scrollY = 300;
+    watchPrimaryAction('call-incoming', 'call-overlay', ['accept-call']);
+    await run(CONFIRM_MS + POLL_MS * 2);
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
   it('page scrolled away from the top → no event', async () => {
     mockViewport(643);
     addAction('new-session', { top: 660 });

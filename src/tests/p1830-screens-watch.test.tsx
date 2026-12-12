@@ -71,10 +71,15 @@ function meeting(state?: string) {
 }
 
 describe('P1830 screens wired to the offscreen detector', () => {
-  it('meeting link, signed out: Sign in', async () => {
+  it.each(['meeting-sign-in', 'meeting-create-account'])('meeting link, signed out: %s', async (action) => {
+    // Only this button is outside; the other one sits inside the visible area.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.getAttribute('data-primary-action') === action ? 651 : 300;
+      return { top, bottom: top + 48, left: 16, right: 368, width: 352, height: 48, x: 16, y: top, toJSON: () => ({}) } as DOMRect;
+    });
     meeting();
     await settle();
-    expect(reports()).toEqual([['meeting-link-signed-out', 'meeting-sign-in', '/m/:code']]);
+    expect(reports()).toEqual([['meeting-link-signed-out', action, '/m/:code']]);
     expect(JSON.stringify(track.mock.calls)).not.toContain(CODE);
   });
 
