@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 518
+**Next ID:** 520
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5914,5 +5914,27 @@ Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx ("rejects a start 1
 **due:** week
 
 P1805 nearly reverted P1787's chat_call_issue_pass on prod: its migration re-created the function from a pre-P1787 body and ship-check only reports text clashes. Add a check that lists functions a branch migration re-creates and flags any that main re-created after the merge base. Done when ship-check prints that warning on a replay of P1805's branch; drop if no second case appears in a month.
+
+---
+
+## /dev: try Playwright before recording an owed browser check
+
+**ID:** INBOX-518
+**Date:** 2026-12-12
+**Status:** proposed
+**due:** week
+
+/dev step 3 records a box as owed when Chrome screenshots fail. On P1837 a Playwright run on test accounts then reached every owed state, found two visible defects that unit tests and review had missed, and showed P1800's browser test was broken by the change. Proposal: step 3 tries Playwright with test accounts first, and runs the existing e2e specs of the screens it changed. Needs the founder's approval because it edits a skill. Drop it if step 3 already does this.
+
+---
+
+## Founder wording for the P1837 group messages
+
+**ID:** INBOX-519
+**Date:** 2026-12-12
+**Status:** proposed
+**due:** week
+
+P1837 shipped with placeholder copy, marked FOUNDER DECISION in src/app/pages/chat/group/group-copy.ts: the Leave title, daily-limit line, full-group note, already-in note, Members count and Creator. Also decide whether meeting chats should say Leave group (as now) or Leave chat. Done when the founder confirms or rewrites the lines and the markers are gone.
 
 ---

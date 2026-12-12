@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-12 [technical]: A chat's menu dialogs are keyed by conversation, so they start over when the chat changes (P1837)
+
+**Context:** The conversation header stays mounted when a person moves between chats, for example with browser Back. An open group dialog (Rename, Members, Add people, Invite link) therefore kept the previous group's data while its actions were already pointed at the new group.
+**Decision:** `ConversationHeader` renders the group dialogs with `key={chat.conversationId}`. One key covers every dialog; each can treat its conversation as fixed for its lifetime.
+**Alternatives rejected:** Resetting state or matching late responses inside each dialog. Two review rounds on Rename alone each found another ordering that slipped through.
+**Consequences:** A new dialog opened from the conversation header belongs under that key. Falsifier: a dialog showing or changing a group other than the one behind it. Unit test: "moving to another group with Rename open" in `src/tests/p1837-group-polish.test.tsx`, which fails without the key.
+**References:** [P1837](../features/done/2026-06-10/p1837_group_polish_after_new_group.md)
+
 ## 2026-12-12 [process]: The server-wide e2e "small minority" check is a share of all specs, not a fixed count (P1825)
 
 **Context:** `p1607-e2e-server-wide-detector.test.ts` asserted fewer than 25 server-wide e2e specs. Shipping P1825 added the 25th, a spec that correctly declares `e2e-exclusive` (it holds the call sweep's lease), and the full suite blocked the cherry-pick on the shared main checkout.
