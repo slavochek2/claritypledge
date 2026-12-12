@@ -220,6 +220,8 @@ export class SegmentStore {
    * Kept for the tab's life (keys only, a few per minute of recording); saving the key again clears it.
    */
   private readonly removed = new Set<string>();
+  /** People whose account was deleted in this tab: nothing of theirs is stored again (a recorder still winding down). */
+  private readonly erased = new Set<string>();
 
   constructor(
     private readonly persistent: SegmentBackend | null,
@@ -235,6 +237,14 @@ export class SegmentStore {
   }
 
   async save(meta: Omit<SegmentMeta, 'bytes'>, blob: Blob): Promise<SaveResult> {
+    if (this.erased.has(meta.userId)) return 'full'; // the recorder stops on it
+    const saved = await this.store(meta, blob);
+    if (!this.erased.has(meta.userId)) return saved;
+    await this.remove(meta); // the account went while this was being written
+    return 'full';
+  }
+
+  private async store(meta: Omit<SegmentMeta, 'bytes'>, blob: Blob): Promise<SaveResult> {
     const rec: SegmentRecord = { ...meta, bytes: blob.size, key: segmentKey(meta), blob };
     this.removed.delete(rec.key);
     if (this.persistent && (this.retryAt === null || this.now() >= this.retryAt)) {
@@ -311,6 +321,7 @@ export class SegmentStore {
 
   /** Deletes everything this person still has here (they deleted their account, so no upload will ever take it). */
   async removeUser(userId: string): Promise<number> {
+    this.erased.add(userId);
     const doomed = (await this.all()).filter((m) => m.userId === userId);
     for (const m of doomed) await this.remove(m);
     return doomed.length;

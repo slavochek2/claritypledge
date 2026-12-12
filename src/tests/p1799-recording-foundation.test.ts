@@ -2,7 +2,7 @@
  * P1799: the recording foundation — device kind, recorder format, upload pacing, server clock, segment store, device id.
  * Each test pins a number or rule the spec states (Solution §1-§9).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isPhoneOrTabletFrom } from '@/lib/recording/device-kind';
 import { pickRecorderFormat, videoBitrateFor, SEGMENT_MS } from '@/lib/recording/recorder-format';
 import {
@@ -223,6 +223,21 @@ describe('P1799 segment store (Solution §4, §6, §7)', () => {
     expect(await store.removeUser('user-id-1234')).toBe(2);
     expect(await store.pending('user-id-1234')).toEqual([]);
     expect((await store.pending('other-user-5678')).length).toBe(1);
+    // A recorder still winding down hands over its last segment after that: not stored.
+    expect(await store.save(meta({ seq: 9 }), blobOf(1))).toBe('full');
+    expect(await store.pending('user-id-1234')).toEqual([]);
+  });
+  it('a segment being written while the account is deleted does not stay', async () => {
+    const backend = new MemorySegmentBackend();
+    const put = backend.put.bind(backend);
+    let write: () => void = () => {};
+    vi.spyOn(backend, 'put').mockImplementationOnce(async (rec) => { await new Promise<void>((r) => { write = r; }); await put(rec); });
+    const store = new SegmentStore(backend);
+    const saving = store.save(meta({ seq: 0 }), blobOf(1));
+    await store.removeUser('user-id-1234'); // lists nothing yet
+    write();
+    expect(await saving).toBe('full');
+    expect(await backend.list()).toEqual([]);
   });
   it('anything still local after 14 days is deleted', async () => {
     const store = new SegmentStore(new MemorySegmentBackend());
