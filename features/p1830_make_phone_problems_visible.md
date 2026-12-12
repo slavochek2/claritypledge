@@ -50,7 +50,7 @@ After a screen renders and settles, check whether its primary action lies inside
 - Screens mark their primary action explicitly (e.g. a data attribute). Guessing the primary action from the DOM would produce false alarms.
 - Send at most one event per screen per page load. Re-check once after a `visualViewport` resize so a toolbar that collapses on its own doesn't produce a false alarm.
 - It runs whether recording is on or off. It is a plain `analytics.track` call, so the P1304/P1325 `before_send_events` redaction still covers it, and the route-pattern rule keeps the code out by construction.
-- Mark at least the primary actions on call, meeting (P1820/P1825) and practice screens.
+- Mark at least the primary actions on call, meeting (P1820/P1825) and practice screens. Marked: meeting link (Sign in, Ask to join), incoming call (Accept), in-call (Leave), the chat's call button, and the `/live` start and waiting views.
 
 ### Stronger room-code redaction
 
@@ -84,7 +84,7 @@ P1820 and P1825 have both shipped (`features/done/2026-06-10/`), so an unticked 
 
 ## Done-When
 
-- [ ] A unit test with a mocked `visualViewport` (action inside → no event; outside → one event; resize back in → no event). On a real Android phone, a screen with its primary action pushed below the visible area sends exactly one detector event, with device, viewport, route pattern and screen, and with no code or token in any property (verified in Mixpanel live events). An unmodified screen sends none.
+- [ ] A unit test with a mocked `visualViewport` (action inside → no event; outside → one event; resize back in → no event). On a real Android phone, a screen with its primary action pushed below the visible area sends exactly one detector event, with device, viewport, route pattern and screen, and with no code or token in any property (verified in Mixpanel live events, on a deployed build: Mixpanel never loads on localhost). An unmodified screen sends none.
 - [ ] The detector fires with recording off (verified on a route where recording is off).
 - [ ] Percent-escaped and double-escaped code addresses are redacted and turn recording off; the two copies of the pattern are identical (`src/tests/p1304-mixpanel-url-redaction.test.ts`).
 - [ ] `/live` and `/transcribe` keep their address, join path and recording rule. The diff against main adds only the detector and its markers on `/live`, and nothing on `/transcribe`.

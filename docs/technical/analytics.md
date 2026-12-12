@@ -377,6 +377,18 @@ User opened the navigation menu (hamburger or avatar trigger). (P67)
 | `trigger` | string | Trigger type: `hamburger` (signed out) or `avatar` (verified user) |
 | `device` | string | Device type: `desktop` or `mobile` |
 
+### `primary_action_offscreen`
+A screen's main button sat outside the visible area on the user's device (P1830). At most one per screen per page load. Source: `src/lib/offscreen-action-detector.ts`; how to check a screen on a real phone: [browser-tools.md](browser-tools.md).
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `screen` | string | Fixed screen name, e.g. `meeting-link`, `call-in-call` |
+| `action` | string | The button's `data-primary-action` value |
+| `route` | string | Route pattern (`/m/:code`) or `call-overlay`, never the live path |
+| `device_class` | string | e.g. `android-chrome-touch` |
+| `visual_viewport_width`, `visual_viewport_height`, `inner_height` | number | Visible area and layout height, px |
+| `overflow_px`, `overflow_edge` | number, string | How far outside, and past which edge |
+
 ---
 
 ## Article/Content

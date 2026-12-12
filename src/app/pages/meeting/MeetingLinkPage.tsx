@@ -23,6 +23,7 @@ import { ShortMeetingRedirect } from '@/app/prototypes/events/components/ShortMe
 
 const POLL_MS = 4000;
 const MEETING_ACTIONS = ['ask-to-join'] as const;
+const SIGNED_OUT_ACTIONS = ['meeting-sign-in'] as const;
 
 function Shell({ children, testId }: { children: ReactNode; testId: string }) {
   return (
@@ -88,11 +89,13 @@ function useApplyPeek(setPeek: (p: MeetingPeek) => void, guest: MutableRefObject
 }
 
 function SignedOut({ onGo }: { onGo: (to: 'login' | 'signup') => void }) {
+  // P1830: the first screen a guest without an account meets on their phone.
+  usePrimaryActionWatch('meeting-link-signed-out', '/m/:code', SIGNED_OUT_ACTIONS);
   return (
     <Shell testId="meeting-link-signed-out">
       <h1 className="text-2xl font-bold text-foreground">Sign in to join this meeting</h1>
       <div className="flex w-full flex-col gap-3">
-        <Button size="lg" className="w-full" onClick={() => onGo('login')}>
+        <Button size="lg" className="w-full" onClick={() => onGo('login')} {...{ [PRIMARY_ACTION_ATTR]: 'meeting-sign-in' }}>
           Sign in
         </Button>
         <Button size="lg" variant="outline" className="w-full" onClick={() => onGo('signup')}>

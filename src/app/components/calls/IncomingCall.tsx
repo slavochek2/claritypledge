@@ -17,6 +17,7 @@ import type { Incoming, IncomingClosed } from '@/app/contexts/use-direct-call-fl
 import { INCOMING_COPY } from '@/app/pages/chat/call/call-screen-copy';
 import { useRecordingOff } from '@/app/pages/chat/use-chat-home';
 import { RoundButton } from './RoundButton';
+import { usePrimaryActionWatch } from '@/lib/offscreen-action-detector';
 import { useAboveModal } from './use-above-modal';
 import { useFocusTrap } from './use-focus-trap';
 
@@ -24,6 +25,8 @@ import { useFocusTrap } from './use-focus-trap';
 // `pointer-events-auto`: an open modal dialog turns pointer events off on the body (see use-above-modal.ts).
 const SHELL =
   'pointer-events-auto fixed z-[80] flex flex-col outline-none items-center bg-neutral-900 text-white inset-0 justify-center gap-8 px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] lg:inset-auto lg:left-1/2 lg:w-[22rem] lg:-translate-x-1/2 lg:justify-start lg:gap-4 lg:rounded-2xl lg:p-5 lg:shadow-2xl lg:ring-1 lg:ring-white/10';
+
+const INCOMING_ACTIONS = ['accept-call'] as const;
 
 /** Where the cards near the top start: below the iPhone status bar in a home-screen web app (viewport-fit=cover), and
  *  below the offline strip while it shows (review round 5e, Gemini 4, GLM 3). The phone's full-screen card covers both. */
@@ -68,6 +71,8 @@ function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue 
   const [typedOver] = useState(() => (isTyping(returnTo) ? incoming.callId : null));
   const [firstCall] = useState(incoming.callId);
   useAboveModal(ref);
+  // P1830: the card is a portal over any route, so the route field is a fixed label, never a path.
+  usePrimaryActionWatch('call-incoming', 'call-overlay', INCOMING_ACTIONS);
   // Review round 5d (Gemini 2): a modal card keeps Tab inside itself; tabIndex -1 lets the call screen give it focus.
   useFocusTrap(ref, returnTo);
   // Review round 5f (Gemini NF3, Opus F5): a new call in the same card must not keep focus on the last call's Decline, so an
@@ -88,6 +93,7 @@ function Ringing({ incoming, ctx }: { incoming: Incoming; ctx: CallContextValue 
         <RoundButton testId="incoming-decline" label={INCOMING_COPY.decline} tone="end" icon={<PhoneOff className="h-6 w-6" />} onClick={ctx.direct.decline} />
         <RoundButton
           testId="incoming-accept"
+          primaryAction="accept-call"
           label={busy ? INCOMING_COPY.endAndAccept : INCOMING_COPY.accept}
           tone="accept"
           busy={incoming.answering}

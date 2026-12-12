@@ -128,7 +128,8 @@
            Events: redact it from every property ($current_url, $referrer, pageview
            url props) via before_send_events. Replays: the recorder attaches the raw
            URL to every batch outside any hook, so recording is off on code routes
-           (in-app navigation into one stops it — see RoomCodeRecordingGuard).
+           (in-app navigation into one stops it: each code page calls
+           analytics.stopSessionRecording() when it mounts).
            Same pattern as ROOM_CODE_IN_URL in src/lib/sentry-filters.ts; a test
            asserts the two stay identical. */
         var p1304RoomCode = /((?:\/|%(?:25)*2F)(?:(?:l|%(?:25)*(?:4C|6C))(?:i|%(?:25)*(?:49|69))(?:v|%(?:25)*(?:56|76))(?:e|%(?:25)*(?:45|65))|(?:t|%(?:25)*(?:54|74))(?:r|%(?:25)*(?:52|72))(?:a|%(?:25)*(?:41|61))(?:n|%(?:25)*(?:4E|6E))(?:s|%(?:25)*(?:53|73))(?:c|%(?:25)*(?:43|63))(?:r|%(?:25)*(?:52|72))(?:i|%(?:25)*(?:49|69))(?:b|%(?:25)*(?:42|62))(?:e|%(?:25)*(?:45|65))|(?:c|%(?:25)*(?:43|63))(?:o|%(?:25)*(?:4F|6F))(?:n|%(?:25)*(?:4E|6E))(?:n|%(?:25)*(?:4E|6E))(?:e|%(?:25)*(?:45|65))(?:c|%(?:25)*(?:43|63))(?:t|%(?:25)*(?:54|74))|(?:m|%(?:25)*(?:4D|6D)))(?:\/|%(?:25)*2F))[A-Za-z0-9_%-]+/gi;
