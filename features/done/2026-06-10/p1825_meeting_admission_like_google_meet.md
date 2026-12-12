@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 403
 workstream: clarity-chat
@@ -8,7 +8,6 @@ tags: [clarity-chat, meetings, calls, p1748]
 disclosure: public
 depends_on: [p1748, p1820, p1787, p1793]
 related: [p1748, p1820, p1787, p1793, p1826, p1827]
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
@@ -16,6 +15,7 @@ exec_effort: high
 driver: anomaly
 spec_review_hash: f6628443adad8af9f9528ec44ef7ee68fbad5b8fb9cc28fbc9b48bb7e8a7d1ba
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-12
 ---
 
 # P1825: Letting people into a meeting works like Google Meet, and a host waiting alone is not cut off
