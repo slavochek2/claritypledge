@@ -115,9 +115,9 @@ test('create a group, host menu, and screenshots at four widths', async ({ page 
       await expect(page.getByTestId('group-link-qr')).toBeHidden();
       await expect(async () => {
         await page.getByRole('button', { name: 'More' }).click();
-        await expect(page.getByRole('menuitem', { name: 'Members' })).toBeVisible({ timeout: 2_000 });
+        // Click inside the retry: the closing dialog's focus return can also close a menu that just opened.
+        await page.getByRole('menuitem', { name: 'Members' }).click({ timeout: 2_000 });
       }).toPass({ timeout: 20_000 });
-      await page.getByRole('menuitem', { name: 'Members' }).click();
       const members = page.getByTestId('group-members');
       await expect(members.getByRole('button', { name: new RegExp(`Remove ${first1}`) })).toBeVisible({ timeout: 20_000 });
       await page.keyboard.press('Escape');

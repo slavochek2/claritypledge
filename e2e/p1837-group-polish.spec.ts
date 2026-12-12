@@ -62,13 +62,12 @@ async function titleClearsClose(page: Page, title: string) {
   expect(overlap).toBe(false);
 }
 
-/** Reopen the menu: a click during a dialog's closing animation is swallowed. */
+/** Open the menu and choose an item, retrying both: a dialog still closing can swallow the click or close the menu. */
 async function menuItem(page: Page, name: string) {
   await expect(async () => {
     await page.getByRole('button', { name: 'More' }).click();
-    await expect(page.getByRole('menuitem', { name })).toBeVisible({ timeout: 2_000 });
+    await page.getByRole('menuitem', { name }).click({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  await page.getByRole('menuitem', { name }).click();
 }
 
 /** Hold matching server calls for two seconds so the progress state can be seen; returns the calls made. */
