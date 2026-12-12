@@ -22,6 +22,11 @@ const h = vi.hoisted(() => ({
   onLayoutCleanup: null as null | (() => void),
 }));
 vi.mock('@/auth', async (ia) => ({ ...(await ia<typeof import('@/auth')>()), useAuth: () => h.auth }));
+// P1799: every start asks whether the call is being recorded; here it is not.
+vi.mock('@/app/data/call-recordings', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/call-recordings')>()),
+  getLiveRecording: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/app/routes/home-readiness', () => ({ useHomeReadiness: () => ({ state: 'signed-in', retry: () => {} }) }));
 vi.mock('@/lib/calls/use-call', async (ia) => ({ ...(await ia<typeof import('@/lib/calls/use-call')>()), useCall: () => ({ ...h.call }) }));
 

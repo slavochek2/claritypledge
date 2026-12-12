@@ -23,6 +23,15 @@ const h = vi.hoisted(() => ({
   mounts: 0,
 }));
 vi.mock('@/auth', async (ia) => ({ ...(await ia<typeof import('@/auth')>()), useAuth: () => h.auth }));
+// P1799: every start asks whether the call is being recorded; here it is not.
+vi.mock('@/app/data/call-recordings', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/call-recordings')>()),
+  getLiveRecording: vi.fn().mockResolvedValue(null),
+}));
+vi.mock('@/app/data/chat-live-transcription', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/chat-live-transcription')>()),
+  getChatLiveTranscription: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/app/routes/home-readiness', () => ({ useHomeReadiness: () => ({ state: h.state.value, retry: () => {} }) }));
 vi.mock('@/lib/calls/use-call', async (ia) => ({ ...(await ia<typeof import('@/lib/calls/use-call')>()), useCall: () => ({ ...h.call }) }));
 
@@ -52,11 +61,11 @@ beforeEach(() => {
 });
 
 /** Starts a switch to c2 that waits on the old call's leave; returns the switch and a way to let the leave finish. */
-function pendingSwitch() {
+async function pendingSwitch() {
   const leaving: Array<() => void> = [];
   h.call.leave.mockImplementation(() => new Promise<void>((resolve) => { leaving.push(resolve); }));
   let switching: Promise<void> | undefined;
-  act(() => { switching = ctx?.start('c2'); });
+  await act(async () => { switching = ctx?.start('c2'); await vi.waitFor(() => expect(leaving).toHaveLength(1)); }); // past P1799's recording read
   return async () => {
     await act(async () => { leaving.forEach((r) => r()); await switching; });
   };
@@ -66,7 +75,7 @@ describe('P1711 call provider inside the real ChatLayer', () => {
   it('another account in the same tab (profile not loaded yet): the provider remounts and a pending switch does not join', async () => {
     const view = render(tree());
     expect(h.mounts).toBe(1);
-    const finishLeave = pendingSwitch();
+    const finishLeave = await pendingSwitch();
     h.auth.session = { user: { id: 'B' } }; // the session is B's; the cached profile is still A's
     view.rerender(tree());
     await finishLeave();
@@ -77,7 +86,7 @@ describe('P1711 call provider inside the real ChatLayer', () => {
   });
   it('sign-out: the provider remounts and a pending switch does not join', async () => {
     const view = render(tree());
-    const finishLeave = pendingSwitch();
+    const finishLeave = await pendingSwitch();
     h.auth.session = null;
     h.auth.user = null;
     h.state.value = 'signed-out';
@@ -92,7 +101,7 @@ describe('P1711 call provider inside the real ChatLayer', () => {
     view.rerender(tree());
     view.rerender(tree());
     expect(h.mounts).toBe(1);
-    const finishLeave = pendingSwitch();
+    const finishLeave = await pendingSwitch();
     await finishLeave();
     // The join now carries a second argument, the mute chosen while ringing (P1711 review round 1, Codex 3); undefined from Join.
     expect(h.call.join).toHaveBeenCalledWith('c2', undefined);

@@ -64,7 +64,17 @@ vi.mock('@/app/contexts/use-call-end-notices', async (importActual) => ({
   ...(await importActual<typeof import('@/app/contexts/use-call-end-notices')>()),
   announceOtherEnded: (...a: unknown[]) => h.announced(...a),
 }));
-vi.mock('@/app/data/chat-live-transcription', () => ({ getChatLiveTranscription: vi.fn().mockResolvedValue(null) }));
+// P1799: every start asks whether the call is being recorded; here it is not.
+vi.mock('@/app/data/call-recordings', async (importActual) => ({
+  ...(await importActual<typeof import('@/app/data/call-recordings')>()),
+  getLiveRecording: vi.fn().mockResolvedValue(null),
+}));
+// P1799: a press of Call or Join reads the line once too, without options, before it starts; the tests below are about the
+// provider's own reader, which always passes options, so only its reads reach `lineRead`.
+const lineRead = vi.hoisted(() => vi.fn().mockResolvedValue(null));
+vi.mock('@/app/data/chat-live-transcription', () => ({
+  getChatLiveTranscription: (id: string, opts?: unknown) => (opts ? lineRead(id, opts) : Promise.resolve(null)),
+}));
 vi.mock('@/app/data/chat-calls', async (importActual) => ({
   ...(await importActual<typeof import('@/app/data/chat-calls')>()),
   getRunningCall: (...a: unknown[]) => h.getRunning(...a),
@@ -72,6 +82,7 @@ vi.mock('@/app/data/chat-calls', async (importActual) => ({
 }));
 
 import { CallProvider } from '@/app/contexts/call-provider';
+import { getLiveRecording } from '@/app/data/call-recordings';
 import { READ_DEADLINE_MS } from '@/app/contexts/use-server-end-reason';
 import { endMessage, ROOM_CALL_COPY } from '@/app/pages/chat/call/call-room-copy';
 import { useRoomCall, type CallContextValue } from '@/app/contexts/call-context';
@@ -174,7 +185,12 @@ describe('P1711 call provider: start and leave', () => {
     mount();
     let first: Promise<void> | undefined;
     let second: Promise<void> | undefined;
-    act(() => { first = ctx?.start('c2'); second = ctx?.start('c3'); });
+    await act(async () => {
+      first = ctx?.start('c2');
+      await vi.waitFor(() => expect(leaving).toHaveLength(1)); // past P1799's recording read: c2 waits on the leave
+      second = ctx?.start('c3');
+      await vi.waitFor(() => expect(leaving).toHaveLength(2));
+    });
     await act(async () => { leaving.forEach((r) => r()); await first; await second; });
     expect(h.call.join).toHaveBeenCalledTimes(1);
     // The join now carries a second argument, the mute chosen while ringing (P1711 review round 1, Codex 3); undefined from Join.
@@ -188,8 +204,23 @@ describe('P1711 call provider: start and leave', () => {
     mount();
     let switching: Promise<void> | undefined;
     let leftNow: Promise<void> | undefined;
-    act(() => { switching = ctx?.start('c2'); leftNow = ctx?.leave(); });
+    await act(async () => { switching = ctx?.start('c2'); await vi.waitFor(() => expect(leaving).toHaveLength(1)); }); // past P1799's recording read
+    act(() => { leftNow = ctx?.leave(); });
     await act(async () => { leaving.forEach((r) => r()); await switching; await leftNow; });
+    expect(h.call.join).not.toHaveBeenCalled();
+  });
+  // P1799: the press first asks the server whether the call is recorded; Leave, a sign-out or going away in that moment
+  // cancels it as it cancels a switch. The control is 'start in another chat while busy leaves before joining'.
+  it.each(['leave', 'sign-out', 'unmount'])('%s while the press still asks about a recording: the new chat is not joined', async (how) => {
+    let answer: (v: null) => void = () => {};
+    vi.mocked(getLiveRecording).mockImplementationOnce(() => new Promise<null>((r) => { answer = r; }));
+    const view = mount();
+    let starting: Promise<void> | undefined;
+    act(() => { starting = ctx?.start('c2'); });
+    if (how === 'leave') await act(async () => { await ctx?.leave(); });
+    if (how === 'sign-out') { h.auth.user = null; view.rerender(<CallProvider><Probe /></CallProvider>); }
+    if (how === 'unmount') view.unmount();
+    await act(async () => { answer(null); await starting; });
     expect(h.call.join).not.toHaveBeenCalled();
   });
   // Review round 13 (Codex 5): signing out while a switch waits on the old call's leave cancels the switch too.
@@ -199,7 +230,7 @@ describe('P1711 call provider: start and leave', () => {
     h.call.status = 'in-call';
     const view = mount();
     let switching: Promise<void> | undefined;
-    act(() => { switching = ctx?.start('c2'); });
+    await act(async () => { switching = ctx?.start('c2'); await vi.waitFor(() => expect(leaving).toHaveLength(1)); }); // past P1799's recording read
     h.auth.user = null;
     view.rerender(<CallProvider><Probe /></CallProvider>);
     await act(async () => { leaving.forEach((r) => r()); await switching; });
@@ -215,7 +246,7 @@ describe('P1711 call provider: start and leave', () => {
     act(() => { ctx?.dismiss(); });
     expect(ctx?.dismissed).toBe(true);
     let switching: Promise<void> | undefined;
-    act(() => { switching = ctx?.start('c2'); });
+    await act(async () => { switching = ctx?.start('c2'); await vi.waitFor(() => expect(leaving).toHaveLength(1)); }); // past P1799's recording read
     act(() => { void ctx?.leave(); });
     await act(async () => { leaving.forEach((r) => r()); await switching; });
     expect(h.call.join).not.toHaveBeenCalled();
@@ -1038,8 +1069,7 @@ describe('P1711 call provider: hidden tab', () => {
     expect(h.getCall).toHaveBeenCalledWith('call-8', expect.any(AbortSignal)); // test changed (round 74, Codex 2): the read's deadline signal
   });
   it('the transcribing line is not read while hidden; control: it is read at once while visible', async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    const read = vi.mocked(live.getChatLiveTranscription);
+    const read = lineRead;
     read.mockClear();
     setHidden(true);
     h.call.status = 'in-call';
@@ -1071,17 +1101,15 @@ describe('P1711 call provider: a failed read of the transcribing line', () => {
     await flush();
   };
   it('leaves the line unread (undefined), not "nobody"', async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    vi.mocked(live.getChatLiveTranscription).mockClear().mockRejectedValueOnce(new Error('offline'));
+    lineRead.mockClear().mockRejectedValueOnce(new Error('offline'));
     await inCall();
-    expect(vi.mocked(live.getChatLiveTranscription)).toHaveBeenCalledTimes(1);
+    expect(lineRead).toHaveBeenCalledTimes(1);
     expect(ctx?.live).toBeUndefined();
   });
   // Changed (review round 33, Codex 1): replaces round 4's 'an older read answering after a newer one does not replace it'.
   // Reads no longer overlap: a poll while a read is out sends nothing, so reads cannot pile up on a stalled connection.
   it('a poll while a read is still out sends no second read; the next poll after it answers does', async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    const read = vi.mocked(live.getChatLiveTranscription);
+    const read = lineRead;
     let answerFirst: (v: unknown) => void = () => {};
     read.mockClear().mockImplementationOnce(() => new Promise((r) => { answerFirst = r as (v: unknown) => void; }) as never);
     const newer = { starterName: 'Alex', iAmRecording: false };
@@ -1100,8 +1128,7 @@ describe('P1711 call provider: a failed read of the transcribing line', () => {
   });
   // New (review round 33, Codex 1): a read that never answers is given up after its deadline (10 s), so the next poll reads.
   it('a read that never answers is given up, and the next poll reads again', async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    const read = vi.mocked(live.getChatLiveTranscription);
+    const read = lineRead;
     read.mockClear().mockImplementationOnce(() => new Promise(() => {}) as never);
     // Fake timers before the call starts: the read that never answers is the first one, and its deadline starts with it.
     vi.useFakeTimers();
@@ -1119,8 +1146,7 @@ describe('P1711 call provider: a failed read of the transcribing line', () => {
   // New (review round 34, Codex 1 and Gemini 3): a call event re-reads at once, and the read still open is cancelled first,
   // so call events during a stalled read never leave more than one request open.
   it('a call event while a read is open cancels that read before the fresh one', async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    const read = vi.mocked(live.getChatLiveTranscription);
+    const read = lineRead;
     const signals: Array<AbortSignal | undefined> = [];
     read.mockClear().mockImplementation(((_id: string, opts?: { signal?: AbortSignal }) => {
       signals.push(opts?.signal);
@@ -1139,8 +1165,7 @@ describe('P1711 call provider: a failed read of the transcribing line', () => {
     }
   });
   it('control: a read that answers nobody gives null', async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    vi.mocked(live.getChatLiveTranscription).mockClear().mockResolvedValueOnce(null);
+    lineRead.mockClear().mockResolvedValueOnce(null);
     await inCall();
     expect(ctx?.live).toBeNull();
   });
@@ -1150,8 +1175,7 @@ describe('P1711 call provider: a failed read of the transcribing line', () => {
 // there, so the provider does not read it as well. Control: the panel goes, the provider reads.
 describe('P1711 call provider: one reader for the transcribing line', () => {
   it("no read while the call's chat shows its panel; one read once the panel goes", async () => {
-    const live = await import('@/app/data/chat-live-transcription');
-    const read = vi.mocked(live.getChatLiveTranscription);
+    const read = lineRead;
     read.mockClear();
     h.call.status = 'idle';
     const view = mount();
@@ -1190,7 +1214,7 @@ describe('P1711 call provider: another account signs in', () => {
     h.call.status = 'in-call';
     const view = mount();
     let switching: Promise<void> | undefined;
-    act(() => { switching = ctx?.start('c2'); });
+    await act(async () => { switching = ctx?.start('c2'); await vi.waitFor(() => expect(leaving).toHaveLength(1)); }); // past P1799's recording read
     h.auth.user = { id: 'u2' };
     view.rerender(<CallProvider><Probe /></CallProvider>);
     await act(async () => { leaving.forEach((r) => r()); await switching; });

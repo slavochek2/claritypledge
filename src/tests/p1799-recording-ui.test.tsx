@@ -24,6 +24,7 @@ import { useState } from 'react';
 import { CallRecordingPill } from '@/app/components/calls/CallRecordingControls';
 import { CallMoreMenu } from '@/app/components/calls/CallMoreMenu';
 import { CallRecordPanel } from '@/app/components/calls/CallRecordPanel';
+import { CallRecordingLayer } from '@/app/components/calls/CallRecordingLayer';
 import { RecordingUploadNotice } from '@/app/components/calls/RecordingUploadNotice';
 import { CallLineRecordings } from '@/app/pages/chat/call/CallLineRecordings';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
@@ -421,6 +422,18 @@ describe('RecordingUploadNotice', () => {
     const { rerender } = render(<RecordingUploadNotice uploads={{ pendingSegments: 1, pendingBytes: 10 }} inCall={false} overScreen />);
     expect(screen.getByTestId('recording-upload-notice')).toHaveClass('z-[60]'); // the call screen is z-50
     rerender(<RecordingUploadNotice uploads={{ pendingSegments: 1, pendingBytes: 10 }} inCall={false} />);
+    expect(screen.getByTestId('recording-upload-notice')).toHaveClass('z-50');
+  });
+
+  it('goes back under the join question that Rejoin asks over the left-call screen', () => {
+    const layer = (ask: { transcribed: boolean } | null) => (
+      <CallRecordingLayer uploads={{ pendingSegments: 1, pendingBytes: 10 }} inCall={false} screenOpen onPhone={false}
+        joinNotice={{ ask, confirm: async () => true, answer: () => {} }} />
+    );
+    const { rerender } = render(layer(null));
+    expect(screen.getByTestId('recording-upload-notice')).toHaveClass('z-[60]');
+    rerender(layer({ transcribed: false }));
+    expect(screen.getByTestId('record-join-notice')).toBeInTheDocument();
     expect(screen.getByTestId('recording-upload-notice')).toHaveClass('z-50');
   });
 

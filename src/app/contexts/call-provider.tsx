@@ -333,7 +333,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // Leave in the recording notice of a direct call (Accept, Call or Rejoin into a call already recording) leaves it as
   // Leave does (P1793): the notice shows only for a call someone is recording, so it goes on for them.
   const forgetWishRef = useRef<() => void>(() => {});
-  const { startRoom, tryStartRoom, joinNotice } = useStartRoom(account, running, closeOutgoing, leaveDirect, start);
+  const { startRoom, tryStartRoom, joinNotice } = useStartRoom(account, attempt, closeOutgoing, leaveDirect, start);
   useEffect(() => {
     askJoin.current = joinNotice.confirm;
     declineJoin.current = () => { forgetWishRef.current(); leaveDirect(); };

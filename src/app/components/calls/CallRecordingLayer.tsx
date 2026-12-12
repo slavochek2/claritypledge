@@ -19,7 +19,8 @@ export function CallRecordingLayer({ uploads, inCall, screenOpen, joinNotice, on
 }) {
   return (
     <>
-      <RecordingUploadNotice uploads={uploads} inCall={inCall} overScreen={screenOpen} />
+      {/* Rejoin can ask over the left-call screen: the card then goes back under the question. */}
+      <RecordingUploadNotice uploads={uploads} inCall={inCall} overScreen={screenOpen && !joinNotice.ask} />
       <RecordingSignOutQuestion pending={uploads.pendingSegments > 0} />
       <RecordingJoinNotice ask={joinNotice.ask} onPhone={onPhone} onAnswer={joinNotice.answer} />
     </>

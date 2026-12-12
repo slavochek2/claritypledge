@@ -8,19 +8,20 @@
  * - P1793: the direct call is left as Leave leaves it (it goes on for the other person, unless nobody else is in it).
  * - Review round 5n (Opus 3): nor during a sign-out from this tab, as Call and Accept: its pass would be issued in a
  *   login about to be deleted.
- * - P1799 (b): a call already recording asks Join / Leave first. Only a chat with a running call can be recording, so
- *   no other start waits on the read. Review r4 (Codex 2): a newer press while the question or its read is out wins, and a
- *   sign-out begun meanwhile stops it. `tryStartRoom` resolves false when nothing was started (Leave, or overtaken).
+ * - P1799 (b): a call already recording asks Join / Leave first. Every press asks the server, also when this tab knows of
+ *   no running call: it may not have heard yet, and then Call joined a recorded call without asking (seen 2026-12-12 in
+ *   machine check 3). A direct call's connect asks every time too. Review r4 (Codex 2): a newer press while the question or its read is out wins, and a
+ *   sign-out begun meanwhile stops it. So do Leave, another account and the provider going away: the press takes a number
+ *   from the provider's own switch counter (`attempt`), which each of those moves on. `tryStartRoom` resolves false when nothing was started (Leave, or overtaken).
  */
-import { useCallback, useRef } from 'react';
+import { useCallback, type MutableRefObject } from 'react';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
 import type { JoinOptions } from '@/lib/calls/use-call';
-import type { ChatCall } from '@/app/data/chat-calls';
 import { useRecordingJoinNotice, type RecordingJoinNoticeState } from './use-recording-join-notice';
 
 export function useStartRoom(
   account: string | null,
-  running: ReadonlyMap<string, ChatCall>,
+  attempt: MutableRefObject<number>,
   closeOutgoing: () => void,
   leaveDirect: () => void,
   start: (id: string, opts?: JoinOptions) => Promise<void>,
@@ -31,17 +32,16 @@ export function useStartRoom(
 } {
   const joinNotice = useRecordingJoinNotice();
   const { confirm } = joinNotice;
-  const press = useRef(0);
   const tryStartRoom = useCallback(async (id: string, opts?: JoinOptions) => {
     if (!account || signOutUnderWay()) return false;
-    const mine = ++press.current;
-    if (running.has(id) && !(await confirm(id))) return false;
-    if (press.current !== mine || signOutUnderWay()) return false;
+    const mine = ++attempt.current;
+    if (!(await confirm(id))) return false;
+    if (attempt.current !== mine || signOutUnderWay()) return false;
     closeOutgoing();
     leaveDirect();
     await start(id, opts);
     return true;
-  }, [account, closeOutgoing, confirm, leaveDirect, running, start]);
+  }, [account, attempt, closeOutgoing, confirm, leaveDirect, start]);
   const startRoom = useCallback(async (id: string, opts?: JoinOptions) => { await tryStartRoom(id, opts); }, [tryStartRoom]);
   return { startRoom, tryStartRoom, joinNotice };
 }
