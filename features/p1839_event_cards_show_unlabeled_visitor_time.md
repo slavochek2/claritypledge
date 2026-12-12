@@ -65,4 +65,4 @@ Use `getEventTimeDisplay` (`event-time-display.ts`, P1833) with `eventLocationSt
 
 ## Related
 
-- [P1833](p1833_online_event_dual_timezone_display.md)
+- [P1833](done/2026-06-10/p1833_online_event_dual_timezone_display.md)
