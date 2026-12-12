@@ -123,6 +123,28 @@ CREATE TEMP TABLE sw5 ON COMMIT DROP AS
     jsonb_build_object('sid','sid-host','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '29 minutes')))) AS res FROM ctx c;
 INSERT INTO r SELECT 'circle_alone_22min_end', COALESCE(res ->> 'end', 'none') FROM sw5;
 
+-- 6. An upgrade landing just before the Free deadline, swept just after it: the call goes on to the full length.
+--    Control: the same call with the host Free again is cut back to 90 minutes and ends ('hour').
+UPDATE public.plan_settings SET enforce = true;
+CREATE TEMP TABLE c2 ON COMMIT DROP AS SELECT gen_random_uuid() AS call;
+INSERT INTO public.chat_calls (id, conversation_id, started_at, ends_at, started_by)
+  SELECT c2.call, ctx.conv, now() - interval '90 minutes 10 seconds', now() - interval '10 seconds', ctx.host FROM ctx, c2;
+INSERT INTO public.chat_call_watch (call_id) SELECT call FROM c2;
+INSERT INTO public.plan_exempt (user_id) SELECT host FROM ctx;
+CREATE TEMP TABLE sw6 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c2.call, true, jsonb_build_array(
+    jsonb_build_object('sid','h2','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')),
+    jsonb_build_object('sid','a2','identity',c.a::text,'session',c.sa::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')))) AS res FROM ctx c, c2;
+INSERT INTO r SELECT 'upgraded_after_deadline_end', COALESCE(res ->> 'end', 'none') FROM sw6;
+INSERT INTO r SELECT 'upgraded_after_deadline_ends_in_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text
+  FROM public.chat_calls x, c2 WHERE x.id = c2.call;
+DELETE FROM public.plan_exempt e USING ctx WHERE e.user_id = ctx.host;
+CREATE TEMP TABLE sw7 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c2.call, true, jsonb_build_array(
+    jsonb_build_object('sid','h2','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')),
+    jsonb_build_object('sid','a2','identity',c.a::text,'session',c.sa::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')))) AS res FROM ctx c, c2;
+INSERT INTO r SELECT 'free_again_end', COALESCE(res ->> 'end', 'none') FROM sw7;
+
 SELECT json_object_agg(k, v) AS res FROM r;
 ROLLBACK;
 SQL
@@ -134,6 +156,10 @@ res = json.loads(sys.argv[1])[0]['res']
 sid_b = '["sid-b"]'
 want = {
     'people_found': '3',
+    # 6. upgrade just before the Free deadline, swept after it: continues to 180 min; Free again: ends
+    'upgraded_after_deadline_end': 'none',
+    'upgraded_after_deadline_ends_in_min': '90',
+    'free_again_end': 'hour',
     # 5. P1825 through the merge: circle host alone 6 min stays; 22 min ends
     'circle_alone_6min_end': 'none',
     'circle_alone_22min_end': 'alone',

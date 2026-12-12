@@ -76,6 +76,8 @@ driver: heuristic
 - Do NOT build our own code system; Stripe promotion codes only.
 
 ### Known limitations (accepted in review, P1822)
+- A third person in a Free host's call can be removed in the moment between someone else leaving and the next sweep (the sweep counts the seats from its last snapshot); they can rejoin at once, since a seat is open.
+- A graced person who later holds an open seat loses their grace record, so if seats change hands again they can get a second 5 minutes in the same call. Bounded by people leaving and returning; no money or Premium access is involved.
 - An unmatched entry is a prompt, not a verdict: before refunding, the founder checks the subscription in Stripe. Example: a person cancels and pays again within seconds through a checkout opened earlier; the new subscription can land on the list while it becomes their live plan.
 - Unmatched entries are closed only by the founder (set `resolved_at` after refunding or deciding not to); nothing closes them automatically. An account erased while subscribed appears there the same day for the founder to cancel in Stripe.
 
