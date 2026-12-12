@@ -1,12 +1,11 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 408
 workstream: events
 created_date: '2026-12-11'
 tags: [events, timezone, online-events]
 disclosure: public
-delivery_stage: dev
 pipeline_ran: [create-spec, dev]
 drafted_by: opus
 exec_model: sonnet
@@ -14,6 +13,7 @@ exec_effort: medium
 driver: anomaly
 spec_review_hash: 337a7d088376b26c3e3a78689c70bd564d82ed9fd0f61a9c253cd4f87986f1a5
 spec_review_vendors: [gemini, openrouter]
+completed_at: 2026-12-12
 ---
 
 # P1833: Online events show visitor time and host time, and are reliably detected as online
