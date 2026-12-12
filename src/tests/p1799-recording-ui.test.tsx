@@ -417,6 +417,13 @@ describe('RecordingUploadNotice', () => {
     expect(card).not.toHaveClass('mx-auto');
   });
 
+  it('sits above the call screen while that still covers the page, and level with dialogs otherwise (founder 2026-12-12)', () => {
+    const { rerender } = render(<RecordingUploadNotice uploads={{ pendingSegments: 1, pendingBytes: 10 }} inCall={false} overScreen />);
+    expect(screen.getByTestId('recording-upload-notice')).toHaveClass('z-[60]'); // the call screen is z-50
+    rerender(<RecordingUploadNotice uploads={{ pendingSegments: 1, pendingBytes: 10 }} inCall={false} />);
+    expect(screen.getByTestId('recording-upload-notice')).toHaveClass('z-50');
+  });
+
   it('warns before the tab closes only while something is pending', () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');

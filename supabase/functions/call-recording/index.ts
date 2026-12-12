@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { buildCorsHeaders, resolveAllowedOrigin } from '../_shared/cors.ts';
 import { isProdProject } from '../_shared/nonprod-image-guard.ts';
 import { base64, gcpClient } from './gcs.ts';
-import { handleCallRecording, type Container, type DeviceToVerify, type ServiceDb } from './handler.ts';
+import { handleCallRecording, type Container, type DeviceToVerify, type ErasureDue, type ServiceDb } from './handler.ts';
 
 // ── Entry point ──────────────────────────────────────────────────────────────
 // P1799: studio recording of calls. Everything testable lives in handler.ts and gcs.ts; this file is env, clients and
@@ -54,6 +54,10 @@ const serviceDb: ServiceDb = {
     .then((rows) => rows ?? []),
   markPurged: async (id) => { await rpc('call_recording_mark_purged', { p_recording: id }); },
   purge: async (id) => { await rpc('call_recording_purge', { p_recording: id }); },
+  erasuresDue: (now) => rpc<ErasureDue[]>('call_recording_erasures_due', { p_now: now.toISOString() }).then((rows) => rows ?? []),
+  erasureDone: async (e) => {
+    await rpc('call_recording_erasure_done', { p_recording: e.recording_id, p_user: e.user_id, p_first_pass: e.first_pass });
+  },
   dueCombine: (now) => rpc<Array<{ recording_id: string }>>('call_recordings_due_combine', { p_now: now.toISOString() })
     .then((rows) => (rows ?? []).map((r) => r.recording_id)),
   claim: (id, now) => rpc<Record<string, unknown> | null>('call_recording_combine_claim', { p_recording: id, p_now: now.toISOString() }),

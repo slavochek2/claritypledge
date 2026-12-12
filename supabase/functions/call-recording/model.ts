@@ -27,6 +27,15 @@ export function segmentObject(rec: string, user: string, device: string, track: 
   return `${rec}/${user}/${device}/${track}/${pad(span, 4)}/${pad(seq, 6)}.${c}`;
 }
 
+/** The shared video of a recording (services/recording-combine/main.py writes it). */
+export const combinedObject = (rec: string) => `${rec}/out/combined.mp4`;
+
+/** Everything stored of one person: the segments of their devices, and the tracks built from them (main.py's names). */
+export function personPrefixes(rec: string, user: string): string[] {
+  if (!UUID_RE.test(rec) || !UUID_RE.test(user)) throw new Error('not a recording and a person');
+  return [`${rec}/${user}/`, `${rec}/out/track-${user}-`];
+}
+
 /** The objects a device's finish report promises: every segment 0..segments-1 of every span. */
 export function expectedObjects(rec: string, user: string, device: string, container: Container,
   spans: Array<{ track: Track; span: number; segments: number }>): string[] {
@@ -50,12 +59,22 @@ export interface DeviceToVerify {
   spans: Array<{ track: Track; span: number; segments: number }>;
 }
 
+export interface ErasureDue {
+  recording_id: string;
+  user_id: string;
+  /** The first pass also removes the combined video; by the second it is the rebuilt one. */
+  first_pass: boolean;
+}
+
 export interface ServiceDb {
   devicesToVerify(now: Date, limit: number): Promise<DeviceToVerify[]>;
   deviceChecked(d: DeviceToVerify, complete: boolean): Promise<void>;
   expired(now: Date): Promise<Array<{ recording_id: string; purged_at: string | null }>>;
   markPurged(recording: string): Promise<void>;
   purge(recording: string): Promise<void>;
+  /** Deleted accounts whose files are owed a deletion (founder 2026-12-12). */
+  erasuresDue(now: Date): Promise<ErasureDue[]>;
+  erasureDone(e: ErasureDue): Promise<void>;
   dueCombine(now: Date): Promise<string[]>;
   /** The manifest the job needs, or null when it is no longer due. */
   claim(recording: string, now: Date): Promise<Record<string, unknown> | null>;

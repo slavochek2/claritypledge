@@ -543,10 +543,16 @@ test('5. the upload card at four widths; closing the tab mid-upload and reopenin
   await leaveCall(a);
   const card = a.getByTestId('recording-upload-notice');
   await expect(card).toBeVisible({ timeout: 20_000 });
-  // Right after Leave the "You left the call" screen shows: record whether the card can be seen there, then go back to
-  // the chat, where the card must be seen at every width.
-  note('5.cardOnLeftScreen', { leftScreen: (await screen(a).count()) > 0, cardOnTop: await onTop(a, 'recording-upload-notice') });
-  await shot(a, '5-card-on-left-screen');
+  // Right after Leave the "You left the call" screen shows: the card must be seen over it (founder 2026-12-12) without
+  // covering Back, then again in the chat, at every width.
+  await expect(a.getByTestId('call-left-back')).toBeVisible({ timeout: 20_000 });
+  for (const w of [320, 375, 768, 1280]) {
+    await a.setViewportSize({ width: w, height: w < 768 ? 700 : 900 });
+    await sleep(800);
+    expect(await onTop(a, 'recording-upload-notice'), `nothing covers the card on the left-call screen at ${w}`).toBe(true);
+    expect(await onTop(a, 'call-left-back'), `the card does not cover Back at ${w}`).toBe(true);
+    await shot(a, `5-card-on-left-screen-${w}`);
+  }
   await backToChatIfShown(a);
   const layout: Record<string, unknown> = {};
   for (const w of [320, 375, 768, 1280]) {

@@ -6,6 +6,7 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   type CallerDb,
   type DeviceToVerify,
+  type ErasureDue,
   expectedObjects,
   handleCallRecording,
   type HandlerDeps,
@@ -37,6 +38,7 @@ interface Calls {
   markPurged: string[];
   purge: string[];
   dueCombine: Date[];
+  erasureDone: ErasureDue[];
   claim: Array<[string, Date]>;
   combineDone: Array<{ rec: string; run: string; ok: boolean; outputs: unknown; ff: number | null }>;
   startCombine: Array<Record<string, unknown>>;
@@ -50,6 +52,7 @@ interface Fakes {
   devices: DeviceToVerify[];
   expiredRows: Array<{ recording_id: string; purged_at: string | null }>;
   dueIds: string[];
+  erasures: ErasureDue[];
   manifest: Record<string, unknown> | null;
   combineDoneResult: boolean;
   startError?: Error;
@@ -66,13 +69,14 @@ function makeDeps(
     devices: [],
     expiredRows: [],
     dueIds: [],
+    erasures: [],
     manifest: null,
     combineDoneResult: true,
     ...fakes,
   };
   const calls: Calls = {
     getUserId: [], callerDb: [], uploadCheck: [], outputs: [], startResumable: [], signDownload: [], list: [], remove: [],
-    devicesToVerify: [], deviceChecked: [], expired: [], markPurged: [], purge: [], dueCombine: [], claim: [],
+    devicesToVerify: [], deviceChecked: [], expired: [], markPurged: [], purge: [], dueCombine: [], erasureDone: [], claim: [],
     combineDone: [], startCombine: [], logs: [],
   };
   return {
@@ -117,6 +121,11 @@ function makeDeps(
       },
       purge: (rec) => {
         calls.purge.push(rec);
+        return Promise.resolve();
+      },
+      erasuresDue: () => Promise.resolve(f.erasures),
+      erasureDone: (e) => {
+        calls.erasureDone.push(e);
         return Promise.resolve();
       },
       dueCombine: (now) => {
@@ -516,6 +525,50 @@ Deno.test('tick expiry: a remove failure blocks markPurged and purge and counts 
     assertEquals(deps.calls.purge.length, 0);
     assertEquals(r.body.errors, 1);
   }
+});
+
+// ── a deleted account (founder 2026-12-12) ──────────────────────────────────
+const PERSON = [`${REC}/${USER}/`, `${REC}/out/track-${USER}-`];
+
+Deno.test('tick erase: the first pass removes the combined video first, then that person\'s segments and tracks, only theirs', async () => {
+  const due = { recording_id: REC, user_id: USER, first_pass: true };
+  const deps = makeDeps({}, { erasures: [due] });
+  deps.bucket.list = (prefix, max) => {
+    deps.calls.list.push({ prefix, max });
+    return Promise.resolve([`${prefix}x`]);
+  };
+  const r = await call(deps, { mode: 'tick' }, { cron: SECRET });
+  assertEquals(deps.calls.list.map((l) => l.prefix), PERSON);
+  assertEquals(deps.calls.remove, [`${REC}/out/combined.mp4`, ...PERSON.map((p) => `${p}x`)]);
+  assertEquals(deps.calls.erasureDone, [due]);
+  assertEquals(r.body.erased, 1);
+});
+
+Deno.test('tick erase: the second pass leaves the rebuilt combined video alone', async () => {
+  const due = { recording_id: REC, user_id: USER, first_pass: false };
+  const deps = makeDeps({}, { erasures: [due] });
+  await call(deps, { mode: 'tick' }, { cron: SECRET });
+  assertEquals(deps.calls.remove, []);
+  assertEquals(deps.calls.erasureDone, [due]);
+});
+
+Deno.test('tick erase: a failed or unfinished deletion is not marked done', async () => {
+  const due = { recording_id: REC, user_id: USER, first_pass: true };
+  const failing = makeDeps({}, { erasures: [due], listResult: [`${REC}/${USER}/a`] });
+  failing.bucket.remove = () => Promise.reject(new Error('boom'));
+  const r = await call(failing, { mode: 'tick' }, { cron: SECRET });
+  assertEquals(failing.calls.erasureDone, []);
+  assertEquals(r.body.errors, 1);
+  const full = makeDeps({}, { erasures: [due], listResult: Array.from({ length: TICK_DELETE_PER_RECORDING }, (_, i) => `${REC}/${USER}/o${i}`) });
+  await call(full, { mode: 'tick' }, { cron: SECRET });
+  assertEquals(full.calls.erasureDone, []);
+});
+
+Deno.test('tick erase: an id that is not one never becomes a prefix', async () => {
+  const deps = makeDeps({}, { erasures: [{ recording_id: REC, user_id: '', first_pass: false }] });
+  const r = await call(deps, { mode: 'tick' }, { cron: SECRET });
+  assertEquals(deps.calls.list, []);
+  assertEquals(r.body.errors, 1);
 });
 
 Deno.test('tick combine: claim returning null starts nothing', async () => {

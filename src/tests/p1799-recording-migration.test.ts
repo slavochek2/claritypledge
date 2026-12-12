@@ -176,4 +176,14 @@ describe('P1799 recording migration', () => {
     const defs = sql.split('CREATE OR REPLACE FUNCTION').slice(1);
     for (const d of defs) if (d.includes('SECURITY DEFINER')) expect(d).toContain("SET search_path = ''");
   });
+  it('a deleted account: nothing that shows them stays listed, and no combine starts before their files are gone (founder 2026-12-12)', () => {
+    const t = fnBody('_trg_p1799_erase_recordings_of');
+    expect(t).toContain("o->>'kind' = 'track' AND o->>'user_id' IS DISTINCT FROM OLD.id::text");
+    expect(t).toContain("combine_rebuild = (r.combine_state = 'running')");
+    expect(sql).toContain('BEFORE DELETE ON public.profiles');
+    expect(fnBody('call_recordings_due_combine')).toContain('e.files_deleted_at IS NULL');
+    expect(fnBody('_call_recording_has_work')).toContain('call_recording_erasures_due(p_now)');
+    expect(sql).toContain('ALTER TABLE public.call_recording_erasures ENABLE ROW LEVEL SECURITY;');
+    expect(sql).not.toMatch(/CREATE POLICY [a-z_]+ ON public\.call_recording_erasures/);
+  });
 });

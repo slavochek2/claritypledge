@@ -9,15 +9,17 @@ import type { RecordingJoinNoticeState } from '@/app/contexts/use-recording-join
 import { RecordingUploadNotice } from './RecordingUploadNotice';
 import { RecordingJoinNotice, RecordingSignOutQuestion } from './RecordingDialogs';
 
-export function CallRecordingLayer({ uploads, inCall, joinNotice, onPhone }: {
+export function CallRecordingLayer({ uploads, inCall, screenOpen, joinNotice, onPhone }: {
   uploads: UploadProgress;
   inCall: boolean;
+  /** The call screen is open over the page (it stays after Leave). */
+  screenOpen: boolean;
   joinNotice: RecordingJoinNoticeState;
   onPhone: boolean;
 }) {
   return (
     <>
-      <RecordingUploadNotice uploads={uploads} inCall={inCall} />
+      <RecordingUploadNotice uploads={uploads} inCall={inCall} overScreen={screenOpen} />
       <RecordingSignOutQuestion pending={uploads.pendingSegments > 0} />
       <RecordingJoinNotice ask={joinNotice.ask} onPhone={onPhone} onAnswer={joinNotice.answer} />
     </>

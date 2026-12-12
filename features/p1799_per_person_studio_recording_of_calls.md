@@ -268,9 +268,7 @@ after the call if needed. A post-call job combines the people into one file.
   so extra devices come only from switching computers mid-recording.
 - **The storage bucket and the Cloud Run combine job are created on the TEST setup only.** Prod
   spend (the Cost Budget's $10 to $25 a month at 10 recorded hours) needs the founder's OK at deploy.
-- **Still to confirm when reached:** on account erasure, delete that person's own files at once and
-  rebuild the shared video without them (recommended over today's: files stay until the 90-day
-  expiry).
+- Account erasure: decided 2026-12-12, below.
 
 **Founder decisions, 2026-12-10 (UAT, Google Meet side by side: "reflect on Meet"; approved
 recommendation "Clarify in the bar, the rest as Meet"):**
@@ -310,10 +308,15 @@ is being recorded. Ask them before you start."; "Call activity" as the shrunk la
 
 [FOUNDER DECISION: exit-screen copy, phone notice wording (including the Record panel's phone
 message in "Two parts" above), privacy policy wording — drafts shown before use (2026-12-09).]
-[FOUNDER DECISION: account erasure — delete that person's own files at once and rebuild the shared
-video without them, or keep today's behaviour (files stay until the 90-day expiry). Until
-answered, erasure removes the person's rows (as built) and their files follow the recording's
-expiry; no erasure-specific code is built.]
+**Founder decisions, 2026-12-12:**
+- **Account deletion removes that person's recorded files at once and rebuilds the shared video
+  without them.** Their tracks and the shared video leave the download list in the same step as the
+  deletion; the minute check deletes the files (again 8 days later, for an upload signed before);
+  the recording is then combined again from the others' segments, unless nobody else recorded, when
+  the whole recording goes. While a combine is running the files wait for it to end (at most 13 h)
+  and its result is thrown away. Someone who was only present is named on a tile, so their deletion
+  rebuilds the video too. What others' microphones picked up of them stays in the others' tracks.
+- **"Sending your recording" also shows over the "You left the call" screen**, which covered it.
 
 ## Invariants
 

@@ -355,7 +355,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   return (
     <CallContext.Provider value={value}>
       {children}
-      <CallRecordingLayer uploads={uploads.progress} inCall={busy} joinNotice={joinNotice} onPhone={recording.onPhone} />
+      <CallRecordingLayer uploads={uploads.progress} inCall={busy} screenOpen={screenOpen} joinNotice={joinNotice} onPhone={recording.onPhone} />
       <AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} />
     </CallContext.Provider>
   );

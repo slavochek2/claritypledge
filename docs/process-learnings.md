@@ -6019,7 +6019,7 @@ Two P1799 serverwide e2e runs (20 min each) died on `fetch failed` / `ECONNABORT
 **Status:** proposed
 **due:** week
 
-Seen during P1799's merge onto main: a P1536 test failed once and passed on rerun (flaky, not investigated), and CallShareStage imports `CallShare`, which main does not export, so `npx tsc --noEmit` reports an error on main itself (the Vite build still passes). Neither is P1799's code. Update 2026-12-12: the CallShare half is fixed on main (P1780, 3760aa7be and 66e54cf57; tsc is clean after P1799's rebase), so only the flaky P1536 test remains. Route each to its owning spec's session or file a bug spec.
+Seen during P1799's merge onto main: a P1536 test failed once and passed on rerun (flaky, not investigated), and CallShareStage imports `CallShare`, which main does not export, so `npx tsc --noEmit` reports an error on main itself (the Vite build still passes). Neither is P1799's code. Update 2026-12-12: main's `npx tsc --noEmit -p tsconfig.app.json` still reports CallShare missing from use-call's exports (checked after P1799's second rebase; type only, the build passes). Route each to its owning spec's session or file a bug spec.
 
 ---
 

@@ -368,3 +368,81 @@ test('12. delete: only the one who started it', async () => {
     ok: false, reason: 'gone',
   });
 });
+
+// Last: these delete the accounts the tests above use (founder 2026-12-12: the files go at once, the video is rebuilt).
+test('13. a deleted account: off the list at once, files first, then a rebuild without them', async () => {
+  await newCall();
+  const s = (await must(sa.client, 'call_recording_start', { p_conversation: conv })) as Json;
+  const id = s.recording_id as string;
+  recordings.add(id);
+  const dev = { a: 'devA_' + rand(8), b: 'devB_' + rand(8) };
+  for (const [who, d] of [[sa, dev.a], [sb, dev.b]] as const) {
+    expect(await must(who.client, 'call_recording_present', { p_recording: id, p_on_phone: false })).toBeTruthy();
+    expect(((await must(who.client, 'call_recording_join', { p_recording: id, p_device: d, p_label: 'laptop', p_container: 'webm' })) as Json).ok).toBe(true);
+    expect(await must(who.client, 'call_recording_span_start', { p_recording: id, p_device: d, p_track: 'av', p_span: 0, p_started_server_ms: Date.now() })).toBe(true);
+  }
+  // C was there without recording (a phone): only a name card.
+  expect((await supabaseAdmin.from('call_recording_people').insert({ recording_id: id, user_id: sc.userId, on_phone: true })).error).toBeNull();
+  expect(((await must(sa.client, 'call_recording_stop', { p_recording: id })) as Json).ok).toBe(true);
+  expect((await supabaseAdmin.from('call_recording_devices').update({ finished_at: new Date().toISOString() }).eq('recording_id', id)).error).toBeNull();
+
+  const at = (ms = 0) => new Date(Date.now() + ms).toISOString();
+  const track = (u: string, d: string) => ({ kind: 'track', object: `${id}/out/track-${u}-${d}.mp4`, bytes: 5, user_id: u, device_id: d, label: 'x' });
+  const combined = { kind: 'combined', object: `${id}/out/combined.mp4`, bytes: 10 };
+  const claim = async () => (await must(supabaseAdmin, 'call_recording_combine_claim', { p_recording: id, p_now: at() })) as {
+    run_id: string; devices: Array<{ user_id: string }>; people: Array<{ user_id: string }>;
+  } | null;
+  const done = (run: string, outputs: unknown[]) => must(supabaseAdmin, 'call_recording_combine_done', { p_recording: id, p_run: run, p_ok: true, p_outputs: outputs, p_first_frame_ms: Date.now() });
+  const owed = async (ms = 0) => ((await must(supabaseAdmin, 'call_recording_erasures_due', { p_now: at(ms) })) as Array<{ recording_id: string; user_id: string; first_pass: boolean }>)
+    .filter((e) => e.recording_id === id).map((e) => ({ user: e.user_id, first: e.first_pass }));
+  const filesGone = (user: string, first: boolean) => must(supabaseAdmin, 'call_recording_erasure_done', { p_recording: id, p_user: user, p_first_pass: first });
+
+  const run1 = await claim();
+  expect(run1!.devices.length).toBe(2);
+  expect(await done(run1!.run_id, [combined, track(sa.userId, dev.a), track(sb.userId, dev.b)])).toBe(true);
+
+  // B deletes their account after the video was made.
+  await must(sb.client, 'erase_my_account', {});
+  B = undefined;
+  expect(await recRow(id)).toMatchObject({ combine_state: 'waiting', combined_at: null, deleted_at: null });
+  const { data: left } = await supabaseAdmin.from('call_recordings').select('outputs').eq('id', id).single();
+  expect((left as { outputs: Json[] }).outputs).toEqual([track(sa.userId, dev.a)]);
+  expect(await owed()).toEqual([{ user: sb.userId, first: true }]);
+  expect(await claim()).toBeNull(); // not before the files are gone
+  expect(await filesGone(sb.userId, true)).toBe(true);
+  expect(await owed()).toEqual([]);
+
+  const run2 = await claim();
+  expect(run2!.devices.map((d) => d.user_id)).toEqual([sa.userId]);
+  expect(run2!.people.some((p) => p.user_id === sb.userId)).toBe(false);
+
+  // C deletes theirs while that run is going: its result (with C's name card) is thrown away.
+  await must(sc.client, 'erase_my_account', {});
+  C = undefined;
+  expect(await recRow(id)).toMatchObject({ combine_state: 'running', combine_rebuild: true });
+  expect(await owed()).toEqual([]); // the files wait for the run to end
+  expect(await done(run2!.run_id, [combined, track(sa.userId, dev.a)])).toBe(true);
+  const thrown = await recRow(id);
+  expect(thrown).toMatchObject({ combine_state: 'waiting', combine_rebuild: false });
+  expect((thrown!.outputs as Json[]).some((o) => o.kind === 'combined')).toBe(false);
+  expect(await owed()).toEqual([{ user: sc.userId, first: true }]);
+  expect(await filesGone(sc.userId, true)).toBe(true);
+  const run3 = await claim();
+  expect(run3!.people.map((p) => p.user_id)).toEqual([sa.userId]);
+  expect(await done(run3!.run_id, [combined, track(sa.userId, dev.a)])).toBe(true);
+  expect(await recRow(id)).toMatchObject({ combine_state: 'done' });
+
+  // 8 days later the files are deleted once more (an upload signed before), then the note goes.
+  expect((await owed(9 * 86400_000)).sort((x, y) => x.user.localeCompare(y.user)))
+    .toEqual([sb.userId, sc.userId].sort().map((user) => ({ user, first: false })));
+  expect(await filesGone(sb.userId, false)).toBe(true);
+  expect(await filesGone(sc.userId, false)).toBe(true);
+  expect(await owed(9 * 86400_000)).toEqual([]);
+
+  // The last one who recorded: the whole recording goes.
+  await must(sa.client, 'erase_my_account', {});
+  A = undefined;
+  const gone = await recRow(id);
+  expect(gone!.deleted_at).not.toBeNull();
+  expect(gone!.outputs).toBeNull();
+});

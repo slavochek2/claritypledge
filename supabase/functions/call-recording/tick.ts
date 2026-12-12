@@ -1,13 +1,14 @@
 /**
  * P1799 §8, §10, §12: one minute's work for the call-recording function (the `tick` mode, behind the cron secret):
- * verify finish reports against the bucket, expire recordings, start due combine runs. Each step is bounded and keeps
+ * verify finish reports against the bucket, expire recordings, delete a deleted account's files, start due combine runs. Each step is bounded and keeps
  * going past one recording's failure.
  */
-import { expectedObjects, type HandlerDeps } from './model.ts';
+import { combinedObject, expectedObjects, personPrefixes, type HandlerDeps } from './model.ts';
 
 /** Work the tick takes on per run, so one run fits the function's time limit. */
 export const TICK_VERIFY_LIMIT = 20;
 export const TICK_EXPIRE_LIMIT = 5;
+export const TICK_ERASE_LIMIT = 5;
 export const TICK_COMBINE_LIMIT = 3;
 /** Objects one expiry step deletes per recording per run; the rest wait for the next minute. */
 export const TICK_DELETE_PER_RECORDING = 2000;
@@ -19,6 +20,7 @@ export interface TickReport {
   purged_objects: number;
   marked_purged: number;
   rows_purged: number;
+  erased: number;
   combines_started: number;
   combines_failed: number;
   errors: number;
@@ -92,7 +94,35 @@ async function expireStep({ deps, asOf, inBudget, r, fail }: TickCtx): Promise<v
   }
 }
 
-/** 3. Combine runs (§10). */
+/** 3. A deleted account (founder 2026-12-12): that person's segments and tracks go, and the first time the combined video,
+ *  which the next combine builds again without them. The combined video goes first, so a slow pass overlapping the next
+ *  minute's cannot remove a rebuilt one. */
+async function eraseStep({ deps, asOf, inBudget, r, fail }: TickCtx): Promise<void> {
+  try {
+    for (const e of (await deps.serviceDb.erasuresDue(asOf)).slice(0, TICK_ERASE_LIMIT)) {
+      if (!inBudget()) break;
+      try {
+        if (e.first_pass) await deps.bucket.remove(combinedObject(e.recording_id));
+        let full = false;
+        for (const prefix of personPrefixes(e.recording_id, e.user_id)) {
+          const objects = await deps.bucket.list(prefix, TICK_DELETE_PER_RECORDING);
+          await runPool(objects, 10, (o) => deps.bucket.remove(o));
+          r.purged_objects += objects.length;
+          full ||= objects.length >= TICK_DELETE_PER_RECORDING;
+        }
+        if (full) continue; // more next minute
+        await deps.serviceDb.erasureDone(e);
+        r.erased++;
+      } catch (err) {
+        fail('erase', err);
+      }
+    }
+  } catch (err) {
+    fail('erase list', err);
+  }
+}
+
+/** 4. Combine runs (§10). */
 async function combineStep({ deps, asOf, inBudget, r, fail }: TickCtx): Promise<void> {
   try {
     for (const id of (await deps.serviceDb.dueCombine(asOf)).slice(0, TICK_COMBINE_LIMIT)) {
@@ -123,7 +153,7 @@ async function combineStep({ deps, asOf, inBudget, r, fail }: TickCtx): Promise<
 export async function runTick(deps: HandlerDeps, body: Record<string, unknown>): Promise<TickReport> {
   const started = Date.now();
   const asOf = deps.allowAsOf && typeof body.as_of === 'string' && !Number.isNaN(Date.parse(body.as_of)) ? new Date(body.as_of) : deps.now();
-  const r: TickReport = { verified: 0, finished: 0, purged_objects: 0, marked_purged: 0, rows_purged: 0, combines_started: 0, combines_failed: 0, errors: 0 };
+  const r: TickReport = { verified: 0, finished: 0, purged_objects: 0, marked_purged: 0, rows_purged: 0, erased: 0, combines_started: 0, combines_failed: 0, errors: 0 };
   const ctx: TickCtx = {
     deps,
     asOf,
@@ -136,6 +166,7 @@ export async function runTick(deps: HandlerDeps, body: Record<string, unknown>):
   };
   await verifyStep(ctx);
   await expireStep(ctx);
+  await eraseStep(ctx); // before combining: no rebuild starts until that person's files are gone
   await combineStep(ctx);
   return r;
 }

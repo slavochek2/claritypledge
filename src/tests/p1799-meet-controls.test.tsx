@@ -19,6 +19,10 @@ vi.mock('@/app/pages/chat/use-clarify-recording', () => ({ useClarifyRecording: 
 vi.mock('@/app/components/session/capture-level-meter', () => ({ CaptureLevelMeter: () => <span data-testid="meter" /> }));
 vi.mock('@/app/data/event-room-service', () => ({ tryRoomRoster: vi.fn().mockResolvedValue([]) }));
 
+vi.mock('@/app/pages/chat/meeting/MeetingCallExtras', () => ({ MeetingCallTitle: () => <h2>Meeting</h2> }));
+vi.mock('@/app/pages/chat/meeting/MeetingWaitingChip', () => ({ MeetingWaitingChip: () => null }));
+
+import { MeetingTopRow } from '@/app/components/calls/MeetingTopRow';
 import { CallActivityLabels } from '@/app/components/calls/CallActivityLabels';
 import { CallControls, type TranscribeAction } from '@/app/components/calls/CallControls';
 import { MuteIcon } from '@/app/components/calls/MuteIcon';
@@ -283,5 +287,23 @@ describe('Speaking on the Mute button', () => {
       />,
     );
     expect(screen.getByTestId('call-mute-speaking')).toBeInTheDocument();
+  });
+});
+
+describe("A meeting call's one-row top bar (P1825) with a recording", () => {
+  const row = (recording: CallRecording | undefined, barVisible: boolean) => render(
+    <MeetingTopRow topHeader="" model={{ mode: 'group', conversationId: 'c1', name: 'Meeting', status: '1:00' } as never} barVisible={barVisible}
+      tr={{ transcribe: tr(false), otherName: null } as never} minimise={vi.fn()} people={null} recording={recording} />,
+  );
+  it('says the call is recorded, with Stop, though nothing is transcribed', () => {
+    row(rec(live), false);
+    expect(screen.getByTestId('call-recording-pill')).toBeInTheDocument();
+    expect(screen.getByTestId('call-recording-stop')).toBeInTheDocument();
+    expect(screen.queryByTestId('call-transcribe-pill')).toBeNull();
+  });
+  it('keeps the bar one row when there is nothing to say', () => {
+    row(undefined, false);
+    expect(screen.queryByTestId('call-activity')).toBeNull();
+    expect(screen.getByTestId('call-meeting-top-row').children).toHaveLength(3); // the buttons, the title, the people
   });
 });
