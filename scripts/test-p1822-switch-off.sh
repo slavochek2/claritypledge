@@ -23,6 +23,7 @@ UPDATE public.plan_settings SET enforce = false;
 INSERT INTO r SELECT 'off_limited',  public._plan_limited(id)::text FROM who;
 INSERT INTO r SELECT 'off_call_cap_finite', (public._plan_call_end_cap(id, now()) < 'infinity')::text FROM who;
 INSERT INTO r SELECT 'off_mirror_allowed', public._plan_mirror_allowed(id)::text FROM who;
+INSERT INTO r SELECT 'people_found', count(*)::text FROM who;
 SELECT json_object_agg(k, v) AS res FROM r;
 ROLLBACK;
 SQL
@@ -30,11 +31,11 @@ SQL
 echo "$OUT"
 python3 - "$OUT" <<'PY'
 import json, sys
-res = json.loads(sys.argv[1])[0]['res']
-want = {'on_limited': 'true', 'on_call_cap_finite': 'true', 'on_mirror_allowed': 'false',
+res = json.loads(sys.argv[1])[0]['res'] or {}
+want = {'people_found': '1', 'on_limited': 'true', 'on_call_cap_finite': 'true', 'on_mirror_allowed': 'false',
         'off_limited': 'false', 'off_call_cap_finite': 'false', 'off_mirror_allowed': 'true'}
 bad = {k: (res.get(k), v) for k, v in want.items() if res.get(k) != v}
 if bad:
     print('FAIL', bad); sys.exit(1)
-print('PASS: switch on limits a free account; switch off lifts every limit')
+print('PASS: switch on limits a free account (plan flag, call cap, Mirror); switch off lifts those three')
 PY

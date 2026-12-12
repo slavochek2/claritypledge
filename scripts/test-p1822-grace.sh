@@ -46,10 +46,11 @@ INSERT INTO public.chat_call_seen (call_id, sid, user_id, joined_at, last_seen)
 INSERT INTO r SELECT 'host_limited', public._plan_limited(host)::text FROM ctx;
 
 -- 1. The third person asks to join: a grace, about 5 minutes ahead.
-INSERT INTO r SELECT 'grace_until_secs', round(extract(epoch FROM (public._plan_pass_grace(call, host, b, 2) - now())))::text FROM ctx;
+-- Through the real pass function (P1805's rate check and P1822's grace together), not the helper.
+CREATE TEMP TABLE pass_b ON COMMIT DROP AS SELECT public.chat_call_issue_pass(b, conv, sb) AS res FROM ctx;
+INSERT INTO r SELECT 'grace_until_secs', round(extract(epoch FROM ((res ->> 'grace_until')::timestamptz - now())))::text FROM pass_b;
 INSERT INTO r SELECT 'grace_rows', count(*)::text FROM public.plan_call_grace g, ctx WHERE g.call_id = ctx.call AND g.user_id = ctx.b;
 -- B is now in the room.
-INSERT INTO public.chat_call_passes (call_id, user_id, session_id) SELECT call, b, sb FROM ctx;
 INSERT INTO public.chat_call_seen (call_id, sid, user_id, joined_at, last_seen) SELECT call, 'sid-b', b, now(), now() FROM ctx;
 
 -- Sweep while the grace runs: nobody is removed.
@@ -109,6 +110,19 @@ CREATE TEMP TABLE sw3 ON COMMIT DROP AS
 INSERT INTO r SELECT 'off_sweep_remove', (res -> 'remove')::text FROM sw3;
 INSERT INTO r SELECT 'off_pass_grace_is_null', (public._plan_pass_grace(call, host, b, 2) IS NULL)::text FROM ctx;
 
+-- 5. P1825 kept through the merge: the host alone in a circle meeting for 6 minutes is NOT ended (20 minutes plus
+--    Stay); alone for 22 minutes, it ends as 'alone' (control: the same sweep can end it).
+UPDATE public.chat_call_watch w SET alone_since = now() - interval '6 minutes', alone_ack_at = NULL FROM ctx WHERE w.call_id = ctx.call;
+CREATE TEMP TABLE sw4 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c.call, true, jsonb_build_array(
+    jsonb_build_object('sid','sid-host','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '29 minutes')))) AS res FROM ctx c;
+INSERT INTO r SELECT 'circle_alone_6min_end', COALESCE(res ->> 'end', 'none') FROM sw4;
+UPDATE public.chat_call_watch w SET alone_since = now() - interval '22 minutes', alone_ack_at = NULL FROM ctx WHERE w.call_id = ctx.call;
+CREATE TEMP TABLE sw5 ON COMMIT DROP AS
+  SELECT public.chat_call_sweep_call(c.lease, c.call, true, jsonb_build_array(
+    jsonb_build_object('sid','sid-host','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '29 minutes')))) AS res FROM ctx c;
+INSERT INTO r SELECT 'circle_alone_22min_end', COALESCE(res ->> 'end', 'none') FROM sw5;
+
 SELECT json_object_agg(k, v) AS res FROM r;
 ROLLBACK;
 SQL
@@ -120,6 +134,9 @@ res = json.loads(sys.argv[1])[0]['res']
 sid_b = '["sid-b"]'
 want = {
     'people_found': '3',
+    # 5. P1825 through the merge: circle host alone 6 min stays; 22 min ends
+    'circle_alone_6min_end': 'none',
+    'circle_alone_22min_end': 'alone',
     'host_limited': 'true',
     # 1. a third person gets about 5 minutes, one grace row
     'grace_rows': '1',
