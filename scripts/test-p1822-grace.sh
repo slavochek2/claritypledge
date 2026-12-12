@@ -164,7 +164,8 @@ INSERT INTO r SELECT 'free_again_end', COALESCE(res ->> 'end', 'none') FROM sw7;
 CREATE TEMP TABLE ev ON COMMIT DROP AS SELECT * FROM public.events WHERE meeting_mode = 'online_cp' LIMIT 1;
 UPDATE ev SET id = gen_random_uuid(), slug = 'p1822-grace-' || replace(gen_random_uuid()::text, '-', ''),
               host_id = (SELECT host FROM ctx), datetime = now() - interval '91 minutes', duration_minutes = 150,
-              status = 'upcoming';
+              status = 'upcoming', org_id = NULL, previous_session_event_id = NULL;
+INSERT INTO r SELECT 'meeting_fixture_rows', count(*)::text FROM ev;
 INSERT INTO public.events SELECT * FROM ev;
 INSERT INTO public.chat_conversations (id, kind, event_id, calls_enabled)
   SELECT gen_random_uuid(), 'event', ev.id, true FROM ev
@@ -177,8 +178,19 @@ INSERT INTO public.plan_exempt (user_id) SELECT host FROM ctx;
 -- Schedule end: start + 150 min + 15 min grace = 74 minutes from now (the 3-hour cap is later).
 INSERT INTO r SELECT 'meeting_upgrade_moves_deadline_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text
   FROM public.chat_calls x, c3 WHERE x.id = c3.call;
+-- An exempt-list UPDATE moving the entry to someone else refreshes the old person (back to Free).
+UPDATE public.plan_exempt e SET user_id = ctx.b FROM ctx WHERE e.user_id = ctx.host;
+INSERT INTO r SELECT 'exempt_update_moves_old_back', (x.ends_at < now())::text FROM public.chat_calls x, c3 WHERE x.id = c3.call;
+UPDATE public.plan_exempt e SET user_id = ctx.host FROM ctx WHERE e.user_id = ctx.b;
 DELETE FROM public.plan_exempt e USING ctx WHERE e.user_id = ctx.host;
 INSERT INTO r SELECT 'meeting_downgrade_moves_back', (x.ends_at < now())::text FROM public.chat_calls x, c3 WHERE x.id = c3.call;
+
+-- 8. A meeting whose host account was erased (host_id NULL) follows whoever started the call: A here.
+UPDATE public.events e SET host_id = NULL FROM ev WHERE e.id = ev.id;
+UPDATE public.chat_calls x SET ends_at = now() - interval '10 seconds' FROM c3 WHERE x.id = c3.call;
+INSERT INTO public.plan_exempt (user_id) SELECT a FROM ctx;
+INSERT INTO r SELECT 'hostless_meeting_follows_starter_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text
+  FROM public.chat_calls x, c3 WHERE x.id = c3.call;
 
 SELECT json_object_agg(k, v) AS res FROM r;
 ROLLBACK;
@@ -203,6 +215,9 @@ want = {
     'switch_on_moves_back': 'true',
     'meeting_upgrade_moves_deadline_min': '74',
     'meeting_downgrade_moves_back': 'true',
+    'meeting_fixture_rows': '1',
+    'exempt_update_moves_old_back': 'true',
+    'hostless_meeting_follows_starter_min': '74',
     # 5. P1825 through the merge: circle host alone 6 min stays; 22 min ends
     'circle_alone_6min_end': 'none',
     'circle_alone_22min_end': 'alone',
