@@ -104,9 +104,9 @@ driver: heuristic
 - [ ] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST.
 - [x] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST. Verified on TEST 2026-12-12 with Stripe test mode: a subscription naming a profile that does not exist was recorded in plan_unmatched as 'unknown profile' and applied to nobody.
 - [x] Open payments needing a hand refund (`plan_unmatched` rows not yet resolved) appear in the founder's daily `/day` report as check `cp.payments` (founder approved 2026-12-11: "do it all"; committed to main).
-- [ ] Replaying an older subscription event after a newer one leaves the record at the newer state (test).
+- [x] Replaying an older subscription event after a newer one leaves the record at the newer state (test). Covered by the webhook test 'an older event replayed after a newer one still writes what Stripe reports now' (every event re-reads the subscription from Stripe).
 - [x] Cancelling and a failed payment in Stripe test mode each end or flag the record as Stripe reports, verified on TEST. Verified on TEST 2026-12-12: buy recorded active, cancel recorded canceled, a declined card recorded incomplete (no Premium).
-- [ ] With the emergency switch off, a free account can do everything a paid one can (regression test).
+- [x] With the emergency switch off, a free account can do everything a paid one can (regression test). `scripts/test-p1822-switch-off.sh` on TEST, rolled back: switch on limits a free account (call cap, Mirror), switch off lifts every limit. PASS 2026-12-12.
 - [ ] With the switch on, each limit in item 6 shows its upgrade prompt instead of a refusal, and the third person is disconnected after 5 minutes by the server, rejoining included (e2e).
 
 ## Pre-deploy Checklist
