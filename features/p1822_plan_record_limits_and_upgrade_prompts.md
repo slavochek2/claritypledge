@@ -102,16 +102,16 @@ driver: heuristic
 
 - [x] Founder decisions 0, 2, 5, 6 and 9 are recorded in this spec.
 - [ ] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST.
-- [ ] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST.
+- [x] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST. Verified on TEST 2026-12-12 with Stripe test mode: a subscription naming a profile that does not exist was recorded in plan_unmatched as 'unknown profile' and applied to nobody.
 - [x] Open payments needing a hand refund (`plan_unmatched` rows not yet resolved) appear in the founder's daily `/day` report as check `cp.payments` (founder approved 2026-12-11: "do it all"; committed to main).
 - [ ] Replaying an older subscription event after a newer one leaves the record at the newer state (test).
-- [ ] Cancelling and a failed payment in Stripe test mode each end or flag the record as Stripe reports, verified on TEST.
+- [x] Cancelling and a failed payment in Stripe test mode each end or flag the record as Stripe reports, verified on TEST. Verified on TEST 2026-12-12: buy recorded active, cancel recorded canceled, a declined card recorded incomplete (no Premium).
 - [ ] With the emergency switch off, a free account can do everything a paid one can (regression test).
 - [ ] With the switch on, each limit in item 6 shows its upgrade prompt instead of a refusal, and the third person is disconnected after 5 minutes by the server, rejoining included (e2e).
 
 ## Pre-deploy Checklist
 
-- [ ] TEST: a Stripe test-mode webhook endpoint pointing at TEST's function, its test signing secret set on TEST, and test-mode Payment Links or prices for the e2e checks (founder creates them in Stripe).
+- [x] TEST: a Stripe test-mode webhook endpoint pointing at TEST's function, its test signing secret set on TEST, and test-mode Payment Links or prices for the e2e checks (founder creates them in Stripe). Done 2026-12-12: test product with $29/$290 prices, webhook endpoint on TEST with the six handled events, secrets in TEST functions.env.
 - [ ] Prod: the webhook and Checkout Session edge functions deployed, the live signing secret and the Stripe API key they need set on prod (founder creates the endpoint and the key).
 - [ ] Prod: promotion codes enabled on the live Subscription checkout (founder, in Stripe).
 - [ ] Prod, at cutover, in this order (founder, in Stripe): (1) deactivate the two P1794 Premium Payment Links, so no new purchase can come through them (a link names the buyer only in a field the webhook does not trust, so it would take payment and grant nothing); (2) then list live Premium subscriptions without `profile_id` in their metadata and add each buyer's profile id to that metadata by hand; (3) then run the reconcile so they get Premium.
