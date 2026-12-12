@@ -143,11 +143,42 @@ INSERT INTO r SELECT 'upgraded_after_deadline_ends_in_min', round(extract(epoch 
   FROM public.chat_calls x, c2 WHERE x.id = c2.call;
 DELETE FROM public.plan_exempt e USING ctx WHERE e.user_id = ctx.host;
 INSERT INTO r SELECT 'downgrade_moves_deadline_back_before_sweep', (x.ends_at < now())::text FROM public.chat_calls x, c2 WHERE x.id = c2.call;
+-- The paid path: a Premium plan record written by the webhook moves it too; removing it moves it back.
+INSERT INTO public.user_plans (user_id, status, stripe_customer_id, stripe_subscription_id, current_period_end)
+  SELECT host, 'active', 'cus_p1822test', 'sub_p1822test_' || replace(gen_random_uuid()::text, '-', ''), now() + interval '30 days' FROM ctx;
+INSERT INTO r SELECT 'paid_plan_moves_deadline_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text FROM public.chat_calls x, c2 WHERE x.id = c2.call;
+DELETE FROM public.user_plans u USING ctx WHERE u.user_id = ctx.host;
+INSERT INTO r SELECT 'paid_plan_removed_moves_back', (x.ends_at < now())::text FROM public.chat_calls x, c2 WHERE x.id = c2.call;
+-- The emergency switch: off lifts the Free cap at once; on again puts it back.
+UPDATE public.plan_settings SET enforce = false;
+INSERT INTO r SELECT 'switch_off_moves_deadline_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text FROM public.chat_calls x, c2 WHERE x.id = c2.call;
+UPDATE public.plan_settings SET enforce = true;
+INSERT INTO r SELECT 'switch_on_moves_back', (x.ends_at < now())::text FROM public.chat_calls x, c2 WHERE x.id = c2.call;
 CREATE TEMP TABLE sw7 ON COMMIT DROP AS
   SELECT public.chat_call_sweep_call(c.lease, c2.call, true, jsonb_build_array(
     jsonb_build_object('sid','h2','identity',c.host::text,'session',c.sh::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')),
     jsonb_build_object('sid','a2','identity',c.a::text,'session',c.sa::text,'joined_at',extract(epoch FROM now()-interval '90 minutes')))) AS res FROM ctx c, c2;
 INSERT INTO r SELECT 'free_again_end', COALESCE(res ->> 'end', 'none') FROM sw7;
+
+-- 7. An online event meeting follows a plan change of the meeting host at once too.
+CREATE TEMP TABLE ev ON COMMIT DROP AS SELECT * FROM public.events WHERE meeting_mode = 'online_cp' LIMIT 1;
+UPDATE ev SET id = gen_random_uuid(), slug = 'p1822-grace-' || replace(gen_random_uuid()::text, '-', ''),
+              host_id = (SELECT host FROM ctx), datetime = now() - interval '91 minutes', duration_minutes = 150,
+              status = 'upcoming';
+INSERT INTO public.events SELECT * FROM ev;
+INSERT INTO public.chat_conversations (id, kind, event_id, calls_enabled)
+  SELECT gen_random_uuid(), 'event', ev.id, true FROM ev
+   WHERE NOT EXISTS (SELECT 1 FROM public.chat_conversations cv WHERE cv.kind = 'event' AND cv.event_id = ev.id);
+CREATE TEMP TABLE c3 ON COMMIT DROP AS SELECT gen_random_uuid() AS call;
+INSERT INTO public.chat_calls (id, conversation_id, started_at, ends_at, started_by)
+  SELECT c3.call, cv.id, now() - interval '90 minutes 10 seconds', now() - interval '10 seconds', ctx.a
+    FROM c3, ctx, ev JOIN public.chat_conversations cv ON cv.kind = 'event' AND cv.event_id = ev.id;
+INSERT INTO public.plan_exempt (user_id) SELECT host FROM ctx;
+-- Schedule end: start + 150 min + 15 min grace = 74 minutes from now (the 3-hour cap is later).
+INSERT INTO r SELECT 'meeting_upgrade_moves_deadline_min', round(extract(epoch FROM (x.ends_at - now())) / 60)::text
+  FROM public.chat_calls x, c3 WHERE x.id = c3.call;
+DELETE FROM public.plan_exempt e USING ctx WHERE e.user_id = ctx.host;
+INSERT INTO r SELECT 'meeting_downgrade_moves_back', (x.ends_at < now())::text FROM public.chat_calls x, c3 WHERE x.id = c3.call;
 
 SELECT json_object_agg(k, v) AS res FROM r;
 ROLLBACK;
@@ -166,6 +197,12 @@ want = {
     'free_again_end': 'hour',
     'upgrade_moves_deadline_before_sweep_min': '90',
     'downgrade_moves_deadline_back_before_sweep': 'true',
+    'paid_plan_moves_deadline_min': '90',
+    'paid_plan_removed_moves_back': 'true',
+    'switch_off_moves_deadline_min': '90',
+    'switch_on_moves_back': 'true',
+    'meeting_upgrade_moves_deadline_min': '74',
+    'meeting_downgrade_moves_back': 'true',
     # 5. P1825 through the merge: circle host alone 6 min stays; 22 min ends
     'circle_alone_6min_end': 'none',
     'circle_alone_22min_end': 'alone',
