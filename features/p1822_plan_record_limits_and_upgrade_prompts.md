@@ -101,7 +101,7 @@ driver: heuristic
 ## Done-When
 
 - [x] Founder decisions 0, 2, 5, 6 and 9 are recorded in this spec.
-- [ ] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST.
+- [x] A test-mode checkout by a signed-in person creates their plan record with the right plan and period, verified on TEST. `e2e/p1822-checkout.spec.ts` on TEST 2026-12-12: signed in, Subscribe, Stripe hosted checkout with test card 4242, returned to /pricing?subscribed=1, active monthly record with a period about a month out. 1 passed.
 - [x] A checkout carrying another person's profile id is reported unmatched and changes nobody's plan, verified on TEST. Verified on TEST 2026-12-12 with Stripe test mode: a subscription naming a profile that does not exist was recorded in plan_unmatched as 'unknown profile' and applied to nobody.
 - [x] Open payments needing a hand refund (`plan_unmatched` rows not yet resolved) appear in the founder's daily `/day` report as check `cp.payments` (founder approved 2026-12-11: "do it all"; committed to main).
 - [x] Replaying an older subscription event after a newer one leaves the record at the newer state (test). Covered by the webhook test 'an older event replayed after a newer one still writes what Stripe reports now' (every event re-reads the subscription from Stripe).
