@@ -14,7 +14,7 @@
  *   sign-out begun meanwhile stops it. So do Leave, another account and the provider going away: the press takes a number
  *   from the provider's own switch counter (`attempt`), which each of those moves on. `tryStartRoom` resolves false when nothing was started (Leave, or overtaken).
  */
-import { useCallback, type MutableRefObject } from 'react';
+import { useCallback, useEffect, type MutableRefObject } from 'react';
 import { signOutUnderWay } from '@/app/data/before-sign-out';
 import type { JoinOptions } from '@/lib/calls/use-call';
 import { useRecordingJoinNotice, type RecordingJoinNoticeState } from './use-recording-join-notice';
@@ -31,7 +31,9 @@ export function useStartRoom(
   joinNotice: RecordingJoinNoticeState;
 } {
   const joinNotice = useRecordingJoinNotice();
-  const { confirm } = joinNotice;
+  const { confirm, answer } = joinNotice;
+  // A question asked for one account does not stay on the page after a sign-out or a switch to another.
+  useEffect(() => () => answer(false), [account, answer]);
   const tryStartRoom = useCallback(async (id: string, opts?: JoinOptions) => {
     if (!account || signOutUnderWay()) return false;
     const mine = ++attempt.current;

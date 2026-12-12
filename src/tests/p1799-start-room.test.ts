@@ -20,7 +20,7 @@ function mount() {
   const order: string[] = [];
   const start = vi.fn(async (id: string) => { order.push(`start:${id}`); });
   const attempt = { current: 0 };
-  const hook = renderHook(() => useStartRoom('u1', attempt, () => order.push('close'), () => order.push('leave'), start));
+  const hook = renderHook(({ account }: { account: string | null }) => useStartRoom(account, attempt, () => order.push('close'), () => order.push('leave'), start), { initialProps: { account: 'u1' as string | null } });
   return { hook, order, attempt };
 }
 
@@ -43,6 +43,19 @@ describe('P1799 useStartRoom', () => {
     expect(hook.result.current.joinNotice.ask).toEqual({ transcribed: false });
     expect(order).toEqual([]);
     await act(async () => { hook.result.current.joinNotice.answer(false); expect(await p).toBe(false); });
+    expect(order).toEqual([]);
+  });
+
+  it('signed out (say, in another tab) while the question is open: it closes and nothing starts', async () => {
+    h.live.length = 0;
+    const { hook, order } = mount();
+    let p: Promise<boolean> = Promise.resolve(true);
+    act(() => { p = hook.result.current.tryStartRoom('a'); });
+    await act(async () => { h.live[0]!({ recordingId: 'r1' }); });
+    expect(hook.result.current.joinNotice.ask).not.toBeNull();
+    act(() => hook.rerender({ account: null }));
+    await act(async () => { expect(await p).toBe(false); });
+    expect(hook.result.current.joinNotice.ask).toBeNull();
     expect(order).toEqual([]);
   });
 

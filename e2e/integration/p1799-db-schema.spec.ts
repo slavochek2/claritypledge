@@ -10,8 +10,9 @@ import { test, expect } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../helpers/supabase-admin';
 import { createTestUser, deleteTestUser, type TestUser } from '../helpers/test-user';
+import { createTestOrganization, createTestMembership, deleteTestOrganization } from '../helpers/test-organization';
 import { isTestProjectUrl } from '../helpers/e2e-namespace';
-import { signIn, RUN, type SignedIn } from '../helpers/test-chat';
+import { adminConversation, signIn, RUN, type SignedIn } from '../helpers/test-chat';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
 
@@ -370,6 +371,41 @@ test('12. delete: only the one who started it', async () => {
 });
 
 // Last: these delete the accounts the tests above use (founder 2026-12-12: the files go at once, the video is rebuilt).
+test('12b. a group call that ended before the minute check saw anyone keeps its line when it was recorded, and only then', async () => {
+  const org = await createTestOrganization({ name: `Rec lines ${RUN}` });
+  try {
+    for (const u of [sa, sb]) await createTestMembership(org.id, u.userId);
+    await must(sa.client, 'get_my_chats', {}); // makes the group's chat
+    const group = await adminConversation('group', { org_id: org.id });
+    expect((await supabaseAdmin.from('chat_conversations').update({ calls_enabled: true }).eq('id', group)).error).toBeNull();
+    const lines = async () => {
+      const { data, error } = await supabaseAdmin.from('chat_messages').select('body').eq('conversation_id', group).in('system_kind', ['call', 'call_unread']);
+      expect(error).toBeNull();
+      return (data ?? []).map((m) => (JSON.parse((m as { body: string }).body) as { o: string }).o).sort();
+    };
+    const oneCall = async (record: boolean) => {
+      const pass = (await must(supabaseAdmin, 'chat_call_issue_pass', { p_uid: sa.userId, p_conversation: group, p_session: null })) as { call_id: string; pass_id: number };
+      calls.add(pass.call_id);
+      if (record) {
+        const r = (await must(sa.client, 'call_recording_start', { p_conversation: group })) as Json;
+        recordings.add(r.recording_id as string);
+      }
+      expect(await lines()).toContain('started');
+      await must(supabaseAdmin, 'chat_call_refund_pass', { p_pass: pass.pass_id, p_uid: sa.userId }); // ends the call: nobody else holds a pass
+      const { data } = await supabaseAdmin.from('chat_calls').select('ended_at').eq('id', pass.call_id).single();
+      expect((data as { ended_at: string | null }).ended_at).not.toBeNull();
+    };
+    await oneCall(false);
+    expect(await lines()).toEqual([]);
+    await oneCall(true);
+    expect(await lines()).toEqual(['ended', 'started']);
+  } finally {
+    await supabaseAdmin.from('chat_calls').delete().in('id', [...calls]);
+    await supabaseAdmin.from('chat_conversations').delete().eq('org_id', org.id);
+    await deleteTestOrganization(org.id);
+  }
+});
+
 test('13. a deleted account: off the list at once, files first, then a rebuild without them', async () => {
   // A second recording: C recorded; A's device joined but its span never reached the server and its report is still owed.
   await newCall();

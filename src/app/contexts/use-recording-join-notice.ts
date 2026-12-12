@@ -37,18 +37,20 @@ export function useRecordingJoinNotice(): RecordingJoinNoticeState {
   }, []);
 
   const confirm = useCallback(async (conversationId: string, current: () => boolean = () => true): Promise<boolean> => {
+    // Only the newest press decides. An earlier question still open is answered Leave now, not after the reads: an incoming
+    // call can be accepted over it, and it must not stay on top of a call nobody records (review r8).
+    if (pending.current) answer(false);
     // Review r3: both reads start together, so a join waits at most one READ_LIMIT_MS, not two in a row.
     const reading = within(Promise.resolve().then(() => getChatLiveTranscription(conversationId)).then((l) => l !== null), READ_LIMIT_MS, false);
     const live = await within(getLiveRecording(conversationId), READ_LIMIT_MS, null);
     if (!live) return true;
     const transcribed = await reading;
-    if (!current()) return false; // it must not answer, or replace, the question of a newer press
-    pending.current?.(false); // an earlier question still open is answered Leave: only the newest press decides
+    if (!current()) return false; // it must not replace the question of a newer press
     return new Promise<boolean>((resolve) => {
       pending.current = resolve;
       setAsk({ transcribed });
     });
-  }, []);
+  }, [answer]);
 
   useEffect(() => () => { pending.current?.(false); }, []);
   return { ask, confirm, answer };

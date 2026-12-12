@@ -176,6 +176,12 @@ describe('P1799 recording migration', () => {
     const defs = sql.split('CREATE OR REPLACE FUNCTION').slice(1);
     for (const d of defs) if (d.includes('SECURITY DEFINER')) expect(d).toContain("SET search_path = ''");
   });
+  it('a recorded call keeps its line even when the minute check saw nobody: its downloads hang on it', () => {
+    expect(fnBody('_chat_call_write_line')).toMatch(
+      /IF NOT EXISTS \(SELECT 1 FROM public\.chat_call_seen s WHERE s\.call_id = c\.id\)\s+AND NOT EXISTS \(SELECT 1 FROM public\.call_recordings r WHERE r\.call_id = c\.id\) THEN/,
+    );
+  });
+
   it('a deleted account: nothing that shows them stays listed, and no combine starts before their files are gone (founder 2026-12-12)', () => {
     const t = fnBody('_trg_p1799_erase_recordings_of');
     expect(t).toMatch(/d\.user_id <> OLD\.id AND d\.reported_at IS NULL/); // another's unreported video is kept

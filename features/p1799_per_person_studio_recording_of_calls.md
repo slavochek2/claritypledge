@@ -479,7 +479,24 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       test 6b, 13 passed on self-hosted TEST)
 - [x] Browser check owed: the "Sending your recording" card after a call at 320, 375, 768 and desktop
       — above the bottom navigation and the chat composer below lg, bottom-left at lg
-      Seen (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): after Back to chat, at 320/375 the card (y528 h96) sits above the composer (y638), at 768 above it (y728/y838), at 1280 bottom-left (x16 y788); no sideways scroll; nothing covers it (centre and corners). Screenshots test-results/p1799-machine/5-card-*.png. Finding for the founder: right after Leave the "You left the call" screen covers the card until Back to chat.
+      Seen (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): after Back to chat, at 320/375 the card (y528 h96) sits above the composer (y638), at 768 above it (y728/y838), at 1280 bottom-left (x16 y788); no sideways scroll; nothing covers it (centre and corners). Screenshots test-results/p1799-machine/5-card-*.png. Right after Leave the "You left the call" screen covered the card; since 2026-12-12 the card shows over it (founder decision).
+
+### Known limitations (accepted in review, 2026-12-12)
+
+- Call or Join shows nothing until the recording read answers: about 0.2 s measured, 3 s at most.
+- Leave in the join question also cancels an earlier switch between calls that is still under way. Rejoin answered Leave
+  lands in the chat, which offers Join.
+- A direct call accepted and overtaken, within its recording read, by another call or ring is left as well.
+- Downloads are signed by position: a page open while someone deletes their account may fetch another track of the same
+  recording until its next read. Every file is one that person may download.
+- Deleting an account can deadlock with the same person's own join on another device (read in the SQL, not reproduced):
+  nothing changes and a retry works.
+- After the starter deletes their account nobody has the Delete button; the recording goes at its 90-day limit.
+- If the person who deletes their account had the only video in a recording others were in, an entry with nothing to
+  download can stay in the chat until the 90-day limit. Their files are deleted.
+- A video segment being written at the moment of the account deletion can stay in that browser for up to 14 days if the
+  tab is closed within that instant. Nothing uploads or shows it.
+- Not shown to happen: a combine job that runs although its start was reported failed could write a deleted person back.
 
 ## Cost Budget
 

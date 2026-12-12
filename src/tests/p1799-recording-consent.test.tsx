@@ -137,6 +137,20 @@ describe('useRecordingJoinNotice', () => {
     await expect(newer).resolves.toBe(true); // Join answers the press the person sees
   });
 
+  it('(review r8) a newer press into a call nobody records closes the older question: it must not stay over that call', async () => {
+    h.getLive.mockResolvedValueOnce(LIVE).mockResolvedValueOnce(null);
+    h.getTranscription.mockResolvedValue(null);
+    const { result } = renderHook(() => useRecordingJoinNotice());
+    let older!: Promise<boolean>;
+    act(() => { older = result.current.confirm('conv-1'); });
+    await waitFor(() => expect(result.current.ask).not.toBeNull());
+    let ok: boolean | undefined;
+    await act(async () => { ok = await result.current.confirm('conv-2'); }); // e.g. Accept on an incoming call
+    expect(ok).toBe(true);
+    expect(result.current.ask).toBeNull();
+    await expect(older).resolves.toBe(false);
+  });
+
   it('unmounting while asking resolves false', async () => {
     h.getLive.mockResolvedValue(LIVE);
     h.getTranscription.mockResolvedValue(null);
