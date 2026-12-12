@@ -223,6 +223,17 @@ describe('P1711 call provider: start and leave', () => {
     await act(async () => { answer(null); await starting; });
     expect(h.call.join).not.toHaveBeenCalled();
   });
+  // P1799 (review, Opus): an older Join still asking about a recording must not withdraw a ring sent since.
+  it('a ring sent while an older Join still asks: the ring stays and the older chat is not joined', async () => {
+    let answer: (v: null) => void = () => {};
+    vi.mocked(getLiveRecording).mockImplementationOnce(() => new Promise<null>((r) => { answer = r; }));
+    mount();
+    let starting: Promise<void> | undefined;
+    act(() => { starting = ctx?.start('c2'); });
+    await act(async () => { ctx?.ring('c1', false); await Promise.resolve(); });
+    await act(async () => { answer(null); await starting; });
+    expect(h.call.join).not.toHaveBeenCalled();
+  });
   // Review round 13 (Codex 5): signing out while a switch waits on the old call's leave cancels the switch too.
   it('sign-out during a pending switch: the new chat is not joined', async () => {
     const leaving: Array<() => void> = [];

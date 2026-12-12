@@ -309,6 +309,13 @@ export class SegmentStore {
     return doomed.length;
   }
 
+  /** Deletes everything this person still has here (they deleted their account, so no upload will ever take it). */
+  async removeUser(userId: string): Promise<number> {
+    const doomed = (await this.all()).filter((m) => m.userId === userId);
+    for (const m of doomed) await this.remove(m);
+    return doomed.length;
+  }
+
   /** Deletes anything stored longer than 14 days, whoever's it is. */
   async purgeOld(nowMs: number, maxAgeMs = LOCAL_MAX_AGE_MS): Promise<number> {
     const doomed = (await this.all()).filter((m) => nowMs - m.storedAt > maxAgeMs);

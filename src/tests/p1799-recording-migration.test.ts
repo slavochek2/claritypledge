@@ -178,6 +178,8 @@ describe('P1799 recording migration', () => {
   });
   it('a deleted account: nothing that shows them stays listed, and no combine starts before their files are gone (founder 2026-12-12)', () => {
     const t = fnBody('_trg_p1799_erase_recordings_of');
+    expect(t).toMatch(/d\.user_id <> OLD\.id AND d\.reported_at IS NULL/); // another's unreported video is kept
+    expect(t).toMatch(/combine_attempts = 0\s+WHERE/);
     expect(t).toContain("o->>'kind' = 'track' AND o->>'user_id' IS DISTINCT FROM OLD.id::text");
     expect(t).toContain("combine_rebuild = (r.combine_state = 'running')");
     expect(sql).toContain('BEFORE DELETE ON public.profiles');

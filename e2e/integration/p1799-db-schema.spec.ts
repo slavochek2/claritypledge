@@ -371,6 +371,19 @@ test('12. delete: only the one who started it', async () => {
 
 // Last: these delete the accounts the tests above use (founder 2026-12-12: the files go at once, the video is rebuilt).
 test('13. a deleted account: off the list at once, files first, then a rebuild without them', async () => {
+  // A second recording: C recorded; A's device joined but its span never reached the server and its report is still owed.
+  await newCall();
+  const owing = ((await must(sa.client, 'call_recording_start', { p_conversation: conv })) as Json).recording_id as string;
+  recordings.add(owing);
+  const late = 'devL_' + rand(8);
+  const devC = 'devC_' + rand(8);
+  expect(await must(sa.client, 'call_recording_present', { p_recording: owing, p_on_phone: false })).toBeTruthy();
+  expect(((await must(sa.client, 'call_recording_join', { p_recording: owing, p_device: late, p_label: 'laptop', p_container: 'webm' })) as Json).ok).toBe(true);
+  expect((await supabaseAdmin.from('call_recording_people').insert({ recording_id: owing, user_id: sc.userId })).error).toBeNull();
+  expect((await supabaseAdmin.from('call_recording_devices').insert({ recording_id: owing, user_id: sc.userId, device_id: devC, container: 'webm' })).error).toBeNull();
+  expect((await supabaseAdmin.from('call_recording_spans').insert({ recording_id: owing, user_id: sc.userId, device_id: devC, track: 'av', span: 0, started_server: new Date().toISOString() })).error).toBeNull();
+  expect(((await must(sa.client, 'call_recording_stop', { p_recording: owing })) as Json).ok).toBe(true);
+
   await newCall();
   const s = (await must(sa.client, 'call_recording_start', { p_conversation: conv })) as Json;
   const id = s.recording_id as string;
@@ -417,9 +430,13 @@ test('13. a deleted account: off the list at once, files first, then a rebuild w
   expect(run2!.people.some((p) => p.user_id === sb.userId)).toBe(false);
 
   // C deletes theirs while that run is going: its result (with C's name card) is thrown away.
+  // It is the last of its four attempts: should it die unreported, the rebuild must still be allowed to run.
+  const { error: lastTry } = await supabaseAdmin.from('call_recordings').update({ combine_attempts: 4 }).eq('id', id);
+  expect(lastTry).toBeNull();
   await must(sc.client, 'erase_my_account', {});
   C = undefined;
-  expect(await recRow(id)).toMatchObject({ combine_state: 'running', combine_rebuild: true });
+  expect(await recRow(id)).toMatchObject({ combine_state: 'running', combine_rebuild: true, combine_attempts: 0 });
+  expect((await recRow(owing))!.deleted_at).toBeNull(); // A's unreported video is not thrown away with C's
   expect(await owed()).toEqual([]); // the files wait for the run to end
   expect(await done(run2!.run_id, [combined, track(sa.userId, dev.a)])).toBe(true);
   const thrown = await recRow(id);

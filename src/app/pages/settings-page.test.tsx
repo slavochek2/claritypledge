@@ -1,3 +1,4 @@
+import { recordingSegmentStore } from "@/lib/recording/segment-store";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -590,12 +591,14 @@ describe("SettingsPage", () => {
         counts: { auth_user_deleted: true }, error: null,
       });
 
+      const unsent = vi.spyOn(recordingSegmentStore(), "removeUser").mockResolvedValue(0);
       const user = await openDeletePanel();
       await user.type(screen.getByLabelText(/Type your name to confirm/), mockProfile.name);
       await user.click(screen.getByRole("button", { name: /Delete my account/ }));
 
       await waitFor(() => {
         expect(api.eraseMyAccount).toHaveBeenCalledTimes(1);
+        expect(unsent).toHaveBeenCalledWith(mockProfile.id); // P1799: their unsent call video in this browser
         expect(signOut).toHaveBeenCalledWith({ scope: "local" });
         expect(mockNavigate).toHaveBeenCalledWith("/");
       });

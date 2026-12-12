@@ -119,6 +119,24 @@ describe('useRecordingJoinNotice', () => {
     await expect(second).resolves.toBe(true);
   });
 
+  it('a late read of a press that no longer counts asks nothing and leaves the newer question open', async () => {
+    let lateRead!: (v: unknown) => void;
+    h.getLive.mockImplementationOnce(() => new Promise((r) => { lateRead = r; })).mockResolvedValue(LIVE);
+    h.getTranscription.mockResolvedValue(null);
+    const { result } = renderHook(() => useRecordingJoinNotice());
+    let older!: Promise<boolean>;
+    let newer!: Promise<boolean>;
+    let olderCounts = true;
+    act(() => { older = result.current.confirm('conv-1', () => olderCounts); });
+    olderCounts = false;
+    act(() => { newer = result.current.confirm('conv-2'); });
+    await waitFor(() => expect(result.current.ask).not.toBeNull());
+    await act(async () => { lateRead(LIVE); await expect(older).resolves.toBe(false); });
+    expect(result.current.ask).not.toBeNull();
+    act(() => result.current.answer(true));
+    await expect(newer).resolves.toBe(true); // Join answers the press the person sees
+  });
+
   it('unmounting while asking resolves false', async () => {
     h.getLive.mockResolvedValue(LIVE);
     h.getTranscription.mockResolvedValue(null);

@@ -4,7 +4,7 @@
  * chat or page keeps it running. Owns one `useCall` with the room-call limits (D7: 185 minutes behind the server's 180, P1787; no hidden-page leave),
  * the "a call holds the microphone" flag (D2), the chat's call rows (D1) and the call bar's transcribing line (D10).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useAuth } from '@/auth';
 import { announceCallStarting, setCallHoldsMic } from '@/lib/audio/mic-owner';
 import { EVEN_HIDDEN, requestCallPass } from '@/lib/calls/call-pass';
@@ -170,6 +170,7 @@ function useForgetOnAccountChange(account: string | null, leaveCall: () => Promi
 function useRing(
   busy: boolean, conversationId: string | null, status: UseCall['status'], outgoing: Parameters<typeof ringLive>[0],
   ringDirect: (id: string, video: boolean, onStart?: () => void) => void, setScreenOpen: (open: boolean) => void,
+  attempt: MutableRefObject<number>,
 ) {
   return useCallback((id: string, video: boolean) => {
     // Review round 1 (Codex 12): every way to ring meets the same device rule as the header (D21: notice only on iOS).
@@ -191,10 +192,11 @@ function useRing(
     // (Gemini 5), round 5h (Gemini 3, Codex): both only once the ring goes ahead, so a press while an Accept waits on the
     // server stops nothing and does not reopen a minimised call's screen.
     ringDirect(id, video, () => {
+      ++attempt.current; // an older Join still asking about a recording must not withdraw this ring
       setScreenOpen(true);
       announceCallStarting();
     });
-  }, [busy, status, conversationId, ringDirect, outgoing, setScreenOpen]);
+  }, [busy, status, conversationId, ringDirect, outgoing, setScreenOpen, attempt]);
 }
 
 /** D2: the call holds the microphone while `holding`, and lets go when the provider goes. */
@@ -318,10 +320,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { endedByServer, quietEnd, dismiss } = useServerEndReason({ call, callIdRef, targetCallRef, account, setEndReason, setDismissed, put });
 
   // D16-D23: a direct call rings first and connects only after the answer.
-  const { direct, askJoin, declineJoin } = useDirectWiring(call, start, setScreenOpen, { account, accessToken: session?.access_token ?? null, busy, endedByServer, quietEnd });
+  const { direct, askJoin, declineJoin } = useDirectWiring(call, start, setScreenOpen, attempt, { account, accessToken: session?.access_token ?? null, busy, endedByServer, quietEnd });
   useCallSignals(direct, call, conversationId, call.leave);
   const { ring: ringDirect, closeOutgoing, leaveDirect } = direct;
-  const ring = useRing(busy, conversationId, call.status, direct.outgoing, ringDirect, setScreenOpen);
+  const ring = useRing(busy, conversationId, call.status, direct.outgoing, ringDirect, setScreenOpen, attempt);
 
   const ringingOut = direct.outgoing !== null;
   // D2: the microphone is the call's from the press of Call (or Accept) until the call has let go of it.
@@ -355,7 +357,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   return (
     <CallContext.Provider value={value}>
       {children}
-      <CallRecordingLayer uploads={uploads.progress} inCall={busy} screenOpen={screenOpen} joinNotice={joinNotice} onPhone={recording.onPhone} />
+      <CallRecordingLayer uploads={uploads.progress} inCall={busy} screenOpen={screenOpen && !ringingOut} joinNotice={joinNotice} onPhone={recording.onPhone} />
       <AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} />
     </CallContext.Provider>
   );

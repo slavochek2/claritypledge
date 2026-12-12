@@ -8,6 +8,7 @@ import { useNavigate, useLocation, Link } from "react-router-dom";
 import { EmailsSection } from "@/app/components/settings/emails-section";
 import { useAuth } from "@/auth";
 import { updateProfile, setMyPledge, eraseMyAccount } from "@/app/data/api";
+import { recordingSegmentStore } from "@/lib/recording/segment-store";
 import { toast } from "sonner";
 import { Loader2Icon, CheckIcon, ShieldOffIcon, Trash2Icon } from "lucide-react";
 import { ClarityPageLoader } from "@/components/ui/clarity-loader";
@@ -289,6 +290,8 @@ export function SettingsPage() {
       return;
     }
 
+    // P1799: video of them still waiting to be sent stays in this browser otherwise; nobody could send or clear it.
+    await recordingSegmentStore().removeUser(user.id).catch(() => 0);
     analytics.track('account_deleted');
     await signOut({ scope: 'local' });
     toast.success("Your account has been deleted.");

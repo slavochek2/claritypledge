@@ -20,7 +20,8 @@ function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 
 export interface RecordingJoinNoticeState {
   ask: { transcribed: boolean } | null;
-  confirm: (conversationId: string) => Promise<boolean>;
+  /** `current`: whether this press still counts. Once it does not (a newer press, Leave), its late read asks nothing. */
+  confirm: (conversationId: string, current?: () => boolean) => Promise<boolean>;
   answer: (join: boolean) => void;
 }
 
@@ -35,12 +36,13 @@ export function useRecordingJoinNotice(): RecordingJoinNoticeState {
     resolve?.(join);
   }, []);
 
-  const confirm = useCallback(async (conversationId: string): Promise<boolean> => {
+  const confirm = useCallback(async (conversationId: string, current: () => boolean = () => true): Promise<boolean> => {
     // Review r3: both reads start together, so a join waits at most one READ_LIMIT_MS, not two in a row.
     const reading = within(Promise.resolve().then(() => getChatLiveTranscription(conversationId)).then((l) => l !== null), READ_LIMIT_MS, false);
     const live = await within(getLiveRecording(conversationId), READ_LIMIT_MS, null);
     if (!live) return true;
     const transcribed = await reading;
+    if (!current()) return false; // it must not answer, or replace, the question of a newer press
     pending.current?.(false); // an earlier question still open is answered Leave: only the newest press decides
     return new Promise<boolean>((resolve) => {
       pending.current = resolve;

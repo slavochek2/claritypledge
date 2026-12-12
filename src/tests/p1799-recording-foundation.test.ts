@@ -215,6 +215,15 @@ describe('P1799 segment store (Solution §4, §6, §7)', () => {
     expect((await store.pending('user-id-1234')).map((m) => m.recordingId)).toEqual(['rec-2']);
     expect((await store.pending('other-user-5678')).length).toBe(1);
   });
+  it('a deleted account: everything of that person goes, nobody else\'s', async () => {
+    const store = new SegmentStore(new MemorySegmentBackend());
+    await store.save(meta({ seq: 0 }), blobOf(1));
+    await store.save(meta({ recordingId: 'rec-2' }), blobOf(1));
+    await store.save(meta({ userId: 'other-user-5678' }), blobOf(1));
+    expect(await store.removeUser('user-id-1234')).toBe(2);
+    expect(await store.pending('user-id-1234')).toEqual([]);
+    expect((await store.pending('other-user-5678')).length).toBe(1);
+  });
   it('anything still local after 14 days is deleted', async () => {
     const store = new SegmentStore(new MemorySegmentBackend());
     await store.save(meta({ seq: 0, storedAt: 0 }), blobOf(1));

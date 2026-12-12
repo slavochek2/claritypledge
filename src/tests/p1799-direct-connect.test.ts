@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { whileSigningOut } from '@/app/data/before-sign-out';
 import { useDirectConnect } from '@/app/contexts/use-direct-connect';
 
 function setup(answer: boolean | null) {
@@ -13,15 +14,16 @@ function setup(answer: boolean | null) {
   const confirm = vi.fn(async () => answer as boolean);
   const ask = { current: answer === null ? null : confirm };
   const leave = { current: hangUp };
-  const { result } = renderHook(() => useDirectConnect(false, vi.fn(), start, setScreenOpen, ask, leave));
-  return { result, start, setScreenOpen, hangUp, confirm };
+  const attempt = { current: 0 };
+  const { result } = renderHook(() => useDirectConnect(false, vi.fn(), start, setScreenOpen, ask, leave, attempt));
+  return { result, start, setScreenOpen, hangUp, confirm, attempt };
 }
 
 describe('useDirectConnect (P1799 review r1)', () => {
   it('asks before connecting; Join opens the screen and starts the call', async () => {
     const h = setup(true);
     await act(() => h.result.current.connect('conv-1', { callId: 'call-1' }));
-    expect(h.confirm).toHaveBeenCalledWith('conv-1');
+    expect(h.confirm).toHaveBeenCalledWith('conv-1', expect.any(Function)); // the function: whether this press still counts
     expect(h.setScreenOpen).toHaveBeenCalledWith(true);
     expect(h.start).toHaveBeenCalledWith('conv-1', { callId: 'call-1' });
     expect(h.hangUp).not.toHaveBeenCalled();
@@ -33,6 +35,42 @@ describe('useDirectConnect (P1799 review r1)', () => {
     expect(h.hangUp).toHaveBeenCalledTimes(1);
     expect(h.start).not.toHaveBeenCalled();
     expect(h.setScreenOpen).not.toHaveBeenCalled();
+  });
+
+  it('a newer press, Leave or another account while it asks: the call is left, never joined', async () => {
+    const h = setup(true);
+    let answer: (v: boolean) => void = () => {};
+    h.confirm.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    const connecting = h.result.current.connect('conv-1');
+    h.attempt.current += 1;
+    await act(async () => { answer(true); await connecting; });
+    expect(h.start).not.toHaveBeenCalled();
+    expect(h.setScreenOpen).not.toHaveBeenCalled();
+    expect(h.hangUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a sign-out begun while it asks stops it too', async () => {
+    const h = setup(true);
+    let answer: (v: boolean) => void = () => {};
+    h.confirm.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    const connecting = h.result.current.connect('conv-1');
+    let settle: () => void = () => {};
+    const signingOut = whileSigningOut(() => new Promise<void>((r) => { settle = r; }));
+    await act(async () => { answer(true); await connecting; });
+    expect(h.start).not.toHaveBeenCalled();
+    settle();
+    await signingOut;
+  });
+
+  it('a newer direct call taken while the first still asks: only the newer connects, and nothing hangs it up', async () => {
+    const h = setup(true);
+    let answer: (v: boolean) => void = () => {};
+    h.confirm.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    const older = h.result.current.connect('conv-1');
+    await act(() => h.result.current.connect('conv-2'));
+    await act(async () => { answer(false); await older; });
+    expect(h.start.mock.calls).toEqual([['conv-2', undefined]]);
+    expect(h.hangUp).not.toHaveBeenCalled();
   });
 
   it('before the notice exists it connects as before', async () => {

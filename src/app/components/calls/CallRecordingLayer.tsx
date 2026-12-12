@@ -12,7 +12,8 @@ import { RecordingJoinNotice, RecordingSignOutQuestion } from './RecordingDialog
 export function CallRecordingLayer({ uploads, inCall, screenOpen, joinNotice, onPhone }: {
   uploads: UploadProgress;
   inCall: boolean;
-  /** The call screen is open over the page (it stays after Leave). */
+  /** The call screen is open over the page after a call (Leave, or an end message); not while ringing out, whose controls
+   *  the card would cover. */
   screenOpen: boolean;
   joinNotice: RecordingJoinNoticeState;
   onPhone: boolean;

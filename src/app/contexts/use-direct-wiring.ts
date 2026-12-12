@@ -3,7 +3,7 @@
  * @description The direct call's wiring (ring first, connect on the answer, the P1799 recording join notice) and the call's
  * signals (ring sound and title, P1738's store-app ongoing-call service). Split from call-provider.tsx (quality ratchet).
  */
-import { useRef } from 'react';
+import { useRef, type MutableRefObject } from 'react';
 import type { JoinOptions, UseCall } from '@/lib/calls/use-call';
 import { useDirectConnect } from './use-direct-connect';
 import { useDirectCallFlow } from './use-direct-call-flow';
@@ -29,12 +29,12 @@ export function useCallSignals(
 /** D16-D23: a direct call rings first and connects only after the answer (split from CallProvider, quality ratchet). P1799:
  *  `askJoin` and `declineJoin` are set once the recording join notice exists. */
 export function useDirectWiring(
-  call: UseCall, start: (id: string, opts?: JoinOptions) => Promise<void>, setScreenOpen: (open: boolean) => void,
+  call: UseCall, start: (id: string, opts?: JoinOptions) => Promise<void>, setScreenOpen: (open: boolean) => void, attempt: MutableRefObject<number>,
   o: { account: string | null; accessToken: string | null; busy: boolean; endedByServer: Parameters<typeof useDirectCallFlow>[0]['endedByServer']; quietEnd: Parameters<typeof useDirectCallFlow>[0]['quietEnd'] },
 ) {
-  const askJoin = useRef<((id: string) => Promise<boolean>) | null>(null);
+  const askJoin = useRef<((id: string, current?: () => boolean) => Promise<boolean>) | null>(null);
   const declineJoin = useRef<(() => void) | null>(null);
-  const { turnCameraOn, connect } = useDirectConnect(call.cameraOn, call.toggleCamera, start, setScreenOpen, askJoin, declineJoin);
+  const { turnCameraOn, connect } = useDirectConnect(call.cameraOn, call.toggleCamera, start, setScreenOpen, askJoin, declineJoin, attempt);
   const direct = useDirectCallFlow({
     ...o,
     connect,

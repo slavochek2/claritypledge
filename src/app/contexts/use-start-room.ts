@@ -35,8 +35,8 @@ export function useStartRoom(
   const tryStartRoom = useCallback(async (id: string, opts?: JoinOptions) => {
     if (!account || signOutUnderWay()) return false;
     const mine = ++attempt.current;
-    if (!(await confirm(id))) return false;
-    if (attempt.current !== mine || signOutUnderWay()) return false;
+    const current = () => attempt.current === mine && !signOutUnderWay();
+    if (!(await confirm(id, current)) || !current()) return false;
     closeOutgoing();
     leaveDirect();
     await start(id, opts);
