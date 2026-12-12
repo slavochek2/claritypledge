@@ -173,6 +173,9 @@ test('the host sees B listed as graced, with Upgrade to Premium linking to /pric
   await expect(link).toBeVisible();
   await expect(link).toHaveText('Upgrade to Premium');
   await expect(link).toHaveAttribute('href', '/pricing');
+  // Only B is marked: the host sees no grace line for A or for themself.
+  await expect(pageH.getByTestId(`call-plan-grace-${A.user.id}`)).toHaveCount(0);
+  await expect(pageH.getByTestId(`call-plan-grace-${H.user.id}`)).toHaveCount(0);
   await shoot(pageH, 'host');
 });
 
