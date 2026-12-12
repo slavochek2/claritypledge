@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-12 [technical]: A branch migration that re-creates a function landed since its base must start from main's body (P1805)
+
+**Context:** P1805 (call rate limits) was built on a base without P1787. Its migration re-created `chat_call_issue_pass` from the pre-P1787 body. P1787 had since landed on main and prod and changed the same function (share exemption, `meeting_latest_end`). `git-ops.sh ship-check` reported only text clashes, in other files. Prod applies a branch's missing migrations after the ones it already has, so P1805's older-dated file would have run last and silently dropped P1787's changes. It was caught at ship by diffing both versions against their common base.
+**Decision:** Before shipping a branch whose migrations re-create a function, compare each re-created function with its latest definition on main. If main changed it after the branch base, add a migration dated after both that re-creates it from main's body plus the branch's change, ending in a `DO` block that asserts both sets of markers and the grants (`20261212000100`). The earlier branch migrations stay unedited, since TEST already applied them.
+**Alternatives rejected:** Editing the branch's earlier migration in place (TEST had already applied it, so TEST and prod would run different bodies). Trusting `ship-check` (it sees text clashes, never a stale function body in a new file).
+**Consequences:** While the prod migrate runs, there are a few seconds between the stale and reconciling files when the function lacks P1787's changes. This is accepted. Making `ship-check` warn when a branch migration re-creates a function that main re-created after the merge base is follow-up work, filed as a note.
+**References:** [p1805 spec](features/done/2026-06-10/p1805_call_too_many_tries_dead_end.md), `supabase/migrations/20261212000100_p1805_pass_keeps_p1787.sql`
+
 ## 2026-12-12 [technical]: Message alerts share the event mail domain with a 20-a-day cap (P1810)
 
 **Context:** Adding a separate alert sending domain failed: the free Mailgun plan allows one domain and 3,000 emails a month, already used by event, letter and newsletter mail (about 50 a day). Sign-in links go through a different provider and are unaffected.

@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 517
+**Next ID:** 518
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5903,5 +5903,16 @@ P1810 is live with alerts switched off. Adding notify.claritypledge.com in Mailg
 **due:** week
 
 Two tests in src/tests/p1757-same-day-and-duplicate.test.tsx ("rejects a start 10 minutes ago", "moving the start into the past is rejected") fail when run just after local midnight: a start 10 minutes ago falls on the previous day. Reproduced on main, so it predates P1837. Done when the tests pin the clock with vi.setSystemTime and pass at 00:05.
+
+---
+
+## ship-check: warn when a branch migration re-creates a function main changed after the branch base
+
+**ID:** INBOX-517
+**Date:** 2026-12-12
+**Status:** proposed
+**due:** week
+
+P1805 nearly reverted P1787's chat_call_issue_pass on prod: its migration re-created the function from a pre-P1787 body and ship-check only reports text clashes. Add a check that lists functions a branch migration re-creates and flags any that main re-created after the merge base. Done when ship-check prints that warning on a replay of P1805's branch; drop if no second case appears in a month.
 
 ---
