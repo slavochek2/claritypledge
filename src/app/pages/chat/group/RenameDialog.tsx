@@ -29,13 +29,13 @@ export function RenameDialog({ conversationId, onClose }: { conversationId: stri
   }, []);
   const [loadFailed, setLoadFailed] = useState(false);
   /** A second read landing late (StrictMode, a double Retry) must not overwrite what was typed. */
-  const loaded = useRef(false);
+  const loadedFor = useRef<string | null>(null);
   const loadTitle = useCallback(() => {
     setLoadFailed(false);
     getConversation(conversationId).then(
       (c) => {
-        if (!alive.current || loaded.current) return;
-        loaded.current = true;
+        if (!alive.current || loadedFor.current === conversationId) return;
+        loadedFor.current = conversationId;
         setInitial(c?.title?.trim() ?? '');
         setName(c?.title ?? '');
       },

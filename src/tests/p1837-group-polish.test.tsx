@@ -6,6 +6,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -303,5 +304,28 @@ describe('P1837 8: visuals', () => {
     const box = await screen.findByRole('checkbox', { name: 'Ana Test' });
     expect(box.className).toContain('focus-visible:ring-2');
     expect(box.className).toContain('focus-visible:ring-blue-700');
+  });
+});
+
+describe('P1837 browser-check fixes', () => {
+  it('Rename: a second read of the name landing late does not overwrite what was typed', async () => {
+    let late: (c: unknown) => void = () => {};
+    h.conv.mockResolvedValueOnce({ id: 'g1', title: 'Trip' }).mockReturnValueOnce(new Promise((r) => { late = r; }));
+    render(<StrictMode><RenameDialog conversationId="g1" onClose={vi.fn()} /></StrictMode>);
+    const input = screen.getByLabelText('Group name (optional)');
+    await waitFor(() => expect(input).toHaveValue('Trip'));
+    expect(h.conv).toHaveBeenCalledTimes(2);
+    await userEvent.type(input, ' 2');
+    await act(async () => late({ id: 'g1', title: 'Trip' }));
+    expect(input).toHaveValue('Trip 2');
+  });
+
+  it('Rename: moving to another group loads that group\'s name', async () => {
+    const { rerender } = render(<RenameDialog conversationId="g1" onClose={vi.fn()} />);
+    const input = screen.getByLabelText('Group name (optional)');
+    await waitFor(() => expect(input).toHaveValue('Trip'));
+    h.conv.mockResolvedValue({ id: 'g2', title: 'Choir' });
+    rerender(<RenameDialog conversationId="g2" onClose={vi.fn()} />);
+    await waitFor(() => expect(input).toHaveValue('Choir'));
   });
 });
