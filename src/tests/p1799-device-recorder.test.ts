@@ -209,6 +209,21 @@ describe('DeviceRecorder (P1799)', () => {
     expect(m.gainNode.gain.value).toBe(0);
   });
 
+  it('3b. a mute or a microphone switch while the audio context is still resuming counts (not recorded while muted)', async () => {
+    let resumed!: () => void;
+    const h = setup({ ctxState: 'suspended', resume: () => new Promise<void>((r) => { resumed = () => { h.ctx.state = 'running'; r(); }; }) });
+    const newer = h.mic();
+    const starting = h.rec.start(h.mic(), false);
+    h.rec.setMuted(true);
+    h.rec.replaceMic(newer);
+    resumed();
+    expect(await starting).toBe(true);
+    expect(h.gainNode.gain.value).toBe(0);
+    expect(h.sources).toHaveLength(1);
+    const [stream] = h.ctx.createMediaStreamSource.mock.calls[0] as unknown as [{ getTracks: () => unknown[] }];
+    expect(stream.getTracks()).toEqual([newer]);
+  });
+
   it('4. replaceMic reconnects the graph source and creates no recorder', async () => {
     const h = setup();
     await h.rec.start(h.mic(), false);

@@ -80,6 +80,9 @@ export class DeviceRecorder {
   private nextAv: number;
   private nextAudio: number;
   private ended = false;
+  /** The newest microphone and mute, kept from the start: both can change while the audio context resumes. */
+  private mic: MediaStreamTrack | null = null;
+  private muted = false;
 
   constructor(private readonly d: DeviceRecorderDeps, nextAvSpan: number, nextAudioSpan: number) {
     this.nextAv = nextAvSpan;
@@ -93,6 +96,8 @@ export class DeviceRecorder {
   /** Starts the sound recorder. False when the audio graph cannot run: this device records nothing and says so. */
   async start(mic: MediaStreamTrack, muted: boolean): Promise<boolean> {
     if (this.ended || this.audio) return false;
+    this.mic = mic;
+    this.muted = muted;
     let ctx: AudioContext;
     try {
       ctx = this.d.createAudioContext();
@@ -110,10 +115,10 @@ export class DeviceRecorder {
       return false;
     }
     this.gain = ctx.createGain();
-    this.gain.gain.value = muted ? 0 : 1;
+    this.gain.gain.value = this.muted ? 0 : 1;
     this.dest = ctx.createMediaStreamDestination();
     this.gain.connect(this.dest);
-    this.connect(mic);
+    this.connect(this.mic);
     this.audio = this.begin('audio', this.nextAudio++, new MediaStream(this.dest.stream.getAudioTracks()), {
       mimeType: this.d.format.audio, audioBitsPerSecond: AUDIO_BITRATE,
     });
@@ -122,11 +127,13 @@ export class DeviceRecorder {
 
   /** Muted means not recorded: the gain closes in the same step as the call's mute. */
   setMuted(muted: boolean): void {
+    this.muted = muted;
     if (this.gain) this.gain.gain.value = muted ? 0 : 1;
   }
 
   /** A microphone switch: the graph's source changes, the recorders never see it. */
   replaceMic(mic: MediaStreamTrack): void {
+    this.mic = mic;
     if (!this.ctx || this.ended) return;
     this.connect(mic);
   }

@@ -172,6 +172,22 @@ function setup(o: Opts = {}) {
   };
 }
 
+describe('RecordingController.refresh', () => {
+  it('a refresh asked for while a read is out reads again: that read may predate the press or the nudge', async () => {
+    const h = setup();
+    let first!: (v: null) => void;
+    h.api.getLive.mockImplementationOnce(() => new Promise((r) => { first = r; }));
+    const poll = h.ctrl.refresh(); // the routine read, asked before the recording began
+    h.setLive(liveRec());
+    const nudge = h.ctrl.refresh();
+    const nudge2 = h.ctrl.refresh();
+    first(null);
+    await Promise.all([poll, nudge, nudge2]);
+    expect(h.api.getLive).toHaveBeenCalledTimes(2); // both share the one further read
+    expect(h.snapshots.at(-1)!.mine).toMatchObject({ kind: 'countdown', recordingId: REC });
+  });
+});
+
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 describe('RecordingController (P1799)', () => {

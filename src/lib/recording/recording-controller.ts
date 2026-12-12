@@ -17,6 +17,7 @@
  * not a re-open); the call keeps publishing its own copy at 640x360, so the call's data does not change. The recording
  * takes its own copy at the source's size. When recording ends the source returns to the call's size.
  */
+import { sharedRead } from './shared-read';
 import { CALL_CAMERA_CONSTRAINTS } from '@/lib/calls/call-config';
 import { DeviceRecorder, type DeviceRecorderDeps, type RecorderFailure, type RecorderLike } from './device-recorder';
 import { copyOf, type RecorderFormat } from './recorder-format';
@@ -107,7 +108,6 @@ export class RecordingController implements RecordingTap {
   /** Recordings this device is finished with (stopped, failed, cancelled): never joined again. */
   private readonly done = new Set<string>();
   private disposed = false;
-  private reading: Promise<void> | null = null;
   /** §2: once the call's video was held back by the CPU, this recording stays at 720p (no back and forth). */
   private reduced = false;
 
@@ -133,11 +133,8 @@ export class RecordingController implements RecordingTap {
 
   // ── Following the server ──────────────────────────────────────────────────
 
-  /** Reads the call's recording and follows it. Overlapping calls share one read. */
-  refresh(): Promise<void> {
-    this.reading ??= this.read().finally(() => { this.reading = null; });
-    return this.reading;
-  }
+  /** Reads the call's recording and follows it; a press or a nudge during a read gets a newer one (shared-read.ts). */
+  readonly refresh = sharedRead(() => this.read());
 
   private async read(): Promise<void> {
     if (this.disposed) return;
