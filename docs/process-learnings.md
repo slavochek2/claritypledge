@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 520
+**Next ID:** 521
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5936,5 +5936,17 @@ P1805 nearly reverted P1787's chat_call_issue_pass on prod: its migration re-cre
 **due:** week
 
 P1837 shipped with placeholder copy, marked FOUNDER DECISION in src/app/pages/chat/group/group-copy.ts: the Leave title, daily-limit line, full-group note, already-in note, Members count and Creator. Also decide whether meeting chats should say Leave group (as now) or Leave chat. Done when the founder confirms or rewrites the lines and the markers are gone.
+
+---
+
+## Run the approved package and tool updates once no other session is building
+
+**ID:** INBOX-520
+**Date:** 2026-12-12
+**Status:** proposed
+**due:** week
+
+Approved 2026-12-12, deferred because all worktrees share one node_modules. Batch 1: npm audit fix (no --force) and npm update within ranges, then type check, tests, build, browser check of sign-in and main flows, then /finish. Batch 2: brew upgrade gh ffmpeg yt-dlp rclone auto-editor tmux, and update the Codex and Gemini CLIs (record current versions first).
+Excluded: major upgrades, restic, libpq, llama.cpp. Supabase CLI is brew-pinned at 2.117.0; 3.x needs its own spec (db push defaults to local, affecting scripts/migrate.sh; deploy and secrets need --yes; config.toml [inbucket] becomes [local_smtp]). Drop when both batches are done.
 
 ---
