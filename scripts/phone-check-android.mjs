@@ -60,14 +60,47 @@ const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
 const focused = () => adb('shell', 'dumpsys', 'window').split('\n').find(l => l.includes('mCurrentFocus')) || '';
 
 /**
- * What covers the page although the tab reports itself visible, or null. The open address bar draws its
- * suggestions over the whole page, with or without the keyboard (seen: a pass for a page nobody could see).
+ * How much of the page is really on the phone's screen, 0 to 1. Chrome calls a background tab, and a page
+ * under its open address bar, "visible", so the browser is not asked: the page is painted one colour above
+ * everything, and that colour is counted in the phone's own screenshot.
  */
-function cover() {
-  const ime = adb('shell', 'dumpsys', 'input_method');
-  if (!/mInputShown=(true|false)/.test(ime)) return 'cannot read whether the keyboard is open';
-  if (/OmniboxSuggestionsContainer\{\w+ V/.test(adb('shell', 'dumpsys', 'activity', CHROME_PKG))) return "Chrome's address bar is open over the page";
-  return ime.includes('mInputShown=true') ? 'the keyboard is open' : null;
+async function shareOnScreen(page) {
+  const expected = await page.evaluate(() => {
+    const el = document.createElement('div');
+    el.id = 'phone-check-paint';
+    el.popover = 'manual'; // top layer: above any open dialog
+    el.style.cssText = 'position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;opacity:1;transform:none;animation:none;transition:none;background:#f0f';
+    document.documentElement.append(el);
+    el.showPopover();
+    const vv = window.visualViewport;
+    const scale = window.devicePixelRatio * (vv?.scale ?? 1);
+    return (vv?.width ?? window.innerWidth) * (vv?.height ?? window.innerHeight) * scale * scale;
+  });
+  try {
+    await page.waitForTimeout(700);
+    const raw = execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64 * 1024 * 1024 });
+    const start = raw.length - raw.readUInt32LE(0) * raw.readUInt32LE(4) * 4; // header, then RGBA
+    let painted = 0;
+    for (let i = start; i < raw.length; i += 4) if (raw[i] > 200 && raw[i + 1] < 70 && raw[i + 2] > 200) painted++;
+    return painted / expected;
+  } finally {
+    await page.evaluate(() => document.getElementById('phone-check-paint')?.remove());
+  }
+}
+
+/**
+ * A new tab in front of the others. A tab made over CDP stays in the background on Android, and no CDP
+ * call brings it forward (tried on Chrome 159); a link opened the way another app opens one does.
+ */
+async function openTab(ctx, origin) {
+  const id = `phone-check=${Date.now()}`;
+  adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-p', CHROME_PKG, '-d', `'${origin}/robots.txt?${id}'`);
+  for (let i = 0; i < 30; i++) {
+    const page = ctx.pages().find(x => x.url().includes(id));
+    if (page) return page;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  return setup("the check tab did not open in the phone's Chrome (screen on and unlocked?)");
 }
 
 /** Only the first path segment is printed; the rest may be a code, a token or an id. */
@@ -119,8 +152,7 @@ async function main() {
   try {
     const ctx = browser.contexts()[0];
     if (!ctx) setup("the phone's Chrome has no browser context yet; open Chrome once and retry");
-    page = await ctx.newPage();
-    await page.bringToFront(); // a background tab can stall its load
+    page = await openTab(ctx, u.origin);
     let res;
     try {
       res = await page.goto(u.href, { waitUntil: 'domcontentloaded', timeout: 90000 });
@@ -130,9 +162,6 @@ async function main() {
     if (res && res.status() >= 400) setup(`page answered HTTP ${res.status()}; not measuring an error page`);
     await page.waitForTimeout(waitMs);
     if (!focused().includes(CHROME_PKG)) setup('Chrome is not the app in front on the phone; the measurement would be from a hidden tab');
-    const covered = cover();
-    if (covered) setup(`${covered}; not measuring. Press Back on the phone until the page shows, then retry`);
-    if (!(await page.evaluate(() => document.visibilityState === 'visible'))) setup('the check tab is not the visible tab in Chrome');
 
     const m = await page.evaluate(() => {
       const vv = window.visualViewport;
@@ -164,6 +193,8 @@ async function main() {
     });
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
+    const share = await shareOnScreen(page); // last: the paint must not be in the measurement or the screenshot
+    if (!(share > 0.9)) setup(`only ${Math.round(share * 100)}% of the page is on the phone's screen, so the result does not count. Close whatever covers it (address bar, keyboard, another tab) and retry; screenshot: ${out}`);
     const missing = expect.filter(e => !m.actions.some(a => a.action === e));
     // Any marked action outside fails, expected or not: the in-app detector reports every one.
     const outside = m.actions.filter(a => !a.inside).map(a => a.action);

@@ -209,3 +209,7 @@ Browser check owed: Add people at 375px and 320px (the browser tab was blocked b
 ## Related
 
 - P1748 (the meetings this changes), P1800 (New group, whose adding rules this follows), P1751 (who you can message).
+
+## Post-ship note
+
+- 2026-12-14 (P1830): the meeting link page and a call checked on a real Android phone (Galaxy S25 Ultra, Chrome 159, production build against TEST). Every main button, including Cancel on the waiting page and Leave in the call, sits inside the visible area (644 px of a 700 px `100vh`).

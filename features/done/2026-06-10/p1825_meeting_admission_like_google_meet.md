@@ -373,3 +373,7 @@ that is a separate spec (all chat kinds), not this one.
 - P1793: one-on-one alone 5 minutes; holds main's latest sweep definition (shipped).
 - P1826/P1827: one call size, 30 people (shipped).
 - P1796: the floating call window ("popped out").
+
+## Post-ship note
+
+- 2026-12-14 (P1830): asking to join, the waiting page, being admitted and the call checked on a real Android phone (Galaxy S25 Ultra, Chrome 159, production build against TEST). Every main button, including Cancel on the waiting page and Leave in the call, sits inside the visible area (644 px of a 700 px `100vh`).
