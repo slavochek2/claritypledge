@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 522
+**Next ID:** 523
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5959,5 +5959,16 @@ Excluded: major upgrades, restic, libpq, llama.cpp. Supabase CLI is brew-pinned 
 **due:** week
 
 scripts/classify-dirty-files.sh calls emit (near line 83) before it is defined, so git-quoted filenames print "emit: command not found" and are left out of the classification while it exits 0. Seen 2026-12-12 with three 0-byte stray files named "<path> <blob-hash>" (dated 2026-12-09, origin unknown, still in the tree). Done when those names are reported as UNKNOWN and the strays are removed or explained.
+
+---
+
+## P1822: finish the two live checks after launch
+
+**ID:** INBOX-522
+**Date:** 2026-12-13
+**Status:** proposed
+**due:** week
+
+Done 2026-12-14: both old Premium payment links are off, no one had bought through them, the exempt list is set on prod. Left: (1) the founder makes one live monthly purchase, Claude confirms the plan record is active and the period is right, then the founder refunds it and cancels the subscription and Claude confirms it reads canceled. (2) Confirm the nightly plan reconcile is answered with 200: read net._http_response on prod within 6 hours after 03:17 UTC (the cron status only proves the request was sent). Done when both are seen.
 
 ---
