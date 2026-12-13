@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 523
+**Next ID:** 524
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -5970,5 +5970,16 @@ scripts/classify-dirty-files.sh calls emit (near line 83) before it is defined, 
 **due:** week
 
 Done 2026-12-14: both old Premium payment links are off, the exempt list is set on prod, and a live checkout with a one-use 100% off code was recorded active, then canceled after the subscription was canceled. Left: confirm the nightly plan reconcile is answered with 200: read net._http_response on prod within 6 hours after 03:17 UTC (the cron status only proves the request was sent). Done when seen.
+
+---
+
+## Send the Android app to Google for review
+
+**ID:** INBOX-523
+**Date:** 2026-12-13
+**Status:** proposed
+**due:** week
+
+Read in Play Console 2026-12-14: internal testing only, nothing submitted, 10 of 12 setup tasks done. Order: (1) fix P1840, (2) the phone checks in INBOX-513, (3) the founder fills in app category and contact details and the store listing, (4) create the production release and send it for review, (5) after Google approves and the app is public, turn on the Google Play button of the app page (P1761). Done when the review request is sent; results arrive by mail to ops@ and in Play Console.
 
 ---

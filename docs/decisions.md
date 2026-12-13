@@ -6,6 +6,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [process]: A live payment path is checked with a one-use 100% off code, not a real purchase (P1822)
+
+**Context:** P1822's launch list asked the founder to buy Premium, then refund it. The founder declined to pay for their own product. Test mode cannot show whether the live keys, webhook secret and price ids are right.
+**Decision:** The live check uses a Stripe code that works once, expires within days and takes 100% off forever. The buyer goes through the real checkout for $0, the plan record is read as active, then the subscription is cancelled and the record is read as canceled. Done 2026-12-14: both steps were recorded within a minute, with no failed Stripe deliveries.
+**Alternatives rejected:** A real purchase and refund (costs money and the founder's patience for the same evidence). Letting the first customer be the test (they could pay and stay on Free).
+**Consequences:** A $0 order does not charge a card; only a real sale shows that. "Forever" means a forgotten test subscription never bills. The same session found that the P1822 upgrade button also shows in the Android app, against P1738 D7; P1840 fixes it before the app goes to Google. Falsifier: a paid subscription that is not recorded although a $0 one was.
+**References:** [P1822](../features/done/2026-06-10/p1822_plan_record_limits_and_upgrade_prompts.md) · [P1840](../features/p1840_upgrade_prompt_shows_in_android_app.md)
+
+---
+
 ## 2026-12-11 [product]: Online event times show the visitor's time first and the host's time beside it (P1833)
 
 **Context:** Two event surfaces decided "online" differently (the list row only recognised a meeting-host URL; the detail page also read `meetingMode`), so an online event with no link yet showed host time in lists. A viewer in the host's own zone saw no change and could not tell whether the time had been localized.
