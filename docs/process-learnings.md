@@ -5962,13 +5962,13 @@ scripts/classify-dirty-files.sh calls emit (near line 83) before it is defined, 
 
 ---
 
-## P1822: finish the two live checks after launch
+## P1822: confirm the nightly plan reconcile answers 200 on prod
 
 **ID:** INBOX-522
 **Date:** 2026-12-13
 **Status:** proposed
 **due:** week
 
-Done 2026-12-14: both old Premium payment links are off, no one had bought through them, the exempt list is set on prod. Left: (1) the founder makes one live monthly purchase, Claude confirms the plan record is active and the period is right, then the founder refunds it and cancels the subscription and Claude confirms it reads canceled. (2) Confirm the nightly plan reconcile is answered with 200: read net._http_response on prod within 6 hours after 03:17 UTC (the cron status only proves the request was sent). Done when both are seen.
+Done 2026-12-14: both old Premium payment links are off, the exempt list is set on prod, and a live checkout with a one-use 100% off code was recorded active, then canceled after the subscription was canceled. Left: confirm the nightly plan reconcile is answered with 200: read net._http_response on prod within 6 hours after 03:17 UTC (the cron status only proves the request was sent). Done when seen.
 
 ---
