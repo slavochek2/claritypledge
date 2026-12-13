@@ -59,6 +59,17 @@ function parseArgs(argv) {
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
 const focused = () => adb('shell', 'dumpsys', 'window').split('\n').find(l => l.includes('mCurrentFocus')) || '';
 
+/**
+ * What covers the page although the tab reports itself visible, or null. The open address bar draws its
+ * suggestions over the whole page, with or without the keyboard (seen: a pass for a page nobody could see).
+ */
+function cover() {
+  const ime = adb('shell', 'dumpsys', 'input_method');
+  if (!/mInputShown=(true|false)/.test(ime)) return 'cannot read whether the keyboard is open';
+  if (/OmniboxSuggestionsContainer\{\w+ V/.test(adb('shell', 'dumpsys', 'activity', CHROME_PKG))) return "Chrome's address bar is open over the page";
+  return ime.includes('mInputShown=true') ? 'the keyboard is open' : null;
+}
+
 /** Only the first path segment is printed; the rest may be a code, a token or an id. */
 const shownPath = p => {
   const seg = p.split('/').filter(Boolean);
@@ -119,6 +130,8 @@ async function main() {
     if (res && res.status() >= 400) setup(`page answered HTTP ${res.status()}; not measuring an error page`);
     await page.waitForTimeout(waitMs);
     if (!focused().includes(CHROME_PKG)) setup('Chrome is not the app in front on the phone; the measurement would be from a hidden tab');
+    const covered = cover();
+    if (covered) setup(`${covered}; not measuring. Press Back on the phone until the page shows, then retry`);
     if (!(await page.evaluate(() => document.visibilityState === 'visible'))) setup('the check tab is not the visible tab in Chrome');
 
     const m = await page.evaluate(() => {
