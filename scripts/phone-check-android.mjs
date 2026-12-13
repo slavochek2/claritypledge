@@ -138,7 +138,8 @@ async function main() {
   // other app is in front the founder is using the phone, so stop.
   const before = focused();
   if (!before.includes(CHROME_PKG)) {
-    if (!/launcher/i.test(before)) setup(`another app is in front on the phone (${before.trim()}); not taking it over`);
+    // The package part only: other apps have screens named ...LauncherActivity.
+    if (!/ [\w.]*launcher[\w.]*\//i.test(before)) setup(`another app is in front on the phone (${before.trim()}); not taking it over`);
     adb('shell', 'am', 'start', '-n', `${CHROME_PKG}/com.google.android.apps.chrome.Main`);
     execFileSync('sleep', ['2']);
   }
@@ -179,7 +180,7 @@ async function main() {
         return {
           action: el.getAttribute('data-primary-action'),
           top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right),
-          rendered: r.width > 0 || r.height > 0,
+          rendered: r.width > 0 && r.height > 0,
           inside: r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.left >= view.left - 1 && r.right <= view.right + 1,
         };
       }).filter(a => a.rendered);
