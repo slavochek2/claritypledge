@@ -126,6 +126,7 @@ async function main() {
   } catch (e) {
     setup(`not a path or URL: ${String(e.message || e)}`);
   }
+  if (!/^https?:$/.test(u.protocol)) setup(`only http and https pages can be checked, not ${u.protocol}`);
   if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
     const port = u.port || (u.protocol === 'https:' ? '443' : '80');
     adb('reverse', `tcp:${port}`, `tcp:${port}`);
@@ -194,7 +195,8 @@ async function main() {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
     const share = await shareOnScreen(page); // last: the paint must not be in the measurement or the screenshot
-    if (!(share > 0.9)) setup(`only ${Math.round(share * 100)}% of the page is on the phone's screen, so the result does not count. Close whatever covers it (address bar, keyboard, another tab) and retry; screenshot: ${out}`);
+    // A clear screen measures over 99%; a message bar over a bottom button already hides about 7%.
+    if (!(share > 0.97)) setup(`only ${Math.round(share * 100)}% of the page is on the phone's screen, so the result does not count. Close whatever covers it (address bar, keyboard, another tab) and retry; screenshot: ${out}`);
     const missing = expect.filter(e => !m.actions.some(a => a.action === e));
     // Any marked action outside fails, expected or not: the in-app detector reports every one.
     const outside = m.actions.filter(a => !a.inside).map(a => a.action);
