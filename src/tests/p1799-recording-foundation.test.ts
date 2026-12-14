@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isPhoneOrTabletFrom } from '@/lib/recording/device-kind';
 import { pickRecorderFormat, videoBitrateFor, SEGMENT_MS } from '@/lib/recording/recorder-format';
 import {
-  MIN_IN_CALL_WAIT_MS, PIECE_LARGE, PIECE_SMALL, nextPieceLength, pacingDecision,
+  MIN_IN_CALL_WAIT_MS, MIN_PICTURE_BPS, PIECE_LARGE, PIECE_SMALL, nextPieceLength, pacingDecision, waitAfterPiece,
 } from '@/lib/recording/upload-pacing';
 import { ServerClock, estimateOf, sampleBurst, sampleServerClock } from '@/lib/recording/server-clock';
 import {
@@ -65,31 +65,30 @@ describe('P1799 recorder format (Solution §3, §4)', () => {
 });
 
 describe('P1799 upload pacing (Solution §5, first invariant)', () => {
-  it('during the call nothing is sent on a poor connection', () => {
-    expect(pacingDecision({ phase: 'in-call', quality: 'poor', estimateBps: 50_000_000 })).toEqual({ send: false, reason: 'quality' });
-    expect(pacingDecision({ phase: 'in-call', quality: 'unknown', estimateBps: 50_000_000 }).send).toBe(false);
+  const good = { phase: 'in-call', quality: 'good' } as const;
+  it('during the call nothing is sent on a poor or unknown connection, however fast the last upload was', () => {
+    expect(pacingDecision({ phase: 'in-call', quality: 'poor' }, 'audio', 50e6)).toEqual({ send: false, reason: 'quality' });
+    expect(pacingDecision({ phase: 'in-call', quality: 'unknown' }, 'av', 50e6)).toEqual({ send: false, reason: 'quality' });
   });
-  it('during the call a missing or low estimate holds (2 Mbit/s throttle sends nothing)', () => {
-    expect(pacingDecision({ phase: 'in-call', quality: 'excellent', estimateBps: undefined })).toEqual({ send: false, reason: 'estimate' });
-    expect(pacingDecision({ phase: 'in-call', quality: 'excellent', estimateBps: 2_000_000 })).toEqual({ send: false, reason: 'estimate' });
-    expect(pacingDecision({ phase: 'in-call', quality: 'good', estimateBps: 7_999_999 }).send).toBe(false);
+  it('on a good connection the small sound segments go, in 256 KiB pieces, before anything was measured', () => {
+    expect(pacingDecision(good, 'audio', null)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
+    expect(pacingDecision(good, 'audio', 100_000)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
   });
-  it('at 8 Mbit/s and above it sends 256 KiB pieces averaging at most a quarter of the estimate, waits at least 1 s', () => {
-    for (const est of [8_000_000, 12_000_000, 40_000_000, 200_000_000]) {
-      const d = pacingDecision({ phase: 'in-call', quality: 'good', estimateBps: est });
-      expect(d.send).toBe(true);
-      if (!d.send) continue;
-      expect(d.pieceBytes).toBe(PIECE_SMALL);
-      expect(d.waitAfterMs).toBeGreaterThanOrEqual(MIN_IN_CALL_WAIT_MS);
-      const avgBps = (d.pieceBytes * 8) / (d.waitAfterMs / 1000);
-      expect(avgBps).toBeLessThanOrEqual(est / 4 + 1);
-    }
+  it('the picture waits until an upload has shown room for it: a 2 Mbit/s uplink never does', () => {
+    expect(pacingDecision(good, 'av', null)).toEqual({ send: false, reason: 'uplink' });
+    expect(pacingDecision(good, 'av', 2_000_000)).toEqual({ send: false, reason: 'uplink' });
+    expect(pacingDecision(good, 'av', MIN_PICTURE_BPS)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
   });
-  it('one 256 KiB piece at 8 Mbit/s occupies the uplink about a quarter second', () => {
-    expect((PIECE_SMALL * 8) / 8_000_000).toBeCloseTo(0.26, 2);
+  it('a piece that may go occupies the uplink for under a second', () => {
+    expect((PIECE_SMALL * 8) / MIN_PICTURE_BPS).toBeLessThan(1);
   });
-  it('after the call: 8 MiB pieces, no wait', () => {
-    expect(pacingDecision({ phase: 'after-call' })).toEqual({ send: true, pieceBytes: PIECE_LARGE, waitAfterMs: 0 });
+  it('in the call the wait after a piece is three times what it took, at least 1 s: a quarter of the uplink at most', () => {
+    expect(waitAfterPiece(good, 200)).toBe(MIN_IN_CALL_WAIT_MS);
+    expect(waitAfterPiece(good, 800)).toBe(2400);
+    expect(waitAfterPiece({ phase: 'after-call' }, 800)).toBe(0);
+  });
+  it('after the call: 8 MiB pieces', () => {
+    expect(pacingDecision({ phase: 'after-call' }, 'av', null)).toEqual({ send: true, pieceBytes: PIECE_LARGE });
   });
   it('pieces are whole 256 KiB multiples except the last', () => {
     expect(PIECE_LARGE % PIECE_SMALL).toBe(0);

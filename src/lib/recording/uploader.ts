@@ -4,8 +4,8 @@
  *
  * It drains the segment store (segment-store.ts) one segment at a time, in upload order (each span's header segment
  * first). For each segment the signer (call-recording edge function) starts a resumable upload of that one object; the
- * queue then sends it in pieces paced by upload-pacing.ts: during a call 256 KiB pieces only while the call's connection is
- * good and its uplink estimate is high, after the call 8 MiB pieces back to back. It never touches the in-memory audio
+ * queue then sends it in pieces paced by upload-pacing.ts: during a call 256 KiB pieces while the call's connection is good,
+ * the sound first and the picture only where uploads show room for it; after the call 8 MiB pieces back to back. It never touches the in-memory audio
  * queue of transcription, so audio never waits on video (first invariant).
  *
  * A segment is deleted locally once storage confirms it (§7). When the signer answers `gone` (the recording was deleted,
@@ -16,7 +16,7 @@
  * its segments are left locally, the queue sends one finish report with its segment counts per span. The ledger lives in
  * localStorage, keyed by person, so a finish owed by a device that reloaded or crashed is still sent at the next visit.
  */
-import { nextPieceLength, pacingDecision, type PacingInput } from './upload-pacing';
+import { MIN_MEASURED_BYTES, nextPieceLength, pacingDecision, waitAfterPiece, type PacingInput } from './upload-pacing';
 import type { SegmentId, SegmentMeta, SegmentStore, SegmentTrack } from './segment-store';
 
 /** A segment the signer refused for good: dropped, never retried ('exists': it is already in the bucket, so it counts as sent). */
@@ -33,7 +33,7 @@ export interface UploaderDeps {
   sign(meta: SegmentMeta): Promise<SignedUpload>;
   /** One PUT of the resumable protocol; the queue reads only status and the Range header. */
   put(url: string, body: Blob | null, contentRange: string): Promise<{ status: number; range: string | null }>;
-  /** Where the call is: pacing input (in a call: its quality and uplink estimate; otherwise after-call). */
+  /** Where the call is: pacing input (in a call: its quality; otherwise after-call). */
   pacing(): PacingInput;
   /** 'invalid': the server will never accept this report (it is logged and forgotten); 'retry' waits, backing off. */
   reportFinish(recordingId: string, deviceId: string, spans: LedgerSpan[]): Promise<'ok' | 'gone' | 'invalid' | 'retry'>;
@@ -193,6 +193,8 @@ export class RecordingUploader {
   /** Finish reports that failed: when each device may try again, and its next wait. */
   private readonly finishWait = new Map<string, { at: number; ms: number }>();
   private purged = false;
+  /** What the last piece large enough to tell reached (bits a second), or null before the first. */
+  private measuredBps: number | null = null;
 
   constructor(private readonly d: UploaderDeps) {}
 
@@ -238,7 +240,7 @@ export class RecordingUploader {
       }
       this.d.onProgress?.({ pendingBytes: pending.reduce((n, m) => n + m.bytes, 0), pendingSegments: pending.length });
       await this.finishOwed(pending);
-      const next = pending[0];
+      const next = this.nextOf(pending);
       if (!next) {
         await this.pause(IDLE_MS);
         continue;
@@ -262,6 +264,20 @@ export class RecordingUploader {
     }
   }
 
+  /** The next segment to send. During a call the sound goes before the picture; with nothing allowed, the queue waits. */
+  private nextOf(pending: SegmentMeta[]): SegmentMeta | undefined {
+    if (this.d.pacing().phase === 'after-call') return pending[0];
+    return [...pending.filter((m) => m.track === 'audio'), ...pending].find((m) => this.decide(m).send);
+  }
+
+  private decide(m: SegmentMeta) {
+    return pacingDecision(this.d.pacing(), m.track, this.measuredBps);
+  }
+
+  private measure(bytes: number, tookMs: number): void {
+    if (bytes >= MIN_MEASURED_BYTES) this.measuredBps = (bytes * 8 * 1000) / Math.max(1, tookMs);
+  }
+
   private async refused(m: SegmentMeta, why: SignRefusal): Promise<void> {
     if (why === 'gone') {
       // §7: deleted, expired or discarded: everything of that recording on this device goes, and nothing is owed.
@@ -283,7 +299,7 @@ export class RecordingUploader {
       return;
     }
     // Nothing goes on the network while the call may not be disturbed: not even the signing or a session query.
-    if (!pacingDecision(this.d.pacing()).send) throw new HoldError();
+    if (!this.decide(m).send) throw new HoldError();
     const key = rec.key;
     let url = this.sessions.get(key);
     let offset = 0;
@@ -300,14 +316,19 @@ export class RecordingUploader {
       url = (await this.d.sign(m)).uploadUrl;
       this.sessions.set(key, url);
     }
+    let lastTook: number | null = null;
     while (offset < total) {
-      const decision = pacingDecision(this.d.pacing());
+      const decision = this.decide(m);
       if (!decision.send) throw new HoldError();
       const { length, last } = nextPieceLength(offset, total, decision.pieceBytes);
       const piece = rec.blob.slice(offset, offset + length);
+      const sentAt = this.now();
       const res = await this.d.put(url, piece, `bytes ${offset}-${offset + length - 1}/${last ? total : '*'}`);
+      const took = this.now() - sentAt;
+      this.measure(length, took);
       if (res.status === 200 || res.status === 201) {
         offset = total;
+        lastTook = took;
         break;
       }
       if (res.status === 308) {
@@ -322,11 +343,18 @@ export class RecordingUploader {
       } else {
         throw new Error(`storage returned ${res.status}`);
       }
-      if (decision.waitAfterMs > 0) await this.d.sleep(decision.waitAfterMs);
+      await this.rest(took);
       if (this.stopped) throw new HoldError();
     }
     this.sessions.delete(key);
     await this.d.store.remove(idOf(m));
+    if (lastTook !== null) await this.rest(lastTook);
+  }
+
+  /** The wait after a piece, the last one of a segment included, so segments do not run into each other during a call. */
+  private async rest(tookMs: number): Promise<void> {
+    const ms = waitAfterPiece(this.d.pacing(), tookMs);
+    if (ms > 0) await this.d.sleep(ms);
   }
 
   /** The stored offset of a session, or -1 when the session no longer exists or is already complete. */

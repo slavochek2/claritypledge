@@ -230,8 +230,6 @@ export interface UseCallOptions extends Partial<UseCallDeps> {
 /** P1799: what the video upload queue reads to decide whether it may send during the call. */
 export interface CallUplink {
   quality: CallQuality;
-  /** The call connection's `availableOutgoingBitrate`, or null when the browser does not report one. */
-  estimateBps: number | null;
   /** P1799 §2: the call's own sent video is held back by this laptop's CPU (`qualityLimitationReason` 'cpu'). */
   cpuLimited: boolean;
 }

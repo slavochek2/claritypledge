@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { sendRecordingNudge, onRecordingNudge, RECORDING_TOPIC, NUDGE_MIN_GAP_MS } from '@/lib/calls/call-signal';
-import { cpuLimitedIn, outgoingEstimate, readUplink } from '@/lib/calls/call-uplink';
+import { cpuLimitedIn, readUplink } from '@/lib/calls/call-uplink';
 import type { CallRoom } from '@/lib/calls/call-config';
 
 type Handler = (payload: Uint8Array, who: unknown, kind: unknown, topic?: string) => void;
@@ -108,28 +108,6 @@ describe('onRecordingNudge', () => {
 
 const pair = (over: Record<string, unknown>) => ({ type: 'candidate-pair', state: 'succeeded', nominated: true, ...over });
 
-describe('outgoingEstimate', () => {
-  it('picks availableOutgoingBitrate of a succeeded nominated pair from a Map', () => {
-    const report = new Map<string, unknown>([
-      ['a', { type: 'inbound-rtp' }],
-      ['b', pair({ availableOutgoingBitrate: 5e6 })],
-    ]);
-    expect(outgoingEstimate(report)).toBe(5e6);
-  });
-
-  it('ignores a failed pair and pairs without the field', () => {
-    const report = new Map<string, unknown>([
-      ['a', pair({ state: 'failed', availableOutgoingBitrate: 9e6 })],
-      ['b', pair({})],
-    ]);
-    expect(outgoingEstimate(report)).toBeNull();
-  });
-
-  it('returns null for an empty report', () => {
-    expect(outgoingEstimate(new Map())).toBeNull();
-  });
-});
-
 describe('readUplink', () => {
   it('is null with no room', async () => {
     expect(await readUplink(null)).toBeNull();
@@ -144,13 +122,13 @@ describe('readUplink', () => {
     } as unknown as CallRoom;
   }
 
-  it('reads the quality and the estimate of a published track', async () => {
+  it('reads the quality', async () => {
     const report = new Map<string, unknown>([['p', pair({ availableOutgoingBitrate: 9e6 })]]);
-    expect(await readUplink(roomWith('good', report))).toEqual({ quality: 'good', estimateBps: 9e6, cpuLimited: false });
+    expect(await readUplink(roomWith('good', report))).toEqual({ quality: 'good', cpuLimited: false });
   });
 
   it('maps an unknown quality string to unknown', async () => {
-    expect(await readUplink(roomWith('wonderful', new Map()))).toEqual({ quality: 'unknown', estimateBps: null, cpuLimited: false });
+    expect(await readUplink(roomWith('wonderful', new Map()))).toEqual({ quality: 'unknown', cpuLimited: false });
   });
 
   it('P1799 §2: says the call is CPU-limited when its outbound video reports it', async () => {

@@ -203,12 +203,12 @@ export function useCallRecording(args: {
       uploader?.poke();
       return;
     }
-    pacing.current = { phase: 'in-call', quality: 'unknown', estimateBps: null };
+    pacing.current = { phase: 'in-call', quality: 'unknown' };
     let alive = true;
     const read = async () => {
       const u = await uplink().catch(() => null);
       if (!alive || !u) return;
-      pacing.current = { phase: 'in-call', quality: u.quality, estimateBps: u.estimateBps };
+      pacing.current = { phase: 'in-call', quality: u.quality };
       controller.current?.cpuPressure(u.cpuLimited);
     };
     void read();

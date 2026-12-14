@@ -58,13 +58,13 @@ describe('P1799 uploader', () => {
   let uploader: RecordingUploader;
   let signCount: number;
 
-  const save = (o: { recordingId?: string; deviceId?: string; span?: number; seq: number; bytes: number }) =>
+  const save = (o: { recordingId?: string; deviceId?: string; span?: number; seq: number; bytes: number; track?: 'av' | 'audio' }) =>
     store.save(
       {
         userId: USER,
         recordingId: o.recordingId ?? REC_A,
         deviceId: o.deviceId ?? DEV,
-        track: 'av',
+        track: o.track ?? 'av',
         span: o.span ?? 0,
         seq: o.seq,
         mime: 'video/webm',
@@ -140,7 +140,7 @@ describe('P1799 uploader', () => {
   });
 
   it('4. in-call pacing with a poor connection sends nothing and does not escalate backoff; after-call uploads', async () => {
-    pacingInput = { phase: 'in-call', quality: 'poor', estimateBps: 40e6 };
+    pacingInput = { phase: 'in-call', quality: 'poor' };
     await save({ seq: 0, bytes: 30 });
     uploader.start();
     await flush(30);
@@ -157,9 +157,9 @@ describe('P1799 uploader', () => {
   });
 
   it('5. multi-piece: 256 KiB + 10 bytes in-call is two PUTs with open then closed total', async () => {
-    pacingInput = { phase: 'in-call', quality: 'good', estimateBps: 40e6 };
+    pacingInput = { phase: 'in-call', quality: 'good' };
     putQueue = [{ status: 308, range: 'bytes=0-262143' }, { status: 200, range: null }];
-    await save({ seq: 0, bytes: 256 * KIB + 10 });
+    await save({ seq: 0, bytes: 256 * KIB + 10, track: 'audio' });
     uploader.start();
     await waitFor(async () => (await pending()).length === 0, 'removed');
     expect(putCalls().map((c) => c.range)).toEqual(['bytes 0-262143/*', 'bytes 262144-262153/262154']);
@@ -168,14 +168,67 @@ describe('P1799 uploader', () => {
   });
 
   it('6. a 308 with a shorter committed range resends from the committed offset', async () => {
-    pacingInput = { phase: 'in-call', quality: 'excellent', estimateBps: 40e6 };
+    pacingInput = { phase: 'in-call', quality: 'excellent' };
     putQueue = [{ status: 308, range: 'bytes=0-131071' }, { status: 200, range: null }];
-    await save({ seq: 0, bytes: 512 * KIB });
+    await save({ seq: 0, bytes: 512 * KIB, track: 'audio' });
     uploader.start();
     await waitFor(async () => (await pending()).length === 0, 'removed');
     const ranges = putCalls().map((c) => c.range);
     expect(ranges[0]).toBe('bytes 0-262143/*');
     expect(ranges[1]).toBe('bytes 131072-393215/*');
+  });
+
+  describe('during a call with a good connection (founder test: nothing left before the call ended)', () => {
+    /** Each piece takes this long, so the queue measures an uplink of bytes / time. */
+    const uplink = (bps: number) => put.mockImplementation(async (_u: string, b: Blob | null, range: string) => {
+      const bytes = b?.size ?? 0;
+      clock += (bytes * 8 * 1000) / bps;
+      const [, end, total] = /-(\d+)\/(\S+)/.exec(range)!;
+      return total === '*' ? { status: 308, range: `bytes=0-${end}` } : { status: 200, range: null };
+    });
+    const tracks = () => sign.mock.calls.map((c) => (c[0] as SegmentMeta).track);
+
+    it('on a fast uplink the sound goes first, then the picture, before the call ends', async () => {
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      uplink(20e6);
+      await save({ seq: 0, bytes: 600 * KIB });
+      await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
+      uploader.start();
+      await waitFor(async () => (await pending()).length === 0, 'both sent in the call');
+      expect(tracks()).toEqual(['audio', 'av']);
+      expect(putCalls().every((c) => (c.size ?? 0) <= 256 * KIB)).toBe(true);
+    });
+
+    it('on a 2 Mbit/s uplink the sound goes and no byte of the picture does', async () => {
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      uplink(2e6);
+      await save({ seq: 0, bytes: 600 * KIB });
+      await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
+      await save({ seq: 1, bytes: 160 * KIB, track: 'audio' });
+      uploader.start();
+      await waitFor(async () => (await pending()).length === 1, 'the sound sent');
+      await flush(20);
+      expect(tracks()).toEqual(['audio', 'audio']);
+      expect((await pending())[0].track).toBe('av');
+      // Three times the 655 ms each took.
+      expect(sleeps.filter((ms) => ms > 1900 && ms < 2000).length).toBeGreaterThan(0);
+    });
+
+    it('an uplink that slows down while the picture is being sent stops it; the sound still goes', async () => {
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      uplink(20e6);
+      await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
+      await save({ seq: 0, bytes: 4096 * KIB });
+      uploader.start();
+      await waitFor(() => putCalls().length >= 4, 'the picture is being sent');
+      uplink(1e6);
+      await flush(40);
+      const sent = putCalls().length;
+      await flush(40);
+      expect(putCalls().length).toBe(sent);
+      await save({ seq: 1, bytes: 160 * KIB, track: 'audio' });
+      await waitFor(async () => (await pending()).every((m) => m.track === 'av'), 'the sound sent');
+    });
   });
 
   it("7. signer refusal 'gone' removes every segment of that recording and forgets its ledger entry", async () => {
@@ -340,7 +393,7 @@ describe('P1799 uploader', () => {
   });
 
   it('14 (review r1, spec §7). at start, segments stored more than 14 days ago are deleted; newer ones stay', async () => {
-    pacingInput = { phase: 'in-call', quality: 'poor', estimateBps: 40e6 }; // nothing is sent meanwhile
+    pacingInput = { phase: 'in-call', quality: 'poor' }; // nothing is sent meanwhile
     await save({ seq: 0, bytes: 5 }); // storedAt 1
     await save({ seq: 1, bytes: 5 }); // storedAt 2
     clock = 2 + 14 * 24 * 3600_000; // the first is older than 14 days, the second exactly 14 days
