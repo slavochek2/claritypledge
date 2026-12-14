@@ -157,7 +157,7 @@ self.addEventListener('push', (event) => {
 function tabGoes(client, path) {
   return new Promise((done) => {
     const { port1, port2 } = new MessageChannel();
-    const timer = setTimeout(() => done(false), 800);
+    const timer = setTimeout(() => done(false), 300);
     port1.onmessage = (e) => {
       clearTimeout(timer);
       port1.close();
@@ -172,7 +172,8 @@ async function openPath(path) {
   const wins = await siteWindows();
   const same = wins.find((c) => plainPath(c.url) === plainPath(path));
   if (same && 'focus' in same) return same.focus();
-  // One at a time, so only one tab moves; three at most, because the click's permission to open a window runs out.
+  // One at a time, so only one tab moves; three at most and briefly, because a click may open a
+  // window only for about a second (Firefox).
   for (const c of wins.slice(0, 3)) {
     if ('focus' in c && (await tabGoes(c, path))) return c.focus();
   }
