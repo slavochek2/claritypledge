@@ -10,7 +10,7 @@ import { useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useRoomCall } from '@/app/contexts/call-context';
 import { DESKTOP_QUERY, useMediaQuery } from '@/app/hooks/use-media-query';
-import { HOME } from '@/app/pages/chat/chat-view-model';
+import { chatPath, HOME } from '@/app/pages/chat/chat-view-model';
 import type { ChatSummary } from '@/app/data/chat-service';
 import { ChatContext } from '@/app/pages/chat/chat-state';
 import { useClarifyPanel } from '@/app/pages/chat/use-clarify-panel';
@@ -50,6 +50,15 @@ export function useClarifyKeepsCall(): { current: boolean } {
   return keeps;
 }
 
+/** P1846: the page a Clarify on a message opens the Mirror on. On a phone the call shrinks to show the page, so that page must be the chat's own. */
+export function useMessageClarifyPage(conversationId: string): string {
+  const call = useRoomCall();
+  const keeps = useClarifyKeepsCall();
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const { pathname } = useLocation();
+  return call?.screenOpen && !isDesktop && !keeps.current ? chatPath(conversationId) : pathname;
+}
+
 export interface CallMirror {
   summary: ChatSummary;
   rootId: string;
@@ -71,7 +80,11 @@ export function useCallMirror({ isDesktop, chatOpen, openPanel, minimise, keepIn
   const mirror = chat?.chats.find((c) => c.kind === 'mirror');
   const { pathname } = useLocation();
   const openedOn = useRef(pathname);
-  const asked = pathname === openedOn.current ? clarifyRoot : null;
+  // P1846: the call's own chat counts too: a new meeting opens the screen first and then moves to that chat under it (P1820).
+  const call = useRoomCall();
+  const ownId = call?.conversationId ?? call?.lastConversationId;
+  const overCall = pathname === openedOn.current || (!!ownId && pathname === chatPath(ownId));
+  const asked = overCall ? clarifyRoot : null;
   const ask = useSyncExternalStore(subscribeAsks, () => asks);
   const canStayInCall = isDesktop || keepInCallOnMobile;
   const last = useRef({ asked, canStayInCall, ask });

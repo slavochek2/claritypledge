@@ -11,6 +11,7 @@ import type { ListActions } from './MessageList';
 import { useChat } from './chat-state';
 import { startClarify } from '@/app/data/clarify-service';
 import { pressClarify } from './clarify-press';
+import { askCallMirror, useMessageClarifyPage } from '@/app/components/calls/use-call-mirror';
 import { useClarifyAvailable } from './use-clarify-availability';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLeaveChat } from './chat-hooks';
@@ -45,6 +46,7 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
   const { remove } = conv;
   const conversationId = summary.conversationId;
   const clarifyOn = useClarifyAvailable(summary);
+  const clarifyPage = useMessageClarifyPage(conversationId);
 
   const actions = useMemo<ListActions>(
     () => ({
@@ -61,18 +63,18 @@ export function useMessageActions({ summary, conv, onReply, onThread }: Options)
       },
       onClarify: clarifyOn
         ? (m: ChatMessage) => {
-            // P1631: a new Mirror thread opens beside this chat and the first draft starts at once. A press while a draft is being made is answered `busy` and does nothing further.
+            // P1631: a new Mirror thread opens beside this chat and the first draft starts at once. A press while a draft is being made opens that draft (P1846).
             pressClarify({
               start: async () => {
                 const r = await startClarify(m.id);
                 return r.status === 'started' ? { status: 'started', draftId: r.draftId, threadRootId: r.threadRootId, mirrorConversationId: r.mirrorConversationId } : { status: 'busy' };
               },
-              navigate, here: () => locationRef.current, alive: () => mounted.current, startedAt: pathname, openOn: pathname, run: true,
+              navigate, here: () => locationRef.current, alive: () => mounted.current, startedAt: pathname, openOn: clarifyPage, run: true, onOpened: askCallMirror,
             });
           }
         : undefined,
     }),
-    [onReply, onThread, leave, navigate, pathname, setManualUnread, conversationId, clarifyOn],
+    [onReply, onThread, leave, navigate, pathname, setManualUnread, conversationId, clarifyOn, clarifyPage],
   );
 
   const forwardTargets = useMemo(

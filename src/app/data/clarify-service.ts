@@ -93,6 +93,16 @@ function chatStartResult(r: Row, fn: string): StartClarifyChatResult {
   throw new Error(`${fn}: unexpected answer`);
 }
 
+/**
+ * P1846: the thread of the caller's own draft being made (one at most), or null when there is none. A start call answers `busy` without
+ * naming it; the owner may read these rows themselves (policy clarify_drafts_select), so a second press can open that draft.
+ */
+export async function getActiveClarifyThread(): Promise<string | null> {
+  const { data, error } = await supabase.from('clarify_drafts').select('thread_root_id').in('state', ['queued', 'running']).limit(1).maybeSingle();
+  if (error) throw new Error(`clarify_drafts read failed: ${error.message}`);
+  return str((data as Row | null)?.thread_root_id);
+}
+
 export async function startClarifyChat(conversationId: string, { draft = true }: { draft?: boolean } = {}): Promise<StartClarifyChatResult> {
   const r = await call('clarify_start_chat', { p_conversation: conversationId, p_draft: draft });
   return chatStartResult(r, 'clarify_start_chat');

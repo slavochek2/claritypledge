@@ -48,7 +48,7 @@ export function useClarifyRecording(roomId: string | null, conversationId: strin
           start: () => Promise.resolve(answer),
           navigate, here: () => locationRef.current, alive: () => mounted.current,
           startedAt, openOn: keep ? startedAt : chatPath(conversationId), run: true,
-          onOpened: keep ? askCallMirror : undefined,
+          onOpened: askCallMirror, // P1846: at every width, or a second press on the same recording goes unseen
         });
       } catch {
         toast.error(CLARIFY_FAILED_TOAST);
