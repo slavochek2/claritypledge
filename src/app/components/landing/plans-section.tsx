@@ -16,6 +16,7 @@ import {
   CUSTOMER_PORTAL_URL,
   FREE_PLAN,
   PLAN_ROWS,
+  SUBSCRIBE_NOTE,
   TRANSCRIPTION_FOOTNOTE,
   VAT_NOTE,
   YEARLY_BADGE,
@@ -26,6 +27,7 @@ import {
   signInHref,
   type BillingPeriod,
 } from "./plans-config";
+import { useCurrentPlan, type CurrentPlan } from "./use-current-plan";
 
 // Size only: colour and focus ring come from the Button variant (P1568).
 const BTN = "h-12 w-full px-6 font-semibold";
@@ -42,16 +44,28 @@ const URLS: Record<BillingPeriod, string> = {
 
 function PlanCard({
   name,
+  audience,
   price,
   emphasised = false,
+  current = false,
   children,
   action,
+  note,
+  keepNoteSpace = false,
 }: {
   name: string;
+  /** One line: who the plan is for. */
+  audience: string;
   price: React.ReactNode;
   emphasised?: boolean;
+  /** The signed-in person has this plan. */
+  current?: boolean;
   children: React.ReactNode;
   action: React.ReactNode;
+  /** One short line under the button. */
+  note?: string;
+  /** Another card shows a note: side by side, keep its line free here so the buttons stay level. */
+  keepNoteSpace?: boolean;
 }) {
   return (
     <div
@@ -59,11 +73,21 @@ function PlanCard({
         emphasised ? "border-blue-600 ring-2 ring-blue-600" : "border-border"
       }`}
     >
-      <h2 className="text-xl font-bold text-foreground">{name}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-foreground">{name}</h2>
+        {current && (
+          <span className="whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
+            Your plan
+          </span>
+        )}
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">{audience}</p>
       <div className="mt-3 flex min-h-[3rem] items-end">{price}</div>
       <div className="mt-6 flex-1 border-t border-border pt-5">{children}</div>
       {/* The action comes last, after what the plan includes, and lines up across the cards. */}
       <div className="mt-8">{action}</div>
+      {note && <p className="mt-3 text-center text-xs text-muted-foreground">{note}</p>}
+      {!note && keepNoteSpace && <div className="mt-3 hidden h-4 lg:block" aria-hidden="true" />}
     </div>
   );
 }
@@ -88,6 +112,7 @@ function PlanRows({ plan }: { plan: "free" | "subscription" }) {
                 {row.footnote && <sup aria-hidden="true">*</sup>}
                 {row.footnote && <span className="sr-only"> (see note below the plans)</span>}
                 {!included && <span className="sr-only"> (not included)</span>}
+                {row.note && <span className="block text-xs text-muted-foreground">{row.note}</span>}
               </span>
             </span>
             {typeof value === "string" && <span className="shrink-0 text-right font-medium text-foreground">{value}</span>}
@@ -198,30 +223,57 @@ function SubscriptionCta({ period }: { period: BillingPeriod }) {
   );
 }
 
-function SubscriptionCard({ period }: { period: BillingPeriod }) {
+/** A Premium member has nothing left to buy here, so this is blue-bordered, not the filled primary. */
+function ManageSubscription() {
+  return (
+    <Button asChild variant="outline" className={BTN}>
+      <a
+        href={CUSTOMER_PORTAL_URL}
+        rel="noopener noreferrer"
+        data-testid="plan-manage-cta"
+        onClick={() => trackPlanClick("subscription", "portal")}
+      >
+        Manage subscription
+      </a>
+    </Button>
+  );
+}
+
+function SubscriptionCard({ period, plan }: { period: BillingPeriod; plan: CurrentPlan }) {
   const price = SUBSCRIPTION_PLAN.prices[period];
+  // Only a confirmed Premium answer removes the buy button; an unknown plan may still buy.
+  const isMember = plan === "premium";
   return (
     <PlanCard
       name={SUBSCRIPTION_PLAN.name}
+      audience={SUBSCRIPTION_PLAN.audience}
       emphasised
+      current={isMember}
       price={
-        <div>
+        <div className="flex items-end gap-1">
           <span className="text-4xl font-bold text-foreground">{price.amount}</span>
-          <span className="text-sm text-muted-foreground">{price.unit}</span>
+          <span className="pb-0.5 text-sm leading-tight text-muted-foreground">
+            <span className="block">{price.unit}</span>
+            {price.note && <span className="block whitespace-nowrap text-xs">{price.note}</span>}
+          </span>
         </div>
       }
-      action={<SubscriptionCta period={period} />}
+      action={isMember ? <ManageSubscription /> : <SubscriptionCta period={period} />}
+      note={isMember ? undefined : SUBSCRIBE_NOTE}
     >
       <PlanRows plan="subscription" />
     </PlanCard>
   );
 }
 
-function FreeCard() {
+function FreeCard({ plan }: { plan: CurrentPlan }) {
   const { user } = useAuth();
   return (
     <PlanCard
       name={FREE_PLAN.name}
+      audience={FREE_PLAN.audience}
+      current={plan === "free"}
+      keepNoteSpace={plan !== "premium"}
       price={<span className="text-4xl font-bold text-foreground">{FREE_PLAN.price}</span>}
       action={
         <Button asChild variant="outline" className={BTN}>
@@ -230,7 +282,7 @@ function FreeCard() {
             data-testid="plan-free-cta"
             onClick={() => trackPlanClick("free", user ? "chats" : "signup")}
           >
-            Start free
+            {user ? "Open chats" : "Start free"}
           </Link>
         </Button>
       }
@@ -240,11 +292,13 @@ function FreeCard() {
   );
 }
 
-function CustomCard() {
+function CustomCard({ plan }: { plan: CurrentPlan }) {
   return (
     <PlanCard
       name={CUSTOM_PLAN.name}
-      price={null}
+      audience={CUSTOM_PLAN.audience}
+      keepNoteSpace={plan !== "premium"}
+      price={<span className="text-2xl font-bold text-foreground">{CUSTOM_PLAN.price}</span>}
       action={
         <Button asChild variant="outline" className={BTN}>
           <Link to="/intro" data-testid="plan-custom-cta" onClick={() => trackPlanClick("custom", "intro")}>
@@ -283,6 +337,8 @@ function useBrokenLinkAlert() {
 
 export function PlansSection() {
   const { search } = useLocation();
+  const { user } = useAuth();
+  const plan = useCurrentPlan(user?.id);
   useBrokenLinkAlert();
   const subscribed = new URLSearchParams(search).get("subscribed") === "1";
   // The period lives in the URL, so refresh, back and a shared link keep it.
@@ -318,9 +374,9 @@ export function PlansSection() {
           <PeriodToggle period={period} onChange={setPeriod} />
         </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <FreeCard />
-          <SubscriptionCard period={period} />
-          <CustomCard />
+          <FreeCard plan={plan} />
+          <SubscriptionCard period={period} plan={plan} />
+          <CustomCard plan={plan} />
         </div>
         <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-xs text-muted-foreground">
           <p>* {TRANSCRIPTION_FOOTNOTE}</p>

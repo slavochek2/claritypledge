@@ -36,36 +36,48 @@ export interface PlanRow {
   free: string | boolean;
   subscription: string | boolean;
   footnote?: boolean;
+  /** A short second line saying what the row is. */
+  note?: string;
 }
 
-// [FOUNDER DECISION at UAT 2026-12-10: card copy] One group-call limit (20); calls capped at the server's 3 hours (P1787).
+// Founder-approved copy (P1794, P1841). One group-call limit (P1827); calls capped at the server's 3 hours (P1787).
 export const PLAN_ROWS: PlanRow[] = [
   { label: "Letters, canvas, groups, events", free: true, subscription: true },
   { label: "One-on-one calls", free: "up to 45 min", subscription: "up to 3 hours" },
   { label: "Group calls", free: false, subscription: "up to 30 people" },
   { label: "Video recording", free: false, subscription: true },
   { label: "Audio transcription", free: "2 h/mo", subscription: "20 h/mo", footnote: true },
-  { label: "Mirror agent messages", free: "50/mo", subscription: "500/mo" },
+  {
+    label: "Mirror agent messages",
+    free: "50/mo",
+    subscription: "500/mo",
+    note: "an AI that helps you put your thinking into words",
+  },
 ];
 
 export const FREE_PLAN = {
   name: "Free",
+  audience: "For one-on-one conversations",
   price: "$0",
 };
 
 export const SUBSCRIPTION_PLAN: {
   name: string;
-  prices: Record<BillingPeriod, { amount: string; unit: string }>;
+  audience: string;
+  prices: Record<BillingPeriod, { amount: string; unit: string; note?: string }>;
 } = {
   name: "Premium",
+  audience: "For people who host group calls",
   prices: {
     monthly: { amount: "$29", unit: "/month" },
-    yearly: { amount: "$290", unit: "/year" },
+    yearly: { amount: "$290", unit: "/year", note: "about $24 a month" },
   },
 };
 
 export const CUSTOM_PLAN = {
   name: "Custom",
+  audience: "For companies training whole teams",
+  price: "Let's talk",
   lead: "Everything in Premium, plus:",
   items: [
     "Integration with the tools you already use",
@@ -78,5 +90,6 @@ export const CUSTOM_PLAN = {
 export const YEARLY_BADGE = "2 months free";
 export const TRANSCRIPTION_FOOTNOTE =
   "Transcription is counted per microphone: a one-hour call with four microphones uses four hours.";
+export const SUBSCRIBE_NOTE = "Cancel any time. Your guests join free.";
 export const VAT_NOTE =
-  "Prices exclude VAT. VAT is calculated at checkout based on your location; EU businesses can enter a VAT ID for reverse charge. Cancel the subscription any time.";
+  "Prices exclude VAT. VAT is calculated at checkout based on your location; EU businesses can enter a VAT ID for reverse charge.";

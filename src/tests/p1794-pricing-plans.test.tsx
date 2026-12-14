@@ -16,6 +16,9 @@ vi.mock('@/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
 const createCheckoutUrl = vi.fn();
 vi.mock('@/app/data/checkout-service', () => ({ createCheckoutUrl: (...a: unknown[]) => createCheckoutUrl(...a) }));
 
+// P1841: the cards read the signed-in person's plan; here it stays unknown (p1841 tests cover the known ones).
+vi.mock('@/app/data/plan-service', () => ({ fetchMyPlan: () => Promise.resolve(null) }));
+
 const MONTHLY = 'https://buy.stripe.com/test_monthly123';
 const YEARLY = 'https://buy.stripe.com/test_yearly123';
 

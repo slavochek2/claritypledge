@@ -29,6 +29,14 @@ for (const width of WIDTHS) {
     if (width >= 1024) {
       expect(free.x).toBeLessThan(sub.x);
       expect(sub.x).toBeLessThan(custom.x);
+      // P1841: the line under Subscribe must not lift that button out of the row, on either period.
+      for (const period of [/^Monthly/, /^Yearly/]) {
+        await page.getByRole('button', { name: period }).click();
+        const tops = await Promise.all(
+          ['plan-free-cta', 'plan-subscription-cta', 'plan-custom-cta'].map(async (id) => (await page.getByTestId(id).boundingBox())!.y),
+        );
+        expect(Math.max(...tops) - Math.min(...tops), `button tops ${tops}`).toBeLessThan(1);
+      }
     } else {
       expect(free.y).toBeLessThan(sub.y);
       expect(sub.y).toBeLessThan(custom.y);
@@ -46,6 +54,10 @@ test.describe('signed-in return', () => {
     await page.goto('/login?redirect=%2Fpricing%3Fperiod%3Dyearly');
     await expect(page).toHaveURL(/\/pricing\?period=yearly/);
     await expect(page.getByRole('button', { name: /^Yearly/ })).toHaveAttribute('aria-pressed', 'true');
+    // P1841: the real my_plan() answer for a new account marks Free and leaves Subscribe in place.
+    await expect(page.getByText('Your plan', { exact: true })).toHaveCount(1);
+    await expect(page.getByTestId('plan-free-cta')).toHaveText('Open chats');
+    await expect(page.getByTestId('plan-subscription-cta')).toBeEnabled();
   });
 });
 

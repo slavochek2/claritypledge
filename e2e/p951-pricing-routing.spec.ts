@@ -22,8 +22,8 @@ test('smoke: /pricing loads with the three plans and no console errors', async (
 
   expect(consoleErrors, `Console errors on /pricing: ${consoleErrors.join(', ')}`).toHaveLength(0);
   await expect(page.getByRole('heading', { name: 'Free', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Custom offer', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Premium', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Custom', exact: true })).toBeVisible();
   await expect(page.getByText('$29').first()).toBeVisible();
   // The dev server may have no payment link set: the CTA is either a Stripe link (signed
   // out it routes through sign-in first) or the fail-loud notice, never anything else.
@@ -41,7 +41,7 @@ test('/program redirects to /pricing', async ({ page }) => {
   await page.waitForLoadState('networkidle');
 
   await expect(page).toHaveURL(/\/pricing$/);
-  await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Premium', exact: true })).toBeVisible();
 });
 
 test('/offers redirects to /pricing', async ({ page }) => {
@@ -49,7 +49,7 @@ test('/offers redirects to /pricing', async ({ page }) => {
   await page.waitForLoadState('networkidle');
 
   await expect(page).toHaveURL(/\/pricing$/);
-  await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Premium', exact: true })).toBeVisible();
 });
 
 test('landing ("/") still renders no pricing cards', async ({ page }) => {
