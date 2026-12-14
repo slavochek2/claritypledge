@@ -136,14 +136,10 @@ export class RecordingUploader {
       await this.d.store.purgeOld(this.now()).catch(() => 0);
     }
     while (!this.stopped) {
-      let pending: SegmentMeta[];
-      try {
-        pending = await this.d.store.pending(this.d.userId);
-      } catch {
-        pending = [];
-      }
+      const pending = await this.d.store.pending(this.d.userId);
       this.d.onProgress?.({ pendingBytes: pending.reduce((n, m) => n + m.bytes, 0), pendingSegments: pending.length });
-      await this.finishOwed(pending);
+      // Finish r6: nothing is reported finished while segments may be there unseen.
+      if (!this.d.store.mayHoldMore) await this.finishOwed(pending);
       const next = this.nextOf(pending);
       if (!next) {
         await this.pause(IDLE_MS);
@@ -284,7 +280,7 @@ export class RecordingUploader {
   /** Sound recorded while a long picture segment is being sent goes before the rest of it. */
   private async soundWaits(m: SegmentMeta): Promise<boolean> {
     if (m.track === 'audio' || this.d.pacing().phase === 'after-call') return false;
-    const pending = await this.d.store.pending(this.d.userId).catch(() => []);
+    const pending = await this.d.store.pending(this.d.userId);
     return pending.some((p) => p.track === 'audio');
   }
 
@@ -300,14 +296,10 @@ export class RecordingUploader {
 
   /** The stored offset of a session, or -1 when the session no longer exists or is already complete. */
   private async query(url: string, total: number): Promise<number> {
-    try {
-      const res = await this.d.put(url, null, `bytes */${total}`);
-      if (res.status === 308) return committedOffset(res.range);
-      if (res.status === 200 || res.status === 201) return total;
-      return -1;
-    } catch {
-      return -1;
-    }
+    const res = await this.d.put(url, null, `bytes */${total}`); // no answer: thrown, and asked again later
+    if (res.status === 308) return committedOffset(res.range);
+    if (res.status === 200 || res.status === 201) return total;
+    return -1;
   }
 
   private async finishOwed(pending: SegmentMeta[]): Promise<void> {

@@ -209,9 +209,13 @@ export class IndexedDBSegmentBackend implements SegmentBackend {
 /** Where a saved segment ended up. `memory`: it will not survive closing the tab, and the person is told. */
 export type SaveResult = 'persisted' | 'memory' | 'full';
 
+const UNREADABLE_MS = 2 * 60_000;
+
 /** The segment store: persistent first, memory when that fails, refusal past the memory cap. */
 export class SegmentStore {
   private readonly memory = new MemorySegmentBackend();
+  /** Since when listing IndexedDB has failed; null while it works. */
+  private unreadSince: number | null = null;
   /** When IndexedDB may be tried again after a failure; null while it works. */
   private retryAt: number | null = null;
   /**
@@ -234,6 +238,11 @@ export class SegmentStore {
   /** IndexedDB is missing, or its last write failed: segments are going to memory. */
   get degraded(): boolean {
     return !this.persistent || this.retryAt !== null;
+  }
+
+  /** The last listing may be missing segments: IndexedDB could not be read. After two minutes it counts as broken. */
+  get mayHoldMore(): boolean {
+    return this.unreadSince !== null && this.now() - this.unreadSince < UNREADABLE_MS;
   }
 
   async save(meta: Omit<SegmentMeta, 'bytes'>, blob: Blob): Promise<SaveResult> {
@@ -286,8 +295,9 @@ export class SegmentStore {
           if (this.removed.has(key)) void this.deletePersistent(key);
           else byKey.set(key, m);
         }
+        this.unreadSince = null;
       } catch {
-        // IndexedDB unreadable: memory only
+        this.unreadSince ??= this.now(); // memory only, and mayHoldMore says so
       }
     }
     for (const m of await this.memory.list()) byKey.set(segmentKey(m), m);

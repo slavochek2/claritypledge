@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FinishLedger, LEDGER_STALE_MS, type LedgerSpan } from '../lib/recording/finish-ledger';
 import { RecordingUploader, SignRefusedError, committedOffset, type UploaderDeps } from '../lib/recording/uploader';
-import { SegmentStore, type SegmentMeta } from '../lib/recording/segment-store';
+import { MemorySegmentBackend, SegmentStore, type SegmentMeta } from '../lib/recording/segment-store';
 import type { PacingInput } from '../lib/recording/upload-pacing';
 
 const USER = 'user-1234';
@@ -108,6 +108,37 @@ describe('P1799 uploader', () => {
       ...over,
     });
   }
+
+  it('(finish r6) browser storage that cannot be read for a moment is not "nothing left": no finish until it is read, or 2 min', async () => {
+    const backend = new MemorySegmentBackend();
+    store = new SegmentStore(backend, undefined, undefined, () => clock);
+    const list = vi.spyOn(backend, 'list');
+    await save({ seq: 0, bytes: 10 });
+    ledger.openSpan(REC_A, DEV, 'av', 0, 123);
+    ledger.counted(REC_A, DEV, 'av', 0, 1);
+    ledger.closeSpan(REC_A, DEV, 'av', 0);
+    list.mockRejectedValue(new Error('busy'));
+    uploader = makeUploader();
+    uploader.start();
+    await flush(20);
+    expect(reportFinish).not.toHaveBeenCalled();
+    clock += 2 * 60_000;
+    await waitFor(() => reportFinish.mock.calls.length === 1, 'storage broken for good: the finish goes');
+  });
+
+  it('(finish r6) a question to the storage that gets no answer keeps the started upload', async () => {
+    let n = 0;
+    put.mockImplementation(async () => {
+      n += 1;
+      if (n <= 2) throw new Error('network down');
+      return n === 3 ? { status: 308, range: 'bytes=0-9' } : { status: 200, range: null };
+    });
+    await save({ seq: 0, bytes: 20 });
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0, 'sent');
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(putCalls().at(-1)?.range).toBe('bytes 10-19/20');
+  });
 
   it('1. committedOffset parses the Range header', () => {
     expect(committedOffset('bytes=0-262143')).toBe(262144);
