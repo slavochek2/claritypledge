@@ -216,6 +216,7 @@ export class SegmentStore {
   private readonly memory = new MemorySegmentBackend();
   /** Since when listing IndexedDB has failed; null while it works. */
   private unreadSince: number | null = null;
+  private wroteThere = false;
   /** When IndexedDB may be tried again after a failure; null while it works. */
   private retryAt: number | null = null;
   /**
@@ -240,9 +241,12 @@ export class SegmentStore {
     return !this.persistent || this.retryAt !== null;
   }
 
-  /** The last listing may be missing segments: IndexedDB could not be read. After two minutes it counts as broken. */
+  /**
+   * The last listing may be missing segments: IndexedDB could not be read. One this tab never wrote to counts as broken
+   * after two minutes; what this tab stored there is waited for (the server joins the video after a day without us).
+   */
   get mayHoldMore(): boolean {
-    return this.unreadSince !== null && this.now() - this.unreadSince < UNREADABLE_MS;
+    return this.unreadSince !== null && (this.wroteThere || this.now() - this.unreadSince < UNREADABLE_MS);
   }
 
   async save(meta: Omit<SegmentMeta, 'bytes'>, blob: Blob): Promise<SaveResult> {
@@ -260,6 +264,7 @@ export class SegmentStore {
       try {
         await withTimeout(this.persistent.put(rec), this.timeoutMs);
         this.retryAt = null;
+        this.wroteThere = true;
         return 'persisted';
       } catch {
         // Quota or a passing IndexedDB error: memory for now, tried again after retryMs (uploads free space). Never

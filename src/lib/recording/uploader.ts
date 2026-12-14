@@ -299,6 +299,7 @@ export class RecordingUploader {
     const res = await this.d.put(url, null, `bytes */${total}`); // no answer: thrown, and asked again later
     if (res.status === 308) return committedOffset(res.range);
     if (res.status === 200 || res.status === 201) return total;
+    if (res.status === 429 || res.status >= 500) throw new Error(`storage returned ${res.status}`); // passing: ask again
     return -1;
   }
 
