@@ -335,16 +335,22 @@ test('2. Also transcribe: ticked starts both; stopping transcription keeps recor
   note('2.tickedBoth', { recording: await pill(a).isVisible(), transcribing: await tpill(a).isVisible() });
 
   // Labels: on the right, Recording after Transcribing; shrink to icons after 5 s; the toggle opens Call activity with both Stops.
+  // Measured once the 3 s countdown is over: its longer text (who started it) may take a second line beside the open panel.
+  await expect(a.getByTestId('call-recording-countdown')).toHaveCount(0, { timeout: 10_000 });
   const tBox = await tpill(a).boundingBox();
   const rBox = await pill(a).boundingBox();
   const vw = a.viewportSize()!.width;
   note('2.labelBoxes', { transcribing: tBox, recording: rBox, viewport: vw });
   expect(tBox && rBox && rBox.x > tBox.x, 'Recording sits after Transcribing').toBeTruthy();
+  expect(tBox && rBox && Math.abs(rBox.y - tBox.y) < 4, 'both labels share one line').toBeTruthy();
   // The stage ends where the Record panel begins (it stays open at the side after Start), else at the viewport's edge.
   const panelBox = await a.getByTestId('record-panel').boundingBox().catch(() => null);
   const stageRight = panelBox ? panelBox.x : vw;
   note('2.stageRight', stageRight);
-  expect(rBox && rBox.x + rBox.width > stageRight - 40, 'Recording ends at the stage right edge').toBeTruthy();
+  // Founder 2026-12-14: one row in every call, with the people button last, so Recording ends just before it.
+  const peopleBox = await a.getByTestId('call-people-column').boundingBox();
+  expect(rBox && peopleBox && peopleBox.x - (rBox.x + rBox.width) < 24, 'Recording ends at the people button').toBeTruthy();
+  expect(peopleBox && peopleBox.x + peopleBox.width > stageRight - 40, 'the people button ends at the stage right edge').toBeTruthy();
   expect(tBox && tBox.x + tBox.width / 2 > stageRight / 4, 'labels are not on the left').toBeTruthy();
   await shot(a, '2-labels-full');
   await expect(a.getByTestId('call-activity')).toHaveAttribute('data-shrunk', 'true', { timeout: 12_000 });

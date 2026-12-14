@@ -489,9 +489,14 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
 - [x] (2026-12-14) The five screen changes of "After the test call" (evidence: p1799-recording-ui, p1825-host-admission,
       p1711 suites; seen in Chromium against TEST at 320, 375, 768 and 1280: the row, the list with both Stops at the same x,
       the menu and its question, the card under the buttons, the bar above the chat with the composer still on screen)
+      The six machine checks and the studio e2e passed with the VPN off on 2026-12-14 (check 2 after the labels got more room
+      in the row); check 6, which had failed once with the VPN on, passed.
 
 ### Known limitations (accepted in review, 2026-12-12)
 
+- The upload percentage can read too high after an upload has to start again (an expired upload session).
+- Leaving the call or signing out mid-recording can lose the last 10 s at most without a question, if the tab closes at once.
+- While the 3 s countdown names who started it, the labels may take two lines beside the open Record panel.
 - Joining takes about twice the recording's length, so an hour may take two hours (2026-12-14, one measurement).
 - A connection that dies without closing holds the upload queue until the browser gives up on it.
 - Call or Join shows nothing until the recording read answers: about 0.2 s measured, 3 s at most.

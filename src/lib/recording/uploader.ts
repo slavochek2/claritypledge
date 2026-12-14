@@ -264,7 +264,11 @@ export class RecordingUploader {
     const known = this.sessions.get(key);
     if (known) {
       known.at ??= await this.query(known.url, total);
-      if (known.at >= 0) return known;
+      if (known.at >= 0) {
+        known.done = known.at;
+        this.progress();
+        return known;
+      }
       this.sessions.delete(key); // expired, or already finished: start again
     }
     const started: UploadSession = { url: (await this.d.sign(m)).uploadUrl, at: 0, done: 0 };

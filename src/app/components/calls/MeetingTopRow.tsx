@@ -43,9 +43,10 @@ export function MeetingTopRow({ topHeader, model, barVisible, tr, minimise, peop
         <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
         <LiveSessionAnnouncer name={tr.otherName} />
       </div>
-      {/* P1799: on a phone the labels sit at the right edge, so their open list never runs off the left of the screen. */}
+      {/* P1799: on a phone the labels sit at the right edge, so their open list never runs off the left of the screen. From sm
+          the name shortens before the two labels break into two lines (beside an open Record panel). */}
       {(barVisible || recordingShown(recording)) && (
-        <div className="order-last flex w-full min-w-0 justify-end sm:order-none sm:w-auto sm:max-w-[40%]">
+        <div className="order-last flex w-full min-w-0 justify-end sm:order-none sm:w-auto sm:max-w-[60%]">
           <CallActivityLabels recording={recording} transcribe={tr.transcribe ?? null} barVisible={barVisible} onOpenRoom={minimise} onStopTranscribing={tr.transcribe?.on ? tr.transcribe.stop : stopOther} />
         </div>
       )}

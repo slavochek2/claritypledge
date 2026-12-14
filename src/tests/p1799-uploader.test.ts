@@ -214,6 +214,16 @@ describe('P1799 uploader', () => {
     expect(left).toContain(600);
   });
 
+  it('progress counts what storage confirms when a broken-off upload is resumed', async () => {
+    const left: number[] = [];
+    uploader = makeUploader({ onProgress: (p) => left.push(p.pendingBytes) });
+    await save({ seq: 0, bytes: 1000 });
+    putQueue = [{ status: 503, range: null }, { status: 308, range: 'bytes=0-799' }, { status: 200, range: null }];
+    uploader.start();
+    await waitFor(async () => (await pending()).length === 0 && left.at(-1) === 0, 'sent');
+    expect(left).toContain(200);
+  });
+
   it('6. a 308 with a shorter committed range resends from the committed offset', async () => {
     pacingInput = { phase: 'in-call', quality: 'excellent' };
     putQueue = [{ status: 308, range: 'bytes=0-131071' }, { status: 200, range: null }];
