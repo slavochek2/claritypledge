@@ -24,7 +24,7 @@ import {
   RecordingController, COUNTDOWN_MS, RECORDING_CAMERA_CONSTRAINTS_720, type RecordingApi,
 } from '@/lib/recording/recording-controller';
 import type { RecorderLike } from '@/lib/recording/device-recorder';
-import { FinishLedger } from '@/lib/recording/uploader';
+import { FinishLedger } from '@/lib/recording/finish-ledger';
 import { SegmentStore } from '@/lib/recording/segment-store';
 import type { RecorderFormat } from '@/lib/recording/recorder-format';
 

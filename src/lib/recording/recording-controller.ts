@@ -25,7 +25,7 @@ import { copyOf, type RecorderFormat } from './recorder-format';
 import type { CameraResize, RecordingTap } from './recording-tap';
 import { CLOCK_WINDOW_MS, ServerClock, localNow, sampleBurst } from './server-clock';
 import type { SegmentStore, SegmentTrack } from './segment-store';
-import type { FinishLedger } from './uploader';
+import type { FinishLedger } from './finish-ledger';
 
 /** §1: each device counts down this long from showing the notice before it records. */
 export const COUNTDOWN_MS = 3000;

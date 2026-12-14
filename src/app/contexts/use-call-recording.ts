@@ -26,7 +26,8 @@ import { RecordingController, type RecorderLike, type RecordingApi, type Recordi
 import type { RecordingTap } from '@/lib/recording/recording-tap';
 import { recordingSegmentStore } from '@/lib/recording/segment-store';
 import type { PacingInput } from '@/lib/recording/upload-pacing';
-import { FinishLedger, RecordingUploader, SignRefusedError } from '@/lib/recording/uploader';
+import { FinishLedger } from '@/lib/recording/finish-ledger';
+import { RecordingUploader, SignRefusedError } from '@/lib/recording/uploader';
 import { startVisiblePoll } from '@/lib/visible-poll';
 
 /** How often the call's recording is re-read while the page is visible (the nudge is the fast path). */
@@ -82,8 +83,8 @@ export function useRecordingUploads(account: string | null): RecordingUploads {
           throw e;
         }
       },
-      put: async (url, body, contentRange) => {
-        const res = await fetch(url, { method: 'PUT', body, headers: { 'Content-Range': contentRange } });
+      put: async (url, body, contentRange, signal) => {
+        const res = await fetch(url, { method: 'PUT', body, headers: { 'Content-Range': contentRange }, signal });
         return { status: res.status, range: res.headers.get('Range') };
       },
       reportFinish: async (recordingId, deviceId, spans) => {

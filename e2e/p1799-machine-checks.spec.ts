@@ -698,6 +698,7 @@ test('6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation, weaker than rea
   const asked720 = (constraints as Array<{ at: number; c?: { height?: { max?: number } } }>).some((x) => x.at >= tCpu && x.c?.height?.max === 720);
   // Emulation rarely slows a fast Mac's video enough (spec, machine check 6c): asked only when two readings were limited.
   const slow = (cpu as Array<Array<{ fps?: number; q?: string }>>).map((x) => x.some((v) => v.q === 'cpu' || ((v.fps ?? 99) > 0 && (v.fps ?? 99) < 15 && v.q !== 'bandwidth')));
+  expect((cpu as Array<Array<{ fps?: number }>>).flat().some((v) => (v.fps ?? 0) > 0), 'the sent frame rate was read').toBe(true);
   if (slow.some((x, i) => x && slow[i + 1])) expect(asked720, 'the recording asked the camera for 720p').toBe(true);
   else test.info().annotations.push({ type: '6c', description: 'the laptop was never limited: the 720p fallback is not reachable here' });
 

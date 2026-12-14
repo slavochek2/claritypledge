@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceRecorder, SPAN_START_RETRY_MAX_MS, SPAN_START_RETRY_MS, type RecorderLike } from '../lib/recording/device-recorder';
-import { FinishLedger } from '../lib/recording/uploader';
+import { FinishLedger } from '../lib/recording/finish-ledger';
 import { SegmentStore } from '../lib/recording/segment-store';
 import type { RecorderFormat } from '../lib/recording/recorder-format';
 

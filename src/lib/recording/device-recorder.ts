@@ -17,7 +17,7 @@
  */
 import { AUDIO_BITRATE, SEGMENT_MS, videoBitrateFor, type RecorderFormat } from './recorder-format';
 import type { SegmentStore, SegmentTrack } from './segment-store';
-import type { FinishLedger } from './uploader';
+import type { FinishLedger } from './finish-ledger';
 
 /** The slice of MediaRecorder this module uses; tests stand in for it. */
 export interface RecorderLike {

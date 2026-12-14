@@ -13,11 +13,11 @@
  * person (not their device, a malformed request) is dropped rather than retried for ever.
  *
  * Finishing (§8): once a recording device of this tab has stopped recording (the ledger marks its spans closed) and none of
- * its segments are left locally, the queue sends one finish report with its segment counts per span. The ledger lives in
- * localStorage, keyed by person, so a finish owed by a device that reloaded or crashed is still sent at the next visit.
+ * its segments are left locally, the queue sends one finish report with its segment counts per span (finish-ledger.ts).
  */
-import { PictureTrial, nextPieceLength, pacingDecision, waitAfterPiece, type PacingInput } from './upload-pacing';
-import type { SegmentId, SegmentMeta, SegmentStore, SegmentTrack } from './segment-store';
+import { PICTURE_PIECE_LIMIT_MS, PictureTrial, nextPieceLength, pacingDecision, waitAfterPiece, type PacingInput } from './upload-pacing';
+import type { SegmentId, SegmentMeta, SegmentStore } from './segment-store';
+import type { FinishLedger, LedgerSpan } from './finish-ledger';
 
 /** A segment the signer refused for good: dropped, never retried ('exists': it is already in the bucket, so it counts as sent). */
 export type SignRefusal = 'gone' | 'exists' | 'not_yours' | 'bad_request';
@@ -32,7 +32,9 @@ export interface UploaderDeps {
   /** Starts the resumable upload of one segment. Throws `{ refusal }` for a final refusal, anything else to retry later. */
   sign(meta: SegmentMeta): Promise<SignedUpload>;
   /** One PUT of the resumable protocol; the queue reads only status and the Range header. */
-  put(url: string, body: Blob | null, contentRange: string): Promise<{ status: number; range: string | null }>;
+  put(url: string, body: Blob | null, contentRange: string, signal?: AbortSignal): Promise<{ status: number; range: string | null }>;
+  /** Tests only: how long one picture piece may take during a call. */
+  pieceLimitMs?: number;
   /** Where the call is: pacing input (in a call: its quality; otherwise after-call). */
   pacing(): PacingInput;
   /** 'invalid': the server will never accept this report (it is logged and forgotten); 'retry' waits, backing off. */
@@ -62,115 +64,6 @@ const FINISH_BACKOFF_MAX_MS = 5 * 60_000;
 
 // ── The finish ledger ────────────────────────────────────────────────────────
 
-export interface LedgerSpan {
-  track: SegmentTrack;
-  span: number;
-  segments: number;
-  started_server_ms: number | null;
-}
-
-interface LedgerDevice {
-  recordingId: string;
-  deviceId: string;
-  /** Spans still being recorded (by this tab or another of this person's tabs). */
-  open: string[];
-  spans: LedgerSpan[];
-  /** Local time of the last write by a recorder: another tab's open span counts as abandoned only once this is stale. */
-  beat?: number;
-}
-
-/** A recorder writes at least every segment (10 s); an open span not written for this long belongs to a page that is gone. */
-export const LEDGER_STALE_MS = 60_000;
-
-/** Per person: what each recording device of this browser recorded, until its finish report is accepted. */
-export class FinishLedger {
-  private readonly key: string;
-  /** Spans this tab opened in this page load; any other open span is left over from a page that is gone. */
-  private readonly live = new Set<string>();
-
-  constructor(
-    userId: string,
-    private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeLocalStorage(),
-    private readonly now: () => number = Date.now,
-  ) {
-    this.key = `cp-recording-ledger:${userId}`;
-  }
-
-  private read(): LedgerDevice[] {
-    try {
-      const raw = this.storage?.getItem(this.key);
-      const v = raw ? JSON.parse(raw) : [];
-      return Array.isArray(v) ? v : [];
-    } catch {
-      return [];
-    }
-  }
-
-  private write(all: LedgerDevice[]): void {
-    try {
-      this.storage?.setItem(this.key, JSON.stringify(all));
-    } catch {
-      // Storage full or blocked: the in-memory recorder still finishes this visit; only a crash loses the report.
-    }
-  }
-
-  private device(all: LedgerDevice[], recordingId: string, deviceId: string): LedgerDevice {
-    let d = all.find((x) => x.recordingId === recordingId && x.deviceId === deviceId);
-    if (!d) {
-      d = { recordingId, deviceId, open: [], spans: [] };
-      all.push(d);
-    }
-    return d;
-  }
-
-  openSpan(recordingId: string, deviceId: string, track: SegmentTrack, span: number, startedServerMs: number | null): void {
-    const all = this.read();
-    const d = this.device(all, recordingId, deviceId);
-    const id = `${track}/${span}`;
-    if (!d.spans.some((s) => s.track === track && s.span === span)) d.spans.push({ track, span, segments: 0, started_server_ms: startedServerMs });
-    if (!d.open.includes(id)) d.open.push(id);
-    d.beat = this.now();
-    this.live.add(`${recordingId}/${deviceId}/${id}`);
-    this.write(all);
-  }
-
-  /** A segment was stored: the span now has at least `seq + 1` segments. */
-  counted(recordingId: string, deviceId: string, track: SegmentTrack, span: number, seq: number): void {
-    const all = this.read();
-    const d = this.device(all, recordingId, deviceId);
-    const s = d.spans.find((x) => x.track === track && x.span === span);
-    if (s && seq + 1 > s.segments) s.segments = seq + 1;
-    d.beat = this.now();
-    this.write(all);
-  }
-
-  closeSpan(recordingId: string, deviceId: string, track: SegmentTrack, span: number): void {
-    const all = this.read();
-    const d = this.device(all, recordingId, deviceId);
-    d.open = d.open.filter((x) => x !== `${track}/${span}`);
-    this.live.delete(`${recordingId}/${deviceId}/${track}/${span}`);
-    this.write(all);
-  }
-
-  /** Devices whose finish is owed: no span open in this page load, and none written by another tab in the last minute. */
-  owed(): LedgerDevice[] {
-    const stale = (d: LedgerDevice) => d.open.length === 0 || this.now() - (d.beat ?? 0) >= LEDGER_STALE_MS;
-    return this.read().filter((d) => d.open.every((id) => !this.live.has(`${d.recordingId}/${d.deviceId}/${id}`)) && stale(d));
-  }
-
-  forget(recordingId: string, deviceId?: string): void {
-    this.write(this.read().filter((d) => !(d.recordingId === recordingId && (deviceId === undefined || d.deviceId === deviceId))));
-  }
-}
-
-function safeLocalStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 // ── The queue ────────────────────────────────────────────────────────────────
 
 /** Parses a resumable upload's `Range: bytes=0-N` into the next offset (N + 1), or 0 when nothing was stored. */
@@ -183,13 +76,19 @@ const idOf = (m: SegmentMeta): SegmentId => ({
   userId: m.userId, recordingId: m.recordingId, deviceId: m.deviceId, track: m.track, span: m.span, seq: m.seq,
 });
 
+/** A started upload. `at`: how far the storage said it got, or null when the last request left that open. */
+interface UploadSession {
+  url: string;
+  at: number | null;
+}
+
 export class RecordingUploader {
   private running = false;
   private stopped = false;
   private wake: (() => void) | null = null;
   private backoff = BACKOFF_MIN_MS;
   /** Session URIs already started, by segment key: a retry resumes the same session instead of signing again. */
-  private readonly sessions = new Map<string, string>();
+  private readonly sessions = new Map<string, UploadSession>();
   /** Finish reports that failed: when each device may try again, and its next wait. */
   private readonly finishWait = new Map<string, { at: number; ms: number }>();
   private purged = false;
@@ -259,7 +158,7 @@ export class RecordingUploader {
           continue;
         }
         if (e instanceof HoldError) {
-          await this.pause(IDLE_MS);
+          if (!e.next) await this.pause(IDLE_MS);
           continue;
         }
         this.d.log?.(`upload retry: ${e instanceof Error ? e.message : 'failed'}`);
@@ -311,21 +210,8 @@ export class RecordingUploader {
     // Nothing goes on the network while the call may not be disturbed: not even the signing or a session query.
     if (!this.decide(m).send) throw new HoldError();
     const key = rec.key;
-    let url = this.sessions.get(key);
-    let offset = 0;
-    if (url) {
-      offset = await this.query(url, total);
-      if (offset < 0) {
-        // The session is gone (expired, or already finished): start again.
-        this.sessions.delete(key);
-        url = undefined;
-        offset = 0;
-      }
-    }
-    if (!url) {
-      url = (await this.d.sign(m)).uploadUrl;
-      this.sessions.set(key, url);
-    }
+    const session = await this.sessionFor(m, key, total);
+    let offset = session.at ?? 0;
     let lastTook: number | null = null;
     while (offset < total) {
       const decision = this.decide(m);
@@ -333,7 +219,8 @@ export class RecordingUploader {
       const { length, last } = nextPieceLength(offset, total, decision.pieceBytes);
       const piece = rec.blob.slice(offset, offset + length);
       const sentAt = this.now();
-      const res = await this.d.put(url, piece, `bytes ${offset}-${offset + length - 1}/${last ? total : '*'}`);
+      session.at = null;
+      const res = await this.putPiece(m, session.url, piece, `bytes ${offset}-${offset + length - 1}/${last ? total : '*'}`);
       const took = this.now() - sentAt;
       this.notePicture(m, res.status, length, took);
       if (res.status === 200 || res.status === 201) {
@@ -343,6 +230,7 @@ export class RecordingUploader {
       }
       if (res.status === 308) {
         offset = committedOffset(res.range);
+        session.at = offset;
       } else if (res.status === 404 || res.status === 410) {
         this.sessions.delete(key);
         throw new Error(`upload session ended (${res.status})`);
@@ -355,10 +243,49 @@ export class RecordingUploader {
       }
       await this.rest(took);
       if (this.stopped) throw new HoldError();
+      if (await this.soundWaits(m)) throw new HoldError(true);
     }
     this.sessions.delete(key);
     await this.d.store.remove(idOf(m));
     if (lastTook !== null) await this.rest(lastTook);
+  }
+
+  /** The upload of this segment: the one already started, from where it got to, or a new one. */
+  private async sessionFor(m: SegmentMeta, key: string, total: number): Promise<UploadSession> {
+    const known = this.sessions.get(key);
+    if (known) {
+      known.at ??= await this.query(known.url, total);
+      if (known.at >= 0) return known;
+      this.sessions.delete(key); // expired, or already finished: start again
+    }
+    const started: UploadSession = { url: (await this.d.sign(m)).uploadUrl, at: 0 };
+    this.sessions.set(key, started);
+    return started;
+  }
+
+  /** Sends one piece. During a call a picture piece is cut short when the uplink cannot carry it in time. */
+  private async putPiece(m: SegmentMeta, url: string, piece: Blob, range: string): Promise<{ status: number; range: string | null }> {
+    if (m.track === 'audio' || this.d.pacing().phase === 'after-call') return this.d.put(url, piece, range);
+    const cut = new AbortController();
+    const timer = setTimeout(() => {
+      if (this.d.pacing().phase === 'in-call') cut.abort();
+    }, this.d.pieceLimitMs ?? PICTURE_PIECE_LIMIT_MS);
+    try {
+      return await this.d.put(url, piece, range, cut.signal);
+    } catch (e) {
+      if (!cut.signal.aborted) throw e;
+      this.picture.hold(this.now());
+      throw new HoldError();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Sound recorded while a long picture segment is being sent goes before the rest of it. */
+  private async soundWaits(m: SegmentMeta): Promise<boolean> {
+    if (m.track === 'audio' || this.d.pacing().phase === 'after-call') return false;
+    const pending = await this.d.store.pending(this.d.userId).catch(() => []);
+    return pending.some((p) => p.track === 'audio');
   }
 
   /** The wait after a piece, the last one of a segment included, so segments do not run into each other during a call. */
@@ -414,7 +341,8 @@ export class RecordingUploader {
 
 /** Nothing may be sent right now (a poor call): not a failure, no backoff. */
 class HoldError extends Error {
-  constructor() {
+  /** `next`: another segment may go at once. */
+  constructor(readonly next = false) {
     super('held');
   }
 }

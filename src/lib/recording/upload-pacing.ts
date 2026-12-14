@@ -5,7 +5,8 @@
  * During the call nothing goes unless the call's connection quality is good. Then:
  *   - sound segments (160 KB every 10 s) go: the sound is what matters most, and it is as little as transcription sends;
  *   - the picture tries one small piece, then twice as much each time while every piece proves fast enough (PictureTrial).
- *     One slow piece stops it for two minutes: a 2 Mbit/s uplink carries at most a short trial;
+ *     One slow piece stops it for two minutes, and one that takes over six seconds is cut short: a 2 Mbit/s uplink
+ *     carries at most a short trial. Sound recorded meanwhile goes between two pieces;
  *   - after each piece the queue waits three times as long as the piece took, at least 1 s, so it fills at most a quarter
  *     of the uplink (a hidden tab's slowed timers only make it slower).
  * The browser's own estimate (`availableOutgoingBitrate`) cannot be used: it never exceeds about twice what the call is
@@ -26,8 +27,10 @@ export const MIN_IN_CALL_WAIT_MS = 1000;
 export const PIECE_PICTURE_MAX = 4 * 1024 * 1024;
 /** How long a slow piece keeps the picture back. */
 export const PICTURE_HOLD_MS = 120_000;
-/** A piece that took longer than this is not followed by a larger one, and one twice as long by a smaller one. */
+/** A piece that took longer than this is not followed by a larger one. */
 const PIECE_AIM_MS = 2500;
+/** A picture piece still on its way after this is cut short: the uplink slowed down under it. */
+export const PICTURE_PIECE_LIMIT_MS = 6000;
 /** Waiting this many times a piece's own duration leaves the queue a quarter of the uplink. */
 const WAIT_PER_PIECE = 3;
 
@@ -66,14 +69,17 @@ export class PictureTrial {
     return now < this.heldUntil ? null : this.size;
   }
 
+  /** The uplink has no room now: nothing for two minutes, then a small piece again. */
+  hold(now: number): void {
+    this.size = PIECE_SMALL;
+    this.heldUntil = now + PICTURE_HOLD_MS;
+  }
+
   /** A picture piece of `bytes` was stored after `tookMs`. An object's short last piece says nothing. */
   sent(bytes: number, tookMs: number, now: number): void {
     if (bytes < PIECE_SMALL) return;
     if ((bytes * 8 * 1000) / Math.max(1, tookMs) < minBpsFor(bytes)) {
-      this.size = PIECE_SMALL;
-      this.heldUntil = now + PICTURE_HOLD_MS;
-    } else if (tookMs > 2 * PIECE_AIM_MS) {
-      this.size = Math.max(PIECE_SMALL, this.size / 2);
+      this.hold(now);
     } else if (tookMs <= PIECE_AIM_MS && bytes >= this.size) {
       this.size = Math.min(PIECE_PICTURE_MAX, this.size * 2);
     }

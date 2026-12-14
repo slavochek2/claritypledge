@@ -140,7 +140,8 @@ after the call if needed. A post-call job combines the people into one file.
    storage service's smallest piece) up to 8 MiB. **During the call** the queue uploads only while
    the call's connection quality is good, **the sound segments first** (160 KB every 10 s, whatever
    the uplink). The picture tries one 256 KiB piece, then twice as much each time, up to 4 MiB, while
-   each piece proves fast enough and takes about 2.5 s or less; one slow piece stops it for two minutes.
+   each piece proves fast enough and takes about 2.5 s or less; one slow piece stops it for two minutes, and a piece still
+   on its way after six seconds is cut short. Sound recorded meanwhile goes between two pieces.
    (Corrected 2026-12-14, measured on the founder's uplink: the storage service adds up to about a second
    to every piece, so the 160 KB sound pieces measured 0.4 to 1.4 Mbit/s on a 7 to 15 Mbit/s uplink, and a
    rule that let the picture go only after one reached 2.5 Mbit/s never did.) After each piece the queue waits three times what the piece took, at least 1 s, so it
@@ -272,7 +273,7 @@ after the call if needed. A post-call job combines the people into one file.
   join function; behaviour in Solution §8). A call already allows one device per person at a time,
   so extra devices come only from switching computers mid-recording.
 - **The storage bucket and the Cloud Run combine job are created on the TEST setup only.** Prod
-  spend (the Cost Budget's $10 to $25 a month at 10 recorded hours) needs the founder's OK at deploy.
+  spend (the Cost Budget's $9 to $20 a month at 10 recorded hours) needs the founder's OK at deploy.
 - Account erasure: decided 2026-12-12, below.
 
 **Founder decisions, 2026-12-10 (UAT, Google Meet side by side: "reflect on Meet"; approved
@@ -605,7 +606,7 @@ inside each limit. The finish report accepts 1,200 segments a span and 2,400 a d
 |---|---|---|---|
 | Bytes stored | raw, both recorders: (4.0 + 0.128 + 0.128) Mbit/s / 8 x 3600 = 1.9 GB per person x 2 = 3.8 GB (kept until expiry for re-runs); per-device tracks re-encoded at 4 Mbit/s: 1.8 GB x 2 = 3.6 GB; combined 1.8 GB; total 9.2 GB | 92 GB new; steady state under 90 days: 3 x 92 = 276 GB | e2e: 2 people x 2 min, all outputs = about 0.3 GB, deleted after |
 | Storage cost | 9.2 GB x $0.020 = $0.18 a month | 276 GB x $0.020 = $5.52 a month | under $0.01 |
-| Upload writes (Class A) | objects: 2 recorders x 360 segments x 2 people = 1,440. If each resumable piece counts as one operation (UNVERIFIED), worst case all pieces 256 KiB: 1.9 GB / 0.25 MB = 7,600 x 2 = 15,200; x $0.05/1,000 = $0.76; if one operation per object: 1,440 x $0.05/1,000 = $0.07 | worst 152,000 x $0.05/1,000 = $7.60; best 14,400 = $0.72 | about 2,000 = $0.10 worst |
+| Upload writes (Class A) | objects: 2 recorders x 360 segments x 2 people = 1,440. If each resumable piece counts as one operation (UNVERIFIED), worst case all pieces 256 KiB: 1.9 GB / 0.25 MB = 7,600 x 2 = 15,200; x $0.05/10,000 = $0.08; if one operation per object: 1,440 x $0.05/10,000 = $0.01 | worst 152,000 x $0.05/10,000 = $0.76; best 14,400 = $0.07 | about 2,000 = $0.01 worst |
 | Signing | one edge call per segment: 1,440, plus a finish report per device and a few per recording | 14,400 a month projected, against the plan's 500,000 limit | about 60 |
 | Combine job (Cloud Run job) | three 1080p encodes (combined plus two per-device tracks), assumed 0.5x realtime on 4 vCPU, 8 GiB: 7,200 s x 4 = 28,800 vCPU-s; 7,200 x 8 = 57,600 GiB-s. A late device adds at most one re-run per hour of lateness window, budgeted as one re-run per recording at worst | 288,000 vCPU-s and 576,000 GiB-s; worst case with one re-run each 576,000 and 1,152,000 | 2 min: 4 min x 4 = 960 vCPU-s, 1,920 GiB-s |
 | Download egress | 1.8 GB x $0.12 = $0.22 per combined download | depends on downloads; 10 downloads = $2.20 | 0 (test downloads stay in region or are skipped) |
@@ -619,14 +620,14 @@ inside each limit. The finish report accepts 1,200 segments a span and 2,400 a d
    (288,000 - 180,000) x $0.000024 = $2.59 plus (576,000 - 360,000) x $0.0000025 = $0.54, about
    $3.13 a month; worst case with a re-run per recording (576,000 - 180,000) x $0.000024 = $9.50
    plus (1,152,000 - 360,000) x $0.0000025 = $1.98, about $11.48. GCS has no cap: storage $5.52
-   plus writes $0.72 to $7.60 plus downloads. LiveKit: nothing added. Verdict: does not fit the
-   free tiers; it bills as used, about $10 to $25 a month at 10 recorded hours.
-2. **Fits at 10x?** No: storage 2,760 GB x $0.020 = $55.20; writes up to $76; Cloud Run
+   plus writes $0.07 to $0.76 plus downloads ($2.20 for 10). LiveKit: nothing added. Verdict: does not fit the
+   free tiers; it bills as used, about $9 to $20 a month at 10 recorded hours.
+2. **Fits at 10x?** No: storage 2,760 GB x $0.020 = $55.20; writes up to $7.60; Cloud Run
    (2,880,000 - 180,000) x $0.000024 = $64.80 plus (5,760,000 - 360,000) x $0.0000025 = $13.50;
-   about $210 a month plus downloads.
+   about $141 a month plus downloads.
 3. **Upgrade:** none to buy; GCS and Cloud Run bill as used at the registry prices. The founder
    accepts this spend at deploy (Pre-deploy Checklist), and at 10x volume decides whether about
-   $210 a month is accepted or per-device tracks become optional.
+   $141 a month is accepted or per-device tracks become optional.
 
 ## Alternatives Considered
 

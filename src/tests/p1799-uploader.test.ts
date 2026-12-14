@@ -3,15 +3,8 @@
  * @description P1799: the browser upload queue (uploader.ts) against a real memory-only SegmentStore with faked network.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  FinishLedger,
-  LEDGER_STALE_MS,
-  RecordingUploader,
-  SignRefusedError,
-  committedOffset,
-  type LedgerSpan,
-  type UploaderDeps,
-} from '../lib/recording/uploader';
+import { FinishLedger, LEDGER_STALE_MS, type LedgerSpan } from '../lib/recording/finish-ledger';
+import { RecordingUploader, SignRefusedError, committedOffset, type UploaderDeps } from '../lib/recording/uploader';
 import { SegmentStore, type SegmentMeta } from '../lib/recording/segment-store';
 import type { PacingInput } from '../lib/recording/upload-pacing';
 
@@ -240,6 +233,44 @@ describe('P1799 uploader', () => {
       pacingInput = { phase: 'in-call', quality: 'good' };
       await save({ seq: 1, bytes: 600 * KIB });
       await waitFor(async () => (await pending()).length === 0, 'the next call sends at once');
+    });
+
+    it('(finish r4) sound recorded while a long picture segment is being sent goes between two of its pieces', async () => {
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      uplink(15e6, 1000);
+      const plain = put.getMockImplementation()!;
+      let added = false;
+      put.mockImplementation(async (...a: Parameters<typeof plain>) => {
+        if (!added) { added = true; await save({ seq: 0, bytes: 160 * KIB, track: 'audio' }); }
+        return plain(...a);
+      });
+      await save({ seq: 0, bytes: 4096 * KIB });
+      uploader.start();
+      await waitFor(async () => (await pending()).length === 0, 'both sent');
+      const ranges = putCalls().map((c) => c.range);
+      expect(ranges[1]).toBe(`bytes 0-${160 * KIB - 1}/${160 * KIB}`);
+      expect(ranges[2]).toBe(`bytes ${256 * KIB}-${768 * KIB - 1}/*`); // goes on where it was, without asking the storage
+      expect(sign).toHaveBeenCalledTimes(2);
+    });
+
+    it('(finish r4) a picture piece the uplink suddenly cannot carry is cut short, and the picture held', async () => {
+      uploader.stop();
+      uploader = makeUploader({ pieceLimitMs: 20 });
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      const signals: (AbortSignal | undefined)[] = [];
+      put.mockImplementation((_u: string, _b: Blob | null, _r: string, signal?: AbortSignal) => new Promise((_res, rej) => {
+        signals.push(signal);
+        signal?.addEventListener('abort', () => rej(new Error('aborted')));
+      }));
+      await save({ seq: 0, bytes: 4096 * KIB });
+      uploader.start();
+      await waitFor(() => signals[0]?.aborted === true, 'cut short');
+      put.mockClear();
+      await flush(30);
+      expect(put).not.toHaveBeenCalled(); // held, not retried
+      uplink(15e6);
+      await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
+      await waitFor(async () => (await pending()).every((m) => m.track === 'av'), 'the sound goes');
     });
 
     it('(finish r1) the call ends during a long wait after a slow piece: the queue goes on at once', async () => {
