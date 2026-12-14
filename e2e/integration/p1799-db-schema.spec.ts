@@ -54,7 +54,7 @@ async function newCall(): Promise<string> {
   if (e0) throw new Error(`end previous call: ${e0.message}`);
   const { data, error } = await supabaseAdmin
     .from('chat_calls')
-    .insert({ conversation_id: conv, ends_at: new Date(Date.now() + 3600_000).toISOString() })
+    .insert({ conversation_id: conv, started_by: sa.userId, ends_at: new Date(Date.now() + 3600_000).toISOString() })
     .select('id')
     .single();
   if (error || !data) throw new Error(`insert call: ${error?.message}`);
@@ -92,8 +92,16 @@ test.beforeAll(async () => {
     .single();
   if (error || !data) throw new Error(`insert conversation: ${error?.message}`);
   conv = (data as { id: string }).id;
+  // Recording is Premium by the call's host (test 0); A hosts every call here. The row goes with A's profile.
   await newCall();
 });
+
+async function exemptA(on: boolean) {
+  const { error } = on
+    ? await supabaseAdmin.from('plan_exempt').insert({ user_id: sa.userId })
+    : await supabaseAdmin.from('plan_exempt').delete().eq('user_id', sa.userId);
+  if (error) throw new Error(`plan_exempt: ${error.message}`);
+}
 
 test.afterAll(async () => {
   const step = async (what: string, fn: () => PromiseLike<unknown>) => {
@@ -110,6 +118,23 @@ test.afterAll(async () => {
   for (const u of [A, B, C]) {
     if (u) await step(`user ${u.email}`, () => deleteTestUser(u.user.id));
   }
+});
+
+test('0. a free host: nobody can start a recording; once the host is Premium it starts, and a running one can be joined after', async () => {
+  expect(await must(sa.client, 'call_recording_start', { p_conversation: conv })).toEqual({ ok: false, reason: 'plan_host' });
+  expect(await must(sb.client, 'call_recording_start', { p_conversation: conv })).toEqual({ ok: false, reason: 'plan_other' });
+  const { count, error } = await supabaseAdmin.from('call_recordings').select('id', { count: 'exact', head: true }).eq('conversation_id', conv);
+  expect(error).toBeNull();
+  expect(count, 'a refusal leaves no recording').toBe(0);
+  await exemptA(true);
+  const r = (await must(sb.client, 'call_recording_start', { p_conversation: conv })) as Json;
+  expect(r.ok).toBe(true);
+  recordings.add(r.recording_id as string);
+  await exemptA(false);
+  expect(await must(sa.client, 'call_recording_start', { p_conversation: conv })).toMatchObject({ ok: true, created: false, recording_id: r.recording_id });
+  await must(sa.client, 'call_recording_stop', { p_recording: r.recording_id });
+  await exemptA(true);
+  await newCall();
 });
 
 test('1. start: A creates, B joins the same one, C (not in the call) is refused', async () => {

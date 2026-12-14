@@ -1,10 +1,11 @@
 /**
  * @file p1799-studio-recording.spec.ts
  * @description P1799: a real studio recording of a real two-person call on TEST, in two browsers:
+ * - while the host (A) is on the free plan, the Record panel says recording is Premium, to each in their words;
  * - A records, both see "<A> started recording" then "Recording"; a call_recordings row exists in state 'recording';
  * - B leaves and rejoins mid-recording and is asked "This call is being recorded" with Join / Leave first;
  * - B, who did not start it, stops it (one confirm); both pills go; every device's upload is reported; the verification tick and the real
- *   Cloud Run combine finish; both people's call lines offer the combined download plus one track per person (B signs one too); the combined MP4
+ *   Cloud Run combine finish; both people's call lines offer the combined download plus one separate video per person (B signs one too); the combined MP4
  *   downloads, is video/mp4 and large enough, and (when ffprobe exists) has one video stream of 15-40 s;
  * - Stop pressed during the 3 s countdown cancels at once with no stop dialog and nothing is listed.
  * Chromium's fake devices are the people's camera and microphone. It spends real engine participant-minutes and a real
@@ -30,13 +31,15 @@ const OUT_DIR = 'test-results/p1799';
 
 // Words of the product (src/app/components/calls/recording-copy.ts).
 const COPY = {
+  planHost: 'Video recording is part of Premium.',
+  planOther: "The host's free plan doesn't include video recording.",
   readyTitle: 'Make sure everyone is ready',
   alsoTranscribe: 'Also transcribe',
   startedBy: (name: string) => `${name} started recording`,
   recording: 'Recording',
   stopQuestion: 'This stops the recording for everyone. Stop?',
   beingRecorded: 'This call is being recorded',
-  downloadCombined: 'Download recording',
+  downloadVideo: /^Download video/,
 };
 
 test.use({
@@ -183,6 +186,22 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   await joinCall(pageA);
   pageB = await openAs(browserRef, B, `/chats/c/${conv}`);
   await joinCall(pageB);
+
+  // 1b. Recording is Premium by the call's host (A, who started it): the host is offered the upgrade, B is told why.
+  mkdirSync(OUT_DIR, { recursive: true });
+  for (const [p, text, upgrade] of [[pageA, COPY.planHost, 1], [pageB, COPY.planOther, 0]] as const) {
+    await p.getByTestId('call-more').click();
+    await p.getByTestId('call-more-record').click();
+    const limit = p.getByTestId('record-panel-plan');
+    await expect(limit).toContainText(text, { timeout: 15_000 });
+    await expect(limit.getByRole('link', { name: 'Upgrade to Premium' })).toHaveCount(upgrade);
+    await expect(p.getByTestId('record-panel-start')).toHaveCount(0);
+    await p.screenshot({ path: `${OUT_DIR}/plan-${upgrade ? 'host' : 'other'}.png` });
+    await p.getByTestId('record-panel-close').click();
+  }
+  const { error: exempt } = await supabaseAdmin.from('plan_exempt').insert({ user_id: A.user.id }); // goes with the profile
+  if (exempt) throw new Error(`plan_exempt: ${exempt.message}`);
+
   await expect(pageA.getByTestId('call-people')).toContainText('2', { timeout: 30_000 });
   await pageA.getByTestId('chat-call-camera').click();
   await expect(pageA.getByTestId('chat-call-camera')).toHaveAttribute('aria-label', /turn camera off/i, { timeout: 15_000 });
@@ -254,17 +273,21 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
 
   // 7. A's chat page offers the downloads.
   await pageA.goto(`/chats/c/${conv}`);
-  const downloads = pageA.getByTestId('call-recording-downloads');
+  const downloads = pageA.getByTestId('call-recording-entry');
   await expect(downloads).toBeVisible({ timeout: 60_000 });
-  await expect(downloads.getByRole('button', { name: COPY.downloadCombined })).toBeVisible();
-  await expect(downloads.getByRole('button', { name: /^Download .+'s track$/ })).toHaveCount(2);
+  await expect(downloads.getByRole('button', { name: COPY.downloadVideo })).toBeVisible();
+  await downloads.getByTestId('call-recording-more').click();
+  await expect(pageA.getByTestId('call-recording-separate').getByRole('menuitem')).toHaveCount(2);
+  await pageA.keyboard.press('Escape');
 
   // B, a participant who did not start it, is offered the same downloads and may sign one too.
   await pageB.goto(`/chats/c/${conv}`);
-  const downloadsB = pageB.getByTestId('call-recording-downloads');
+  const downloadsB = pageB.getByTestId('call-recording-entry');
   await expect(downloadsB).toBeVisible({ timeout: 60_000 });
-  await expect(downloadsB.getByRole('button', { name: COPY.downloadCombined })).toBeVisible();
-  await expect(downloadsB.getByRole('button', { name: /^Download .+'s track$/ })).toHaveCount(2);
+  await expect(downloadsB.getByRole('button', { name: COPY.downloadVideo })).toBeVisible();
+  await downloadsB.getByTestId('call-recording-more').click();
+  await expect(pageB.getByTestId('call-recording-separate').getByRole('menuitem')).toHaveCount(2);
+  await pageB.keyboard.press('Escape');
   const signedB = await signIn(B);
   const { data: signedForB, error: signErrB } = await signedB.client.functions.invoke('call-recording', {
     body: { mode: 'sign-download', recording_id: recordingId, index: 0 },
@@ -332,6 +355,6 @@ test('Stop during the 3 s countdown cancels at once with no dialog, and nothing 
   // Not listed: leave, reload the chat; the call line offers only the first recording's downloads, and nothing "arriving".
   await leaveCall(pageA);
   await pageA.goto(`/chats/c/${conv}`);
-  await expect(pageA.getByTestId('call-recording-downloads')).toHaveCount(1, { timeout: 30_000 });
+  await expect(pageA.getByTestId('call-recording-entry')).toHaveCount(1, { timeout: 30_000 });
   await expect(pageA.getByTestId('call-recording-arriving')).toHaveCount(0);
 });

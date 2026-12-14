@@ -394,7 +394,7 @@ function Screen({ ctx, model, userId, authors, goToChat }: {
           listeningBar={buildListeningBarActions(isEventCall, barVisible)} onChat={closingRecord(record, chatOrBack(people, chatOpen, onChat))} onRecord={record.show} onEnd={handleEnd} goToChat={goToChat} people={people} isDesktop={isDesktop}
         />
         <ScreenSideOverlays inCall={inCall} model={model} callCount={callCount} callStatus={ctx.call.status} onTranscribeAction={tr.onAction} panel={panel} panelProps={panelProps} isEventCall={isEventCall} isGameCall={isGameCall} game={game} userId={userId} people={people} isDesktop={isDesktop}
-          recordPanel={inCall && record.open && ctx.recording ? <CallRecordPanel recording={ctx.recording} transcribe={tr.transcribe ?? null} onClose={record.close} asDialog={!isDesktop} /> : null} />
+          recordPanel={inCall && record.open && ctx.recording ? <CallRecordPanel conversationId={model.conversationId} recording={ctx.recording} transcribe={tr.transcribe ?? null} onClose={record.close} asDialog={!isDesktop} /> : null} />
       </div>
     </ListeningGameContext.Provider>
   );

@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, waitFor, cleanup } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({
@@ -26,10 +27,15 @@ import { CallMoreMenu } from '@/app/components/calls/CallMoreMenu';
 import { CallRecordPanel } from '@/app/components/calls/CallRecordPanel';
 import { CallRecordingLayer } from '@/app/components/calls/CallRecordingLayer';
 import { RecordingUploadNotice } from '@/app/components/calls/RecordingUploadNotice';
+import { endedCallIds } from '@/app/pages/chat/call/call-line';
+import { CallLineRow } from '@/app/pages/chat/call/CallLineRow';
 import { CallLineRecordings } from '@/app/pages/chat/call/CallLineRecordings';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
 import type { TranscribeAction } from '@/app/components/calls/CallControls';
 import type { RecordingSnapshot } from '@/lib/recording/recording-controller';
+
+const planState = vi.hoisted(() => vi.fn());
+vi.mock('@/app/data/plan-service', () => ({ fetchCallPlanState: planState }));
 
 const LIVE = { recordingId: 'rec-1', startedBy: 'user-id-1234', starterName: 'Test Person', startedAt: '2026-12-09T10:00:00Z' };
 
@@ -464,26 +470,46 @@ describe('CallLineRecordings', () => {
   it('says how many devices have sent while one is still arriving', async () => {
     h.list.mockResolvedValue([{ ...base, combineState: 'waiting', stoppedAt: null, devicesFinished: 1, devicesTotal: 2 }]);
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    expect(await screen.findByText('Recording: still arriving (1 of 2)')).toBeInTheDocument();
+    expect(await screen.findByText('Still arriving (1 of 2)')).toBeInTheDocument();
   });
 
-  it('lists the combined file and each person\'s track, and signs the pressed one', async () => {
-    h.list.mockResolvedValue([{
-      ...base,
-      outputs: [
-        { kind: 'combined', index: 0, bytes: 1 },
-        { kind: 'track', index: 1, bytes: 1, user_id: 'user-id-1234', label: 'Name At Combine' }, // the job's label; the current name wins
-      ],
-    }]);
+  const menu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'More for this recording' }));
+    return screen.findByRole('menu');
+  };
+  const two = [
+    { kind: 'combined', index: 0, bytes: 84_200_000 },
+    { kind: 'track', index: 1, bytes: 1_840_000_000, user_id: 'user-id-1234', label: 'Name At Combine' }, // the job's label; the current name wins
+    { kind: 'track', index: 2, bytes: 40_000_000, user_id: 'user-id-5678', label: 'Gone Person' }, // the chat no longer knows them
+  ];
+  const nameOf = (id: string) => (id === 'user-id-1234' ? 'Test Person' : null);
+
+  it('(founder 2026-12-14) is one row: Recording, its length, and one Download video link with its size', async () => {
+    h.list.mockResolvedValue([{ ...base, outputs: two }]);
+    const { container } = render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={nameOf} />);
+    expect(await screen.findByRole('button', { name: 'Download video 84 MB' })).toBeInTheDocument();
+    expect(screen.getByText('Recording')).toBeInTheDocument();
+    expect(screen.getByTestId('call-recording-meta')).toHaveTextContent(/· 5 min$/);
+    expect(screen.getAllByRole('button')).toHaveLength(2); // the link and the more button
+    expect(container.textContent).not.toMatch(/track/i);
+  });
+
+  it('(founder 2026-12-14) the more button holds each person\'s own video, by name and size; the file is named for the chat, the day and the person', async () => {
+    h.list.mockResolvedValue([{ ...base, outputs: two }]);
     h.sign.mockResolvedValue('not-a-web-link');
     const user = userEvent.setup();
-    render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={(id) => (id === 'user-id-1234' ? 'Test Person' : null)} />);
-    expect(await screen.findByRole('button', { name: 'Download recording' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: "Download Test Person's track" }));
-    await waitFor(() => expect(h.sign).toHaveBeenCalledWith('rec-1', 1));
+    render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={nameOf} chatName="Ann Lee" />);
+    const m = await menu(user);
+    expect(within(m).getByText('Separate videos')).toBeInTheDocument();
+    expect(within(m).getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Test Person1.8 GB', 'Gone Person40 MB']);
+    expect(m.textContent).not.toMatch(/track/i);
+    await user.click(within(m).getByRole('menuitem', { name: /Test Person/ }));
+    await waitFor(() => expect(h.sign).toHaveBeenCalledWith('rec-1', 1, 'Ann Lee 2026-12-09 Test Person'));
+    await user.click(screen.getByTestId('call-recording-download'));
+    await waitFor(() => expect(h.sign).toHaveBeenCalledWith('rec-1', 0, 'Ann Lee 2026-12-09'));
   });
 
-  it('(review r2, GLM 3) two devices of one person: each track names its device once, as the job labels it', async () => {
+  it('(review r2, GLM 3) two devices of one person: each video names its device once, as the job labels it', async () => {
     h.list.mockResolvedValue([{
       ...base,
       outputs: [
@@ -492,18 +518,32 @@ describe('CallLineRecordings', () => {
         { kind: 'track', index: 2, bytes: 1, user_id: 'user-id-1234', label: 'Test Person (laptop)' },
       ],
     }]);
-    render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={(id) => (id === 'user-id-1234' ? 'Test Person' : null)} />);
-    expect(await screen.findByRole('button', { name: "Download Test Person (computer)'s track" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Download Test Person (laptop)'s track" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={nameOf} />);
+    expect((await menu(user).then((m) => within(m).getAllByRole('menuitem'))).map((e) => e.textContent)).toEqual(['Test Person (computer)1 MB', 'Test Person (laptop)1 MB']);
+  });
+
+  it('(founder 2026-12-14) a group call has a start and an end line: its recording shows once, under the end line', async () => {
+    h.list.mockResolvedValue([{ ...base, outputs: two }]);
+    const c = conv();
+    const line = (id: string, o: string, ended: string[]) => (
+      <CallLineRow id={id} conversationId={c} body={JSON.stringify({ o, s: 60, v: true, c: 'call-1' })} authorId={null} createdAt="2026-12-09T10:00:00Z"
+        viewerId="me" direct={false} endedCalls={new Set(ended)} />
+    );
+    const { rerender } = render(<ul>{line('m1', 'started', [])}</ul>);
+    expect(await screen.findAllByTestId('call-recording-entry')).toHaveLength(1); // still running, or its end line is not loaded
+    rerender(<ul>{line('m1', 'started', ['call-1'])}{line('m2', 'ended', ['call-1'])}</ul>);
+    await waitFor(() => expect(screen.getAllByTestId('call-recording-entry')).toHaveLength(1));
+    expect(within(screen.getAllByTestId('call-line')[1]).getByTestId('call-recording-entry')).toBeInTheDocument();
+    expect([...endedCallIds([{ systemKind: 'call', body: '{"o":"started","c":"a"}' }, { systemKind: 'call', body: '{"o":"ended","c":"b"}' }, { systemKind: null, body: '{"o":"ended","c":"d"}' }])]).toEqual(['b']);
   });
 
   it('never lists a discarded recording', async () => {
     h.list.mockResolvedValue([{ ...base, combineState: 'discarded' }]);
     const { container } = render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
     await waitFor(() => expect(h.list).toHaveBeenCalled());
-    await waitFor(() => expect(container.querySelector('[data-testid="call-line-recordings"]')).not.toBeNull());
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(within(container).queryByText(/Recording:/)).not.toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('does not show another call\'s recording', async () => {
@@ -525,7 +565,7 @@ describe('CallLineRecordings', () => {
     h.list.mockResolvedValue([{ ...base, combineState: 'running', devicesFinished: 1, devicesTotal: 2,
       outputs: [{ kind: 'combined', index: 0, bytes: 1 }] }]);
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    expect(await screen.findByTestId('call-recording-downloads')).toBeInTheDocument();
+    expect(await screen.findByTestId('call-recording-download')).toBeInTheDocument();
     expect(screen.queryByTestId('call-recording-arriving')).not.toBeInTheDocument();
   });
 
@@ -534,15 +574,20 @@ describe('CallLineRecordings', () => {
     h.sign.mockRejectedValue(new Error('down'));
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await user.click(await screen.findByRole('button', { name: 'Download recording' }));
+    await user.click(await screen.findByRole('button', { name: /^Download video/ }));
     expect(await screen.findByTestId('call-recording-download-failed')).toHaveTextContent("Couldn't start the download. Try again.");
   });
 
   it('(review r1) only the starter sees Delete', async () => {
     h.list.mockResolvedValue([{ ...base, outputs: [{ kind: 'combined', index: 0, bytes: 1 }], canDelete: false }]);
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await screen.findByRole('button', { name: 'Download recording' });
-    expect(screen.queryByRole('button', { name: 'Delete recording' })).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: /^Download video/ });
+    expect(screen.queryByRole('button', { name: 'More for this recording' })).not.toBeInTheDocument(); // nothing for it to hold
+    cleanup();
+    h.list.mockResolvedValue([{ ...base, outputs: two, canDelete: false }]);
+    render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
+    const m = await menu(userEvent.setup());
+    expect(within(m).queryByText('Delete recording')).toBeNull();
   });
 
   it('(review r1) Delete asks first; Cancel deletes nothing; confirming deletes and reads the list again', async () => {
@@ -550,15 +595,15 @@ describe('CallLineRecordings', () => {
     h.del.mockResolvedValue(true);
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await user.click(await screen.findByRole('button', { name: 'Delete recording' }));
+    await user.click(within(await menu(user)).getByRole('menuitem', { name: 'Delete recording' }));
     expect(await screen.findByText('Delete this recording for everyone?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(h.del).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Delete recording' }));
+    await user.click(within(await menu(user)).getByRole('menuitem', { name: 'Delete recording' }));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(h.del).toHaveBeenCalledWith('rec-1'));
     await waitFor(() => expect(h.list).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Download recording' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Download video/ })).not.toBeInTheDocument());
   });
 
   it('(review r1) a delete that fails keeps the dialog open and says so', async () => {
@@ -566,7 +611,7 @@ describe('CallLineRecordings', () => {
     h.del.mockResolvedValue(false);
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await user.click(await screen.findByRole('button', { name: 'Delete recording' }));
+    await user.click(within(await menu(user)).getByRole('menuitem', { name: 'Delete recording' }));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
     expect(await screen.findByTestId('record-delete-failed')).toHaveTextContent("Couldn't delete it. Try again.");
     expect(screen.getByText('Delete this recording for everyone?')).toBeInTheDocument();
@@ -576,11 +621,64 @@ describe('CallLineRecordings', () => {
     h.list.mockResolvedValue([{ ...base, combineState: 'waiting', stoppedAt: null, devicesFinished: 0 }]);
     const id = conv();
     const first = render(<CallLineRecordings conversationId={id} callId="call-1" nameOf={() => null} />);
-    await screen.findByText('Recording: still arriving (0 of 2)');
+    await screen.findByText('Still arriving (0 of 2)');
     first.unmount();
     h.list.mockResolvedValue([{ ...base, outputs: [{ kind: 'combined', index: 0, bytes: 1 }] }]);
     render(<CallLineRecordings conversationId={id} callId="call-1" nameOf={() => null} />);
-    expect(await screen.findByRole('button', { name: 'Download recording' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Download video/ })).toBeInTheDocument();
     expect(h.list).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Record panel: recording is part of Premium, by the host of the call (founder test 2026-12-14)', () => {
+  const panel = (over: Partial<CallRecording> = {}) => {
+    const rec = fakeRecording(over);
+    render(<MemoryRouter><CallRecordPanel conversationId="conv-1" recording={rec} transcribe={null} onClose={vi.fn()} asDialog={false} /></MemoryRouter>);
+    return rec;
+  };
+
+  it('a free host sees that it is part of Premium, with the upgrade button and no Start', async () => {
+    planState.mockResolvedValue({ is_host: true, host_limited: true });
+    panel();
+    expect(screen.queryByTestId('record-panel-start')).toBeNull(); // never flashes up while the plan is being read
+    expect(await screen.findByText('Video recording is part of Premium.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Upgrade to Premium' })).toHaveAttribute('href', '/pricing');
+    expect(screen.queryByTestId('record-panel-start')).toBeNull();
+  });
+
+  it("anyone else on a free host's call sees why, with no button", async () => {
+    planState.mockResolvedValue({ is_host: false, host_limited: true });
+    panel();
+    expect(await screen.findByText("The host's free plan doesn't include video recording.")).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByTestId('record-panel-start')).toBeNull();
+  });
+
+  it('a Premium host, or a plan that could not be read, leaves Start', async () => {
+    planState.mockResolvedValue({ is_host: true, host_limited: false });
+    panel();
+    expect(await screen.findByTestId('record-panel-start')).toBeInTheDocument();
+    cleanup();
+    planState.mockRejectedValue(new Error('offline'));
+    panel();
+    expect(await screen.findByTestId('record-panel-start')).toBeInTheDocument();
+  });
+
+  it('the server refusing the start for the plan says the same, and the question closes', async () => {
+    planState.mockRejectedValue(new Error('offline'));
+    const user = userEvent.setup();
+    panel({ start: vi.fn().mockResolvedValue({ ok: false, reason: 'plan_other' }) });
+    await user.click(await screen.findByTestId('record-panel-start'));
+    await user.click(screen.getByTestId('record-start-confirm'));
+    expect(await screen.findByText("The host's free plan doesn't include video recording.")).toBeInTheDocument();
+    expect(screen.queryByTestId('record-start-dialog')).toBeNull();
+  });
+
+  it('a recording that already runs keeps Stop on a free call', async () => {
+    planState.mockResolvedValue({ is_host: true, host_limited: true });
+    panel({ snapshot: liveSnapshot });
+    await waitFor(() => expect(planState).toHaveBeenCalled());
+    expect(screen.getByTestId('record-panel-stop')).toBeInTheDocument();
+    expect(screen.queryByTestId('record-panel-plan')).toBeNull();
   });
 });

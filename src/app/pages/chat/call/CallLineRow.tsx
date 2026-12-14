@@ -25,9 +25,13 @@ interface Props {
   direct: boolean;
   /** P1799: a person's name, for the recording downloads under the line. */
   nameOf?: (userId: string) => string | null;
+  /** P1799: the other person or the meeting, for the names of downloaded files. */
+  chatName?: string;
+  /** The calls whose end line this list shows: a start line of one of them leaves the recordings to it. */
+  endedCalls?: ReadonlySet<string>;
 }
 
-export function CallLineRow({ id, conversationId, body, authorId, authorName, createdAt, viewerId, direct, nameOf = () => null }: Props) {
+export function CallLineRow({ id, conversationId, body, authorId, authorName, createdAt, viewerId, direct, nameOf = () => null, chatName, endedCalls }: Props) {
   const ctx = useRoomCall();
   const line = parseCallLine(body);
   const viewerIsAuthor = !!authorId && authorId === viewerId;
@@ -36,6 +40,8 @@ export function CallLineRow({ id, conversationId, body, authorId, authorName, cr
   const Icon = line?.video ? Video : Phone;
   // Review round 1 (Codex 12): an iPhone or iPad gets the notice only (D21), so the line does not call back there.
   const ring = isIOSDevice() ? undefined : ctx?.ring;
+  const callId = line?.callId ?? null;
+  const shownBelow = line?.outcome === 'started' && !!callId && !!endedCalls?.has(callId);
   const content = (
     <>
       <Icon className={cn('h-3.5 w-3.5 shrink-0', missed ? 'text-red-600' : 'text-muted-foreground')} aria-hidden />
@@ -58,7 +64,7 @@ export function CallLineRow({ id, conversationId, body, authorId, authorName, cr
       ) : (
         <div className={pill}>{content}</div>
       )}
-      <CallLineRecordings conversationId={conversationId} callId={line?.callId ?? null} nameOf={nameOf} />
+      <CallLineRecordings conversationId={conversationId} callId={shownBelow ? null : callId} nameOf={nameOf} chatName={chatName} />
     </li>
   );
 }

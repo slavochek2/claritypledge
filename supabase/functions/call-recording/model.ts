@@ -6,6 +6,28 @@
 export const UPLOAD_SESSION_NOTE = 'resumable session for one object, create-only';
 /** §8: a download link is valid six hours (a slow download of a 2 GB file takes about two). */
 export const DOWNLOAD_TTL_SECONDS = 6 * 60 * 60;
+
+/**
+ * The name a download is saved under. The app sends it ("Ann 2026-12-14 Bob"), since only the app knows what this person
+ * calls the chat; it names the caller's own copy and nothing else. Whatever a file system or the header could trip over
+ * goes: control and text-direction characters, path and quote characters, leading dots. Nothing left: a plain name.
+ */
+export function downloadName(given: unknown, index: number): string {
+  const clean = typeof given !== 'string' ? '' : [...given.normalize('NFC')
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, '')
+    .replace(/[\\/:*?"<>|%;]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[. ]+/, '')]
+    .slice(0, 120).join('').trim();
+  return `${clean || (index === 0 ? 'Call recording' : `Call recording ${index}`)}.mp4`;
+}
+
+/** Both spellings of RFC 6266: plain letters for old readers, and the real name (any script) in UTF-8. */
+export function attachmentHeader(fileName: string): string {
+  const plain = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const utf8 = encodeURIComponent(fileName).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${plain}"; filename*=UTF-8''${utf8}`;
+}
 /** A segment name's limits (the database's own: span < 10000, segments <= 100000). */
 export const MAX_SPAN = 9999;
 export const MAX_SEQ = 99_999;

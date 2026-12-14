@@ -32,7 +32,7 @@ import { useClarifyAvailable } from './use-clarify-availability';
 import { takeComposerFocus, useBack, useChatNavigate, useLeaveChat } from './chat-hooks';
 import { useMissingChatRecheck } from './ensure-chat-listed';
 import { useChat } from './chat-state';
-import { chatErrorText, chatPath, hasWayBackElsewhere, isChannel, mirrorRole } from './chat-view-model';
+import { chatErrorText, chatPath, chatTitle, hasWayBackElsewhere, isChannel, mirrorRole } from './chat-view-model';
 import { useConversationMessages } from './use-conversation';
 import { useMessageActions } from './use-message-actions';
 import { ClarifyCountsScope } from './ClarifyCountsScope';
@@ -300,6 +300,7 @@ function ConversationBody({ summary, highlightId, paneVisible, threadOpen, embed
           authors={chat.authors}
           label="Messages"
           direct={callsBack(summary, embedded)}
+          chatName={chatTitle(summary)}
           targetId={target}
           empty={empty}
           lead={mirrorLead(summary, threadOpen, () => d.setRenaming(true))}

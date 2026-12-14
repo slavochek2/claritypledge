@@ -17,7 +17,7 @@
  */
 
 import {
-  cleanOutputs, combineHeaderOk, DOWNLOAD_TTL_SECONDS, ERR, isInt, ObjectExistsError, parseSegmentRequest, segmentObject, UUID_RE,
+  cleanOutputs, combineHeaderOk, DOWNLOAD_TTL_SECONDS, downloadName, ERR, isInt, ObjectExistsError, parseSegmentRequest, segmentObject, UUID_RE,
   type CallerDb, type HandlerDeps,
 } from './model.ts';
 import { runTick } from './tick.ts';
@@ -85,10 +85,6 @@ async function signUpload(deps: HandlerDeps, db: CallerDb, userId: string, b: Re
   }
 }
 
-function downloadName(kind: string | undefined, index: number): string {
-  return `call-recording-${kind === 'combined' ? 'combined' : `track-${index}`}.mp4`;
-}
-
 async function signDownload(deps: HandlerDeps, db: CallerDb, b: Record<string, unknown>): Promise<[number, unknown]> {
   const { recording_id: rec, index } = b;
   if (typeof rec !== 'string' || !UUID_RE.test(rec) || !isInt(index, 0, 99)) return [400, { error: ERR.badRequest }];
@@ -99,7 +95,7 @@ async function signDownload(deps: HandlerDeps, db: CallerDb, b: Record<string, u
     return [404, { error: ERR.notFound }];
   }
   try {
-    const url = await deps.bucket.signDownload(o.object, downloadName(o.kind, index as number), DOWNLOAD_TTL_SECONDS);
+    const url = await deps.bucket.signDownload(o.object, downloadName(b.file_name, index as number), DOWNLOAD_TTL_SECONDS);
     return [200, { url, expires_in: DOWNLOAD_TTL_SECONDS }];
   } catch (e) {
     deps.log(`sign-download: ${e instanceof Error ? e.message : 'failed'}`);

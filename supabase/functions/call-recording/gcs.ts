@@ -16,7 +16,7 @@
  * function deploys as its own bundle.
  */
 
-import { ObjectExistsError } from './model.ts';
+import { attachmentHeader, ObjectExistsError } from './model.ts';
 
 export interface ServiceAccountKey {
   client_email: string;
@@ -122,7 +122,7 @@ export function gcpClient(key: ServiceAccountKey, bucketName: string, fetchImpl:
 
     async signDownload(object, fileName, expiresSeconds, now = new Date()) {
       return signV4Get(await signingKey(), key.client_email, bucketName, object, expiresSeconds, now,
-        { 'response-content-disposition': `attachment; filename="${fileName}"` });
+        { 'response-content-disposition': attachmentHeader(fileName) });
     },
 
     async list(prefix, max) {

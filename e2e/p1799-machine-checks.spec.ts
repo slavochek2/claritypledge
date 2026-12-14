@@ -14,7 +14,7 @@
  * Run: E2E_FN_ENV_FILE=... E2E_REQUIRE_FUNCTIONS=1 npx playwright test --project=chromium e2e/p1799-machine-checks.spec.ts
  */
 // e2e-exclusive: the call allow list is read by every run's call checks, the call engine is shared, and the tick is a server-wide function.
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { supabaseAdmin } from './helpers/supabase-admin';
 import { createTestUser, deleteTestUser, setTestSession, type TestUser } from './helpers/test-user';
@@ -222,12 +222,18 @@ async function devices(recordingId: string) {
   if (error) throw new Error(error.message);
   return data ?? [];
 }
+/** The people whose separate videos the row's more button lists. */
+async function separateNames(p: Page, row: Locator): Promise<string[]> {
+  await row.getByTestId('call-recording-more').click();
+  const names = await p.getByTestId('call-recording-separate').getByRole('menuitem').locator('span.truncate').allTextContents();
+  await p.keyboard.press('Escape');
+  return names;
+}
 /** This check's download block: call lines run oldest to newest and this check's call is the newest, so its block is
- *  the last one once the page has finished drawing (the number of blocks unchanged over three reads 2 s apart). A
- *  recording shows on its call's start line and, once the call ended, its end line too, so no fixed count is assumed. */
+ *  the last one once the page has finished drawing (the number of blocks unchanged over three reads 2 s apart). */
 async function newestDownloads(p: Page) {
   await backToChatIfShown(p);
-  const all = p.getByTestId('call-recording-downloads');
+  const all = p.getByTestId('call-recording-entry').filter({ has: p.getByTestId('call-recording-download') });
   let seen: number[] = [];
   await expect.poll(async () => {
     // Every recording with files shows at least one block, so fewer blocks than that means a line is still loading.
@@ -252,6 +258,9 @@ test.beforeAll(async ({ browser }) => {
   browserRef = browser;
   A = await createTestUser({ name: `MachA ${RUN}` });
   B = await createTestUser({ name: `MachB ${RUN}` });
+  // Recording is Premium by the call's host; either may host here. The rows go with the profiles.
+  const { error: exempt } = await supabaseAdmin.from('plan_exempt').insert([{ user_id: A.user.id }, { user_id: B.user.id }]);
+  if (exempt) throw new Error(`plan_exempt: ${exempt.message}`);
   org = await createTestOrganization({ name: `Rec machine ${RUN}` });
   await createTestMembership(org.id, A.user.id);
   await createTestMembership(org.id, B.user.id);
@@ -465,7 +474,7 @@ test('4. a late track: the first combine runs without it, the call line keeps it
   await a.goto(`/chats/c/${conv}`);
   const dl = await newestDownloads(a);
   await expect(dl).toBeVisible();
-  const firstTracks = await dl.getByRole('button', { name: /^Download .+'s track$/ }).allTextContents();
+  const firstTracks = await separateNames(a, dl);
   note('4.firstTracks', firstTracks);
   await shot(a, '4-call-line-before');
 
@@ -485,9 +494,9 @@ test('4. a late track: the first combine runs without it, the call line keeps it
     if (rec.combine_state === 'running' && !sawRunning) {
       sawRunning = true;
       await a.reload();
-      const during = (await newestDownloads(a)).getByRole('button', { name: /^Download .+'s track$/ });
-      await expect(during, 'the earlier track downloads stay listed during the re-run').toHaveText(firstTracks);
-      note('4.duringRerunTracks', await during.allTextContents());
+      const during = await separateNames(a, await newestDownloads(a));
+      expect(during, 'the earlier separate videos stay listed during the re-run').toEqual(firstTracks);
+      note('4.duringRerunTracks', during);
       await shot(a, '4-call-line-during-rerun');
     }
     if (rec.combine_reruns >= 1 && rec.combine_state === 'done') break;
@@ -499,8 +508,9 @@ test('4. a late track: the first combine runs without it, the call line keeps it
   expect(rec.combine_state).toBe('done');
   await a.reload();
   const dl2 = await newestDownloads(a);
-  await expect(dl2.getByRole('button', { name: /^Download .+'s track$/ })).toHaveCount(2, { timeout: 60_000 });
-  note('4.afterTracks', await dl2.getByRole('button', { name: /^Download .+'s track$/ }).allTextContents());
+  const after = await separateNames(a, dl2);
+  expect(after).toHaveLength(2);
+  note('4.afterTracks', after);
   await shot(a, '4-call-line-after');
   // Each track button signs its own person's file: sign every output index and record the object path's owner part.
   const sa = await signIn(A);

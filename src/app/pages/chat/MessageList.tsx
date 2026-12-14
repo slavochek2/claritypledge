@@ -20,7 +20,7 @@ import { leadPlacement } from './lead-placement';
 import { tailChange } from './round-line-left';
 import { MessageRow, type MessageActions } from './MessageRow';
 import { CallLineRow } from './call/CallLineRow';
-import { isCallSystemKind } from './call/call-line';
+import { endedCallIds, isCallSystemKind } from './call/call-line';
 import { isListeningRoundSystemKind } from '@/app/data/call-listening-game';
 import { isRemovedRoundLine } from '@/app/data/call-listening-types';
 import { ListeningRoundLineRow } from './call/ListeningRoundLineRow';
@@ -72,10 +72,12 @@ interface Props {
   scrollerClassName?: string;
   /** P1711: a direct chat, where pressing a call line calls back. */
   direct?: boolean;
+  /** P1799: what this chat is called (the other person, or the meeting), for the names of downloaded recordings. */
+  chatName?: string;
 }
 
 /** P1711 / P1725: a call line or listening round line draws its own compact row; any other message draws as its row (the children). */
-function CallLineOrMessage({ m, authors, viewerId, direct, onThread, eventText, children }: { m: ChatMessage; eventText: (body: string | null) => string | null; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; onThread?: (m: ChatMessage) => void; children: ReactNode }) {
+function CallLineOrMessage({ m, chatName, endedCalls, authors, viewerId, direct, onThread, eventText, children }: { m: ChatMessage; chatName?: string; endedCalls: ReadonlySet<string>; eventText: (body: string | null) => string | null; authors: Record<string, ChatAuthor>; viewerId: string | null; direct: boolean | undefined; onThread?: (m: ChatMessage) => void; children: ReactNode }) {
   if (isLocal(m) || m.isDeleted) return <>{children}</>;
   if (m.systemKind === 'circle_event') return <CircleEventLine id={m.id} text={eventText(m.body)} />;
   if (isListeningRoundSystemKind(m.systemKind)) {
@@ -99,6 +101,8 @@ function CallLineOrMessage({ m, authors, viewerId, direct, onThread, eventText, 
       authorId={m.authorId}
       authorName={m.authorId ? authors[m.authorId]?.name : null}
       nameOf={(userId) => authors[userId]?.name ?? null}
+      chatName={chatName}
+      endedCalls={endedCalls}
       createdAt={m.createdAt}
       viewerId={viewerId ?? ''}
       direct={direct === true}
@@ -106,7 +110,7 @@ function CallLineOrMessage({ m, authors, viewerId, direct, onThread, eventText, 
   );
 }
 
-export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct }: Props) {
+export function MessageList({ conv, actions, viewerId, authors, label, targetId = null, empty, inThread = false, earlierLabel = 'Load earlier messages', privateRows, lead, hideId = null, leadAfterId = null, trailing = null, after, scrollerClassName, direct, chatName }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -142,6 +146,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
   const messages = useMemo(() => merged.filter((m) => m.id !== hideId && (isLocal(m) || !isRemovedRoundLine(m))), [merged, hideId]);
   const eventText = useCircleEventTexts(messages);
   const placement = leadPlacement(!!lead, hasMore, leadAfterId, messages);
+  const endedCalls = useMemo(() => endedCallIds(messages.filter((m): m is ChatMessage => !isLocal(m))), [messages]);
   const privateIds = useMemo(() => new Set((privateRows ?? []).map((m) => m.id)), [privateRows]);
 
   const pageBack = useCallback(() => {
@@ -328,7 +333,7 @@ export function MessageList({ conv, actions, viewerId, authors, label, targetId 
                       <Divider>{dayLabel(m.createdAt)}</Divider>
                     </li>
                   )}
-                  <CallLineOrMessage m={m} eventText={eventText} authors={authors} viewerId={viewerId} direct={direct} onThread={actions.onThread}>
+                  <CallLineOrMessage m={m} chatName={chatName} endedCalls={endedCalls} eventText={eventText} authors={authors} viewerId={viewerId} direct={direct} onThread={actions.onThread}>
                   <MessageRow
                     msg={m}
                     mine={m.authorId === viewerId}

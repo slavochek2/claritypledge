@@ -13,7 +13,7 @@ import {
   segmentObject,
   TICK_DELETE_PER_RECORDING,
 } from './handler.ts';
-import { ObjectExistsError } from './model.ts';
+import { attachmentHeader, downloadName, ObjectExistsError } from './model.ts';
 
 const REC = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -418,20 +418,20 @@ Deno.test('sign-download: objects outside this recording\'s out folder or with .
   assertEquals((await call(noObject, { mode: 'sign-download', recording_id: REC, index: 0 }, { bearer: 'alice' })).status, 404);
 });
 
-Deno.test('sign-download: success signs for six hours with the combined file name', async () => {
+Deno.test('sign-download: success signs for six hours, under a plain name when the app sends none', async () => {
   const deps = makeDeps({}, { outputs: [{ object: OUT, kind: 'combined' }] });
   const r = await call(deps, { mode: 'sign-download', recording_id: REC, index: 0 }, { bearer: 'alice' });
   assertEquals(r.status, 200);
   assertEquals(r.body, { url: 'https://storage.example/signed-get', expires_in: 21600 });
-  assertEquals(deps.calls.signDownload, [{ object: OUT, fileName: 'call-recording-combined.mp4', ttl: 21600 }]);
+  assertEquals(deps.calls.signDownload, [{ object: OUT, fileName: 'Call recording.mp4', ttl: 21600 }]);
 });
 
-Deno.test('sign-download: a track at index 1 gets the track-1 file name', async () => {
+Deno.test('sign-download: a separate video is saved under the name the app sends', async () => {
   const track = `${REC}/out/track-1.mp4`;
   const deps = makeDeps({}, { outputs: [{ object: OUT, kind: 'combined' }, { object: track, kind: 'track' }] });
-  const r = await call(deps, { mode: 'sign-download', recording_id: REC, index: 1 }, { bearer: 'alice' });
+  const r = await call(deps, { mode: 'sign-download', recording_id: REC, index: 1, file_name: 'Ann Lee 2026-12-14 Bob' }, { bearer: 'alice' });
   assertEquals(r.status, 200);
-  assertEquals(deps.calls.signDownload, [{ object: track, fileName: 'call-recording-track-1.mp4', ttl: 21600 }]);
+  assertEquals(deps.calls.signDownload, [{ object: track, fileName: 'Ann Lee 2026-12-14 Bob.mp4', ttl: 21600 }]);
 });
 
 // ── tick ────────────────────────────────────────────────────────────────────
@@ -784,4 +784,16 @@ Deno.test('expectedObjects lists every segment of every span', () => {
   ]);
   assertEquals(out, DEVICE_OBJECTS);
   assertEquals(expectedObjects(REC, USER, DEV, 'mp4', []), []);
+});
+
+Deno.test('downloadName: any script stays; paths, quotes, control and direction characters go; nothing left gets a plain name', () => {
+  assertEquals(downloadName('Аня 2026-12-14', 0), 'Аня 2026-12-14.mp4');
+  assertEquals(downloadName('../../etc/a"b\r\nX: y\u202e', 0), 'etc a bX y.mp4');
+  assertEquals(downloadName('x'.repeat(500), 0).length, 124);
+  for (const bad of [undefined, 7, '', ' .. ', '///']) assertEquals(downloadName(bad, 0), 'Call recording.mp4');
+  assertEquals(downloadName(null, 2), 'Call recording 2.mp4');
+});
+
+Deno.test('attachmentHeader: a plain name and the real one in UTF-8', () => {
+  assertEquals(attachmentHeader("Аня O'Neil.mp4"), "attachment; filename=\"___ O'Neil.mp4\"; filename*=UTF-8''%D0%90%D0%BD%D1%8F%20O%27Neil.mp4");
 });

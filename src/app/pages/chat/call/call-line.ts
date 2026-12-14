@@ -70,3 +70,13 @@ export const isCallSystemKind = (k: string | null | undefined): boolean => k ===
 export function callPreviewText(body: string | null | undefined, r: CallLineReader): string {
   return callLineText(parseCallLine(body), r);
 }
+
+/** The calls whose end line is among these messages. A group call has a start line too; its recordings show under the end one. */
+export function endedCallIds(messages: ReadonlyArray<{ systemKind?: string | null; body: string | null }>): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const m of messages) {
+    const line = isCallSystemKind(m.systemKind) ? parseCallLine(m.body) : null;
+    if (line?.outcome === 'ended' && line.callId) ids.add(line.callId);
+  }
+  return ids;
+}

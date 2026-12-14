@@ -182,7 +182,7 @@ export async function signSegmentUpload(args: {
 }
 
 /** A download link valid six hours; pressing Download again signs a new one (spec §8). */
-export async function signRecordingDownload(recordingId: string, index: number): Promise<string> {
-  const d = await signer<{ url: string }>({ mode: 'sign-download', recording_id: recordingId, index });
+export async function signRecordingDownload(recordingId: string, index: number, fileName: string): Promise<string> {
+  const d = await signer<{ url: string }>({ mode: 'sign-download', recording_id: recordingId, index, file_name: fileName });
   return d.url;
 }

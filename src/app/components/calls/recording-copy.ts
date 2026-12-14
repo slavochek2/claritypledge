@@ -27,6 +27,9 @@ export const RECORDING_COPY = {
   startRecording: 'Start recording',
   /** DRAFT (2026-12-10): the panel while a recording runs. */
   panelLive: 'This call is being recorded.',
+  /** Founder-approved 2026-12-14: the panel on a call whose host is on the free plan (the host also gets the upgrade button). */
+  planHost: 'Video recording is part of Premium.',
+  planOther: "The host's free plan doesn't include video recording.",
   closePanel: 'Close recording',
   /** DRAFT (2026-12-10): the shrunk labels' list title and the button that opens it. */
   callActivity: 'Call activity',
@@ -44,8 +47,8 @@ export const RECORDING_COPY = {
   stopping: 'Stopping…',
   /** DRAFT: the stop question when the server could not be told (this device has stopped). */
   stopFailed: "Couldn't stop the recording for everyone. Try again.",
-  /** spec §11: the call line while devices are still uploading. */
-  stillArriving: (n: number, m: number) => `Recording: still arriving (${n} of ${m})`,
+  /** spec §11: the Recording row while devices are still uploading (the row's title says Recording). */
+  stillArriving: (n: number, m: number) => `Still arriving (${n} of ${m})`,
   /** DRAFT (founder decision open): the Record control on a phone or tablet (spec "Two parts" example wording). */
   phoneUnavailable: "Recording isn't available on phones yet",
   /** DRAFT: a phone's notice adds that the phone itself is not recorded. */
@@ -66,9 +69,12 @@ export const RECORDING_COPY = {
   signOutBody: 'Sign out now and it finishes sending the next time you sign in here.',
   keepSending: 'Keep sending',
   signOutAnyway: 'Sign out',
-  /** Download labels on the call line. */
-  downloadCombined: 'Download recording',
-  downloadTrack: (name: string) => `Download ${name}'s track`,
+  /** Founder 2026-12-14: the Recording row under a call line: one link, the rest behind its more button. */
+  downloadVideo: 'Download video',
+  separateVideos: 'Separate videos',
+  rowMore: 'More for this recording',
+  /** A separate video whose person the chat no longer knows. */
+  someone: 'Someone',
   /** DRAFT: a Download press whose link could not be signed (review r1). */
   downloadFailed: "Couldn't start the download. Try again.",
   /** DRAFT: the call line when the combine gave up after its tries (review r1, instead of "still arriving"). */

@@ -4,7 +4,8 @@
  * Record opens this panel. A side panel on desktop (it takes the chat panel's place, as People does); a dialog below
  * 1024 px. It holds a picture, one line on what is recorded and where it goes, "Also transcribe" (ticked by default, on
  * and locked while transcription runs), and Start recording, which asks "Make sure everyone is ready" first. While a
- * recording runs it says so and holds Stop recording.
+ * recording runs it says so and holds Stop recording. On a call whose host is on the free plan it says recording is part
+ * of Premium instead of offering Start.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
@@ -12,6 +13,8 @@ import type { CallRecording } from '@/app/contexts/use-call-recording';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { fetchCallPlanState } from '@/app/data/plan-service';
+import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
 import type { TranscribeAction } from './CallControls';
 import { RECORDING_COPY } from './recording-copy';
 import { startBoth, stopBoth } from './recording-actions';
@@ -91,21 +94,55 @@ function LivePart({ recording, transcribe }: { recording: CallRecording; transcr
   );
 }
 
-function PanelBody({ recording, transcribe, onStarted }: { recording: CallRecording; transcribe: TranscribeAction | null; onStarted?: () => void }) {
+type PlanLimit = 'host' | 'other' | null;
+
+/**
+ * Recording is Premium by the call's host. Read when the panel opens ('reading' until then, so Start never flashes up
+ * and goes); a read that fails leaves Start, and the database's own refusal of it says the same.
+ */
+function usePlanLimit(recording: CallRecording, conversationId?: string) {
+  const [limit, setLimit] = useState<PlanLimit | 'reading'>(conversationId ? 'reading' : null);
+  useEffect(() => {
+    if (!conversationId) return;
+    let here = true;
+    setLimit('reading');
+    fetchCallPlanState(conversationId).then(
+      (s) => { if (here) setLimit(s.host_limited ? (s.is_host ? 'host' : 'other') : null); },
+      () => { if (here) setLimit(null); },
+    );
+    return () => { here = false; };
+  }, [conversationId]);
+  const start: CallRecording['start'] = async () => {
+    const r = await recording.start();
+    if (!r.ok && r.reason === 'plan_host') setLimit('host');
+    if (!r.ok && r.reason === 'plan_other') setLimit('other');
+    return r;
+  };
+  return { limit, guarded: { ...recording, start } };
+}
+
+function PanelBody({ recording, transcribe, conversationId, onStarted }: { recording: CallRecording; transcribe: TranscribeAction | null; conversationId?: string; onStarted?: () => void }) {
+  const { limit, guarded } = usePlanLimit(recording, conversationId);
   const live = recording.snapshot.live !== null || recording.snapshot.mine.kind === 'countdown';
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
       <RecordPicture />
       <p className="text-center text-sm text-muted-foreground" data-testid="record-panel-body">{RECORDING_COPY.panelBody}</p>
       <div className="mt-auto flex flex-col gap-3">
-        {live ? <LivePart recording={recording} transcribe={transcribe} /> : <StartPart recording={recording} transcribe={transcribe} onStarted={onStarted} />}
+        {live && <LivePart recording={recording} transcribe={transcribe} />}
+        {!live && limit === null && <StartPart recording={guarded} transcribe={transcribe} onStarted={onStarted} />}
+        {!live && (limit === 'host' || limit === 'other') && (
+          <UpgradePrompt testId="record-panel-plan" message={limit === 'host' ? RECORDING_COPY.planHost : RECORDING_COPY.planOther} showButton={limit === 'host'} />
+        )}
       </div>
     </div>
   );
 }
 
-export function CallRecordPanel({ recording, transcribe, onClose, asDialog }: {
+export function CallRecordPanel({ recording, transcribe, conversationId, onClose, asDialog }: {
   recording: CallRecording;
+  /** The call's chat: whose host's plan decides whether a recording may start. */
+  conversationId?: string;
   transcribe: TranscribeAction | null;
   onClose: () => void;
   /** Below 1024 px there is no side panel: the same content opens as a dialog. */
@@ -119,7 +156,7 @@ export function CallRecordPanel({ recording, transcribe, onClose, asDialog }: {
         <DialogContent className="flex max-h-[90dvh] flex-col p-0 sm:max-w-md" data-testid="record-panel" aria-describedby={undefined}>
           <DialogTitle className="px-5 pt-5 text-base">{RECORDING_COPY.panelTitle}</DialogTitle>
           {/* Review r2: below 1024 px the dialog covers the call, so it closes once the recording starts. */}
-          <PanelBody recording={recording} transcribe={transcribe} onStarted={onClose} />
+          <PanelBody recording={recording} transcribe={transcribe} conversationId={conversationId} onStarted={onClose} />
         </DialogContent>
       </Dialog>
     );
@@ -147,7 +184,7 @@ export function CallRecordPanel({ recording, transcribe, onClose, asDialog }: {
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-      <PanelBody recording={recording} transcribe={transcribe} />
+      <PanelBody recording={recording} transcribe={transcribe} conversationId={conversationId} />
     </aside>
   );
 }
