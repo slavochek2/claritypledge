@@ -194,6 +194,14 @@ Order matters: the rules before the door.
    Check that the gate is on: `authenticator` must carry `pgrst.db_pre_request = public._held_gate`, and no other function was set there before. After step 3, one guest token must get a 403 on `/rest/v1/events` and on `/graphql/v1`; if not, switch anonymous sign-in off again.
 3. Only then turn on anonymous sign-in and manual linking in prod's Auth settings. Keep the per-IP limit on anonymous sign-ins.
 4. Deploy the site. Off switch: anonymous sign-in off.
+5. On prod, join once as a guest and sign up by email from that account: it must keep its messages and stay signed in.
+
+## Known limits (review, 2026-12-15)
+
+- The mailed sign-up link works in the browser that asked for it. Opened on another device, the account is still confirmed, but the person has to sign in there with that email, and the first browser is signed out too. The site's other mailed links have the same limit.
+- After "We sent a link to…" a mistyped address can only be corrected by reloading the page.
+- If the last registered person leaves the meeting chat, guests still in it keep the chat but nobody is host.
+- A guest who was removed can still change counters on their own ended recording seat, and upload to recording rows they made (at most 100 a day). They read nothing.
 
 ## Related
 

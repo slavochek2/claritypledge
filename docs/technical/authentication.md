@@ -213,9 +213,13 @@ This is the one exception to "two user states" above.
 - **Claiming it:** `linkIdentity` (Google) or `updateUser({ email })`. Both keep the same user id, so everything stays theirs. Never
   `signInWithOtp`, `signUp` or `signInWithOAuth` from a held session: each makes a second account. A trigger on `auth.users` copies
   the confirmed email to the profile; `/auth/callback?source=signup` then gives it a real handle in place of `guest-<hex>`.
+  The moment it stops being a guest, every session opened as a guest ends (`zz_p1809_held_claim_ends_sessions`): someone could have
+  typed another person's address into their own guest account. The mailed link opens the new session.
+- **Only while in a meeting:** messages and AI spend by a guest who sits in no meeting are refused by triggers, and leaving or being
+  removed ends their recording and hides its transcript.
 - **What it may reach is an allow list, denied by default.** `_held_gate()` runs before every REST request (`pgrst.db_pre_request`
   on the `authenticator` role) and lets a held account through only to `_held_tables()` (reads) and `_held_functions()`. A
-  restrictive policy `p1809_no_held_accounts` refuses it on every other table (this also covers Realtime, Storage and GraphQL),
+  restrictive policy `p1809_no_held_accounts` refuses it on every other table (this also covers Realtime and Storage; GraphQL is refused by the gate),
   and server functions refuse it unless listed in `supabase/functions/_shared/guest-allow-list.ts`.
 - **A new function or table is closed to guests** until it is added to those lists. A new table needs the policy too:
   `e2e/integration/p1809-held-accounts.spec.ts` fails and names any table that lacks it.

@@ -160,14 +160,14 @@ test('everything outside the meeting is refused by the server', async () => {
   await guestRefused(c.rpc('circle_add_person', { p_conversation: meeting.conversation_id, p_profile: other.userId }), 'add a person');
   await guestRefused(c.rpc('circle_new_link', { p_conversation: meeting.conversation_id }), 'make a link');
   await guestRefused(c.rpc('upsert_my_profile', { p_data: { name: 'x', slug: 'x' } }), 'write a profile');
-  // The GraphQL endpoint is a second way to the same tables.
-  const { data: s } = await c.auth.getSession();
-  const gql = (token: string) => fetch(`${process.env.VITE_SUPABASE_URL}/graphql/v1`, {
-    method: 'POST',
-    headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY!, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: '{ eventsCollection(first: 1) { edges { node { id } } } }' }),
-  }).then((r) => r.text());
-  expect(await gql(s.session!.access_token)).not.toMatch(/"node"/);
+  // GraphQL is a second way to the same tables. TEST serves no GraphQL address (404), so the gate itself is asked, with the path the
+  // hosted gateway gives it; the live check on prod is in the spec's Pre-deploy Checklist.
+  const gate = (path: string, anonymous: boolean) => testDbSql(`SELECT set_config('request.jwt.claims', '{"is_anonymous": ${anonymous}}', true),
+    set_config('request.path', '${path}', true), set_config('request.method', 'POST', true); SELECT public._held_gate()`)
+    .then(() => 'open', (e: Error) => (/sign up to continue/.test(e.message) ? 'refused' : e.message));
+  expect(await gate('/rpc/graphql', true)).toBe('refused');
+  expect(await gate('/rpc/graphql', false)).toBe('open');
+  expect(await gate('/rpc/circle_ask', true)).toBe('open');
   // Tables.
   await guestRefused(c.from('events').select('id').limit(1), 'read events');
   await guestRefused(c.from('organization').select('id').limit(1), 'read groups');
@@ -281,4 +281,13 @@ test('signing up keeps the account: same id, meeting and messages, and the guest
   const own = await ok<Meeting>(guest.client.rpc('circle_create', {}), 'starts a meeting now');
   chats.push(own.conversation_id);
   expect(await ok(host.client.rpc('circle_guests', { p_conversation: meeting.conversation_id }), 'guests')).toEqual([]);
+});
+
+test('an ordinary account confirming its email keeps its sessions', async () => {
+  await testDbSql(`UPDATE auth.users SET email_confirmed_at = NULL WHERE id = '${other.userId}'`);
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(other.userId, { email_confirm: true });
+  expect(error).toBeNull();
+  const { data, error: re } = await other.client.auth.refreshSession();
+  expect(re).toBeNull();
+  expect(data.user?.id).toBe(other.userId);
 });

@@ -86,7 +86,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false }: 
           That login already belongs to an account. Sign in to use it.
         </p>
       )}
-      <Button size="lg" variant={phase === 'taken' ? 'outline' : 'default'} className="w-full" onClick={google} data-testid="held-sign-up-google">
+      <Button size="lg" variant={phase === 'taken' ? 'outline' : 'default'} className="w-full" onClick={google} disabled={busy} data-testid="held-sign-up-google">
         Continue with Google
       </Button>
       <form
@@ -106,9 +106,9 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false }: 
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className="h-11"
-          data-testid="held-sign-up-email"
+          disabled={busy} data-testid="held-sign-up-email"
         />
-        <Button type="submit" size="lg" variant="outline" className="w-full" data-testid="held-sign-up-send">
+        <Button type="submit" size="lg" variant="outline" className="w-full" disabled={busy} data-testid="held-sign-up-send">
           Email me a link
         </Button>
       </form>
@@ -117,7 +117,7 @@ export function HeldSignUpPanel({ returnTo, secondary = false, taken = false }: 
           {error}
         </p>
       )}
-      <Button type="button" size="lg" variant={phase === 'taken' ? 'default' : 'outline'} className="w-full" onClick={signIn} data-testid="held-sign-in">
+      <Button type="button" size="lg" variant={phase === 'taken' ? 'default' : 'outline'} className="w-full" onClick={signIn} disabled={busy} data-testid="held-sign-in">
         Sign in
       </Button>
     </div>

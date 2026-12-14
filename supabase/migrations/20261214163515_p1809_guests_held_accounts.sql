@@ -88,10 +88,6 @@ CREATE OR REPLACE FUNCTION public._held_account_claimed()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 BEGIN
-  -- Whoever opens the mailed link now owns the account. Browsers signed in to it before that are signed out: a stranger could have
-  -- typed someone else's address into their own guest account and kept reading it. The link itself then opens a new session, and an
-  -- access token already handed out still says "guest" until it runs out, so the guest rules bind it.
-  DELETE FROM auth.sessions s WHERE s.user_id = NEW.id;
   UPDATE public.profiles p SET email = NEW.email, is_verified = true
    WHERE p.id = NEW.id AND p.email IS NULL;
   RETURN NEW;
@@ -101,11 +97,29 @@ EXCEPTION WHEN unique_violation THEN
 END;
 $$;
 REVOKE ALL ON FUNCTION public._held_account_claimed() FROM PUBLIC, anon, authenticated;
+-- Also runs when an ordinary sign-up confirms its email, and changes nothing there: that profile has its email.
 DROP TRIGGER IF EXISTS zz_p1809_held_account_claimed ON auth.users;
 CREATE TRIGGER zz_p1809_held_account_claimed AFTER UPDATE ON auth.users
   FOR EACH ROW WHEN (NOT NEW.is_anonymous AND NEW.email IS NOT NULL AND NEW.email_confirmed_at IS NOT NULL
                      AND (OLD.is_anonymous OR OLD.email IS NULL OR OLD.email_confirmed_at IS NULL))
   EXECUTE FUNCTION public._held_account_claimed();
+
+-- Whoever proves the login now owns the account, so browsers signed in to it as a guest are signed out: a stranger could have typed
+-- someone else's address into their own guest account and kept reading it. Keyed on the moment the account stops being a guest, which
+-- the auth server writes before it opens the new session; ordinary accounts never pass through it. An access token already handed out
+-- still says "guest" until it runs out, so the guest rules bind it.
+CREATE OR REPLACE FUNCTION public._held_claim_ends_sessions()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  DELETE FROM auth.sessions s WHERE s.user_id = NEW.id;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._held_claim_ends_sessions() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS zz_p1809_held_claim_ends_sessions ON auth.users;
+CREATE TRIGGER zz_p1809_held_claim_ends_sessions AFTER UPDATE ON auth.users
+  FOR EACH ROW WHEN (OLD.is_anonymous AND NOT NEW.is_anonymous) EXECUTE FUNCTION public._held_claim_ends_sessions();
 
 -- ============================================================================
 -- 3. The door: a name and the accepted terms make the held account's profile
