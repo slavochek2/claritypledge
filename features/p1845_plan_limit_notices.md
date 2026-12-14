@@ -112,7 +112,9 @@ No early warning or allowance notice states a number of minutes or messages: the
 - [x] A Premium member never sees "Upgrade to Premium", at the warning or at the limit. Evidence: p1845-plan-usage-warning.spec.ts and unit tests for both allowances, warning and limit.
 - [x] A guest stopped by the host's used-up allowance is told it is the host's, with no upgrade. Evidence: p1822-call-prompts.spec.ts shows it over a real call (signal raised by the test, not by a real refusal); unit tests for Free and Premium guests.
 - [x] In the Android app none of these notices mentions upgrading or Premium. Evidence: p1840-store-app-no-upgrade and p1845 unit tests; not run in the Android app itself.
-- [x] The host's call notice reads clearly at 320, 375 and 1280 px: each countdown in a bold line of its own, "90 minutes" unbroken, one button. Evidence: screenshots of a real three-person call at 320, 375 and 1280 px. Not checked on a real phone: needs a signed-in call there.
+- [x] The host's call notice reads clearly at 320, 375 and 1280 px: each countdown in a bold line of its own, "90 minutes" unbroken, one button. Evidence: screenshots of a real three-person call at 320, 375 and 1280 px. Real phone (Samsung, Chrome, 360x643 visible, signed-in host in a three-person call): passes after the fix in the next criterion.
+
+- [x] On a phone, the call buttons stay whole when the "Your meeting's ready" card and both notice lines are up at once. The card shrinks and scrolls instead. Evidence: the real-phone check found the button row cut off by about 9 px, then passed on the same phone after the fix (row at 583-631 of 643, card scrolls by touch); p1822-call-prompts.spec.ts fails without the fix and passes with it at 360x643 and 375x553. Not checked on a phone: the "wants to join" popup (p1825-meeting-admission.spec.ts passes at desktop and phone sizes), an iPhone, Samsung Internet.
 
 ## Related
 

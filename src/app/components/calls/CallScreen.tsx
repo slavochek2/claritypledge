@@ -251,7 +251,7 @@ function CallScreenMainColumn({
           <MeetingPeoplePanel people={people.list} onClose={people.close} mobileDrawer conversationId={model.conversationId} chat={model.chat} />
         </div>
       )}
-      <div className="relative flex shrink-0 flex-col gap-1">
+      <div className="relative flex min-h-0 flex-col gap-1">
         <MeetingCallExtras active={inCall} conversationId={ctx.conversationId} chat={model.chat} peopleOpen={people.open} />
         {(inCall || model.mode === 'ringing') && <CallNotices call={ctx.call} extra={ctx.direct.cameraRefused ? CALL_SCREEN_COPY.cameraRefused : null} planConversationId={ctx.conversationId} planUserId={userId} />}
         <CallControls

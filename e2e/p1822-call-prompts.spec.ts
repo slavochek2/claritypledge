@@ -261,6 +261,24 @@ test('the host sees the 90-minute notice once the call ends within 10 minutes', 
   const up = pageH.getByTestId('call-plan-upgrade');
   await expect(up).toBeVisible();
   await expect(up).toHaveText(/Upgrade/);
+  // P1845, found on a real Galaxy phone (360x643 visible): with the "Your meeting's ready" card open and both notice lines up,
+  // the call buttons were pushed off the bottom. The card gives way; the notice, Upgrade and every call button stay whole.
+  await expect(pageH.getByTestId(`call-plan-grace-${B.user.id}`)).toBeVisible();
+  const ready = pageH.getByTestId('meeting-ready-card');
+  if (!(await ready.isVisible())) await pageH.getByTestId('meeting-details-button').click();
+  for (const [w, h] of [[360, 643], [375, 553]] as const) {
+    await pageH.setViewportSize({ width: w, height: h });
+    await expect.poll(() => pageH.evaluate(() => window.innerWidth)).toBe(w);
+    await expect(ready).toBeVisible();
+    await pageH.screenshot({ path: `${SHOTS}/host-card-and-two-lines-${w}x${h}.png` });
+    for (const id of ['chat-call-leave', 'call-plan-upgrade']) await expect(pageH.getByTestId(id), `${id} at ${w}x${h}`).toBeInViewport({ ratio: 1 });
+    // The card's own last line is still reachable, by scrolling the card.
+    const last = ready.getByText(/^Joined as/);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(pageH.getByTestId('chat-call-leave')).toBeInViewport({ ratio: 1 });
+  }
+  await pageH.setViewportSize({ width: 1280, height: 800 });
   // The notice is the host's: neither guest sees it.
   // Each guest polls every 15 s: wait one full period after the deadline moved, so their fetch has happened.
   await pageA.waitForTimeout(20_000);
