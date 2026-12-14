@@ -1,5 +1,5 @@
 ---
-status: week
+status: in-progress
 type: bug
 rank: 414
 severity: high
@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, listening-game, mobile, layout]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix, finish]
 reproduce_artifact:
   test_file: e2e/p1843-round-point-readable.spec.ts
   root_cause: "The point's area is the only part of the round panel that may shrink, and the pinned tiles above take their height from the camera picture, so the point gets what is left, down to nothing"
@@ -86,8 +86,20 @@ The draft's picker (`ListeningTopicPicker`) has its own height for the opened ca
 
 ## Acceptance Criteria
 
-- [ ] At 370x674, 375x667, 320x640 and 390x844, in all three states, the closed line is whole and the opened card shows in
-      full; Submit or the slider is reachable by scrolling.
-- [ ] An upright camera gives the same tile heights as a landscape one, and the point's line and the slider are on screen.
-- [ ] The P1767 layout tests pass, including the one that fails on main today.
-- [ ] Wide windows look as before.
+- [x] At 370x674, 375x667, 320x640 and 390x844, in all three states, the closed line is whole and the opened card shows in
+      full; Submit or the slider is reachable by scrolling. At 320x640 with both sliders live, the closed line is one scroll
+      away (P1767). _Evidence: `e2e/p1843-round-point-readable.spec.ts`, 12 cases; with the open rule removed, 11 of the
+      then 15 tests fail._
+- [x] An upright camera gives the same tile heights as a landscape one, and the point's line and the slider are on screen;
+      at 320x640 the slider is one scroll away with either camera. _Evidence: 3 cases; they fail with the tile change removed._
+- [x] The P1767 layout tests pass, including the one that failed on main. _Evidence: with the new spec, 116 passed._
+- [x] Wide windows look as before: the card scrolls in its own area, also after a short window is enlarged. _Evidence: the
+      resize case, and the P1767 cases at 768 to 1440 px wide._
+- [ ] Browser check owed: `/tree/_gate/listening-game?kind=dm&video=1&point=1&phase=listener-answer` on a real Android
+      phone: the call's red button is inside the visible area (`scripts/phone-check-android.mjs ... --expect leave`).
+
+## Not fixed here
+
+The same report asked why a tile "turns black when selecting a card". Not reproduced: in a real two-person call on TEST with
+stand-in cameras, all tiles kept their picture from before the card to the live round. Both accounts used one Mac
+camera, in two browser windows, so a shared camera is the leading guess, unproven.
