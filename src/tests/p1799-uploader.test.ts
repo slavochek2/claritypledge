@@ -114,6 +114,7 @@ describe('P1799 uploader', () => {
     store = new SegmentStore(backend, undefined, undefined, () => clock);
     const list = vi.spyOn(backend, 'list');
     await save({ seq: 0, bytes: 10 });
+    store = new SegmentStore(backend, undefined, undefined, () => clock); // the page was reloaded since
     ledger.openSpan(REC_A, DEV, 'av', 0, 123);
     ledger.counted(REC_A, DEV, 'av', 0, 1);
     ledger.closeSpan(REC_A, DEV, 'av', 0);
@@ -122,30 +123,12 @@ describe('P1799 uploader', () => {
     uploader.start();
     await flush(20);
     expect(reportFinish).not.toHaveBeenCalled();
-    clock += 60 * 60_000; // pieces this tab stored there are waited for, however long
+    clock += 60 * 60_000; // however long it lasts
     await flush(20);
     expect(reportFinish).not.toHaveBeenCalled();
     list.mockRestore();
     await waitFor(() => reportFinish.mock.calls.length === 1, 'read again: the piece goes, then the finish');
     expect(put).toHaveBeenCalledTimes(1);
-  });
-
-  it('(finish r7) browser storage that never took anything does not hold the finish for more than 2 min', async () => {
-    const backend = new MemorySegmentBackend();
-    vi.spyOn(backend, 'list').mockRejectedValue(new Error('off'));
-    vi.spyOn(backend, 'put').mockRejectedValue(new Error('off'));
-    store = new SegmentStore(backend, undefined, undefined, () => clock);
-    await save({ seq: 0, bytes: 10 });
-    ledger.openSpan(REC_A, DEV, 'av', 0, 123);
-    ledger.counted(REC_A, DEV, 'av', 0, 1);
-    ledger.closeSpan(REC_A, DEV, 'av', 0);
-    uploader = makeUploader();
-    uploader.start();
-    await waitFor(async () => (await pending()).length === 0, 'sent from memory');
-    await flush(10);
-    expect(reportFinish).not.toHaveBeenCalled();
-    clock += 2 * 60_000;
-    await waitFor(() => reportFinish.mock.calls.length === 1, 'finished');
   });
 
   it('(finish r7) a passing storage error on the offset question keeps the started upload', async () => {

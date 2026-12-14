@@ -209,14 +209,11 @@ export class IndexedDBSegmentBackend implements SegmentBackend {
 /** Where a saved segment ended up. `memory`: it will not survive closing the tab, and the person is told. */
 export type SaveResult = 'persisted' | 'memory' | 'full';
 
-const UNREADABLE_MS = 2 * 60_000;
-
 /** The segment store: persistent first, memory when that fails, refusal past the memory cap. */
 export class SegmentStore {
   private readonly memory = new MemorySegmentBackend();
-  /** Since when listing IndexedDB has failed; null while it works. */
-  private unreadSince: number | null = null;
-  private wroteThere = false;
+  /** The last listing of IndexedDB failed. */
+  private unread = false;
   /** When IndexedDB may be tried again after a failure; null while it works. */
   private retryAt: number | null = null;
   /**
@@ -242,11 +239,11 @@ export class SegmentStore {
   }
 
   /**
-   * The last listing may be missing segments: IndexedDB could not be read. One this tab never wrote to counts as broken
-   * after two minutes; what this tab stored there is waited for (the server joins the video after a day without us).
+   * The last listing may be missing segments: IndexedDB could not be read. However long that lasts, nothing may be
+   * reported finished meanwhile; the server joins the video without this report a day after the recording stopped.
    */
   get mayHoldMore(): boolean {
-    return this.unreadSince !== null && (this.wroteThere || this.now() - this.unreadSince < UNREADABLE_MS);
+    return this.unread;
   }
 
   async save(meta: Omit<SegmentMeta, 'bytes'>, blob: Blob): Promise<SaveResult> {
@@ -264,7 +261,6 @@ export class SegmentStore {
       try {
         await withTimeout(this.persistent.put(rec), this.timeoutMs);
         this.retryAt = null;
-        this.wroteThere = true;
         return 'persisted';
       } catch {
         // Quota or a passing IndexedDB error: memory for now, tried again after retryMs (uploads free space). Never
@@ -300,9 +296,9 @@ export class SegmentStore {
           if (this.removed.has(key)) void this.deletePersistent(key);
           else byKey.set(key, m);
         }
-        this.unreadSince = null;
+        this.unread = false;
       } catch {
-        this.unreadSince ??= this.now(); // memory only, and mayHoldMore says so
+        this.unread = true; // memory only, and mayHoldMore says so
       }
     }
     for (const m of await this.memory.list()) byKey.set(segmentKey(m), m);
