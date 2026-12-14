@@ -1,18 +1,18 @@
 ---
-status: qa
+status: all-done
 type: story
 rank: 414
 workstream: growth
 created_date: '2026-12-14'
 tags: [plans, limits, calls, mirror]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-spec, dev, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: medium
 driver: heuristic
 related: [p1822, p1838, p1840, p1841]
+completed_at: 2026-12-14
 ---
 
 # P1845: Say it once before a plan runs out, and never sell Premium to Premium
