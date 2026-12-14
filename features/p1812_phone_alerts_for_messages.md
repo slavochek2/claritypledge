@@ -256,23 +256,34 @@ run in the local dev server); each names its `[post-deploy]` re-check on prod.
       `[post-deploy]` re-check on prod with the founder's phone.
 - [ ] *Test build:* on a Home-Screen iPhone with permission granted, the same works (P1816 owns the Home
       Screen instructions in a plain Safari tab). `[post-deploy]` re-check on prod.
-- [ ] Pressing Turn on (P1770's card today, P1816's ask later) requests permission and registers the
+- [x] Pressing Turn on (P1770's card today, P1816's ask later) requests permission and registers the
       browser in P1738's store; a browser registration and a Firebase one for the same person both work.
-- [ ] On the next signed-in visit of a person who had already allowed notifications, a browser
+      Evidence: `p1812-mount-and-card` and `p1812-web-push-registration` tests; SQL test 1e and 7a to 7c; a real Chrome registered on TEST.
+- [x] On the next signed-in visit of a person who had already allowed notifications, a browser
       registration exists and no permission question was raised.
-- [ ] A first direct message from someone the recipient never wrote to shows the name, not the text.
-- [ ] Outside the event window, channel chatter produces no push. Inside it (24 hours before any
+      Evidence: desktop Chrome against TEST, permission already granted: registered by itself.
+- [x] A first direct message from someone the recipient never wrote to shows the name, not the text.
+      Evidence: SQL test 5b and 5e; `handler-web.test.ts`.
+- [x] Outside the event window, channel chatter produces no push. Inside it (24 hours before any
       event's start to its grace end), an event-chat message does (the window is tested on when the
       message was written), at most once per person per chat per 10 minutes. A direct message pushes at any time. A muted chat never pushes.
-- [ ] After sign-out, and after the session expires without a sign-out, no push for that account
+      Evidence: SQL test 2a to 4d.
+- [x] After sign-out, and after the session expires without a sign-out, no push for that account
       reaches that browser (tested by ending the session server-side).
-- [ ] When a second person signs in on the same browser, the first person's pushes stop arriving there.
-- [ ] Nothing is shown while a focused window already shows that chat.
+      Evidence: SQL test 5c and 5d; in real Chrome, after Log out a push to the old address showed nothing.
+- [x] When a second person signs in on the same browser, the first person's pushes stop arriving there.
+      Evidence: SQL test 1g; integration spec (takeover); account-switch unit tests.
+- [x] Nothing is shown while a focused window already shows that chat.
+      Evidence: `p1812-push-sw.test.ts`.
 - [ ] With every tab closed, an incoming call shows "… is calling you", which becomes "Missed call
       from …" when ringing ends unanswered; the call screen's "only while open" line is updated.
-- [ ] The offline shell and the existing in-tab call notification still work (regression).
-- [ ] `message_push_set_enabled(false)` stops all message pushes and browser call pushes; the Android app
+- [x] The offline shell and the existing in-tab call notification still work (regression).
+      Evidence: offline page opened with the network off on a production build; P1711 and P1770 tests pass.
+- [x] `message_push_set_enabled(false)` stops all message pushes and browser call pushes; the Android app
       still rings (P1738's own configuration).
+      Evidence: SQL test 2a, 6 and 7d; `handler-web.test.ts`.
+- [ ] Browser check owed: a real message banner and a ringing banner on screen, on desktop Chrome and on an Android
+      phone with Chrome closed: wording, icon, and a tap that opens the chat.
 
 ## Cost Budget
 
