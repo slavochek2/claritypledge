@@ -41,6 +41,7 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Alternatives rejected:** A real purchase and refund (costs money and the founder's patience for the same evidence). Letting the first customer be the test (they could pay and stay on Free).
 **Consequences:** A $0 order does not charge a card; only a real sale shows that. "Forever" means a forgotten test subscription never bills. The same session found that the P1822 upgrade button also shows in the Android app, against P1738 D7; P1840 fixes it before the app goes to Google. Falsifier: a paid subscription that is not recorded although a $0 one was.
 **References:** [P1822](../features/done/2026-06-10/p1822_plan_record_limits_and_upgrade_prompts.md) · [P1840](../features/p1840_upgrade_prompt_shows_in_android_app.md)
+**Follow-up 2026-12-14:** the nightly plan reconcile is confirmed on prod: its 03:17 UTC run answered 200 with no failed or unmatched records, and kept the test subscription as canceled. INBOX-522 (closed).
 
 ---
 
