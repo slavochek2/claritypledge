@@ -6,8 +6,8 @@ workstream: infrastructure
 created_date: '2026-12-11'
 tags: [mobile, analytics, session-recording, qa]
 disclosure: public
-delivery_stage: dev
-pipeline_ran: [create-spec, dev]
+delivery_stage: ship
+pipeline_ran: [create-spec, dev, finish, ship]
 drafted_by: opus
 exec_model: opus
 exec_effort: high
@@ -84,7 +84,7 @@ P1820 and P1825 have both shipped (`features/done/2026-06-10/`), so an unticked 
 
 ## Done-When
 
-- [ ] A unit test with a mocked `visualViewport` (action inside → no event; outside → one event; resize back in → no event). On a real Android phone, a screen with its primary action pushed below the visible area sends exactly one detector event, with device, viewport, route pattern and screen, and with no code or token in any property (verified in Mixpanel live events, on a deployed build: Mixpanel never loads on localhost). An unmodified screen sends none. Partly proven 2026-12-14: unit tests pass, and on a Galaxy S25 Ultra the pushed-down Ask to join sent exactly one event to a stand-in Mixpanel (`android-chrome-touch`, 644 px, `/m/:code`, 48 px past the bottom, no code), while the unmodified screens sent none. Still open: the event seen in Mixpanel from the deployed site.
+- [x] A unit test with a mocked `visualViewport` (action inside → no event; outside → one event; resize back in → no event). On a real Android phone, a screen with its primary action pushed below the visible area sends exactly one detector event, with device, viewport, route pattern and screen, and with no code or token in any property. An unmodified screen sends none. Evidence 2026-12-14: unit tests pass, and on a Galaxy S25 Ultra the pushed-down Ask to join sent exactly one event to a stand-in Mixpanel (`android-chrome-touch`, 644 px, `/m/:code`, 48 px past the bottom, no code), while the unmodified screens sent none. Mixpanel never loads on localhost, so receipt is not proven yet. `[post-deploy]` confirm `primary_action_offscreen` arrives in Mixpanel from the deployed site, with no code in any property.
 - [x] The detector fires with recording off (verified on a route where recording is off). Evidence 2026-12-12: on `/m/:code` in a production build (desktop Chromium, stand-in Mixpanel), the page called `stop_session_recording` and one `primary_action_offscreen` event still went out, with the code in none of the captured calls.
 - [x] Percent-escaped and double-escaped code addresses are redacted and turn recording off; the two copies of the pattern are identical (`src/tests/p1304-mixpanel-url-redaction.test.ts`). Evidence 2026-12-12: that test file passes.
 - [x] `/live` and `/transcribe` keep their address, join path and recording rule. The diff against main adds only the detector and its markers on `/live`, and nothing on `/transcribe`. Evidence 2026-12-12: `git diff main...HEAD` on the `/live` page shows the detector's state hook, three markers, and `raceWithTimeout` moved to its own file unchanged; no `/transcribe` file is in the diff.

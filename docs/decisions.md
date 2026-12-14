@@ -62,6 +62,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Correction (2026-12-12, before ship):** `EventRowCompact`, the "list row" above, is rendered by no page; only tests import it. The cards users see on `/events` are `EventCard`, which still prints the visitor's browser time unlabeled, for in-person events too. The spec, its review and five code-review rounds all missed it; it surfaced when a real event was opened for the founder's look. Before building on a component a spec names, grep that a page renders it. Follow-up: P1839.
 **References:** [P1833](../features/done/2026-06-10/p1833_online_event_dual_timezone_display.md)
 
+## 2026-12-14 [process]: Before building a large part, ask whether it is still wanted, not only how (P1830) (Status: proposed)
+
+**Context:** P1830 Part 2 was built, reviewed and tested on `/live`, then dropped. Early December decisions (P1746, P1776) had already moved events and Listening Game calls to the meeting room. The founder was asked how the part should work, never whether `/live` was still worth building on. The search in `/create-spec` did return the December decision, so a missing search was not the cause.
+**Decision:** Proposed for `/create-spec`, not applied: a question about how to build a high-blast-radius part offers "leave this part out" and says what each option adds. If the same activity also runs on another screen, name both and ask which one matters now. If an answer makes the part much larger, ask again whether it is still worth building.
+**Alternatives rejected:** None yet. The other option is to look for a newer decision that replaces the older screen, and ask the founder about it.
+**Consequences:** The founder chooses; skill edits need that approval. Falsifier: another part is built and then dropped for a reason that was already recorded when the spec was written.
+**References:** [P1830](../features/p1830_make_phone_problems_visible.md)
+
 ## 2026-12-12 [product]: Phone-problem work covers meetings and calls; the code-free /live address is dropped (P1830)
 
 **Context:** P1830 built three things: a detector for main buttons hidden off screen, a real-phone check before ship, and a code-free `/live` address (a nickname in the address bar, a knock, a participant's Let in) so practice sessions could be recorded without leaking the room code. The third part was built and tested on TEST, then not shipped.
