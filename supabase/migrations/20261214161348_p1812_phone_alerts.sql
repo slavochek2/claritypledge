@@ -511,7 +511,10 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM auth.sessions s
                       WHERE s.id = r.session_id AND s.user_id = p_user AND (s.not_after IS NULL OR s.not_after > now()));
   SELECT COALESCE(array_agg(r.token ORDER BY r.updated_at DESC), '{}') INTO v_tokens
-    FROM public.push_registrations r WHERE r.user_id = p_user AND r.kind = 'fcm';
+    FROM public.push_registrations r
+   WHERE r.user_id = p_user AND r.kind = 'fcm'
+     AND EXISTS (SELECT 1 FROM auth.sessions s
+                  WHERE s.id = r.session_id AND s.user_id = p_user AND (s.not_after IS NULL OR s.not_after > now()));
   RETURN v_tokens;
 END;
 $$;

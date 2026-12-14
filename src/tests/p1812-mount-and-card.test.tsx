@@ -89,7 +89,7 @@ describe('WebPushRegistration', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it.each(['/live/abc', '/transcribe/x', '/story/s1', '/meet', '/events/hike/meet', '/events/hike/room', '/letter/d1/compose'])('a tab on %s stays and tells the worker so (control: /feed moves)', async (path) => {
+  it.each(['/live/abc', '/transcribe/x', '/story/s1', '/meet', '/events/hike/meet', '/events/hike/room', '/letter/d1/compose', '/letters/drafts/d1', '/create', '/agreements/new', '/events/hike/host', '/p/ann/canvas/x'])('a tab on %s stays and tells the worker so (control: /feed moves)', async (path) => {
     for (const [from, goes] of [[path, false], ['/feed', true]] as const) {
       window.history.replaceState(null, '', from);
       const r = render(<MemoryRouter initialEntries={[from]}><WebPushRegistration /><Where /></MemoryRouter>);

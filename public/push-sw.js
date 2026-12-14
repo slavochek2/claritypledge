@@ -172,7 +172,10 @@ async function openPath(path) {
   const wins = await siteWindows();
   const same = wins.find((c) => plainPath(c.url) === plainPath(path));
   if (same && 'focus' in same) return same.focus();
-  if (wins.length && 'focus' in wins[0] && (await tabGoes(wins[0], path))) return wins[0].focus();
+  // One at a time, so only one tab moves; three at most, because the click's permission to open a window runs out.
+  for (const c of wins.slice(0, 3)) {
+    if ('focus' in c && (await tabGoes(c, path))) return c.focus();
+  }
   return self.clients.openWindow ? self.clients.openWindow(path) : undefined;
 }
 

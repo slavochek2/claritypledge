@@ -194,6 +194,18 @@ describe('P1812 notification clicks', () => {
     expect(w.postMessage.mock.calls[0]![0]).toEqual({ type: 'cp-open', url: '/chats/c/c1' });
     expect(openWindow).not.toHaveBeenCalled();
   });
+  it('a first tab that stays does not stop a second one from moving, and no new window opens', async () => {
+    const answer = (goes: boolean) => ((_m: unknown, t: MessagePort[]) => t[0]!.postMessage(goes)) as never;
+    const live = win('/live/abc');
+    const feed = win('/feed');
+    live.postMessage.mockImplementation(answer(false));
+    feed.postMessage.mockImplementation(answer(true));
+    wins = [live, feed];
+    await click({ tag: 'chat-c1', data: data('message') });
+    expect(feed.focus).toHaveBeenCalledTimes(1);
+    expect(live.focus).not.toHaveBeenCalled();
+    expect(openWindow).not.toHaveBeenCalled();
+  });
   it('no tab open: opens one on the path', async () => {
     await click({ tag: 'chat-c1', data: data('message') });
     expect(openWindow).toHaveBeenCalledWith('/chats/c/c1');

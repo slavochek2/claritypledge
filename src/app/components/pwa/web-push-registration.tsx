@@ -10,8 +10,19 @@ import { useAuth } from '@/auth/AuthContext';
 import { onBeforeSignOut } from '@/app/data/before-sign-out';
 import { leaveBeforeSignOut, notePushSession, registerThisBrowser, sessionIdOf, sitePathOrNull } from '@/lib/web-push-registration';
 
-/** Leaving these by a router move would strand a partner or lose an unsaved story: the page stays, a new window opens. */
-const STAYS = /^\/((live|transcribe|story|meet)(\/|$)|events\/[^/]+\/(meet|room)(\/|$)|letter\/[^/]+\/compose)/;
+/** Leaving these by a router move would strand a partner or lose unsaved writing: the page stays, a new window opens. */
+const STAYS = new RegExp(
+  '^/(' +
+    [
+      '(live|transcribe|story|meet|create|co-create|sign-pledge)(/|$)',
+      'events/[^/]+/(meet|room|ready|prepare|close|host)(/|$)',
+      'agreements/new(/|$)',
+      'letters/drafts/',
+      'letter/[^/]+/compose',
+      'p/[^/]+/canvas/',
+    ].join('|') +
+    ')',
+);
 
 export function WebPushRegistration() {
   const { session, isLoading } = useAuth();
