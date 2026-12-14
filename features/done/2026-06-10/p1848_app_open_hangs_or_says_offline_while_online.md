@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: all-done
 type: bug
 rank: 414
 severity: high
@@ -11,7 +11,6 @@ exec_model: opus
 exec_effort: high
 tags: [offline, pwa, auth, loading]
 disclosure: public
-delivery_stage: ship
 pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: e2e/offline/p1848-app-open.spec.ts
@@ -22,6 +21,7 @@ reproduce_artifact:
   reproduced_at: 2026-12-14
   fix_shape: open
   fix_shape_why: "upgrade to the lockless auth library vs a custom lock with a time limit on the current version"
+completed_at: 2026-12-14
 ---
 
 # P1848: Opening the app hangs on the loading screen, or says "You're offline", while the internet works
@@ -54,7 +54,7 @@ The health probe answered normally in the lock and token cases on `/feed`, so th
 
 **Which trigger hits the founder's phone.** Candidates: (a) a stale Chrome tab holds the lock, which the installed PWA shares with Chrome; (b) a token refresh stalls while the phone's connection wakes up; (c) the new version's code is still downloading after a deploy (P1587).
 
-- For (a): seen once on a real phone during P1738 (1 lock held, 8 waiting; closing tabs cleared it; [decisions.md](../docs/decisions.md), "the auth library's tab lock has no timeout"). It would also explain why the website feels faster than the PWA.
+- For (a): seen once on a real phone during P1738 (1 lock held, 8 waiting; closing tabs cleared it; [decisions.md](../../../docs/decisions.md), "the auth library's tab lock has no timeout"). It would also explain why the website feels faster than the PWA.
 - **Cheapest check:** when it hangs, read `navigator.locks.query()` in the PWA over USB debugging before touching any tab. A held `lock:sb-…-auth-token` confirms (a) or (b); its `clientId` tells which. An empty list points to (c).
 
 ### What the Mixpanel data can and cannot say
@@ -114,7 +114,7 @@ See the evidence table.
 2. **Say "offline" only when confirmed.** When a read without a saved copy passes its deadline and nothing failed, ask the existing probe. Probe fails: offline, as today. Probe succeeds: keep the loading state (with the existing 15 s "taking longer" message), keep the same read, and show its answer when it arrives.
 3. **Record enough to prove it.** Add to the strip event: cause (browser offline, failed request and probe, deadline), network state at the *start*, and visible time. Add one event per app open: time to content, and what it waited for (code, sign-in, data), and whether it ran as website, installed PWA or Android app.
 
-**Not here:** the size of the app's main file and the wait after a deploy ([P1587](p1587_page_speed.md)).
+**Not here:** the size of the app's main file and the wait after a deploy ([P1587](../../p1587_page_speed.md)).
 
 ### Reproduced (2026-12-14, production build against TEST)
 
@@ -162,7 +162,7 @@ unfixed code once the harness follows the configured server; the rest had drifte
 | Token refresh | up to 3 in 41 s when unanswered, then none for 60 s, instead of 1 that never ends | as before | as before |
 
 1. **Fits the plan limit today?** Yes for what this adds: page loads per month x 1 event against Mixpanel Free's 1M events
-   ([registry](../docs/technical/metered-services.md)). A page load already sends at least two events.
+   ([registry](../../../docs/technical/metered-services.md)). A page load already sends at least two events.
 2. **Fits at 10x?** Yes on the same formula. Nothing here grows with time on the page: each event is sent once per load, and
    the health check is single-flight with a 2 s pause after a failure.
 3. No upgrade needed. **Guards:** `src/tests/p1848-app-open.test.tsx` (sent once) and
