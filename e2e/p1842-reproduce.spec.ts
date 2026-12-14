@@ -43,6 +43,8 @@ async function leaveDraft(page: Page) {
   }, [letterId, storyId, pointId] as const);
 }
 
+const draftInTab = (page: Page) => page.evaluate((id) => sessionStorage.getItem(`letter-response-draft-${id}`), letterId);
+
 async function stored() {
   const { data: ratings } = await supabaseAdmin.from('story_verifications')
     .select('listener_rating, speaker_id').eq('story_id', storyId).eq('listener_id', reader.user.id);
@@ -92,14 +94,17 @@ test('Google sign-up after a public letter saves the answers and ends on the let
 
   await expect(done(page)).toBeVisible({ timeout: 25_000 });
   expect(await stored()).toEqual(saved());
-  expect(await page.evaluate((id) => sessionStorage.getItem(`letter-response-draft-${id}`), letterId)).toBeNull();
+  expect(await draftInTab(page)).toBeNull();
 });
 
 test('a failed save says so, stops, keeps the answers, and a retry saves them', async ({ page, baseURL }) => {
   let refuse = true;
   let confirms = 0;
-  await page.route('**/rest/v1/rpc/create_letter_delivery', (route) =>
-    refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"refused by the test"}' }) : route.continue());
+  let saves = 0;
+  await page.route('**/rest/v1/rpc/create_letter_delivery', (route) => {
+    if (route.request().method() === 'POST') saves += 1;
+    return refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"refused by the test"}' }) : route.continue();
+  });
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().includes('/functions/v1/confirm-letter-response')) confirms += 1;
   });
@@ -110,15 +115,18 @@ test('a failed save says so, stops, keeps the answers, and a retry saves them', 
   const retry = page.getByRole('button', { name: 'Try again' });
   await expect(retry).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText(/something went wrong saving your response/i)).toBeVisible();
-  const before = confirms;
+  await expect(page.getByText('Your answers are still here.')).toBeVisible();
+  const before = confirms + saves;
   await page.waitForTimeout(3000);
-  expect(confirms, 'the page must not keep asking on its own').toBe(before);
+  expect(confirms + saves, 'the page must not keep trying on its own').toBe(before);
   await expect(page).toHaveURL(/\/signup/);
+  expect(await draftInTab(page)).not.toBeNull();
 
   refuse = false;
   await retry.click();
   await expect(done(page)).toBeVisible({ timeout: 25_000 });
   expect(await stored()).toEqual(saved());
+  expect(await draftInTab(page)).toBeNull();
 });
 
 test('signed in with nothing stored and no answers in this tab: the letter opens, no endless redirect', async ({ page, baseURL }) => {

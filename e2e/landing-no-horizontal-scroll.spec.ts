@@ -3,12 +3,12 @@
  * @description E2E tests to verify the landing page doesn't have horizontal scroll
  * or double scrollbar issues after overflow-x: clip fix.
  *
- * Route map (P916/P987): `/` renders ProgramPage (key-hire landing); the coach
- * landing lives at `/coach`. The pre-reframe co-founder version now lives at
+ * Route map (P1004/P1392): `/` opens the feed; ProgramPage (key-hire landing) lives at
+ * `/hiring`, the builders landing at `/builders`, the coach landing at `/coach`. The pre-reframe co-founder version now lives at
  * /founder (prod-reachable, linked from nav as "For co-founders"); the old
  * dev-gated /tree/old-landing-2 route no longer exists. An earlier landing predates
- * that at /tree/old-landing. The generic scroll/overflow tests run against `/` (now
- * the program page); the section-animation + FAQ contract tests target
+ * that at /tree/old-landing. The generic scroll/overflow tests run against
+ * `/builders`; the section-animation + FAQ contract tests target
  * /tree/old-landing, which still owns that markup.
  *
  * Related: B58 - Overflow Clip Regression Testing
@@ -23,11 +23,13 @@ test.describe('Landing Page - No Horizontal Scroll', () => {
     await page.waitForSelector('h1');
   });
 
-  // P916/P987 swap guard: pins which page each route renders so the homepage swap
-  // (/ = program, /coach = coach) can't silently regress. The generic overflow
+  // Route guard: pins which page each route renders so a homepage swap
+  // (/ = feed, /hiring = key-hire, /coach = coach) can't silently regress. The generic overflow
   // tests below assert no-scroll but would pass for ANY page — this names them.
-  test('P987: "/" renders the key-hire program landing, "/coach" renders the coach landing', async ({ page }) => {
+  test('"/" opens the feed, "/hiring" renders the key-hire landing, "/coach" renders the coach landing', async ({ page }) => {
     await page.goto('/');
+    await expect(page).toHaveURL(/\/feed$/);
+    await page.goto('/hiring');
     await expect(page.getByText(/Keep the hire you can't/i).first()).toBeVisible();
     await page.goto('/coach');
     await expect(page.getByText(/Stop losing customers/i).first()).toBeVisible();
@@ -130,10 +132,10 @@ test.describe('Landing Page - No Horizontal Scroll', () => {
 
 test.describe('Landing Page - Wide Content Sections', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/hiring');
   });
 
-  // P987: "/" is the key-hire program page; its unsent-message illustration is the
+  // P987/P1004: "/hiring" is the key-hire program page; its unsent-message illustration is the
   // animated HardTruthChat (key-hire scenario). The contact header "Katie" (the new
   // hire) renders from frame one (not animation-gated), so it's a stable scroll anchor.
   test('unsent-message illustration should not overflow on mobile', async ({ page }) => {

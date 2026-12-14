@@ -83,15 +83,16 @@ test.describe('P66: Live Page Auth Gate', () => {
 });
 
 test.describe('P66: Copy Updates', () => {
-  test('navigation shows "Start a Clarity Session" (not "Try" or "Meeting")', async ({ page }) => {
+  // P1351 took "Start a Clarity Session" out of the header; it lives in the Tools menu.
+  test('Tools menu offers "Start a Clarity Session" (not "Try" or "Meeting"), the header does not', async ({ page }) => {
     await page.goto('/');
+    const header = page.locator('nav').first();
+    const tools = header.getByRole('button', { name: /tools/i });
+    await expect(tools).toBeVisible();
+    await expect(header.getByText(/start a clarity session/i)).toHaveCount(0);
 
-    // Check desktop navigation - P114: Updated to "Session" for consistency
-    const navButton = page.locator('nav').getByRole('link', { name: /start a clarity session/i });
-    await expect(navButton).toBeVisible();
-
-    // Ensure old text is NOT present
-    const oldText = page.locator('nav').getByRole('link', { name: /try a clarity/i });
-    await expect(oldText).not.toBeVisible();
+    await tools.click();
+    await expect(page.getByText(/start a clarity session/i).first()).toBeVisible();
+    await expect(page.getByText(/try a clarity/i)).toHaveCount(0);
   });
 });

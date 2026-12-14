@@ -7,7 +7,10 @@ export function LetterReplySaving({ failed, onRetry }: { failed: boolean; onRetr
   return (
     <div className="container mx-auto px-4 py-8 md:py-12 max-w-lg">
       <div className="bg-card border border-border rounded-lg shadow-sm p-6 md:p-8 space-y-6 text-center">
-        <p role="alert">Something went wrong saving your response. Please try again.</p>
+        <div role="alert" className="space-y-2">
+          <p>Something went wrong saving your response. Please try again.</p>
+          <p>Your answers are still here.</p>
+        </div>
         <Button className="w-full min-h-11" onClick={onRetry}>Try again</Button>
       </div>
     </div>

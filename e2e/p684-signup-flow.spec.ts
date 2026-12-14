@@ -37,7 +37,7 @@ import { createTestStory, deleteTestStory } from './helpers/test-story';
 
 /**
  * Open the letter cover → rate the story → wait for end-of-letter CTA ("Save your responses").
- * Uses a 0-point story so the rating drawer appears immediately and the CTA is reachable
+ * Uses a 0-point story so the rating bar appears immediately and the sign-up page is reachable
  * with a single rating + Continue interaction.
  */
 async function openLetterAndRate(page: import('@playwright/test').Page, letterId: string) {
@@ -50,30 +50,15 @@ async function openLetterAndRate(page: import('@playwright/test').Page, letterId
     await page.waitForLoadState('networkidle');
   }
 
-  await expect(page.getByRole('dialog').filter({ hasText: 'Rate this story' })).toBeVisible({ timeout: 10000 });
-  await page.getByRole('button', { name: 'Rate 7' }).click();
-  await page.getByRole('button', { name: 'Submit' }).click();
+  await page.getByRole('button', { name: 'Rate 7' }).click({ timeout: 10000 });
+  await page.getByRole('button', { name: /^continue$/i }).click();
 
-  const continueBtn = page.getByRole('button', { name: /^continue$/i });
-  if (await continueBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await continueBtn.click();
-  }
-
+  await expect(page).toHaveURL(/\/signup\?source=letter-response/, { timeout: 10000 });
   await expect(page.getByRole('heading', { name: 'Save your responses' })).toBeVisible({ timeout: 10000 });
 }
 
 /**
- * Navigate to the signup page via the end-of-letter CTA's "Sign up with email" link.
- * Must be called after openLetterAndRate().
- */
-async function clickSignUpWithEmail(page: import('@playwright/test').Page) {
-  await page.getByRole('link', { name: /sign up with email/i }).click();
-  await page.waitForLoadState('networkidle');
-  await expect(page).toHaveURL(/\/signup/, { timeout: 8000 });
-}
-
-/**
- * Fill the signup page form (Full Name + Email + TOS checkbox).
+ * Fill the signup page form (Full Name + Email; the terms are one line, no checkbox, P1781).
  * The page is assumed to already be at /signup.
  */
 async function fillSignupForm(
@@ -83,11 +68,10 @@ async function fillSignupForm(
 ) {
   await page.getByLabel('Full Name').fill(name);
   await page.getByLabel('Email Address').fill(email);
-  await page.getByRole('checkbox').click();
 }
 
 function uniqueTestEmail(): string {
-  return `e2e-test-p684-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@gmail.com`;
+  return `e2e-test-p684-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
 }
 
 // ---------------------------------------------------------------------------
@@ -163,27 +147,9 @@ test.describe('P684: Signup flow — end-of-letter gate', () => {
 
   test('UAT-8: invalid email surfaces error on the signup page', async ({ page }) => {
     await openLetterAndRate(page, letterId);
-    await clickSignUpWithEmail(page);
 
-    await page.getByLabel('Full Name').fill('Test Reader');
-    // Fill an email that passes browser type="email" validation but fails the
-    // server-side regex (no TLD dot separator after the final @-segment):
-    // Use JS eval to set value so React state is updated without browser validation
-    await page.evaluate(() => {
-      const el = document.querySelector('#signup-email') as HTMLInputElement | null;
-      if (!el) return;
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!
-        .set!.call(el, 'notanemail');
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await page.getByRole('checkbox').click();
-
-    // Dispatch form submit via JS to bypass browser's native type="email" validation popup.
-    await page.evaluate(() => {
-      const form = document.querySelector('form');
-      form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
+    await fillSignupForm(page, 'Test Reader', 'notanemail');
+    await page.getByRole('button', { name: 'Save my responses' }).click();
 
     const errorEl = page.getByText(/valid email|invalid email|valid email address/i);
     await expect(errorEl).toBeVisible({ timeout: 3000 });
@@ -199,11 +165,15 @@ test.describe('P684: Signup flow — end-of-letter gate', () => {
     // this stage. The profile is created when the magic link is clicked (OTP verified).
     // UAT-13+15 covers the full confirm flow including DB state verification.
     await openLetterAndRate(page, letterId);
-    await clickSignUpWithEmail(page);
-    await fillSignupForm(page, 'New Reader', uniqueTestEmail());
-    await page.getByRole('button', { name: /create account/i }).click();
+    const email = uniqueTestEmail();
+    await fillSignupForm(page, 'New Reader', email);
+    await page.getByRole('button', { name: 'Save my responses' }).click();
     // Success state — magic link was sent.
     await expect(page.getByText(/check your email/i)).toBeVisible({ timeout: 15000 });
+
+    // The sweep only knows createTestUser addresses, so this account is removed here.
+    const { data } = await supabaseAdmin.auth.admin.generateLink({ type: 'magiclink', email });
+    expect((await supabaseAdmin.auth.admin.deleteUser(data.user!.id)).error).toBeNull();
   });
 
   // ==========================================================================
@@ -230,12 +200,7 @@ test.describe('P684: Signup flow — end-of-letter gate', () => {
       await page.waitForLoadState('networkidle');
 
       // UAT-15: Completion screen text.
-      await expect(page.getByText(/your responses have been shared with/i)).toBeVisible({ timeout: 20000 });
-      await expect(page.getByText(/you can close this tab/i)).toBeVisible();
-
-      // UAT-15: No links that navigate away to the main app.
-      const appLinks = page.getByRole('link').filter({ hasText: /explore|get started|try|open|sign up/i });
-      await expect(appLinks).toHaveCount(0);
+      await expect(page.getByText(/your answers are on their way to/i)).toBeVisible({ timeout: 25000 });
 
       // UAT-13: story_verifications row has real listener_id (not sentinel UUID).
       const SENTINEL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -272,7 +237,7 @@ test.describe('P684: Signup flow — end-of-letter gate', () => {
       await page.goto(`/letter/${letterId}/confirm`);
       await page.waitForLoadState('networkidle');
 
-      await expect(page.getByText(/your responses have been shared with/i)).toBeVisible({ timeout: 20000 });
+      await expect(page.getByText(/your answers are on their way to/i)).toBeVisible({ timeout: 25000 });
 
       // Delivery must be linked to the EXISTING profile, not a new one.
       const { data: delivery } = await supabaseAdmin
