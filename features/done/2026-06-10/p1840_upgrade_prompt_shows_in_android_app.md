@@ -1,5 +1,5 @@
 ---
-status: qa
+status: all-done
 type: bug
 rank: 412
 severity: high
@@ -14,7 +14,6 @@ exec_model: sonnet
 exec_effort: medium
 tags: [android, upgrade, pricing, google-play]
 disclosure: public
-delivery_stage: fix
 pipeline_ran: [create-bug, reproduce, fix]
 related: [p1822, p1738]
 reproduce_artifact:
@@ -25,6 +24,7 @@ reproduce_artifact:
   surfaces_deferred: []
   reproduced_at: 2026-12-14
   fix_shape: decided
+completed_at: 2026-12-14
 ---
 
 # P1840: The Android app shows "Upgrade to Premium", which leads nowhere and breaks Google's payment rule
