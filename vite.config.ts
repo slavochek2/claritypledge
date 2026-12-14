@@ -311,6 +311,8 @@ export default defineConfig({
         // shell answers only when the network fails. A failed install (e.g. a 503 during Vercel CDN
         // propagation) leaves the previous worker and its own consistent shell in place.
         globPatterns: ['**/*.{css,svg,woff,woff2}', 'index.html', 'assets/**/*.js'],
+        // Workbox silently skips files over 2 MiB; the shell's entry chunk passed that (2.1 MB) and failed the build.
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         manifestTransforms: [shellPrecache.manifestTransform],
         // P838 with index.html precached: Workbox's precache route is registered FIRST and, by
         // default, maps a navigation to "/" onto the precached index.html — cache-first, so the
