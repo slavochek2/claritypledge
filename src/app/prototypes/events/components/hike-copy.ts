@@ -28,6 +28,13 @@ export const HIKE_ROLE_LABEL_WELCOMER = 'Welcomer';
 
 export const HIKE_ROLE_LABEL_TRANSPORT_LEAD = 'Transport lead';
 
+// P1811, builder's wording (founder decision pending): the same three lines on a hike whose rides are arranged in the hike chat.
+export const HIKE_CHAT_FREE_SEATS_LINE = 'Post your free seats in the hike chat, so people can ride with you.';
+
+export const HIKE_CHAT_NEED_RIDE_LINE = 'Rides are arranged in the hike chat. Post there that you need one.';
+
+export const HIKE_CHAT_ROLE_TRANSPORT_LEAD = "You help people who need a ride get there together. In the hike chat, say you're the transport lead and ask who wants a seat. Agree a price with a driver (ask whether waiting all day or coming back at the end is cheaper), post the pickup point, time and price in the chat, and collect the money for both ways before anyone gets in.";
+
 // UAT round 1 R7, builder's wording (no founder text was given for the link's label): the line above the group chat link.
 export const HIKE_GROUP_CHAT_LINE = "Join the hike's WhatsApp group:";
 

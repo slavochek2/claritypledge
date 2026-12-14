@@ -15,7 +15,7 @@ import { useAuth } from '@/auth';
 import { useGoBack } from '@/app/hooks/use-go-back';
 import { FocusHeader } from '@/app/components/layout/focus-header';
 import { eventsService } from '@/app/data/events-service';
-import { hikeRegistrationOf, DEFAULT_HIKE_REGISTRATION, type HikeRegistration } from '@/app/data/hike-answer-model';
+import { hikeRegistrationOf, hikeAsksOf, DEFAULT_HIKE_REGISTRATION, type HikeRegistration } from '@/app/data/hike-answer-model';
 import type { EventWithHost, EventMeetingMode } from '@/app/types';
 import { DURATIONS, TIMEZONES } from '../utils';
 import { HiddenEventField } from './HiddenEventField';
@@ -54,6 +54,7 @@ export function EditEvent() {
   const [showsMeetingKinds, setShowsMeetingKinds] = useState(false); // P1819
   const [asksMeetingQuestions, setAsksMeetingQuestions] = useState(false); // P1819
   const [hikeRegistration, setHikeRegistration] = useState<HikeRegistration>(DEFAULT_HIKE_REGISTRATION); // P1675 R18
+  const [ridesInChat, setRidesInChat] = useState(false); // P1811
   const [canvasTiming, setCanvasTiming] = useState<CanvasTiming>('at_event'); // P1529 E1
   // P1194: true when the existing link could not be READ. An empty field then means
   // "unknown", not "the host cleared it" — and the two must not submit the same value.
@@ -99,6 +100,7 @@ export function EditEvent() {
         setShowsMeetingKinds(eventData.showsMeetingKinds === true);
         setAsksMeetingQuestions(eventData.asksMeetingQuestions === true);
         setHikeRegistration(hikeRegistrationOf(eventData));
+        setRidesInChat(eventData.ridesInChat === true); // P1811
         setCanvasTiming(canvasTimingOf(eventData.canvasTiming));
         // P1194: the group chat link lives in the RLS-gated side table, not on the
         // event row. The host passes that gate, so this returns their own value.
@@ -262,7 +264,7 @@ export function EditEvent() {
       demoFilm,
       showsMeetingKinds,
       ...(event && eventFlow(event) === 'clarity-night' ? { asksMeetingQuestions } : {}), // P1819
-      ...(event && recipeForEvent(event).registration === 'hike' ? { hikeRegistration } : {}), // P1675 R18
+      ...(event && recipeForEvent(event).registration === 'hike' ? { hikeRegistration, ridesInChat: ridesInChat && hikeAsksOf({ hikeRegistration }).transport } : {}), // P1675 R18, P1811: a preset without the transport question writes false
       ...(event && eventFlow(event) === 'sales-mastermind' ? { canvasTiming } : {}), // P1529 E1
     });
 
@@ -463,7 +465,7 @@ export function EditEvent() {
           />
 
           {event && recipeForEvent(event).registration === 'hike' && (
-            <HikeQuestionsFields value={hikeRegistration} onChange={setHikeRegistration} />
+            <HikeQuestionsFields value={hikeRegistration} onChange={setHikeRegistration} ridesInChat={ridesInChat} onRidesInChatChange={setRidesInChat} />
           )}
 
           {event && eventFlow(event) === 'sales-mastermind' && <CanvasTimingField value={canvasTiming} onChange={setCanvasTiming} />}

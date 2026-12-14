@@ -46,11 +46,14 @@ export function canvasTimingOf(raw: string | null | undefined): CanvasTiming {
 /** P1675 R18: what a hike asks before the seat. Absent means 'all'. Lives here so types/index.ts does not grow. */
 export interface HikeAsksFields {
   hikeRegistration?: 'optional' | 'when' | 'when_transport' | 'all';
+  /** P1811: rides are arranged in the event chat (read it through ridesInChat in rides/ride-offer.ts). */
+  ridesInChat?: boolean;
 }
 
 /** The column behind HikeAsksFields, as stored on `events`. */
 export interface DbHikeAsksFields {
   hike_registration?: 'optional' | 'when' | 'when_transport' | 'all';
+  rides_in_chat?: boolean; // P1811
   meeting_mode?: EventMeetingMode | null;
   demo_film?: string | null; // P1819
   shows_meeting_kinds?: boolean | null; // P1819

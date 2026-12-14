@@ -6,6 +6,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { escapeHtml, type EventRow } from './email-helpers.ts';
 import {
+  HIKE_CHAT_FREE_SEATS_LINE,
+  HIKE_CHAT_NEED_RIDE_LINE,
+  HIKE_CHAT_ROLE_TRANSPORT_LEAD,
   HIKE_GROUP_CHAT_LINE,
   HIKE_NEED_RIDE_LINE,
   HIKE_OFFLINE_MAPS_LINE,
@@ -24,7 +27,7 @@ import { eventFlow, isHike } from './event-flow.ts';
 import { MM_CANVAS_LINE, MM_CANVAS_LINE_OBSERVER, mastermindPrepAtEvent } from './mastermind-prep-email.ts';
 
 /** The event columns that choose the block; selected by the senders. */
-export type SeriesEventRow = EventRow & { series_slug?: string | null; flow?: string | null; canvas_timing?: string | null };
+export type SeriesEventRow = EventRow & { series_slug?: string | null; flow?: string | null; canvas_timing?: string | null; rides_in_chat?: boolean | null; hike_registration?: string | null };
 
 const SERIES_EMAIL_LINES: Record<string, (ctx: { observer: boolean; canvasAtEvent: boolean }) => string[]> = {
   // P1529 E4 [FOUNDER DECISION: copy, builder's wording from the spec]: canvas at the event (default) = preparation is required and the canvas is made together there.
@@ -136,17 +139,21 @@ export async function loadGroupChatUrl(
 }
 
 /** The answer-driven pieces of a hike email: bullets (ride, free seats), then a chosen role's heading and text. */
-export function hikeEmailParts(a: HikeEmailAnswers): { top: string[]; role: { heading: string; lines: string[] } | null } {
+export function hikeEmailParts(a: HikeEmailAnswers, ridesChat = false): { top: string[]; role: { heading: string; lines: string[] } | null } {
   const motor = a.transport === 'car' || a.transport === 'motorbike';
   const known = !!a.help && Object.hasOwn(HIKE_ROLE_LINES, a.help);
   return {
     top: [
-      ...(a.transport === 'need_ride' ? [HIKE_NEED_RIDE_LINE] : []),
-      ...(motor && typeof a.free_seats === 'number' && a.free_seats >= 1 ? [HIKE_WHATSAPP_FREE_SEATS_LINE] : []),
+      ...(a.transport === 'need_ride' ? [ridesChat ? HIKE_CHAT_NEED_RIDE_LINE : HIKE_NEED_RIDE_LINE] : []),
+      ...(motor && typeof a.free_seats === 'number' && a.free_seats >= 1 ? [ridesChat ? HIKE_CHAT_FREE_SEATS_LINE : HIKE_WHATSAPP_FREE_SEATS_LINE] : []),
     ],
-    role: known ? { heading: `${HIKE_ROLE_LABELS[a.help as string]}${HIKE_ROLE_HEADING_SUFFIX}`, lines: HIKE_ROLE_LINES[a.help as string] } : null,
+    role: known ? { heading: `${HIKE_ROLE_LABELS[a.help as string]}${HIKE_ROLE_HEADING_SUFFIX}`, lines: ridesChat && a.help === 'transport_lead' ? [HIKE_CHAT_ROLE_TRANSPORT_LEAD] : HIKE_ROLE_LINES[a.help as string] } : null,
   };
 }
+
+/** P1811: the host's switch is on and the form asks how people are coming (server twin of ridesInChat in the app). */
+export const eventRidesInChat = (e: SeriesEventRow): boolean =>
+  e.rides_in_chat === true && (e.hike_registration === 'when_transport' || e.hike_registration === 'all');
 
 /** P1675 3c: the lines a hike confirmation adds, without the role heading. 'other' and an unknown help value add nothing. */
 export function hikeEmailLines(a: HikeEmailAnswers): string[] {
@@ -165,7 +172,7 @@ export function withHikeBlock<T extends { html: string; text: string }>(
   groupChatUrl: string | null = null,
 ): T {
   if (!isHike(event)) return email;
-  const parts = answers ? hikeEmailParts(answers) : { top: [], role: null };
+  const parts = answers ? hikeEmailParts(answers, eventRidesInChat(event)) : { top: [], role: null };
   const url = safeHttpUrl(groupChatUrl);
   if (parts.top.length === 0 && !parts.role && !url) return email;
   const li = (l: string) => `<li style="margin:0 0 4px;">${escapeHtml(l)}</li>`;

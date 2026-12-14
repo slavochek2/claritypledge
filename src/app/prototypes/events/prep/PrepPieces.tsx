@@ -27,6 +27,8 @@ import { useMyRegistrationArrival } from '../use-my-arrival';
 import { recipeForEvent } from '../series-recipes';
 import type { Progress } from './prep-plan';
 import { isHikeLayout, parseHikeDetails } from '../hike/hike-utils';
+import { ridesInChat } from '../rides/ride-offer';
+import { RidesGroupLine } from '../rides/RidesGroupLine';
 import { readEventChatOpenedHint, useGroupChatOpened, type GroupChatSurface } from '../use-group-chat-opened';
 
 export const eventPageUrl = (slug: string) => `${window.location.origin}/events/${slug}`;
@@ -282,6 +284,8 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
         chat={chat ? { url: groupChatUrl, onOpen: () => markOpened(surface) } : null}
         keepChatPlace={keepChatPlace}
         share={beforeStart}
+        ridesEventId={ridesInChat(event) ? event.id : null}
+        chatOpened={opened === true}
         shareOpen={shareOpen}
         onShare={() => void share()}
       />
@@ -295,7 +299,7 @@ export function RegisteredBlock({ event, groupChatUrl, viewerId, viewerPending =
  * chat's caption under it. The chat's place is decided once by the caller (round 10b): kept, it stays (unseen while not
  * shown), so nothing moves; not kept (opened before), it never shows. Calendar and Share only before the start (null).
  */
-function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onShare }: {
+function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onShare, ridesEventId, chatOpened }: {
   calendar: ComponentProps<typeof AddToCalendarMenu>['event'] | null;
   chat: { url: string; onOpen: () => void } | null;
   keepChatPlace: boolean;
@@ -303,9 +307,13 @@ function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onSh
   share: boolean;
   shareOpen: boolean;
   onShare: () => void;
+  /** P1811: the event whose own chat arranges the rides; the caption then says so and stays without a WhatsApp link. */
+  ridesEventId: string | null;
+  /** The WhatsApp group was opened before, so its link is gone and the line keeps only its rides half. */
+  chatOpened: boolean;
 }) {
   const chatPlace = !!chat || keepChatPlace;
-  if (!calendar && !chatPlace && !share) return null;
+  if (!calendar && !chatPlace && !share && !ridesEventId) return null;
   // The dots only from 640px, where the row always fits on one line: on a phone a wrapped row would start a line with
   // a dot, so there the links are spaced instead (one line at 375px, two at 320px, none starting with a separator).
   const dot = (visible = true) => (
@@ -340,7 +348,7 @@ function RegisteredLinks({ calendar, chat, keepChatPlace, share, shareOpen, onSh
           </button>
         )}
       </div>
-      {chatPlace && (
+      {ridesEventId ? <RidesGroupLine eventId={ridesEventId} withGroup={chatPlace && !chatOpened} className="-mt-2 [text-wrap:balance]" /> : chatPlace && (
         <p className={cn('-mt-2 text-xs text-muted-foreground [text-wrap:balance]', !chat && 'invisible')} aria-hidden={!chat || undefined} data-testid="group-chat-line">
           Last-minute changes, questions, lifts.
         </p>
@@ -413,7 +421,7 @@ export function EventBox({
         {!(arrival === undefined && recipeForEvent(event).registration === 'hike') && <AddToCalendarMenu event={calendarEvent} />}
         {groupChatUrl && <GroupChatButton url={groupChatUrl} />}
       </div>
-      {groupChatUrl && <GroupChatLine url={groupChatUrl} plain={plainChatLine} />}
+      {groupChatUrl && (ridesInChat(event) ? <RidesGroupLine eventId={event.id} withGroup /> : <GroupChatLine url={groupChatUrl} plain={plainChatLine} />)}
       {/* P1387 (founder, 2026-10-02): "Share" on the same line as the icons — on screens ≥640px. P1403:
           one shared row; below 640px the label takes its own line so all six buttons fit at 320px. */}
       <EventShareRow title={event.title} url={pageUrl} testId={`${testId}-share`} className="border-t border-border pt-3" />

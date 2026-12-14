@@ -19,6 +19,7 @@ import { EventBox, PrepBlock, PrepStatus, RegisteredBlock, seriesLabel, socialPr
 import { usePrepState } from './use-prep-state';
 import { recipeForEvent } from '../series-recipes';
 import { LearnInvitation } from './PrepRoom';
+import { RideOffer } from '../rides/RideOffer';
 import { useDeclareAppMenu } from '@/app/components/layout/app-menu-override';
 import { useHideTodaysStripForEvent } from '@/app/components/layout/app-shell/shell-nav';
 
@@ -63,6 +64,8 @@ export function PrepConfirm({ event, groupChatUrl }: { event: EventWithHost; gro
         {/* Round 10b: the session's id, the one LearnInvitation and the chat-opened flags use (the profile can lag). */}
         <RegisteredBlock event={event} groupChatUrl={groupChatUrl} viewerId={session?.user?.id ?? user?.id ?? null} viewerPending={viewerPending} />
         <LearnInvitation event={event} className="mt-6" />
+        {/* P1811: under the invitation, so the page's one primary button never moves when the offer arrives. */}
+        <RideOffer event={event} viewerId={session?.user?.id ?? user?.id ?? null} secondary className="mx-auto mt-8 max-w-sm" />
       </main>
     );
   }

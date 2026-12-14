@@ -27,7 +27,9 @@ import {
 import { EventLocationRow, eventLocationState, ONLINE_LINK_AFTER_REGISTER, ONLINE_LINK_AFTER_REGISTER_SHORT, postRsvpDestination } from './EventLocationRow';
 import { safeRedirectOrNull } from '@/auth/redirect-allowlist';
 import { MobileTooltip } from '@/app/components/shared/mobile-tooltip';
-import { GroupChatBlock } from './GroupChatBlock';
+import { EventPageGroupChat } from './EventPageGroupChat';
+import { ridesInChat } from '../rides/ride-offer';
+import { RideOffer } from '../rides/RideOffer';
 import { HiddenEventMark } from './HiddenEventMark';
 import { SEO } from '@/app/components/seo';
 import { OrgFooterNote } from './OrgFooterNote';
@@ -52,7 +54,6 @@ import { isHikeLayout, parseHikeDetails, splitAfterRouteSection, splitAfterFirst
 import { HikeOrganizerLine, HikeStatsStrip, PastHikePhotos, SeriesReviews, HikeRouteMap } from '../hike/HikeSections';
 import { ConfirmDialog } from '@/app/components/shared/confirm-dialog';
 import { PrepRoomBanner } from '../prep/PrepRoom';
-import { GroupChatQuietLink } from '../prep/PrepPieces';
 import { recipeForEvent } from '../series-recipes';
 import { RsvpButton } from './RsvpButton';
 import { EventWaitlistList } from './EventWaitlistList';
@@ -73,8 +74,6 @@ import { PlainPlacesLeftLine, placesLeft } from './PlainPlacesLeftLine'; // P181
 import { safeLinkHref } from '../location-utils';
 import { refusalMessage, useRegistrationStep } from './use-registration-step';
 import { useRegistrationReturn } from './use-registration-return';
-import { classifyGroupChat } from '../group-chat-utils';
-import { openedChatLabel, useGroupChatOpened } from '../use-group-chat-opened';
 import { showsTopicVote } from '../topic-vote';
 import { TopicsPage } from '@/app/pages/topics-page';
 import { PrepMarks, groupByOptIn, micLine, useHostOptIns, useHostPrepMarks } from '../prep/PrepMarks';
@@ -441,11 +440,6 @@ export function EventDetail() {
   const kindsInDescription = !!event?.showsMeetingKinds && whyDescriptionParts.matched && !hikeSeriesSlug && !seriesContent;
   // P1403 (founder 2026-10-04): "View on Maps" did not say it is where we meet.
   const hikeMeetName = hikeSeriesSlug ? parseHikeDetails(event?.hikeDetails)?.meetName : undefined;
-
-  // P1542 round 6 (decision 43): a hike's group chat stands down once this person opened it — the quiet "Open WhatsApp
-  // group" link until the event has ended, then nothing. Clarity Night's block is unchanged (smartOffers false).
-  const smartChat = !!event && recipeForEvent(event).smartOffers;
-  const chatOpen = useGroupChatOpened(event?.id, smartChat ? groupChatUrl : null, user?.id);
 
   // P1529 D16, P1675: `asksBeforeSeat` is true for the mastermind and for hikes (the form comes first); `asksMastermind` keeps what
   // only the mastermind has (places left, waiting list, its own form). False for both on Clarity Night.
@@ -1210,6 +1204,7 @@ export function EventDetail() {
                   {isRsvpd ? renderRsvpGreenCard() : renderRsvpAction('card')}
                 </div>
               )}
+              {isRsvpd && <RideOffer event={event} viewerId={user?.id ?? null} className="mb-6" />}
 
               {/* P1194 block, MOVED ABOVE THE DESCRIPTION by P1264.
                   It rendered after the description until now, which put it at the very
@@ -1236,22 +1231,9 @@ export function EventDetail() {
                   the event — photos, "who has my jacket", where everyone went for food.
                   Cutting it off the moment a hike ends is the opposite of what the block
                   is for. Staying open longer is the feature here, not the leak. */}
-              {!isPast && !isCancelled && (smartChat && groupChatUrl && chatOpen.opened !== false ? (
-                // Opened before (or still being read: nothing until it is known, so "Join" never flashes first).
-                chatOpen.opened === true && !hasEnded ? (
-                  <div className="mb-6">
-                    <GroupChatQuietLink url={groupChatUrl} label={openedChatLabel(classifyGroupChat(groupChatUrl).label)} onOpen={() => chatOpen.markOpened('event_page')} />
-                  </div>
-                ) : null
-              ) : (
-                <div className="mb-6">
-                <GroupChatBlock
-                  url={groupChatUrl}
-                  showLockedState={!!event.hasGroupChat && !isRsvpd && !isHostOfEvent}
-                  onOpen={smartChat ? () => chatOpen.markOpened('event_page') : undefined}
-                />
-                </div>
-              ))}
+              {!isPast && !isCancelled && (
+                <EventPageGroupChat event={event} groupChatUrl={groupChatUrl} viewerId={user?.id} member={isRsvpd || !!isHostOfEvent} hasEnded={hasEnded} />
+              )}
 
               {/* Description - Markdown rendered (safe renderer strips raw HTML; P1352 allows images only from our own storage) */}
               {hikeSeriesSlug ? (
@@ -1562,6 +1544,7 @@ export function EventDetail() {
           initial={registration.hikePrefill}
           nowOnly={registration.nowOnly}
           asks={hikeAsksOf(event)}
+          ridesInChat={ridesInChat(event)}
           onCancel={registration.cancel}
           onSubmit={registration.submitHike}
         />

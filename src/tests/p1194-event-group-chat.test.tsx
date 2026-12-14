@@ -13,7 +13,10 @@ import { render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { classifyGroupChat, validateGroupChatUrl } from '@/app/prototypes/events/group-chat-utils';
+import { MemoryRouter } from 'react-router-dom';
+import type { EventWithHost } from '@/app/types';
 import { GroupChatBlock } from '@/app/prototypes/events/components/GroupChatBlock';
+import { EventPageGroupChat } from '@/app/prototypes/events/components/EventPageGroupChat';
 
 const R = (p: string) => readFileSync(join(process.cwd(), p), 'utf-8');
 const MIGRATION = R('supabase/migrations/20260831120000_p1193_event_private_info.sql');
@@ -98,6 +101,27 @@ describe('GroupChatBlock', () => {
     const text = screen.getByTestId('group-chat-block').textContent ?? '';
     expect(text).not.toMatch(/mountain/i);
     expect(text).toMatch(/questions/i);
+  });
+});
+
+// P1811 narrows the one-line rule of 2026-09-11 to every event except a hike whose host switched rides to the hike chat.
+describe('the one group-chat line, on every event without the rides switch', () => {
+  const event = (over: object) => ({ id: 'e', hasGroupChat: true, datetime: '2099-01-01T00:00:00Z', ...over }) as unknown as EventWithHost;
+  it.each([
+    ['a hike, switch off', { flow: 'social-hike', hikeRegistration: 'all', ridesInChat: false }],
+    ['a hike, switch never set', { flow: 'social-hike', hikeRegistration: 'all' }],
+    ['a hike that does not ask about transport', { flow: 'social-hike', hikeRegistration: 'when', ridesInChat: true }],
+    ['a Clarity Night', { flow: 'clarity-night', ridesInChat: true }],
+    ['a plain event', { ridesInChat: true }],
+  ])('%s', (_name, over) => {
+    const page = (member: boolean, url: string | null) => render(
+      <MemoryRouter><EventPageGroupChat event={event(over)} groupChatUrl={url} viewerId={undefined} member={member} hasEnded={false} /></MemoryRouter>,
+    );
+    const locked = page(false, null);
+    expect(locked.container.textContent).toBe("Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute changes, questions, and getting there. If you need a lift, just ask.");
+    locked.unmount();
+    const open = page(true, 'https://chat.whatsapp.com/abc');
+    expect(open.container.textContent).not.toMatch(/hike chat/i);
   });
 });
 

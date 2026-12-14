@@ -122,6 +122,8 @@ export interface CreateEventInput {
   preparationEnabled?: boolean;
   /** P1675 R18: what a hike asks before the seat (hikes only; default 'all'). */
   hikeRegistration?: 'optional' | 'when' | 'when_transport' | 'all';
+  /** P1811: arrange rides in the event chat (hikes whose form asks transport; otherwise written false). */
+  ridesInChat?: boolean;
   /** P1336: point tag for the positions step; '' clears it. */
   statementTag?: string;
   /** P1603: hidden = not listed, readable only with the link (plus its host and the registered). */

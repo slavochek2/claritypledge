@@ -65,7 +65,7 @@ async function handleRsvpFor(supabase: SupabaseClient, eventId: string, caller: 
 async function handleRsvp(supabase: SupabaseClient, eventId: string, userId: string, req: Request) {
   const { data: event } = await supabase
     .from('events')
-    .select('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, status, preparation_enabled, series_slug, flow, canvas_timing')
+    .select('id, title, datetime, duration_minutes, timezone, location, description, slug, host_id, status, preparation_enabled, series_slug, flow, canvas_timing, rides_in_chat, hike_registration')
     .eq('id', eventId)
     .single();
 

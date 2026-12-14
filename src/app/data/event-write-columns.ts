@@ -5,6 +5,11 @@
  */
 import type { UpdateEventInput } from './events-service.interface';
 
+function addHikeColumns(out: Record<string, unknown>, data: UpdateEventInput): void {
+  if (data.hikeRegistration !== undefined) out.hike_registration = data.hikeRegistration; // P1675 R18
+  if (data.ridesInChat !== undefined) out.rides_in_chat = data.ridesInChat; // P1811
+}
+
 export function eventUpdateColumns(data: UpdateEventInput): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (data.title !== undefined) out.title = data.title;
@@ -20,7 +25,7 @@ export function eventUpdateColumns(data: UpdateEventInput): Record<string, unkno
   // P1603: [FOUNDER DECISION: label "Hidden event", helper "Only people with the link can see it. It won't appear in
   // event lists."] The slug is NOT changed when an existing event is switched to hidden: links already sent keep working.
   if (data.isHidden !== undefined) out.is_hidden = data.isHidden;
-  if (data.hikeRegistration !== undefined) out.hike_registration = data.hikeRegistration; // P1675 R18
+  addHikeColumns(out, data);
   if (data.canvasTiming !== undefined) out.canvas_timing = data.canvasTiming; // P1529 E1
   if (data.meetingMode !== undefined) out.meeting_mode = data.meetingMode; // P1746
   if (data.demoFilm !== undefined) out.demo_film = data.demoFilm; // P1819

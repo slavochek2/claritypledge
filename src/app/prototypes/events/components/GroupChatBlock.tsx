@@ -11,6 +11,9 @@ interface GroupChatBlockProps {
   variant?: 'button' | 'link';
   /** P1542 round 6 (decision 43): called on the tap, so the offer can stand down once opened. */
   onOpen?: () => void;
+  /** P1811: a hike that arranges rides in its own chat says so here, in place of the line every other event keeps. */
+  lockedLine?: string;
+  caption?: React.ReactNode;
 }
 
 /**
@@ -76,7 +79,7 @@ const NEUTRAL = {
  * (P955); a second bar of the same size competes with it. This one sizes to its own
  * label.
  */
-export function GroupChatBlock({ url, showLockedState = false, variant = 'button', onOpen }: GroupChatBlockProps) {
+export function GroupChatBlock({ url, showLockedState = false, variant = 'button', onOpen, lockedLine, caption }: GroupChatBlockProps) {
   if (!url) {
     if (!showLockedState) return null;
     return (
@@ -87,8 +90,12 @@ export function GroupChatBlock({ url, showLockedState = false, variant = 'button
         <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
         <p className="text-sm">
           {/* Founder-authored 2026-08-31; one line for every in-person event since 2026-09-11. */}
-          Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute
-          changes, questions, and getting there. If you need a lift, just ask.
+          {lockedLine ?? (
+            <>
+              Register and you'll get an invitation to our private WhatsApp group, right here. Last-minute
+              changes, questions, and getting there. If you need a lift, just ask.
+            </>
+          )}
         </p>
       </div>
     );
@@ -131,10 +138,12 @@ export function GroupChatBlock({ url, showLockedState = false, variant = 'button
         {brand.icon}
         {label}
       </a>
-      <p className="text-xs text-muted-foreground mt-2 max-w-md">
-        {/* Founder-authored 2026-08-31; shortened to one line by the founder (P1387, 2026-10-02). */}
-        Last-minute changes, questions, lifts.
-      </p>
+      {caption ? <div className="mt-2 max-w-md">{caption}</div> : (
+        <p className="text-xs text-muted-foreground mt-2 max-w-md">
+          {/* Founder-authored 2026-08-31; shortened to one line by the founder (P1387, 2026-10-02). */}
+          Last-minute changes, questions, lifts.
+        </p>
+      )}
     </div>
   );
 }

@@ -64,7 +64,7 @@ See u tomorrow!
 Hey {name}, would you be our transport lead this Sunday?
 
 How it works:
-1. Announce in the group that you're the transport lead. Anyone who wants a seat adds their name to the list there.
+1. Announce in the group (on a hike with rides in the hike chat, P1811: in the hike chat) that you're the transport lead. Anyone who wants a seat adds their name to the list there.
 2. Call a driver and agree the price. Ask what's cheaper: waiting all day, or coming back at the end. Usually it's coming back: tell them roughly when, and that you'll message one hour before pickup.
 3. Confirm the pickup point with the driver, then post the meeting point, the time and the price in the group.
 4. Collect the money for both ways before anyone gets in.
