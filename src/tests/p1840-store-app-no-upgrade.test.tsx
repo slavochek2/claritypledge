@@ -66,7 +66,7 @@ describe('the call lines together, and the third person\'s own line', () => {
   it('host with both lines: no link or upgrade wording in the app, one button in a browser', async () => {
     store.inApp = true;
     await showCall(true, true);
-    expect(screen.getByTestId('call-plan-banner').textContent).toBe('The call will end for Ben in 5:00. This call ends in 9:00. Free calls end after 90\u00a0minutes.');
+    expect(screen.getByTestId('call-plan-banner').textContent).toBe('This call ends in 9:00. Free calls end after 90\u00a0minutes.The call will end for Ben in 5:00. ');
     cleanup();
     store.inApp = false;
     await showCall(true, true);

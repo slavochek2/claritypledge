@@ -37,6 +37,18 @@ export function planBannerLines(
 ): PlanBannerLine[] {
   if (!state.host_limited) return [];
   const lines: PlanBannerLine[] = [];
+  // First, because it is about everyone, and a long list scrolls on a short phone.
+  if (state.is_host && state.ends_at) {
+    const left = Date.parse(state.ends_at) - nowMs;
+    if (Number.isFinite(left) && left > 0 && left <= CALL_END_NOTICE_MS) {
+      lines.push({
+        key: 'call-end',
+        message: `This call ends in ${formatCountdown(left)}.`,
+        detail: 'Free calls end after 90\u00a0minutes.',
+        showUpgrade: true,
+      });
+    }
+  }
   for (const g of state.grace ?? []) {
     const left = Date.parse(g.until) - nowMs;
     if (!Number.isFinite(left) || left <= 0) continue;
@@ -57,17 +69,6 @@ export function planBannerLines(
   }
   // Said once, under the last person, however many are counting down.
   const lastPerson = lines[lines.length - 1];
-  if (state.is_host && lastPerson && !storeApp) lastPerson.detail = 'To keep them in group calls, upgrade to Premium.';
-  if (state.is_host && state.ends_at) {
-    const left = Date.parse(state.ends_at) - nowMs;
-    if (Number.isFinite(left) && left > 0 && left <= CALL_END_NOTICE_MS) {
-      lines.push({
-        key: 'call-end',
-        message: `This call ends in ${formatCountdown(left)}.`,
-        detail: 'Free calls end after 90\u00a0minutes.',
-        showUpgrade: true,
-      });
-    }
-  }
+  if (state.is_host && lastPerson?.key.startsWith('grace-') && !storeApp) lastPerson.detail = 'To keep them in group calls, upgrade to Premium.';
   return lines;
 }

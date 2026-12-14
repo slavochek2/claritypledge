@@ -38,14 +38,15 @@ related: [p1822, p1838, p1840, p1841]
 1. **One early warning** per person, per allowance, per calendar month (UTC), when 80% or more but not all is used. In the app only. Nothing stops.
    - Transcription is checked after a slice is accepted, at most every 5 minutes. Mirror is checked after a reply, at most once a minute.
    - It is remembered on the device when shown, so it does not come back on reload, and the reads stop for that month. Someone warned on Free who then buys Premium is not warned again that month.
-   - It sits at the top of the screen, so it covers neither the new reply nor the call controls.
+   - It sits near the top, under the recording bar, so it covers neither Stop and Pause nor the call controls. Reaching the limit removes it.
+   - In a call, this notice and the transcription limit notice are drawn inside the call screen, at the top, so they are visible there and reachable by keyboard.
    - Free: "Upgrade to Premium" (blue-bordered, not filled) and "Not now". Premium, and the Android app: "OK" only.
 2. **At the limit**, the notice reads the person's plan first:
    - Free, own allowance used up: as today.
    - Premium, own allowance used up: no upgrade; it says when the allowance starts again.
    - Transcription refused while the person's own allowance is not used up: it says the host's time is used up, with no upgrade.
    - Plan loading or unreadable: today's message without the button.
-3. **The host's call notice** is one panel: what ends and when in bold, the reason below it in smaller text, one Upgrade button. Beside the text on desktop, under it on a phone. "90 minutes" never splits. Several lines at once (more than one extra person, or a person and the call's end) stack in the same panel, and the reason about group calls is said once. The extra person's own line keeps its text.
+3. **The host's call notice** is one panel: what ends and when in bold, the reason below it in smaller text, one Upgrade button. Beside the text on desktop, under it on a phone. "90 minutes" never splits. Several lines at once (more than one extra person, or a person and the call's end) stack in the same panel, the call's end first, and the reason about group calls is said once. The extra person's own line keeps its text.
 
 ### Copy
 
@@ -81,6 +82,8 @@ No early warning or allowance notice states a number of minutes or messages: the
 | A Free person whose plan read fails at the limit sees no button | ACCEPT | Rare, and the alternative offers Premium to Premium |
 | A person on the exempt list is warned although never stopped | ACCEPT | Today that is the founder only |
 | A guest whose own allowance is also used up is told it is theirs | ACCEPT | The server does not say who pays; both sentences are then true of someone in the call, and fixing it needs a database change |
+| In a group chat with no call or event, the first person in the room pays, and others are told "the host's" time is used up | ACCEPT | Wording is the founder's call; the server does not say who paid |
+| A notice left open still offers Premium after buying it in another tab or device | ACCEPT | Needs a purchase elsewhere while it is open; a reload clears it |
 | A warning feels pushy | MITIGATE | Once, dismissable, no filled button |
 
 **Non-Goals**

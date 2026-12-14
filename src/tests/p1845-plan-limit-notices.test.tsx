@@ -1,6 +1,6 @@
 // P1845: one early warning per allowance and month; no upgrade for Premium, for an unknown plan, or when the host ran out.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const store = vi.hoisted(() => ({ inApp: false }));
@@ -17,7 +17,9 @@ import { planBannerLines } from '@/app/components/calls/call-plan-banner-model';
 import { PlanLimitPrompt } from '@/app/components/plans/PlanLimitPrompt';
 import { PlanUsageWarning } from '@/app/components/plans/PlanUsageWarning';
 import { limitNotice, usageLevel, usageMonth, warningMessage } from '@/app/components/plans/plan-usage-model';
-import { thenCheckUsage } from '@/app/contexts/room-capture-plan-limit';
+import { CALL_SCREEN_ATTR } from '@/app/components/calls/call-screen-layer';
+import { TranscriptionLimitNotice } from '@/app/components/plans/TranscriptionLimitNotice';
+import { signalTranscriptionPlanLimit, thenCheckUsage } from '@/app/contexts/room-capture-plan-limit';
 import { __resetUsageWarningsForTests, checkPlanUsage } from '@/app/components/plans/plan-usage-warning';
 
 const plan = (over: Partial<MyPlan> = {}): MyPlan => ({
@@ -163,6 +165,40 @@ describe('after a transcription slice', () => {
   });
 });
 
+describe('over the call screen', () => {
+  it('the card is inside the open call screen, and back on the page once it closes', async () => {
+    fetchMyPlan.mockResolvedValue(plan({ mirror_used: 85 }));
+    wrap(<PlanUsageWarning />);
+    await check('mirror', 'u1');
+    const screenEl = document.createElement('div');
+    screenEl.setAttribute(CALL_SCREEN_ATTR, '');
+    await act(async () => { document.body.appendChild(screenEl); });
+    expect(screenEl.contains(screen.getByTestId('plan-usage-warning'))).toBe(true);
+    await act(async () => { screenEl.remove(); });
+    expect(screen.getByTestId('plan-usage-warning').isConnected).toBe(true);
+  });
+  it('the transcription limit notice is inside it too, replaces the early warning, and closes as Upgrade is followed', async () => {
+    const screenEl = document.createElement('div');
+    screenEl.setAttribute(CALL_SCREEN_ATTR, '');
+    document.body.appendChild(screenEl);
+    try {
+      fetchMyPlan.mockResolvedValue(plan({ transcription_minutes_used: 200 }));
+      wrap(<><PlanUsageWarning /><TranscriptionLimitNotice /></>);
+      await check('transcription', 'u1');
+      expect(screen.getByTestId('plan-usage-warning')).toBeTruthy();
+      fetchMyPlan.mockResolvedValue(plan({ transcription_minutes_used: 240 }));
+      await act(async () => signalTranscriptionPlanLimit());
+      expect(screen.queryByTestId('plan-usage-warning')).toBeNull();
+      expect(screenEl.contains(screen.getByTestId('transcription-limit-notice'))).toBe(true);
+      fireEvent.click(await screen.findByRole('link', UPGRADE));
+      expect(screen.queryByTestId('transcription-limit-notice')).toBeNull();
+    } finally {
+      cleanup();
+      screenEl.remove();
+    }
+  });
+});
+
 describe('at the limit', () => {
   const now = new Date('2026-12-14T12:00:00Z');
   it('Free: the same words as before, with the upgrade', async () => {
@@ -192,6 +228,8 @@ describe('the call notice', () => {
   it('says the group-call reason once, under the last of several people', () => {
     const until = new Date(Date.now() + 200_000).toISOString();
     const lines = planBannerLines({ is_host: true, host_limited: true, ends_at: until, grace: [{ user_id: 'b', name: 'Ben', until }, { user_id: 'c', name: 'Cas', until }] }, 'a', Date.now(), false);
-    expect(lines.map((l) => l.detail)).toEqual([undefined, 'To keep them in group calls, upgrade to Premium.', 'Free calls end after 90 minutes.']);
+    expect(lines.map((l) => [l.key, l.detail])).toEqual([
+      ['call-end', 'Free calls end after 90\u00a0minutes.'], ['grace-b', undefined], ['grace-c', 'To keep them in group calls, upgrade to Premium.'],
+    ]);
   });
 });

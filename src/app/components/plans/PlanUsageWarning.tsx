@@ -1,11 +1,11 @@
 /**
  * @file PlanUsageWarning.tsx
- * @description P1845: the early warning, mounted once for the whole app. At the top of the screen, so it covers neither
- * the Mirror's new reply nor the call controls. Its Upgrade is the blue-bordered style: nothing has stopped yet.
+ * @description P1845: the early warning, mounted once for the whole app. Under the recording bar, so it covers neither
+ * Stop and Pause, nor the call controls, nor where the Mirror's new reply appears. Its Upgrade is the blue-bordered style: nothing has stopped yet.
  */
-import { Button } from '@/components/ui/button';
 import { useAuth } from '@/auth';
 import { isStoreApp } from '@/lib/store-app';
+import { PlanNoticeCard } from './PlanNoticeCard';
 import { warningMessage } from './plan-usage-model';
 import { dismissUsageWarning, useUsageWarnings, type UsageWarning } from './plan-usage-warning';
 import { UpgradePrompt } from './upgrade-prompt';
@@ -23,14 +23,8 @@ function WarningCard({ warnings }: { warnings: UsageWarning[] }) {
   const offer = warning.plan === 'free' && !isStoreApp();
   const dismiss = () => dismissUsageWarning(warning);
   return (
-    <div
-      data-testid="plan-usage-warning"
-      className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[60] mx-auto flex max-w-md flex-col items-center gap-1 rounded-lg border bg-card p-3 shadow-lg"
-    >
+    <PlanNoticeCard testId="plan-usage-warning" place="top" dismissLabel={offer ? 'Not now' : 'OK'} onDismiss={dismiss}>
       <UpgradePrompt testId={`${warning.kind}-plan-near`} message={warningMessage(warning.kind, new Date())} showButton={offer} buttonVariant="outline" onUpgrade={dismiss} />
-      <Button variant="ghost" className="min-h-10 text-blue-700 hover:bg-blue-50 hover:text-blue-700" onClick={dismiss}>
-        {offer ? 'Not now' : 'OK'}
-      </Button>
-    </div>
+    </PlanNoticeCard>
   );
 }

@@ -196,9 +196,25 @@ test('P1845: the early warning shows over the call screen and can be dismissed t
   const warning = pageH.getByTestId('plan-usage-warning');
   await expect(warning).toContainText("You've used most of this month's transcription time.");
   await shoot(pageH, 'host-warning');
-  await warning.getByRole('button', { name: 'Not now' }).click();
+  // By keyboard alone: the call screen keeps Tab inside itself, so the card has to be in it.
+  const notNow = warning.getByRole('button', { name: 'Not now' });
+  for (let i = 0; i < 40 && !(await notNow.evaluate((el) => el === document.activeElement)); i++) await pageH.keyboard.press('Tab');
+  await expect(notNow).toBeFocused();
+  await pageH.keyboard.press('Enter');
   await expect(warning).toHaveCount(0);
   await expect(pageH.getByTestId('call-screen')).toBeVisible();
+  // The limit itself: on top of the call, not behind it (a real click needs it to be the topmost element).
+  await pageH.evaluate(async () => {
+    const path = '/src/app/contexts/room-capture-plan-limit.ts';
+    (await import(/* @vite-ignore */ path) as { signalTranscriptionPlanLimit: () => void }).signalTranscriptionPlanLimit();
+  });
+  const limit = pageH.getByTestId('transcription-limit-notice');
+  await expect(limit).toContainText("The host's transcription time for this month is used up.");
+  await shoot(pageH, 'host-limit');
+  const [card, banner] = [await limit.boundingBox(), await pageH.getByTestId('call-plan-banner').boundingBox()];
+  expect((card?.y ?? 0) + (card?.height ?? 0), "clear of the call's own plan notice and buttons").toBeLessThanOrEqual(banner?.y ?? 0);
+  await limit.getByRole('button', { name: 'OK' }).click();
+  await expect(limit).toHaveCount(0);
   await pageH.unroute('**/rest/v1/rpc/my_plan');
 });
 

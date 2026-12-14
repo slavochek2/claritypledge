@@ -75,6 +75,11 @@ export function dismissUsageWarning(warning: UsageWarning): void {
   set(warnings.filter((w) => w !== warning));
 }
 
+/** The limit itself was reached: the early warning would now be false. */
+export function withdrawUsageWarning(kind: UsageKind): void {
+  if (warnings.some((w) => w.kind === kind)) set(warnings.filter((w) => w.kind !== kind));
+}
+
 export function useUsageWarnings(): UsageWarning[] {
   return useSyncExternalStore(
     (cb) => {

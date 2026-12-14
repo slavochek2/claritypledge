@@ -25,6 +25,8 @@ const mirrorSvc = vi.hoisted(() => ({
   requestMirrorReply: vi.fn(),
   setMirrorGender: vi.fn(),
 }));
+const checkPlanUsage = vi.hoisted(() => vi.fn());
+vi.mock('@/app/components/plans/plan-usage-warning', () => ({ checkPlanUsage, withdrawUsageWarning: vi.fn() }));
 vi.mock('@/app/data/mirror-service', () => mirrorSvc);
 vi.mock('@/auth', () => ({ useAuth: () => ({ user: { id: 'user-id-me' } }) }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -318,6 +320,22 @@ describe('P1520 MirrorProvider', () => {
     await waitFor(() => expect(mirrorSvc.requestMirrorReply).toHaveBeenCalledTimes(1));
     expect(mirrorSvc.requestMirrorReply).toHaveBeenCalledWith('own-mirror-1');
     await waitFor(() => expect(resync).toHaveBeenCalled());
+  });
+
+  it('P1845: checks the plan use after an answer, whether its live copy or the request says so first', async () => {
+    checkPlanUsage.mockClear();
+    const { fire } = setup(true);
+    await waitFor(() => expect(mirrorSvc.getMirrorAvailability).toHaveBeenCalled());
+    await act(async () => undefined);
+    fire({ type: 'sent', message: msg({ id: 'use-1' }) });
+    await waitFor(() => expect(checkPlanUsage).toHaveBeenCalledTimes(1));
+    mirrorSvc.requestMirrorReply.mockReturnValue(new Promise(() => undefined));
+    fire({ type: 'sent', message: msg({ id: 'use-2' }) });
+    await act(async () => undefined);
+    expect(checkPlanUsage).toHaveBeenCalledTimes(1);
+    fire({ type: 'message', event: { type: 'INSERT', message: msg({ id: 'answer-2', kind: 'agent', authorId: null, replyToId: 'use-2' }) } });
+    expect(checkPlanUsage).toHaveBeenCalledTimes(2);
+    expect(checkPlanUsage.mock.calls[1]?.[0]).toBe('mirror');
   });
 
   it('never asks for someone else\'s message, a channel message, its own reply, or an edit', async () => {
