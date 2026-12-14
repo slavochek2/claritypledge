@@ -287,6 +287,15 @@ ffmpeg -y -i "$SRC" -filter_complex "\
 Upload with `x-upsert: true` — `event-photo-prep.sh` skips an object that already exists, so a
 re-crop uploaded through it silently does nothing.
 
+**Wide landscape photo, people spread across it (2026-12-27 hike):** use the photo's full width and
+a band tall enough to show the seated people to the waist, not only their faces. When that band is
+too narrow for 2880x512, extend **one** side by mirroring a strip of plain scenery (hills, sky).
+Mirroring the side with trees shows as an obvious double. In that photo: 4032 px wide, an 800 px
+band, 468 px mirrored on the right. Founder on the tighter crop: *"faces on banner a bit cut"*.
+
+The phone banner is also the picture on the event card and in shared links (decisions.md 2026-12-14),
+so compose it with everyone in it.
+
 **Then look at it at both widths before promoting.** The founder's requirement is that no face and
 no person is cropped out; a successful upload is not evidence of that.
 

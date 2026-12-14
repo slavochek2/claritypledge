@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 549
+**Next ID:** 550
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -6176,5 +6176,16 @@ Found while reading code in the P1848 review, not seen by a person: going from o
 **due:** month
 
 Step 6c of /ship runs prod-smoke-test.mjs, which reads a locked key, but the step does not tell the agent to announce the dialog. In the P1848 ship it ran unannounced. Done when step 6c says to announce it first. Drop if the check stops needing the key.
+
+---
+
+## publish-run: ask public or hidden in the review gate, and give a scripted hidden event the long link
+
+**ID:** INBOX-549
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+On 2026-12-14 a hike was published from the script in publish-run step 8 and was public for a few minutes before the founder said it should be hidden. The skill never asks, and its slug recipe (6 random characters) is the one for public events. The app gives a hidden event a 16-character random ending (P1603, hiddenSlugEnding). Proposed: step 7.5 states "public or hidden" with the draft, and step 8 sets is_hidden and the long ending when hidden. Needs the founder's ok because it edits a skill.
 
 ---

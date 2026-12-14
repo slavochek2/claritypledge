@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [technical]: The event card and the link preview use the phone banner when an event has one
+
+**Context:** The desktop banner is a 5.6:1 strip. The event card is 16:9 and a shared link's picture is close to 2:1, so both cropped the middle out of the strip and cut people off in a group photo. The phone banner (about 2:1) is already composed for that shape.
+**Decision:** `EventCard` and the event branch of `api/og.ts` show `banner_mobile_url` first and fall back to `banner_url`. Events with no phone banner look as before. The event page itself is unchanged.
+**Alternatives rejected:** A third picture made only for cards and previews (one more file to compose for every event, for a shape the phone banner already covers).
+**Consequences:** The phone banner now has three uses, so check it on the card and in a shared link, not only at phone width. Apps keep an old preview for a link they have already fetched. Falsifier: a phone banner that reads well on the page but cuts people on the card.
+**References:** `api/og.ts` · `src/app/prototypes/events/components/EventCard.tsx` · `src/tests/event-preview-phone-banner.test.tsx` · 2026-09-22 "Responsive dual-image banners mount one `<img>` via `matchMedia`"
+
 ## 2026-12-14 [technical]: The app says "offline" only when the server cannot be reached, and no read waits for sign-in without a limit (P1848)
 
 **Context:** With working internet the app could stay on its loading screen for ever or say "You're offline". The sign-in library queued every read behind a lock shared by all tabs, with no limit, and a read that was silent for 4.5 s was reported as offline without asking whether the server was there.
