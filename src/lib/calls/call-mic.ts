@@ -6,16 +6,7 @@
 import { Track, type LocalAudioTrack } from 'livekit-client';
 import { RELEASE_TIMEOUT_MS, tilesOf, type CallRoom, type CallTile, type UseCallDeps } from './call-engine';
 import { attempt, boundedBy, publishCamera, releaseCamera, tellTap, type Session } from './call-session';
-import { CALL_CAMERA_CONSTRAINTS } from './call-config';
-
-/**
- * P1799 review r1 (GLM 2): the copy the call sends keeps the call's own size (640x360) whatever a recording does to the
- * camera it was copied from. Chrome already holds a copy to the constraints it was made with; this says so to every
- * engine. A browser that refuses it keeps sending what it sends.
- */
-async function holdAtCallSize(sent: MediaStreamTrack): Promise<void> {
-  await sent.applyConstraints?.(CALL_CAMERA_CONSTRAINTS).catch(() => undefined);
-}
+import { holdAtCallSize, oneCameraChange, resizeCamera } from './call-camera-size';
 
 /** What the steps need from the hook. `depsRef` is read at each use, never captured earlier. */
 export interface MicCtx {
@@ -201,7 +192,11 @@ export async function switchMicSteps(c: MicCtx, take: () => MediaStream): Promis
  * P1777 D1: a camera chosen by hand while the camera is on. `track` is the new camera, already open; the published video
  * is swapped in place and the old camera stopped. False (the new track stopped, the old one kept) when the swap failed.
  */
-export async function switchCameraSteps(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean = () => true): Promise<boolean> {
+export function switchCameraSteps(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean = () => true): Promise<boolean> {
+  return oneCameraChange(s, () => swapCamera(s, room, track, live)); // P1799: never while a recording resizes the old one
+}
+
+async function swapCamera(s: Session, room: CallRoom, track: MediaStreamTrack, live: () => boolean): Promise<boolean> {
   const published = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
   // P1799: the call sends a copy of the camera, so a recording can raise the source without changing the call's data.
   let sent: MediaStreamTrack;
@@ -231,7 +226,7 @@ export async function switchCameraSteps(s: Session, room: CallRoom, track: Media
     return false;
   }
   s.cameraSource = track;
-  tellTap(s, (t) => t.camera(track)); // the recording's copy of the old camera stops before the old camera does
+  tellTap(s, (t) => t.camera(track, (want) => resizeCamera(s, room, track, want))); // the recording's copy of the old camera stops before the old camera does
   for (const old of s.videoTracks.splice(0)) if (old !== track && old !== sent) old.stop();
   s.videoTracks.push(track, sent);
   return true;
@@ -371,7 +366,13 @@ export async function cameraOnSteps(s: Session, room: CallRoom, openCamera: () =
     await releaseCamera(s, room);
     return;
   }
-  if (s.cameraSource === track) s.tap?.camera(track);
   view.setCameraOn(true);
   view.setTiles(tilesOf(room, s.muted));
+  s.cameraLost = () => {
+    if (!live()) return;
+    view.setCameraOn(false);
+    sendFailed(live, view);
+    view.setTiles(tilesOf(room, s.muted));
+  };
+  if (s.cameraSource === track) tellTap(s, (t) => t.camera(track, (want) => resizeCamera(s, room, track, want)));
 }

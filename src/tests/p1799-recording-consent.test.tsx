@@ -273,7 +273,8 @@ const FORMAT: RecorderFormat = { video: 'video/webm;codecs=vp9,opus', audio: 'au
 class FakeTrack {
   stop = vi.fn();
   readyState: 'live' | 'ended' = 'live';
-  applyConstraints = vi.fn(async () => undefined);
+  /** Stands in for the call's resize too (call-camera-size.ts has its own test, p1799-camera-size). */
+  applyConstraints = vi.fn(async () => true);
   getConstraints = () => ({});
   getSettings = () => ({ height: 720 });
   constructor(public kind: 'audio' | 'video') {}
@@ -369,7 +370,7 @@ describe('RecordingController.cpuPressure', () => {
   it('under pressure with the camera on, the source drops to 1280x720 once', async () => {
     const ctrl = await recording();
     const cam = camera();
-    ctrl.camera(asTrack(cam));
+    ctrl.camera(asTrack(cam), cam.applyConstraints);
     await flush();
     cam.applyConstraints.mockClear();
 
@@ -387,7 +388,7 @@ describe('RecordingController.cpuPressure', () => {
   it('cpuPressure(false) never touches the camera', async () => {
     const ctrl = await recording();
     const cam = camera();
-    ctrl.camera(asTrack(cam));
+    ctrl.camera(asTrack(cam), cam.applyConstraints);
     await flush();
     cam.applyConstraints.mockClear();
     ctrl.cpuPressure(false);
@@ -398,7 +399,7 @@ describe('RecordingController.cpuPressure', () => {
     const ctrl = await recording();
     ctrl.cpuPressure(true);
     const cam = camera();
-    ctrl.camera(asTrack(cam));
+    ctrl.camera(asTrack(cam), cam.applyConstraints);
     await flush();
     expect(cam.applyConstraints).toHaveBeenCalledTimes(1);
     const arg = cam.applyConstraints.mock.calls[0] as unknown as [MediaTrackConstraints];

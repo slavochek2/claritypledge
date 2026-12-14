@@ -5,6 +5,7 @@
  * nothing that loads the call engine.
  */
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react';
+import { runtime } from './call-loader';
 import type { CallRoom, Session } from './call-config';
 import type { RecordingTap } from '@/lib/recording/recording-tap';
 
@@ -16,10 +17,11 @@ export function useRecordingSide(recordingTap: RecordingTap | null, session: Mut
     const s = session.current;
     if (s.tap === recordingTap || s.ending) return;
     s.tap = recordingTap;
-    if (!recordingTap || !s.room) return;
+    const { room, cameraSource: cam } = s;
+    if (!recordingTap || !room) return;
     recordingTap.muted(s.muted);
     recordingTap.mic(s.clone);
-    recordingTap.camera(s.cameraSource);
+    recordingTap.camera(cam, cam && ((want) => runtime().resizeCamera(s, room, cam, want)));
   }, [recordingTap, session]);
   const room = useCallback(() => session.current.room, [session]);
   return { tapRef, room };

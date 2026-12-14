@@ -21,7 +21,8 @@ class FakeTrack {
   stop = vi.fn();
   readyState: 'live' | 'ended' = 'live';
   clones: FakeTrack[] = [];
-  applyConstraints = vi.fn(async () => undefined);
+  /** Stands in for the call's resize too (call-camera-size.ts has its own test, p1799-camera-size). */
+  applyConstraints = vi.fn(async () => true);
   getConstraints = () => ({});
   listeners: Record<string, Array<() => void>> = {};
   constructor(public kind: 'audio' | 'video', private height = 720) {}
@@ -367,7 +368,7 @@ describe('RecordingController (P1799)', () => {
     await h.startRecording();
     const source = new FakeTrack('video', 1080);
 
-    h.ctrl.camera(source as unknown as MediaStreamTrack);
+    h.ctrl.camera(source as unknown as MediaStreamTrack, source.applyConstraints);
     await flush();
 
     expect(source.applyConstraints).toHaveBeenCalledTimes(1);
@@ -383,7 +384,7 @@ describe('RecordingController (P1799)', () => {
     expect(av.stream.getTracks()).toContain(copy);
     expect(av.stream.getTracks()).not.toContain(source);
 
-    h.ctrl.camera(null);
+    h.ctrl.camera(null, null);
     await flush();
 
     expect(av.state).toBe('inactive');
@@ -401,7 +402,7 @@ describe('RecordingController (P1799)', () => {
     const micTrack = h.mic();
     const source = new FakeTrack('video', 1080);
     h.ctrl.mic(micTrack as unknown as MediaStreamTrack);
-    h.ctrl.camera(source as unknown as MediaStreamTrack);
+    h.ctrl.camera(source as unknown as MediaStreamTrack, source.applyConstraints);
     h.setLive(liveRec());
     await h.ctrl.refresh();
     await flush();
@@ -424,7 +425,7 @@ describe('RecordingController (P1799)', () => {
     const h = setup();
     const micTrack = await h.startRecording();
     const source = new FakeTrack('video');
-    h.ctrl.camera(source as unknown as MediaStreamTrack);
+    h.ctrl.camera(source as unknown as MediaStreamTrack, source.applyConstraints);
     await flush();
 
     h.ctrl.ended();

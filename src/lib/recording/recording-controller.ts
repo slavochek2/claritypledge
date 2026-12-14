@@ -13,15 +13,16 @@
  * record nothing and say so (`cannot`), and the call goes on. Every read while a recording runs marks this person present
  * (phones included), so the combine job knows who was in the call.
  *
- * Camera (§2): while this device records, the camera source is raised in place to up to 1920x1080 (a constraint change,
- * not a re-open); the call keeps publishing its own copy at 640x360, so the call's data does not change. The recording
- * takes its own copy at the source's size. When recording ends the source returns to the call's size.
+ * Camera (§2): while this device records, the call's camera is raised to up to 1920x1080 (the same opening, through the
+ * call's own resize); the call keeps publishing a copy at 640x360, so the call's data does not change. The recording takes
+ * its own copy after the raise, and stops it before every further resize. When recording ends the camera returns to the
+ * call's size.
  */
 import { sharedRead } from './shared-read';
 import { CALL_CAMERA_CONSTRAINTS } from '@/lib/calls/call-config';
 import { DeviceRecorder, type DeviceRecorderDeps, type RecorderFailure, type RecorderLike } from './device-recorder';
 import { copyOf, type RecorderFormat } from './recorder-format';
-import type { RecordingTap } from './recording-tap';
+import type { CameraResize, RecordingTap } from './recording-tap';
 import { CLOCK_WINDOW_MS, ServerClock, localNow, sampleBurst } from './server-clock';
 import type { SegmentStore, SegmentTrack } from './segment-store';
 import type { FinishLedger } from './uploader';
@@ -101,6 +102,11 @@ export class RecordingController implements RecordingTap {
   private micSource: MediaStreamTrack | null = null;
   private micCopy: MediaStreamTrack | null = null;
   private cameraSource: MediaStreamTrack | null = null;
+  private resize: CameraResize | null = null;
+  /** The newest camera start: one overtaken while the camera was being resized starts nothing. */
+  private cameraStart = 0;
+  /** The camera was raised for this recording, so it goes back when this device stops. */
+  private raised = false;
   private isMuted = false;
   private countdown: unknown = null;
   private clockTimer: unknown = null;
@@ -233,8 +239,9 @@ export class RecordingController implements RecordingTap {
     this.reduced = false;
     this.micCopy?.stop();
     this.micCopy = null;
+    const stopping = rec?.stop(); // stops the recording's copy now: the camera cannot be resized while it is live
     this.lowerCamera();
-    await rec?.stop();
+    await stopping;
   }
 
   private async endMine(): Promise<void> {
@@ -283,8 +290,9 @@ export class RecordingController implements RecordingTap {
   cpuPressure(limited: boolean): void {
     if (!limited || this.reduced || !this.recorder) return;
     this.reduced = true;
-    const s = this.cameraSource;
-    if (s && s.readyState === 'live') void s.applyConstraints({ ...s.getConstraints?.(), ...RECORDING_CAMERA_CONSTRAINTS_720 }).catch(() => undefined);
+    // A recorder writes the camera's own size, so the picture stops, the camera shrinks, and a new span starts.
+    void this.recorder.stopCamera();
+    if (this.cameraSource) void this.startCamera(this.recorder, this.cameraSource);
   }
 
   muted(muted: boolean): void {
@@ -292,7 +300,7 @@ export class RecordingController implements RecordingTap {
     this.recorder?.setMuted(muted);
   }
 
-  camera(source: MediaStreamTrack | null): void {
+  camera(source: MediaStreamTrack | null, resize: CameraResize | null): void {
     const rec = this.recorder;
     if (this.cameraSource && this.cameraSource !== source) {
       // Off, switched or released: the copy stops now, in the same step as the call's own.
@@ -300,6 +308,7 @@ export class RecordingController implements RecordingTap {
       this.lowerCamera();
     }
     this.cameraSource = source;
+    this.resize = resize;
     if (source && rec && this.mine.kind === 'recording') void this.startCamera(rec, source);
   }
 
@@ -308,19 +317,19 @@ export class RecordingController implements RecordingTap {
   }
 
   private async startCamera(rec: DeviceRecorder, source: MediaStreamTrack): Promise<void> {
-    try {
-      await source.applyConstraints({ ...source.getConstraints?.(), ...(this.reduced ? RECORDING_CAMERA_CONSTRAINTS_720 : RECORDING_CAMERA_CONSTRAINTS) });
-    } catch {
-      // A camera that cannot reach 1080 or 720 records at its own maximum.
-    }
-    if (this.recorder !== rec || this.cameraSource !== source || source.readyState !== 'live') return;
+    const start = ++this.cameraStart;
+    this.raised = true;
+    // A camera that cannot reach 1080 or 720 records at its own maximum.
+    await this.resize?.(this.reduced ? RECORDING_CAMERA_CONSTRAINTS_720 : RECORDING_CAMERA_CONSTRAINTS).catch(() => false);
+    if (start !== this.cameraStart || this.recorder !== rec || this.cameraSource !== source || source.readyState !== 'live') return;
     rec.startCamera(copyOf(source));
   }
 
-  /** The source returns to the call's size. The call's own copy never changed. */
+  /** The camera returns to the call's size (nothing to do when this device had not raised it). */
   private lowerCamera(): void {
-    const s = this.cameraSource;
-    if (s && s.readyState === 'live') void s.applyConstraints({ ...s.getConstraints?.(), ...CALL_CAMERA_CONSTRAINTS }).catch(() => undefined);
+    if (!this.raised) return;
+    this.raised = false;
+    void this.resize?.(CALL_CAMERA_CONSTRAINTS).catch(() => false);
   }
 }
 

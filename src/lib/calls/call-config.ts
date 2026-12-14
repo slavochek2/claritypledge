@@ -335,6 +335,10 @@ export interface Session {
    * source and takes its own copy. Both the source and the call's copy are in `videoTracks`, so every release stops both.
    */
   cameraSource: MediaStreamTrack | null;
+  /** P1799: the last change of the sent camera (a switch or a resize); the next one waits for it. */
+  cameraChange: Promise<unknown>;
+  /** P1799: the call could not go on sending the camera after a resize; the screen says the camera is off. */
+  cameraLost: (() => void) | null;
   /** P1799: the recording this attempt reports its tracks to, or null. */
   tap: RecordingTap | null;
 }
@@ -345,7 +349,7 @@ export function emptySession(): Session {
     abort: new AbortController(), release: null, ending: null, target: 'idle', cameraBusy: false, micBusy: false, muted: false, spare: null,
     shareTracks: [], shareStartedAt: null, shareSeen: new Map(), shareBusy: false, shareAllowed: false,
     meetingLatestEndMs: null,
-    cameraSource: null, tap: null,
+    cameraSource: null, cameraChange: Promise.resolve(), cameraLost: null, tap: null,
   };
 }
 

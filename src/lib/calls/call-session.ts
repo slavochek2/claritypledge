@@ -80,7 +80,7 @@ export async function releaseCamera(s: Session, room: CallRoom | null = s.room):
   // P1799: a recording's copy of the camera stops in this same step, before the call's own.
   if (s.cameraSource) {
     s.cameraSource = null;
-    tellTap(s, (t) => t.camera(null));
+    tellTap(s, (t) => t.camera(null, null));
   }
   const all = new Set<MediaStreamTrack>(s.videoTracks.splice(0));
   if (room) {
