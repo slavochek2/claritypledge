@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [offline, pwa, auth, loading]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: e2e/offline/p1848-app-open.spec.ts
   root_cause: "every read waits without limit for the auth library's cross-tab lock or an unanswered token refresh; readThrough then says offline after 4.5 s of silence without asking whether the server is reachable"
@@ -177,8 +177,15 @@ unfixed code once the harness follows the configured server; the rest had drifte
 - [x] The new regression tests fail on the code before the fix **Evidence:** see Reproduced; the delay, lock and refresh tests failed before the fix.
 - [x] The strip event carries cause, starting network state and visible time; the app-open event arrives with its waiting phase and its surface (website, PWA, Android app) **Evidence:** unit tests of both events; arrival in Mixpanel is checked after the push, because the test site sends no analytics.
 - [x] On a real Android phone (Galaxy S22 Ultra, test site), opened 10 times each: no false "offline" and no endless loading screen. **Evidence 2026-12-14:** Android test app, cold start with an expired sign-in: 10 of 10, content at 1.9 to 2.5 s, still signed in. Chrome with a stuck tab: 10 of 10. The hour in the background was simulated by expiring the stored sign-in.
-- [ ] `[post-deploy]` The same on the installed PWA with Chrome tabs open (it only opens the live site)
-- [ ] `[post-deploy]` Two weeks of events: number of "Offline" episodes with cause "deadline" is 0, and time to content is reported per surface
+
+## Post-deploy verification
+
+Only checkable on the live site, so not boxes:
+
+- The same phone check on the installed PWA with Chrome tabs open (it only opens the live site).
+- The reproduction steps on claritypledge.com, with analytics blocked.
+- The `app_open` event and the new strip properties arrive in Mixpanel.
+- Two weeks of events: number of "Offline" episodes with cause "deadline" is 0, and time to content is reported per surface.
 
 ## Related
 
