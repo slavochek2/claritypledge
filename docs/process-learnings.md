@@ -1,6 +1,6 @@
 # Process Learnings
 
-**Next ID:** 545
+**Next ID:** 549
 
 **This repo's deferred-work inbox.** Open friction items and proposed fixes not yet implemented.
 Any agent, in any session, can file here with `/note` — file it, don't ask the founder to
@@ -2951,17 +2951,6 @@ Founder ask from P1536: keep each owner's processed canvas material (text extrac
 **due:** week
 
 supabase/functions/_shared/banner-small.test.ts failed 4 tests in 1 of 9 full Deno runs during P1576 (2026-10-27); the P1576 branch never touched that file. Done when the flake is reproduced and fixed, or shown to be environment-only and the test made deterministic.
-
----
-
-## Room shows a false You're offline when the access-check chain is slow
-
-**ID:** INBOX-241
-**Date:** 2026-10-27
-**Status:** proposed
-**due:** week
-
-A cold event room load runs the gate's access reads one after another under a single 4.5s uncached deadline (UNCACHED_DEADLINE_MS in offline-read-cache.ts). On a slow network the whole chain passes the deadline, the page shows You're offline for about 0.4s, then retries with a fresh loader (seen in P1562 frame sampling with REST held 0.7 to 1.5s; an unheld TEST load took about 4.7s to reach /meet). Options: a per-request deadline, or keep the loader up while the chain is still getting answers. Fold into the app-wide loading spec; drop if that spec covers it.
 
 ---
 
@@ -6143,5 +6132,49 @@ e2e/p1711-chat-calls.spec.ts, "A starts transcribing in the call", expects more 
 **due:** week
 
 In review since 2026-12-14 (production, build 2, all countries). Google says usually within 7 days; the answer comes by mail to ops@ and in Play Console, Publishing overview. Approval publishes the app at once. Then: (1) on a phone that never had the app, get it from Play, check that Android's notification question appears after sign-in and that a call shows full screen while locked, (2) turn on the Google Play button of the app page (P1761). If Google refuses, file what it names. Done when both checks are made and the button is live.
+
+---
+
+## Read two weeks of app-open data after P1848 (not before 2026-12-28)
+
+**ID:** INBOX-545
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** week
+
+P1848 went live on 2026-12-14. In Mixpanel, check offline_strip_episode with cause "deadline" is 0, watch the share of "probe_silent", and report median and 90th percentile of app_open duration_ms per surface, plus the share of left and gave_up. Opens on 2026-12-14 so far: 53, all ended in content. Done when the numbers are in the P1848 spec; reopen the bug if any "deadline" episode exists. Drop if app_open is removed.
+
+---
+
+## Feed on a slow connection: three small display points from the P1848 visual check
+
+**ID:** INBOX-546
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+Older than P1848, seen at narrow widths: the feed shows "Stories (0)" and "Points (0)" while nothing has loaded yet, "Couldn't load events" stands beside the "taking longer" message, and "Go to home" is a small touch target. Done when the counts stay hidden until known, one message shows, and the button is at least 40 px high. Drop if the feed page is redesigned.
+
+---
+
+## Opening a second letter short code inside the app keeps the first letter
+
+**ID:** INBOX-547
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+Found while reading code in the P1848 review, not seen by a person: going from one letter short code to another without a page load keeps the first result. Reproduce first. Drop if no screen links from one short code to another.
+
+---
+
+## /ship: say that the signed-in live check opens a password dialog
+
+**ID:** INBOX-548
+**Date:** 2026-12-14
+**Status:** proposed
+**due:** month
+
+Step 6c of /ship runs prod-smoke-test.mjs, which reads a locked key, but the step does not tell the agent to announce the dialog. In the P1848 ship it ran unannounced. Done when step 6c says to announce it first. Drop if the check stops needing the key.
 
 ---

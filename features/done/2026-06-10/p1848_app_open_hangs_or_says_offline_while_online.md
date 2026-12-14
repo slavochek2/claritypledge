@@ -182,10 +182,10 @@ unfixed code once the harness follows the configured server; the rest had drifte
 
 Only checkable on the live site, so not boxes:
 
-- The same phone check on the installed PWA with Chrome tabs open (it only opens the live site).
-- The reproduction steps on claritypledge.com, with analytics blocked.
-- The `app_open` event and the new strip properties arrive in Mixpanel.
-- Two weeks of events: number of "Offline" episodes with cause "deadline" is 0, and time to content is reported per surface.
+- The same phone check on the installed PWA with Chrome tabs open (it only opens the live site). **Done 2026-12-14:** 10 of 10 opens, content at 1.1 to 2.6 s, never "offline"; 5 of them with a stuck tab holding the lock. The first open still ran the saved old version, the other nine the new one.
+- The reproduction steps on claritypledge.com, with analytics blocked. **Done 2026-12-14**, the same script just before and after the deploy. Before: "offline" from 5.9 s with the lock held, with answers 8 s late and with the refresh unanswered; `/` ended in "could not load your account". After: content at 1.9 and 2.0 s with the lock held; the other two cases never said "offline".
+- The `app_open` event and the new strip properties arrive in Mixpanel. **`app_open`: done**, from the website, PWA and Android app (53 events, all `content`). The strip properties are not yet checked (INBOX-545).
+- Two weeks of events (INBOX-545): number of "Offline" episodes with cause "deadline" is 0, and time to content is reported per surface.
 
 ## Related
 

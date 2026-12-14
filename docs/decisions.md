@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [technical]: The app says "offline" only when the server cannot be reached, and no read waits for sign-in without a limit (P1848)
+
+**Context:** With working internet the app could stay on its loading screen for ever or say "You're offline". The sign-in library queued every read behind a lock shared by all tabs, with no limit, and a read that was silent for 4.5 s was reported as offline without asking whether the server was there.
+**Decision:** Upgrade supabase-js from 2.84 to 2.120, which needs no shared lock. Cut off an unanswered sign-in refresh at 8, then 12, then 20 s; nobody is signed out because the server was silent. A silent read asks the server's health check: if it answers, the page says "This is taking longer than usual." at 15 s, never "offline". An answer given while the sign-in is missing is never stored or shown as "not found"; the read is repeated. Each page load sends one `app_open` event.
+**Alternatives rejected:** Our own lock with a time limit on 2.84 (two tabs could refresh at once on a version that does not expect it). A longer wait before "offline" (a slower false message).
+**Consequences:** The unit tests and CI need Node 22. A new page reads through `readThrough`, so it gets the same limits. After an update the first open can still show the saved old version. A browser check that a lock is really held is part of any test of this fault: one phone run was thrown away because it was not. Accepted: when the health check is silent too, the app says offline until the answer arrives. Falsifier: any `offline_strip_episode` with cause `deadline` after 2026-12-14.
+**References:** [P1848](../features/done/2026-06-10/p1848_app_open_hangs_or_says_offline_while_online.md) · P1738 · P1369 · [analytics.md](technical/analytics.md)
+
 ## 2026-12-14 [product]: The Android app is sent to Google Play; calls ring from the first open, and approval publishes it at once (P1738, P1849)
 
 **Context:** Before the submission a locked phone never rang. The card that turns calls on had been built and tested, but no page showed it, so no phone had ever registered for calls.
