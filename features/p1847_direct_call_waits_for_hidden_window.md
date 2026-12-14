@@ -11,11 +11,11 @@ exec_model: opus
 exec_effort: high
 tags: [calls, hidden-tab, realtime, observability]
 disclosure: public
-delivery_stage: fix
+delivery_stage: ship
 date_resolved: '2026-12-14'
 root_cause: The join of an answered one-on-one call waited for a visible window, and was refused once the window was hidden
 resolution: That one join goes ahead in a hidden window; every failed join is recorded
-pipeline_ran: [create-bug, reproduce, fix]
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: src/tests/p1847-hidden-window-join.test.tsx
   root_cause: "The join of an answered one-on-one call waits for a visible window, and is refused or aborted when the window is hidden"
