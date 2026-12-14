@@ -13,8 +13,8 @@ exec_model: opus
 exec_effort: high
 tags: [letters, signup, google, rls]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 reproduce_artifact:
   test_file: e2e/p1842-reproduce.spec.ts
   root_cause: "submitLetterResponseAuthenticated reads clarity_letters.sender_id before the reader is a receiver, so row permissions refuse it; signup and confirm pages then send the reader back and forth"

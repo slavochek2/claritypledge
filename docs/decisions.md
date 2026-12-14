@@ -6,6 +6,14 @@ Append-only log of architectural and product decisions. Newest entries at top.
 
 > **A private companion log exists:** `.private/docs/decisions.md` (main checkout only, never on GitHub) holds decisions whose reasons name people or are commercially sensitive. Entries here that end with `**Details private:**` point to it by date + heading. Searching for prior rulings? Use `scripts/search-decisions.sh "<terms>"`, which covers both logs and says when the private one could not be reached; grepping this file alone misses private rulings silently (P1438).
 
+## 2026-12-14 [technical]: A failed save keeps the reader on the page with a retry; the sign-up save is tested against real row permissions (P1842)
+
+**Context:** A reader who answered a public letter and then signed up with Google bounced between two pages and lost the answers. The save read the letter before the reader had permission to read it, and each page handled the failure by sending the reader to the other. P935's test covered this path with a mocked save, so the refusal never showed. The failure was not reported to Sentry either, so how many readers met it is unknown.
+**Decision:** Create the delivery first, which makes the reader a receiver, then read the letter. No permission or schema change. A failed save stays on the sign-up page, says the answers are kept and offers "Try again"; a retry skips answers already stored. Without answers in the tab, the confirm page opens the letter. `e2e/p1842-reproduce.spec.ts` saves against the real TEST database.
+**Alternatives rejected:** Widening the letter read policy (opens letters to more people to fix an ordering mistake). Letting the confirm page send the answers again (since P1768 it only asks the server, which holds none on this path).
+**Consequences:** A failed save must never navigate by itself to a page that can send the reader back. Google's own login screen is not covered: the test returns through the callback address. Falsifier: after this is live, a reader who signs up with Google from a public letter has no stored answers.
+**References:** [P1842](../features/p1842_google_signup_after_letter_loops.md) · P1768 · P935
+
 ## 2026-12-14 [product]: The pricing page says who each plan is for and marks the one you have (P1841)
 
 **Context:** A comparison with Google's AI plans page. Our exact limits, compared row by row, read better than Google's wording. But our page never said who a plan is for, and a Premium member was still offered "Subscribe".

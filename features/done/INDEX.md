@@ -237,6 +237,7 @@ Last updated: 2026-12-14
 - **P1649** (Nov 26) Series short links reach hidden events — anon gets a key-only definer function over a closed rule table; a function taking a pattern would be a search over hidden rows
 
 ## Letters
+- **P1842** (Dec 26) Google sign-up after a public letter lost the answers — create the delivery before reading the letter; a mocked save hid the permission refusal
 - **P1368** (Sep 28) Letter story video plays in place, sharp poster — sealed snapshots freeze video at seal time; a later video needs a manual snapshot backfill
 
 - **P725** (Apr 17) Letter other-participant identity — shipped with 4 migrations and an E2E suite while its frontmatter still read `backlog`; a spec can be stale in the opposite direction from the usual one.
