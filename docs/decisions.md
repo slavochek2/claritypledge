@@ -14,6 +14,16 @@ Append-only log of architectural and product decisions. Newest entries at top.
 **Consequences:** A failed save must never navigate by itself to a page that can send the reader back. Google's own login screen is not covered: the test returns through the callback address. Falsifier: after this is live, a reader who signs up with Google from a public letter has no stored answers.
 **References:** [P1842](../features/p1842_google_signup_after_letter_loops.md) · P1768 · P935
 
+## 2026-12-14 [technical]: On a phone an opened round point shows in full, and the role card, not the camera, sets the tile height (P1843)
+
+**Context:** In a listening round on a phone, the topic area was the only part allowed to shrink, so an opened point showed 40 to 141 of its 229 px. An upright camera made each pinned tile 332 px tall and left the round 1 px. The page used by the layout tests hid the second cause: its stand-in video had no frames, so it had no camera shape.
+**Decision:** While the point is open, its box stops shrinking and the whole panel scrolls; Submit may go below the edge until the point is closed. This applies only at the sizes where the toggle line shows, so a window enlarged afterwards gets the P1767 layout back. The tile's video is taken out of the layout flow. The P1843 test feeds real landscape and upright pictures.
+**Alternatives rejected:** Keeping Submit on screen while the point is open (nothing is left to read the point in). Fitting everything at 320x640 (needs smaller video tiles, a separate design choice).
+**Consequences:** At 320x640 the slider and Submit start below the panel's edge. Falsifier: people in a round on a phone open the point and then cannot find Submit.
+**References:** [P1843](../features/p1843_round_point_unreadable_on_phone.md) · 2026-12-04 (P1767)
+
+---
+
 ## 2026-12-14 [product]: The pricing page says who each plan is for and marks the one you have (P1841)
 
 **Context:** A comparison with Google's AI plans page. Our exact limits, compared row by row, read better than Google's wording. But our page never said who a plan is for, and a Premium member was still offered "Subscribe".
