@@ -17,6 +17,8 @@ export interface UploadView {
 
 /** An estimate needs this long, so the first piece alone does not decide it. */
 const ESTIMATE_AFTER_MS = 5000;
+/** The estimate is worked out again this often, so on a stalled connection it grows instead of standing still. */
+const AGAIN_MS = 5000;
 
 function useLeaveWarning(pending: boolean): void {
   useEffect(() => {
@@ -39,10 +41,16 @@ export function useUploadView(uploads: UploadProgress, inCall: boolean): UploadV
   /** The whole: what was left when the call ended, plus what was still being saved then. */
   const whole = useRef<{ bytes: number; last: number; at: number } | null>(null);
   const [view, setView] = useState({ percent: 0, minutesLeft: null as number | null });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!shown) return;
+    const t = setInterval(() => setTick((n) => n + 1), AGAIN_MS);
+    return () => clearInterval(t);
+  }, [shown]);
   useEffect(() => {
     if (!shown) {
       whole.current = null;
-      setView({ percent: 0, minutesLeft: null });
+      setView((v) => (v.percent === 0 && v.minutesLeft === null ? v : { percent: 0, minutesLeft: null }));
       return;
     }
     const now = Date.now();
@@ -52,12 +60,14 @@ export function useUploadView(uploads: UploadProgress, inCall: boolean): UploadV
     w.last = pendingBytes;
     const sent = w.bytes - pendingBytes;
     const took = now - w.at;
-    setView({
+    const next = {
       // Never 100 while something is left: people close the tab on it.
       percent: w.bytes > 0 ? Math.min(99, Math.round((sent / w.bytes) * 100)) : 0,
       minutesLeft: sent > 0 && took >= ESTIMATE_AFTER_MS ? Math.max(1, Math.ceil((pendingBytes / sent) * (took / 60_000))) : null,
-    });
-  }, [shown, pendingBytes]);
+    };
+    // The same object while nothing changed: this is in the call context, and every consumer would draw again.
+    setView((v) => (v.percent === next.percent && v.minutesLeft === next.minutesLeft ? v : next));
+  }, [shown, pendingBytes, tick]);
   const unsaved = !!uploads.unsaved;
   return useMemo(() => (shown ? { ...view, unsaved } : null), [shown, view, unsaved]);
 }

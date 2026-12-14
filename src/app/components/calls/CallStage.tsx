@@ -342,11 +342,12 @@ export function CallStage(props: {
     return <SharedStage {...props} base={<GroupStage {...props} notice={model.message} />} ring={shareRing(props)} />;
   }
   return (
-    <div className="relative flex h-full w-full items-center justify-center">
+    <div className="relative flex h-full w-full justify-center overflow-y-auto">
       {preview && model.mode === 'ringing' && (
         <div className="absolute inset-0 opacity-60"><StreamVideo stream={preview} /></div>
       )}
-      <div className="relative flex flex-col items-center gap-6">
+      {/* my-auto, not items-center: in a low window the column scrolls from its top instead of being cut. */}
+      <div className="relative my-auto flex w-full flex-col items-center gap-6 py-2">
         <Portrait model={model} />
         {model.mode === 'ended' && (
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>

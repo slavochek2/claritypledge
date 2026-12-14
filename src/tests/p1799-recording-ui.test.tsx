@@ -473,6 +473,16 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^99%/);
   });
 
+  it('on a stalled connection the time left grows instead of standing still', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Upload part="bar" uploads={{ pendingSegments: 2, pendingBytes: 1000 }} />);
+    act(() => { vi.advanceTimersByTime(60_000); });
+    rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 500 }} />);
+    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent('50%, about 1 min left');
+    act(() => { vi.advanceTimersByTime(120_000); });
+    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent('50%, about 3 min left');
+  });
+
   it('gives no time from the first seconds alone', () => {
     vi.useFakeTimers();
     const { rerender } = render(<Upload part="bar" uploads={{ pendingSegments: 4, pendingBytes: 1000 }} />);

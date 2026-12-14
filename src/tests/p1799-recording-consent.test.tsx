@@ -249,6 +249,16 @@ describe('RecordingSignOutQuestion', () => {
     await waitFor(() => expect(screen.queryByText('Your recording is still uploading')).toBeNull());
   });
 
+  it('says signing out loses part when some of it is only in memory', async () => {
+    render(<RecordingSignOutQuestion pending unsaved />);
+    let p!: Promise<boolean>;
+    act(() => { p = signOutAgreed(); });
+    expect(await screen.findByText(/signing out now would lose part of your recording/)).toBeTruthy();
+    expect(screen.queryByText(/finishes uploading the next time/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep uploading' }));
+    await expect(p).resolves.toBe(false);
+  });
+
   it('with video pending, Sign out resolves true', async () => {
     render(<RecordingSignOutQuestion pending />);
     let p!: Promise<boolean>;

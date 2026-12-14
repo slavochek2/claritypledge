@@ -71,6 +71,7 @@ export const RECORDING_COPY = {
   /** DRAFT: signing out while a recording is still uploading (spec §6: sign-out first asks). */
   signOutTitle: 'Your recording is still uploading',
   signOutBody: 'Sign out now and it finishes uploading the next time you sign in here.',
+  signOutBodyUnsaved: "This browser couldn't save all of it, so signing out now would lose part of your recording.",
   keepSending: 'Keep uploading',
   signOutAnyway: 'Sign out',
   /** Founder 2026-12-14: the Recording row under a call line: Download opens the list of videos. */

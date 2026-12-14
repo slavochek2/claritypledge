@@ -14,7 +14,7 @@ export function CallRecordingLayer({ uploads, joinNotice, onPhone }: {
 }) {
   return (
     <>
-      <RecordingSignOutQuestion pending={uploads.pendingSegments > 0} />
+      <RecordingSignOutQuestion pending={uploads.pendingSegments > 0} unsaved={uploads.unsaved} />
       <RecordingJoinNotice ask={joinNotice.ask} onPhone={onPhone} onAnswer={joinNotice.answer} />
     </>
   );

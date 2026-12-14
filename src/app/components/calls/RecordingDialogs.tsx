@@ -168,7 +168,7 @@ export function RecordingUnavailableDialog({ open, onOpenChange }: { open: boole
 
 /** spec §6: a sign-out from this tab while recorded video is still uploading asks first. Keep uploading is the default:
  *  closing the dialog any other way keeps the person signed in. */
-export function RecordingSignOutQuestion({ pending }: { pending: boolean }) {
+export function RecordingSignOutQuestion({ pending, unsaved = false }: { pending: boolean; unsaved?: boolean }) {
   const [ask, setAsk] = useState<((yes: boolean) => void) | null>(null);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -187,7 +187,7 @@ export function RecordingSignOutQuestion({ pending }: { pending: boolean }) {
         <DialogHeader>
           <DialogTitle>{RECORDING_COPY.signOutTitle}</DialogTitle>
         </DialogHeader>
-        <DialogDescription>{RECORDING_COPY.signOutBody}</DialogDescription>
+        <DialogDescription>{unsaved ? RECORDING_COPY.signOutBodyUnsaved : RECORDING_COPY.signOutBody}</DialogDescription>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => answer(true)} data-testid="record-sign-out-yes">{RECORDING_COPY.signOutAnyway}</Button>
           <Button onClick={() => answer(false)} data-testid="record-sign-out-keep">{RECORDING_COPY.keepSending}</Button>
