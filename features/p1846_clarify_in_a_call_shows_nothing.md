@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 412
 severity: high
@@ -10,8 +10,8 @@ exec_model: opus
 exec_effort: high
 tags: [calls, clarify, mirror, silent-failure]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix]
+delivery_stage: ship
+pipeline_ran: [create-bug, reproduce, fix, ship]
 root_cause: a repeated press was counted only on wide windows, the call's own chat did not count after New meeting's opening move, and a busy answer or a moved page ended without the Mirror
 reproduce_artifact:
   test_file: src/tests/p1846-clarify-in-call.test.tsx
@@ -93,7 +93,7 @@ Nothing opens. Cases 1 and 2 also show no message.
 - [x] All of the above have tests that failed before the fix. Evidence: 11 of the first 17 tests failed on the old code; the live spec failed 3 of 3 on it (375 px both call types, New meeting at 1280 px). Message Clarify on a phone over another page was found in review, with its own failing test first.
 - [x] Seen working in a real two-person call on TEST at 375 px, about 750 px and desktop: first press, close, return to the call, press again, press during a draft, and the same from New meeting. Evidence: `P1846_LIVE=1 npx playwright test --project=chromium e2e/p1846-clarify-in-call.spec.ts`, 6 of 6, twice on the final design. The transcript lines were written by the test (fake audio has no words) and the start of the last draft was held back. TEST ran another branch's call functions during the run; this change touches none.
 - [x] Existing call and Clarify tests still pass. Evidence: 132 related test files, 2373 tests, and the pre-commit run on the fix commit.
-- [ ] Browser check owed: a call on a real phone in its browser, transcribing, signed in: press Clarify, see the Mirror, return to the call, press again, see it again; the call's bottom buttons are fully visible (P1830)
+- [x] Browser check owed: a call on a real phone in its browser, transcribing, signed in: press Clarify, see the Mirror, return to the call, press again, see it again; the call's bottom buttons are fully visible (P1830). Seen 2026-12-14 on a Samsung phone in Chrome (360 x 643 px visible) with real taps, in a New meeting call on TEST: the Mirror showed on the first press, on the press after returning, and during a draft; no call button was outside the visible area. The microphone was a silent track.
 
 ## Written down, not fixed
 
