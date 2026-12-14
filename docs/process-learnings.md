@@ -5975,7 +5975,7 @@ scripts/classify-dirty-files.sh calls emit (near line 83) before it is defined, 
 **Status:** proposed
 **due:** month
 
-The 2026-12-14 package update (fd5b4d95a) left these at old versions. Supabase client 2.120 fails 18 tests (p1386, p1542, p1562): find out whether that is the app or the test mocks. React 19.3 plus Radix UI updates fail 9 more (p1508 snapshots, p1517, p1711 outside click). jsdom 27.4 with its cssstyle fails p1705. eslint-plugin-react-refresh 0.4.26 adds lint warnings. npm audit still shows 18, mostly needing major upgrades. Update one group at a time in a worktree with its own npm ci. Drop when all four groups are updated or deliberately kept.
+The 2026-12-14 package update (fd5b4d95a) left these at old versions. Supabase client: done in P1848 (the 18 failures were test mocks and Node 20, now 22). React 19.3 plus Radix UI updates fail 9 more (p1508 snapshots, p1517, p1711 outside click). jsdom 27.4 with its cssstyle fails p1705. eslint-plugin-react-refresh 0.4.26 adds lint warnings. npm audit still shows 18, mostly needing major upgrades. Update one group at a time in a worktree with its own npm ci. Drop when the other three groups are updated or deliberately kept.
 
 ---
 

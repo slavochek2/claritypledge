@@ -11,8 +11,8 @@ exec_model: opus
 exec_effort: high
 tags: [offline, pwa, auth, loading]
 disclosure: public
-delivery_stage: reproduce
-pipeline_ran: [create-bug, reproduce]
+delivery_stage: fix
+pipeline_ran: [create-bug, reproduce, fix]
 reproduce_artifact:
   test_file: e2e/offline/p1848-app-open.spec.ts
   root_cause: "every read waits without limit for the auth library's cross-tab lock or an unanswered token refresh; readThrough then says offline after 4.5 s of silence without asking whether the server is reachable"
@@ -140,6 +140,18 @@ unfixed code once the harness follows the configured server; the rest had drifte
   back.
 - **Sign out** waits 5 s for the server at most, then signs out this device.
 - **Words:** no new copy. The slow page uses the page loader's existing sentence.
+
+- **Library upgrade chosen** (2.84 to 2.120) over a custom time-limited lock: with the custom lock two tabs may refresh at
+  once on a version that does not expect it. INBOX-524's 18 failures were the test mocks and the Node version (the new
+  library needs a built-in WebSocket, Node 22 or later), not the app; the full unit suite passes on the installed version.
+
+### Known limitations (written down in review, not fixed)
+
+- A health check that itself answers with a server error counts as "online": the page says "taking longer" at 15 s.
+- A saved copy shown while the sign-in stays down reads "updating" until the sign-in is back or a request fails.
+- After two unanswered sign-in tries, the 12 s and 20 s limits stay until any answer arrives, also on a new network.
+- When the server answers nothing for about 40 s, the sign-in can take up to a further minute to recover.
+- `app_open` attributes code downloads inside nested loaders to another phase; some rarely used skeletons are not marked.
 
 ## Cost Budget
 
