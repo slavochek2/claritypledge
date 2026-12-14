@@ -102,6 +102,8 @@ Create the delivery first, then read `sender_id`: the reader is a receiver by th
 
 **Test changed with the fix:** the Google test in `e2e/p1768-letter-links.spec.ts` asserted that the reply stays unsaved. It now asserts that it is saved, and fails with the fix removed.
 
+**Outdated browser tests (INBOX-526):** seven tests looked for screens changed on purpose and now check today's site: the four in `e2e/p684-signup-flow.spec.ts` (P1379, P1781), two in `e2e/landing-no-horizontal-scroll.spec.ts` (P1004, P1392), one in `e2e/live-page-auth-gate.spec.ts` (P1351). Founder approved 2026-12-14, including dropping the check that the final page has no links into the app, and the line "Your answers are still here." on the failed-save screen.
+
 **Known limitations (review, not fixed):**
 
 - The delivery is marked completed before the answers are stored (older than this bug). If a save fails and the reader opens the link in another tab, that tab shows the letter as answered.
