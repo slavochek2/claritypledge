@@ -119,18 +119,20 @@ describe('P1825 top row', () => {
   it('a meeting call renders the one-row bar with the existing test ids', async () => {
     await showScreen(circle);
     expect(screen.getByTestId('call-meeting-top-row')).toBeTruthy();
-    expect(screen.queryByTestId('call-direct-pill-row')).toBeNull();
     for (const id of ['call-minimise-column', 'call-people-column', 'call-screen-name', 'call-screen-status']) {
       expect(screen.getByTestId(id), id).toBeTruthy();
     }
     expect(await screen.findByTestId('meeting-details-button')).toBeTruthy();
   });
 
-  it.each([['a group call', group], ['a one-on-one call', dm]])('%s keeps its own top bar', async (_n, chat) => {
+  // Test change (P1799, founder 2026-12-14): one-on-one and group calls share the meeting's one row.
+  it.each([['a group call', group], ['a one-on-one call', dm]])('%s has the same one row, name and people included', async (_n, chat) => {
     await showScreen(chat);
-    expect(screen.getByTestId('call-direct-pill-row')).toBeTruthy();
-    expect(screen.getByTestId('call-name-block')).toBeTruthy();
-    expect(screen.queryByTestId('call-meeting-top-row')).toBeNull();
+    const row = screen.getByTestId('call-meeting-top-row');
+    for (const id of ['call-minimise', 'call-screen-name', 'call-screen-status', 'call-people-column']) {
+      expect(row.contains(screen.getByTestId(id)), id).toBe(true);
+    }
+    expect(screen.queryByTestId('call-name-block')).toBeNull();
   });
 });
 

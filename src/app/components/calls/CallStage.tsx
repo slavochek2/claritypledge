@@ -3,6 +3,7 @@
  * @description P1711 D24 + P1746 + P1725 (2026-12-02 redesign): the middle of the call screen.
  * Container-measured zero-scroll group/event stage (`h-full w-full overflow-hidden`).
  */
+import { RecordingUploadCard } from './RecordingUploadNotice';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -351,6 +352,7 @@ export function CallStage(props: {
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}
         {model.mode === 'left' && props.afterLeave}
+        {(model.mode === 'left' || model.mode === 'ended') && <RecordingUploadCard />}
       </div>
     </div>
   );

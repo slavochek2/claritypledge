@@ -251,7 +251,7 @@ function InCallControls({ model, ctx, chatOpen, chatDot, onChat, onEnd, transcri
       <TranscribeSlot transcribe={transcribe} listeningBar={listeningBar} />
       <ChatControl model={model} chatOpen={chatOpen} chatDot={chatDot} onChat={onChat} />
       {/* P1799 (founder 2026-12-10, as Meet): Record lives in the ⋮ menu, not on the bar. */}
-      {onRecord && <CallMoreMenu recording={ctx.recording} onRecord={onRecord} />}
+      {onRecord && <CallMoreMenu recording={ctx.recording} transcribe={transcribe} onRecord={onRecord} />}
       <Gap />
       <RoundButton testId="chat-call-leave" primaryAction="leave" narrow showLabel="sm" label={CALL_SCREEN_COPY.leave} tone="end" busy={leaving} icon={<PhoneOff className={ICON} />} onClick={onEnd} />
     </div>

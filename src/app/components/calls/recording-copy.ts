@@ -8,7 +8,7 @@ export const RECORDING_COPY = {
   /** spec 2026-12-09: the indicator's label. */
   recording: 'Recording',
   /** spec 2026-12-08: the bottom control (its own Record button). */
-  record: 'Record',
+  record: 'Start recording',
   stopRecording: 'Stop recording',
   starting: 'Starting…',
   /** DRAFT: the start question when the recording could not start. */
@@ -47,8 +47,8 @@ export const RECORDING_COPY = {
   stopping: 'Stopping…',
   /** DRAFT: the stop question when the server could not be told (this device has stopped). */
   stopFailed: "Couldn't stop the recording for everyone. Try again.",
-  /** spec §11: the Recording row while devices are still uploading (the row's title says Recording). */
-  stillArriving: (n: number, m: number) => `Still arriving (${n} of ${m})`,
+  /** Founder 2026-12-14: the Recording row while devices upload, then while the server joins the video. */
+  stillArriving: (n: number, m: number, stopped: boolean) => (stopped && m > 0 && n >= m ? 'Putting the video together. This can take a while.' : `Uploading (${n} of ${m} done)`),
   /** DRAFT (founder decision open): the Record control on a phone or tablet (spec "Two parts" example wording). */
   phoneUnavailable: "Recording isn't available on phones yet",
   /** DRAFT: a phone's notice adds that the phone itself is not recorded. */
@@ -57,17 +57,19 @@ export const RECORDING_COPY = {
   gotIt: 'OK',
   /** DRAFT: a device that could not record (old browser, a 4th device, no sound, storage full). */
   notRecordedHere: 'Not recorded on this device',
-  /** DRAFT: the exit screen (spec §6: "keep this tab open" plus a progress bar). */
-  uploadingTitle: 'Sending your recording',
-  uploadingBody: 'Keep this tab open until it is sent.',
+  /** Founder 2026-12-14: what is left to upload after a call. */
+  uploadingTitle: 'Uploading your recording',
+  uploadingAmount: (percent: number, minutesLeft: number | null) =>
+    (minutesLeft === null ? `${percent}%` : `${percent}%, about ${minutesLeft} min left`),
+  uploadingBody: 'Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser.',
   /** spec 2026-12-08 (b): someone joining a call that is already recording, before entering. */
   beingRecorded: (transcribed: boolean) => (transcribed ? 'This call is being recorded and transcribed' : 'This call is being recorded'),
   join: 'Join',
   leave: 'Leave',
-  /** DRAFT: signing out while a recording is still sending (spec §6: sign-out first asks). */
-  signOutTitle: 'Your recording is still sending',
-  signOutBody: 'Sign out now and it finishes sending the next time you sign in here.',
-  keepSending: 'Keep sending',
+  /** DRAFT: signing out while a recording is still uploading (spec §6: sign-out first asks). */
+  signOutTitle: 'Your recording is still uploading',
+  signOutBody: 'Sign out now and it finishes uploading the next time you sign in here.',
+  keepSending: 'Keep uploading',
   signOutAnyway: 'Sign out',
   /** Founder 2026-12-14: the Recording row under a call line: Download opens the list of videos. */
   download: 'Download',

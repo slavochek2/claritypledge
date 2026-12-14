@@ -25,6 +25,7 @@ import { useReportJoinFailure } from './use-report-join-failure';
 import { AloneCheckDialog } from '@/app/components/calls/AloneCheckDialog';
 import { useCallRecording, useRecordingUploads } from './use-call-recording';
 import type { RecordingTap } from '@/lib/recording/recording-tap';
+import { useUploadView } from '@/app/components/calls/use-upload-view';
 import { CallRecordingLayer } from '@/app/components/calls/CallRecordingLayer';
 import { useStartRoom } from './use-start-room';
 
@@ -350,14 +351,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useCloseScreenWhenShut(busy || ringingOut || (call.status === 'failed' && !!call.failure && !dismissed) || leftCall !== null, setScreenOpen);
   const live = useBarLive(conversationId, call.status === 'in-call' || call.status === 'reconnecting', panelShown);
 
+  const upload = useUploadView(uploads.progress, busy);
   const value = useMemo<CallContextValue>(
-    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress }),
-    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress],
+    () => ({ call, account, conversationId, lastConversationId: target, endReason, running, readChat, start: startRoom, leave, left: leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, setScreenOpen, recording, uploads: uploads.progress, upload }),
+    [call, account, conversationId, target, endReason, running, readChat, startRoom, leave, leftCall, rejoin, closeLeft, panelShown, showPanel, barSlots, registerBarSlot, dismissed, dismiss, live, direct, ring, screenOpen, recording, uploads.progress, upload],
   );
   return (
     <CallContext.Provider value={value}>
       {children}
-      <CallRecordingLayer uploads={uploads.progress} inCall={busy} screenOpen={screenOpen && !ringingOut} joinNotice={joinNotice} onPhone={recording.onPhone} />
+      <CallRecordingLayer uploads={uploads.progress} joinNotice={joinNotice} onPhone={recording.onPhone} />
       <AloneCheckDialog call={call} conversationId={conversationId} onLeave={leave} />
     </CallContext.Provider>
   );

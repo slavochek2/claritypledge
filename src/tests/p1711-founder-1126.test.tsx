@@ -363,15 +363,16 @@ describe('P1711 call screen: "{name} is transcribing · Join" (founder, 2026-11-
   });
   // New (P1783, founder 2026-12-04): a one-on-one call shows the same transcription pill as a meeting call, above the name,
   // and not the page's blue capture bar.
-  it('a one-on-one call that is transcribing shows the pill above the name, not the blue capture bar', async () => {
+  it('a one-on-one call that is transcribing shows the pill in the top row, not the blue capture bar', async () => {
     h.ctx.value = connected();
     h.capture.value = { ...capturing('c1'), barVisible: true, subscribeLevel: () => () => {} } as unknown as RoomCaptureContextValue;
     render(withChat(<CallScreen />));
-    const row = await screen.findByTestId('call-direct-pill-row');
+    const row = await screen.findByTestId('call-meeting-top-row');
     expect(within(row).getByTestId('call-transcribe-pill')).toBeTruthy();
     expect(within(row).getByTestId('call-transcribe-stop').getAttribute('aria-label')).toBe(CALL_SCREEN_COPY.stopTranscribing);
     expect(screen.queryByTestId('room-capture-bar')).toBeNull();
-    expect(row.compareDocumentPosition(screen.getByTestId('call-screen-name')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Test change (P1799, founder 2026-12-14): one row holds the name and the pill; they used to be two rows.
+    expect(within(row).getByTestId('call-screen-name')).toBeTruthy();
   });
   // New (P1783, founder chose "pill with warnings, now"): a dead mic is named on the pill on every screen, with Reconnect mic.
   it('the pill names a lost mic in red and offers Reconnect mic; healthy, it shows no warning', async () => {

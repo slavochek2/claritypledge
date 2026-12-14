@@ -23,7 +23,7 @@ import { MeetingTopRow } from './MeetingTopRow';
 import { chatControlOpen, chatOrBack, useBoundedCallLeave, usePeopleWiring, type PeopleWiring } from './use-call-screen-actions';
 import { CallControls, type ListeningBarActions } from './CallControls';
 import { CallNotices } from './CallNotices';
-import { MeetingCallExtras, MeetingCallTitle } from '@/app/pages/chat/meeting/MeetingCallExtras';
+import { MeetingCallExtras } from '@/app/pages/chat/meeting/MeetingCallExtras';
 import { MeetingPeoplePanel } from '@/app/pages/chat/meeting/MeetingPeoplePanel';
 import { screenModel, type ScreenModel } from './call-screen-model';
 import { useCallCount, useCallTranscribe } from './use-call-transcribe';
@@ -32,7 +32,6 @@ import { useFocusTrap } from './use-focus-trap';
 import { useCallMirror, type CallMirror } from './use-call-mirror';
 import { CALL_SCREEN_ATTR } from './call-screen-layer';
 import { useEndSharedWithFloatingWindow } from './floating-window-store';
-import { DirectPillRow } from './CallTopRow';
 import { CallPartBoundary } from './call-part-boundary';
 import { CallChatPanel } from './CallChatPanel';
 import { CallActivityLabels } from './CallActivityLabels';
@@ -105,46 +104,6 @@ function useEscapeMinimises(minimise: () => void, callMirror: CallMirror | null,
   }, [minimise, principleOpen]);
 }
 
-/** The one-on-one and plain group call's top: Minimise row with the pill, then the name block (P1783). */
-function DirectCallTopChrome({
-  hideName, barVisible, topHeader, model, tr, minimise, people, recording,
-}: {
-  recording: CallContextValue['recording'];
-  hideName: boolean;
-  barVisible: boolean;
-  topHeader: string;
-  model: ScreenModel;
-  tr: ReturnType<typeof useCallTranscribe>;
-  minimise: () => void;
-  people: ReactNode;
-}) {
-  const capture = useRoomCapture();
-  // Review round 3: the blue bar this replaces could stop a transcript running in another chat, so the pill keeps that
-  // Stop (it asks first like every Stop). This call's own transcript stops through the call's control as before.
-  const { roomId, endMyCapture } = capture;
-  const stopOther = roomId ? () => endMyCapture(roomId, { stop: true }) : undefined;
-  // P1783 (founder, 2026-12-04): a one-on-one call carries the same transcription pill as a meeting call, not the page's
-  // blue bar, laid out as the meeting's top row: Minimise on the left at the top, the pill beside it (right on a phone,
-  // centred from sm). The name and the timer keep the middle of the screen below.
-  return (
-    <>
-      {/* Review (Opus): one row that is always there, so Minimise never moves or loses focus and the name never jumps
-          when the pill comes and goes. */}
-      <DirectPillRow topHeader={topHeader} minimise={minimise} recording={recording} tr={tr} barVisible={barVisible} stopOther={stopOther} />
-      <header className={`grid shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2 px-2 ${hideName && !tr.otherName && model.status !== CALL_SCREEN_COPY.reconnecting ? 'sr-only' : ''}`} data-testid="call-name-block">
-        <span aria-hidden="true" />
-        <div className="min-w-0 max-w-[calc(100vw-8rem)] pt-1 text-center sm:max-w-md">
-          <MeetingCallTitle name={model.name} conversationId={model.conversationId} chat={model.chat} />
-          <p role="status" className="min-h-5 truncate text-sm tabular-nums text-white/75" data-testid="call-screen-status">{model.status}</p>
-          <LiveSessionAnnouncer name={tr.otherName} />
-          {tr.otherName && <LiveLine name={tr.otherName} onJoin={tr.transcribe?.start} starting={tr.transcribe?.starting} />}
-        </div>
-        <div className="flex justify-end" data-testid="call-people-column">{people}</div>
-      </header>
-    </>
-  );
-}
-
 function CallScreenTopChrome({
   isEventCall, hideName, barVisible, topHeader, model, tr, minimise, people, recording,
 }: {
@@ -165,9 +124,8 @@ function CallScreenTopChrome({
   /** P1777 D2: the people button, in a call only. */
   people: ReactNode;
 }) {
-  // P1825 §6: a meeting call's top bar is one row; every other call keeps the bars below unchanged.
-  if (!isEventCall && model.chat?.kind === 'circle') return <MeetingTopRow topHeader={topHeader} model={model} barVisible={barVisible} tr={tr} minimise={minimise} people={people} recording={recording} />;
-  if (!isEventCall) return <DirectCallTopChrome hideName={hideName} barVisible={barVisible} topHeader={topHeader} model={model} tr={tr} minimise={minimise} people={people} recording={recording} />;
+  // P1825 §6, and one-on-one and group calls too since 2026-12-14 (founder): one row with the name and the timer on the left.
+  if (!isEventCall) return <MeetingTopRow topHeader={topHeader} model={model} barVisible={barVisible} tr={tr} minimise={minimise} people={people} recording={recording} hideName={hideName} />;
   return (
     <>
       <LiveSessionAnnouncer name={tr.otherName} />

@@ -131,7 +131,7 @@ export function CallActivityLabels({ recording, transcribe, barVisible, onOpenRo
       {shrunk && <ShrunkToggle transcribing={barVisible} recording={recShown} open={open} onToggle={toggle} />}
       <Labels shrunk={shrunk} open={open}>
         {barVisible && <CallTranscribePill onOpenRoom={onOpenRoom} onStop={onStopTranscribing} />}
-        <CallRecordingPill recording={recording} transcribe={transcribe} />
+        <CallRecordingPill recording={recording} transcribe={transcribe} underTranscribing={shrunk && barVisible} />
       </Labels>
     </div>
   );

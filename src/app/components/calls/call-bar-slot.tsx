@@ -14,6 +14,7 @@ import { useRoomCapture } from '@/app/contexts/room-capture-context';
 import { barStickyTop, type BarTopNav } from '@/app/components/session/bar-sticky-top';
 import { RoomCaptureBar } from '@/app/components/session/room-capture-bar';
 import { CallBar } from './CallBar';
+import { RecordingUploadBar } from './RecordingUploadNotice';
 import { useCaptureInCallBar } from './use-capture-in-call-bar';
 
 /** In the layout's column, stuck under the fixed top nav; draws nothing while a page slot is mounted. */
@@ -26,6 +27,7 @@ export function CallBarSlot({ topNav = 'all' }: { topNav?: BarTopNav }) {
   return (
     <div data-testid="call-bar-slot" className={`sticky z-30 shrink-0 ${barStickyTop(topNav, offline)}`}>
       <CallBar />
+      <RecordingUploadBar />
     </div>
   );
 }
@@ -39,6 +41,7 @@ export function CallBarPageSlot() {
   return (
     <div data-testid="call-bar-slot" className="shrink-0">
       <CallBar />
+      <RecordingUploadBar />
     </div>
   );
 }
@@ -65,6 +68,7 @@ function FallbackStack() {
     <div data-testid="call-bar-fallback" className="sticky top-0 z-[45]">
       {barVisible && barSlotCount <= 1 && !inCallBar && <RoomCaptureBar />}
       <CallBar />
+      <RecordingUploadBar />
     </div>
   );
 }

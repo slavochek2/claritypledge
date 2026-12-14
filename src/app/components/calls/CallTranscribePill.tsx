@@ -103,7 +103,7 @@ export function CallTranscribePill({ onOpenRoom, onStop }: { onOpenRoom: () => v
           aria-label={CALL_SCREEN_COPY.stopTranscribing}
           title={CALL_SCREEN_COPY.stopTranscribing}
           data-testid="call-transcribe-stop"
-          className={`${PILL_BTN} w-10 px-0`}
+          className={`${PILL_BTN} ml-auto w-10 px-0`}
         >
           <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
         </button>

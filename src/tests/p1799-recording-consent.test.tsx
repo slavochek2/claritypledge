@@ -1,6 +1,6 @@
 /**
  * P1799: consent surfaces of studio recording: the notice before joining a recording call, the sign-out question while
- * recorded video is still sending, and the recorder's CPU-pressure step down to 720p.
+ * recorded video is still uploading, and the recorder's CPU-pressure step down to 720p.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -236,24 +236,24 @@ describe('RecordingSignOutQuestion', () => {
   it('with nothing pending, sign-out is agreed and no dialog shows', async () => {
     render(<RecordingSignOutQuestion pending={false} />);
     await expect(signOutAgreed()).resolves.toBe(true);
-    expect(screen.queryByText('Your recording is still sending')).toBeNull();
+    expect(screen.queryByText('Your recording is still uploading')).toBeNull();
   });
 
-  it('with video pending, asks; Keep sending resolves false', async () => {
+  it('with video pending, asks; Keep uploading resolves false', async () => {
     render(<RecordingSignOutQuestion pending />);
     let p!: Promise<boolean>;
     act(() => { p = signOutAgreed(); });
-    expect(await screen.findByText('Your recording is still sending')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Keep sending' }));
+    expect(await screen.findByText('Your recording is still uploading')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep uploading' }));
     await expect(p).resolves.toBe(false);
-    await waitFor(() => expect(screen.queryByText('Your recording is still sending')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Your recording is still uploading')).toBeNull());
   });
 
   it('with video pending, Sign out resolves true', async () => {
     render(<RecordingSignOutQuestion pending />);
     let p!: Promise<boolean>;
     act(() => { p = signOutAgreed(); });
-    await screen.findByText('Your recording is still sending');
+    await screen.findByText('Your recording is still uploading');
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await expect(p).resolves.toBe(true);
   });
@@ -262,7 +262,7 @@ describe('RecordingSignOutQuestion', () => {
     const { unmount } = render(<RecordingSignOutQuestion pending />);
     unmount();
     await expect(signOutAgreed()).resolves.toBe(true);
-    expect(screen.queryByText('Your recording is still sending')).toBeNull();
+    expect(screen.queryByText('Your recording is still uploading')).toBeNull();
   });
 });
 

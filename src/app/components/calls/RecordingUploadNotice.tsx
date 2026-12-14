@@ -1,65 +1,56 @@
 /**
  * @file RecordingUploadNotice.tsx
- * @description P1799 Solution §6: after any exit from a call with recorded video still to send from this browser (Leave,
- * ended for all, removed, the last person leaving, navigating away, the server's end, reconnecting giving up), a card
- * says to keep the tab open and shows how much is sent. While anything is unsent, closing the tab asks the browser for its
- * leave warning; browsers may skip it, and the segments then resume at the next visit (the guarantee).
+ * @description P1799 Solution §6 (founder 2026-12-14): after a call with recorded video still to upload from this browser,
+ * the end of the call says so under its buttons, where it cannot be missed, and every page after it in a bar at the top,
+ * in the page's flow so it covers nothing.
  */
-import { useEffect, useState } from 'react';
-import type { UploadProgress } from '@/app/contexts/use-call-recording';
+import { useRoomCall } from '@/app/contexts/call-context';
 import { RECORDING_COPY } from './recording-copy';
+import type { UploadView } from './use-upload-view';
 
-/** The largest backlog seen since the queue was last empty: the bar's whole. */
-function usePeak(pendingBytes: number): number {
-  const [peak, setPeak] = useState(pendingBytes);
-  if (pendingBytes === 0 && peak !== 0) setPeak(0);
-  else if (pendingBytes > peak) setPeak(pendingBytes);
-  return Math.max(peak, pendingBytes);
-}
-
-function useLeaveWarning(pending: boolean): void {
-  useEffect(() => {
-    if (!pending) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [pending]);
-}
-
-export function RecordingUploadNotice({ uploads, inCall, overScreen = false }: {
-  uploads: UploadProgress;
-  inCall: boolean;
-  /** Founder 2026-12-12: the call screen still covers the page ("You left the call", or an end message), so the card sits
-   *  above it. Elsewhere it stays level with the page's dialogs, which come later and cover it. */
-  overScreen?: boolean;
-}) {
-  const pending = uploads.pendingSegments > 0;
-  useLeaveWarning(pending);
-  const peak = usePeak(uploads.pendingBytes);
-  if (!pending || inCall) return null;
-  const sent = peak > 0 ? Math.round(((peak - uploads.pendingBytes) / peak) * 100) : 0;
+function Progress({ view, className }: { view: UploadView; className: string }) {
   return (
     <div
-      role="status"
-      data-testid="recording-upload-notice"
-      className={`fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] ${overScreen ? 'z-[60]' : 'z-50'} rounded-xl sm:left-4 sm:right-auto sm:w-80 lg:bottom-4 border border-blue-200 bg-white p-4 shadow-lg`}
+      className={`h-2 overflow-hidden rounded-full ${className}`}
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={view.percent}
+      aria-label={RECORDING_COPY.uploadingTitle}
+      data-testid="recording-upload-progress"
     >
-      <p className="text-sm font-semibold text-neutral-900">{RECORDING_COPY.uploadingTitle}</p>
-      <p className="mt-0.5 text-sm text-neutral-700">{RECORDING_COPY.uploadingBody}</p>
-      <div
-        className="mt-3 h-2 w-full overflow-hidden rounded-full bg-blue-100"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={sent}
-        aria-label={RECORDING_COPY.uploadingTitle}
-        data-testid="recording-upload-progress"
-      >
-        <div className="h-full rounded-full bg-blue-600 transition-[width]" style={{ width: `${sent}%` }} />
+      <div className="h-full rounded-full bg-blue-600 transition-[width]" style={{ width: `${view.percent}%` }} />
+    </div>
+  );
+}
+
+/** Under "You left the call" (or the message a call ended with), on the dark call screen. */
+export function RecordingUploadCard() {
+  const view = useRoomCall()?.upload;
+  if (!view) return null;
+  return (
+    <div data-testid="recording-upload-card" className="w-[calc(100%-2rem)] max-w-sm rounded-xl bg-neutral-800 p-4 text-center text-white ring-1 ring-white/10">
+      <p className="text-sm font-semibold">{RECORDING_COPY.uploadingTitle}</p>
+      <Progress view={view} className="my-3 bg-white/15" />
+      <p className="text-sm tabular-nums text-white/85" data-testid="recording-upload-amount">{RECORDING_COPY.uploadingAmount(view.percent, view.minutesLeft)}</p>
+      <p className="mt-2 text-sm text-white/75">{RECORDING_COPY.uploadingBody}</p>
+    </div>
+  );
+}
+
+/** At the top of the page, beside the call bar's place; not while the call screen covers the page and says it itself. */
+export function RecordingUploadBar() {
+  const ctx = useRoomCall();
+  if (!ctx?.upload || ctx.screenOpen) return null;
+  const view = ctx.upload;
+  return (
+    <div data-testid="recording-upload-bar" className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-sm text-neutral-900">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="font-semibold">{RECORDING_COPY.uploadingTitle}</p>
+        <Progress view={view} className="min-w-24 max-w-60 flex-1 bg-blue-200" />
+        <p className="tabular-nums" data-testid="recording-upload-amount">{RECORDING_COPY.uploadingAmount(view.percent, view.minutesLeft)}</p>
       </div>
+      <p className="text-xs text-neutral-700">{RECORDING_COPY.uploadingBody}</p>
     </div>
   );
 }

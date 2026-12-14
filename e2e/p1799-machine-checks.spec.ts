@@ -6,7 +6,7 @@
  *   3. a person's fourth device says "Not recorded on this device" and records nothing;
  *   4. a late track: the first combine runs without it (as of 25 h), the call line keeps the earlier downloads during the
  *      re-run, and the download list updates;
- *   5. the "Sending your recording" card at 320 / 375 / 768 / 1280; closing the tab mid-upload and reopening as the same
+ *   5. the "Uploading your recording" card, then the bar, at 320 / 375 / 768 / 1280; closing the tab mid-upload and reopening as the same
  *      user finishes the upload, a different user in that browser uploads nothing;
  *   6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation: weaker evidence than real hardware).
  * Evidence (screenshots, JSON) goes to test-results/p1799-machine/.
@@ -551,20 +551,21 @@ test('5. the upload card at four widths; closing the tab mid-upload and reopenin
   const recId = (await recordings()).at(-1)!.id;
   await leaveCall(b);
   await leaveCall(a);
-  const card = a.getByTestId('recording-upload-notice');
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  // Right after Leave the "You left the call" screen shows: the card must be seen over it (founder 2026-12-12) without
-  // covering Back, then again in the chat, at every width.
+  await expect(a.getByTestId('recording-upload-card')).toBeVisible({ timeout: 20_000 });
+  // Right after Leave the "You left the call" screen shows: the card is in it, under its buttons; back in the chat a
+  // bar at the top of the page says the same (founder 2026-12-14), at every width.
   await expect(a.getByTestId('call-left-back')).toBeVisible({ timeout: 20_000 });
   for (const w of [320, 375, 768, 1280]) {
     await a.setViewportSize({ width: w, height: w < 768 ? 700 : 900 });
     await sleep(800);
-    expect(await onTop(a, 'recording-upload-notice'), `nothing covers the card on the left-call screen at ${w}`).toBe(true);
+    expect(await onTop(a, 'recording-upload-card'), `nothing covers the card on the left-call screen at ${w}`).toBe(true);
     expect(await onTop(a, 'call-left-back'), `the card does not cover Back at ${w}`).toBe(true);
     await shot(a, `5-card-on-left-screen-${w}`);
   }
   await backToChatIfShown(a);
   const layout: Record<string, unknown> = {};
+  const card = a.getByTestId('recording-upload-bar');
+  await expect(card).toBeVisible();
   for (const w of [320, 375, 768, 1280]) {
     await a.setViewportSize({ width: w, height: w < 768 ? 700 : 900 });
     await sleep(800);
@@ -578,7 +579,7 @@ test('5. the upload card at four widths; closing the tab mid-upload and reopenin
     expect(real, `viewport really ${w}`).toBe(w);
     expect(overflowX, `no sideways scroll at ${w}`).toBe(false);
     expect(c && c.x >= 0 && c.x + c.width <= real, `card inside the screen at ${w}`).toBeTruthy();
-    expect(await onTop(a, 'recording-upload-notice'), `nothing covers the card at ${w}`).toBe(true);
+    expect(await onTop(a, 'recording-upload-bar'), `nothing covers the bar at ${w}`).toBe(true);
     if (c && composer && w < 1024) expect(c.y + c.height <= composer.y + 1, `card above the composer at ${w}`).toBeTruthy();
     await shot(a, `5-card-${w}`);
   }
@@ -593,7 +594,7 @@ test('5. the upload card at four widths; closing the tab mid-upload and reopenin
   expect(await openSignedIn(asB, B, `/chats/c/${conv}`), 'this tab is signed in as B').toBe(B.user.id);
   await sleep(30_000);
   const aDev = (await devices(recId)).find((d) => d.user_id === A.user.id);
-  note('5.otherUser', { signRequests: signs.length, aReported: aDev?.reported_at ?? null, cardShownForB: await asB.getByTestId('recording-upload-notice').isVisible() });
+  note('5.otherUser', { signRequests: signs.length, aReported: aDev?.reported_at ?? null, cardShownForB: await asB.getByTestId('recording-upload-bar').isVisible() });
   expect(signs.filter((s) => s.includes('sign-upload')).length, 'B uploads nothing of A').toBe(0);
   expect(aDev?.reported_at ?? null).toBeNull();
   await asB.close({ runBeforeUnload: false });
@@ -710,7 +711,7 @@ test('6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation, weaker than rea
   const recId = (await recordings()).at(-1)!.id;
   await leaveCall(b);
   await leaveCall(a);
-  const cardSeen = await a.getByTestId('recording-upload-notice').waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
+  const cardSeen = await a.getByTestId('recording-upload-card').waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
   expect(cardSeen, 'the upload card shows after leaving').toBe(true);
   if (cardSeen) await shot(a, '6-card-throttled');
   await expect.poll(async () => (await devices(recId)).find((d) => d.user_id === A.user.id)?.reported_at ?? null, { timeout: 8 * 60_000, intervals: [5_000] }).not.toBeNull();

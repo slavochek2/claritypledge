@@ -245,7 +245,7 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   // 5. Both leave (the upload notice shows outside a call) and everything is sent and reported.
   await leaveCall(pageA);
   await leaveCall(pageB);
-  for (const p of [pageA, pageB]) await expect(p.getByTestId('recording-upload-notice')).toHaveCount(0, { timeout: 3 * 60_000 });
+  for (const p of [pageA, pageB]) await expect(p.getByTestId(/^recording-upload-(card|bar)$/)).toHaveCount(0, { timeout: 3 * 60_000 });
   await expect.poll(async () => {
     const { data, error } = await supabaseAdmin.from('call_recording_devices').select('reported_at').eq('recording_id', recordingId);
     if (error) throw new Error(`call_recording_devices: ${error.message}`);

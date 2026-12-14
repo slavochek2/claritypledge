@@ -132,7 +132,7 @@ describe('P1711 CallScreen under the offline strip (review round 5d)', () => {
     // header itself, or this line would pass whatever the header does.
     // Test change (P1783): in a one-on-one call Minimise sits in the always-present top row above the header (founder:
     // the same row as the pill, as in meetings), so that row is the one that must not add the inset again.
-    expect(screen.getByTestId('call-minimise').closest('[data-testid="call-direct-pill-row"]')!.className).not.toContain('safe-area-inset-top');
+    expect(screen.getByTestId('call-minimise').closest('[data-testid="call-meeting-top-row"]')!.className).not.toContain('safe-area-inset-top');
   });
 });
 

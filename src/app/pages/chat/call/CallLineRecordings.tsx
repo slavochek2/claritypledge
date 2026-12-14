@@ -3,7 +3,7 @@
  * @description P1799 §11 as redesigned (founder 2026-12-14): under a call line, one row per recording, the shape of the
  * chat's Transcript row: icon, "Recording", its date and length, and one link, Download, which opens the list of videos:
  * everyone together, then each person's own, with their sizes. Beside it the starter has a quiet Delete (one confirm, §7).
- * While devices are still sending, or when the video could not be put together, the row says so in the link's place.
+ * While devices are still uploading, or when the video could not be put together, the row says so in the link's place.
  * A discarded recording (nobody recorded anything) is never listed; an expired one is gone from the list. Every Download
  * press signs a new six-hour link (§8).
  */
@@ -127,7 +127,7 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
           {ready && <DownloadMenu whole={whole} separate={separate} busy={busy} onDownload={(o, who) => void download(o, who)} />}
           {gaveUp && <p className="text-sm text-muted-foreground" data-testid="call-recording-failed">{RECORDING_COPY.combineFailed}</p>}
           {!ready && !gaveUp && (
-            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal)}</p>
+            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal, r.stoppedAt !== null)}</p>
           )}
           {r.canDelete && <DeleteLink onPress={() => setDeleting(true)} />}
         </div>

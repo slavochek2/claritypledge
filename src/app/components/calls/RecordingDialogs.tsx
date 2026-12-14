@@ -162,7 +162,7 @@ export function RecordingUnavailableDialog({ open, onOpenChange }: { open: boole
   );
 }
 
-/** spec §6: a sign-out from this tab while recorded video is still sending asks first. Keep sending is the default:
+/** spec §6: a sign-out from this tab while recorded video is still uploading asks first. Keep uploading is the default:
  *  closing the dialog any other way keeps the person signed in. */
 export function RecordingSignOutQuestion({ pending }: { pending: boolean }) {
   const [ask, setAsk] = useState<((yes: boolean) => void) | null>(null);

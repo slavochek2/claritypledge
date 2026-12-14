@@ -157,8 +157,7 @@ after the call if needed. A post-call job combines the people into one file.
    removed, the last other person leaving, navigating elsewhere in the app, the server's
    180-minute end (P1787), the tab's own call limits, reconnecting giving up, and **sign-out** (sign-out
    with uploads pending first asks, and the segments wait for the same person to sign in again).
-   Founder 2026-12-11: after the call the progress card sits in the bottom-left corner on wider screens
-   (full width at the bottom on a phone), not centred over the page.
+   Where it shows: founder 2026-12-14, "After the test call" below (it replaces the 2026-12-11 bottom-left card).
    Closing the tab asks the browser to show its leave warning; browsers may skip it, so the
    guarantee is the next point. Leftover segments resume uploading next time the same user opens
    the site **in the same browser**. A different user signing in on that browser never uploads
@@ -219,7 +218,7 @@ after the call if needed. A post-call job combines the people into one file.
       function starts the job. The check is local to the database and costs no request when there
       is nothing to do.
 11. **Where the download lives.** Under the chat's call line, one Recording row per recording (see
-    "Call line redesign", 2026-12-14); while devices are sending it says "Still arriving (n of m)". Session History is
+    "Call line redesign", 2026-12-14); while devices upload it says "Uploading (n of m done)", then that the video is being put together. Session History is
     P1797's to shape. Today it lists a call only when it was transcribed (through its transcribe
     room); P1797 decides whether recordings join it.
 12. **Retention.** Each recording's expiry is its stop time plus 90 days (set on the recording row,
@@ -322,7 +321,7 @@ message in "Two parts" above), privacy policy wording — drafts shown before us
   the whole recording goes. While a combine is running the files wait for it to end (at most 13 h)
   and its result is thrown away. Someone who was only present is named on a tile, so their deletion
   rebuilds the video too. What others' microphones picked up of them stays in the others' tracks.
-- **"Sending your recording" also shows over the "You left the call" screen**, which covered it.
+- **The upload message also shows on the "You left the call" screen** (since 2026-12-14 inside it, under its buttons).
 
 ## Invariants
 
@@ -487,8 +486,14 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       — above the bottom navigation and the chat composer below lg, bottom-left at lg
       Seen (machine check 5, e2e/p1799-machine-checks.spec.ts (temporary, uncommitted), TEST self-hosted, Chromium, 2026-12-12): after Back to chat, at 320/375 the card (y528 h96) sits above the composer (y638), at 768 above it (y728/y838), at 1280 bottom-left (x16 y788); no sideways scroll; nothing covers it (centre and corners). Screenshots test-results/p1799-machine/5-card-*.png. Right after Leave the "You left the call" screen covered the card; since 2026-12-12 the card shows over it (founder decision).
 
+- [x] (2026-12-14) The five screen changes of "After the test call" (evidence: p1799-recording-ui, p1825-host-admission,
+      p1711 suites; seen in Chromium against TEST at 320, 375, 768 and 1280: the row, the list with both Stops at the same x,
+      the menu and its question, the card under the buttons, the bar above the chat with the composer still on screen)
+
 ### Known limitations (accepted in review, 2026-12-12)
 
+- Joining takes about twice the recording's length, so an hour may take two hours (2026-12-14, one measurement).
+- A connection that dies without closing holds the upload queue until the browser gives up on it.
 - Call or Join shows nothing until the recording read answers: about 0.2 s measured, 3 s at most.
 - Leave in the join question also cancels an earlier switch between calls that is still under way. Rejoin answered Leave
   lands in the chat, which offers Join.
@@ -581,11 +586,34 @@ display the size of it" · "I guess I trust you to do it well". Replaces the dow
 - Files are named for people: other person or meeting title, date, and the person for a separate video. Today they are
   `call-recording-combined.mp4` and `call-recording-track-1.mp4`.
 - No zip: MP4 does not get smaller, a zip doubles what is stored and sent, and most people want one video.
-- Still arriving, could not be put together, and download failed keep their lines, in the same row.
+- Uploading, being put together, could not be put together, and download failed keep their lines, in the same row.
 
 **What was on screen is not in these files.** The founder asked "where are the metadata? We discussed metadata that need to
 be present". That is [P1807](p1807_record_the_interface_alongside_call_recordings.md) (decided 2026-12-09, built right after
 this). Until it ships, calls record faces and voices only, and the panel as it looked cannot be recovered later.
+
+### After the test call (founder, 2026-12-14): results and five screen changes
+
+**Result** (one Mac, real camera, Chrome and Brave, a 2 min 15 s recording, VPN off): the raw camera segments are
+1920x1080 at about 30 frames a second from both windows; one window uploaded nearly all its video during the call, the other
+its sound, then its video within 1 min 45 s of the stop. The joined video and both separate videos are 1080p with no gap in
+picture or sound. Joining took about twice the recording's length (4.5 minutes).
+
+**Changes** (founder: "let's do what you suggested"), each replacing what an earlier bullet says:
+
+1. **One-on-one and group calls have the meeting's one top row:** Minimise, Pop out, name and timer on the left; the
+   activity labels and the people button on the right. On a phone the labels take a second line, as in a meeting.
+2. **Call activity:** the two Stop buttons stand in one column; opening the transcript stays after its Stop.
+3. **The menu says what a press does:** "Start recording", and while recording "Stop recording", which asks, then stops
+   (in the 3 s countdown it cancels at once). It no longer opens the Record panel while recording.
+4. **The upload message covers nothing and needs no press:** under the buttons of "You left the call"; after that a bar at
+   the top of the page that pushes the page down (the card in the corner covered Log out). It says "Uploading your recording",
+   the percentage, about how many minutes are left once 5 s of uploading can tell, and that closing the tab only postpones the rest:
+   "Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser."
+   A pop-up to acknowledge was weighed and left out: the message is already in the middle of the screen at that moment, and
+   the browser itself asks when the tab is closed.
+5. **The chat's Recording row:** "Uploading (1 of 2 done)", then "Putting the video together. This can take a while." It
+   used to say "Still arriving (2 of 2)" while the server was joining the video.
 
 ## Cost Budget
 
