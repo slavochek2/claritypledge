@@ -174,7 +174,10 @@ test('defect 2 (A6): never-visited story, Supabase hangs without an error — ne
   const { context, page } = await freshPage(browser);
   await context.route(SUPABASE_REST, () => new Promise(() => {}));
   await page.goto('/story/00000000-0000-4000-8000-00000000a6a6').catch(() => {});
-  await expect(page.getByText(NEEDS_CONNECTION).first()).toBeVisible({ timeout: 20_000 });
+  // P1848: only the data reads hang and the health check answers, so the page ends as "slow", not as "offline": the
+  // needs-connection page without the line about a saved page.
+  await expect(page.getByTestId('needs-connection')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("You're offline")).toHaveCount(0);
   await expect(page.getByText(NOT_FOUND)).toHaveCount(0);
   await context.close();
 });
