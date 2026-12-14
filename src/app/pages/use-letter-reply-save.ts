@@ -14,16 +14,18 @@ interface LetterDraft {
   positions: Array<{ pointId: string; position: string }>;
 }
 
-/** The answers the reading page left in this tab. An unreadable draft is dropped: it can never be saved. */
+/** The answers the reading page left in this tab. An unusable draft is dropped: it can never be saved. */
 function readDraft(draftKey: string): LetterDraft | null {
   const draftJson = sessionStorage.getItem(draftKey);
   if (!draftJson) return null;
   try {
-    return JSON.parse(draftJson) as LetterDraft;
+    const draft = JSON.parse(draftJson) as Partial<LetterDraft> | null;
+    if (Array.isArray(draft?.ratings) && Array.isArray(draft?.positions)) return draft as LetterDraft;
   } catch {
-    sessionStorage.removeItem(draftKey);
-    return null;
+    // not JSON: dropped below
   }
+  sessionStorage.removeItem(draftKey);
+  return null;
 }
 
 /**

@@ -108,6 +108,19 @@ describe('P935: authenticated user on letter-response signup gate', () => {
     });
   });
 
+  // P1842: a draft left in storage makes the confirm page send the reader back here, forever.
+  it.each(['null', '{}', '{"ratings":[]}', 'not json'])('drops an unusable draft (%s) and forwards without saving', async (draft) => {
+    authState.user = { id: 'u1', slug: 'jane-doe' };
+    sessionStorage.setItem('letter-response-draft-L1', draft);
+    renderAt('?source=letter-response&letterId=L1');
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/letter/L1/confirm', { replace: true });
+    });
+    expect(sessionStorage.getItem('letter-response-draft-L1')).toBeNull();
+    expect(mockSubmitAuthenticated).not.toHaveBeenCalled();
+  });
+
   it('bounces an authenticated user out of a non-letter /signup (mirrors login-page)', async () => {
     authState.user = { id: 'u1', slug: 'jane-doe' };
     const { queryByText } = renderAt('?redirect=%2Fevents%2Fmy-event');
