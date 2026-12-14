@@ -222,9 +222,9 @@ async function devices(recordingId: string) {
   if (error) throw new Error(error.message);
   return data ?? [];
 }
-/** The people whose separate videos the row's more button lists. */
+/** The people whose separate videos the row's Download lists. */
 async function separateNames(p: Page, row: Locator): Promise<string[]> {
-  await row.getByTestId('call-recording-more').click();
+  await row.getByTestId('call-recording-download').click();
   const names = await p.getByTestId('call-recording-separate').getByRole('menuitem').locator('span.truncate').allTextContents();
   await p.keyboard.press('Escape');
   return names;
@@ -632,16 +632,15 @@ test('6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation, weaker than rea
   }
   const cdp = await a.context().newCDPSession(a);
   await cdp.send('Network.enable');
-  const puts: Array<{ at: number; bytes: number }> = [];
-  const sizing: Array<Promise<void>> = [];
-  /** Waits (at most 20 s) for every upload seen so far to report its size, so no in-flight piece counts as 0 bytes. */
-  const settled = () => Promise.race([Promise.allSettled([...sizing]), sleep(20_000)]);
-  // Bytes from Playwright's own request sizes: the content-length header is not always on the request object.
+  const puts: Array<{ at: number; bytes: number; range: string; ms?: number }> = [];
+  // Bytes from the range each piece declares: Playwright reports 0 for a Blob body. "bytes */n" only asks how far it got.
   a.on('request', (r) => {
     if (!/storage\.googleapis\.com|upload_id=|uploadType=resumable/.test(r.url()) || r.method() !== 'PUT') return;
-    const entry = { at: Date.now(), bytes: 0 };
+    const range = r.headers()['content-range'] ?? '';
+    const m = /^bytes (\d+)-(\d+)\//.exec(range);
+    const entry: (typeof puts)[number] = { at: Date.now(), bytes: m ? Number(m[2]) - Number(m[1]) + 1 : 0, range };
     puts.push(entry);
-    sizing.push(r.response().then(() => r.sizes()).then((z) => { entry.bytes = z.requestBodySize; }, () => undefined));
+    void r.response().then(() => { entry.ms = Date.now() - entry.at; }, () => undefined);
   });
 
   // (a) Unthrottled: the queue's average during the call vs the call's estimate.
@@ -650,9 +649,10 @@ test('6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation, weaker than rea
   const t0 = Date.now();
   for (let i = 0; i < 6; i++) { await sleep(5_000); unthrottled.push((await rtcSample(a)).filter((s) => s.t === 'est')); }
   const t1 = Date.now();
-  await settled();
   const window6a = puts.filter((p) => p.at >= t0 && p.at < t1);
-  expect(window6a.filter((p) => p.bytes === 0), 'every in-call upload reported its size').toHaveLength(0);
+  note('6a.ranges', window6a.map((p) => `${p.range} ${p.ms ?? '?'} ms`));
+  expect(window6a.filter((p) => !/^bytes (\d+-\d+|\*)\//.test(p.range)), 'every in-call upload declared its range').toHaveLength(0);
+  expect(window6a.some((p) => p.bytes > 0), 'something is uploaded during the call').toBe(true);
   const putBytesA = window6a.reduce((n, p) => n + p.bytes, 0);
   // Spec: on an uplink estimated at 8 Mbit/s or more, the queue averages at most a quarter of the estimate.
   const bestEst = Math.max(0, ...unthrottled.flat().map((e) => Number((e as { bps?: number }).bps ?? 0)));
@@ -696,7 +696,10 @@ test('6. CPU throttling and a 2 Mbit/s uplink (Chrome emulation, weaker than rea
   note('6c.cpu', { before, during: cpu, constraintsApplied: constraints });
   await expect(screen(a), 'the call stayed connected under CPU throttling').toHaveAttribute('data-mode', 'group');
   const asked720 = (constraints as Array<{ at: number; c?: { height?: { max?: number } } }>).some((x) => x.at >= tCpu && x.c?.height?.max === 720);
-  expect(asked720, 'the recording asked the camera for 720p').toBe(true);
+  // Emulation rarely slows a fast Mac's video enough (spec, machine check 6c): asked only when two readings were limited.
+  const slow = (cpu as Array<Array<{ fps?: number; q?: string }>>).map((x) => x.some((v) => v.q === 'cpu' || ((v.fps ?? 99) > 0 && (v.fps ?? 99) < 15 && v.q !== 'bandwidth')));
+  if (slow.some((x, i) => x && slow[i + 1])) expect(asked720, 'the recording asked the camera for 720p').toBe(true);
+  else test.info().annotations.push({ type: '6c', description: 'the laptop was never limited: the 720p fallback is not reachable here' });
 
   // After leaving on the 2 Mbit/s uplink: the card shows and the upload completes. Throttled before Stop so the
   // after-call queue cannot drain before the card is looked for.

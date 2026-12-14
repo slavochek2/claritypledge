@@ -179,54 +179,67 @@ describe('P1799 uploader', () => {
   });
 
   describe('during a call with a good connection (founder test: nothing left before the call ended)', () => {
-    /** Each piece takes this long, so the queue measures an uplink of bytes / time. */
-    const uplink = (bps: number) => put.mockImplementation(async (_u: string, b: Blob | null, range: string) => {
+    /** Each piece takes its share of the uplink, plus what the storage service adds to every piece. */
+    const uplink = (bps: number, overheadMs = 0) => put.mockImplementation(async (_u: string, b: Blob | null, range: string) => {
       const bytes = b?.size ?? 0;
-      clock += (bytes * 8 * 1000) / bps;
+      clock += overheadMs + (bytes * 8 * 1000) / bps;
       const [, end, total] = /-(\d+)\/(\S+)/.exec(range)!;
       return total === '*' ? { status: 308, range: `bytes=0-${end}` } : { status: 200, range: null };
     });
     const tracks = () => sign.mock.calls.map((c) => (c[0] as SegmentMeta).track);
 
-    it('on a fast uplink the sound goes first, then the picture, before the call ends', async () => {
+    it('the sound goes first, then the picture in growing pieces, before the call ends', async () => {
       pacingInput = { phase: 'in-call', quality: 'good' };
-      uplink(20e6);
-      await save({ seq: 0, bytes: 600 * KIB });
+      uplink(15e6, 1000);
+      await save({ seq: 0, bytes: 4096 * KIB });
       await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
       uploader.start();
       await waitFor(async () => (await pending()).length === 0, 'both sent in the call');
       expect(tracks()).toEqual(['audio', 'av']);
-      expect(putCalls().every((c) => (c.size ?? 0) <= 256 * KIB)).toBe(true);
+      expect(putCalls().map((c) => (c.size ?? 0) / KIB)).toEqual([160, 256, 512, 1024, 2048, 256]);
     });
 
-    it('on a 2 Mbit/s uplink the sound goes and no byte of the picture does', async () => {
+    it('a muted person, whose sound is next to nothing, sends the picture too', async () => {
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      uplink(15e6, 1000);
+      await save({ seq: 0, bytes: 3 * KIB, track: 'audio' });
+      await save({ seq: 0, bytes: 600 * KIB });
+      uploader.start();
+      await waitFor(async () => (await pending()).length === 0, 'both sent in the call');
+    });
+
+    it('on a 2 Mbit/s uplink the sound goes and the picture stops after one short trial, until two minutes later', async () => {
       pacingInput = { phase: 'in-call', quality: 'good' };
       uplink(2e6);
-      await save({ seq: 0, bytes: 600 * KIB });
+      await save({ seq: 0, bytes: 4096 * KIB });
       await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
-      await save({ seq: 1, bytes: 160 * KIB, track: 'audio' });
       uploader.start();
-      await waitFor(async () => (await pending()).length === 1, 'the sound sent');
-      await flush(20);
-      expect(tracks()).toEqual(['audio', 'audio']);
-      expect((await pending())[0].track).toBe('av');
-      // Three times the 655 ms each took.
+      await flush(60);
+      expect(putCalls().map((c) => (c.size ?? 0) / KIB)).toEqual([160, 256, 512]);
+      await save({ seq: 1, bytes: 160 * KIB, track: 'audio' });
+      await waitFor(async () => (await pending()).every((m) => m.track === 'av'), 'the sound still goes');
+      // Three times the 655 ms the sound took.
       expect(sleeps.filter((ms) => ms > 1900 && ms < 2000).length).toBeGreaterThan(0);
+      clock += 120_000;
+      const before = putCalls().length;
+      await waitFor(() => putCalls().length > before, 'tried again');
     });
 
-    it('(finish r1) what an upload reached before this call says nothing about this one: the picture waits for a new measurement', async () => {
-      uplink(40e6);
-      await save({ seq: 0, bytes: 600 * KIB });
-      uploader.start();
-      await waitFor(async () => (await pending()).length === 0, 'sent at full speed after the last call');
-      uplink(1e6); // the next call, on a slower network
+    it('(finish r1) a new call starts its own trial: it may be on another network', async () => {
       pacingInput = { phase: 'in-call', quality: 'good' };
-      await flush(5);
-      const before = putCalls().length;
-      await save({ seq: 1, bytes: 600 * KIB });
-      uploader.poke();
+      uplink(1e6);
+      await save({ seq: 0, bytes: 4096 * KIB });
+      uploader.start();
       await flush(30);
-      expect(putCalls().length).toBe(before);
+      const held = putCalls().length;
+      await flush(30);
+      expect(putCalls().length).toBe(held);
+      pacingInput = { phase: 'after-call' };
+      uplink(15e6);
+      await waitFor(async () => (await pending()).length === 0, 'sent after the call');
+      pacingInput = { phase: 'in-call', quality: 'good' };
+      await save({ seq: 1, bytes: 600 * KIB });
+      await waitFor(async () => (await pending()).length === 0, 'the next call sends at once');
     });
 
     it('(finish r1) the call ends during a long wait after a slow piece: the queue goes on at once', async () => {
@@ -250,7 +263,7 @@ describe('P1799 uploader', () => {
       await save({ seq: 0, bytes: 160 * KIB, track: 'audio' });
       await save({ seq: 0, bytes: 4096 * KIB });
       uploader.start();
-      await waitFor(() => putCalls().length >= 4, 'the picture is being sent');
+      await waitFor(() => putCalls().length >= 3, 'the picture is being sent');
       uplink(1e6);
       await flush(40);
       const sent = putCalls().length;

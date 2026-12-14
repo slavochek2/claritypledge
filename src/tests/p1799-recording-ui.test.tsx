@@ -473,8 +473,8 @@ describe('CallLineRecordings', () => {
     expect(await screen.findByText('Still arriving (1 of 2)')).toBeInTheDocument();
   });
 
-  const menu = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(await screen.findByRole('button', { name: 'More for this recording' }));
+  const downloads = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Download' }));
     return screen.findByRole('menu');
   };
   const two = [
@@ -484,28 +484,28 @@ describe('CallLineRecordings', () => {
   ];
   const nameOf = (id: string) => (id === 'user-id-1234' ? 'Test Person' : null);
 
-  it('(founder 2026-12-14) is one row: Recording, its length, and one Download video link with its size', async () => {
+  it('(founder 2026-12-14) is one row: Recording, its length, and one Download link', async () => {
     h.list.mockResolvedValue([{ ...base, outputs: two }]);
     const { container } = render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={nameOf} />);
-    expect(await screen.findByRole('button', { name: 'Download video 84 MB' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Download' })).toBeInTheDocument();
     expect(screen.getByText('Recording')).toBeInTheDocument();
     expect(screen.getByTestId('call-recording-meta')).toHaveTextContent(/· 5 min$/);
-    expect(screen.getAllByRole('button')).toHaveLength(2); // the link and the more button
+    expect(screen.getAllByRole('button')).toHaveLength(1); // only the starter has Delete
     expect(container.textContent).not.toMatch(/track/i);
   });
 
-  it('(founder 2026-12-14) the more button holds each person\'s own video, by name and size; the file is named for the chat, the day and the person', async () => {
+  it('(founder 2026-12-14) Download lists everyone together and each person\'s own video, by name and size; the file is named for the chat, the day and the person', async () => {
     h.list.mockResolvedValue([{ ...base, outputs: two }]);
     h.sign.mockResolvedValue('not-a-web-link');
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={nameOf} chatName="Ann Lee" />);
-    const m = await menu(user);
+    const m = await downloads(user);
     expect(within(m).getByText('Separate videos')).toBeInTheDocument();
-    expect(within(m).getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Test Person1.8 GB', 'Gone Person40 MB']);
+    expect(within(m).getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Everyone together84 MB', 'Test Person1.8 GB', 'Gone Person40 MB']);
     expect(m.textContent).not.toMatch(/track/i);
     await user.click(within(m).getByRole('menuitem', { name: /Test Person/ }));
     await waitFor(() => expect(h.sign).toHaveBeenCalledWith('rec-1', 1, 'Ann Lee 2026-12-09 Test Person'));
-    await user.click(screen.getByTestId('call-recording-download'));
+    await user.click(within(await downloads(user)).getByRole('menuitem', { name: /Everyone together/ }));
     await waitFor(() => expect(h.sign).toHaveBeenCalledWith('rec-1', 0, 'Ann Lee 2026-12-09'));
   });
 
@@ -520,7 +520,7 @@ describe('CallLineRecordings', () => {
     }]);
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={nameOf} />);
-    expect((await menu(user).then((m) => within(m).getAllByRole('menuitem'))).map((e) => e.textContent)).toEqual(['Test Person (computer)1 MB', 'Test Person (laptop)1 MB']);
+    expect((await downloads(user).then((m) => within(m).getAllByRole('menuitem'))).map((e) => e.textContent)).toEqual(['Everyone together1 MB', 'Test Person (computer)1 MB', 'Test Person (laptop)1 MB']);
   });
 
   it('(founder 2026-12-14) a group call has a start and an end line: its recording shows once, under the end line', async () => {
@@ -574,20 +574,15 @@ describe('CallLineRecordings', () => {
     h.sign.mockRejectedValue(new Error('down'));
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await user.click(await screen.findByRole('button', { name: /^Download video/ }));
+    await user.click(within(await downloads(user)).getByRole('menuitem', { name: /Everyone together/ }));
     expect(await screen.findByTestId('call-recording-download-failed')).toHaveTextContent("Couldn't start the download. Try again.");
   });
 
   it('(review r1) only the starter sees Delete', async () => {
     h.list.mockResolvedValue([{ ...base, outputs: [{ kind: 'combined', index: 0, bytes: 1 }], canDelete: false }]);
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await screen.findByRole('button', { name: /^Download video/ });
-    expect(screen.queryByRole('button', { name: 'More for this recording' })).not.toBeInTheDocument(); // nothing for it to hold
-    cleanup();
-    h.list.mockResolvedValue([{ ...base, outputs: two, canDelete: false }]);
-    render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    const m = await menu(userEvent.setup());
-    expect(within(m).queryByText('Delete recording')).toBeNull();
+    await screen.findByRole('button', { name: 'Download' });
+    expect(screen.queryByRole('button', { name: 'Delete recording' })).not.toBeInTheDocument();
   });
 
   it('(review r1) Delete asks first; Cancel deletes nothing; confirming deletes and reads the list again', async () => {
@@ -595,15 +590,15 @@ describe('CallLineRecordings', () => {
     h.del.mockResolvedValue(true);
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await user.click(within(await menu(user)).getByRole('menuitem', { name: 'Delete recording' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete recording' }));
     expect(await screen.findByText('Delete this recording for everyone?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(h.del).not.toHaveBeenCalled();
-    await user.click(within(await menu(user)).getByRole('menuitem', { name: 'Delete recording' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete recording' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(h.del).toHaveBeenCalledWith('rec-1'));
     await waitFor(() => expect(h.list).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Download video/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument());
   });
 
   it('(review r1) a delete that fails keeps the dialog open and says so', async () => {
@@ -611,8 +606,8 @@ describe('CallLineRecordings', () => {
     h.del.mockResolvedValue(false);
     const user = userEvent.setup();
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    await user.click(within(await menu(user)).getByRole('menuitem', { name: 'Delete recording' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete recording' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByTestId('record-delete-failed')).toHaveTextContent("Couldn't delete it. Try again.");
     expect(screen.getByText('Delete this recording for everyone?')).toBeInTheDocument();
   });
@@ -634,7 +629,7 @@ describe('CallLineRecordings', () => {
     first.unmount();
     h.list.mockResolvedValue([{ ...base, outputs: [{ kind: 'combined', index: 0, bytes: 1 }] }]);
     render(<CallLineRecordings conversationId={id} callId="call-1" nameOf={() => null} />);
-    expect(await screen.findByRole('button', { name: /^Download video/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Download' })).toBeInTheDocument();
     expect(h.list).toHaveBeenCalledTimes(2);
   });
 });

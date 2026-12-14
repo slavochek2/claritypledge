@@ -1,14 +1,14 @@
 /**
  * @file CallLineRecordings.tsx
  * @description P1799 §11 as redesigned (founder 2026-12-14): under a call line, one row per recording, the shape of the
- * chat's Transcript row: icon, "Recording", its date and length, and one link, Download video with its size. The row's
- * more button holds each person's own video and, apart from them and for the starter only, Delete (behind one confirm, §7).
+ * chat's Transcript row: icon, "Recording", its date and length, and one link, Download, which opens the list of videos:
+ * everyone together, then each person's own, with their sizes. Beside it the starter has a quiet Delete (one confirm, §7).
  * While devices are still sending, or when the video could not be put together, the row says so in the link's place.
  * A discarded recording (nobody recorded anything) is never listed; an expired one is gone from the list. Every Download
  * press signs a new six-hour link (§8).
  */
 import { useState } from 'react';
-import { Download, MoreHorizontal, Trash2, Video } from 'lucide-react';
+import { ChevronDown, Video } from 'lucide-react';
 import { deleteRecording, signRecordingDownload, type CallRecordingListing, type RecordingOutput } from '@/app/data/call-recordings';
 import { RECORDING_COPY } from '@/app/components/calls/recording-copy';
 import { DeleteRecordingDialog } from '@/app/components/calls/RecordingDialogs';
@@ -50,44 +50,55 @@ function useDownload(r: CallRecordingListing, chatName?: string) {
   return { busy, failed, download };
 }
 
-function MoreMenu({ separate, onDownload, onDelete }: {
+/** The row's one link. It opens the list of what can be downloaded: everyone in one video, then each person's own. */
+function DownloadMenu({ whole, separate, busy, onDownload }: {
+  whole: RecordingOutput | null;
   separate: SeparateVideo[];
-  onDownload: (v: SeparateVideo) => void;
-  /** null: this person did not start it. */
-  onDelete: (() => void) | null;
+  busy: boolean;
+  onDownload: (o: RecordingOutput, who?: string) => void;
 }) {
-  if (separate.length === 0 && !onDelete) return null;
+  const item = (o: RecordingOutput, label: string, who?: string) => (
+    <DropdownMenuItem key={o.index} className="min-h-11" onSelect={() => onDownload(o, who)}>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{sizeText(o.bytes)}</span>
+    </DropdownMenuItem>
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={RECORDING_COPY.rowMore}
-        data-testid="call-recording-more"
-        className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground', HOVER, FOCUS_RING)}
+        disabled={busy}
+        data-testid="call-recording-download"
+        className={cn('-my-1.5 -ml-1 flex min-h-10 items-center gap-1 rounded-lg px-1 text-left text-sm font-semibold text-blue-700 disabled:opacity-60', HOVER, FOCUS_RING)}
       >
-        <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+        {busy ? RECORDING_COPY.downloadStarting : RECORDING_COPY.download}
+        <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-1rem)]">
+        {whole && item(whole, RECORDING_COPY.everyoneTogether)}
         {separate.length > 0 && (
           <DropdownMenuGroup data-testid="call-recording-separate">
+            {whole && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-xs text-muted-foreground">{RECORDING_COPY.separateVideos}</DropdownMenuLabel>
-            {separate.map((v) => (
-              <DropdownMenuItem key={v.output.index} className="min-h-11" onSelect={() => onDownload(v)}>
-                <Download aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{v.who}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{sizeText(v.output.bytes)}</span>
-              </DropdownMenuItem>
-            ))}
+            {separate.map((v) => item(v.output, v.who, v.who))}
           </DropdownMenuGroup>
-        )}
-        {separate.length > 0 && onDelete && <DropdownMenuSeparator />}
-        {onDelete && (
-          <DropdownMenuItem className="min-h-11 text-destructive focus:text-destructive" onSelect={onDelete} data-testid="call-recording-delete">
-            <Trash2 aria-hidden="true" />
-            {RECORDING_COPY.deleteRecording}
-          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** A quiet word beside the link, for the person who started the recording only; it asks first (§7). */
+function DeleteLink({ onPress }: { onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      aria-label={RECORDING_COPY.deleteRecording}
+      data-testid="call-recording-delete"
+      className={cn('-my-1.5 -ml-1 flex min-h-10 items-center rounded-lg px-1 text-sm text-muted-foreground', HOVER, FOCUS_RING)}
+    >
+      {RECORDING_COPY.deleteConfirm}
+    </button>
   );
 }
 
@@ -112,29 +123,16 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
           <span className="text-[15px] font-semibold text-foreground">{RECORDING_COPY.recording}</span>
           <span data-testid="call-recording-meta" className="text-xs text-muted-foreground">{recordingMeta(r)}</span>
         </p>
-        {ready && whole && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void download(whole)}
-            data-testid="call-recording-download"
-            className={cn('-my-1.5 -ml-1 flex min-h-10 items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-blue-700 disabled:opacity-60', HOVER, FOCUS_RING)}
-          >
-            {RECORDING_COPY.downloadVideo}{' '}
-            <span className="text-xs font-normal text-muted-foreground">{sizeText(whole.bytes)}</span>
-          </button>
-        )}
-        {gaveUp && <p className="text-sm text-muted-foreground" data-testid="call-recording-failed">{RECORDING_COPY.combineFailed}</p>}
-        {!ready && !gaveUp && (
-          <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal)}</p>
-        )}
+        <div className="flex flex-wrap items-center gap-x-4">
+          {ready && <DownloadMenu whole={whole} separate={separate} busy={busy} onDownload={(o, who) => void download(o, who)} />}
+          {gaveUp && <p className="text-sm text-muted-foreground" data-testid="call-recording-failed">{RECORDING_COPY.combineFailed}</p>}
+          {!ready && !gaveUp && (
+            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal)}</p>
+          )}
+          {r.canDelete && <DeleteLink onPress={() => setDeleting(true)} />}
+        </div>
         {failed && <p className="text-sm text-destructive" role="alert" data-testid="call-recording-download-failed">{RECORDING_COPY.downloadFailed}</p>}
       </div>
-      <MoreMenu
-        separate={ready ? separate : []}
-        onDownload={(v) => void download(v.output, v.who)}
-        onDelete={r.canDelete ? () => setDeleting(true) : null}
-      />
       <DeleteRecordingDialog open={deleting} onOpenChange={setDeleting} onDelete={remove} />
     </div>
   );

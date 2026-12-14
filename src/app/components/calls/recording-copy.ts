@@ -69,10 +69,11 @@ export const RECORDING_COPY = {
   signOutBody: 'Sign out now and it finishes sending the next time you sign in here.',
   keepSending: 'Keep sending',
   signOutAnyway: 'Sign out',
-  /** Founder 2026-12-14: the Recording row under a call line: one link, the rest behind its more button. */
-  downloadVideo: 'Download video',
+  /** Founder 2026-12-14: the Recording row under a call line: Download opens the list of videos. */
+  download: 'Download',
+  downloadStarting: 'Starting download…',
+  everyoneTogether: 'Everyone together',
   separateVideos: 'Separate videos',
-  rowMore: 'More for this recording',
   /** A separate video whose person the chat no longer knows. */
   someone: 'Someone',
   /** DRAFT: a Download press whose link could not be signed (review r1). */

@@ -139,9 +139,11 @@ after the call if needed. A post-call job combines the people into one file.
    audio queue. Each segment is one object, sent as a resumable upload in pieces of 256 KiB (the
    storage service's smallest piece) up to 8 MiB. **During the call** the queue uploads only while
    the call's connection quality is good, **the sound segments first** (160 KB every 10 s, whatever
-   the uplink). The picture goes only once an upload has reached 2.5 Mbit/s, so a 256 KiB piece takes
-   under a second; every upload measures again, so an uplink that slows down stops the picture within
-   one piece. After each piece the queue waits three times what the piece took, at least 1 s, so it
+   the uplink). The picture tries one 256 KiB piece, then twice as much each time, up to 4 MiB, while
+   each piece proves fast enough and takes about 2.5 s or less; one slow piece stops it for two minutes.
+   (Corrected 2026-12-14, measured on the founder's uplink: the storage service adds up to about a second
+   to every piece, so the 160 KB sound pieces measured 0.4 to 1.4 Mbit/s on a 7 to 15 Mbit/s uplink, and a
+   rule that let the picture go only after one reached 2.5 Mbit/s never did.) After each piece the queue waits three times what the piece took, at least 1 s, so it
    fills at most a quarter of the uplink and a hidden tab's slowed timers only make it slower.
    (Corrected 2026-12-14: the rule was an `availableOutgoingBitrate` of 8 Mbit/s or more. Chrome caps
    that figure at about twice what the call may send, 996 kbit/s here, so nothing ever left during a
@@ -349,7 +351,7 @@ message in "Two parts" above), privacy policy wording — drafts shown before us
 |---|---|---|
 | On a phone, a second video encoder (call plus recorder), the audio tap and the recorder share one microphone and a limited hardware encoder | MITIGATE | Part 1 is desktop only. Part 2's proof runs exactly this load before phones get it |
 | Encoding the call and a 1080p recording at once overloads slow laptops and hurts the call | MITIGATE | Fall back to 720p when the call's sent frame rate falls or CPU pressure is reported; measure on a low-end laptop |
-| An upload saturates a slow uplink before the quality signal reacts | MITIGATE | During the call, one 256 KiB piece at a time, filling at most a quarter of the uplink; the picture only where the last upload reached 2.5 Mbit/s, otherwise it waits for the call to end |
+| An upload saturates a slow uplink before the quality signal reacts | MITIGATE | During the call, one piece at a time, filling at most a quarter of the uplink; the picture in pieces that grow only while each proves fast, and stop for two minutes after a slow one |
 | IndexedDB quota, or Safari evicting or lacking it (private browsing) | MITIGATE | Upload during the call when possible. On a quota error or no IndexedDB, say "recording may not survive closing this tab", never silently |
 | Someone never returns, so a device never finishes | ACCEPT | Combine after 24 h with what exists; re-run if it arrives later |
 | Phones record nothing, so a phone caller's face and voice are absent while they see the indicator and can Stop | ACCEPT | Founder ruling 2026-12-08; their notices say so; until Part 2 passes |
@@ -388,8 +390,8 @@ speaks; every browser proof asserts zero console and page errors (decisions.md 2
       to 720p and the call's sent frame rate recovers
       Not provable by emulation (machine check 6c, 2026-12-12): Chrome's 20x CPU throttle left the sent rate at 19-20 fps (640x360, no CPU limitation reported), so the 720p fallback never triggered. Needs the founder's two-laptop call or a genuinely slow machine.
 - [ ] With uplink throttled to 2 Mbit/s, the call's audio has no dropout longer than 1 s and the
-      queue sends no picture bytes during the call, sound only (its own byte counter and the network
-      log). On a fast uplink the picture goes too and the queue fills at most a quarter of the uplink
+      queue sends at most 768 KB of picture in any two minutes of the call, the sound always (its own byte
+      counter and the network log). On a fast uplink the picture goes too and the queue fills at most a quarter of the uplink
       (changed 2026-12-14 with Solution 5). Upload completes after leaving, with the progress screen
       shown
       Emulation only, weaker than real hardware (machine check 6b, 2026-12-12): with Chrome's 2 Mbit/s network emulation the worst audio gap was 222 ms and no segment was sent in the call, but that emulation does not throttle WebRTC itself, so it is not ticked. Needs a real throttled uplink.
@@ -566,6 +568,12 @@ display the size of it" · "I guess I trust you to do it well". Replaces the dow
 - One row per recording, the same shape as the chat's Transcript row beside it: icon, **Recording**, date and length, and
   one link, **Download video** with its size. It is its own row, not inside the transcript: a call can have either without
   the other.
+- **Changed the same day** (founder, after seeing it: "which video?", "the three dots is barely visible", "it should be maybe
+  download ... and then I select all the options that I want, including everything in one zip"): the link is **Download**
+  and opens one list, **Everyone together** with its size, then **Separate videos** by person. There is no
+  more button: the starter has a quiet **Delete** beside Download (founder: the dots are hard to discover), not in the
+  list, where nobody looks for it and a slip would hit it. "Everything (zip)" joins the list with P1807, when there are screen and metadata files
+  to keep together. The next line is what it replaced.
 - A "more" button on the row holds the rest: a **Separate videos** group with one entry per person, named by the person
   only, with its size; then, apart from those and for the starter only, **Delete recording**.
 - The word "track" appears nowhere a person can read it.

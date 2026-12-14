@@ -38,7 +38,7 @@ const COPY = {
   recording: 'Recording',
   stopQuestion: 'This stops the recording for everyone. Stop?',
   beingRecorded: 'This call is being recorded',
-  downloadVideo: /^Download video/,
+  downloadVideo: 'Download',
 };
 
 test.use({
@@ -269,7 +269,7 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   const downloads = pageA.getByTestId('call-recording-entry');
   await expect(downloads).toBeVisible({ timeout: 60_000 });
   await expect(downloads.getByRole('button', { name: COPY.downloadVideo })).toBeVisible();
-  await downloads.getByTestId('call-recording-more').click();
+  await downloads.getByTestId('call-recording-download').click();
   await expect(pageA.getByTestId('call-recording-separate').getByRole('menuitem')).toHaveCount(2);
   await pageA.keyboard.press('Escape');
 
@@ -278,7 +278,7 @@ test('A records a call with B: both see it, B rejoins through the notice, Stop a
   const downloadsB = pageB.getByTestId('call-recording-entry');
   await expect(downloadsB).toBeVisible({ timeout: 60_000 });
   await expect(downloadsB.getByRole('button', { name: COPY.downloadVideo })).toBeVisible();
-  await downloadsB.getByTestId('call-recording-more').click();
+  await downloadsB.getByTestId('call-recording-download').click();
   await expect(pageB.getByTestId('call-recording-separate').getByRole('menuitem')).toHaveCount(2);
   await pageB.keyboard.press('Escape');
   const signedB = await signIn(B);

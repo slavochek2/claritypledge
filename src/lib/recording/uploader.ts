@@ -4,7 +4,7 @@
  *
  * It drains the segment store (segment-store.ts) one segment at a time, in upload order (each span's header segment
  * first). For each segment the signer (call-recording edge function) starts a resumable upload of that one object; the
- * queue then sends it in pieces paced by upload-pacing.ts: during a call 256 KiB pieces while the call's connection is good,
+ * queue then sends it in pieces paced by upload-pacing.ts: during a call small pieces (the picture's grow while they prove fast) while the call's connection is good,
  * the sound first and the picture only where uploads show room for it; after the call 8 MiB pieces back to back. It never touches the in-memory audio
  * queue of transcription, so audio never waits on video (first invariant).
  *
@@ -16,7 +16,7 @@
  * its segments are left locally, the queue sends one finish report with its segment counts per span. The ledger lives in
  * localStorage, keyed by person, so a finish owed by a device that reloaded or crashed is still sent at the next visit.
  */
-import { MIN_MEASURED_BYTES, nextPieceLength, pacingDecision, waitAfterPiece, type PacingInput } from './upload-pacing';
+import { PictureTrial, nextPieceLength, pacingDecision, waitAfterPiece, type PacingInput } from './upload-pacing';
 import type { SegmentId, SegmentMeta, SegmentStore, SegmentTrack } from './segment-store';
 
 /** A segment the signer refused for good: dropped, never retried ('exists': it is already in the bucket, so it counts as sent). */
@@ -193,8 +193,7 @@ export class RecordingUploader {
   /** Finish reports that failed: when each device may try again, and its next wait. */
   private readonly finishWait = new Map<string, { at: number; ms: number }>();
   private purged = false;
-  /** What the last piece large enough to tell reached (bits a second), or null before the first. */
-  private measuredBps: number | null = null;
+  private picture = new PictureTrial();
   private lastPhase: PacingInput['phase'] = 'after-call';
 
   constructor(private readonly d: UploaderDeps) {}
@@ -273,19 +272,20 @@ export class RecordingUploader {
   /** The next segment to send. During a call the sound goes before the picture; with nothing allowed, the queue waits. */
   private nextOf(pending: SegmentMeta[]): SegmentMeta | undefined {
     const { phase } = this.d.pacing();
-    // Finish r1 (Gemini 3): a call may run on another network than the uploads before it, so it measures its own.
-    if (phase === 'in-call' && this.lastPhase !== 'in-call') this.measuredBps = null;
+    // Finish r1 (Gemini 3): a call may run on another network than the uploads before it, so it tries its own.
+    if (phase === 'in-call' && this.lastPhase !== 'in-call') this.picture = new PictureTrial();
     this.lastPhase = phase;
     if (phase === 'after-call') return pending[0];
     return [...pending.filter((m) => m.track === 'audio'), ...pending].find((m) => this.decide(m).send);
   }
 
   private decide(m: SegmentMeta) {
-    return pacingDecision(this.d.pacing(), m.track, this.measuredBps);
+    return pacingDecision(this.d.pacing(), m.track, this.picture.pieceBytes(this.now()));
   }
 
-  private measure(bytes: number, tookMs: number): void {
-    if (bytes >= MIN_MEASURED_BYTES) this.measuredBps = (bytes * 8 * 1000) / Math.max(1, tookMs);
+  /** A stored picture piece tells how fast the uplink is; a refused one does not. */
+  private notePicture(m: SegmentMeta, status: number, bytes: number, tookMs: number): void {
+    if (m.track === 'av' && [200, 201, 308].includes(status)) this.picture.sent(bytes, tookMs, this.now());
   }
 
   private async refused(m: SegmentMeta, why: SignRefusal): Promise<void> {
@@ -335,7 +335,7 @@ export class RecordingUploader {
       const sentAt = this.now();
       const res = await this.d.put(url, piece, `bytes ${offset}-${offset + length - 1}/${last ? total : '*'}`);
       const took = this.now() - sentAt;
-      this.measure(length, took);
+      this.notePicture(m, res.status, length, took);
       if (res.status === 200 || res.status === 201) {
         offset = total;
         lastTook = took;

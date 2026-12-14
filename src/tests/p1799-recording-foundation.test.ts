@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isPhoneOrTabletFrom } from '@/lib/recording/device-kind';
 import { pickRecorderFormat, videoBitrateFor, SEGMENT_MS } from '@/lib/recording/recorder-format';
 import {
-  MIN_IN_CALL_WAIT_MS, MIN_PICTURE_BPS, PIECE_LARGE, PIECE_SMALL, nextPieceLength, pacingDecision, waitAfterPiece,
+  MIN_IN_CALL_WAIT_MS, PICTURE_HOLD_MS, PIECE_LARGE, PIECE_SMALL, PictureTrial, nextPieceLength, pacingDecision, waitAfterPiece,
 } from '@/lib/recording/upload-pacing';
 import { ServerClock, estimateOf, sampleBurst, sampleServerClock } from '@/lib/recording/server-clock';
 import {
@@ -66,21 +66,48 @@ describe('P1799 recorder format (Solution §3, §4)', () => {
 
 describe('P1799 upload pacing (Solution §5, first invariant)', () => {
   const good = { phase: 'in-call', quality: 'good' } as const;
-  it('during the call nothing is sent on a poor or unknown connection, however fast the last upload was', () => {
-    expect(pacingDecision({ phase: 'in-call', quality: 'poor' }, 'audio', 50e6)).toEqual({ send: false, reason: 'quality' });
-    expect(pacingDecision({ phase: 'in-call', quality: 'unknown' }, 'av', 50e6)).toEqual({ send: false, reason: 'quality' });
+  it('during the call nothing is sent on a poor or unknown connection, however fast the picture may go', () => {
+    expect(pacingDecision({ phase: 'in-call', quality: 'poor' }, 'audio', PIECE_SMALL)).toEqual({ send: false, reason: 'quality' });
+    expect(pacingDecision({ phase: 'in-call', quality: 'unknown' }, 'av', PIECE_SMALL)).toEqual({ send: false, reason: 'quality' });
   });
-  it('on a good connection the small sound segments go, in 256 KiB pieces, before anything was measured', () => {
+  it('on a good connection the small sound segments go, in 256 KiB pieces', () => {
     expect(pacingDecision(good, 'audio', null)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
-    expect(pacingDecision(good, 'audio', 100_000)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
+    expect(pacingDecision(good, 'audio', PIECE_LARGE)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
   });
-  it('the picture waits until an upload has shown room for it: a 2 Mbit/s uplink never does', () => {
+  it('the picture goes in the size its trial allows, and not while it is held back', () => {
     expect(pacingDecision(good, 'av', null)).toEqual({ send: false, reason: 'uplink' });
-    expect(pacingDecision(good, 'av', 2_000_000)).toEqual({ send: false, reason: 'uplink' });
-    expect(pacingDecision(good, 'av', MIN_PICTURE_BPS)).toEqual({ send: true, pieceBytes: PIECE_SMALL });
+    expect(pacingDecision(good, 'av', 1024 * 1024)).toEqual({ send: true, pieceBytes: 1024 * 1024 });
   });
-  it('a piece that may go occupies the uplink for under a second', () => {
-    expect((PIECE_SMALL * 8) / MIN_PICTURE_BPS).toBeLessThan(1);
+
+  /** Sends pieces one after another on an uplink where every piece also costs `overheadMs`; returns the sizes sent. */
+  const trial = (bps: number, overheadMs: number, pieces: number) => {
+    const t = new PictureTrial();
+    const sizes: number[] = [];
+    for (let i = 0; i < pieces; i++) {
+      const size = t.pieceBytes(0);
+      if (size === null) break;
+      sizes.push(size / 1024);
+      t.sent(size, overheadMs + (size * 8 * 1000) / bps, 0);
+    }
+    return { t, sizes };
+  };
+  it('a 15 Mbit/s uplink with the storage service\'s one second on every piece reaches 4 MB pieces', () => {
+    expect(trial(15e6, 1000, 6).sizes).toEqual([256, 512, 1024, 2048, 4096, 4096]);
+  });
+  it('a 2 Mbit/s uplink carries a trial of at most 768 KB, then nothing for two minutes, whatever the overhead', () => {
+    expect(trial(2e6, 1000, 9).sizes).toEqual([256]);
+    const { t, sizes } = trial(2e6, 0, 9);
+    expect(sizes).toEqual([256, 512]);
+    expect(t.pieceBytes(PICTURE_HOLD_MS - 1)).toBeNull();
+    expect(t.pieceBytes(PICTURE_HOLD_MS)).toBe(PIECE_SMALL);
+  });
+  it('a 5 Mbit/s uplink keeps to pieces of about three seconds', () => {
+    expect(trial(5e6, 300, 8).sizes).toEqual([256, 512, 1024, 2048, 2048, 2048, 2048, 2048]);
+  });
+  it('a segment\'s short last piece says nothing', () => {
+    const t = new PictureTrial();
+    t.sent(1000, 900, 0);
+    expect(t.pieceBytes(0)).toBe(PIECE_SMALL);
   });
   it('in the call the wait after a piece is three times what it took, at least 1 s: a quarter of the uplink at most', () => {
     expect(waitAfterPiece(good, 200)).toBe(MIN_IN_CALL_WAIT_MS);
