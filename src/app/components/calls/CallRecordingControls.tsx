@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { Square } from 'lucide-react';
 import type { CallRecording } from '@/app/contexts/use-call-recording';
+import { useStopAsking } from './use-stop-asking';
 import { RECORDING_COPY } from './recording-copy';
 import { StopRecordingDialog } from './RecordingDialogs';
 import { recordingNote, stopBoth } from './recording-actions';
@@ -33,7 +34,7 @@ export function CallRecordingPill({ recording, transcribe, underTranscribing = f
 
 function RecordingPill({ recording, transcribe, underTranscribing }: { recording: CallRecording; transcribe: TranscribeAction | null; underTranscribing: boolean }) {
   const { live, mine } = recording.snapshot;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useStopAsking(recording);
   const counting = mine.kind === 'countdown';
   const seconds = useSecondsLeft(counting ? mine.endsAt : null);
   if (!live && !counting) return null;

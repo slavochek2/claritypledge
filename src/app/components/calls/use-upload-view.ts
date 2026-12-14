@@ -4,13 +4,15 @@
  * end and the page's top bar. While anything is unsent, closing the tab asks the browser for its leave warning; browsers
  * may skip it, and the segments then resume at the next visit (the guarantee).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { UploadProgress } from '@/app/contexts/use-call-recording';
 
 export interface UploadView {
   percent: number;
   /** Whole minutes, at least 1; null until enough was sent to tell. */
   minutesLeft: number | null;
+  /** Closing the tab would lose some of it. */
+  unsaved: boolean;
 }
 
 /** An estimate needs this long, so the first piece alone does not decide it. */
@@ -34,24 +36,28 @@ export function useUploadView(uploads: UploadProgress, inCall: boolean): UploadV
   const pending = pendingSegments > 0;
   useLeaveWarning(pending);
   const shown = pending && !inCall;
-  /** The whole is what was left when the call ended (or more, when a last piece was still being saved). */
-  const start = useRef<{ bytes: number; at: number } | null>(null);
-  const [view, setView] = useState<UploadView>({ percent: 0, minutesLeft: null });
+  /** The whole: what was left when the call ended, plus what was still being saved then. */
+  const whole = useRef<{ bytes: number; last: number; at: number } | null>(null);
+  const [view, setView] = useState({ percent: 0, minutesLeft: null as number | null });
   useEffect(() => {
     if (!shown) {
-      start.current = null;
+      whole.current = null;
       setView({ percent: 0, minutesLeft: null });
       return;
     }
     const now = Date.now();
-    if (!start.current || pendingBytes > start.current.bytes) start.current = { bytes: pendingBytes, at: now };
-    const { bytes, at } = start.current;
-    const sent = bytes - pendingBytes;
-    const took = now - at;
+    whole.current ??= { bytes: pendingBytes, last: pendingBytes, at: now };
+    const w = whole.current;
+    w.bytes += Math.max(0, pendingBytes - w.last);
+    w.last = pendingBytes;
+    const sent = w.bytes - pendingBytes;
+    const took = now - w.at;
     setView({
-      percent: bytes > 0 ? Math.round((sent / bytes) * 100) : 0,
+      // Never 100 while something is left: people close the tab on it.
+      percent: w.bytes > 0 ? Math.min(99, Math.round((sent / w.bytes) * 100)) : 0,
       minutesLeft: sent > 0 && took >= ESTIMATE_AFTER_MS ? Math.max(1, Math.ceil((pendingBytes / sent) * (took / 60_000))) : null,
     });
   }, [shown, pendingBytes]);
-  return shown ? view : null;
+  const unsaved = !!uploads.unsaved;
+  return useMemo(() => (shown ? { ...view, unsaved } : null), [shown, view, unsaved]);
 }

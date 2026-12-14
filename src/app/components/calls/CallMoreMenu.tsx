@@ -12,6 +12,7 @@ import { RoundButton } from './RoundButton';
 import { RECORDING_COPY } from './recording-copy';
 import { RecordingUnavailableDialog, StopRecordingDialog } from './RecordingDialogs';
 import { stopBoth } from './recording-actions';
+import { useStopAsking } from './use-stop-asking';
 import type { TranscribeAction } from './CallControls';
 
 const ICON = 'h-5 w-5 sm:h-6 sm:w-6';
@@ -20,7 +21,7 @@ const ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left 
 export function CallMoreMenu({ recording, transcribe, onRecord }: { recording: CallRecording | undefined; transcribe: TranscribeAction | null; onRecord: () => void }) {
   const [open, setOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const [stopping, setStopping] = useStopAsking(recording);
   if (!recording || (!recording.canRecord && !recording.onPhone)) return null;
   const live = recording.snapshot.live !== null;
   const pick = () => {

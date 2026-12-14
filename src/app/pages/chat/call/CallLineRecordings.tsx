@@ -109,6 +109,8 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
   // Review r4: files already combined stay downloadable while a late device's re-run builds new ones (a stored object is
   // replaced only once its new upload completes).
   const ready = r.outputs.length > 0 && r.stoppedAt !== null;
+  // The server joins once every device is done, or a day after the stop without the missing ones.
+  const joining = r.combineState === 'running' || (r.stoppedAt !== null && r.devicesTotal > 0 && r.devicesFinished >= r.devicesTotal);
   const gaveUp = !ready && r.combineState === 'failed';
   const remove = async () => {
     const ok = await deleteRecording(r.recordingId);
@@ -127,7 +129,7 @@ function RecordingRow({ r, conversationId, nameOf, chatName }: RowProps) {
           {ready && <DownloadMenu whole={whole} separate={separate} busy={busy} onDownload={(o, who) => void download(o, who)} />}
           {gaveUp && <p className="text-sm text-muted-foreground" data-testid="call-recording-failed">{RECORDING_COPY.combineFailed}</p>}
           {!ready && !gaveUp && (
-            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal, r.stoppedAt !== null)}</p>
+            <p className="text-sm text-muted-foreground" data-testid="call-recording-arriving">{RECORDING_COPY.stillArriving(r.devicesFinished, r.devicesTotal, joining)}</p>
           )}
           {r.canDelete && <DeleteLink onPress={() => setDeleting(true)} />}
         </div>

@@ -83,9 +83,14 @@ export function StopRecordingDialog({ open, onOpenChange, transcribing, onStop }
   const [failed, setFailed] = useState(false);
   const [busy, run] = useBusy();
   const boxId = useId();
+  // Asked afresh each time: a tick left by Cancel must not stop the transcription the next time.
+  useEffect(() => {
+    if (open) return;
+    setAlsoStop(false);
+    setFailed(false);
+  }, [open]);
   const close = (next: boolean) => {
     if (busy) return;
-    if (!next) setFailed(false);
     onOpenChange(next);
   };
   return (
@@ -111,7 +116,6 @@ export function StopRecordingDialog({ open, onOpenChange, transcribing, onStop }
               const told = await onStop(transcribing && alsoStop).catch(() => false);
               setFailed(!told);
               if (!told) return;
-              setAlsoStop(false);
               onOpenChange(false);
             })}
           >

@@ -18,6 +18,7 @@ import { UpgradePrompt } from '@/app/components/plans/upgrade-prompt';
 import type { TranscribeAction } from './CallControls';
 import { RECORDING_COPY } from './recording-copy';
 import { startBoth, stopBoth } from './recording-actions';
+import { useStopAsking } from './use-stop-asking';
 import { ReadyToRecordDialog, StopRecordingDialog } from './RecordingDialogs';
 
 const HEAD_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -75,7 +76,7 @@ function StartPart({ recording, transcribe, onStarted }: { recording: CallRecord
 }
 
 function LivePart({ recording, transcribe }: { recording: CallRecording; transcribe: TranscribeAction | null }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useStopAsking(recording);
   // During this device's 3 s countdown Stop cancels at once with no question (spec §1), as on the label.
   const counting = recording.snapshot.mine.kind === 'countdown';
   return (

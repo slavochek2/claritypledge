@@ -242,6 +242,33 @@ describe('Record panel: stopping', () => {
     expect(tr.stop).toHaveBeenCalledTimes(3);
   });
 
+  it('a tick left by Cancel is gone the next time', async () => {
+    const rec = fakeRecording({ snapshot: liveSnapshot });
+    const tr = fakeTranscribe(true);
+    const user = await openStop(rec, tr);
+    await user.click(screen.getByRole('checkbox', { name: 'Also stop transcribing?' }));
+    await user.click(screen.getByTestId('record-stop-cancel'));
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop recording' }));
+    expect(await screen.findByRole('checkbox', { name: 'Also stop transcribing?' })).not.toBeChecked();
+  });
+
+  it.each(['menu', 'label', 'panel'] as const)('a question opened from the %s goes when its recording ends, even if a new one has started', async (from) => {
+    const user = userEvent.setup();
+    const at = (id: string) => {
+      const rec = fakeRecording({ snapshot: { live: { ...LIVE, recordingId: id }, mine: { kind: 'recording', recordingId: id } } });
+      if (from === 'menu') return <RecordFlow rec={rec} tr={null} />;
+      if (from === 'label') return <CallRecordingPill recording={rec} transcribe={null} />;
+      return <CallRecordPanel recording={rec} transcribe={null} onClose={vi.fn()} asDialog={false} />;
+    };
+    const { rerender } = render(at('rec-1'));
+    if (from === 'menu') await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole(from === 'menu' ? 'menuitem' : 'button', { name: 'Stop recording' }));
+    expect(await screen.findByTestId('record-stop-dialog')).toBeInTheDocument();
+    rerender(at('rec-2'));
+    await waitFor(() => expect(screen.queryByTestId('record-stop-dialog')).toBeNull());
+  });
+
   it('has no transcription question when transcription is off', async () => {
     const rec = fakeRecording({ snapshot: liveSnapshot });
     await openStop(rec, fakeTranscribe(false));
@@ -401,7 +428,7 @@ describe('CallRecordingPill', () => {
 });
 
 describe('what is left to upload after a call (founder 2026-12-14)', () => {
-  type Pending = { pendingSegments: number; pendingBytes: number };
+  type Pending = { pendingSegments: number; pendingBytes: number; unsaved?: boolean };
   function Upload({ uploads, inCall = false, screenOpen = false, part }: { uploads: Pending; inCall?: boolean; screenOpen?: boolean; part: 'card' | 'bar' }) {
     const upload = useUploadView(uploads, inCall);
     return (
@@ -429,6 +456,21 @@ describe('what is left to upload after a call (founder 2026-12-14)', () => {
     rerender(<Upload part={part} uploads={{ pendingSegments: 3, pendingBytes: 750 }} />);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
     expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent('25%, about 2 min left');
+  });
+
+  it.each(['card', 'bar'] as const)('the %s promises nothing after closing the tab when part is only in memory', (part) => {
+    render(<Upload part={part} uploads={{ pendingSegments: 1, pendingBytes: 10, unsaved: true }} />);
+    expect(screen.getByText(/closing the tab would lose part of your recording/)).toBeInTheDocument();
+    expect(screen.queryByText(/the upload continues next time/)).toBeNull();
+  });
+
+  it('a last piece saved after the call ended does not send the bar back to 0, and 100% never shows while something is left', () => {
+    const { rerender } = render(<Upload part="bar" uploads={{ pendingSegments: 2, pendingBytes: 2000 }} />);
+    rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 1000 }} />);
+    rerender(<Upload part="bar" uploads={{ pendingSegments: 2, pendingBytes: 3000 }} />);
+    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^25%/);
+    rerender(<Upload part="bar" uploads={{ pendingSegments: 1, pendingBytes: 1 }} />);
+    expect(screen.getByTestId('recording-upload-amount')).toHaveTextContent(/^99%/);
   });
 
   it('gives no time from the first seconds alone', () => {
@@ -476,10 +518,14 @@ describe('CallLineRecordings', () => {
     expect(await screen.findByText('Uploading (1 of 2 done)')).toBeInTheDocument();
   });
 
-  it('says the video is being put together once everyone has uploaded', async () => {
-    h.list.mockResolvedValue([{ ...base, combineState: 'waiting', devicesFinished: 2, devicesTotal: 2 }]);
+  it.each([
+    ['once everyone has uploaded', { combineState: 'waiting' }, 'Putting the video together. This can take a while.'],
+    ['while it is joined without a device that never finished', { combineState: 'running', devicesFinished: 1 }, 'Putting the video together. This can take a while.'],
+    ['not while the call is still recorded', { combineState: 'waiting', stoppedAt: null }, 'Uploading (2 of 2 done)'],
+  ])('says the video is being put together: %s', async (_n, over, text) => {
+    h.list.mockResolvedValue([{ ...base, ...over }]);
     render(<CallLineRecordings conversationId={conv()} callId="call-1" nameOf={() => null} />);
-    expect(await screen.findByText('Putting the video together. This can take a while.')).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   const downloads = async (user: ReturnType<typeof userEvent.setup>) => {

@@ -352,7 +352,8 @@ export function CallStage(props: {
           <Button data-testid="call-screen-ok" className="min-h-11 min-w-24" onClick={onOk}>{ROOM_CALL_COPY.dismiss}</Button>
         )}
         {model.mode === 'left' && props.afterLeave}
-        {(model.mode === 'left' || model.mode === 'ended') && <RecordingUploadCard />}
+        {/* Also while ringing the next person: the page's own bar is under this screen. Draws nothing with nothing to upload. */}
+        <RecordingUploadCard />
       </div>
     </div>
   );

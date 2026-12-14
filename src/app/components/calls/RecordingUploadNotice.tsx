@@ -33,7 +33,7 @@ export function RecordingUploadCard() {
       <p className="text-sm font-semibold">{RECORDING_COPY.uploadingTitle}</p>
       <Progress view={view} className="my-3 bg-white/15" />
       <p className="text-sm tabular-nums text-white/85" data-testid="recording-upload-amount">{RECORDING_COPY.uploadingAmount(view.percent, view.minutesLeft)}</p>
-      <p className="mt-2 text-sm text-white/75">{RECORDING_COPY.uploadingBody}</p>
+      <p role="status" className="mt-2 text-sm text-white/75">{view.unsaved ? RECORDING_COPY.uploadingBodyUnsaved : RECORDING_COPY.uploadingBody}</p>
     </div>
   );
 }
@@ -50,7 +50,7 @@ export function RecordingUploadBar() {
         <Progress view={view} className="min-w-24 max-w-60 flex-1 bg-blue-200" />
         <p className="tabular-nums" data-testid="recording-upload-amount">{RECORDING_COPY.uploadingAmount(view.percent, view.minutesLeft)}</p>
       </div>
-      <p className="text-xs text-neutral-700">{RECORDING_COPY.uploadingBody}</p>
+      <p role="status" className="text-xs text-neutral-700">{view.unsaved ? RECORDING_COPY.uploadingBodyUnsaved : RECORDING_COPY.uploadingBody}</p>
     </div>
   );
 }

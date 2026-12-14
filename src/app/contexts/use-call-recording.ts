@@ -38,6 +38,8 @@ const UPLINK_POLL_MS = 2_000;
 export interface UploadProgress {
   pendingBytes: number;
   pendingSegments: number;
+  /** Some of it is only in this tab's memory, so closing the tab would lose it. */
+  unsaved?: boolean;
 }
 
 export interface RecordingUploads {
@@ -99,7 +101,10 @@ export function useRecordingUploads(account: string | null): RecordingUploads {
         }
       },
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      onProgress: (p) => setProgress((prev) => (prev.pendingBytes === p.pendingBytes && prev.pendingSegments === p.pendingSegments ? prev : p)),
+      onProgress: (p) => {
+        const unsaved = recordingSegmentStore().memoryBytes > 0;
+        setProgress((prev) => (prev.pendingBytes === p.pendingBytes && prev.pendingSegments === p.pendingSegments && !!prev.unsaved === unsaved ? prev : { ...p, unsaved }));
+      },
     });
     uploader.start();
     setParts({ uploader, ledger });

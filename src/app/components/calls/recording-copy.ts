@@ -48,7 +48,7 @@ export const RECORDING_COPY = {
   /** DRAFT: the stop question when the server could not be told (this device has stopped). */
   stopFailed: "Couldn't stop the recording for everyone. Try again.",
   /** Founder 2026-12-14: the Recording row while devices upload, then while the server joins the video. */
-  stillArriving: (n: number, m: number, stopped: boolean) => (stopped && m > 0 && n >= m ? 'Putting the video together. This can take a while.' : `Uploading (${n} of ${m} done)`),
+  stillArriving: (n: number, m: number, joining: boolean) => (joining ? 'Putting the video together. This can take a while.' : `Uploading (${n} of ${m} done)`),
   /** DRAFT (founder decision open): the Record control on a phone or tablet (spec "Two parts" example wording). */
   phoneUnavailable: "Recording isn't available on phones yet",
   /** DRAFT: a phone's notice adds that the phone itself is not recorded. */
@@ -61,6 +61,8 @@ export const RECORDING_COPY = {
   uploadingTitle: 'Uploading your recording',
   uploadingAmount: (percent: number, minutesLeft: number | null) =>
     (minutesLeft === null ? `${percent}%` : `${percent}%, about ${minutesLeft} min left`),
+  /** Some of it is only in this tab's memory (the browser's storage is full or blocked). */
+  uploadingBodyUnsaved: "Keep this tab open until it's done. This browser couldn't save all of it, so closing the tab would lose part of your recording.",
   uploadingBody: 'Keep this tab open. If you close it, the upload continues next time you open Clarity Pledge in this browser.',
   /** spec 2026-12-08 (b): someone joining a call that is already recording, before entering. */
   beingRecorded: (transcribed: boolean) => (transcribed ? 'This call is being recorded and transcribed' : 'This call is being recorded'),
