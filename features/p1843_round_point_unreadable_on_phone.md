@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: qa
 type: bug
 rank: 414
 severity: high
@@ -11,8 +11,10 @@ exec_model: opus
 exec_effort: medium
 tags: [calls, listening-game, mobile, layout]
 disclosure: public
-delivery_stage: fix
-pipeline_ran: [create-bug, reproduce, fix, finish]
+delivery_stage: ship
+date_resolved: '2026-12-14'
+root_cause: the topic area was the only part of the round panel allowed to shrink, and an upright camera set the height of the pinned tiles
+pipeline_ran: [create-bug, reproduce, fix, finish, ship]
 reproduce_artifact:
   test_file: e2e/p1843-round-point-readable.spec.ts
   root_cause: "The point's area is the only part of the round panel that may shrink, and the pinned tiles above take their height from the camera picture, so the point gets what is left, down to nothing"
