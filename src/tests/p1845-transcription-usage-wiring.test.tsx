@@ -43,7 +43,7 @@ vi.mock('@/app/data/transcribe-service', () => ({
 }));
 vi.mock('@/app/data/api', () => ({ uploadRoomAudioChunk: upload }));
 vi.mock('@/lib/audio/slice-recorder', () => ({
-  createSerialSender: (transport: (w: Uint8Array, n: number) => Promise<unknown>) => (w: Uint8Array, n: number) => { void transport(w, n); },
+  createSerialSender: (transport: (w: Uint8Array, n: number) => Promise<unknown>) => (w: Uint8Array, n: number) => { transport(w, n).catch(() => undefined); },
   createSliceRecorder: vi.fn().mockImplementation(async (_s: unknown, opts: {
     onSlice: (w: Uint8Array, n: number) => void; onLevel?: (r: number) => void; onArchiveChunk?: (w: Uint8Array, tail: boolean) => void;
   }) => {
@@ -130,4 +130,8 @@ it('checks after an accepted slice, not after a refused one', async () => {
   await act(async () => { sliceState.onSlice?.(WAV, 1); });
   expect(send).toHaveBeenCalledTimes(1);
   expect(checkPlanUsage.mock.calls).toEqual([['transcription', 'u1']]);
+  send.mockRejectedValueOnce(new Error('transcribe-slice 402: plan_limit'));
+  await act(async () => { sliceState.onSlice?.(WAV, 2); });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(checkPlanUsage).toHaveBeenCalledTimes(1);
 });
