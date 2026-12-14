@@ -7,7 +7,8 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { supabaseAdmin } from './helpers/supabase-admin';
-import { createTestUser, createMagicLinkToken, deleteTestUser, type TestUser } from './helpers/test-user';
+import { createTestUser, deleteTestUser, type TestUser } from './helpers/test-user';
+import { generateMagicLinkUrl } from './helpers/email-link';
 import { createTestStory, deleteTestStory } from './helpers/test-story';
 import { createTestPoint, deleteTestPoint } from './helpers/test-point';
 import {
@@ -27,8 +28,7 @@ const done = (page: Page) => page.getByText(/your answers are on their way to/i)
 
 async function returnFromGoogle(page: Page, baseURL: string) {
   const callback = `${baseURL}/auth/callback?${new URLSearchParams({ source: 'signup', redirect: `/letter/${letterId}/confirm` })}`;
-  const token = await createMagicLinkToken(reader.email);
-  await page.goto(`/auth/verify?${new URLSearchParams({ token_hash: token, type: 'magiclink', redirect_to: callback })}`);
+  await page.goto(await generateMagicLinkUrl(reader.email, callback));
 }
 
 /** The draft the reading page leaves in this tab when a signed-out reader finishes. */
